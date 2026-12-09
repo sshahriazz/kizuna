@@ -1,0 +1,41 @@
+[package]
+name = "kizuna-client-view"
+description = "Portable view models (ADR 038): plain Send data for a visible window, built from the engine's state per topic and rebuilt only when a topic's revision moves. Display-ready labels and accessibility text; no GPUI types and no theme values."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[package.metadata.kizuna]
+# Portable (ADR 038): no GPUI, sockets, threads, clock reads or keychain;
+# `cargo xtask check-boundaries` refuses them.
+portable = true
+
+[dependencies]
+# The types view models carry (ids, channel kinds).
+kizuna-client-core.workspace = true
+# The state view models are built from (the `Engine`'s reads), its topics
+# and revisions. The stores' types come through it.
+kizuna-client-engine.workspace = true
+
+# Spelled out, not `[lints] workspace = true`: Cargo refuses local lints
+# beside it, and portable crates add four. So this is [workspace.lints]
+# copied, plus the four; `cargo xtask check-boundaries` fails if the copy
+# drifts from the workspace's or anything lowers the four (ADR 038, C0.6).
+[lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "deny"
+todo = "warn"
+print_stdout = "allow"
+# No unwrap, expect, unchecked indexing or panic! outside tests (the common
+# panics, not all: Vec::remove, % 0 and underflow are not covered). Forbid,
+# so no #[allow] in the source can lower them; tests may (clippy.toml's
+# allow-*-in-tests). A local allow or warn goes below them: priority = -1.
+unwrap_used = "forbid"
+expect_used = "forbid"
+indexing_slicing = "forbid"
+panic = "forbid"

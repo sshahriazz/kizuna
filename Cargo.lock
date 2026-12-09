@@ -4028,6 +4028,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "kizuna-client-view"
+version = "0.1.0"
+dependencies = [
+ "kizuna-client-core",
+ "kizuna-client-engine",
+]
+
+[[package]]
 name = "kizuna-config"
 version = "0.1.0"
 dependencies = [

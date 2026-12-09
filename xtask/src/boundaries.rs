@@ -7,8 +7,8 @@
 //! wired together in an app.
 //!
 //! Portable crates (`[package.metadata.kizuna] portable = true`: client-core,
-//! client-store and rich-text today; protocol, engine and view when they
-//! exist) build for every host, wasm and mobile included: no GPUI, sockets,
+//! client-protocol, client-store, client-engine, client-view and rich-text)
+//! build for every host, wasm and mobile included: no GPUI, sockets,
 //! threads, clock reads or keychain, in their dependencies (`portable`) or
 //! in the code they ship, workspace crates they depend on included
 //! (`source_scan`). Their `[lints]` copy the workspace's and forbid unwrap,

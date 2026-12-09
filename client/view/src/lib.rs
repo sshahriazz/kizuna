@@ -1,0 +1,101 @@
+//! View models (ADR 038; plan V1.C2, work-list C30): what a screen shows,
+//! as plain data, built from the [`Engine`]'s state per [`Topic`].
+//!
+//! The host's view (a GPUI entity today, a Flutter widget later) holds a
+//! [`Memo`] of its model, refreshes it when the engine reports changed
+//! topics, and redraws only when [`Memo::refresh`] says
+//! [`Refresh::Changed`]. The view maps the model onto the kit; it formats
+//! nothing and decides nothing.
+//!
+//! ```text
+//! // When the view is made:
+//! let mut memo = Memo::<ChannelListModel>::new(&engine, args);
+//! // After each engine.poll(now) that reported topics, and whenever the
+//! // arguments change (scrolling moves the window):
+//! if memo.refresh(&engine, &args).redraw() { cx.notify(); }
+//! // In render: map memo.model() onto the kit.
+//! ```
+//!
+//! # The rules
+//!
+//! Every view model in this crate follows them; S3 (the channel's
+//! messages) and every screen after it build on them.
+//!
+//! 1. **Plain data.** A view model owns its values: strings, numbers,
+//!    flags, ids and this crate's roles ([`Tone`], [`Glyph`]). No
+//!    references into the engine or the stores, no closures, no `Rc` or
+//!    `RefCell`, no GPUI types (`SharedString`, `Hsla`, `Pixels`, …). It is
+//!    `Send + 'static`, and derives `Debug`, `Clone` and `PartialEq`
+//!    ([`ViewModel`] asks for them), so a host can build it anywhere,
+//!    compare it, and hand it to another thread (Flutter's, later).
+//! 2. **A visible window, never a whole store.** A list's model carries
+//!    [`Rows`]: the rows of the [`Window`] the view shows (at most
+//!    [`Window::MAX_ROWS`]) and the list's total, which the view needs to
+//!    scroll (`uniform_list`'s item count). Rows outside the window are
+//!    never built: the list is walked as cheap borrowed sources and a row
+//!    is made only for each source in the window ([`Rows::collect`]).
+//!    Other models carry only what is on screen.
+//! 3. **Built per topic.** [`ViewModel::topics`] names every topic whose
+//!    state [`ViewModel::build`] reads, and `build` reads the engine only
+//!    through the reads those topics document (each [`Topic`] variant
+//!    names its reads). Reading a topic not named is a bug: the model
+//!    would go stale when it changes.
+//! 4. **Rebuilt only when a revision moves.** A [`Memo`] keeps the model
+//!    with the [`Stamp`] it was built at (each named topic's
+//!    [`Revision`]) and its arguments. [`Memo::refresh`] rebuilds only
+//!    when one of those revisions moved or the arguments changed (another
+//!    workspace, another window), and says [`Refresh::Changed`] only when
+//!    the new model differs: a change outside the window redraws nothing.
+//! 5. **Display-ready.** What the view shows is worked out here: labels,
+//!    counts in words, the accessibility label (what a screen reader says
+//!    for the element, its state flags apart), grouping flags (first in a
+//!    group, indented), states (selected, read-only, loading). Each model's
+//!    words are constants in its module, one place each.
+//! 6. **Roles, not theme values.** Colours, sizes, fonts, icons and
+//!    durations belong to the kit and the identity. A model says what
+//!    something *is*: a [`Tone`] (the kit's tones, one to one) or a
+//!    [`Glyph`] (what an icon stands for; the kit picks the icon). Never a
+//!    colour, a size, an icon name or a duration.
+//! 7. **Pure and cheap.** No clock reads (a time comes in the arguments as
+//!    a `Moment`), no I/O, no randomness: the same state and arguments give
+//!    the same model. `build` walks only the state it reads, allocates for
+//!    the window only, and never sorts or clones a store (the stores keep
+//!    their order).
+//! 8. **Ids for intents.** A row carries the id the view hands back in an
+//!    intent (`Intent::OpenChannel { channel: row.id }`); a view model
+//!    never changes the engine.
+//! 9. **Tested as plain Rust.** Each model is tested on an engine driven
+//!    by a scripted backend, with no window: its window, that each named
+//!    topic rebuilds it and an unnamed one doesn't, and its words.
+//! 10. **Small files.** One module per screen area (`channel_list`, S3's
+//!     `channel`), each file about 500 lines or less.
+//!
+//! **Portable** (ADR 038): no GPUI, sockets, threads, clock reads or
+//! keychain (`cargo xtask check-boundaries`), and it builds for wasm32
+//! (`just portable`).
+//!
+//! # What is here
+//!
+//! - [`ViewModel`], [`Stamp`], [`Memo`] and [`Refresh`] (`model`): the
+//!   rebuild-by-revision rule.
+//! - [`Window`] and [`Rows`] (`window`): the visible window of a list.
+//! - [`Tone`] and [`Glyph`] (`role`): what things are, for the kit to map.
+//! - [`ChannelListModel`] (`channel_list`): a workspace's channels in the
+//!   sidebar, the example every list model follows.
+//!
+//! [`Engine`]: kizuna_client_engine::Engine
+//! [`Topic`]: kizuna_client_engine::Topic
+//! [`Revision`]: kizuna_client_engine::Revision
+
+pub mod channel_list;
+mod model;
+mod role;
+mod window;
+
+#[cfg(test)]
+mod tests;
+
+pub use channel_list::{ChannelListArgs, ChannelListModel};
+pub use model::{Memo, Refresh, Stamp, ViewModel};
+pub use role::{Glyph, Tone};
+pub use window::{Rows, Window};

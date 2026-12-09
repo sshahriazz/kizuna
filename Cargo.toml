@@ -56,6 +56,7 @@ kizuna-client-protocol = { path = "client/protocol" }
 kizuna-rich-text = { path = "client/rich-text" }
 kizuna-session = { path = "client/session" }
 kizuna-client-store = { path = "client/store" }
+kizuna-client-view = { path = "client/view" }
 kizuna-ui-kit = { path = "client/ui-kit" }
 
 # ── rich text (ADR 026): proven crates under our editor, no home-grown document core.
