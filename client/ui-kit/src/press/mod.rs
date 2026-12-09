@@ -1,6 +1,7 @@
 //! The press core: the one way the kit makes a surface pressable (docs/04 §10). Every
 //! interactive component keeps a [`Press`] and wires its states through it, so all of them
-//! answer the pointer and the keyboard alike; a screen never spells a state.
+//! answer the pointer and the keyboard alike; a screen never spells a state (so none of this
+//! is in the prelude: kit components use `crate::press`).
 //!
 //! # The state order
 //!
@@ -18,36 +19,41 @@
 //! | 6 | Disabled | its own colours over 1, 2 and 4 | **last**: removes 3 and 5 |
 //!
 //! Hover and press are instant (§7.1 rows 39–41): no fade, no movement, no frame requests.
+//! Pressed shows for the mouse and for Space or Enter held on the focused control. Busy keeps
+//! hover and focus but shows nothing pressed and ignores presses, with the arrow cursor.
 //!
 //! # How it maps onto GPUI
 //!
 //! The resting look is the element's base style; hover, pressed and focus are GPUI's `hover`,
 //! `active` and `focus_visible` refinements, each a complete look computed from layers 1–2.
 //! GPUI applies them in its own order (focus-visible, then hover, then active, `div.rs`
-//! `compute_style_internal`), which is safe because in GPUI 0.3.16 they never show together
-//! except hover with pressed: a key press turns hover off (`Hitbox::is_hovered` in keyboard
-//! modality) and a mouse move or press turns focus-visible off (`last_input_modality`).
-//! `tests/press.rs` pins that. Pressed sets every field hover sets, so it replaces hover
-//! whole.
+//! `compute_style_internal`). Pressed sets every field hover sets, so it replaces hover whole.
+//! Focus-visible and hover don't show together in GPUI 0.3.16: a key press turns hover off
+//! (`Hitbox::is_hovered` in keyboard modality) and a mouse move or press turns focus-visible
+//! off (`last_input_modality`); `tests/press_looks.rs` pins that. Two exceptions remain; in
+//! both GPUI's later refinement (hover or active) replaces the ring's look for as long as the
+//! pointer is at work, and the ring comes back when it lets go:
+//! - a hitbox holding pointer capture stays hovered in keyboard modality (`window.rs`,
+//!   `HitboxId::is_hovered`): splitters and sliders being dragged (K9, K21);
+//! - the mouse held down on a control and then a key pressed: `active` and focus-visible
+//!   both apply until the mouse comes up.
 //!
-//! The focus refinement is attached only to the element whose handle has focus when it
-//! renders: every focus change redraws the whole window (`Window::focus` refreshes), so no
-//! other element can need it, and the ring's shadow list is built once, not per row.
+//! Space or Enter held is kit state (`press/held.rs`): GPUI's `active` follows the mouse only.
 
+mod held;
 mod paint;
+mod wire;
 
-use gpui::{
-    App, ClickEvent, CursorStyle, Div, FocusHandle, InteractiveElement, Refineable, Stateful,
-    StatefulInteractiveElement, StyleRefinement, Styled, Window, transparent_black,
-};
+use gpui::{A11ySubtreeBuilder, App, ClickEvent, FocusHandle, Window};
 
-pub use paint::{Layers, Look, Looks, Paint, Shadow, over};
+pub use paint::{Layers, Look, Looks, Paint, Shadow, Status};
+pub use wire::FocusRing;
 
-use crate::Theme;
 use crate::traits::{Clickable, Disableable, Selectable, ToggleState, Toggleable};
 
 type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 type OnHover = Box<dyn Fn(&bool, &mut Window, &mut App)>;
+type A11yChildren = Box<dyn FnOnce(&mut A11ySubtreeBuilder)>;
 
 /// What every interactive component holds besides its look: its focus, its states and its
 /// handlers. Components implement the shared traits by handing the value on to it.
@@ -56,10 +62,12 @@ pub struct Press {
     focus: Option<FocusHandle>,
     disabled: bool,
     busy: bool,
+    focusable_when_disabled: bool,
     selected: Option<bool>,
     toggle: Option<ToggleState>,
     on_click: Option<OnClick>,
     on_hover: Option<OnHover>,
+    a11y_children: Option<A11yChildren>,
 }
 
 impl Press {
@@ -71,8 +79,17 @@ impl Press {
         self
     }
 
+    /// Keeps the control focusable while disabled: a menu, list box or tab item stays
+    /// reachable by the arrow keys so it can be read, but does nothing (§10.3). Other
+    /// controls leave the Tab order when disabled.
+    #[must_use]
+    pub const fn focusable_when_disabled(mut self, focusable: bool) -> Self {
+        self.focusable_when_disabled = focusable;
+        self
+    }
+
     /// Its action is on its way (§10.2, *Loading*): announced as busy, presses ignored at
-    /// once, focus kept.
+    /// once, focus and hover kept, nothing shown pressed.
     #[must_use]
     pub const fn busy(mut self, busy: bool) -> Self {
         self.busy = busy;
@@ -84,6 +101,18 @@ impl Press {
     #[must_use]
     pub fn on_hover(mut self, listener: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
         self.on_hover = Some(Box::new(listener));
+        self
+    }
+
+    /// Adds synthetic accessibility children (a text field's runs). GPUI gives an element one
+    /// such closure and the core uses it for the disabled and busy marks, so a component adds
+    /// its own here and the core runs both.
+    #[must_use]
+    pub fn a11y_children(
+        mut self,
+        children: impl FnOnce(&mut A11ySubtreeBuilder) + 'static,
+    ) -> Self {
+        self.a11y_children = Some(Box::new(children));
         self
     }
 
@@ -106,67 +135,6 @@ impl Press {
     #[must_use]
     pub fn toggled(&self) -> ToggleState {
         self.toggle.unwrap_or_default()
-    }
-
-    /// Applies the states to `el` in the documented order. Call once, from `render`, with
-    /// `layers` built there from `theme` (`cx.theme()`).
-    pub fn wire(
-        self,
-        el: Stateful<Div>,
-        layers: &Layers,
-        window: &Window,
-        theme: &Theme,
-    ) -> Stateful<Div> {
-        let looks = layers.resolve(self.disabled, theme);
-        let Self {
-            focus,
-            disabled,
-            busy,
-            selected,
-            toggle,
-            on_click,
-            on_hover,
-        } = self;
-        let mut el = el;
-        el.style().refine(&rest_style(&looks.rest, theme));
-        if let Some(selected) = selected {
-            el = el.aria_selected(selected);
-        }
-        if let Some(toggle) = toggle {
-            el = el.aria_toggled(toggle.accessible());
-        }
-        if disabled || busy {
-            el = el.a11y_synthetic_children(move |b| {
-                let node = b.parent_node();
-                if disabled {
-                    node.set_disabled();
-                }
-                if busy {
-                    node.set_busy();
-                }
-            });
-        }
-        if disabled {
-            // Not focusable, so Tab skips it; screen readers still list it as unavailable.
-            return el.cursor(CursorStyle::OperationNotAllowed);
-        }
-        if let (Some(focus), Some(look)) = (&focus, &looks.focus) {
-            el = el.focus_ring(focus, look, window, theme);
-        }
-        if let Some(look) = looks.hover {
-            el = el.hover(|s| state_style(s, &look, theme));
-        }
-        if let Some(look) = looks.pressed {
-            el = el.active(|s| state_style(s, &look, theme));
-        }
-        el = el.cursor_pointer();
-        if let Some(listener) = on_hover {
-            el = el.on_hover(move |on, window, cx| listener(on, window, cx));
-        }
-        if let Some(handler) = on_click.filter(|_| !busy) {
-            el = el.on_click(move |event, window, cx| handler(event, window, cx));
-        }
-        el
     }
 }
 
@@ -195,127 +163,5 @@ impl Toggleable for Press {
     fn toggle_state(mut self, state: impl Into<ToggleState>) -> Self {
         self.toggle = Some(state.into());
         self
-    }
-}
-
-/// The keyboard focus ring (`ring-focus`, §11.1) for any focusable element: the press core
-/// uses it, and so do focusables that aren't pressed (text fields, roving lists).
-///
-/// The ring is drawn inside the element, as inset shadows over its own (a `line-focus` ring
-/// over a `line-halo` halo), so a neighbour painted later can't cover it and a parent's
-/// clipping can't cut it. Children paint above it: a control whose child reaches its edge
-/// keeps `space-1` of padding.
-pub trait FocusRing: InteractiveElement + Styled + Sized {
-    /// Tracks `focus`, and shows `look` (a [`Look::focused`]) while it has keyboard focus.
-    #[must_use]
-    fn focus_ring(self, focus: &FocusHandle, look: &Look, window: &Window, theme: &Theme) -> Self {
-        let el = self.track_focus(focus);
-        if focus.is_focused(window) {
-            el.focus_visible(|s| state_style(s, look, theme))
-        } else {
-            el
-        }
-    }
-}
-
-impl<E: InteractiveElement + Styled> FocusRing for E {}
-
-/// The resting look as a base style: only what it sets, so the component's own layout and
-/// any inherited text colour stay.
-fn rest_style(look: &Look, theme: &Theme) -> StyleRefinement {
-    let mut s = StyleRefinement::default();
-    if let Some(fill) = look.fill {
-        s = s.bg(fill);
-    }
-    if let Some(edge) = look.edge {
-        s = s.border_color(edge);
-    }
-    if let Some(content) = look.content {
-        s = s.text_color(content);
-    }
-    if look.shadow != Shadow::None || look.ring {
-        s = s.shadow(look.shadows(theme));
-    }
-    s
-}
-
-/// A state's look as a refinement that replaces the rest whole: the fill and shadow are set
-/// even when clear, so nothing of another state shows through.
-fn state_style(s: StyleRefinement, look: &Look, theme: &Theme) -> StyleRefinement {
-    let mut s = s
-        .bg(look.fill.unwrap_or_else(transparent_black))
-        .shadow(look.shadows(theme));
-    if let Some(edge) = look.edge {
-        s = s.border_color(edge);
-    }
-    if let Some(content) = look.content {
-        s = s.text_color(content);
-    }
-    s
-}
-
-#[cfg(test)]
-mod tests {
-    use gpui::{Fill, hsla};
-
-    use super::*;
-    use crate::tokens::{Density, Identity, Variant};
-
-    fn theme() -> Theme {
-        Theme::new(Identity::Matsuri, Variant::Light, Density::Comfortable, 1.0)
-    }
-
-    #[test]
-    fn the_rest_style_sets_only_what_the_look_sets() {
-        let theme = theme();
-        let bare = rest_style(&Look::default(), &theme);
-        assert_eq!(
-            bare,
-            StyleRefinement::default(),
-            "nothing to set, nothing set"
-        );
-        let fill = hsla(0.1, 0.5, 0.5, 1.0);
-        let look = Look {
-            fill: Some(fill),
-            shadow: Shadow::Button,
-            ..Look::default()
-        };
-        let s = rest_style(&look, &theme);
-        assert_eq!(s.background, Some(Fill::from(fill)));
-        assert_eq!(
-            s.box_shadow.as_deref(),
-            Some(theme.shadow.button.as_slice())
-        );
-        assert_eq!(s.border_color, None);
-    }
-
-    #[test]
-    fn a_state_replaces_the_fill_and_shadow_even_when_clear() {
-        let theme = theme();
-        let s = state_style(StyleRefinement::default(), &Look::default(), &theme);
-        assert_eq!(s.background, Some(Fill::from(transparent_black())));
-        assert_eq!(s.box_shadow.as_deref(), Some(&[][..]));
-    }
-
-    #[test]
-    fn the_ring_lies_over_the_shadow() {
-        let theme = theme();
-        let look = Look {
-            shadow: Shadow::Button,
-            ..Look::default()
-        }
-        .focused(&theme);
-        let all = look.shadows(&theme);
-        let (below, ring) = all.split_at(theme.shadow.button.len());
-        assert_eq!(below, theme.shadow.button.as_slice());
-        assert_eq!(
-            ring,
-            theme.shadow.ring_focus.as_slice(),
-            "the ring comes last"
-        );
-        assert!(
-            !ring.is_empty() && ring.iter().all(|s| s.inset),
-            "drawn inside"
-        );
     }
 }

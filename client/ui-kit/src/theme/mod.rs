@@ -21,7 +21,7 @@ use crate::tokens::{
 };
 use crate::typography::{FamilyWeight, RampSource, TypeStyle};
 
-pub use color::hsla;
+pub use color::{hsla, over};
 pub use motion::Motion;
 pub use preference::{Contrast, Mode, OsAppearance, Preferences};
 pub use shadows::Elevation;
