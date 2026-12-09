@@ -87,10 +87,10 @@ pub(crate) fn agent() -> ureq::Agent {
 /// # Errors
 /// The OS has no randomness to give.
 pub fn entropy() -> Result<Entropy, SignInError> {
-    let mut bytes = [0_u8; kizuna_client_engine::sign_in::ENTROPY_LEN];
-    getrandom::fill(&mut bytes)
+    let mut entropy = Entropy::default();
+    getrandom::fill(entropy.as_flattened_mut())
         .map_err(|e| SignInError::Unreachable(format!("no randomness ({e})")))?;
-    Ok(bytes)
+    Ok(entropy)
 }
 
 fn get_json<T: serde::de::DeserializeOwned>(url: &str) -> Result<T, SignInError> {
@@ -131,15 +131,9 @@ pub fn start(base_url: &str, flow: Flow) -> Result<Pending, SignInError> {
     start_with(base_url, flow, SignInSecrets::from_entropy(&entropy()?))
 }
 
-/// [`start`], with these `secrets`.
-///
-/// # Errors
-/// As [`start`].
-pub fn start_with(
-    base_url: &str,
-    flow: Flow,
-    secrets: SignInSecrets,
-) -> Result<Pending, SignInError> {
+/// [`start`], with these `secrets` (private: only fresh randomness may
+/// make them).
+fn start_with(base_url: &str, flow: Flow, secrets: SignInSecrets) -> Result<Pending, SignInError> {
     let config = sign_in_config(base_url)?;
     let issuer = config.issuer.trim_end_matches('/');
     let discovery: Discovery = get_json(&format!("{issuer}/.well-known/openid-configuration"))?;

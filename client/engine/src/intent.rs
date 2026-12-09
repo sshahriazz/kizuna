@@ -2,7 +2,8 @@
 //! [`crate::Engine::handle`]; and its [`Outcome`], the answer at once.
 
 use kizuna_client_core::backend::{
-    ChannelId, Command, CommandId, PreferencesPatch, Refusal, RevokeTarget, Simulation, WorkspaceId,
+    CategoryId, ChannelId, CommandId, PreferencesPatch, Refusal, RevokeTarget, Simulation,
+    WorkspaceId, WorkspaceKind,
 };
 use kizuna_client_core::sign_in::Principal;
 use kizuna_client_core::vault::StoredSession;
@@ -53,6 +54,41 @@ pub enum Intent {
     /// Ask the server for the person's workspaces again (Retry); nothing
     /// while a fetch is on its way, or nobody is signed in to a server.
     RefreshWorkspaces,
+    /// Make a public text channel `name` in `workspace` (`category`: a
+    /// category's id, `None` uncategorised; `topic` may be empty). Its
+    /// [`crate::Notice::Replied`] carries the new id or the server's
+    /// refusal; the store has the channel then.
+    CreateChannel {
+        workspace: WorkspaceId,
+        name: String,
+        category: Option<CategoryId>,
+        topic: String,
+    },
+    /// Make a category `name` in `workspace` (admins).
+    CreateCategory {
+        workspace: WorkspaceId,
+        name: String,
+    },
+    /// Make a workspace; the list has it once made.
+    CreateWorkspace { name: String, kind: WorkspaceKind },
+
+    // ── Invites ─────────────────────────────────────────────────────────
+    /// A new invite link to `workspace` (slice 4.2).
+    CreateInvite {
+        workspace: WorkspaceId,
+        expires_in_s: u32,
+        max_uses: u32,
+    },
+    /// The invites of `workspace` that still work (managers only).
+    FetchInvites { workspace: WorkspaceId },
+    /// Stop invite `code` of `workspace`.
+    RevokeInvite {
+        workspace: WorkspaceId,
+        code: String,
+    },
+    /// Join with invite `code` (signed in); the list has the workspace
+    /// then.
+    AcceptInvite { code: String },
 
     // ── The person's sessions and preferences ───────────────────────────
     /// Ask for the person's sessions (Settings → Sessions opens, or
@@ -66,9 +102,6 @@ pub enum Intent {
     UpdatePreferences { patch: PreferencesPatch },
 
     // ── The connection ──────────────────────────────────────────────────
-    /// Send `command` as it is; its reply comes as
-    /// [`crate::Notice::Replied`] with the [`Outcome::Sent`] id.
-    Send { command: Command },
     /// Connect now instead of waiting for the next attempt (Retry; also
     /// after "Update required", to ask again).
     RetryNow,
@@ -97,8 +130,9 @@ pub enum Outcome {
     Done,
     /// Nothing to do: it was so already, or it can't be done now.
     Unchanged,
-    /// Command `CommandId` went (or waits for the connection); its reply
-    /// carries the id.
+    /// Command `CommandId` went (or waits for the connection:
+    /// [`crate::Engine::is_waiting`]); its reply, a
+    /// [`crate::Notice::Replied`], carries the id.
     Sent(CommandId),
     /// Your message shows, on its way, as `LocalId`.
     Posted(LocalId),

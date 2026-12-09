@@ -211,3 +211,34 @@ fn preferences_change_at_once_and_take_the_server_s_answer() {
     ))));
     quiet(&mut e, at(7));
 }
+
+#[test]
+fn signing_out_forgets_the_preferences() {
+    let (mut e, script) = signed_in();
+    script.say(Event::Welcome(welcome(true)));
+    e.poll(at(1));
+    let fetch = script
+        .take_sent()
+        .into_iter()
+        .find(|(_, c)| *c == requests::preferences())
+        .map(|(id, _)| id)
+        .unwrap();
+    script.say(Event::Reply(
+        fetch,
+        Ok(Reply::Identity(IdentityReply::Preferences(prefs(
+            Density::Compact,
+            2,
+        )))),
+    ));
+    e.poll(at(2));
+    assert!(e.settings().loaded());
+
+    assert_eq!(e.handle(Intent::SignOut, at(3)), Outcome::Done);
+    let update = e.poll(at(3));
+    assert!(update.topics.contains(&Topic::Preferences), "{update:?}");
+    assert!(!e.settings().loaded());
+    assert_eq!(e.settings().preferences(), &Preferences::default());
+    // Signed out already: nothing more to forget.
+    assert_eq!(e.handle(Intent::SignOut, at(4)), Outcome::Done);
+    assert!(!e.poll(at(4)).topics.contains(&Topic::Preferences));
+}

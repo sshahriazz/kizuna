@@ -86,18 +86,21 @@ fn commands_wait_offline_and_go_out_on_connecting() {
     assert_eq!(update.topics, [Topic::Connection]);
     assert_eq!(announced(&update).len(), 1);
 
-    let Outcome::Sent(ping) = e.handle(
-        Intent::Send {
-            command: Command::Ping,
+    let Outcome::Sent(invites) = e.handle(
+        Intent::FetchInvites {
+            workspace: id("team"),
         },
         at(2),
     ) else {
         panic!("sent")
     };
     assert_eq!(e.poll(at(2)).topics, [Topic::Outbox]);
-    script.say(Event::Queued(ping));
+    assert!(!e.is_waiting(invites), "not yet queued");
+    script.say(Event::Queued(invites));
     assert_eq!(e.poll(at(3)).topics, [Topic::Outbox]);
     assert_eq!((e.waiting(), e.unanswered()), (1, 1));
+    assert!(e.is_waiting(invites), "its dialog says it goes when back");
+    assert!(!e.is_waiting(invites + 1), "only it");
 
     script.say(Event::Status(connected()));
     let update = e.poll(at(4));
@@ -107,6 +110,7 @@ fn commands_wait_offline_and_go_out_on_connecting() {
         [("Connected again. Sending 1 waiting message.", false)]
     );
     assert_eq!((e.waiting(), e.unanswered()), (0, 1));
+    assert!(!e.is_waiting(invites), "on its way now");
 }
 
 #[test]
@@ -154,8 +158,8 @@ fn a_reply_to_nothing_asked_changes_nothing() {
 fn going_too_fast_says_slow_down_until_the_wait_is_over() {
     let (mut e, script) = signed_in();
     e.handle(
-        Intent::Send {
-            command: Command::Ping,
+        Intent::FetchInvites {
+            workspace: id("team"),
         },
         at(0),
     );
@@ -306,8 +310,8 @@ fn the_next_wake_is_the_backends_or_the_end_of_slow_down_whichever_is_first() {
     script.set_wake(Some(at(900)));
     assert_eq!(e.poll(at(0)).next_wake, Some(at(900)));
     e.handle(
-        Intent::Send {
-            command: Command::Ping,
+        Intent::FetchInvites {
+            workspace: id("team"),
         },
         at(0),
     );

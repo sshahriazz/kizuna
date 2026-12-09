@@ -15,8 +15,9 @@ fn it_connects_at_start(cx: &mut TestAppContext) {
     assert_eq!(said(&session, cx), None);
 }
 
-/// Offline: screens show the offline banner, screen readers hear it, posts
-/// wait; back online, they go out and that is announced too.
+/// Offline: screens show the offline banner, screen readers hear it,
+/// commands wait (each one's dialog can say so); back online, they go out
+/// and that is announced too.
 #[gpui::test]
 fn offline_and_back(cx: &mut TestAppContext) {
     let session = start(cx);
@@ -28,8 +29,15 @@ fn offline_and_back(cx: &mut TestAppContext) {
     assert_eq!(shown(&session, cx), ScreenState::Offline);
     assert!(said(&session, cx).unwrap().starts_with("You're offline."));
 
-    let id = session.update(cx, |s, cx| s.send(post(), cx));
-    assert_eq!(session.read_with(cx, |s, _| s.waiting()), 1);
+    let id = session
+        .update(cx, |s, cx| {
+            s.create_workspace("Later", WorkspaceKind::Team, cx)
+        })
+        .expect("sent");
+    assert_eq!(
+        session.read_with(cx, |s, _| (s.waiting(), s.is_waiting(id))),
+        (1, true)
+    );
 
     session.update(cx, |s, cx| {
         s.simulate(Simulation::Network(Network::Normal), cx)
@@ -53,10 +61,12 @@ fn offline_and_back(cx: &mut TestAppContext) {
         said(&session, cx).as_deref(),
         Some("Connected again. Sending 1 waiting message.")
     );
+    assert!(!session.read_with(cx, |s, _| s.is_waiting(id)), "went out");
     wait(cx, 12);
-    assert!(replies.borrow().contains(&SessionEvent::Reply(
-        id,
-        Ok(Reply::Messaging(MessagingReply::Posted { seq: 1001 }))
+    assert!(replies.borrow().iter().any(|e| matches!(
+        e,
+        SessionEvent::Reply(got, Ok(Reply::Directory(DirectoryReply::WorkspaceCreated(w))))
+            if *got == id && w.name == "Later"
     )));
     assert_eq!(session.read_with(cx, |s, _| s.unanswered()), 0);
 }
@@ -99,14 +109,20 @@ fn announcements_count(cx: &mut TestAppContext) {
     assert_eq!((a.serial, a.urgent), (2, true));
 }
 
-/// Refused for going too fast: screen readers hear it once, and the
-/// countdown runs until commands may go again.
+/// Refused for going too fast: screen readers hear "Slow down" once (not
+/// that the message failed), and the countdown runs until sends may go
+/// again.
 #[gpui::test]
 fn going_too_fast_says_slow_down_and_counts_down(cx: &mut TestAppContext) {
-    let session = start(cx);
-    wait(cx, 300);
+    let session = connected_mock(cx);
+    let (team, general, _) = team_with_channels(&session, cx);
     assert!(session.update(cx, |s, cx| s.simulate(Simulation::RateLimit, cx)));
-    let id = session.update(cx, |s, cx| s.send(post(), cx));
+    let send = |session: &Entity<Session>, cx: &mut TestAppContext| {
+        session
+            .update(cx, |s, cx| s.send_message(team, general, "hi", cx))
+            .expect("on its way")
+    };
+    send(&session, cx);
     let replies = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let seen = replies.clone();
     let _sub = cx.update(|cx| {
@@ -123,7 +139,7 @@ fn going_too_fast_says_slow_down_and_counts_down(cx: &mut TestAppContext) {
         .collect();
     assert!(matches!(
         answers.as_slice(),
-        [SessionEvent::Reply(got, Err(e))] if *got == id && e.is_rate_limited()
+        [SessionEvent::Reply(_, Err(e))] if e.is_rate_limited()
     ));
     assert!(
         replies.borrow().contains(&SessionEvent::SlowDown),
@@ -139,7 +155,7 @@ fn going_too_fast_says_slow_down_and_counts_down(cx: &mut TestAppContext) {
     assert_eq!(left(cx).map(seconds), Some(5));
 
     // A second refusal while slowed isn't announced again.
-    session.update(cx, |s, cx| s.send(post(), cx));
+    send(&session, cx);
     wait(cx, 20);
     let serial = session.read_with(cx, |s, _| s.announcement().map(|a| a.serial));
     assert_eq!(serial, Some(1));

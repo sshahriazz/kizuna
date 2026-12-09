@@ -36,13 +36,15 @@ fn the_latest_subscribe_answer_and_head_win() {
             refused: vec![ch("gone")],
         }))
     };
-    s.replied(1, &answer(&["old"]));
+    assert!(!s.replied(1, &answer(&["old"])));
     assert!(s.subscribed().is_empty(), "superseded");
-    s.replied(2, &answer(&["general"]));
+    assert!(s.replied(2, &answer(&["general"])), "changed");
     assert_eq!(
         (s.subscribed(), s.refused()),
         (&[ch("general")][..], &[ch("gone")][..])
     );
+    s.asked_subscribe(3);
+    assert!(!s.replied(3, &answer(&["general"])), "the same again");
 
     let head = |seq: u64| ChannelHead {
         workspace_id: Some(id("w")),

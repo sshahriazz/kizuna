@@ -95,13 +95,8 @@ impl Engine {
         if let Some(workspace) = self.channels.replied(id, &result) {
             self.topics.mark(Topic::Channels(workspace));
         }
-        let (subscribed, refused) = (
-            self.messages.subscribed().to_vec(),
-            self.messages.refused().to_vec(),
-        );
         // Pages and sends: the store says what changed, at settle.
-        self.messages.replied(id, &result);
-        if subscribed != self.messages.subscribed() || refused != self.messages.refused() {
+        if self.messages.replied(id, &result) {
             self.topics.mark(Topic::Subscriptions);
         }
         if self.people.replied(id, &result) {

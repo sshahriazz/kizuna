@@ -76,7 +76,8 @@ pub enum SessionEvent {
     Status(Status),
     /// The "Slow down" countdown started or ended ([`Topic::SlowDown`]).
     SlowDown,
-    /// What is waiting or unanswered changed ([`Topic::Outbox`]).
+    /// What is waiting or unanswered changed ([`Topic::Outbox`]): read
+    /// [`Session::waiting`], or [`Session::is_waiting`] for one command.
     Outbox,
     /// Who is signed in changed ([`Topic::Account`]).
     Account,

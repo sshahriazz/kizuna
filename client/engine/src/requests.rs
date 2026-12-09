@@ -1,11 +1,14 @@
-//! The commands the engine sends of its own accord, built in this one
-//! place: the rest of the engine names no `Command` variant, and replies
-//! are matched by the stores (`kizuna-client-store`), so a change to the
-//! command enums (C12 splits them by context) touches this file only.
+//! Every command the client sends, built in this one place: the rest of
+//! the engine names no `Command` variant, the app hands the engine intents
+//! and never a command, and replies are matched by the stores
+//! (`kizuna-client-store`), so a change to the command enums touches this
+//! file only. The one other builder is the store's retry of a send
+//! (`Messages::retry`), which rebuilds it under its first id.
 
 use kizuna_client_core::backend::{
-    ChannelId, Command, ConversationCommand, DirectoryCommand, HistoryAnchor, IdentityCommand,
-    MessagingCommand, PersonId, PreferencesPatch, RevokeTarget, WorkspaceId,
+    CategoryId, ChannelId, ChannelKind, Command, ConversationCommand, DirectoryCommand,
+    HistoryAnchor, IdentityCommand, MessagingCommand, PersonId, PreferencesPatch, RevokeTarget,
+    WorkspaceId, WorkspaceKind,
 };
 
 /// `directory.fetch_my_workspaces`.
@@ -61,4 +64,55 @@ pub(crate) fn preferences() -> Command {
 /// `identity.update_preferences` with `patch`.
 pub(crate) fn update_preferences(patch: PreferencesPatch) -> Command {
     Command::Identity(IdentityCommand::UpdatePreferences(patch))
+}
+
+/// `conversation.create_channel`: a public text channel.
+pub(crate) fn create_channel(
+    workspace: WorkspaceId,
+    name: String,
+    category: Option<CategoryId>,
+    topic: String,
+) -> Command {
+    Command::Conversation(ConversationCommand::CreateChannel {
+        workspace,
+        name,
+        kind: ChannelKind::Text,
+        category,
+        private: false,
+        topic,
+    })
+}
+
+/// `conversation.create_category`.
+pub(crate) fn create_category(workspace: WorkspaceId, name: String) -> Command {
+    Command::Conversation(ConversationCommand::CreateCategory { workspace, name })
+}
+
+/// `directory.create_workspace`.
+pub(crate) fn create_workspace(name: String, kind: WorkspaceKind) -> Command {
+    Command::Directory(DirectoryCommand::CreateWorkspace { name, kind })
+}
+
+/// `directory.create_invite`.
+pub(crate) fn create_invite(workspace: WorkspaceId, expires_in_s: u32, max_uses: u32) -> Command {
+    Command::Directory(DirectoryCommand::CreateInvite {
+        workspace,
+        expires_in_s,
+        max_uses,
+    })
+}
+
+/// `directory.fetch_invites`.
+pub(crate) fn invites(workspace: WorkspaceId) -> Command {
+    Command::Directory(DirectoryCommand::FetchInvites { workspace })
+}
+
+/// `directory.revoke_invite`.
+pub(crate) fn revoke_invite(workspace: WorkspaceId, code: String) -> Command {
+    Command::Directory(DirectoryCommand::RevokeInvite { workspace, code })
+}
+
+/// `directory.accept_invite`.
+pub(crate) fn accept_invite(code: String) -> Command {
+    Command::Directory(DirectoryCommand::AcceptInvite { code })
 }

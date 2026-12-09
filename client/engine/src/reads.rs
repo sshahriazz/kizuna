@@ -3,7 +3,9 @@
 
 use std::time::Duration;
 
-use kizuna_client_core::backend::{Moment, Network, ServerInfo, SignedOutReason, Status};
+use kizuna_client_core::backend::{
+    CommandId, Moment, Network, ServerInfo, SignedOutReason, Status,
+};
 use kizuna_client_core::vault::StoredSession;
 use kizuna_client_store::{Channels, DeviceSessions, Messages, People, Settings, Workspaces};
 
@@ -55,6 +57,14 @@ impl Engine {
     #[must_use]
     pub fn waiting(&self) -> usize {
         self.queued.len()
+    }
+
+    /// Command `id` waits for the connection (sent offline; it goes out on
+    /// connecting): a dialog that sent it says it will go when you're back
+    /// ([`crate::Topic::Outbox`]).
+    #[must_use]
+    pub fn is_waiting(&self, id: CommandId) -> bool {
+        self.queued.contains(&id)
     }
 
     /// Commands sent and not yet answered, those waiting included

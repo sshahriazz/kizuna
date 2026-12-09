@@ -35,10 +35,13 @@
 //!   build, Developer → Network (`events`);
 //! - every signed-in connection starts from the server's lists again
 //!   (workspaces, opened workspaces' channels, subscriptions, preferences,
-//!   the sessions list once asked for) and catches up on history;
+//!   the sessions list once asked for) and catches up on history. The
+//!   simulation (Sample mode) has no account, so it fetches neither the
+//!   sessions list nor the preferences: their screens show the defaults;
 //! - messages: subscribing to the open and recent channels, history pages,
 //!   optimistic sends with Retry and Discard (`messages`);
-//! - workspaces and channels (`intents`); the person's sessions and
+//! - workspaces and channels (`intents`); making them, and invites (one
+//!   command each, answered by its reply); the person's sessions and
 //!   preferences (`settings`);
 //! - signing in and out, and the server ending a sign-in (`account`);
 //!   PKCE's secrets and the nonce check for the host's browser flow
@@ -195,12 +198,39 @@ impl Engine {
             Intent::DiscardMessage { local } => done(self.messages.discard(local)),
             Intent::FetchChannels { workspace } => self.fetch_channels(workspace, now),
             Intent::RefreshWorkspaces => self.refresh_workspaces(now),
+            Intent::CreateChannel {
+                workspace,
+                name,
+                category,
+                topic,
+            } => self.ask(
+                requests::create_channel(workspace, name, category, topic),
+                now,
+            ),
+            Intent::CreateCategory { workspace, name } => {
+                self.ask(requests::create_category(workspace, name), now)
+            }
+            Intent::CreateWorkspace { name, kind } => {
+                self.ask(requests::create_workspace(name, kind), now)
+            }
+            Intent::CreateInvite {
+                workspace,
+                expires_in_s,
+                max_uses,
+            } => self.ask(
+                requests::create_invite(workspace, expires_in_s, max_uses),
+                now,
+            ),
+            Intent::FetchInvites { workspace } => self.ask(requests::invites(workspace), now),
+            Intent::RevokeInvite { workspace, code } => {
+                self.ask(requests::revoke_invite(workspace, code), now)
+            }
+            Intent::AcceptInvite { code } => self.ask(requests::accept_invite(code), now),
             Intent::FetchSessions => self
                 .fetch_sessions(now)
                 .map_or(Outcome::Unchanged, Outcome::Sent),
             Intent::RevokeSessions { target } => self.revoke_sessions(target, now),
             Intent::UpdatePreferences { patch } => self.update_preferences(patch, now),
-            Intent::Send { command } => Outcome::Sent(self.send(command, now)),
             Intent::RetryNow => {
                 self.backend.retry_now(now);
                 Outcome::Done
@@ -263,6 +293,13 @@ impl Engine {
         let id = self.backend.send(command, now);
         self.unanswered_now(id);
         id
+    }
+
+    /// Sends `command` for an intent whose answer is the reply itself
+    /// (made, invited, joined): it always goes, or waits for the
+    /// connection.
+    fn ask(&mut self, command: Command, now: Moment) -> Outcome {
+        Outcome::Sent(self.send(command, now))
     }
 
     /// Command `id` went (or went again): unanswered until its reply.

@@ -8,8 +8,8 @@
 //!
 //! # Where the randomness comes from (the PKCE decision, C14)
 //!
-//! **From the host.** [`SignInSecrets::from_entropy`] takes
-//! [`ENTROPY_LEN`] bytes the host drew from its own secure source: the OS
+//! **From the host.** [`SignInSecrets::from_entropy`] takes an [`Entropy`]
+//! (three times [`SECRET_BYTES`]) the host drew from its own secure source: the OS
 //! (`getrandom`) on the desktop, `crypto.getRandomValues` in a browser,
 //! `Random.secure()` in Dart. This crate draws none, because:
 //!
@@ -38,12 +38,10 @@ use sha2::{Digest as _, Sha256};
 /// (RFC 7636 §4.1 asks for a verifier of 43 to 128).
 pub const SECRET_BYTES: usize = 32;
 
-/// How many random bytes [`SignInSecrets::from_entropy`] takes: one
-/// [`SECRET_BYTES`] each for the verifier, the state and the nonce.
-pub const ENTROPY_LEN: usize = 3 * SECRET_BYTES;
-
-/// The host's random bytes for one sign-in.
-pub type Entropy = [u8; ENTROPY_LEN];
+/// The host's random bytes for one sign-in: [`SECRET_BYTES`] each for the
+/// verifier, the state and the nonce (fill it whole, for example through
+/// `as_flattened_mut`).
+pub type Entropy = [[u8; SECRET_BYTES]; 3];
 
 /// One sign-in's secrets: the PKCE verifier (sent only to the identity
 /// server's token endpoint), the `state` the browser brings back, and the
@@ -66,17 +64,11 @@ impl SignInSecrets {
     /// never reuse them).
     #[must_use]
     pub fn from_entropy(entropy: &Entropy) -> Self {
-        let mut parts = entropy
-            .as_chunks::<SECRET_BYTES>()
-            .0
-            .iter()
-            .map(|part| URL_SAFE_NO_PAD.encode(part));
-        // ENTROPY_LEN is exactly three parts.
-        let mut next = || parts.next().unwrap_or_default();
+        let [verifier, state, nonce] = entropy;
         Self {
-            verifier: next(),
-            state: next(),
-            nonce: next(),
+            verifier: URL_SAFE_NO_PAD.encode(verifier),
+            state: URL_SAFE_NO_PAD.encode(state),
+            nonce: URL_SAFE_NO_PAD.encode(nonce),
         }
     }
 
@@ -161,8 +153,8 @@ mod tests {
 
     #[test]
     fn the_same_bytes_give_the_same_secrets_and_each_part_differs() {
-        let mut entropy = [0_u8; ENTROPY_LEN];
-        for (i, b) in entropy.iter_mut().enumerate() {
+        let mut entropy: Entropy = [[0; SECRET_BYTES]; 3];
+        for (i, b) in entropy.as_flattened_mut().iter_mut().enumerate() {
             *b = u8::try_from(i).unwrap();
         }
         let s = SignInSecrets::from_entropy(&entropy);
@@ -178,7 +170,7 @@ mod tests {
 
     #[test]
     fn only_a_token_with_this_nonce_matches() {
-        let s = SignInSecrets::from_entropy(&[7; ENTROPY_LEN]);
+        let s = SignInSecrets::from_entropy(&[[7; SECRET_BYTES]; 3]);
         let ours = token(&format!(r#"{{"sub":"1","nonce":"{}"}}"#, s.nonce()));
         assert!(s.nonce_matches(&ours));
         assert!(!s.nonce_matches(&token(r#"{"sub":"1","nonce":"else"}"#)));

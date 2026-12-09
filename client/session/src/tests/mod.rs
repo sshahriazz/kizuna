@@ -55,12 +55,8 @@ fn person(name: &str) -> PersonId {
     kizuna_client_core::mock::person_id(name)
 }
 
-fn post() -> Command {
-    Command::Messaging(MessagingCommand::Post {
-        conversation: "design".into(),
-        text: "hi".into(),
-    })
-}
+/// An invite the simulation knows (its workspace is "Garden").
+const GARDEN: &str = "https://chat.example.org/invite/8XK2-PQ7M-4D9R";
 
 /// Everything the session told views, from now on.
 fn listen(
@@ -92,7 +88,9 @@ fn made(
     cx: &mut TestAppContext,
 ) -> WorkspaceId {
     let (heard, _sub) = listen(session, cx);
-    let id = session.update(cx, |s, cx| s.create_workspace(name, kind, cx));
+    let id = session
+        .update(cx, |s, cx| s.create_workspace(name, kind, cx))
+        .expect("sent");
     wait(cx, 20);
     let made = heard.borrow().iter().find_map(|e| match e {
         SessionEvent::Reply(got, Ok(Reply::Directory(DirectoryReply::WorkspaceCreated(w))))

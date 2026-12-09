@@ -44,9 +44,9 @@ fn invites_go_through_the_session(cx: &mut TestAppContext) {
             seen.borrow_mut().push(e.clone())
         })
     });
-    let id = session.update(cx, |s, cx| {
-        s.accept_invite("https://chat.example.org/invite/8XK2-PQ7M-4D9R", cx)
-    });
+    let id = session
+        .update(cx, |s, cx| s.accept_invite(GARDEN, cx))
+        .expect("sent");
     wait(cx, 300);
     assert!(heard.borrow().iter().any(|e| matches!(
         e,
@@ -70,7 +70,9 @@ fn invites_go_through_the_session(cx: &mut TestAppContext) {
     });
     wait(cx, 300);
     let mine = session.read_with(cx, |s, _| s.workspaces().list()[1].id);
-    let made = session.update(cx, |s, cx| s.create_invite(mine, expires, uses, cx));
+    let made = session
+        .update(cx, |s, cx| s.create_invite(mine, expires, uses, cx))
+        .expect("sent");
     wait(cx, 300);
     let code = heard.borrow().iter().find_map(|e| match e {
         SessionEvent::Reply(got, Ok(Reply::Directory(DirectoryReply::Invite(i))))
@@ -81,7 +83,9 @@ fn invites_go_through_the_session(cx: &mut TestAppContext) {
         _ => None,
     });
     let code = code.expect("an invite");
-    let listed = session.update(cx, |s, cx| s.fetch_invites(mine, cx));
+    let listed = session
+        .update(cx, |s, cx| s.fetch_invites(mine, cx))
+        .expect("sent");
     wait(cx, 300);
     assert!(heard.borrow().iter().any(|e| matches!(
         e,
@@ -121,9 +125,11 @@ fn a_team_s_channels_go_through_the_session(cx: &mut TestAppContext) {
     });
     assert_eq!((list, may), (ChannelList::Joined, (true, true)));
 
-    let id = session.update(cx, |s, cx| {
-        s.create_channel(team, "plan-2027", None, "Next year", cx)
-    });
+    let id = session
+        .update(cx, |s, cx| {
+            s.create_channel(team, "plan-2027", None, "Next year", cx)
+        })
+        .expect("sent");
     wait(cx, 20);
     assert!(heard.borrow().iter().any(|e| matches!(
         e,
@@ -143,9 +149,11 @@ fn a_team_s_channels_go_through_the_session(cx: &mut TestAppContext) {
     );
 
     // Refused in the server's words; nothing changes.
-    let again = session.update(cx, |s, cx| {
-        s.create_channel(team, "plan-2027", None, "", cx)
-    });
+    let again = session
+        .update(cx, |s, cx| {
+            s.create_channel(team, "plan-2027", None, "", cx)
+        })
+        .expect("sent");
     wait(cx, 20);
     assert!(heard.borrow().iter().any(|e| matches!(
         e,
@@ -178,7 +186,9 @@ fn a_community_s_categories_come_in_order(cx: &mut TestAppContext) {
     session.update(cx, |s, cx| s.fetch_channels(club, cx));
     wait(cx, 20);
     let (heard, _sub) = listen(&session, cx);
-    let id = session.update(cx, |s, cx| s.create_category(club, "Projects", cx));
+    let id = session
+        .update(cx, |s, cx| s.create_category(club, "Projects", cx))
+        .expect("sent");
     wait(cx, 20);
     let projects = heard.borrow().iter().find_map(|e| match e {
         SessionEvent::Reply(

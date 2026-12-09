@@ -2,7 +2,7 @@
 //! wakes the engine hands back: a command sent while connecting waits,
 //! goes out on connecting, and its reply arrives.
 
-use kizuna_client_core::backend::{MockBackend, Reply};
+use kizuna_client_core::backend::{DirectoryReply, MockBackend, Reply};
 
 use super::*;
 use crate::{Intent, Notice, Outcome, Topic};
@@ -11,9 +11,9 @@ use crate::{Intent, Notice, Outcome, Topic};
 fn a_command_sent_while_connecting_is_answered_once_connected() {
     let mut e = Engine::new(Box::new(MockBackend::new(Moment::ZERO)), Mode::Sample);
     assert_eq!(e.status(), Status::Connecting);
-    let Outcome::Sent(ping) = e.handle(
-        Intent::Send {
-            command: Command::Ping,
+    let Outcome::Sent(asked) = e.handle(
+        Intent::FetchInvites {
+            workspace: Id::from_u128(7),
         },
         Moment::ZERO,
     ) else {
@@ -42,13 +42,14 @@ fn a_command_sent_while_connecting_is_answered_once_connected() {
             break;
         }
     }
-    assert_eq!(replied, Some((ping, Ok(Reply::Pong))));
+    let none = Reply::Directory(DirectoryReply::Invites(Vec::new()));
+    assert_eq!(replied, Some((asked, Ok(none))));
     assert!(e.status().is_connected());
     assert!(seen.contains(&Topic::Connection) && seen.contains(&Topic::Outbox));
     assert!(
         seen.iter()
             .all(|t| matches!(t, Topic::Connection | Topic::Outbox)),
-        "a ping changes nothing else: {seen:?}"
+        "a list of invites changes nothing else: {seen:?}"
     );
     assert_eq!((e.waiting(), e.unanswered()), (0, 0));
 }

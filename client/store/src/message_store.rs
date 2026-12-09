@@ -307,21 +307,27 @@ impl Messages {
         self.subscribing = Some(id);
     }
 
-    /// The server's answer to command `id`.
-    pub fn replied(&mut self, id: CommandId, result: &Result<Reply, BackendError>) {
+    /// The server's answer to command `id`; true if what is subscribed (or
+    /// refused) changed. Pages and sends say what they changed at
+    /// [`Messages::take_changed`] and the others.
+    pub fn replied(&mut self, id: CommandId, result: &Result<Reply, BackendError>) -> bool {
         if self.subscribing == Some(id) {
             self.subscribing = None;
-            if let Ok(Reply::Messaging(MessagingReply::Subscribed { channels, refused })) = result {
+            if let Ok(Reply::Messaging(MessagingReply::Subscribed { channels, refused })) = result
+                && (self.subscribed != *channels || self.refused != *refused)
+            {
                 self.subscribed.clone_from(channels);
                 self.refused.clone_from(refused);
+                return true;
             }
-            return;
+            return false;
         }
         if let Some(asked) = self.asked.remove(&id) {
             self.paged(id, &asked, result);
-            return;
+            return false;
         }
         self.send_answered(id, result);
+        false
     }
 
     /// A page arrived (or failed).

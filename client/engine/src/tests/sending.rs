@@ -203,6 +203,31 @@ fn a_failed_send_is_heard_once_then_retried_under_its_id_or_discarded() {
 }
 
 #[test]
+fn a_send_refused_for_going_too_fast_says_slow_down_not_that_it_failed() {
+    let (mut e, script) = signed_in();
+    let Outcome::Posted(local) = say(&mut e, "general", "hi") else {
+        panic!("posted")
+    };
+    e.poll(at(1));
+    let mut refused = ApiError::new(ErrorCode::RateLimited, "Slow down.");
+    refused.retry_after = Some(std::time::Duration::from_secs(2));
+    script.say(Event::Reply(1, Err(refused.into())));
+    let update = e.poll(at(2));
+    assert_eq!(
+        update.effects,
+        [Effect::Announce {
+            text: "Slow down. You can send again in 2 seconds.".into(),
+            urgent: true
+        }],
+        "heard once, and not as {NOT_SENT:?}"
+    );
+    assert!(matches!(
+        e.messages().outgoing_message(local).map(|o| &o.delivery),
+        Some(Delivery::Failed(why)) if why.is_rate_limited()
+    ));
+}
+
+#[test]
 fn older_pages_load_on_asking_and_only_when_there_are_some() {
     let (mut e, script) = signed_in();
     e.handle(

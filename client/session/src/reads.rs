@@ -3,7 +3,7 @@
 
 use std::time::{Duration, Instant};
 
-use kizuna_client_core::backend::{Network, ServerInfo, SignedOutReason, Status};
+use kizuna_client_core::backend::{CommandId, Network, ServerInfo, SignedOutReason, Status};
 use kizuna_client_core::vault::StoredSession;
 use kizuna_client_engine::{Engine, UpdateRequired};
 use kizuna_client_store::{Channels, DeviceSessions, Messages, People, Settings, Workspaces};
@@ -112,6 +112,14 @@ impl Session {
     #[must_use]
     pub fn waiting(&self) -> usize {
         self.engine.waiting()
+    }
+
+    /// Command `id` waits in the outbox for the connection: a dialog that
+    /// sent it says it will go when you're back
+    /// ([`crate::SessionEvent::Outbox`] says when this may have changed).
+    #[must_use]
+    pub fn is_waiting(&self, id: CommandId) -> bool {
+        self.engine.is_waiting(id)
     }
 
     /// Commands sent and not yet answered (the outbox's included).

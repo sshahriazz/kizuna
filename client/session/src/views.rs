@@ -1,11 +1,11 @@
-//! What views ask: each method one [`Intent`] for the engine (or a
-//! command sent as it is), answered at once; what it changed reaches views
-//! as [`crate::SessionEvent`]s.
+//! What views ask: each method one [`Intent`] for the engine, answered at
+//! once; what it changed reaches views as [`crate::SessionEvent`]s. Views
+//! never send a command themselves: the engine builds them all.
 
 use gpui::Context;
 use kizuna_client_core::backend::{
-    CategoryId, ChannelId, ChannelKind, Command, CommandId, ConversationCommand, DirectoryCommand,
-    PreferencesPatch, Refusal, RevokeTarget, Simulation, WorkspaceId, WorkspaceKind,
+    CategoryId, ChannelId, CommandId, PreferencesPatch, Refusal, RevokeTarget, Simulation,
+    WorkspaceId, WorkspaceKind,
 };
 use kizuna_client_engine::{Intent, Outcome};
 use kizuna_client_store::LocalId;
@@ -154,7 +154,8 @@ impl Session {
     /// Its [`crate::SessionEvent::Reply`] carries the id returned
     /// ([`crate::ConversationReply::ChannelCreated`], or the server's
     /// refusal in words, such as [`crate::channels::channel_taken`]); the
-    /// store has the channel then.
+    /// store has the channel then. While offline it waits
+    /// ([`Session::is_waiting`]).
     pub fn create_channel(
         &mut self,
         workspace: WorkspaceId,
@@ -162,18 +163,14 @@ impl Session {
         category: Option<CategoryId>,
         topic: impl Into<String>,
         cx: &mut Context<Self>,
-    ) -> CommandId {
-        self.send(
-            Command::Conversation(ConversationCommand::CreateChannel {
-                workspace,
-                name: name.into(),
-                kind: ChannelKind::Text,
-                category,
-                private: false,
-                topic: topic.into(),
-            }),
-            cx,
-        )
+    ) -> Option<CommandId> {
+        let intent = Intent::CreateChannel {
+            workspace,
+            name: name.into(),
+            category,
+            topic: topic.into(),
+        };
+        sent(&self.handle(intent, cx))
     }
 
     /// Asks the server to make a category `name` in `workspace` (Admins;
@@ -186,14 +183,12 @@ impl Session {
         workspace: WorkspaceId,
         name: impl Into<String>,
         cx: &mut Context<Self>,
-    ) -> CommandId {
-        self.send(
-            Command::Conversation(ConversationCommand::CreateCategory {
-                workspace,
-                name: name.into(),
-            }),
-            cx,
-        )
+    ) -> Option<CommandId> {
+        let intent = Intent::CreateCategory {
+            workspace,
+            name: name.into(),
+        };
+        sent(&self.handle(intent, cx))
     }
 
     /// Asks the server to make a workspace; its
@@ -204,14 +199,12 @@ impl Session {
         name: impl Into<String>,
         kind: WorkspaceKind,
         cx: &mut Context<Self>,
-    ) -> CommandId {
-        self.send(
-            Command::Directory(DirectoryCommand::CreateWorkspace {
-                name: name.into(),
-                kind,
-            }),
-            cx,
-        )
+    ) -> Option<CommandId> {
+        let intent = Intent::CreateWorkspace {
+            name: name.into(),
+            kind,
+        };
+        sent(&self.handle(intent, cx))
     }
 
     /// A new invite link to `workspace` (slice 4.2); its
@@ -219,31 +212,31 @@ impl Session {
     /// Pick `expires_in_s` and `max_uses` from
     /// [`crate::invites::EXPIRY_CHOICES`] and
     /// [`crate::invites::MAX_USES_CHOICES`], starting from
-    /// [`crate::invite_defaults`].
+    /// [`crate::invite_defaults`]. While offline it waits
+    /// ([`Session::is_waiting`]).
     pub fn create_invite(
         &mut self,
         workspace: WorkspaceId,
         expires_in_s: u32,
         max_uses: u32,
         cx: &mut Context<Self>,
-    ) -> CommandId {
-        self.send(
-            Command::Directory(DirectoryCommand::CreateInvite {
-                workspace,
-                expires_in_s,
-                max_uses,
-            }),
-            cx,
-        )
+    ) -> Option<CommandId> {
+        let intent = Intent::CreateInvite {
+            workspace,
+            expires_in_s,
+            max_uses,
+        };
+        sent(&self.handle(intent, cx))
     }
 
     /// The invites of `workspace` that still work, newest first
     /// ([`crate::DirectoryReply::Invites`]; managers only).
-    pub fn fetch_invites(&mut self, workspace: WorkspaceId, cx: &mut Context<Self>) -> CommandId {
-        self.send(
-            Command::Directory(DirectoryCommand::FetchInvites { workspace }),
-            cx,
-        )
+    pub fn fetch_invites(
+        &mut self,
+        workspace: WorkspaceId,
+        cx: &mut Context<Self>,
+    ) -> Option<CommandId> {
+        sent(&self.handle(Intent::FetchInvites { workspace }, cx))
     }
 
     /// Stops invite `code` of `workspace` ([`crate::DirectoryReply::Invite`],
@@ -253,33 +246,24 @@ impl Session {
         workspace: WorkspaceId,
         code: impl Into<String>,
         cx: &mut Context<Self>,
-    ) -> CommandId {
-        self.send(
-            Command::Directory(DirectoryCommand::RevokeInvite {
-                workspace,
-                code: code.into(),
-            }),
-            cx,
-        )
+    ) -> Option<CommandId> {
+        let intent = Intent::RevokeInvite {
+            workspace,
+            code: code.into(),
+        };
+        sent(&self.handle(intent, cx))
     }
 
     /// Joins with invite `code` (a link or a code; signed in). Its
     /// [`crate::SessionEvent::Reply`] is [`crate::DirectoryReply::Joined`],
     /// and the list has the workspace then; in already answers the same
     /// way.
-    pub fn accept_invite(&mut self, code: impl Into<String>, cx: &mut Context<Self>) -> CommandId {
-        self.send(
-            Command::Directory(DirectoryCommand::AcceptInvite { code: code.into() }),
-            cx,
-        )
-    }
-
-    /// Sends `command` as it is; its [`crate::SessionEvent::Reply`] carries
-    /// the id returned.
-    pub fn send(&mut self, command: Command, cx: &mut Context<Self>) -> CommandId {
-        // A command sent as it is always goes (or waits for the
-        // connection).
-        sent(&self.handle(Intent::Send { command }, cx)).unwrap_or_default()
+    pub fn accept_invite(
+        &mut self,
+        code: impl Into<String>,
+        cx: &mut Context<Self>,
+    ) -> Option<CommandId> {
+        sent(&self.handle(Intent::AcceptInvite { code: code.into() }, cx))
     }
 
     /// Connect now instead of waiting for the next attempt (Retry; also

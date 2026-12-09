@@ -1,7 +1,10 @@
 //! Each intent marks exactly the topics it changes, and sends what it
 //! should (and nothing when nothing changes).
 
-use kizuna_client_core::backend::{Command, Event, HistoryAnchor, Push, WorkspaceId};
+use kizuna_client_core::backend::{
+    ChannelKind, Command, ConversationCommand, DirectoryCommand, Event, HistoryAnchor, Push,
+    WorkspaceId, WorkspaceKind,
+};
 use kizuna_client_store::RECENT;
 
 use super::*;
@@ -142,15 +145,15 @@ fn refreshing_workspaces_needs_someone_signed_in_and_nothing_on_its_way() {
 fn a_command_counts_as_unanswered() {
     let (mut e, script) = signed_in();
     let sent = e.handle(
-        Intent::Send {
-            command: Command::Ping,
+        Intent::FetchInvites {
+            workspace: id("team"),
         },
         at(1),
     );
     assert_eq!(sent, Outcome::Sent(1));
     assert_eq!(e.poll(at(1)).topics, [Topic::Outbox]);
     assert_eq!((e.unanswered(), e.waiting()), (1, 0));
-    assert_eq!(script.take_sent(), [(1, Command::Ping)]);
+    assert_eq!(script.take_sent(), [(1, requests::invites(id("team")))]);
 }
 
 #[test]
@@ -220,4 +223,90 @@ fn a_signed_in_id_that_is_not_a_uuid_is_logged_and_nobody_is_known() {
     assert!(update.topics.is_empty(), "where it starts: no change");
     assert!(matches!(update.effects.as_slice(), [Effect::Warn(_)]));
     assert!(e.people().me().is_none());
+}
+
+#[test]
+fn making_things_and_invites_each_send_their_one_command() {
+    let (mut e, script) = signed_in();
+    let team: WorkspaceId = id("team");
+    let category = Some(id("projects"));
+    let cases = [
+        (
+            Intent::CreateChannel {
+                workspace: team,
+                name: "plan".into(),
+                category,
+                topic: "Next year".into(),
+            },
+            Command::Conversation(ConversationCommand::CreateChannel {
+                workspace: team,
+                name: "plan".into(),
+                kind: ChannelKind::Text,
+                category,
+                private: false,
+                topic: "Next year".into(),
+            }),
+        ),
+        (
+            Intent::CreateCategory {
+                workspace: team,
+                name: "Projects".into(),
+            },
+            Command::Conversation(ConversationCommand::CreateCategory {
+                workspace: team,
+                name: "Projects".into(),
+            }),
+        ),
+        (
+            Intent::CreateWorkspace {
+                name: "Club".into(),
+                kind: WorkspaceKind::Community,
+            },
+            Command::Directory(DirectoryCommand::CreateWorkspace {
+                name: "Club".into(),
+                kind: WorkspaceKind::Community,
+            }),
+        ),
+        (
+            Intent::CreateInvite {
+                workspace: team,
+                expires_in_s: 60,
+                max_uses: 5,
+            },
+            Command::Directory(DirectoryCommand::CreateInvite {
+                workspace: team,
+                expires_in_s: 60,
+                max_uses: 5,
+            }),
+        ),
+        (
+            Intent::FetchInvites { workspace: team },
+            Command::Directory(DirectoryCommand::FetchInvites { workspace: team }),
+        ),
+        (
+            Intent::RevokeInvite {
+                workspace: team,
+                code: "ABCD".into(),
+            },
+            Command::Directory(DirectoryCommand::RevokeInvite {
+                workspace: team,
+                code: "ABCD".into(),
+            }),
+        ),
+        (
+            Intent::AcceptInvite {
+                code: "ABCD".into(),
+            },
+            Command::Directory(DirectoryCommand::AcceptInvite {
+                code: "ABCD".into(),
+            }),
+        ),
+    ];
+    for (intent, command) in cases {
+        let Outcome::Sent(sent) = e.handle(intent, at(1)) else {
+            panic!("sent")
+        };
+        assert_eq!(e.poll(at(1)).topics, [Topic::Outbox], "unanswered");
+        assert_eq!(script.take_sent(), [(sent, command)]);
+    }
 }
