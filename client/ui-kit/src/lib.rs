@@ -21,6 +21,7 @@ pub mod prelude;
 pub mod press;
 pub mod registry;
 pub mod responsive;
+pub mod shell;
 pub mod shortcuts;
 pub mod text_editor;
 pub mod theme;
@@ -49,4 +50,5 @@ pub fn init(preferences: theme::Preferences, cx: &mut gpui::App) {
     a11y::init(cx);
     shortcuts::init(cx);
     text_editor::init(cx);
+    shell::init(cx);
 }

@@ -205,6 +205,10 @@ fn layout_rules_match() {
                 layout.rail_active_pill_height_fraction,
                 &rules["rail_active_pill"]["height_fraction"],
             ),
+            (
+                layout.splitter_collapse_fraction,
+                &rules["splitter_collapse_fraction"],
+            ),
         ];
         for (built, want) in fractions {
             assert_eq!(built, num(want));

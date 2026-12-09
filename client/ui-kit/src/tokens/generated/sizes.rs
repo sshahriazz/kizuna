@@ -388,6 +388,8 @@ pub struct Layout {
     pub rail_top: Pixels,
     /// Layout rule `rail unread pill height`.
     pub rail_unread_pill_height: Pixels,
+    /// Layout rule `splitter collapse fraction`.
+    pub splitter_collapse_fraction: f32,
     /// Layout rule `splitter grab`.
     pub splitter_grab: Pixels,
     /// Layout rule `splitter key step`.
@@ -429,6 +431,7 @@ impl Layout {
             rail_active_pill_height_fraction: 0.62,
             rail_top: px(12.0),
             rail_unread_pill_height: px(8.0),
+            splitter_collapse_fraction: 0.5,
             splitter_grab: px(8.0),
             splitter_key_step: px(8.0),
             toast_window_margin: px(16.0),

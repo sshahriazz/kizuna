@@ -225,7 +225,7 @@ OVERLAYS = [
 LAYOUT_RULES = {
     "composer_max_fraction": 0.40, "overlay_window_margin": 8,
     "toast_window_margin": 16, "compact_dialog_margin": 16, "compact_sheet_height_fraction": 0.85,
-    "splitter_grab": 8, "splitter_key_step": 8, "rail_top": 12,
+    "splitter_grab": 8, "splitter_key_step": 8, "splitter_collapse_fraction": 0.5, "rail_top": 12,
     "rail_active_pill": {"width": "line-rail-pill", "height_fraction": 0.62},
     "rail_unread_pill": {"width": "line-rail-pill", "height": 8, "color": "unread-dot"},
 }

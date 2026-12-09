@@ -162,6 +162,9 @@ impl std::fmt::Debug for Entry {
 pub const COMPONENTS: &[Entry] = &[
     Entry::of::<Specimen>(),
     Entry::of::<TextEditor>(),
+    Entry::of::<crate::shell::Pane>(),
+    Entry::of::<crate::shell::Splitter>(),
+    Entry::of::<crate::shell::PaneHeader>(),
     Entry::of::<OverlayFixture>(),
 ];
 

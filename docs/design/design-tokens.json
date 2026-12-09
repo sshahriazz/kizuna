@@ -1663,6 +1663,7 @@
     "compact_sheet_height_fraction": 0.85,
     "splitter_grab": 8,
     "splitter_key_step": 8,
+    "splitter_collapse_fraction": 0.5,
     "rail_top": 12,
     "rail_active_pill": {
      "width": "line-rail-pill",
