@@ -156,6 +156,11 @@
     "usage": "Timestamps, hints, muted channels."
    },
    {
+    "name": "text-header-glyph",
+    "group": "text",
+    "usage": "The channel kind glyph before the name in the channel header (3:1)."
+   },
+   {
     "name": "text-disabled",
     "group": "text",
     "usage": "Disabled controls only (exempt from contrast; pair with a tooltip)."
@@ -466,7 +471,7 @@
    }
   },
   "contrast": {
-   "pairs_per_theme": 282,
+   "pairs_per_theme": 283,
    "minimums": {
     "text": 4.5,
     "ui": 3.0,
@@ -1499,6 +1504,21 @@
      }
     },
     {
+     "name": "text-header-glyph",
+     "value": {
+      "light": "#5f5765",
+      "dark": "#b3aab8",
+      "high-contrast-light": "#3a323f",
+      "high-contrast-dark": "#dbd5de"
+     },
+     "oklch": {
+      "light": "oklch(0.470 0.024 312)",
+      "dark": "oklch(0.750 0.022 312)",
+      "high-contrast-light": "oklch(0.330 0.025 312)",
+      "high-contrast-dark": "oklch(0.880 0.014 312)"
+     }
+    },
+    {
      "name": "text-disabled",
      "value": {
       "light": "#ada3b3",
@@ -2400,7 +2420,7 @@
     }
    ],
    "contrast": {
-    "pairs": 1128,
+    "pairs": 1132,
     "failures": 0
    }
   },
@@ -3426,6 +3446,21 @@
      }
     },
     {
+     "name": "text-header-glyph",
+     "value": {
+      "light": "#006966",
+      "dark": "#73d8d4",
+      "high-contrast-light": "#004745",
+      "high-contrast-dark": "#97e9e5"
+     },
+     "oklch": {
+      "light": "oklch(0.470 0.081 192)",
+      "dark": "oklch(0.820 0.095 192)",
+      "high-contrast-light": "oklch(0.360 0.062 192)",
+      "high-contrast-dark": "oklch(0.880 0.080 192)"
+     }
+    },
+    {
      "name": "text-disabled",
      "value": {
       "light": "#b5aca3",
@@ -4327,7 +4362,7 @@
     }
    ],
    "contrast": {
-    "pairs": 1128,
+    "pairs": 1132,
     "failures": 0
    }
   },
@@ -5353,6 +5388,21 @@
      }
     },
     {
+     "name": "text-header-glyph",
+     "value": {
+      "light": "#5d5f62",
+      "dark": "#a2a5a7",
+      "high-contrast-light": "#343637",
+      "high-contrast-dark": "#dcdee0"
+     },
+     "oklch": {
+      "light": "oklch(0.485 0.005 240)",
+      "dark": "oklch(0.720 0.005 240)",
+      "high-contrast-light": "oklch(0.330 0.004 240)",
+      "high-contrast-dark": "oklch(0.900 0.004 240)"
+     }
+    },
+    {
      "name": "text-disabled",
      "value": {
       "light": "#a8abae",
@@ -6254,7 +6304,7 @@
     }
    ],
    "contrast": {
-    "pairs": 1128,
+    "pairs": 1132,
     "failures": 0
    }
   }

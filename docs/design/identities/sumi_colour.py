@@ -87,6 +87,7 @@ VALUES = {
     "accent-solid-hover": ("accent.10", "accent.10"),
     "accent-subtle": ("accent.3", "accent.3"),
     "accent-border": ("accent.7", "accent.7"),
+    "text-header-glyph": ("@text-muted", "@text-muted"),  # D0's muted hash
     "accent-edge": ("@accent-border", "@accent-border"),
     "accent-text": ("accent.11", "accent.11"),
     "text-on-accent": ("neutral.12", "neutral.1"),

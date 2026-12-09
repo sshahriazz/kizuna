@@ -34,7 +34,7 @@ Matsuri is the default identity. The app and the generators use the **effective 
 
 1. **Conversation first.** People and their words are the content; chrome recedes. The most saturated thing on screen is something the user needs to act on: an unread mention, a primary button, a focus ring.
 2. **Surfaces, not glass.** Surfaces are opaque layers laid on each other. Depth comes from tone, an edge and the identity's shadows (§4.1), never from blur behind a surface, glow or gradients.
-3. **One accent.** The accent marks only three things: you, what you can act on, and what needs you. Status colours are only for status, people colours only for people; none of them is ever decoration.
+3. **One accent.** The accent marks only three things: you, what you can act on, and what needs you. Status colours are only for status, people colours only for people; none of them is ever decoration. Where you are counts as yours: the selected row, and the channel header's glyph where a part points `text-header-glyph` at `accent-text` (its §2 says so); a part that keeps the glyph muted changes nothing.
 4. **Room to breathe.** Comfortable by default, with space between people. A compact density exists for those who want more on screen (§6), but the default is relaxed.
 5. **Motion that explains.** Things ease in and settle. Nothing blinks, loops or pulses to get attention. The one burst of delight is a new reaction (§7). Reduce motion is always respected.
 6. **Fast to scan.** Hierarchy comes from weight and colour before size; alignment sits on a 4 px grid; times and counts use tabular numbers.
@@ -104,6 +104,7 @@ UI code uses **only** these names; switching theme or identity swaps the values.
 | `text-primary` | Body text and names on every surface. |
 | `text-secondary` | Secondary labels, channel names in the sidebar. |
 | `text-muted` | Timestamps, hints, muted channels. |
+| `text-header-glyph` | The channel kind glyph before the name in the channel header (3:1). |
 | `text-disabled` | Disabled controls only (exempt from contrast; pair with a tooltip). |
 | `accent-solid` | Primary buttons, active switches, the mention bar. |
 | `accent-solid-hover` | Primary hover and press: moves away from text-on-accent, so contrast only grows. |
@@ -180,7 +181,7 @@ New in v2: `bg-highlight`, `text-selection`, `accent-border`, `accent-edge`, `me
 
 ### 2.3 Rules
 
-- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 282 pairs per theme in each identity (1,128 an identity) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
+- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 283 pairs per theme in each identity (1,132 an identity) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
 - **Every surface a message sits on** is checked for `text-primary`, `text-secondary`, `text-muted`, `accent-text` and every `name-*`: `bg-app`, `bg-raised`, `bg-highlight`, `mention-bg`, `accent-subtle` and `danger-bg`, each plain and hovered (`bg-hover` over it). That covers the plain message, the hovered one, the one you jumped to, the one that mentions you, the thread pane on either `bg-app` or `bg-raised`, your message while it is pending or queued and a message that has just arrived (the fresh tint, `accent-subtle`), and your message that failed (`danger-bg`, where `danger-text` is checked on the hovered tint too).
 - **Tags** (`text-secondary` and `text-muted` on a `bg-control` fill, §9.7) are checked on `bg-sidebar`, `bg-overlay` and every message surface. On a hovered, pressed or selected row (sidebar, menu or list) and on a hovered tinted message (mention, highlight, fresh or failed) a tag drops its fill and keeps its text, so those pairs are the row's or the message's own.
 - **Hover moves away from the text.** `accent-solid-hover` and `danger-solid-hover` change in the direction that makes the text on them stronger: deeper under light text, lighter under dark text. Contrast never drops on hover.
@@ -228,7 +229,7 @@ Eleven roles; each part gives every role's face, size and line height (px at 100
 | `code` | Code blocks; inline code takes this role's size inside the line height of the role around it |
 | `body-compact` | Message text in compact density |
 
-- **Variants.** A few roles have a named weight, line height or size that components ask for by name, never by number; every part's §3 gives each one: `title` workspace size, `body` button and mention weights, `body-compact` mention weight, `label` selected, unread and name weights, `small` typing and typing-name weights, `small` typing size, `caption` count, category and day-divider weights, `caption` day-divider line height, `micro` gutter-time weight.
+- **Variants.** A few roles have a named weight, line height or size that components ask for by name, never by number; every part's §3 gives each one: `title` workspace size, `body` button and mention weights, `body-compact` mention weight, `label` selected, unread and name weights, `small` typing, typing-name, file-name and thread weights, `small` typing size, `caption` count, reaction, category and day-divider weights, `caption` day-divider line height, `micro` gutter-time weight.
 - **Code** uses the code face, always; inline code takes the `code` role's size inside the line height of the role around it. Besides code, a part may set `caption` (measured text: times, counts, category labels, the day divider) in its code face, at weights that face bundles; no other role. Its part says so. The gutter time is a time too, so it takes `caption`'s face, at `micro`'s size and its gutter-time weight (checked: that face bundles the weight).
 - **Density.** §6 owns which parts change in compact density. The only type size compact density may use is `body-compact`; every other role stays the same.
 - **Tracking is 0 everywhere,** because GPUI's `TextStyle` has no letter-spacing (checked in 0.3.15 and 0.3.16). Each part states the tracking it wishes per role; if GPUI gains letter-spacing, those apply.
@@ -1853,7 +1854,7 @@ Inset: rows sit `space-sidebar-inset` from the column's edges. Elevation: none (
 | Subtitle (optional) | `small`, `text-muted`, after a `line-divider` divider in `border-subtle` with `space-2-5` on its left: a channel's topic, or "#design" for a thread. Truncates; the full text is in its tooltip and the channel's details |
 | Actions | Icon buttons at the end, `space-0-5` apart; in the right panel, `x` (close) is last |
 
-**The channel header** is a pane header with: the channel's kind glyph before the name (`title`; a private forum's `lock` after it, as in the sidebar); the topic as its subtitle; then the actions:
+**The channel header** is a pane header with: the channel's kind glyph before the name (`size-icon-control` in `text-header-glyph`, `space-2` before the `title`; a private forum's `lock` after it, as in the sidebar); the topic as its subtitle; then the actions:
 - **Members:** a ghost button holding three faces (`size-avatar-20`, a stack, 9.7) and the count in `caption` at its count weight (`text-secondary`, tabular), named "Members, 12".
 - **Pins:** `pin`, a toggle for the pins pane.
 - **Notifications:** `bell` (`bell-off` while muted), opening the level menu; it swings on unmute (§8.6).
@@ -1989,7 +1990,7 @@ One line above the body: `reply` at `size-icon-sm` in `text-muted`, the original
 |---|---|
 | Row | A link-button at least 24 tall, `space-1-5` under what is above it; parts `space-1-5` apart |
 | Faces | Up to three repliers in a stack (9.7) at `size-avatar-20` |
-| Count | `threads` at `size-icon-sm` and "3 replies" in `small`, both `accent-text`; underlined on hover |
+| Count | `threads` at `size-icon-sm` and "3 replies" in `small` at its thread weight, both `accent-text`; underlined on hover |
 | Last reply | "Last reply 2 h ago" in `small`, `text-muted` |
 
 Opens the thread pane (T, too). Motion: rows 1, 39–41. Icons: `threads`.
@@ -2001,7 +2002,7 @@ Opens the thread pane (T, too). Motion: rows 1, 39–41. Icons: `threads`.
 | Bar | Chips in a wrapping row, `space-1-5` apart, `space-1-5` under the body |
 | Chip | `size-reaction` tall, `corner-pill`, padding `space-2` at the sides, a `line-edge` edge |
 | Emoji | `size-emoji-reaction`, in a fixed box of that size, so the pop (row 52) moves nothing around it. Noto's art drawn by the kit; animated per §8.8.3 |
-| Count | `caption` at its count weight, tabular, `space-1` after the emoji. Exact up to 999, then "1k", "1.2k" (§8.8.5) |
+| Count | `caption` at its reaction weight, tabular, `space-1` after the emoji. Exact up to 999, then "1k", "1.2k" (§8.8.5) |
 | Others' reaction | Fill `bg-raised`, edge `border-edge`, count `text-secondary` |
 | Yours | Fill `accent-subtle`, edge `accent-edge`, count `accent-text` |
 | Add chip | The same chip holding `add-reaction` at `size-icon-md` in `text-muted`, last in the bar when the message has reactions (otherwise the hover toolbar has it) |
@@ -2015,7 +2016,7 @@ Hover: the edge turns `border-strong` (yours: `accent-solid`), and a tooltip nam
 |---|---|
 | File card | `bg-raised`, `border-edge` at `line-edge`, `radius-md`, `shadow-1`, padding `space-2-5` (`space-3` on the left), parts `space-3` apart, at most `size-attachment-max` wide |
 | File icon | An icon tile (9.7) at `size-control`, its corners `radius-file-tile`: `file` in `info-text` on `info-bg` |
-| File name and details | Name in `small`, `text-primary`, middle-truncated; "PDF · 2.4 MB" in `caption`, `text-muted`, tabular |
+| File name and details | Name in `small` at its file-name weight, `text-primary`, middle-truncated; "PDF · 2.4 MB" in `caption`, `text-muted`, tabular |
 | Download | A `download` icon button at the end |
 | Image | Its own aspect ratio, within `size-attachment-max` × `size-attachment-max`, `radius-md`, a `line-edge` hairline in `border-subtle`. While it loads: a skeleton block (9.8) at its final size; if it fails: a well with `photo`, "Couldn't load the image." and "Try again" |
 | Several images | A grid of two columns, `space-1` apart; only the grid's outer corners are rounded (`radius-md`, §4) |

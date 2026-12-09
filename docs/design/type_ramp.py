@@ -32,8 +32,8 @@ VARIANTS = {
     "body": {"weights": ["button", "mention"]},
     "body-compact": {"weights": ["mention"]},
     "label": {"weights": ["selected", "unread", "name"]},
-    "small": {"weights": ["typing", "typing-name"], "sizes": ["typing"]},
-    "caption": {"weights": ["count", "category", "day-divider"], "line_heights": ["day-divider"]},
+    "small": {"weights": ["typing", "typing-name", "file-name", "thread"], "sizes": ["typing"]},
+    "caption": {"weights": ["count", "reaction", "category", "day-divider"], "line_heights": ["day-divider"]},
     "micro": {"weights": ["gutter-time"]},
 }
 # The gutter time is a time: it takes caption's face, at micro's size and its gutter-time weight (docs/04 §3.2).

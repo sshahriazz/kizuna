@@ -44,6 +44,7 @@ TOKENS = [
     ("text-primary", "Body text and names on every surface."),
     ("text-secondary", "Secondary labels, channel names in the sidebar."),
     ("text-muted", "Timestamps, hints, muted channels."),
+    ("text-header-glyph", "The channel kind glyph before the name in the channel header (3:1)."),
     ("text-disabled", "Disabled controls only (exempt from contrast; pair with a tooltip)."),
     ("accent-solid", "Primary buttons, active switches, the mention bar."),
     ("accent-solid-hover", "Primary hover and press: moves away from text-on-accent, so contrast only grows."),
@@ -206,7 +207,7 @@ def checks():
     keys = [str(i) for i in range(1, PEOPLE_SLOTS + 1)] + ["self"]
     c += [("text-on-avatar", f"avatar-{k}", TEXT) for k in keys]
     c += [(f"name-{k}", bg, TEXT) for k in keys for bg in MESSAGE]
-    c += [("border-control", bg, UI) for bg in SURFACES]
+    c += [("border-control", bg, UI) for bg in SURFACES] + [("text-header-glyph", "bg-app", UI)]
     c += [("focus-ring", bg, UI) for bg in SURFACES + ["bg-selected", "mention-bg"]]
     c += [("accent-solid", bg, UI) for bg in ("bg-app", "bg-rail", "bg-sidebar", "bg-raised", "mention-bg")]
     c += [("unread-dot", bg, UI) for bg in ("bg-rail", "bg-sidebar", "bg-selected")]

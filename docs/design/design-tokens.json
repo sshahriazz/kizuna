@@ -220,6 +220,11 @@
      "usage": "Timestamps, hints, muted channels."
     },
     {
+     "name": "text-header-glyph",
+     "group": "text",
+     "usage": "The channel kind glyph before the name in the channel header (3:1)."
+    },
+    {
      "name": "text-disabled",
      "group": "text",
      "usage": "Disabled controls only (exempt from contrast; pair with a tooltip)."
@@ -544,7 +549,7 @@
     }
    },
    "contrast": {
-    "pairs_per_theme": 282,
+    "pairs_per_theme": 283,
     "minimums": {
      "text": 4.5,
      "ui": 3.0,
@@ -665,7 +670,9 @@
     "small": {
      "weights": [
       "typing",
-      "typing-name"
+      "typing-name",
+      "file-name",
+      "thread"
      ],
      "sizes": [
       "typing"
@@ -674,6 +681,7 @@
     "caption": {
      "weights": [
       "count",
+      "reaction",
       "category",
       "day-divider"
      ],
@@ -3422,6 +3430,7 @@
    "text-primary",
    "text-secondary",
    "text-muted",
+   "text-header-glyph",
    "text-disabled",
    "accent-solid",
    "accent-solid-hover",
@@ -3959,6 +3968,21 @@
      },
      {
       "name": "text-muted",
+      "value": {
+       "light": "#5f5765",
+       "dark": "#b3aab8",
+       "high-contrast-light": "#3a323f",
+       "high-contrast-dark": "#dbd5de"
+      },
+      "oklch": {
+       "light": "oklch(0.470 0.024 312)",
+       "dark": "oklch(0.750 0.022 312)",
+       "high-contrast-light": "oklch(0.330 0.025 312)",
+       "high-contrast-dark": "oklch(0.880 0.014 312)"
+      }
+     },
+     {
+      "name": "text-header-glyph",
       "value": {
        "light": "#5f5765",
        "dark": "#b3aab8",
@@ -5562,7 +5586,7 @@
      }
     },
     "contrast": {
-     "pairs": 1128,
+     "pairs": 1132,
      "failures": 0
     }
    },
@@ -5730,7 +5754,9 @@
       "figures": "proportional",
       "weights": {
        "typing": 400,
-       "typing-name": 700
+       "typing-name": 700,
+       "file-name": 500,
+       "thread": 500
       },
       "sizes": {
        "typing": 12
@@ -5754,6 +5780,7 @@
       ],
       "weights": {
        "count": 700,
+       "reaction": 700,
        "category": 800,
        "day-divider": 800
       },
@@ -7332,6 +7359,21 @@
        "dark": "oklch(0.740 0.014 72)",
        "high-contrast-light": "oklch(0.340 0.012 72)",
        "high-contrast-dark": "oklch(0.880 0.010 72)"
+      }
+     },
+     {
+      "name": "text-header-glyph",
+      "value": {
+       "light": "#006966",
+       "dark": "#73d8d4",
+       "high-contrast-light": "#004745",
+       "high-contrast-dark": "#97e9e5"
+      },
+      "oklch": {
+       "light": "oklch(0.470 0.081 192)",
+       "dark": "oklch(0.820 0.095 192)",
+       "high-contrast-light": "oklch(0.360 0.062 192)",
+       "high-contrast-dark": "oklch(0.880 0.080 192)"
       }
      },
      {
@@ -8924,7 +8966,7 @@
      }
     },
     "contrast": {
-     "pairs": 1128,
+     "pairs": 1132,
      "failures": 0
     }
    },
@@ -9092,13 +9134,15 @@
       "family": "Figtree",
       "size": 13.5,
       "line_height": 20,
-      "weight": 500,
+      "weight": 400,
       "tracking": 0,
       "tracking_wish": 0,
       "figures": "proportional",
       "weights": {
        "typing": 400,
-       "typing-name": 600
+       "typing-name": 600,
+       "file-name": 700,
+       "thread": 700
       },
       "sizes": {
        "typing": 12.5
@@ -9122,6 +9166,7 @@
       ],
       "weights": {
        "count": 600,
+       "reaction": 700,
        "category": 600,
        "day-divider": 600
       },
@@ -10745,6 +10790,21 @@
       }
      },
      {
+      "name": "text-header-glyph",
+      "value": {
+       "light": "#5d5f62",
+       "dark": "#a2a5a7",
+       "high-contrast-light": "#343637",
+       "high-contrast-dark": "#dcdee0"
+      },
+      "oklch": {
+       "light": "oklch(0.485 0.005 240)",
+       "dark": "oklch(0.720 0.005 240)",
+       "high-contrast-light": "oklch(0.330 0.004 240)",
+       "high-contrast-dark": "oklch(0.900 0.004 240)"
+      }
+     },
+     {
       "name": "text-disabled",
       "value": {
        "light": "#a8abae",
@@ -12334,7 +12394,7 @@
      }
     },
     "contrast": {
-     "pairs": 1128,
+     "pairs": 1132,
      "failures": 0
     }
    },
@@ -12497,7 +12557,9 @@
       "figures": "tabular",
       "weights": {
        "typing": 400,
-       "typing-name": 600
+       "typing-name": 600,
+       "file-name": 400,
+       "thread": 400
       },
       "sizes": {
        "typing": 11.5
@@ -12515,6 +12577,7 @@
       "figures": "fixed",
       "weights": {
        "count": 400,
+       "reaction": 400,
        "category": 400,
        "day-divider": 400
       },

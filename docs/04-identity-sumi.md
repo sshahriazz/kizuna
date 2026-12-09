@@ -174,6 +174,7 @@ The D0 names map to the shared ones: `bg.mention` is `mention-bg`, `mention.bg` 
 | `text-primary` | `#141618` | `#eceff1` | `#000000` | `#ffffff` |
 | `text-secondary` | `#404345` | `#b1b5b7` | `#202223` | `#e6e8ea` |
 | `text-muted` | `#5d5f62` | `#a2a5a7` | `#343637` | `#dcdee0` |
+| `text-header-glyph` | `#5d5f62` | `#a2a5a7` | `#343637` | `#dcdee0` |
 | `text-disabled` | `#a8abae` | `#4d5052` | `#a8abae` | `#4d5052` |
 | `accent-solid` | `#de6100` | `#f7721a` | `#863800` | `#ffa477` |
 | `accent-solid-hover` | `#f36e14` | `#ff894a` | `#6d2c00` | `#ffc1a3` |
@@ -279,14 +280,14 @@ Sizes and line heights are px at 100 %, comfortable density (docs/04 §3.2 gives
 | `body` | text | 14 / 20 | 400 (button 600; mention 600) | 0 % | tabular |
 | `body-strong` | text | 14 / 20 | 600 | 0 % | tabular |
 | `label` | text | 13 / 18 | 400 (selected 600; unread 600; name 600) | 0 % | tabular |
-| `small` | text | 12.5 / 18 (typing 11.5) | 400 (typing 400; typing-name 600) | 0 % | tabular |
-| `caption` | code | 11.5 / 16 (day-divider / 16) | 400 (count 400; category 400; day-divider 400) | 0 % | fixed width |
+| `small` | text | 12.5 / 18 (typing 11.5) | 400 (typing 400; typing-name 600; file-name 400; thread 400) | 0 % | tabular |
+| `caption` | code | 11.5 / 16 (day-divider / 16) | 400 (count 400; reaction 400; category 400; day-divider 400) | 0 % | fixed width |
 | `micro` | text | 11 / 14 | 600 (gutter-time 400) | 0 % | tabular |
 | `code` | code | 12.5 / 19 | 400 | 0 % | fixed width |
 | `body-compact` | text | 14 / 20 | 400 (mention 600) | 0 % | tabular |
 
 - **Bold is 600.** The D0 page loaded Plex Sans 400, 500 and 600 only, so every bold the owner saw (unread rows, badges, initials, `<b>`) drew at SemiBold 600. Sumi bundles no Bold: `heading`, `body-strong` and every bold variant are 600. D0's CSS asked for 700 on unread rows, but the page drew 600. Unread and selected rows therefore share a weight, and the selected fill alone tells them apart (§2, Values, gives how far). The page is the spec, so Sumi stays at 600 and bundles no Plex Sans Bold (about 210 KB as it ships).
-- **Variants** (docs/04 §3.2): the workspace name in the sidebar head is `title` at 14 px, as on D0; buttons, tabs, segmented options and the jump pill set `body` at 600; a mention pill sets its role at 600; selected nav rows, unread nav rows and your name in the account strip are `label` at 600; counts, category labels and the day divider's label are `caption` at 400 (Plex Mono bundles only 400), the day divider's on its own 16-px line; the typing line is `small` (Plex Sans) at 11.5 px and 400, its names at 600; the gutter time is `micro` at 400, in `caption`'s face, Plex Mono, as on D0 (docs/04 §3.2).
+- **Variants** (docs/04 §3.2): the workspace name in the sidebar head is `title` at 14 px, as on D0; buttons, tabs, segmented options and the jump pill set `body` at 600; a mention pill sets its role at 600; selected nav rows, unread nav rows and your name in the account strip are `label` at 600; counts, category labels and the day divider's label are `caption` at 400 (Plex Mono bundles only 400), the day divider's on its own 16-px line; the typing line is `small` (Plex Sans) at 11.5 px and 400, its names at 600; a file's name and a thread summary's count are `small` at 400, and a reaction's count `caption` at 400, as the other counts; the gutter time is `micro` at 400, in `caption`'s face, Plex Mono, as on D0 (docs/04 §3.2).
 - **`body-compact` equals `body`.** D0's 14 / 20 is already its compact text; compact density changes only spacing.
 - **Tracking wished.** The D0 ramp tightens `display` by −2 %; the channel title was drawn at 0 (`--title-tracking: 0`). GPUI draws tracking 0 (docs/04 §3.2); if it gains letter-spacing, `display` takes −2 %.
 - **Italic:** `body` italic uses Plex Sans Italic and `body-strong` italic uses Plex Sans SemiBold Italic. Other weights in italic resolve to the nearest bundled italic (400 or 600). The D0 page never showed italics; docs/04 §3.2 needs them for messages. Plex Mono is never italic or bold: a bold or italic mark over inline code keeps Plex Mono 400.

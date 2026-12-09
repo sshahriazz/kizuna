@@ -153,6 +153,7 @@ State layers are plum ink in the light themes and plum-white in the dark ones. `
 | `text-primary` | `#221927` | `#f7ebff` | `#0f0813` | `#ffffff` |
 | `text-secondary` | `#443c4a` | `#c6bdcc` | `#28212d` | `#eae6ee` |
 | `text-muted` | `#5f5765` | `#b3aab8` | `#3a323f` | `#dbd5de` |
+| `text-header-glyph` | `#5f5765` | `#b3aab8` | `#3a323f` | `#dbd5de` |
 | `text-disabled` | `#ada3b3` | `#625968` | `#ada3b3` | `#625968` |
 | `accent-solid` | `#cc1182` | `#f978b6` | `#8b0657` | `#ffafd1` |
 | `accent-solid-hover` | `#b60372` | `#ff92c4` | `#710045` | `#ffcee2` |
@@ -263,13 +264,13 @@ Sizes and line heights are px at 100 %, comfortable density (docs/04 §3.2 gives
 | `body` | text | 14.5 / 22 | 400 (button 700; mention 800) | 0 % | proportional |
 | `body-strong` | text | 14.5 / 22 | 800 | 0 % | proportional |
 | `label` | text | 14.5 / 20 | 400 (selected 700; unread 700; name 800) | 0 % | proportional |
-| `small` | text | 13 / 20 (typing 12) | 500 (typing 400; typing-name 700) | 0 % | proportional |
-| `caption` | text | 12 / 16 (day-divider / 22) | 400 (count 700; category 800; day-divider 800) | 0 % | tabular |
+| `small` | text | 13 / 20 (typing 12) | 500 (typing 400; typing-name 700; file-name 500; thread 500) | 0 % | proportional |
+| `caption` | text | 12 / 16 (day-divider / 22) | 400 (count 700; reaction 700; category 800; day-divider 800) | 0 % | tabular |
 | `micro` | text | 11 / 14 | 800 (gutter-time 400) | 0 % | tabular |
 | `code` | code | 12.5 / 20 | 400 | 0 % | fixed width |
 | `body-compact` | text | 14 / 20 | 400 (mention 800) | 0 % | proportional |
 
-- **Variants** (docs/04 §3.2): the workspace name in the sidebar head is `title` at 21 px, as on the page; buttons, tabs, segmented options and the jump pill set `body` at 700; a mention pill sets its role at 800; selected nav rows are `label` at 700 and unread ones at 700; your name in the account strip and every name in the message list are `label` at 800; counts are `caption` at 700, category labels at 800, and the day divider's label at 800 on a 22-px line; the typing line is `small` at 12 px and 400, its names at 700; the gutter time is `micro` at 400.
+- **Variants** (docs/04 §3.2): the workspace name in the sidebar head is `title` at 21 px, as on the page; buttons, tabs, segmented options and the jump pill set `body` at 700; a mention pill sets its role at 800; selected nav rows are `label` at 700 and unread ones at 700; your name in the account strip and every name in the message list are `label` at 800; counts are `caption` at 700, category labels at 800, and the day divider's label at 800 on a 22-px line; the typing line is `small` at 12 px and 400, its names at 700; a file's name and a thread summary's count are `small` at its own 500; a reaction's count is `caption` at 700, as the other counts; the gutter time is `micro` at 400.
 - **No 600.** The page asked for weight 600 in about sixteen places but never loaded it, so the browser drew them at 700; Matsuri uses 700 there, as the owner saw it, and bundles no SemiBold.
 - **Line heights.** The page set body at 14.5 / 22.5 (1.55) and the day label at 12 / 21.6; GPUI lays text on whole pixels, so they are 22 and 22. The page's own name row was 14.5 / 22.
 - **`caption`** is 400, as the page's channel draws timestamps and file details (owner, 2026-12-09). The page's type ramp showed it at 800 ("09:14 · 12 members · TODAY"); the channel drew counts at 700 (asked as 600) and category and day labels at 800, and those keep their weight through the shared variants: `count` 700, `category` 800, `day-divider` 800.

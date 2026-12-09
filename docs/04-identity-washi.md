@@ -22,6 +22,8 @@ Washi's values came from docs/04 v2.0, which was drawn from this page. On 2026-1
 
 - **Timestamps and file details** are `caption` at 400, as the channel draws them; the ramp's 600 stays for counts, category labels and the day divider through the shared variants (§3). Matsuri's page had the same split, settled by the owner in the channel's favour.
 - **The workspace name** is 19 px, through `title`'s workspace size (§3), not the channel title's 20.
+- **`small`** is 400, as the channel draws it (the topic, file details, the account strip); a file's name and a thread summary's count are 700, and a reaction's count is 700 against the 600 of the other counts, through `small`'s file-name and thread weights and `caption`'s reaction weight (§3).
+- **The channel header's hash** is `accent-text`, the page's tea-green, through `text-header-glyph` (§2). docs/04 §1.3 counts where you are as yours, so the accent still marks only you, what you can act on and what needs you; Matsuri and Sumi set the token to `text-muted`, the glyph they drew, so their headers don't change.
 - **Icon buttons** rest in `text-secondary`, and **a continuation** has no space above it, so a run reads as one block (docs/04 §8.3, §9.6: every D0 page draws both).
 - **No rim light** in dark: the page drew none (§5).
 - **The dark mention row and pill** are `accent.2` and `accent.4`, the page's; they pass every check.
@@ -125,6 +127,7 @@ State layers are warm ink in the light themes and warm white in the dark ones. `
 | `text-primary` | `#24201a` | `#f2ece4` | `#0e0b07` | `#ffffff` |
 | `text-secondary` | `#47413a` | `#c4bcb3` | `#28231e` | `#ebe7e2` |
 | `text-muted` | `#635c54` | `#b0aaa1` | `#3c3731` | `#dcd6d0` |
+| `text-header-glyph` | `#006966` | `#73d8d4` | `#004745` | `#97e9e5` |
 | `text-disabled` | `#b5aca3` | `#615951` | `#b5aca3` | `#615951` |
 | `accent-solid` | `#007c79` | `#48c7c3` | `#005351` | `#7be6e2` |
 | `accent-solid-hover` | `#006c6a` | `#6dd9d5` | `#004140` | `#aef4f0` |
@@ -233,13 +236,13 @@ Sizes and line heights are px at 100 %, comfortable density (docs/04 §3.2 gives
 | `body` | text | 15 / 22 | 400 (button 600; mention 600) | 0 % | proportional |
 | `body-strong` | text | 15 / 22 | 700 | 0 % | proportional |
 | `label` | text | 14.5 / 20 | 400 (selected 600; unread 700; name 600) | 0 % | proportional |
-| `small` | text | 13.5 / 20 (typing 12.5) | 500 (typing 400; typing-name 600) | 0 % | proportional |
-| `caption` | text | 12.5 / 16 (day-divider / 20) | 400 (count 600; category 600; day-divider 600) | 0 % | tabular |
+| `small` | text | 13.5 / 20 (typing 12.5) | 400 (typing 400; typing-name 600; file-name 700; thread 700) | 0 % | proportional |
+| `caption` | text | 12.5 / 16 (day-divider / 20) | 400 (count 600; reaction 700; category 600; day-divider 600) | 0 % | tabular |
 | `micro` | text | 11 / 14 | 700 (gutter-time 400) | 0 % | tabular |
 | `code` | code | 13 / 21 | 400 | 0 % | fixed width |
 | `body-compact` | text | 14 / 20 | 400 (mention 600) | 0 % | proportional |
 
-- **Variants** (docs/04 §3.2): the workspace name in the sidebar head is `title` at 19 px, as on the page; buttons, tabs, segmented options and the jump pill set `body` at 600; a mention pill sets its role at 600; selected nav rows and your name in the account strip are `label` at 600, unread nav rows at 700; counts, category labels and the day divider's label are `caption` at 600, the day divider's on a 20-px line; the typing line is `small` at 12.5 px and 400, its names at 600; the gutter time is `micro` at 400.
+- **Variants** (docs/04 §3.2): the workspace name in the sidebar head is `title` at 19 px, as on the page; buttons, tabs, segmented options and the jump pill set `body` at 600; a mention pill sets its role at 600; selected nav rows and your name in the account strip are `label` at 600, unread nav rows at 700; counts, category labels and the day divider's label are `caption` at 600, the day divider's on a 20-px line; the typing line is `small` at 12.5 px and 400, its names at 600; a file's name and a thread summary's count are `small` at 700, and a reaction's count `caption` at 700, as on the page; the gutter time is `micro` at 400.
 - **`caption`** is 400, as the page's channel draws timestamps and file details; the page's type ramp showed it at 600 ("09:14 · 12 members · Yesterday"), the same split the owner settled for Matsuri on 2026-12-09 in the channel's favour. Counts, category labels and the day divider keep the page's 600 through the shared variants.
 - **Tracking wished.** The identity page tightened `title` by −0.01em (−0.2 px at 20 px). GPUI draws tracking 0 (docs/04 §3.2); if it gains letter-spacing, `title` and `display` take −1 %.
 - **Italic:** `body` italic uses Figtree Italic and `body-strong` italic uses Figtree Bold Italic. Other weights in italic resolve to the nearest bundled italic (400 or 700). Fraunces and DM Mono are never italic or bold: a bold or italic mark over inline code keeps DM Mono 400.
