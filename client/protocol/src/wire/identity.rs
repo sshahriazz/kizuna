@@ -1,11 +1,12 @@
-//! Identity on the wire: where the person is signed in (slice 3.3) and
-//! people's profiles (6.1).
+//! Identity on the wire: where the person is signed in (slice 3.3),
+//! people's profiles (6.1) and the person's preferences (3.6).
 
 use kizuna_client_core::backend::{
-    DeviceSession, IdError, IdentityCommand, IdentityReply, Profile, Push, RevokeTarget,
+    DeviceSession, IdError, IdentityCommand, IdentityReply, Preferences, Profile, Push,
+    RevokeTarget,
 };
 use kizuna_contract_envelope::{Any, Message as _};
-use kizuna_contract_identity::{profiles, sessions};
+use kizuna_contract_identity::{preferences, profiles, sessions};
 
 use super::ids::{all, id, to_wire};
 use super::{Fault, Request, decode};
@@ -30,6 +31,13 @@ pub(super) fn request(command: &IdentityCommand) -> Request {
                 principal_ids: to_wire(ids),
             },
         ),
+        IdentityCommand::FetchPreferences => Request::new(
+            preferences::FETCH_PREFERENCES,
+            &preferences::FetchPreferences {},
+        ),
+        IdentityCommand::UpdatePreferences(patch) => {
+            Request::new(preferences::UPDATE_PREFERENCES, &patch.to_wire())
+        }
     }
 }
 
@@ -38,7 +46,9 @@ pub(super) fn on_server(command: &IdentityCommand) -> bool {
     match command {
         IdentityCommand::FetchSessions
         | IdentityCommand::RevokeSessions(_)
-        | IdentityCommand::FetchProfiles { .. } => true,
+        | IdentityCommand::FetchProfiles { .. }
+        | IdentityCommand::FetchPreferences
+        | IdentityCommand::UpdatePreferences(_) => true,
     }
 }
 
@@ -55,6 +65,15 @@ pub(super) fn reply(command: &IdentityCommand, any: &Any) -> Result<IdentityRepl
         IdentityCommand::FetchProfiles { .. } => {
             let list: profiles::Profiles = decode(any, profiles::PROFILES_TYPE)?;
             IdentityReply::Profiles(all(list.profiles, profile)?)
+        }
+        IdentityCommand::FetchPreferences => {
+            let synced: preferences::SyncedPreferences = decode(any, preferences::SYNCED_TYPE)?;
+            // Never changed: the defaults (the server sends them, version 0).
+            IdentityReply::Preferences(Preferences(synced.preferences.unwrap_or_default()))
+        }
+        IdentityCommand::UpdatePreferences(_) => {
+            let now: preferences::Preferences = decode(any, preferences::PREFERENCES_TYPE)?;
+            IdentityReply::Preferences(Preferences(now))
         }
     })
 }
@@ -73,6 +92,10 @@ pub(super) fn push(kind: &str, payload: &[u8]) -> Result<Option<Push>, IdError> 
             }),
             Err(_) => None,
         },
+        preferences::PREFERENCES_UPDATED => preferences::PreferencesUpdated::decode(payload)
+            .ok()
+            .and_then(|u| u.preferences)
+            .map(|p| Push::PreferencesUpdated(Preferences(p))),
         _ => None,
     })
 }

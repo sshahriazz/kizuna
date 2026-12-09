@@ -1,5 +1,6 @@
-//! The client's stores: workspaces, channels, messages and people, as the
-//! server last said them (ADR 038).
+//! The client's stores: workspaces, channels, messages, people, the
+//! person's sessions and preferences, as the server last said them
+//! (ADR 038).
 //!
 //! - **Plain Rust:** no GPUI and no clock reads; time comes from the
 //!   caller.
@@ -7,12 +8,14 @@
 //!   last said and changes only when its caller tells it what was asked,
 //!   answered or pushed (`asked`, `replied`, `pushed`), and hands back what
 //!   to send next (`take_*`).
-//! - **Driven** today by the GPUI session, later by the engine
-//!   (docs/CLIENT-WORK.md, C1.1 and C1.2).
+//! - **Driven** by the engine (`kizuna-client-engine`; docs/CLIENT-WORK.md,
+//!   C1.1 and C1.2), which owns them.
 
 mod channel_store;
 mod message_store;
 mod people_store;
+mod sessions;
+mod settings;
 mod workspaces;
 
 pub use channel_store::Channels;
@@ -21,6 +24,8 @@ pub use message_store::{
     Window,
 };
 pub use people_store::People;
+pub use sessions::{DeviceSessions, SessionsAnswer};
+pub use settings::Settings;
 pub use workspaces::Workspaces;
 
 /// A test's id named `name`: its letters as the id's bytes (zeros after),

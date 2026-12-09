@@ -1,0 +1,122 @@
+//! What views read, each named with the [`crate::Topic`] that says it
+//! changed.
+
+use std::time::Duration;
+
+use kizuna_client_core::backend::{Moment, Network, ServerInfo, SignedOutReason, Status};
+use kizuna_client_core::vault::StoredSession;
+use kizuna_client_store::{Channels, DeviceSessions, Messages, People, Settings, Workspaces};
+
+use crate::{Engine, UpdateRequired};
+
+impl Engine {
+    /// The connection now ([`crate::Topic::Connection`]).
+    #[must_use]
+    pub fn status(&self) -> Status {
+        self.status
+    }
+
+    /// The connection dropped (or the network went) since it was last up:
+    /// screens show a banner over what was saved ([`crate::Topic::Connection`]).
+    #[must_use]
+    pub fn was_down(&self) -> bool {
+        self.was_down
+    }
+
+    /// Who the server said it is when the connection last opened
+    /// ([`crate::Topic::Connection`]).
+    #[must_use]
+    pub fn server(&self) -> Option<&ServerInfo> {
+        self.server.as_ref()
+    }
+
+    /// The server won't accept this build ([`crate::Topic::Connection`]).
+    #[must_use]
+    pub fn update_required(&self) -> Option<&UpdateRequired> {
+        self.update_required.as_ref()
+    }
+
+    /// The network Developer → Network last picked ([`crate::Topic::Connection`]).
+    #[must_use]
+    pub fn network(&self) -> Network {
+        self.network
+    }
+
+    /// How long until commands may go again after one was refused for
+    /// going too fast (`None`: they may now; [`crate::Topic::SlowDown`]).
+    #[must_use]
+    pub fn slow_down(&self, now: Moment) -> Option<Duration> {
+        self.slow_until
+            .map(|until| until - now)
+            .filter(|left| !left.is_zero())
+    }
+
+    /// Commands waiting for the connection ([`crate::Topic::Outbox`]).
+    #[must_use]
+    pub fn waiting(&self) -> usize {
+        self.queued.len()
+    }
+
+    /// Commands sent and not yet answered, those waiting included
+    /// ([`crate::Topic::Outbox`]).
+    #[must_use]
+    pub fn unanswered(&self) -> usize {
+        self.pending.len()
+    }
+
+    /// Talking to a real server (else the simulation).
+    #[must_use]
+    pub fn is_live(&self) -> bool {
+        self.live
+    }
+
+    /// Who is signed in (live; [`crate::Topic::Account`]).
+    #[must_use]
+    pub fn account(&self) -> Option<&StoredSession> {
+        self.account.as_ref()
+    }
+
+    /// Why the server ended the last sign-in, until someone signs in
+    /// again ([`crate::Topic::Account`]): the app asks to sign in.
+    #[must_use]
+    pub fn signed_out(&self) -> Option<SignedOutReason> {
+        self.signed_out
+    }
+
+    /// The person's workspaces ([`crate::Topic::Workspaces`]).
+    #[must_use]
+    pub fn workspaces(&self) -> &Workspaces {
+        &self.workspaces
+    }
+
+    /// Each fetched workspace's channels ([`crate::Topic::Channels`]).
+    #[must_use]
+    pub fn channels(&self) -> &Channels {
+        &self.channels
+    }
+
+    /// Messages per channel, subscriptions and heads ([`crate::Topic::Messages`],
+    /// [`crate::Topic::Subscriptions`], [`crate::Topic::Head`]).
+    #[must_use]
+    pub fn messages(&self) -> &Messages {
+        &self.messages
+    }
+
+    /// Who people are ([`crate::Topic::People`]).
+    #[must_use]
+    pub fn people(&self) -> &People {
+        &self.people
+    }
+
+    /// Where the person is signed in ([`crate::Topic::Sessions`]).
+    #[must_use]
+    pub fn sessions(&self) -> &DeviceSessions {
+        &self.sessions
+    }
+
+    /// The person's preferences ([`crate::Topic::Preferences`]).
+    #[must_use]
+    pub fn settings(&self) -> &Settings {
+        &self.settings
+    }
+}

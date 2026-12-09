@@ -180,21 +180,32 @@ fn going_too_fast_says_slow_down_until_the_wait_is_over() {
 }
 
 #[test]
-fn a_signed_in_welcome_fetches_the_workspaces_again() {
+fn a_signed_in_welcome_fetches_the_workspaces_and_preferences_again() {
     let (mut e, script) = signed_in();
     script.say(Event::Welcome(welcome(true)));
     let update = e.poll(at(1));
     assert_eq!(
         update.topics,
-        [Topic::Connection, Topic::Outbox, Topic::Workspaces]
+        [
+            Topic::Connection,
+            Topic::Outbox,
+            Topic::Workspaces,
+            Topic::Preferences
+        ]
     );
-    assert_eq!(script.take_sent(), [(1, requests::my_workspaces())]);
+    assert_eq!(update.notices, [Notice::Welcomed(welcome(true))]);
+    assert_eq!(
+        script.take_sent(),
+        [(1, requests::my_workspaces()), (2, requests::preferences())]
+    );
     assert_eq!(e.server(), Some(&welcome(true)));
 
     // Signed out: who the server is, nothing to fetch.
     let (mut e, script) = signed_out();
     script.say(Event::Welcome(welcome(false)));
-    assert_eq!(e.poll(at(1)).topics, [Topic::Connection]);
+    let update = e.poll(at(1));
+    assert_eq!(update.topics, [Topic::Connection]);
+    assert_eq!(update.notices, [Notice::Welcomed(welcome(false))]);
     assert!(script.take_sent().is_empty());
 }
 
@@ -205,7 +216,16 @@ fn update_required_shows_until_a_connection_is_taken() {
         min_client_version: "9.0.0".into(),
         release_url: "https://example.org/release".into(),
     });
-    assert_eq!(e.poll(at(1)).topics, [Topic::Connection]);
+    let update = e.poll(at(1));
+    assert_eq!(update.topics, [Topic::Connection]);
+    assert_eq!(
+        update.notices,
+        [Notice::UpdateRequired(crate::UpdateRequired {
+            min_client_version: "9.0.0".into(),
+            release_url: "https://example.org/release".into(),
+        })],
+        "the update screen, once"
+    );
     assert_eq!(
         e.update_required().map(|u| u.min_client_version.as_str()),
         Some("9.0.0")
@@ -269,21 +289,15 @@ fn the_server_ending_the_session_forgets_it_once() {
         update.effects,
         [Effect::ForgetSession, Effect::ForgetAccountState]
     );
+    assert_eq!(
+        update.notices,
+        [Notice::SignedOut(SignedOutReason::Expired)]
+    );
     assert_eq!(e.signed_out(), Some(SignedOutReason::Expired));
     assert!(e.account().is_none());
     // The old connection heard it late: already done.
     script.say(Event::SignedOut(SignedOutReason::Revoked));
     quiet(&mut e, at(2));
-}
-
-#[test]
-fn another_session_ending_is_a_notice_not_a_topic() {
-    let (mut e, script) = signed_in();
-    let push = Push::SessionRevoked { id: id("other") };
-    script.say(Event::Pushed(push.clone()));
-    let update = e.poll(at(1));
-    assert!(update.topics.is_empty());
-    assert_eq!(update.notices, [Notice::Pushed(push)]);
 }
 
 #[test]
@@ -303,4 +317,11 @@ fn the_next_wake_is_the_backends_or_the_end_of_slow_down_whichever_is_first() {
     assert_eq!(e.poll(at(100)).next_wake, Some(at(600)));
     script.set_wake(None);
     assert_eq!(e.next_wake(), Some(at(600)));
+}
+
+#[test]
+fn countdowns_round_up() {
+    assert_eq!(crate::seconds(Duration::from_millis(4001)), 5);
+    assert_eq!(crate::seconds(Duration::from_secs(4)), 4);
+    assert_eq!(crate::seconds(Duration::ZERO), 0);
 }

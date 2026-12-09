@@ -252,3 +252,49 @@ fn sessions_are_listed_this_device_first_and_revoked() {
     );
     assert_eq!(fetch(&mut b, t).len(), 1);
 }
+
+#[test]
+fn preferences_change_by_the_contract_s_rules() {
+    use crate::backend::preferences::{BAD_TEXT_SIZE, Density};
+    use crate::backend::{Preferences, PreferencesPatch};
+    let t = Moment::ZERO;
+    let mut b = MockBackend::connected();
+    let answer = |b: &mut MockBackend, command: IdentityCommand| {
+        let id = b.send(Command::Identity(command), t);
+        match answered(b.poll(t + BASE_RTT)).pop() {
+            Some(Event::Reply(got, result)) if got == id => result,
+            other => panic!("an answer, got {other:?}"),
+        }
+    };
+    let prefs = |result: Result<Reply, BackendError>| match result {
+        Ok(Reply::Identity(IdentityReply::Preferences(p))) => p,
+        other => panic!("preferences, got {other:?}"),
+    };
+    // Never changed: the defaults, version 0.
+    let start = prefs(answer(&mut b, IdentityCommand::FetchPreferences));
+    assert_eq!(start, Preferences::default());
+    let mut compact = PreferencesPatch::default();
+    compact.set.0.density = Some(Density::Compact.into());
+    let now = prefs(answer(
+        &mut b,
+        IdentityCommand::UpdatePreferences(compact.clone()),
+    ));
+    assert_eq!((now.density(), now.version), (Density::Compact, 1));
+    // Again: nothing changes, nothing is written.
+    let same = prefs(answer(&mut b, IdentityCommand::UpdatePreferences(compact)));
+    assert_eq!(same.version, 1);
+    // A rule broken: the server's code and words, and nothing written.
+    let mut huge = PreferencesPatch::default();
+    huge.set.0.text_size_percent = Some(400);
+    assert_eq!(
+        answer(&mut b, IdentityCommand::UpdatePreferences(huge)),
+        Err(BackendError::Api(ApiError::new(
+            ErrorCode::Invalid,
+            BAD_TEXT_SIZE
+        )))
+    );
+    assert_eq!(
+        prefs(answer(&mut b, IdentityCommand::FetchPreferences)).version,
+        1
+    );
+}

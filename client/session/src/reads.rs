@@ -1,0 +1,134 @@
+//! What views read: the engine's state, and what the binding keeps
+//! (the announcement).
+
+use std::time::{Duration, Instant};
+
+use kizuna_client_core::backend::{Network, ServerInfo, SignedOutReason, Status};
+use kizuna_client_core::vault::StoredSession;
+use kizuna_client_engine::{Engine, UpdateRequired};
+use kizuna_client_store::{Channels, DeviceSessions, Messages, People, Settings, Workspaces};
+
+use crate::{Announcement, ScreenState, Session, screen_state};
+
+impl Session {
+    /// The engine, for views that read a topic's state or revision.
+    #[must_use]
+    pub fn engine(&self) -> &Engine {
+        &self.engine
+    }
+
+    /// Messages per channel (the open one and the recently opened), the
+    /// subscriptions, channel heads, and your messages on their way.
+    #[must_use]
+    pub fn messages(&self) -> &Messages {
+        self.engine.messages()
+    }
+
+    /// Who people are: the signed-in person and the authors seen so far.
+    #[must_use]
+    pub fn people(&self) -> &People {
+        self.engine.people()
+    }
+
+    /// The person's workspaces on a live server, as it last said (empty
+    /// and not loaded signed out, or in the simulation).
+    #[must_use]
+    pub fn workspaces(&self) -> &Workspaces {
+        self.engine.workspaces()
+    }
+
+    /// Each workspace's channels and categories, as the server last said:
+    /// `channels().get(workspace)`, with `loaded`, `fetching` and `error`
+    /// per workspace. Empty until [`Session::fetch_channels`] asks.
+    #[must_use]
+    pub fn channels(&self) -> &Channels {
+        self.engine.channels()
+    }
+
+    /// Where the person is signed in (after [`Session::fetch_sessions`]).
+    #[must_use]
+    pub fn sessions(&self) -> &DeviceSessions {
+        self.engine.sessions()
+    }
+
+    /// The person's preferences (fetched on every signed-in connection).
+    #[must_use]
+    pub fn settings(&self) -> &Settings {
+        self.engine.settings()
+    }
+
+    /// Who is signed in (live; `None` signed out, or the simulation).
+    #[must_use]
+    pub fn account(&self) -> Option<&StoredSession> {
+        self.engine.account()
+    }
+
+    /// Why the server ended the last sign-in, until someone signs in again.
+    #[must_use]
+    pub fn signed_out(&self) -> Option<SignedOutReason> {
+        self.engine.signed_out()
+    }
+
+    /// Talking to a real server (else the simulation).
+    #[must_use]
+    pub fn is_live(&self) -> bool {
+        self.engine.is_live()
+    }
+
+    /// Who the server said it is when the connection last opened.
+    #[must_use]
+    pub fn server(&self) -> Option<&ServerInfo> {
+        self.engine.server()
+    }
+
+    /// The server won't accept this build (the update screen shows).
+    #[must_use]
+    pub fn update_required(&self) -> Option<&UpdateRequired> {
+        self.engine.update_required()
+    }
+
+    /// How long until commands may go again, after one was refused for
+    /// going too fast (`None`: they may now).
+    #[must_use]
+    pub fn slow_down(&self, now: Instant) -> Option<Duration> {
+        self.engine.slow_down(self.clock.moment(now))
+    }
+
+    /// The connection now.
+    #[must_use]
+    pub fn status(&self) -> Status {
+        self.engine.status()
+    }
+
+    /// What screens show for the connection now ([`screen_state()`]):
+    /// populated, or offline or reconnecting with a banner over what was
+    /// saved.
+    #[must_use]
+    pub fn screen_state(&self) -> ScreenState {
+        screen_state(self.engine.status(), self.engine.was_down())
+    }
+
+    /// Commands waiting in the outbox for the connection.
+    #[must_use]
+    pub fn waiting(&self) -> usize {
+        self.engine.waiting()
+    }
+
+    /// Commands sent and not yet answered (the outbox's included).
+    #[must_use]
+    pub fn unanswered(&self) -> usize {
+        self.engine.unanswered()
+    }
+
+    /// The network Developer → Network last picked.
+    #[must_use]
+    pub fn network(&self) -> Network {
+        self.engine.network()
+    }
+
+    /// What screen readers should hear now, if anything.
+    #[must_use]
+    pub fn announcement(&self) -> Option<&Announcement> {
+        self.announcement.as_ref()
+    }
+}

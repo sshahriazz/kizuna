@@ -1,5 +1,6 @@
-//! Guards v1 had in the app (C33): what the server says reaches views, and
-//! the end of a session wipes what this device kept of the person.
+//! Guards v1 had in the app (C33): what the server says reaches views, the
+//! end of a session wipes what this device kept of the person, and a
+//! sign-in is kept (C14: the engine's effects, run with the host's vault).
 
 use super::*;
 
@@ -21,7 +22,8 @@ impl Drop for Kept {
 }
 
 /// Device state and the person's state, saved; the session signed in with
-/// them, wired as `init_live` wires the app's.
+/// them, wired as `init_live` wires the app's (the host supplies the
+/// vault and the state folder).
 fn signed_in_with_prefs(
     name: &str,
     cx: &mut TestAppContext,
@@ -37,13 +39,17 @@ fn signed_in_with_prefs(
         .account()
         .save("rail", &vec!["acme".to_owned()])
         .unwrap();
-    let (session, inject, _) = signed_in(cx);
-    session.update(cx, |s, cx| {
-        let account = s.account.clone();
-        kept.vault.save(BASE, account.as_ref().unwrap()).unwrap();
-        let vault: Arc<dyn Vault> = kept.vault.clone();
-        s.attach_live(BASE.into(), vault, Some(kept.prefs.clone()), account, cx);
-    });
+    kept.vault.save(BASE, &ada()).unwrap();
+    let backend = Injecting::new(MockBackend::connected());
+    let inject = backend.inject.clone();
+    let vault: Arc<dyn Vault> = kept.vault.clone();
+    let host = Host {
+        base_url: Some(BASE.into()),
+        vault: Some(vault),
+        prefs: Some(kept.prefs.clone()),
+        identity_host: None,
+    };
+    let session = live_on(Box::new(backend), Some(ada()), host, cx);
     (session, inject, kept)
 }
 
@@ -126,4 +132,36 @@ fn signing_out_here_wipes_it_too(cx: &mut TestAppContext) {
 
     assert_wiped(&kept);
     assert!(session.read_with(cx, |s, _| s.account().is_none()));
+}
+
+/// Signing in keeps the session in the vault (with this device's id, kept
+/// past signing out); a changed username is kept too. The engine decides;
+/// the binding runs it with the host's vault and address.
+#[gpui::test]
+fn signing_in_keeps_the_session_where_the_host_says(cx: &mut TestAppContext) {
+    let vault = Arc::new(MemoryVault::default());
+    let shared: Arc<dyn Vault> = vault.clone();
+    let host = Host {
+        base_url: Some(BASE.into()),
+        vault: Some(shared),
+        ..Host::default()
+    };
+    let backend = Injecting::new(MockBackend::connected());
+    let session = live_on(Box::new(backend), None, host, cx);
+    let (heard, _sub) = listen(&session, cx);
+    let kept = session.update(cx, |s, cx| s.sign_in_as(ada(), cx));
+    assert_eq!(kept, Ok(()));
+    assert_eq!(vault.load(BASE), Ok(Some(ada())));
+    assert_eq!(vault.device(BASE).as_deref(), Some("d"));
+    assert!(heard.borrow().contains(&SessionEvent::Account));
+    assert_eq!(
+        session.read_with(cx, |s, _| s.people().me().map(|p| p.id)),
+        Some(me())
+    );
+
+    let mut principal = ada().principal;
+    principal.username = "ada.l".into();
+    session.update(cx, |s, cx| s.update_principal(principal.clone(), cx));
+    let saved = vault.load(BASE).unwrap().unwrap();
+    assert_eq!(saved.principal, principal, "kept too");
 }

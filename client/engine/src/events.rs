@@ -4,11 +4,10 @@
 use std::time::Duration;
 
 use kizuna_client_core::backend::{
-    BackendError, CommandId, Event, Moment, PersonId, Push, Reply, ServerInfo, SignedOutReason,
-    Status, WorkspaceId,
+    BackendError, CommandId, Event, Moment, PersonId, Push, Reply, ServerInfo, Status, WorkspaceId,
 };
 
-use crate::{Effect, Engine, Notice, Topic, UpdateRequired};
+use crate::{Engine, Notice, Topic, UpdateRequired};
 
 impl Engine {
     pub(crate) fn apply(&mut self, event: Event, now: Moment) {
@@ -27,11 +26,13 @@ impl Engine {
                 min_client_version,
                 release_url,
             } => {
-                self.update_required = Some(UpdateRequired {
+                let required = UpdateRequired {
                     min_client_version,
                     release_url,
-                });
+                };
+                self.update_required = Some(required.clone());
                 self.topics.mark(Topic::Connection);
+                self.notices.push(Notice::UpdateRequired(required));
             }
             Event::SignedOut(reason) => self.server_signed_out(reason),
             Event::Pushed(push) => self.pushed(push),
@@ -106,6 +107,17 @@ impl Engine {
         if self.people.replied(id, &result) {
             self.topics.mark(Topic::People);
         }
+        let sessions = self.sessions.replied(id, &result);
+        if sessions.changed {
+            self.topics.mark(Topic::Sessions);
+        }
+        if sessions.fetch_again {
+            // What is still signed in comes back.
+            self.fetch_sessions(now);
+        }
+        if self.settings.replied(id, &result) {
+            self.topics.mark(Topic::Preferences);
+        }
         self.notices.push(Notice::Replied(id, result));
     }
 
@@ -113,14 +125,19 @@ impl Engine {
     /// lists, and is live again for what was open.
     fn welcomed(&mut self, info: ServerInfo, now: Moment) {
         let signed_in = info.principal_id.is_some();
-        self.server = Some(info);
+        self.server = Some(info.clone());
         // It took this build.
         self.update_required = None;
         self.topics.mark(Topic::Connection);
+        self.notices.push(Notice::Welcomed(info));
         if !signed_in {
             return;
         }
         self.fetch_workspaces(now);
+        self.fetch_preferences(now);
+        if self.sessions.wanted() {
+            self.fetch_sessions(now);
+        }
         let asked: Vec<WorkspaceId> = self.channels.workspaces().collect();
         for workspace in asked {
             self.ask_channels(workspace, now);
@@ -142,23 +159,6 @@ impl Engine {
         }
     }
 
-    /// The server no longer takes the session (the connection already went
-    /// on signed out): forget it, and what this device kept of the person.
-    fn server_signed_out(&mut self, reason: SignedOutReason) {
-        // Signed out here already (the old connection heard it late), or
-        // the simulation.
-        if !self.live || self.account.is_none() {
-            return;
-        }
-        self.account = None;
-        self.signed_out = Some(reason);
-        self.topics.mark(Topic::Account);
-        self.sync_me();
-        self.forget_workspaces();
-        self.effects.push(Effect::ForgetSession);
-        self.effects.push(Effect::ForgetAccountState);
-    }
-
     fn pushed(&mut self, push: Push) {
         if self.workspaces.pushed(&push) {
             self.topics.mark(Topic::Workspaces);
@@ -166,11 +166,14 @@ impl Engine {
         if let Some(workspace) = self.channels.pushed(&push) {
             self.topics.mark(Topic::Channels(workspace));
         }
+        if self.sessions.pushed(&push) {
+            self.topics.mark(Topic::Sessions);
+        }
+        if self.settings.pushed(&push) {
+            self.topics.mark(Topic::Preferences);
+        }
         // Messages and heads: the store says, at settle.
         self.messages.pushed(&push);
-        if matches!(push, Push::SessionOpened(_) | Push::SessionRevoked { .. }) {
-            self.notices.push(Notice::Pushed(push));
-        }
     }
 
     /// A command was refused for going too fast: say so once, and wait
@@ -184,7 +187,7 @@ impl Engine {
             self.topics.mark(Topic::SlowDown);
         }
         if !already {
-            let secs = seconds(retry_after);
+            let secs = crate::seconds(retry_after);
             let unit = if secs == 1 { "second" } else { "seconds" };
             self.announce(
                 format!("Slow down. You can send again in {secs} {unit}."),
@@ -200,9 +203,4 @@ impl Engine {
             self.topics.mark(Topic::SlowDown);
         }
     }
-}
-
-/// Whole seconds in `left`, rounded up (what a countdown shows).
-fn seconds(left: Duration) -> u64 {
-    left.as_secs() + u64::from(left.subsec_nanos() > 0)
 }

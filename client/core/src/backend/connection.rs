@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use super::{
     BackendError, Category, Channel, ChannelHead, ChatMessage, CommandId, DeviceSessionId, Moment,
-    PersonId, Platform, Reply, Workspace,
+    PersonId, Platform, Preferences, Reply, Workspace,
 };
 /// One place the person is signed in (the catalog's `Session`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,6 +30,9 @@ pub enum Push {
     SessionOpened(DeviceSession),
     /// One of the person's other sessions ended.
     SessionRevoked { id: DeviceSessionId },
+    /// The person changed their preferences on another device: all of
+    /// them, now (`identity.preferences_updated`).
+    PreferencesUpdated(Preferences),
     /// The person made a workspace on another device.
     WorkspaceCreated(Workspace),
     /// The person joined a workspace on another device.

@@ -392,6 +392,7 @@ impl Messages {
             }
             Push::SessionOpened(_)
             | Push::SessionRevoked { .. }
+            | Push::PreferencesUpdated(_)
             | Push::WorkspaceCreated(_)
             | Push::WorkspaceJoined(_)
             | Push::ChannelCreated(_)

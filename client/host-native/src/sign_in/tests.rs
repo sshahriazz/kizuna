@@ -6,8 +6,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use kizuna_client_core::sign_in::{CALLBACK_PATH, parse_query};
+use kizuna_client_engine::sign_in::challenge;
 use kizuna_contract_identity::{Platform, Principal, SCHEMA_VERSION, SignedIn};
 
 use super::*;
@@ -285,13 +287,4 @@ fn no_server_is_unreachable() {
         start("http://127.0.0.1:9", Flow::SignIn),
         Err(SignInError::Unreachable(_))
     ));
-}
-
-#[test]
-fn pkce_challenge_is_rfc_7636s() {
-    // RFC 7636 appendix B.
-    assert_eq!(
-        challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
-        "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
-    );
 }

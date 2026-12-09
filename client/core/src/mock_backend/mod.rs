@@ -69,7 +69,8 @@ use kizuna_contract_conversation::Posters;
 use self::clock::WallClock;
 use crate::backend::{
     BackendError, Category, Channel, ChannelId, ChatMessage, Command, CommandId, DeviceSessionId,
-    Event, Invite, MessagingReply, Push, Reply, Status, Workspace, WorkspaceId, WorkspacePolicy,
+    Event, Invite, MessagingReply, Preferences, Push, Reply, Status, Workspace, WorkspaceId,
+    WorkspacePolicy,
 };
 
 mod clock;
@@ -219,6 +220,8 @@ pub struct MockBackend {
     sends: Bucket,
     /// Sessions signed out so far.
     revoked: HashSet<DeviceSessionId>,
+    /// The person's preferences (never changed: the defaults, version 0).
+    preferences: Preferences,
     /// Workspaces made so far.
     workspaces: Vec<Workspace>,
     /// Invites made (and test ones), each with its workspace.
@@ -289,6 +292,7 @@ impl MockBackend {
             posted: HashMap::new(),
             sends: Bucket::default(),
             revoked: HashSet::new(),
+            preferences: Preferences::default(),
             workspaces: Vec::new(),
             invites: Vec::new(),
             // The server's default: everyone signed in may create one.

@@ -1,6 +1,6 @@
 [package]
 name = "kizuna-session"
-description = "The connection to the server (Backend) as GPUI state, driving the stores (kizuna-client-store): its status, announcements and command replies."
+description = "The client engine (kizuna-client-engine) as GPUI state: drives it from GPUI timers, turns its topics and notices into events for views, and runs its effects (announcements, the keychain, state files, HTTP)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,7 +10,8 @@ publish.workspace = true
 gpui.workspace = true
 kizuna-build-info.workspace = true
 kizuna-client-core.workspace = true
-# The stores it drives (C2).
+# The logic it drives (C14), and the stores views read through it.
+kizuna-client-engine.workspace = true
 kizuna-client-store.workspace = true
 # The live connection, HTTP calls and the keychain (C1).
 kizuna-client-host-native.workspace = true

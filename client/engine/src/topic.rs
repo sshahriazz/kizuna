@@ -21,9 +21,11 @@ use kizuna_client_core::backend::{ChannelId, WorkspaceId};
 pub enum Topic {
     /// The connection: its status (with the round trip), whether it
     /// dropped since it was last up (what screens show: a banner over what
-    /// was saved), who the server is and whether it wants a newer build.
+    /// was saved), who the server is, whether it wants a newer build, and
+    /// the network Developer → Network simulates.
     /// [`crate::Engine::status`], [`crate::Engine::was_down`],
-    /// [`crate::Engine::server`], [`crate::Engine::update_required`].
+    /// [`crate::Engine::server`], [`crate::Engine::update_required`],
+    /// [`crate::Engine::network`].
     Connection,
     /// The "Slow down" countdown after a command was refused for going too
     /// fast: it started or ended ([`crate::Engine::slow_down`]). The
@@ -55,6 +57,12 @@ pub enum Topic {
     Messages(ChannelId),
     /// One channel's head moved (`Messages::head`): unread, badges.
     Head(ChannelId),
+    /// Where the person is signed in, with loading and failure
+    /// ([`crate::Engine::sessions`]).
+    Sessions,
+    /// The person's preferences (appearance, accessibility, shortcuts),
+    /// with loading and failure ([`crate::Engine::settings`]).
+    Preferences,
 }
 
 /// How many times a topic has changed, as the engine-wide count of

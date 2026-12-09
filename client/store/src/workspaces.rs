@@ -130,6 +130,7 @@ impl Workspaces {
             Push::WorkspaceCreated(w) | Push::WorkspaceJoined(w) => self.add(w),
             Push::SessionOpened(_)
             | Push::SessionRevoked { .. }
+            | Push::PreferencesUpdated(_)
             | Push::ChannelCreated(_)
             | Push::CategoryCreated(_)
             | Push::MessagePosted(_)

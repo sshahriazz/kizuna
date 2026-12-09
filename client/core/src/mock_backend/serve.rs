@@ -89,6 +89,20 @@ impl MockBackend {
                 Ok(IdentityReply::SessionsRevoked(n))
             }
             IdentityCommand::FetchProfiles { ids } => fetch_profiles(ids),
+            IdentityCommand::FetchPreferences => {
+                Ok(IdentityReply::Preferences(self.preferences.clone()))
+            }
+            IdentityCommand::UpdatePreferences(patch) => {
+                // As the server: a patch that changes nothing writes nothing.
+                let changed = self
+                    .preferences
+                    .apply(patch)
+                    .map_err(|why| ApiError::new(ErrorCode::Invalid, why))?;
+                if changed {
+                    self.preferences.0.version += 1;
+                }
+                Ok(IdentityReply::Preferences(self.preferences.clone()))
+            }
         }
     }
 

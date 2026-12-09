@@ -34,6 +34,7 @@ pub use self::connection::*;
 pub use self::error::*;
 pub use self::id::*;
 pub use self::message::*;
+pub use self::preferences::{Preferences, PreferencesPatch};
 pub use self::workspace::*;
 pub use crate::time::Moment;
 
@@ -54,6 +55,7 @@ mod connection;
 mod error;
 mod id;
 mod message;
+pub mod preferences;
 mod workspace;
 
 /// Channel and category names, limits and the server's refusals (the

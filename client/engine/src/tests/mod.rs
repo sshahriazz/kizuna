@@ -1,15 +1,18 @@
 //! The engine's tests: plain Rust, a fake clock (moments made up), no
-//! window. A scripted backend ([`Script`]) records what the engine sends
+//! window (C15 brings `kizuna-session`'s GPUI tests here too). A scripted backend ([`Script`]) records what the engine sends
 //! and hands it the events a test queues, so each test sees exactly what
 //! an intent or an event marks. `mock` runs the simulation end to end.
 //!
 //! The rule under test (C2.1): each intent and each event marks exactly
 //! the topics whose state it changed, and no others; revisions only grow.
 
+mod account;
 mod events;
 mod intents;
 mod mock;
 mod revisions;
+mod sending;
+mod settings;
 
 use std::cell::RefCell;
 use std::collections::VecDeque;

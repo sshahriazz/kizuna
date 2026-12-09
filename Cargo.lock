@@ -3978,8 +3978,12 @@ dependencies = [
 name = "kizuna-client-engine"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "kizuna-client-core",
  "kizuna-client-store",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -3993,13 +3997,13 @@ dependencies = [
  "keyring",
  "kizuna-build-info",
  "kizuna-client-core",
+ "kizuna-client-engine",
  "kizuna-client-protocol",
  "kizuna-contract-directory",
  "kizuna-contract-envelope",
  "kizuna-contract-health",
  "kizuna-contract-identity",
  "kizuna-contract-messaging",
- "ring",
  "rustls",
  "serde",
  "serde_json",
@@ -4493,6 +4497,7 @@ dependencies = [
  "gpui-pre",
  "kizuna-build-info",
  "kizuna-client-core",
+ "kizuna-client-engine",
  "kizuna-client-host-native",
  "kizuna-client-store",
 ]

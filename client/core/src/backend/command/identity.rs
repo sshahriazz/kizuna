@@ -2,7 +2,9 @@
 //! people's profiles.
 
 use super::{Command, Reply};
-use crate::backend::{DeviceSession, DeviceSessionId, PersonId, Profile};
+use crate::backend::{
+    DeviceSession, DeviceSessionId, PersonId, Preferences, PreferencesPatch, Profile,
+};
 
 /// What the app asks identity.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,6 +18,12 @@ pub enum IdentityCommand {
     /// ids). Ids the person may not see are left out of the answer, like
     /// unknown ones.
     FetchProfiles { ids: Vec<PersonId> },
+    /// The person's preferences (`identity.fetch_preferences`, slice 3.6;
+    /// after sign-in and on every signed-in connection).
+    FetchPreferences,
+    /// Changes the preferences (`identity.update_preferences`); the
+    /// answer is all of them, now.
+    UpdatePreferences(PreferencesPatch),
 }
 
 /// Which sessions [`IdentityCommand::RevokeSessions`] signs out.
@@ -36,6 +44,8 @@ pub enum IdentityReply {
     SessionsRevoked(u32),
     /// The profiles asked for that the person may see.
     Profiles(Vec<Profile>),
+    /// The preferences now (both preference commands answer with them).
+    Preferences(Preferences),
 }
 
 impl From<IdentityCommand> for Command {

@@ -70,7 +70,7 @@ impl Pending {
                 .map(|(_, v)| v.clone())
         };
         // Another sign-in's answer (an old tab): not ours.
-        if get("state").as_deref() != Some(self.state.as_str()) {
+        if !self.secrets.state_matches(get("state").as_deref()) {
             let _ = respond(&mut stream, "400 Bad Request", &page(Page::Stale));
             return None;
         }

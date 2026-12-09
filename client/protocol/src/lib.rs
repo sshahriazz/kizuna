@@ -36,12 +36,12 @@
 //! 3. **The mock:** its arm in `MockBackend`'s `serve_identity`
 //!    (`client/core/src/mock_backend/serve.rs`), answering as the server
 //!    does, and in `dispatch`'s rate-limit match there.
-//! 4. **The engine:** who sends it and where the reply goes
-//!    (`client/engine/src/requests.rs`).
-//! 5. **Until C14** moves the rest into the engine, also
-//!    `kizuna-session` (`client/session/src/lib.rs`), where the app's
-//!    calls send commands, and the store if the command is a retried
-//!    send (`client/store/src/message_store/outbox.rs`, `retry`).
+//! 4. **The engine:** who sends it (`client/engine/src/requests.rs`, the
+//!    only place commands are named), the intent that asks for it, and
+//!    where the reply goes (`client/engine/src/events.rs`). The app never
+//!    sends a command itself; it hands the engine an intent.
+//! 5. **The store,** if the command is a retried send
+//!    (`client/store/src/message_store/outbox.rs`, `retry`).
 //!
 //! The routing in `wire/mod.rs`, the live backend and `HybridBackend`
 //! match contexts, not commands; the matches above are exhaustive, so the

@@ -1,46 +1,66 @@
 //! The client engine (ADR 038; plan steps C1.2 and C2.1): what to fetch
-//! when, and what changed, as plain Rust.
+//! when, what to send, and what changed, as plain Rust. It owns the
+//! client's logic; the GPUI binding (`kizuna-session`) and, later,
+//! Flutter's only drive it and run its effects.
 //!
-//! **The loop.** The host (the GPUI binding today, Flutter later) hands
-//! the [`Engine`] [`Intent`]s ([`Engine::handle`], answered at once with an
-//! [`Outcome`]) and polls it ([`Engine::poll`]) after intents, when the
-//! backend has news, and at the [`Update::next_wake`] it was given. Each
+//! **The loop.** The host hands the [`Engine`] [`Intent`]s
+//! ([`Engine::handle`], answered at once with an [`Outcome`]) and polls it
+//! ([`Engine::poll`]) after intents, when the backend has news
+//! ([`Engine::news`]), and at the [`Update::next_wake`] it was given. Each
 //! poll returns an [`Update`]:
 //!
 //! - **topics** that changed ([`Topic`]), each with a [`Revision`] that
 //!   only grows ([`Engine::revision`]): a view redraws only for the topics
 //!   it shows. Every change marks exactly the topics whose state changed,
 //!   and no others.
-//! - **effects** ([`Effect`]): I/O for the host (announcements, forgetting
-//!   the kept session, ending it at the server).
+//! - **effects** ([`Effect`]): I/O for the host (announcements, keeping or
+//!   forgetting the session, ending it at the server). The host supplies
+//!   what the engine never holds: the server's address, the vault, this
+//!   device's state folder and the identity host.
 //! - **notices** ([`Notice`]): what happened once (replies, messages that
-//!   arrived live, sends that landed).
+//!   arrived live, sends that landed, a connection welcomed).
 //!
-//! **Sans-IO.** No sockets, threads, clock reads or GPUI: time comes in as
-//! the `now` of [`Engine::handle`] and [`Engine::poll`] (a [`Moment`] on the
-//! host's monotonic clock), so tests drive it with a fake clock and no
-//! window. It owns the stores (`kizuna-client-store`) and drives a
-//! [`Backend`] (the trait stays in `kizuna-client-core`): the simulation,
-//! or the live connection whose socket the host runs.
+//! **Sans-IO.** No sockets, threads, clock reads, randomness or GPUI: time
+//! comes in as the `now` of [`Engine::handle`] and [`Engine::poll`] (a
+//! [`Moment`] on the host's monotonic clock), wall time and random bytes
+//! come in with the intents that need them, so tests drive it with a fake
+//! clock and no window. It owns the stores (`kizuna-client-store`) and
+//! drives a [`Backend`] (the trait stays in `kizuna-client-core`): the
+//! simulation, or the live connection whose socket the host runs.
 //!
-//! **Today (C13)** this is the skeleton: its types and a few intents end to
-//! end (opening a channel, fetching channels and workspaces, a command,
-//! Retry, signing out) and every backend event applied. `kizuna-session`
-//! still drives the app; C14 moves the rest of its logic here (optimistic
-//! sends, history paging, sign-in) and C16 makes it the thin binding.
+//! **What it does** (C14 moved it here from `kizuna-session`):
+//!
+//! - the connection: its status, what screen readers hear when it drops
+//!   and comes back, the outbox, "Slow down" after going too fast, an old
+//!   build, Developer → Network (`events`);
+//! - every signed-in connection starts from the server's lists again
+//!   (workspaces, opened workspaces' channels, subscriptions, preferences,
+//!   the sessions list once asked for) and catches up on history;
+//! - messages: subscribing to the open and recent channels, history pages,
+//!   optimistic sends with Retry and Discard (`messages`);
+//! - workspaces and channels (`intents`); the person's sessions and
+//!   preferences (`settings`);
+//! - signing in and out, and the server ending a sign-in (`account`);
+//!   PKCE's secrets and the nonce check for the host's browser flow
+//!   ([`sign_in`]).
 //!
 //! The parts: [`Topic`] and [`Revision`] (`topic`), [`Intent`] and
 //! [`Outcome`] (`intent`), [`Update`], [`Effect`] and [`Notice`]
-//! (`output`), the intents handled (`intents`), backend events applied
+//! (`output`), what views read (`reads`), backend events applied
 //! (`events`), what the stores want sent after each poll (`settle`), and
 //! the commands the engine builds (`requests`, the one place naming them).
 
+mod account;
 mod events;
 mod intent;
 mod intents;
+mod messages;
 mod output;
+mod reads;
 mod requests;
+mod settings;
 mod settle;
+pub mod sign_in;
 mod topic;
 
 #[cfg(test)]
@@ -50,10 +70,10 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use kizuna_client_core::backend::{
-    Backend, Command, CommandId, Moment, ServerInfo, SignedOutReason, Status,
+    Backend, Command, CommandId, Moment, Network, ServerInfo, SignedOutReason, Status,
 };
 use kizuna_client_core::vault::StoredSession;
-use kizuna_client_store::{Channels, Messages, People, Workspaces};
+use kizuna_client_store::{Channels, DeviceSessions, Messages, People, Settings, Workspaces};
 
 pub use intent::{Intent, Outcome};
 pub use output::{Effect, Notice, Update};
@@ -93,6 +113,8 @@ pub struct Engine {
     /// Who the server said it is when the connection last opened.
     server: Option<ServerInfo>,
     update_required: Option<UpdateRequired>,
+    /// The network Developer → Network last picked.
+    network: Network,
     /// Sent and not yet answered.
     pending: BTreeSet<CommandId>,
     /// Of those, waiting in the outbox.
@@ -107,6 +129,8 @@ pub struct Engine {
     channels: Channels,
     messages: Messages,
     people: People,
+    sessions: DeviceSessions,
+    settings: Settings,
     topics: Topics,
     /// For the next poll's [`Update`].
     effects: Vec<Effect>,
@@ -130,6 +154,7 @@ impl Engine {
             was_down: false,
             server: None,
             update_required: None,
+            network: Network::Normal,
             pending: BTreeSet::new(),
             queued: BTreeSet::new(),
             slow_until: None,
@@ -139,6 +164,8 @@ impl Engine {
             channels: Channels::default(),
             messages: Messages::default(),
             people: People::default(),
+            sessions: DeviceSessions::default(),
+            settings: Settings::default(),
             topics: Topics::default(),
             effects: Vec::new(),
             notices: Vec::new(),
@@ -155,13 +182,32 @@ impl Engine {
     pub fn handle(&mut self, intent: Intent, now: Moment) -> Outcome {
         match intent {
             Intent::OpenChannel { channel } => self.open_channel(channel, now),
+            Intent::LoadOlder { channel } => done(self.messages.want_older(channel)),
+            Intent::LoadNewer { channel } => done(self.messages.want_newer(channel)),
+            Intent::JumpToPresent { channel } => done(self.messages.want_present(channel)),
+            Intent::SendMessage {
+                workspace,
+                channel,
+                text,
+                written_at_ms,
+            } => self.send_message(workspace, channel, &text, written_at_ms, now),
+            Intent::RetryMessage { local } => self.retry_message(local, now),
+            Intent::DiscardMessage { local } => done(self.messages.discard(local)),
             Intent::FetchChannels { workspace } => self.fetch_channels(workspace, now),
             Intent::RefreshWorkspaces => self.refresh_workspaces(now),
+            Intent::FetchSessions => self
+                .fetch_sessions(now)
+                .map_or(Outcome::Unchanged, Outcome::Sent),
+            Intent::RevokeSessions { target } => self.revoke_sessions(target, now),
+            Intent::UpdatePreferences { patch } => self.update_preferences(patch, now),
             Intent::Send { command } => Outcome::Sent(self.send(command, now)),
             Intent::RetryNow => {
                 self.backend.retry_now(now);
                 Outcome::Done
             }
+            Intent::Simulate { simulation } => self.simulate(simulation, now),
+            Intent::SignedIn { account } => self.signed_in(account),
+            Intent::PrincipalChanged { principal } => self.principal_changed(principal),
             Intent::SignOut => self.sign_out(),
         }
     }
@@ -193,102 +239,18 @@ impl Engine {
         }
     }
 
+    /// Notified whenever the backend has news no wake foretold (a live
+    /// connection's frames): poll then. `None` for a backend that only
+    /// changes when polled.
+    #[must_use]
+    pub fn news(&self) -> Option<std::sync::Arc<kizuna_client_core::backend::Notify>> {
+        self.backend.news()
+    }
+
     /// `topic`'s revision now ([`Revision::ZERO`] if it never changed).
     #[must_use]
     pub fn revision(&self, topic: Topic) -> Revision {
         self.topics.revision(topic)
-    }
-
-    /// The connection now ([`Topic::Connection`]).
-    #[must_use]
-    pub fn status(&self) -> Status {
-        self.status
-    }
-
-    /// The connection dropped (or the network went) since it was last up:
-    /// screens show a banner over what was saved ([`Topic::Connection`]).
-    #[must_use]
-    pub fn was_down(&self) -> bool {
-        self.was_down
-    }
-
-    /// Who the server said it is when the connection last opened
-    /// ([`Topic::Connection`]).
-    #[must_use]
-    pub fn server(&self) -> Option<&ServerInfo> {
-        self.server.as_ref()
-    }
-
-    /// The server won't accept this build ([`Topic::Connection`]).
-    #[must_use]
-    pub fn update_required(&self) -> Option<&UpdateRequired> {
-        self.update_required.as_ref()
-    }
-
-    /// How long until commands may go again after one was refused for
-    /// going too fast (`None`: they may now; [`Topic::SlowDown`]).
-    #[must_use]
-    pub fn slow_down(&self, now: Moment) -> Option<Duration> {
-        self.slow_until
-            .map(|until| until - now)
-            .filter(|left| !left.is_zero())
-    }
-
-    /// Commands waiting for the connection ([`Topic::Outbox`]).
-    #[must_use]
-    pub fn waiting(&self) -> usize {
-        self.queued.len()
-    }
-
-    /// Commands sent and not yet answered, those waiting included
-    /// ([`Topic::Outbox`]).
-    #[must_use]
-    pub fn unanswered(&self) -> usize {
-        self.pending.len()
-    }
-
-    /// Talking to a real server (else the simulation).
-    #[must_use]
-    pub fn is_live(&self) -> bool {
-        self.live
-    }
-
-    /// Who is signed in (live; [`Topic::Account`]).
-    #[must_use]
-    pub fn account(&self) -> Option<&StoredSession> {
-        self.account.as_ref()
-    }
-
-    /// Why the server ended the last sign-in, until someone signs in
-    /// again ([`Topic::Account`]): the app asks to sign in.
-    #[must_use]
-    pub fn signed_out(&self) -> Option<SignedOutReason> {
-        self.signed_out
-    }
-
-    /// The person's workspaces ([`Topic::Workspaces`]).
-    #[must_use]
-    pub fn workspaces(&self) -> &Workspaces {
-        &self.workspaces
-    }
-
-    /// Each fetched workspace's channels ([`Topic::Channels`]).
-    #[must_use]
-    pub fn channels(&self) -> &Channels {
-        &self.channels
-    }
-
-    /// Messages per channel, subscriptions and heads ([`Topic::Messages`],
-    /// [`Topic::Subscriptions`], [`Topic::Head`]).
-    #[must_use]
-    pub fn messages(&self) -> &Messages {
-        &self.messages
-    }
-
-    /// Who people are ([`Topic::People`]).
-    #[must_use]
-    pub fn people(&self) -> &People {
-        &self.people
     }
 
     /// Live and signed in: there is someone to fetch for.
@@ -299,10 +261,33 @@ impl Engine {
     /// Sends `command` and counts it as unanswered ([`Topic::Outbox`]).
     fn send(&mut self, command: Command, now: Moment) -> CommandId {
         let id = self.backend.send(command, now);
+        self.unanswered_now(id);
+        id
+    }
+
+    /// Command `id` went (or went again): unanswered until its reply.
+    fn unanswered_now(&mut self, id: CommandId) {
         if self.pending.insert(id) {
             self.topics.mark(Topic::Outbox);
         }
-        id
+    }
+
+    /// Developer → Network ([`Intent::Simulate`]).
+    fn simulate(
+        &mut self,
+        simulation: kizuna_client_core::backend::Simulation,
+        now: Moment,
+    ) -> Outcome {
+        if !self.backend.simulate(simulation, now) {
+            return Outcome::Unchanged;
+        }
+        if let kizuna_client_core::backend::Simulation::Network(network) = simulation
+            && network != self.network
+        {
+            self.network = network;
+            self.topics.mark(Topic::Connection);
+        }
+        Outcome::Done
     }
 
     /// Screen readers hear `text`.
@@ -312,4 +297,20 @@ impl Engine {
             urgent,
         });
     }
+}
+
+/// [`Outcome::Done`] if `changed`, else [`Outcome::Unchanged`].
+fn done(changed: bool) -> Outcome {
+    if changed {
+        Outcome::Done
+    } else {
+        Outcome::Unchanged
+    }
+}
+
+/// Whole seconds in `left`, rounded up (what a "Slow down" countdown
+/// shows).
+#[must_use]
+pub fn seconds(left: Duration) -> u64 {
+    left.as_secs() + u64::from(left.subsec_nanos() > 0)
 }

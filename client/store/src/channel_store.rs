@@ -154,6 +154,7 @@ impl Channels {
             Push::CategoryCreated(c) => self.made(c.workspace_id, Made::Category(c.clone())),
             Push::SessionOpened(_)
             | Push::SessionRevoked { .. }
+            | Push::PreferencesUpdated(_)
             | Push::WorkspaceCreated(_)
             | Push::WorkspaceJoined(_)
             | Push::MessagePosted(_)

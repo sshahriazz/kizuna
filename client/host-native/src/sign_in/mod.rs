@@ -1,7 +1,9 @@
 //! Signing in (slice 3.1, ADR 027): the app is a public OIDC client. The
 //! errors, the authorization link and the query codec are portable
-//! (`kizuna_client_core::sign_in`); the calls, the loopback port, PKCE's
-//! hashing and randomness are here.
+//! (`kizuna_client_core::sign_in`), and so are PKCE, the `state` and the
+//! nonce check (`kizuna_client_engine::sign_in`, C14). Here: the calls,
+//! the loopback port, and the randomness the secrets are made from (the
+//! OS's, [`entropy`]).
 //!
 //! 1. [`start`]: asks the server where to sign in (`SignInConfig`), reads
 //!    the identity server's discovery document, listens on a loopback port
@@ -22,12 +24,11 @@ use std::net::TcpListener;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
-use base64::Engine as _;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use kizuna_client_core::sign_in::{
     AuthorizationRequest, BROWSER_TIMEOUT, CALLBACK_PATH, ErrorCode, Principal, SignedIn,
     authorization_url, host_of,
 };
+use kizuna_client_engine::sign_in::{Entropy, SignInSecrets};
 use kizuna_contract_identity::{
     ApiError, ConfirmUsername, DeviceInfo, EXCHANGE_PATH, ExchangeRequest, ME_PATH,
     SIGN_IN_CONFIG_PATH, SIGN_OUT_PATH, SignInConfig, USERNAME_PATH,
@@ -60,9 +61,7 @@ pub struct Pending {
     redirect_uri: String,
     client_id: String,
     token_endpoint: String,
-    verifier: String,
-    state: String,
-    nonce: String,
+    secrets: SignInSecrets,
 }
 
 impl std::fmt::Debug for Pending {
@@ -83,20 +82,15 @@ pub(crate) fn agent() -> ureq::Agent {
         .into()
 }
 
-fn random_token() -> Result<String, SignInError> {
-    let mut bytes = [0_u8; 32];
+/// Random bytes for one sign-in's secrets, from the OS.
+///
+/// # Errors
+/// The OS has no randomness to give.
+pub fn entropy() -> Result<Entropy, SignInError> {
+    let mut bytes = [0_u8; kizuna_client_engine::sign_in::ENTROPY_LEN];
     getrandom::fill(&mut bytes)
         .map_err(|e| SignInError::Unreachable(format!("no randomness ({e})")))?;
-    Ok(URL_SAFE_NO_PAD.encode(bytes))
-}
-
-/// PKCE S256: base64url(SHA-256(verifier)).
-#[must_use]
-pub fn challenge(verifier: &str) -> String {
-    URL_SAFE_NO_PAD.encode(ring::digest::digest(
-        &ring::digest::SHA256,
-        verifier.as_bytes(),
-    ))
+    Ok(bytes)
 }
 
 fn get_json<T: serde::de::DeserializeOwned>(url: &str) -> Result<T, SignInError> {
@@ -127,12 +121,25 @@ pub fn sign_in_config(base_url: &str) -> Result<SignInConfig, SignInError> {
     ))
 }
 
-/// Starts signing in to the server at `base_url`.
+/// Starts signing in to the server at `base_url`, with secrets made from
+/// the OS's randomness.
 ///
 /// # Errors
-/// The server or its identity server can't be reached, or no loopback port
-/// is free.
+/// The server or its identity server can't be reached, no loopback port
+/// is free, or there is no randomness.
 pub fn start(base_url: &str, flow: Flow) -> Result<Pending, SignInError> {
+    start_with(base_url, flow, SignInSecrets::from_entropy(&entropy()?))
+}
+
+/// [`start`], with these `secrets`.
+///
+/// # Errors
+/// As [`start`].
+pub fn start_with(
+    base_url: &str,
+    flow: Flow,
+    secrets: SignInSecrets,
+) -> Result<Pending, SignInError> {
     let config = sign_in_config(base_url)?;
     let issuer = config.issuer.trim_end_matches('/');
     let discovery: Discovery = get_json(&format!("{issuer}/.well-known/openid-configuration"))?;
@@ -149,15 +156,14 @@ pub fn start(base_url: &str, flow: Flow) -> Result<Pending, SignInError> {
         .map_err(|e| SignInError::Unreachable(format!("no loopback port ({e})")))?
         .port();
     let redirect_uri = format!("http://127.0.0.1:{port}{CALLBACK_PATH}");
-    let (verifier, state, nonce) = (random_token()?, random_token()?, random_token()?);
     let url = authorization_url(&AuthorizationRequest {
         endpoint: &discovery.authorization_endpoint,
         client_id: &config.client_id,
         redirect_uri: &redirect_uri,
         scopes: &config.scopes,
-        state: &state,
-        nonce: &nonce,
-        code_challenge: &challenge(&verifier),
+        state: secrets.state(),
+        nonce: secrets.nonce(),
+        code_challenge: &secrets.challenge(),
         flow,
     });
     Ok(Pending {
@@ -168,9 +174,7 @@ pub fn start(base_url: &str, flow: Flow) -> Result<Pending, SignInError> {
         redirect_uri,
         client_id: config.client_id,
         token_endpoint: discovery.token_endpoint,
-        verifier,
-        state,
-        nonce,
+        secrets,
     })
 }
 
@@ -212,7 +216,7 @@ impl Pending {
             }
         };
         let id_token = self.redeem(&code)?;
-        if !nonce_matches(&id_token, &self.nonce) {
+        if !self.secrets.nonce_matches(&id_token) {
             return Err(SignInError::Refused(
                 "the ID token's nonce doesn't match".to_owned(),
             ));
@@ -239,7 +243,7 @@ impl Pending {
                 ("code", code),
                 ("redirect_uri", self.redirect_uri.as_str()),
                 ("client_id", self.client_id.as_str()),
-                ("code_verifier", self.verifier.as_str()),
+                ("code_verifier", self.secrets.verifier()),
             ])
             .map_err(|e| SignInError::Unreachable(format!("token endpoint: {e}")))?;
         let status = response.status().as_u16();
@@ -260,23 +264,6 @@ impl Pending {
             .id_token
             .ok_or_else(|| SignInError::Refused("no ID token".to_owned()))
     }
-}
-
-/// Whether `id_token`'s `nonce` claim is `nonce`. The token came straight
-/// from the identity server over TLS (OIDC Core §3.1.3.7: its signature is
-/// for Kizuna's server to check, and it does).
-fn nonce_matches(id_token: &str, nonce: &str) -> bool {
-    #[derive(Deserialize)]
-    struct Claims {
-        nonce: Option<String>,
-    }
-    id_token
-        .split('.')
-        .nth(1)
-        .and_then(|payload| URL_SAFE_NO_PAD.decode(payload).ok())
-        .and_then(|json| serde_json::from_slice::<Claims>(&json).ok())
-        .and_then(|claims| claims.nonce)
-        .is_some_and(|n| n == nonce)
 }
 
 fn call<T: serde::de::DeserializeOwned>(

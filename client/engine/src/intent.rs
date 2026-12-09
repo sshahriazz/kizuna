@@ -1,34 +1,89 @@
 //! Intents: what the person (or the app) wants, handed to
 //! [`crate::Engine::handle`]; and its [`Outcome`], the answer at once.
-//!
-//! The skeleton's set (C13) proves the shape on a few: opening a channel,
-//! fetching a workspace's channels and the person's workspaces, sending a
-//! command, retrying the connection, signing out. C14 brings the rest of
-//! `Session`'s (`SendMessage`, `LoadOlder`, `SignIn`, …).
 
-use kizuna_client_core::backend::{ChannelId, Command, CommandId, WorkspaceId};
+use kizuna_client_core::backend::{
+    ChannelId, Command, CommandId, PreferencesPatch, Refusal, RevokeTarget, Simulation, WorkspaceId,
+};
+use kizuna_client_core::sign_in::Principal;
+use kizuna_client_core::vault::StoredSession;
+use kizuna_client_store::LocalId;
 
 /// Something the person or the app wants. Plain `Send` data: no closures,
 /// no references into the stores, no GPUI types (ADR 038).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Intent {
+    // ── Messages ────────────────────────────────────────────────────────
     /// `channel` shows: it (and the [`kizuna_client_store::RECENT`] most
     /// recently opened) is subscribed to, and its newest page loads once.
     /// Send it whenever a channel shows: nothing goes unless something
     /// changes.
     OpenChannel { channel: ChannelId },
+    /// The page above `channel`'s window (scrolling up); unchanged if there
+    /// is nothing older or a page is on its way.
+    LoadOlder { channel: ChannelId },
+    /// The page below `channel`'s window, when it doesn't reach the newest
+    /// (scrolling down after scrolling far up).
+    LoadNewer { channel: ChannelId },
+    /// Back to `channel`'s newest messages: its newest page again when the
+    /// window doesn't reach it (or its first page failed).
+    JumpToPresent { channel: ChannelId },
+    /// Send `text` to `channel` of `workspace`: it shows at once among your
+    /// messages on their way ([`kizuna_client_store::Messages::outgoing`]),
+    /// [`Outcome::Posted`] with its local id; or [`Outcome::Refused`] with
+    /// why, sending nothing (the body rule, posting rights when the
+    /// channel is known, nobody signed in). `written_at_ms`: the host's
+    /// wall clock now (ms since the epoch; the engine reads no clock).
+    SendMessage {
+        workspace: WorkspaceId,
+        channel: ChannelId,
+        text: String,
+        written_at_ms: i64,
+    },
+    /// Retry: your failed message `local` goes again under its command id,
+    /// so with the same idempotency key (one that did reach the server
+    /// comes back as that message, never twice).
+    RetryMessage { local: LocalId },
+    /// Deletes your failed message `local`, never sent.
+    DiscardMessage { local: LocalId },
+
+    // ── Workspaces and channels ─────────────────────────────────────────
     /// Ask the server for `workspace`'s channels and categories (opening
     /// it, or Retry); a fetch still on its way is superseded.
     FetchChannels { workspace: WorkspaceId },
     /// Ask the server for the person's workspaces again (Retry); nothing
     /// while a fetch is on its way, or nobody is signed in to a server.
     RefreshWorkspaces,
+
+    // ── The person's sessions and preferences ───────────────────────────
+    /// Ask for the person's sessions (Settings → Sessions opens, or
+    /// Retry); from then on asked again on every signed-in connection.
+    FetchSessions,
+    /// Sign out `target` (never this device): off the list at once; a
+    /// refusal fetches the list again.
+    RevokeSessions { target: RevokeTarget },
+    /// Change the preferences: shown at once, by the contract's rules
+    /// ([`Outcome::Refused`] if the patch breaks one), then sent.
+    UpdatePreferences { patch: PreferencesPatch },
+
+    // ── The connection ──────────────────────────────────────────────────
     /// Send `command` as it is; its reply comes as
     /// [`crate::Notice::Replied`] with the [`Outcome::Sent`] id.
     Send { command: Command },
     /// Connect now instead of waiting for the next attempt (Retry; also
     /// after "Update required", to ask again).
     RetryNow,
+    /// Developer → Network: a simulated fault (unchanged on a live
+    /// backend, which can't).
+    Simulate { simulation: Simulation },
+
+    // ── Signing in and out ──────────────────────────────────────────────
+    /// Someone signed in (the host ran the browser flow): `account` is
+    /// kept ([`crate::Effect::KeepSession`]), the connection reconnects as
+    /// them, and what was known of anyone before is forgotten.
+    SignedIn { account: StoredSession },
+    /// Who is signed in changed at the server (their username confirmed,
+    /// or fresh from `GET /v1/identity/me`): kept too.
+    PrincipalChanged { principal: Principal },
     /// Sign out here: forget the session and what this device keeps of the
     /// person, end it at the server, and go on signed out.
     SignOut,
@@ -36,7 +91,7 @@ pub enum Intent {
 
 /// The answer to an intent, at once. What it changed comes from the next
 /// [`crate::Engine::poll`] (topics, effects, notices).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     /// Done; the next poll says what changed.
     Done,
@@ -45,4 +100,8 @@ pub enum Outcome {
     /// Command `CommandId` went (or waits for the connection); its reply
     /// carries the id.
     Sent(CommandId),
+    /// Your message shows, on its way, as `LocalId`.
+    Posted(LocalId),
+    /// Checked here and refused: nothing went.
+    Refused(Refusal),
 }

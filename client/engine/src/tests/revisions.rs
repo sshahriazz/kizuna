@@ -21,6 +21,8 @@ fn all() -> Vec<Topic> {
         Topic::Subscriptions,
         Topic::Messages(ch("general")),
         Topic::Head(ch("random")),
+        Topic::Sessions,
+        Topic::Preferences,
     ]
 }
 
@@ -85,6 +87,9 @@ fn revisions_only_grow_and_only_for_the_topics_named() {
     });
     step(&mut e, at(4), |_| {
         script.say(Event::Pushed(Push::ChannelHeadAdvanced(head("random", 1))));
+    });
+    step(&mut e, at(4), |e| {
+        e.handle(Intent::FetchSessions, at(4));
     });
     // Nothing happens: nothing moves.
     assert!(step(&mut e, at(5), |_| {}).is_empty());

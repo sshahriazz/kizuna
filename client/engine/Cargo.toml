@@ -1,6 +1,6 @@
 [package]
 name = "kizuna-client-engine"
-description = "Portable client engine (ADR 038): intents in, poll(now), changed topics (each with a revision), effects and notices out. Owns the stores and drives the Backend; no GPUI, I/O, threads or clock reads."
+description = "Portable client engine (ADR 038): intents in, poll(now), changed topics (each with a revision), effects and notices out. Owns the stores, drives the Backend and signs in (PKCE from host-supplied randomness); no GPUI, I/O, threads, clock reads or randomness."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -16,6 +16,12 @@ portable = true
 kizuna-client-core.workspace = true
 # The stores the engine owns (C2).
 kizuna-client-store.workspace = true
+# Signing in (C14): PKCE's S256 (pure Rust, wasm32-clean), base64url, and
+# the ID token's nonce claim. The randomness comes from the host.
+base64.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
 
 # Spelled out, not `[lints] workspace = true`: Cargo refuses local lints
 # beside it, and portable crates add four. So this is [workspace.lints]

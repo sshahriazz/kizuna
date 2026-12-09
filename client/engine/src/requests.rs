@@ -5,7 +5,7 @@
 
 use kizuna_client_core::backend::{
     ChannelId, Command, ConversationCommand, DirectoryCommand, HistoryAnchor, IdentityCommand,
-    MessagingCommand, PersonId, WorkspaceId,
+    MessagingCommand, PersonId, PreferencesPatch, RevokeTarget, WorkspaceId,
 };
 
 /// `directory.fetch_my_workspaces`.
@@ -35,4 +35,30 @@ pub(crate) fn history(channel: ChannelId, anchor: HistoryAnchor) -> Command {
 /// `identity.fetch_profiles` for `ids`.
 pub(crate) fn profiles(ids: Vec<PersonId>) -> Command {
     Command::Identity(IdentityCommand::FetchProfiles { ids })
+}
+
+/// `messaging.send_message`: `text` (checked) to `channel`. A retried
+/// send is the store's to rebuild (`Messages::retry`), under its first id.
+pub(crate) fn send_message(channel: ChannelId, text: String) -> Command {
+    Command::Messaging(MessagingCommand::SendMessage { channel, text })
+}
+
+/// `identity.fetch_sessions`.
+pub(crate) fn sessions() -> Command {
+    Command::Identity(IdentityCommand::FetchSessions)
+}
+
+/// `identity.revoke_session` for `target`.
+pub(crate) fn revoke_sessions(target: RevokeTarget) -> Command {
+    Command::Identity(IdentityCommand::RevokeSessions(target))
+}
+
+/// `identity.fetch_preferences`.
+pub(crate) fn preferences() -> Command {
+    Command::Identity(IdentityCommand::FetchPreferences)
+}
+
+/// `identity.update_preferences` with `patch`.
+pub(crate) fn update_preferences(patch: PreferencesPatch) -> Command {
+    Command::Identity(IdentityCommand::UpdatePreferences(patch))
 }

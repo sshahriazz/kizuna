@@ -3,12 +3,12 @@
 //! next.
 
 use kizuna_client_core::backend::{
-    BackendError, ChannelId, CommandId, MessageId, Moment, Push, Reply,
+    BackendError, ChannelId, CommandId, MessageId, Moment, Reply, ServerInfo, SignedOutReason,
 };
 use kizuna_client_core::vault::StoredSession;
 use kizuna_client_store::{LocalId, MessageKey};
 
-use crate::Topic;
+use crate::{Topic, UpdateRequired};
 
 /// What changed since the last poll, and what the host does about it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -30,11 +30,19 @@ pub struct Update {
 /// clocks or keychain). Plain `Send` data; the host runs each, off the UI
 /// thread where it blocks, and nothing it returns comes back here unless
 /// an intent brings it.
+///
+/// The host supplies what the engine never holds: the server's address
+/// (`base_url`), the vault the session is kept in, this device's state
+/// folder, and where people sign in (the identity host).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Effect {
     /// Screen readers hear `text` now (a live region); `urgent` interrupts
     /// what is being read (errors).
     Announce { text: String, urgent: bool },
+    /// Keep `account` as the session for this server (the vault's entry,
+    /// and the device id beside it, kept past signing out). Its `Debug`
+    /// hides the token.
+    KeepSession { account: StoredSession },
     /// Forget the session kept for this server (the vault's entry).
     ForgetSession,
     /// Wipe what this device keeps of the person (the host's
@@ -69,7 +77,14 @@ pub enum Notice {
         local: LocalId,
         id: MessageId,
     },
-    /// The server pushed something no store keeps (another session of the
-    /// person opened or ended): the sessions screen asks again.
-    Pushed(Push),
+    /// A connection opened: who the server is (also
+    /// [`crate::Engine::server`], [`Topic::Connection`]).
+    Welcomed(ServerInfo),
+    /// The server won't accept this build: show the update screen (also
+    /// [`crate::Engine::update_required`]).
+    UpdateRequired(UpdateRequired),
+    /// The server ended the sign-in: the session and what this device kept
+    /// of the person are forgotten; sign in again (also
+    /// [`crate::Engine::signed_out`], [`Topic::Account`]).
+    SignedOut(SignedOutReason),
 }
