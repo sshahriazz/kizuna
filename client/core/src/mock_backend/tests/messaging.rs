@@ -1,6 +1,8 @@
 //! Messages, profiles and history (slices 6.1-6.3).
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use crate::time::Moment;
 
 use super::*;
 use crate::backend::{
@@ -63,7 +65,7 @@ fn messages_are_sent_sequenced_and_pushed_to_subscribers() {
         (sent, 2, Some("again"), crate::mock::ME)
     );
     // Sent again with the same id: the same answer, nothing posted.
-    let t = Instant::now();
+    let t = Moment::ZERO;
     b.dispatch(id, say(&general, "again"), t);
     let events = b.poll(t + BASE_RTT);
     assert!(
@@ -194,7 +196,7 @@ fn sending_is_rate_limited() {
         .unwrap()
         .id
         .clone();
-    let t = Instant::now();
+    let t = Moment::ZERO;
     assert!(b.simulate(Simulation::RateLimit, t));
     let id = b.send(say(&general, "hi"), t);
     assert!(matches!(
@@ -242,7 +244,7 @@ fn sending_is_rate_limited() {
 #[test]
 fn a_resend_waits_while_offline() {
     let mut b = MockBackend::connected();
-    let t = Instant::now();
+    let t = Moment::ZERO;
     let id = b.send(Command::Ping, t);
     b.poll(t + BASE_RTT);
     b.simulate(Simulation::Network(Network::Offline), t + BASE_RTT);

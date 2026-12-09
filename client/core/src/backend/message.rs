@@ -1,0 +1,104 @@
+//! Messages, pages of history, channel heads and the people who wrote
+//! them.
+
+/// A page of a channel's messages ([`Reply::History`](super::Reply::History)).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct History {
+    /// Oldest first.
+    pub messages: Vec<ChatMessage>,
+    /// Older messages exist before the first one here.
+    pub more_before: bool,
+    /// Newer messages exist after the last one here.
+    pub more_after: bool,
+    /// The channel's head when the page was read (0: no messages yet).
+    pub last_seq: u64,
+}
+
+/// What a message says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MessageKind {
+    /// Written by a person: plain text in 6.1 (trimmed, 1 to
+    /// [`messages::BODY_MAX`](super::messages::BODY_MAX) characters).
+    Text(String),
+    /// A system message: the author joined the workspace by invite
+    /// ("Ada joined #general.").
+    Joined,
+    /// Its key was destroyed, so nobody can read it any more (slice 6.2):
+    /// shown as a muted "This message can't be shown."
+    Unreadable,
+}
+
+/// A message in a channel (the catalog's `Message`; 6.1's fields).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatMessage {
+    /// A UUID.
+    pub channel_id: String,
+    /// A UUID (v7): an address, not the order.
+    pub id: String,
+    /// Its place in the channel: the order (ADR 031).
+    pub seq: u64,
+    /// Who wrote it; for a system message, whom it is about (a UUID).
+    pub author_id: String,
+    pub kind: MessageKind,
+    /// Unix milliseconds.
+    pub created_at_ms: i64,
+}
+
+impl ChatMessage {
+    /// The text a person wrote (`None`: a system message).
+    #[must_use]
+    pub fn text(&self) -> Option<&str> {
+        match &self.kind {
+            MessageKind::Text(t) => Some(t),
+            MessageKind::Joined | MessageKind::Unreadable => None,
+        }
+    }
+}
+
+/// Where a channel is (the catalog's `ChannelHead`, without the body):
+/// what unread compares against (8.3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChannelHead {
+    /// A UUID.
+    pub workspace_id: String,
+    /// A UUID.
+    pub channel_id: String,
+    /// Every channel event (later: edits, deletes, reactions).
+    pub last_seq: u64,
+    /// New messages only.
+    pub last_message_seq: u64,
+    /// `None` before the first message.
+    pub last_message_id: Option<String>,
+    /// Unix milliseconds.
+    pub last_message_at_ms: i64,
+}
+
+/// A person as others see them (the catalog's `Profile`; 6.1's fields).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Profile {
+    /// A UUID.
+    pub id: String,
+    /// Fixed once chosen; empty until the person picks one.
+    pub username: String,
+    /// May be empty.
+    pub display_name: String,
+}
+
+/// What a message's author is called when nothing is known about them.
+pub const SOMEONE: &str = "Someone";
+
+impl Profile {
+    /// What people see them called: their display name, else @username,
+    /// else [`SOMEONE`].
+    #[must_use]
+    pub fn name(&self) -> String {
+        let display = self.display_name.trim();
+        if !display.is_empty() {
+            display.to_owned()
+        } else if self.username.is_empty() {
+            SOMEONE.to_owned()
+        } else {
+            format!("@{}", self.username)
+        }
+    }
+}

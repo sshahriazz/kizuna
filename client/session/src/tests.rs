@@ -462,18 +462,18 @@ struct Injecting {
 }
 
 impl Backend for Injecting {
-    fn send(&mut self, command: Command, now: std::time::Instant) -> CommandId {
+    fn send(&mut self, command: Command, now: Moment) -> CommandId {
         self.sent.borrow_mut().push(command.clone());
         self.mock.send(command, now)
     }
 
-    fn resend(&mut self, id: CommandId, command: Command, now: std::time::Instant) {
+    fn resend(&mut self, id: CommandId, command: Command, now: Moment) {
         self.resent.borrow_mut().push(id);
         self.sent.borrow_mut().push(command.clone());
         self.mock.resend(id, command, now);
     }
 
-    fn poll(&mut self, now: std::time::Instant) -> Vec<Event> {
+    fn poll(&mut self, now: Moment) -> Vec<Event> {
         let mut events = std::mem::take(&mut *self.inject.borrow_mut());
         let mut gone = Vec::new();
         let mut lost = self.lost.borrow_mut();
@@ -498,7 +498,7 @@ impl Backend for Injecting {
         events
     }
 
-    fn next_wake(&self) -> Option<std::time::Instant> {
+    fn next_wake(&self) -> Option<Moment> {
         self.mock.next_wake()
     }
 
@@ -506,7 +506,7 @@ impl Backend for Injecting {
         self.mock.status()
     }
 
-    fn simulate(&mut self, simulation: Simulation, now: std::time::Instant) -> bool {
+    fn simulate(&mut self, simulation: Simulation, now: Moment) -> bool {
         self.mock.simulate(simulation, now)
     }
 }

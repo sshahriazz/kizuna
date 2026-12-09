@@ -1,7 +1,7 @@
 //! Serving: each command answered (or refused) after the network's
 //! delay, and the [`Backend`] calls that drive it.
 
-use std::time::Instant;
+use crate::time::Moment;
 
 use super::directory::usable;
 use super::messaging::fetch_profiles;
@@ -15,7 +15,7 @@ use crate::backend::{
 impl MockBackend {
     /// Sends `command` now: its answer comes after the network's delay.
     /// What it makes is stamped with the wall time at `now`.
-    pub(super) fn dispatch(&mut self, id: CommandId, command: Command, now: Instant) {
+    pub(super) fn dispatch(&mut self, id: CommandId, command: Command, now: Moment) {
         self.now_ms = self.clock.at(now);
         self.dispatched += 1;
         let fails = self.network == Network::Flaky && self.dispatched.is_multiple_of(FLAKY_EVERY);
@@ -137,14 +137,14 @@ impl MockBackend {
 }
 
 impl Backend for MockBackend {
-    fn send(&mut self, command: Command, now: Instant) -> CommandId {
+    fn send(&mut self, command: Command, now: Moment) -> CommandId {
         let id = self.next_id;
         self.next_id += 1;
         self.go(id, command, now);
         id
     }
 
-    fn resend(&mut self, id: CommandId, command: Command, now: Instant) {
+    fn resend(&mut self, id: CommandId, command: Command, now: Moment) {
         if id == 0 || id >= self.next_id {
             self.events.push(Event::Reply(
                 id,
@@ -159,7 +159,7 @@ impl Backend for MockBackend {
         }
     }
 
-    fn poll(&mut self, now: Instant) -> Vec<Event> {
+    fn poll(&mut self, now: Moment) -> Vec<Event> {
         match self.status {
             Status::Connecting if self.connect_at.is_some_and(|at| at <= now) => {
                 self.connect(now);
@@ -193,14 +193,14 @@ impl Backend for MockBackend {
         std::mem::take(&mut self.events)
     }
 
-    fn next_wake(&self) -> Option<Instant> {
+    fn next_wake(&self) -> Option<Moment> {
         let mut next = self
             .in_flight
             .iter()
             .map(|f| f.due)
             .chain(self.pushes.iter().map(|(at, _)| *at))
             .min();
-        let mut consider = |at: Instant| next = Some(next.map_or(at, |n: Instant| n.min(at)));
+        let mut consider = |at: Moment| next = Some(next.map_or(at, |n: Moment| n.min(at)));
         match self.status {
             Status::Connecting => {
                 if let Some(at) = self.connect_at {
@@ -217,7 +217,7 @@ impl Backend for MockBackend {
         self.status
     }
 
-    fn simulate(&mut self, simulation: Simulation, now: Instant) -> bool {
+    fn simulate(&mut self, simulation: Simulation, now: Moment) -> bool {
         match simulation {
             Simulation::Network(Network::Offline) => {
                 self.network = Network::Offline;

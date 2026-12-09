@@ -14,6 +14,7 @@ use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message;
 
 use super::*;
+use crate::clock::at_now;
 
 type Server = WebSocketStream<TcpStream>;
 
@@ -109,7 +110,7 @@ async fn until(backend: &mut LiveBackend, wanted: impl Fn(&Event) -> bool) -> Ve
     let mut seen = Vec::new();
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            for event in backend.poll(Instant::now()) {
+            for event in backend.poll(at_now()) {
                 let hit = wanted(&event);
                 seen.push(event);
                 if hit {
@@ -152,7 +153,7 @@ async fn it_says_hello_then_answers_pings() {
     assert!(backend.status().is_connected());
     assert!(hello.session_token.is_empty(), "signed out");
 
-    let id = backend.send(Command::Ping, Instant::now());
+    let id = backend.send(Command::Ping, at_now());
     let command = read_command(&mut ws).await;
     assert_eq!(command.req_id, id);
     assert_eq!(command.r#type, "gateway.ping");
@@ -167,7 +168,7 @@ async fn commands_wait_while_connecting_and_go_out_once_connected() {
     let (base, mut conns) = gateway().await;
     let mut backend = LiveBackend::start(&base).unwrap();
     let mut ws = accept(&mut conns).await;
-    let id = backend.send(Command::Ping, Instant::now());
+    let id = backend.send(Command::Ping, at_now());
     until(&mut backend, |e| *e == Event::Queued(id)).await;
 
     admit(&mut ws, 25_000).await;
@@ -180,7 +181,7 @@ async fn a_dropped_connection_comes_back_and_sends_again() {
     let mut backend = LiveBackend::start(&base).unwrap();
     let mut ws = accept(&mut conns).await;
     admit(&mut ws, 25_000).await;
-    let id = backend.send(Command::Ping, Instant::now());
+    let id = backend.send(Command::Ping, at_now());
     let first = read_command(&mut ws).await;
     drop(ws); // no answer
 
@@ -216,8 +217,8 @@ async fn a_refused_send_is_retried_with_its_own_key() {
         channel: uuid_text(&[4u8; 16]).unwrap(),
         text: "hello".to_owned(),
     };
-    let id = backend.send(send.clone(), Instant::now());
-    let other = backend.send(Command::Ping, Instant::now());
+    let id = backend.send(send.clone(), at_now());
+    let other = backend.send(Command::Ping, at_now());
     let first = read_command(&mut ws).await;
     assert_eq!(first.req_id, id);
     assert_eq!(first.idempotency_key.len(), 16);
@@ -243,9 +244,9 @@ async fn a_refused_send_is_retried_with_its_own_key() {
     // Retry: the same id, the same key, the same request. Sent again
     // while it is on its way, it is left to its first answer (the ping
     // after it is the next thing out).
-    backend.resend(id, send.clone(), Instant::now());
-    backend.resend(id, send.clone(), Instant::now());
-    let after = backend.send(Command::Ping, Instant::now());
+    backend.resend(id, send.clone(), at_now());
+    backend.resend(id, send.clone(), at_now());
+    let after = backend.send(Command::Ping, at_now());
     let again = read_command(&mut ws).await;
     assert_eq!(again.req_id, id);
     assert_eq!(again.idempotency_key, first.idempotency_key, "the same key");
@@ -288,7 +289,7 @@ async fn a_refused_send_is_retried_with_its_own_key() {
     );
 
     // Never sent: refused here.
-    backend.resend(999, send, Instant::now());
+    backend.resend(999, send, at_now());
     let seen = until(&mut backend, |e| matches!(e, Event::Reply(999, _))).await;
     assert_eq!(
         seen.last(),
@@ -318,7 +319,7 @@ async fn a_draining_server_is_left_and_come_back_to() {
         unreachable!()
     };
     assert!(
-        *retry_at <= Instant::now() + Duration::from_millis(50),
+        *retry_at <= at_now() + Duration::from_millis(50),
         "within after_ms"
     );
     let mut ws = accept(&mut conns).await;
@@ -364,7 +365,7 @@ async fn a_server_heartbeat_keeps_it_alive() {
         write(&mut ws, Body::Heartbeat(Heartbeat::default())).await;
         tokio::time::sleep(Duration::from_millis(40)).await;
     }
-    let events = backend.poll(Instant::now());
+    let events = backend.poll(at_now());
     assert!(
         !events
             .iter()
@@ -379,13 +380,13 @@ async fn rate_limited_and_failed_commands_say_why() {
     let mut backend = LiveBackend::start(&base).unwrap();
     let mut ws = accept(&mut conns).await;
     admit(&mut ws, 25_000).await;
-    let limited = backend.send(Command::Ping, Instant::now());
+    let limited = backend.send(Command::Ping, at_now());
     let unavailable = backend.send(
         Command::Post {
             conversation: "c".to_owned(),
             text: "hi".to_owned(),
         },
-        Instant::now(),
+        at_now(),
     );
     for (id, code, retry_after_ms) in [
         (limited, ErrorCode::RateLimited, 1500),
@@ -451,7 +452,7 @@ async fn a_build_too_old_stops_until_retry() {
     let quiet = tokio::time::timeout(Duration::from_millis(600), conns.recv()).await;
     assert!(quiet.is_err(), "no new attempt by itself");
 
-    backend.retry_now(Instant::now());
+    backend.retry_now(at_now());
     let mut ws = accept(&mut conns).await;
     admit(&mut ws, 25_000).await;
     until(&mut backend, connected).await;
@@ -479,14 +480,14 @@ async fn a_busy_server_is_believed_about_when_to_come_back() {
     let Some(Event::Status(Status::Reconnecting { retry_at, .. })) = seen.last() else {
         unreachable!()
     };
-    let wait = retry_at.saturating_duration_since(Instant::now());
+    let wait = retry_at.saturating_duration_since(at_now());
     assert!(
         wait > Duration::from_millis(2500) && wait <= Duration::from_secs(4),
         "{wait:?}"
     );
 
     // Retry doesn't wait.
-    backend.retry_now(Instant::now());
+    backend.retry_now(at_now());
     let mut ws = accept(&mut conns).await;
     admit(&mut ws, 25_000).await;
     until(&mut backend, connected).await;
@@ -612,7 +613,7 @@ async fn sessions_are_fetched_and_revoked_and_pushes_arrive() {
     let mac = [1u8; 16];
     let pc: Vec<u8> = (0..16).collect();
 
-    let fetch = backend.send(Command::FetchSessions, Instant::now());
+    let fetch = backend.send(Command::FetchSessions, at_now());
     let asked = read_command(&mut ws).await;
     assert_eq!(asked.r#type, sessions::FETCH_SESSIONS);
     let list = sessions::SessionList {
@@ -666,7 +667,7 @@ async fn sessions_are_fetched_and_revoked_and_pushes_arrive() {
     let pc_id = "00010203-0405-0607-0809-0a0b0c0d0e0f".to_owned();
     let revoke = backend.send(
         Command::RevokeSessions(RevokeTarget::One(pc_id.clone())),
-        Instant::now(),
+        at_now(),
     );
     let asked = read_command(&mut ws).await;
     assert_eq!(asked.r#type, sessions::REVOKE_SESSION);
@@ -716,10 +717,7 @@ async fn sessions_are_fetched_and_revoked_and_pushes_arrive() {
     );
 
     // An answer of the wrong type isn't believed.
-    let all = backend.send(
-        Command::RevokeSessions(RevokeTarget::AllOthers),
-        Instant::now(),
-    );
+    let all = backend.send(Command::RevokeSessions(RevokeTarget::AllOthers), at_now());
     let asked = read_command(&mut ws).await;
     assert_eq!(
         sessions::RevokeSession::decode(asked.payload.as_slice())

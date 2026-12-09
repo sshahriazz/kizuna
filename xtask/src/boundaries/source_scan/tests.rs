@@ -1,16 +1,30 @@
 //! What the scan refuses in one file, and what test code it cuts. The
 //! module-tree walk over real files is in `tree_tests`.
 
-use super::find::{CLOCK, THREAD};
+use super::find::{CLOCK, INSTANT, THREAD};
 use super::findings_in;
 
-/// (line, what) of each finding in `src`.
+/// (line, what) of each clock read and thread in `src` (its `Instant`s
+/// are [`instants`]').
 fn found(src: &str) -> Vec<(usize, &'static str)> {
     findings_in(src)
         .unwrap()
         .into_iter()
+        .filter(|f| f.what != INSTANT)
         .map(|f| (f.line, f.what))
         .collect()
+}
+
+/// The lines naming an `Instant` in `src`.
+fn instants(src: &str) -> Vec<usize> {
+    let mut lines: Vec<usize> = findings_in(src)
+        .unwrap()
+        .into_iter()
+        .filter(|f| f.what == INSTANT)
+        .map(|f| f.line)
+        .collect();
+    lines.dedup();
+    lines
 }
 
 fn lines(src: &str) -> Vec<usize> {
@@ -19,21 +33,21 @@ fn lines(src: &str) -> Vec<usize> {
 
 #[test]
 fn a_clock_read_in_code_is_found_on_its_line() {
-    let src = "use std::time::Instant;\n\nfn f() {\n    let t = Instant::now();\n}\n";
+    let src = "fn f() {\n    let t = Instant::now();\n}\n";
     let f = findings_in(src).unwrap();
     assert_eq!(f.len(), 1, "{f:?}");
     assert_eq!(
         (f[0].line, f[0].written.as_str(), f[0].what),
-        (4, "Instant::now", CLOCK)
+        (2, "Instant::now", CLOCK)
     );
 }
 
 #[test]
-fn instant_as_a_type_comments_and_strings_are_fine() {
+fn comments_and_strings_are_fine() {
     let src = r##"
-use std::time::Instant;
+use std::time::{Duration, SystemTime};
 /// Call with `Instant::now()` from the host.
-fn poll(now: Instant) {} // not Instant::now()
+fn poll(now: Moment, d: Duration, t: SystemTime) {} // not Instant::now()
 // SystemTime::now() would be wrong here
 /* Instant::now() in a block comment */
 struct MyInstant;
@@ -41,6 +55,32 @@ fn g() { MyInstant::now(); let s = "Instant::now()"; let r = r#"std::thread"#; }
 fn h() { println!("Instant::now() {}", 1); }
 "##;
     assert!(found(src).is_empty(), "{:?}", found(src));
+}
+
+#[test]
+fn instant_is_refused_even_as_a_type() {
+    let src = "\
+use std::time::Instant;
+fn poll(now: tokio::time::Instant) {}
+struct S { at: Option<Instant> }
+type Clock = web_time::Instant;
+fn later(c: Clock) {}
+fn fine(now: Moment, d: MyInstant, t: SystemTime) {}
+";
+    assert_eq!(instants(src), vec![1, 2, 3, 4, 5]);
+    assert!(found(src).is_empty(), "{:?}", found(src));
+    let f = findings_in("fn f(t: std::time::Instant) {}\n").unwrap();
+    assert_eq!(
+        (f[0].written.as_str(), f[0].what),
+        ("std::time::Instant", INSTANT)
+    );
+}
+
+#[test]
+fn a_clock_read_is_reported_once_not_also_as_an_instant() {
+    let f = findings_in("fn f() { let t = std::time::Instant::now(); }\n").unwrap();
+    let what: Vec<&str> = f.iter().map(|f| f.what).collect();
+    assert_eq!(what, vec![CLOCK]);
 }
 
 #[test]

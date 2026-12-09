@@ -1,14 +1,16 @@
 //! The mock reads no clock and owns its randomness: wall times come from
 //! the caller's `now`, ids and invite codes from a seeded generator.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use crate::time::Moment;
 
 use super::*;
 use crate::backend::Invite;
 use crate::mock_backend::MOCK_EPOCH_MS;
 
 /// Sends `command` at `at` and returns its answer.
-fn answer_at(b: &mut MockBackend, command: Command, at: Instant) -> Result<Reply, BackendError> {
+fn answer_at(b: &mut MockBackend, command: Command, at: Moment) -> Result<Reply, BackendError> {
     let id = b.send(command, at);
     match b.poll(at + BASE_RTT).pop() {
         Some(Event::Reply(got, result)) if got == id => result,
@@ -16,7 +18,7 @@ fn answer_at(b: &mut MockBackend, command: Command, at: Instant) -> Result<Reply
     }
 }
 
-fn make_at(b: &mut MockBackend, at: Instant) -> Workspace {
+fn make_at(b: &mut MockBackend, at: Moment) -> Workspace {
     let Ok(Reply::WorkspaceCreated(w)) = answer_at(
         b,
         Command::CreateWorkspace {
@@ -30,7 +32,7 @@ fn make_at(b: &mut MockBackend, at: Instant) -> Workspace {
     w
 }
 
-fn invite_at(b: &mut MockBackend, workspace: &str, at: Instant) -> Invite {
+fn invite_at(b: &mut MockBackend, workspace: &str, at: Moment) -> Invite {
     let Ok(Reply::Invite(invite)) = answer_at(
         b,
         Command::CreateInvite {
@@ -45,7 +47,7 @@ fn invite_at(b: &mut MockBackend, workspace: &str, at: Instant) -> Invite {
     invite
 }
 
-fn invites_at(b: &mut MockBackend, workspace: &str, at: Instant) -> Vec<Invite> {
+fn invites_at(b: &mut MockBackend, workspace: &str, at: Moment) -> Vec<Invite> {
     let Ok(Reply::Invites(list)) = answer_at(
         b,
         Command::FetchInvites {
@@ -61,7 +63,7 @@ fn invites_at(b: &mut MockBackend, workspace: &str, at: Instant) -> Vec<Invite> 
 #[test]
 fn the_wall_clock_moves_with_the_callers_time() {
     const WALL: i64 = 1_000_000_000_000;
-    let t = Instant::now();
+    let t = Moment::ZERO;
     let mut b = MockBackend::connected().with_wall_clock(WALL);
     let w = make_at(&mut b, t);
     assert_eq!((w.created_at_ms, w.joined_at_ms), (WALL, WALL));
@@ -83,7 +85,7 @@ fn host_clock() -> i64 {
 
 #[test]
 fn a_host_clock_is_read_at_each_command() {
-    let t = Instant::now();
+    let t = Moment::ZERO;
     let mut b = MockBackend::connected()
         .with_wall_clock(1_000)
         .with_wall_clock_source(host_clock);
@@ -96,10 +98,10 @@ fn a_host_clock_is_read_at_each_command() {
 #[test]
 fn without_a_wall_clock_the_mock_starts_at_its_epoch() {
     let mut b = MockBackend::connected();
-    assert_eq!(make_at(&mut b, Instant::now()).created_at_ms, MOCK_EPOCH_MS);
+    assert_eq!(make_at(&mut b, Moment::ZERO).created_at_ms, MOCK_EPOCH_MS);
 
-    // Made at `t`: its first instant is `t`, whenever commands arrive.
-    let t = Instant::now();
+    // Made at `t`: its first moment is `t`, whenever commands arrive.
+    let t = Moment::ZERO;
     let mut b = MockBackend::new(t);
     b.poll(t + CONNECT);
     let w = make_at(&mut b, t + Duration::from_secs(2));
@@ -108,7 +110,7 @@ fn without_a_wall_clock_the_mock_starts_at_its_epoch() {
 
 #[test]
 fn invites_expire_on_the_mocks_clock() {
-    let t = Instant::now();
+    let t = Moment::ZERO;
     let mut b = MockBackend::connected();
     let w = make_at(&mut b, t);
     let made = invite_at(&mut b, &w.id, t);
@@ -123,14 +125,14 @@ fn sessions_count_back_from_the_mocks_clock() {
     const WALL: i64 = 1_800_000_000_000;
     let mut b = MockBackend::connected().with_wall_clock(WALL);
     assert_eq!(
-        answer_at(&mut b, Command::FetchSessions, Instant::now()),
+        answer_at(&mut b, Command::FetchSessions, Moment::ZERO),
         Ok(Reply::Sessions(crate::mock::device_sessions(WALL)))
     );
 }
 
 /// Workspace, channel and invite ids and the invite's code, from a fresh
 /// mock given the same calls.
-fn made_by(b: &mut MockBackend, t: Instant) -> [String; 4] {
+fn made_by(b: &mut MockBackend, t: Moment) -> [String; 4] {
     let w = make_at(b, t);
     let Ok(Reply::ChannelCreated(channel)) = answer_at(b, text(&w.id, "plans", None), t) else {
         panic!("made")
@@ -141,7 +143,7 @@ fn made_by(b: &mut MockBackend, t: Instant) -> [String; 4] {
 
 #[test]
 fn the_same_calls_give_the_same_ids() {
-    let t = Instant::now();
+    let t = Moment::ZERO;
     let first = made_by(&mut MockBackend::connected(), t);
     let again = made_by(&mut MockBackend::connected(), t + Duration::from_secs(60));
     assert_eq!(first, again);
@@ -153,7 +155,7 @@ fn the_same_calls_give_the_same_ids() {
 
 #[test]
 fn a_refused_channel_draws_no_id() {
-    let t = Instant::now();
+    let t = Moment::ZERO;
     let channel_id = |refused_first: bool| {
         let mut b = MockBackend::connected();
         let w = make_at(&mut b, t);

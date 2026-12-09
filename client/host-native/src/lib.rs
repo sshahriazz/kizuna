@@ -4,6 +4,9 @@
 //! - [`live_backend`]: the real connection (slice 2.3), on its own Tokio
 //!   thread, behind core's `Backend` trait; [`HybridBackend`] puts the
 //!   mock behind it for what the server can't answer yet.
+//! - [`clock`] (C6): this computer's monotonic clock as core's `Moment`,
+//!   the time the portable crates take (the conversion is here, at the
+//!   edge).
 //! - [`gateway`] (the version handshake, slice 2.2) and [`health`] (the
 //!   operational endpoint, slice 0.2).
 //! - [`sign_in`] (slice 3.1): the browser sign-in's HTTP calls, loopback
@@ -15,6 +18,7 @@
 //! The portable logic (types, rules, the mock, the sign-in link) is in
 //! `kizuna-client-core`, which reads no clock and opens no socket.
 
+pub mod clock;
 pub mod gateway;
 pub mod health;
 mod hybrid_backend;

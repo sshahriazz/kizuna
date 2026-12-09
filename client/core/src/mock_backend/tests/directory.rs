@@ -1,6 +1,6 @@
 //! Workspaces, invites and sessions.
 
-use std::time::Instant;
+use crate::time::Moment;
 
 use super::*;
 use crate::backend::{Invite, WorkspaceKind};
@@ -8,7 +8,7 @@ use crate::backend::{Invite, WorkspaceKind};
 #[test]
 fn invites_work_like_the_server_s() {
     use crate::backend::invites::display_code;
-    let t = Instant::now();
+    let t = Moment::ZERO;
     let mut b = MockBackend::connected();
     let answer = |b: &mut MockBackend, command: Command| {
         let id = b.send(command, t);
@@ -135,7 +135,7 @@ fn invites_work_like_the_server_s() {
 #[test]
 fn workspaces_are_made_and_listed_like_the_server_does() {
     use crate::backend::WorkspaceKind;
-    let t = Instant::now();
+    let t = Moment::ZERO;
     let mut b = MockBackend::connected();
     let answer = |b: &mut MockBackend, command: Command| {
         let id = b.send(command, t);
@@ -177,9 +177,9 @@ fn workspaces_are_made_and_listed_like_the_server_does() {
 #[test]
 fn sessions_are_listed_this_device_first_and_revoked() {
     use crate::backend::RevokeTarget;
-    let t = Instant::now();
+    let t = Moment::ZERO;
     let mut b = MockBackend::connected();
-    let fetch = |b: &mut MockBackend, at: Instant| {
+    let fetch = |b: &mut MockBackend, at: Moment| {
         let id = b.send(Command::FetchSessions, at);
         match b.poll(at + BASE_RTT).pop() {
             Some(Event::Reply(got, Ok(Reply::Sessions(list)))) if got == id => list,

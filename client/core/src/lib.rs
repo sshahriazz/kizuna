@@ -10,6 +10,8 @@
 //! - [`sign_in`] (slice 3.1): sign-in's errors, the authorization link
 //!   and its query codec; [`invite_preview`] (slice 4.2): invite codes;
 //!   [`vault`]: where the session is kept.
+//! - [`time`] (C6): [`time::Moment`], the host's monotonic clock in
+//!   milliseconds, which the host reads and passes in (`now`).
 //!
 //! The I/O (the live connection, HTTP, the sign-in loopback, the keychain,
 //! state files) is `kizuna-client-host-native`. Later the stores and the
@@ -21,4 +23,5 @@ pub mod mock;
 mod mock_backend;
 pub mod rules;
 pub mod sign_in;
+pub mod time;
 pub mod vault;

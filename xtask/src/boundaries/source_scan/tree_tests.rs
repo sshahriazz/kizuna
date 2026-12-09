@@ -72,7 +72,7 @@ fn the_module_tree_is_scanned_and_test_files_are_not() {
             ),
             (
                 "client/core/src/elsewhere/odd.rs",
-                "pub fn d(t: Instant) { t.elapsed(); }\n",
+                "pub fn d(t: SystemTime) { t.elapsed(); }\n",
             ),
             ("client/core/src/orphan.rs", "fn o() { Instant::now(); }\n"),
             ("client/store/src/lib.rs", "mod missing;\n"),

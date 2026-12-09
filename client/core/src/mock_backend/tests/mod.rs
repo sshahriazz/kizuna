@@ -1,6 +1,8 @@
 //! The mock's tests: shared helpers and the connection's.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use crate::time::Moment;
 
 use super::{
     BASE_RTT, CONNECT, HIGH_LATENCY, MockBackend, Network, RATE_LIMIT_FOR, SEND_BURST, Simulation,
@@ -35,7 +37,7 @@ fn ms(n: u64) -> Duration {
 
 #[test]
 fn it_connects_then_answers_after_a_round_trip() {
-    let t = Instant::now();
+    let t = Moment::ZERO;
     let mut b = MockBackend::new(t);
     assert_eq!(b.status(), Status::Connecting);
     assert_eq!(b.next_wake(), Some(t + CONNECT));
@@ -56,7 +58,7 @@ fn it_connects_then_answers_after_a_round_trip() {
 
 #[test]
 fn offline_commands_wait_and_go_out_in_order_when_back() {
-    let t = Instant::now();
+    let t = Moment::ZERO;
     let mut b = MockBackend::connected();
     assert!(b.simulate(Simulation::Network(Network::Offline), t));
     assert_eq!(b.poll(t), [Event::Status(Status::Offline)]);
@@ -84,7 +86,7 @@ fn offline_commands_wait_and_go_out_in_order_when_back() {
 
 #[test]
 fn high_latency_slows_answers_and_shows_in_the_round_trip() {
-    let t = Instant::now();
+    let t = Moment::ZERO;
     let mut b = MockBackend::connected();
     b.simulate(Simulation::Network(Network::HighLatency), t);
     assert_eq!(
@@ -101,7 +103,7 @@ fn high_latency_slows_answers_and_shows_in_the_round_trip() {
 
 #[test]
 fn flaky_fails_every_third_command() {
-    let t = Instant::now();
+    let t = Moment::ZERO;
     let mut b = MockBackend::connected();
     b.simulate(Simulation::Network(Network::Flaky), t);
     let ids: Vec<_> = (0..6).map(|i| b.send(post(&i.to_string()), t)).collect();
@@ -118,7 +120,7 @@ fn flaky_fails_every_third_command() {
 
 #[test]
 fn a_restart_backs_off_then_reconnects_and_resends() {
-    let t = Instant::now();
+    let t = Moment::ZERO;
     let mut b = MockBackend::connected();
     let id = b.send(post("in flight"), t);
     b.simulate(Simulation::RestartServer, t);
@@ -151,7 +153,7 @@ fn a_restart_backs_off_then_reconnects_and_resends() {
 
 #[test]
 fn posts_past_the_send_limit_are_refused_with_a_wait() {
-    let t = Instant::now();
+    let t = Moment::ZERO;
     let mut b = MockBackend::connected();
     let ids: Vec<_> = (0..=SEND_BURST)
         .map(|i| b.send(post(&i.to_string()), t))
@@ -188,7 +190,7 @@ fn posts_past_the_send_limit_are_refused_with_a_wait() {
 
 #[test]
 fn hitting_the_rate_limit_refuses_posts_for_a_while() {
-    let t = Instant::now();
+    let t = Moment::ZERO;
     let mut b = MockBackend::connected();
     assert!(b.simulate(Simulation::RateLimit, t));
     let id = b.send(post("too soon"), t);
@@ -214,7 +216,7 @@ fn backoff_doubles_up_to_the_cap() {
 
 /// Sends `command` and returns its answer.
 fn answer(b: &mut MockBackend, command: Command) -> Result<Reply, BackendError> {
-    let t = Instant::now();
+    let t = Moment::ZERO;
     let id = b.send(command, t);
     match b.poll(t + BASE_RTT).pop() {
         Some(Event::Reply(got, result)) if got == id => result,
@@ -279,7 +281,7 @@ fn refused(why: &str) -> Result<Reply, BackendError> {
 }
 /// Everything that arrives for `command` within a round trip.
 fn exchange(b: &mut MockBackend, command: Command) -> (CommandId, Vec<Event>) {
-    let t = Instant::now();
+    let t = Moment::ZERO;
     let id = b.send(command, t);
     (id, b.poll(t + BASE_RTT))
 }

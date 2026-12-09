@@ -77,7 +77,9 @@ pub use kizuna_client_core::backend::{
     WorkspacePolicy, WorkspaceVisibility, channels, invite_defaults, invites, messages, profiles,
 };
 pub use kizuna_client_core::invite_preview::PreviewFailure;
+pub use kizuna_client_core::time::Moment;
 pub use kizuna_client_core::vault::{MemoryVault, StoredSession, Vault};
+use kizuna_client_host_native::clock::HostClock;
 pub use kizuna_client_host_native::keychain::Keychain;
 pub use kizuna_client_host_native::prefs::Prefs;
 pub use kizuna_client_host_native::{HybridBackend, LiveBackend};
@@ -143,6 +145,9 @@ pub struct Announcement {
 /// The connection, and what is on its way.
 pub struct Session {
     backend: Box<dyn Backend>,
+    /// The executor's clock as the backend's `now` (C6: the portable
+    /// crates take a `Moment`; the conversion is here).
+    clock: HostClock,
     status: Status,
     /// The connection dropped (or the network went) since it was last up:
     /// coming back is news.
@@ -196,10 +201,17 @@ struct Current(Entity<Session>);
 
 impl Global for Current {}
 
-/// Starts the app's session on `backend` (once, at start).
+/// Starts the app's session on `backend` (once, at start), its clock
+/// counting from now.
 pub fn init(backend: Box<dyn Backend>, cx: &mut App) -> Entity<Session> {
+    let clock = HostClock::starting_at(cx.background_executor().now());
+    init_on(backend, clock, cx)
+}
+
+/// [`init`], with the backend's `now` read from `clock`.
+fn init_on(backend: Box<dyn Backend>, clock: HostClock, cx: &mut App) -> Entity<Session> {
     let session = cx.new(|cx| {
-        let mut s = Session::new(backend);
+        let mut s = Session::new(backend, clock);
         s.listen(cx);
         s.pump(cx);
         s
@@ -336,9 +348,11 @@ pub fn init_as_server_at(
 /// wall times are this computer's, read at each command, so mock messages
 /// show real dates, after a sleep too).
 pub fn init_mock(cx: &mut App) -> Entity<Session> {
-    let now = cx.background_executor().now();
-    init(
-        Box::new(MockBackend::new(now).with_wall_clock_source(wall_clock_ms)),
+    // The mock starts at the clock's origin: now.
+    let clock = HostClock::starting_at(cx.background_executor().now());
+    init_on(
+        Box::new(MockBackend::new(Moment::ZERO).with_wall_clock_source(wall_clock_ms)),
+        clock,
         cx,
     )
 }
@@ -362,10 +376,11 @@ pub fn status(cx: &App) -> Status {
 }
 
 impl Session {
-    fn new(backend: Box<dyn Backend>) -> Self {
+    fn new(backend: Box<dyn Backend>, clock: HostClock) -> Self {
         Self {
             status: backend.status(),
             backend,
+            clock,
             was_down: false,
             pending: BTreeSet::new(),
             queued: BTreeSet::new(),
@@ -389,6 +404,11 @@ impl Session {
         }
     }
 
+    /// The backend's `now`: the executor's clock, as a [`Moment`].
+    fn now(&self, cx: &App) -> Moment {
+        self.clock.moment(cx.background_executor().now())
+    }
+
     /// Messages received live since the app opened, per channel; the
     /// subscriptions; channel heads.
     #[must_use]
@@ -408,7 +428,7 @@ impl Session {
     /// whenever a channel shows; nothing is sent unless something changes.
     pub fn open_channel(&mut self, channel: impl Into<String>, cx: &mut Context<Self>) {
         if self.messages.opened(&channel.into()) && self.status.is_connected() {
-            self.subscribe(cx.background_executor().now());
+            self.subscribe(self.now(cx));
         }
         self.pump(cx);
     }
@@ -473,7 +493,7 @@ impl Session {
             return refuse(messages::CANNOT_POST);
         }
         let author = self.me_id().unwrap_or_default();
-        let now = cx.background_executor().now();
+        let now = self.now(cx);
         let id = self.backend.send(
             Command::SendMessage {
                 channel: channel.to_owned(),
@@ -497,7 +517,7 @@ impl Session {
         let Some((id, command)) = self.messages.retry(local) else {
             return false;
         };
-        let now = cx.background_executor().now();
+        let now = self.now(cx);
         self.backend.resend(id, command, now);
         self.pending.insert(id);
         self.pump(cx);
@@ -539,7 +559,7 @@ impl Session {
     /// Sends `messaging.subscribe_channels` for the channels wanted, when
     /// there is someone to subscribe (live and signed in); the caller
     /// pumps.
-    fn subscribe(&mut self, now: Instant) {
+    fn subscribe(&mut self, now: Moment) {
         let channels = self.messages.wanted();
         if !self.live || self.account.is_none() || channels.is_empty() {
             return;
@@ -553,7 +573,7 @@ impl Session {
 
     /// After applying what arrived: tells views which channels have new
     /// messages (once per channel), and asks for the authors not known.
-    fn settle_stores(&mut self, now: Instant, cx: &mut Context<Self>) {
+    fn settle_stores(&mut self, now: Moment, cx: &mut Context<Self>) {
         let pages = self.messages.take_pages();
         if self.live && self.account.is_some() {
             for (channel, page, anchor) in pages {
@@ -620,7 +640,7 @@ impl Session {
     /// has them when [`SessionEvent::Channels`] names the workspace; it is
     /// fetched again whenever a signed-in connection opens.
     pub fn fetch_channels(&mut self, workspace: impl Into<String>, cx: &mut Context<Self>) {
-        self.ask_channels(&workspace.into(), cx.background_executor().now());
+        self.ask_channels(&workspace.into(), self.now(cx));
         self.pump(cx);
     }
 
@@ -672,7 +692,7 @@ impl Session {
 
     /// Sends `conversation.fetch_channels` for `workspace`; the caller
     /// pumps.
-    fn ask_channels(&mut self, workspace: &str, now: Instant) {
+    fn ask_channels(&mut self, workspace: &str, now: Moment) {
         let id = self.backend.send(
             Command::FetchChannels {
                 workspace: workspace.to_owned(),
@@ -686,7 +706,7 @@ impl Session {
     /// Asks the server for the person's workspaces again (Retry).
     pub fn refresh_workspaces(&mut self, cx: &mut Context<Self>) {
         if !self.workspaces.fetching() {
-            self.fetch_workspaces(cx.background_executor().now());
+            self.fetch_workspaces(self.now(cx));
             self.pump(cx);
         }
     }
@@ -797,7 +817,7 @@ impl Session {
     /// Sends `directory.fetch_my_workspaces` when there is someone to ask
     /// for (live and signed in); the caller pumps. A fetch still on its
     /// way is superseded (its answer is ignored).
-    fn fetch_workspaces(&mut self, now: Instant) {
+    fn fetch_workspaces(&mut self, now: Moment) {
         if !self.live || self.account.is_none() {
             return;
         }
@@ -969,7 +989,7 @@ impl Session {
     /// Connect now instead of waiting for the next attempt (Retry; also
     /// after "Update required", to ask again).
     pub fn retry_now(&mut self, cx: &mut Context<Self>) {
-        let now = cx.background_executor().now();
+        let now = self.now(cx);
         self.backend.retry_now(now);
         self.pump(cx);
     }
@@ -1008,7 +1028,7 @@ impl Session {
 
     /// Sends `command`; its [`SessionEvent::Reply`] carries the id returned.
     pub fn send(&mut self, command: Command, cx: &mut Context<Self>) -> CommandId {
-        let now = cx.background_executor().now();
+        let now = self.now(cx);
         let id = self.backend.send(command, now);
         self.pending.insert(id);
         self.pump(cx);
@@ -1018,7 +1038,7 @@ impl Session {
     /// Developer → Network: simulates `simulation` (false if the backend
     /// can't, a live one).
     pub fn simulate(&mut self, simulation: Simulation, cx: &mut Context<Self>) -> bool {
-        let now = cx.background_executor().now();
+        let now = self.now(cx);
         let done = self.backend.simulate(simulation, now);
         if done && let Simulation::Network(network) = simulation {
             self.network = network;
@@ -1066,7 +1086,7 @@ impl Session {
     /// Applies what the backend has up to now, then sleeps until it next
     /// has something.
     fn pump(&mut self, cx: &mut Context<Self>) {
-        let now = cx.background_executor().now();
+        let now = self.now(cx);
         for event in self.backend.poll(now) {
             self.apply(event, cx);
         }
@@ -1108,7 +1128,7 @@ impl Session {
                 self.server = Some(info.clone());
                 // Every signed-in connection starts from the server's list.
                 if info.principal_id.is_some() {
-                    let now = cx.background_executor().now();
+                    let now = self.now(cx);
                     self.fetch_workspaces(now);
                     let asked: Vec<String> =
                         self.channels.workspaces().map(str::to_owned).collect();

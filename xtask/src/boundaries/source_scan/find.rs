@@ -1,4 +1,5 @@
-//! Clock reads and threads in (test-stripped) syntax, found in its tokens.
+//! Clock reads, `Instant` and threads in (test-stripped) syntax, found in
+//! its tokens.
 //!
 //! Tokens, not text: comments and strings are not code, and macro bodies
 //! (`format!`, `select!`, a `macro_rules!`) are scanned like any other
@@ -12,11 +13,15 @@
 //! - **a clock read**: `Instant::now`, `SystemTime::now`, `Instant::elapsed`,
 //!   `SystemTime::elapsed` (whatever crate `Instant` comes from), and any
 //!   `.elapsed()` method call: it reads the clock on `Instant` and
-//!   `SystemTime`, and `Duration` has none.
+//!   `SystemTime`, and `Duration` has none;
+//! - **an `Instant`** (C6), even as a type: any path naming `Instant`
+//!   (std's, Tokio's, web-time's). Portable time is
+//!   `kizuna_client_core::time::Moment`; hosts convert at the edge. A path
+//!   that reads the clock is reported once, as the clock read.
 //!
-//! A type such as `Instant` stays legal. Known limits: `<Instant>::now()`
-//! (a qualified path) and a re-export of `std::thread` by another crate
-//! are not followed.
+//! `SystemTime` and `Duration` as types stay legal. Known limits:
+//! `<Instant>::now()` (a qualified path) and a re-export of `std::thread`
+//! by another crate are not followed.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -28,6 +33,7 @@ use syn::{File, ItemType, ItemUse, Type, UseTree};
 
 pub const CLOCK: &str = "a clock read";
 pub const THREAD: &str = "a thread";
+pub const INSTANT: &str = "an `Instant` (portable time is `kizuna_client_core::time::Moment`)";
 
 /// One refused path or call: its line, as written, and what it is.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -123,7 +129,7 @@ impl<'ast> Visit<'ast> for Aliases {
     }
 }
 
-/// The clock reads and threads in `file`, by line.
+/// The clock reads, `Instant`s and threads in `file`, by line.
 #[must_use]
 pub fn findings(file: &File, aliases: &Aliases) -> Vec<Finding> {
     let mut out = Vec::new();
@@ -188,7 +194,7 @@ fn judge(chain: &mut Vec<(String, Span)>, aliases: &Aliases, out: &mut Vec<Findi
     };
     let line = first.start().line;
     let segments: Vec<String> = chain.drain(..).map(|(s, _)| s).collect();
-    let (mut clock, mut thread) = (false, false);
+    let (mut clock, mut instant, mut thread) = (false, false, false);
     for k in 0..segments.len() {
         for path in aliases.expansions(&segments[k..]) {
             thread |= path.len() >= 2 && path[0] == "std" && path[1] == "thread";
@@ -196,10 +202,12 @@ fn judge(chain: &mut Vec<(String, Span)>, aliases: &Aliases, out: &mut Vec<Findi
                 matches!(w[0].as_str(), "Instant" | "SystemTime")
                     && matches!(w[1].as_str(), "now" | "elapsed")
             });
+            instant |= path.iter().any(|s| s == "Instant");
         }
     }
     let written = segments.join("::");
-    for (hit, what) in [(clock, CLOCK), (thread, THREAD)] {
+    let instant = instant && !clock;
+    for (hit, what) in [(clock, CLOCK), (instant, INSTANT), (thread, THREAD)] {
         if hit {
             out.push(Finding {
                 line,

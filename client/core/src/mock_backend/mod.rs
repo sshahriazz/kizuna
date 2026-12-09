@@ -57,7 +57,9 @@
 //!   messages by the mock people (tests and the frame bench).
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use crate::time::Moment;
 
 use kizuna_contract_conversation::Posters;
 
@@ -93,7 +95,7 @@ pub const SEND_BURST: u32 = 10;
 pub const SEND_PER_SECOND: u32 = 5;
 /// *Hit the rate limit* refuses posts this long.
 pub const RATE_LIMIT_FOR: Duration = Duration::from_secs(5);
-/// The mock's wall time at its first instant, unless
+/// The mock's wall time at its first moment, unless
 /// [`MockBackend::with_wall_clock`] says otherwise:
 /// 2026-01-01T00:00:00Z, in ms since the Unix epoch.
 pub const MOCK_EPOCH_MS: i64 = 1_767_225_600_000;
@@ -154,7 +156,7 @@ pub enum Simulation {
 /// so it stays deterministic.
 #[derive(Debug, Default)]
 struct Bucket {
-    tat: Option<Instant>,
+    tat: Option<Moment>,
 }
 
 impl Bucket {
@@ -165,7 +167,7 @@ impl Bucket {
     }
 
     /// Takes one at `now`; `Err(wait)` when over the limit.
-    fn take(&mut self, now: Instant) -> Result<(), Duration> {
+    fn take(&mut self, now: Moment) -> Result<(), Duration> {
         let tat = self.tat.map_or(now, |t| t.max(now));
         let ahead = tat.saturating_duration_since(now);
         if ahead > Self::tolerance() {
@@ -176,7 +178,7 @@ impl Bucket {
     }
 
     /// Full: nothing passes for `for_`.
-    fn exhaust(&mut self, now: Instant, for_: Duration) {
+    fn exhaust(&mut self, now: Moment, for_: Duration) {
         self.tat = Some(now + Self::tolerance() + for_);
     }
 }
@@ -186,7 +188,7 @@ impl Bucket {
 struct InFlight {
     id: CommandId,
     command: Command,
-    due: Instant,
+    due: Moment,
     result: Result<Reply, BackendError>,
 }
 
@@ -196,9 +198,9 @@ pub struct MockBackend {
     network: Network,
     status: Status,
     /// While connecting: when it is up.
-    connect_at: Option<Instant>,
+    connect_at: Option<Moment>,
     /// After a restart: when the server is back.
-    down_until: Option<Instant>,
+    down_until: Option<Moment>,
     in_flight: Vec<InFlight>,
     outbox: VecDeque<(CommandId, Command)>,
     events: Vec<Event>,
@@ -236,7 +238,7 @@ pub struct MockBackend {
     /// What the command being answered pushes (moved to `pushes`).
     fresh: Vec<Push>,
     /// Pushes on their way, each arriving at its time (after its reply).
-    pushes: Vec<(Instant, Push)>,
+    pushes: Vec<(Moment, Push)>,
     /// Wall time from the caller's `now`.
     clock: WallClock,
     /// The wall time of the command being answered (ms since the epoch).
@@ -256,7 +258,7 @@ struct Structure {
 impl MockBackend {
     /// A backend that starts connecting at `now` and is up [`CONNECT`] later.
     #[must_use]
-    pub fn new(now: Instant) -> Self {
+    pub fn new(now: Moment) -> Self {
         Self {
             connect_at: Some(now + CONNECT),
             clock: WallClock {
@@ -309,7 +311,7 @@ impl MockBackend {
     }
 
     /// The wall time (ms since the Unix epoch) at the mock's first
-    /// instant: the `now` given to [`Self::new`], or the first one a
+    /// moment: the `now` given to [`Self::new`], or the first one a
     /// command arrives with. Later times move on from it by the caller's
     /// `now`. Without it, [`MOCK_EPOCH_MS`].
     #[must_use]
@@ -379,7 +381,7 @@ impl MockBackend {
     }
 
     /// Up: everything in the outbox goes out, oldest first.
-    fn connect(&mut self, now: Instant) {
+    fn connect(&mut self, now: Moment) {
         self.connect_at = None;
         self.down_until = None;
         self.set_status(Status::Connected {
@@ -391,7 +393,7 @@ impl MockBackend {
     }
 
     /// Command `id` goes now, or waits in the outbox while not connected.
-    fn go(&mut self, id: CommandId, command: Command, now: Instant) {
+    fn go(&mut self, id: CommandId, command: Command, now: Moment) {
         if self.status.is_connected() {
             self.dispatch(id, command, now);
         } else {

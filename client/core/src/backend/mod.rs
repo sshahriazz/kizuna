@@ -1,0 +1,122 @@
+//! The seam between the app and the server (software design §6.1, slice
+//! 1.11): the app sends [`Command`]s and applies the [`Event`]s that come
+//! back. Every screen is built against [`MockBackend`] first; the live
+//! backend (WebSocket, resume, backoff) implements the same trait later.
+//!
+//! The trait is *sans-IO*: the caller says what time it is and asks for
+//! what happened ([`Backend::poll`]), and [`Backend::next_wake`] says when
+//! to ask again. That keeps backends free of any runtime, makes the mock
+//! deterministic (tests drive it with a fake clock), and lets the app run
+//! it wherever it likes: the desktop drives it from GPUI timers
+//! (`kizuna-session`). The live backend (`kizuna_client_host_native::LiveBackend`,
+//! slice 2.3) runs the connection on its own Tokio thread behind the same
+//! calls, and says when it has news ([`Backend::news`]) instead of a wake
+//! time. Until the server has every command, the app runs the
+//! `HybridBackend` (host-native too): the live connection, with the mock
+//! answering what the server can't yet.
+//!
+//! Time is a [`Moment`] (C6): the host's monotonic clock in milliseconds,
+//! read by the host, never here.
+//!
+//! The types live in one file each by what they are about (`command`:
+//! commands, replies and errors; `connection`: status, events, pushes and
+//! sessions; `workspace`, `channel`, `message`), all re-exported here.
+
+use std::sync::Arc;
+
+pub use kizuna_contract_identity::sessions::Platform;
+
+pub use self::channel::*;
+pub use self::command::*;
+pub use self::connection::*;
+pub use self::message::*;
+pub use self::workspace::*;
+pub use crate::time::Moment;
+
+pub use crate::mock_backend::{MOCK_EPOCH_MS, MockBackend, Network, RATE_LIMIT_FOR, Simulation};
+/// Wakes whoever drives a backend that has news ([`Backend::news`]).
+pub use tokio::sync::Notify;
+
+/// Names a command; its [`Event::Reply`] carries the same id.
+pub type CommandId = u64;
+
+/// Why a command can't be sent again ([`Backend::resend`] of an id the
+/// backend never sent).
+pub const NOT_RESENT: &str = "That can't be sent again. Write it again.";
+
+mod channel;
+mod command;
+mod connection;
+mod message;
+mod workspace;
+
+/// Channel and category names, limits and the server's refusals (the
+/// conversation contract's, slice 5.1), for forms to check before sending
+/// and to show the same words the server would.
+pub mod channels {
+    pub use kizuna_contract_conversation::{
+        CATEGORY_NAME_MAX, CHANNEL_NAME_MAX, GENERAL, KIND_NOT_YET, NO_CATEGORIES, NO_CHANNELS,
+        NO_PRIVATE_YET, NO_SUCH_CATEGORY, NOT_A_MEMBER, TOPIC_MAX, TOPIC_TOO_LONG, category_name,
+        category_taken, channel_name, channel_taken,
+    };
+}
+
+/// Message bodies, limits and the server's refusals (the messaging
+/// contract's, slice 6.1), for the composer to check before sending and to
+/// show the same words the server would.
+pub mod messages {
+    pub use kizuna_contract_messaging::{
+        BODY_MAX, BODY_TOO_LONG, CANNOT_POST, CANNOT_READ, EMPTY_BODY, HISTORY_PAGE_MAX,
+        NO_SUCH_MESSAGE, SUBSCRIBE_MAX, TOO_MANY_CHANNELS, body,
+    };
+}
+
+/// Profile batches (the identity contract's, slice 6.1).
+pub mod profiles {
+    pub use kizuna_contract_identity::profiles::{PROFILES_MAX, TOO_MANY_PROFILES};
+}
+
+/// A server connection, real or simulated.
+pub trait Backend {
+    /// Sends `command` (or queues it while not connected).
+    fn send(&mut self, command: Command, now: Moment) -> CommandId;
+
+    /// Sends `command` again as command `id`, one the server answered with
+    /// an error (Retry, slice 6.3): the same id, so the same idempotency
+    /// key. A server that did the first one after all (only its answer was
+    /// lost) answers with that first result instead of doing it twice; one
+    /// whose failure undid it does it now. The [`Event::Reply`] carries
+    /// `id`. An `id` this backend never sent is answered with an error
+    /// ([`NOT_RESENT`]); one still on its way is left to its first answer.
+    fn resend(&mut self, id: CommandId, command: Command, now: Moment);
+
+    /// What happened up to `now`, oldest first.
+    fn poll(&mut self, now: Moment) -> Vec<Event>;
+
+    /// When [`Backend::poll`] next has something (a reply, a reconnect
+    /// attempt); `None` when nothing is pending.
+    fn next_wake(&self) -> Option<Moment>;
+
+    /// The connection now.
+    fn status(&self) -> Status;
+
+    /// Developer → Network: applies a simulated fault. False if this backend
+    /// can't simulate (a live one).
+    fn simulate(&mut self, _simulation: Simulation, _now: Moment) -> bool {
+        false
+    }
+
+    /// Reconnect now instead of waiting for the next attempt (Retry).
+    fn retry_now(&mut self, _now: Moment) {}
+
+    /// Connects as this session from now on (`None`: signed out); a live
+    /// connection reconnects with it at once. The simulation ignores it.
+    fn set_session(&mut self, _token: Option<String>) {}
+
+    /// Notified whenever [`Backend::poll`] has something that no
+    /// [`Backend::next_wake`] foretold (a live connection's frames); `None`
+    /// for backends that only change when polled.
+    fn news(&self) -> Option<Arc<Notify>> {
+        None
+    }
+}

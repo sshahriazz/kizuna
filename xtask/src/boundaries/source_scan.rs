@@ -1,6 +1,7 @@
 //! Code that ships in a portable crate reads no clock and starts no thread
 //! (ADR 038): `now` comes from the caller and threads belong to the host.
-//! `Instant` as a type stays legal; reading it is what is refused.
+//! It names no `Instant` either, even as a type (C6): portable time is
+//! `kizuna_client_core::time::Moment`, and the hosts convert.
 //!
 //! **What is scanned: exactly the code that ships.** Every workspace crate
 //! in a portable crate's normal closure (the portable crates and the
@@ -67,7 +68,7 @@ pub fn check(ws: &Workspace, shipped: &BTreeSet<String>) -> (Vec<String>, usize)
     (problems, scanned)
 }
 
-/// The clock reads and threads in one file's non-test code, on its own
+/// The clock reads, `Instant`s and threads in one file's non-test code, on its own
 /// (no other file's aliases); `Err` if it does not parse.
 #[cfg(test)]
 fn findings_in(source: &str) -> syn::Result<Vec<find::Finding>> {

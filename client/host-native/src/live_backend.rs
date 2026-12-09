@@ -28,6 +28,10 @@
 //!   which reconnects at once); `Welcome` names the person. A token the
 //!   server no longer takes (`Control.SignedOut`) brings
 //!   [`Event::SignedOut`], and it connects again signed out (ping only).
+//!
+//! **Time:** the thread keeps this computer's `Instant`s; the app's
+//! [`Moment`]s are its own. A reconnect's time crosses over at
+//! [`Backend::poll`], as the wait left after the caller's `now`.
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::{Arc, mpsc as std_mpsc};
@@ -57,6 +61,7 @@ use kizuna_client_core::backend::{
     MessageKind, NOT_RESENT, Profile, Push, Reply, RevokeTarget, ServerInfo, SignedOutReason,
     Status, Workspace, WorkspaceChannels, WorkspaceKind, WorkspacePolicy, WorkspaceVisibility,
 };
+use kizuna_client_core::time::Moment;
 
 /// Opening a connection (TCP, TLS, upgrade, `Welcome`) gives up after this.
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -87,7 +92,7 @@ enum ToConn {
 /// and ends its thread.
 pub struct LiveBackend {
     to_conn: mpsc::UnboundedSender<ToConn>,
-    events: std_mpsc::Receiver<Event>,
+    events: std_mpsc::Receiver<FromConn>,
     news: Arc<Notify>,
     status: Status,
     next_id: CommandId,
@@ -161,7 +166,7 @@ impl LiveBackend {
 }
 
 impl Backend for LiveBackend {
-    fn send(&mut self, command: Command, _now: Instant) -> CommandId {
+    fn send(&mut self, command: Command, _now: Moment) -> CommandId {
         let id = self.next_id;
         self.next_id += 1;
         if self.to_conn.send(ToConn::Send(id, command)).is_err() {
@@ -173,7 +178,7 @@ impl Backend for LiveBackend {
         id
     }
 
-    fn resend(&mut self, id: CommandId, command: Command, _now: Instant) {
+    fn resend(&mut self, id: CommandId, command: Command, _now: Moment) {
         let why = if id == 0 || id >= self.next_id {
             NOT_RESENT
         } else if self.to_conn.send(ToConn::Send(id, command)).is_err() {
@@ -185,9 +190,10 @@ impl Backend for LiveBackend {
             .push(Event::Reply(id, Err(BackendError::Server(why.to_owned()))));
     }
 
-    fn poll(&mut self, _now: Instant) -> Vec<Event> {
+    fn poll(&mut self, now: Moment) -> Vec<Event> {
         let mut events = std::mem::take(&mut self.local);
-        events.extend(self.events.try_iter());
+        let read = Instant::now();
+        events.extend(self.events.try_iter().map(|from| from.at(now, read)));
         for event in &events {
             if let Event::Status(status) = event {
                 self.status = *status;
@@ -196,7 +202,7 @@ impl Backend for LiveBackend {
         events
     }
 
-    fn next_wake(&self) -> Option<Instant> {
+    fn next_wake(&self) -> Option<Moment> {
         None
     }
 
@@ -204,7 +210,7 @@ impl Backend for LiveBackend {
         self.status
     }
 
-    fn retry_now(&mut self, _now: Instant) {
+    fn retry_now(&mut self, _now: Moment) {
         let _ = self.to_conn.send(ToConn::RetryNow);
     }
 
@@ -217,15 +223,45 @@ impl Backend for LiveBackend {
     }
 }
 
+/// What the connection thread hands the app: an event, or the reconnect
+/// it waits for, timed on this computer's clock.
+enum FromConn {
+    Event(Event),
+    Reconnecting { attempt: u32, retry_at: Instant },
+}
+
+impl FromConn {
+    /// The event, polled at the caller's `now` when this computer's clock
+    /// read `read`: a reconnect is due after the wait it has left.
+    fn at(self, now: Moment, read: Instant) -> Event {
+        match self {
+            Self::Event(event) => event,
+            Self::Reconnecting { attempt, retry_at } => Event::Status(Status::Reconnecting {
+                attempt,
+                retry_at: now + retry_at.saturating_duration_since(read),
+            }),
+        }
+    }
+}
+
 /// Events to the app, and the nudge to come and get them.
 struct Out {
-    tx: std_mpsc::Sender<Event>,
+    tx: std_mpsc::Sender<FromConn>,
     news: Arc<Notify>,
 }
 
 impl Out {
     fn emit(&self, event: Event) {
-        let _ = self.tx.send(event);
+        self.hand_over(FromConn::Event(event));
+    }
+
+    /// Lost; trying again (`attempt` from 1) at `retry_at`.
+    fn reconnecting(&self, attempt: u32, retry_at: Instant) {
+        self.hand_over(FromConn::Reconnecting { attempt, retry_at });
+    }
+
+    fn hand_over(&self, from: FromConn) {
+        let _ = self.tx.send(from);
         self.news.notify_one();
     }
 }
@@ -304,10 +340,7 @@ impl Conn {
                 End::Lost(after) => {
                     attempt = attempt.saturating_add(1);
                     let delay = after.unwrap_or_else(|| backoff(attempt));
-                    self.out.emit(Event::Status(Status::Reconnecting {
-                        attempt,
-                        retry_at: Instant::now() + delay,
-                    }));
+                    self.out.reconnecting(attempt, Instant::now() + delay);
                     if !self.wait(Some(delay)).await {
                         return;
                     }

@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 use futures_util::{SinkExt as _, StreamExt as _};
 use kizuna_client_core::backend::{Backend as _, Event, Status};
 use kizuna_client_host_native::LiveBackend;
+use kizuna_client_host_native::clock::HostClock;
 use kizuna_contract_envelope::{Body, Device, Heartbeat, Hello, decode, encode, frame};
 use tokio_tungstenite::tungstenite::Message;
 
@@ -246,10 +247,11 @@ fn reconnect(server: &str, admin: &str) -> Result<(), String> {
 
 /// Polls until a new session is up; its id.
 fn wait_for_session(backend: &mut LiveBackend, within: Duration) -> Result<String, String> {
+    let clock = HostClock::new();
     let deadline = Instant::now() + within;
     let mut session = None;
     while Instant::now() < deadline {
-        for event in backend.poll(Instant::now()) {
+        for event in backend.poll(clock.now()) {
             match event {
                 Event::Welcome(info) => session = Some(info.session_id),
                 Event::Status(Status::Connected { .. }) if session.is_some() => {
