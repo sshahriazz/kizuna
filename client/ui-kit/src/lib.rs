@@ -2,26 +2,42 @@
 //! identities (Matsuri, Washi, Sumi) × four themes × two densities, the bundled fonts, the type
 //! ramp, window size classes, icons and tones; the press core and the traits every component
 //! shares ([`press`], [`traits`], [`prelude`]); the component [`registry`] that drives the
-//! Gallery (`client/ui-gallery`). Screens read tokens only, through `cx.theme()`;
-//! nothing outside [`tokens`] knows which identity is active.
+//! Gallery (`client/ui-gallery`); keyboard focus and F6 regions ([`focus`]), the accessibility
+//! settings and tree ([`a11y`]) and the shortcut registry with the kit's actions
+//! ([`shortcuts`]). Screens read tokens only, through `cx.theme()`; nothing outside [`tokens`]
+//! knows which identity is active.
 
+pub mod a11y;
 pub mod contrast;
+pub mod focus;
 pub mod fonts;
 pub mod icon;
 pub mod prelude;
 pub mod press;
 pub mod registry;
 pub mod responsive;
+pub mod shortcuts;
 pub mod theme;
 pub mod tokens;
 pub mod traits;
 pub mod typography;
 
+pub use shortcuts::Shortcut;
+pub use shortcuts::actions::{
+    Dismiss, FocusNext, FocusPrev, NextRegion, OpenContextMenu, PrevRegion, SelectFirst,
+    SelectLast, SelectNext, SelectPageDown, SelectPageUp, SelectPrev, ShowShortcuts, TextBigger,
+    TextReset, TextSmaller,
+};
 pub use theme::{ActiveTheme, Theme};
 pub use typography::TypographyExt;
 
-/// Sets the kit up: the theme for `preferences` and the shown identity's fonts. Call once at
-/// startup, before the first window.
+/// Sets the kit up: the theme for `preferences` and the shown identity's fonts, the
+/// accessibility settings (text size, reduce motion, increase contrast) and the kit's
+/// shortcuts. Call once at startup, before the first window; then the app's
+/// [`a11y::use_os_settings`], and its own shortcuts ([`shortcuts::register`],
+/// [`shortcuts::apply`]).
 pub fn init(preferences: theme::Preferences, cx: &mut gpui::App) {
     theme::init(preferences, cx);
+    a11y::init(cx);
+    shortcuts::init(cx);
 }

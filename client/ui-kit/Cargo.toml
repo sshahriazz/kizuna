@@ -12,6 +12,16 @@ gpui.workspace = true
 flate2.workspace = true
 # GPUI reports through the `log` facade; the kit does too (a font that fails to register).
 log.workspace = true
+# `a11y::Snapshot` reads GPUI's accessibility dump, which is JSON (MIT/Apache-2.0; already in
+# the build through GPUI and the kit's own tests).
+serde_json.workspace = true
+
+# Reduce motion and increase contrast, which GPUI doesn't read (`a11y::use_os_settings`), and
+# turning a window's accessibility tree on: AppKit's safe bindings, the versions GPUI's macOS
+# backend already builds (MIT; no new crate in the lockfile).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-app-kit.workspace = true
 
 [features]
 # The kit's own integration tests read an identity's raw token data; nothing else may.
@@ -24,8 +34,6 @@ flate2.workspace = true
 gpui = { workspace = true, features = ["test-support"] }
 # Itself, with the raw token data visible to its integration tests.
 kizuna-ui-kit = { path = ".", features = ["test-support"] }
-# The token generator and its drift test read docs/design/design-tokens.json.
-serde_json.workspace = true
 
 [lints]
 workspace = true

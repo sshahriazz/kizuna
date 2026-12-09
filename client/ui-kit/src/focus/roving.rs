@@ -1,0 +1,291 @@
+//! Roving focus (docs/04 §11.2): a composite widget is one Tab stop; arrows, Home and End move
+//! inside it, and typing jumps to a matching item.
+
+use gpui::{App, Context, FocusHandle, InteractiveElement, KeyDownEvent, SharedString, Window};
+
+use super::{ROVING, ROVING_BOTH, ROVING_ROW, TypeAhead, name_with};
+use crate::shortcuts::actions::{SelectFirst, SelectLast, SelectNext, SelectPrev};
+
+/// A move inside a roving list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    Next,
+    Prev,
+    First,
+    Last,
+}
+
+/// Which item of a list is active (the one Tab stop). Plain logic, no GPUI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Roving {
+    len: usize,
+    active: usize,
+    /// Menus and radio groups wrap around; plain lists stop at the ends.
+    wrap: bool,
+}
+
+impl Roving {
+    #[must_use]
+    pub const fn new(len: usize, wrap: bool) -> Self {
+        Self {
+            len,
+            active: 0,
+            wrap,
+        }
+    }
+
+    #[must_use]
+    pub const fn len(&self) -> usize {
+        self.len
+    }
+
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    #[must_use]
+    pub const fn active(&self) -> usize {
+        self.active
+    }
+
+    /// The list grew or shrank: the active item stays inside it.
+    pub fn set_len(&mut self, len: usize) {
+        self.len = len;
+        self.active = self.active.min(len.saturating_sub(1));
+    }
+
+    /// Makes `index` active (clamped to the list).
+    pub fn select(&mut self, index: usize) -> usize {
+        self.active = index.min(self.len.saturating_sub(1));
+        self.active
+    }
+
+    pub const fn step(&mut self, step: Step) -> usize {
+        let last = self.len.saturating_sub(1);
+        self.active = match step {
+            Step::First => 0,
+            Step::Last => last,
+            Step::Next if self.active < last => self.active + 1,
+            Step::Next if self.wrap => 0,
+            Step::Prev if self.active > 0 => self.active - 1,
+            Step::Prev if self.wrap => last,
+            Step::Next | Step::Prev => self.active,
+        };
+        self.active
+    }
+}
+
+/// A roving-focus list: one Tab stop, arrows inside, type-ahead. Keep it in the view that
+/// draws the list; give each item [`RovingList::handle`].
+pub struct RovingList {
+    handles: Vec<FocusHandle>,
+    labels: Vec<SharedString>,
+    roving: Roving,
+    type_ahead: TypeAhead,
+}
+
+impl RovingList {
+    /// `labels` are what type-ahead matches against (usually the visible text). Each item's
+    /// focus is named `"option:<label>"` for tests ([`super::name`]).
+    pub fn new(labels: Vec<SharedString>, wrap: bool, cx: &mut App) -> Self {
+        let handles: Vec<FocusHandle> = labels.iter().map(|_| cx.focus_handle()).collect();
+        for (handle, label) in handles.iter().zip(&labels) {
+            name_with(handle, || format!("option:{label}"), cx);
+        }
+        Self {
+            handles,
+            roving: Roving::new(labels.len(), wrap),
+            labels,
+            type_ahead: TypeAhead::default(),
+        }
+    }
+
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.handles.len()
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.handles.is_empty()
+    }
+
+    #[must_use]
+    pub const fn active(&self) -> usize {
+        self.roving.active()
+    }
+
+    #[must_use]
+    pub fn labels(&self) -> &[SharedString] {
+        &self.labels
+    }
+
+    /// The handle for item `index` to give its control: only the active item is a Tab stop,
+    /// so Tab enters the list once and leaves it on the next press.
+    ///
+    /// # Panics
+    /// If `index` is out of range.
+    #[must_use]
+    pub fn handle(&self, index: usize) -> FocusHandle {
+        self.handles[index]
+            .clone()
+            .tab_stop(index == self.roving.active())
+    }
+
+    /// The item holding focus, if any.
+    #[must_use]
+    pub fn focused(&self, window: &Window) -> Option<usize> {
+        self.handles.iter().position(|h| h.is_focused(window))
+    }
+
+    /// Follows focus moved by other means (a click): call at the start of `render`.
+    pub fn sync(&mut self, window: &Window) {
+        if let Some(index) = self.focused(window) {
+            self.roving.select(index);
+        }
+    }
+
+    /// Makes `index` active without moving focus (the current selection, say).
+    pub fn select(&mut self, index: usize) {
+        self.roving.select(index);
+    }
+
+    /// Makes `index` active and focuses it.
+    pub fn focus(&mut self, index: usize, window: &mut Window, cx: &mut App) {
+        let index = self.roving.select(index);
+        if let Some(handle) = self.handles.get(index) {
+            window.focus(handle, cx);
+        }
+    }
+
+    /// Moves inside the list and focuses the new item.
+    pub fn go(&mut self, step: Step, window: &mut Window, cx: &mut App) -> usize {
+        self.sync(window);
+        self.type_ahead.reset();
+        let index = self.roving.step(step);
+        self.focus(index, window, cx);
+        index
+    }
+
+    /// Type-ahead: jumps to the next item starting with what was typed.
+    pub fn type_ahead(&mut self, typed: &str, window: &mut Window, cx: &mut App) -> Option<usize> {
+        self.sync(window);
+        let now = cx.background_executor().now();
+        let index = self
+            .type_ahead
+            .find(typed, now, &self.labels, self.active())?;
+        self.focus(index, window, cx);
+        Some(index)
+    }
+}
+
+/// List direction: which arrows move.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Axis {
+    /// ↑ ↓ (lists, menus, the rail).
+    Vertical,
+    /// ← → (tabs, toolbars, segmented controls).
+    Horizontal,
+    /// Both (radio groups, WAI-ARIA).
+    Both,
+}
+
+impl Axis {
+    const fn key_context(self) -> &'static str {
+        match self {
+            Self::Vertical => ROVING,
+            Self::Horizontal => ROVING_ROW,
+            Self::Both => ROVING_BOTH,
+        }
+    }
+}
+
+/// Called after the active item changed: `(view, index, window, cx)`.
+pub type OnMove<V> = fn(&mut V, usize, &mut Window, &mut Context<V>);
+
+/// Makes `element` the container of a roving list kept in view `V`.
+///
+/// Arrow keys, Home and End move between items; typing a letter jumps to the next item
+/// starting with it. `on_move` runs after every move (a radio group selects there; a list may
+/// preview).
+pub fn roving<E, V>(
+    element: E,
+    axis: Axis,
+    list: fn(&mut V) -> &mut RovingList,
+    on_move: OnMove<V>,
+    cx: &mut Context<V>,
+) -> E
+where
+    E: InteractiveElement,
+    V: 'static,
+{
+    let step = move |step: Step| {
+        move |view: &mut V, window: &mut Window, cx: &mut Context<V>| {
+            let index = list(view).go(step, window, cx);
+            on_move(view, index, window, cx);
+            cx.notify();
+        }
+    };
+    let (next, prev, first, last) = (
+        step(Step::Next),
+        step(Step::Prev),
+        step(Step::First),
+        step(Step::Last),
+    );
+    element
+        .key_context(axis.key_context())
+        .on_action(cx.listener(move |v, _: &SelectNext, w, cx| next(v, w, cx)))
+        .on_action(cx.listener(move |v, _: &SelectPrev, w, cx| prev(v, w, cx)))
+        .on_action(cx.listener(move |v, _: &SelectFirst, w, cx| first(v, w, cx)))
+        .on_action(cx.listener(move |v, _: &SelectLast, w, cx| last(v, w, cx)))
+        .on_key_down(cx.listener(move |v, event: &KeyDownEvent, w, cx| {
+            let Some(typed) = typed_letter(event) else {
+                return;
+            };
+            if let Some(index) = list(v).type_ahead(typed, w, cx) {
+                on_move(v, index, w, cx);
+                cx.stop_propagation();
+                cx.notify();
+            }
+        }))
+}
+
+/// The printable letter or digit of a plain keystroke (no ⌘, Ctrl, ⌥ or fn), for type-ahead.
+#[must_use]
+pub fn typed_letter(event: &KeyDownEvent) -> Option<&str> {
+    let keystroke = &event.keystroke;
+    let m = &keystroke.modifiers;
+    if m.control || m.alt || m.platform || m.function {
+        return None;
+    }
+    keystroke
+        .key_char
+        .as_deref()
+        .filter(|c| c.chars().count() == 1 && c.chars().all(char::is_alphanumeric))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn roving_moves_stop_at_the_ends_unless_wrapping() {
+        let mut list = Roving::new(3, false);
+        assert_eq!(list.step(Step::Prev), 0);
+        assert_eq!(list.step(Step::Next), 1);
+        assert_eq!(list.step(Step::Last), 2);
+        assert_eq!(list.step(Step::Next), 2);
+        assert_eq!(list.step(Step::First), 0);
+
+        let mut radios = Roving::new(3, true);
+        assert_eq!(radios.step(Step::Prev), 2);
+        assert_eq!(radios.step(Step::Next), 0);
+
+        list.select(2);
+        list.set_len(1);
+        assert_eq!(list.active(), 0, "clamped when the list shrinks");
+        let mut empty = Roving::new(0, true);
+        assert_eq!(empty.step(Step::Next), 0);
+    }
+}

@@ -1,0 +1,198 @@
+//! F6 regions (docs/04 §11.2, *Regions*): F6 and Shift-F6 cycle the panes of one window
+//! (rail → sidebar → message list → composer → right panel), and each pane remembers its last
+//! focused item.
+//!
+//! v1 skipped a pane that wasn't on screen. v2 keeps every pane reachable in every window
+//! size (§5.1): a pane marked [`Regions::set_revealable`] (the collapsed sidebar, the right
+//! panel shown as a sheet) is still a stop. F6 gives it focus and reports `reveal`, and the
+//! view shows it in the same update, so it draws with focus already inside. A pane that is
+//! simply not part of this layout (a closed right panel) is skipped.
+
+use gpui::{App, Context, FocusHandle, InteractiveElement, WeakFocusHandle, Window};
+
+use crate::shortcuts::actions::{NextRegion, PrevRegion};
+
+/// The panes of one window, cycled with F6 and Shift-F6.
+///
+/// Each pane's container tracks its [`Regions::container`].
+pub struct Regions {
+    regions: Vec<Region>,
+}
+
+struct Region {
+    name: &'static str,
+    container: FocusHandle,
+    last: Option<WeakFocusHandle>,
+    /// Where focus lands the first time (the pane's main control).
+    entry: Option<WeakFocusHandle>,
+    /// Off screen, it is still a stop: F6 lands in it and asks the view to show it.
+    revealable: bool,
+}
+
+/// Where F6 landed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Landed {
+    pub name: &'static str,
+    /// The pane wasn't on screen: focus is already in it, and the view shows it now.
+    pub reveal: bool,
+}
+
+impl Regions {
+    /// The panes, in F6 order.
+    pub fn new(names: &[&'static str], cx: &mut App) -> Self {
+        Self {
+            regions: names
+                .iter()
+                .map(|&name| Region {
+                    name,
+                    container: cx.focus_handle(),
+                    last: None,
+                    entry: None,
+                    revealable: false,
+                })
+                .collect(),
+        }
+    }
+
+    fn index(&self, name: &str) -> Option<usize> {
+        self.regions.iter().position(|r| r.name == name)
+    }
+
+    /// The handle the pane's container tracks.
+    ///
+    /// # Panics
+    /// If `name` is not one of the panes (a programming error).
+    #[must_use]
+    pub fn container(&self, name: &str) -> &FocusHandle {
+        match self.regions.iter().find(|r| r.name == name) {
+            Some(region) => &region.container,
+            None => panic!("no region named {name}"),
+        }
+    }
+
+    /// The pane holding focus.
+    #[must_use]
+    pub fn current(&self, window: &Window, cx: &App) -> Option<&'static str> {
+        self.current_index(window, cx)
+            .and_then(|i| self.regions.get(i))
+            .map(|r| r.name)
+    }
+
+    fn current_index(&self, window: &Window, cx: &App) -> Option<usize> {
+        self.regions
+            .iter()
+            .position(|r| r.container.contains_focused(window, cx))
+    }
+
+    /// Where focus lands in pane `name` when nothing there had it before: its main control
+    /// (the sidebar's open channel) instead of its first Tab stop. Set it as the view draws;
+    /// it follows the control. A pane that can be collapsed should always have one.
+    pub fn set_entry(&mut self, name: &str, handle: &FocusHandle) {
+        if let Some(region) = self.regions.iter_mut().find(|r| r.name == name) {
+            region.entry = Some(handle.downgrade());
+        }
+    }
+
+    /// Whether pane `name`, when not on screen, is still an F6 stop that the view shows on
+    /// arrival (a collapsed sidebar, a right panel shown as a sheet).
+    pub fn set_revealable(&mut self, name: &str, revealable: bool) {
+        if let Some(region) = self.regions.iter_mut().find(|r| r.name == name) {
+            region.revealable = revealable;
+        }
+    }
+
+    /// Moves to the next (or previous) pane, back to where focus last was there, or to its
+    /// entry or first control. `None` if no pane can take focus.
+    pub fn cycle(&mut self, forward: bool, window: &mut Window, cx: &mut App) -> Option<Landed> {
+        let n = self.regions.len();
+        let current = self.current_index(window, cx);
+        if let Some(region) = current.and_then(|i| self.regions.get_mut(i)) {
+            region.last = window.focused(cx).map(|h| h.downgrade());
+        }
+        (1..=n)
+            .map(|k| match (current, forward) {
+                (Some(c), true) => (c + k) % n,
+                (Some(c), false) => (c + n - k) % n,
+                (None, true) => k - 1,
+                (None, false) => n - k,
+            })
+            .find_map(|i| self.enter(i, window, cx))
+    }
+
+    /// Focuses pane `name` (where focus last was there, or its entry or first control).
+    /// `None` if it is neither on screen nor revealable.
+    ///
+    /// Use it from `cx.on_focus_lost`: when a pane disappears with focus inside (a sidebar
+    /// collapsing in a narrow window), focus moves to the main pane, never to nowhere.
+    pub fn focus(&mut self, name: &str, window: &mut Window, cx: &mut App) -> Option<Landed> {
+        self.index(name).and_then(|i| self.enter(i, window, cx))
+    }
+
+    fn enter(&self, index: usize, window: &mut Window, cx: &mut App) -> Option<Landed> {
+        let region = self.regions.get(index)?;
+        let remembered = || {
+            [&region.last, &region.entry]
+                .into_iter()
+                .filter_map(|h| h.as_ref().and_then(WeakFocusHandle::upgrade))
+        };
+        if !region.container.is_rendered(window) {
+            if !region.revealable {
+                return None;
+            }
+            // Not drawn, so "inside" can't be checked: trust what the pane last had.
+            match remembered().next() {
+                Some(handle) => window.focus(&handle, cx),
+                None => window.focus(&region.container, cx),
+            }
+            return Some(Landed {
+                name: region.name,
+                reveal: true,
+            });
+        }
+        let inside =
+            |h: &FocusHandle| *h != region.container && region.container.contains(h, window);
+        let found = remembered().find(inside);
+        match found {
+            Some(handle) => window.focus(&handle, cx),
+            None => {
+                window.focus(&region.container, cx);
+                window.focus_next(cx);
+            }
+        }
+        Some(Landed {
+            name: region.name,
+            reveal: false,
+        })
+    }
+}
+
+/// Shows a revealable pane F6 just landed in: `(view, pane, window, cx)`.
+pub type OnReveal<V> = fn(&mut V, &'static str, &mut Window, &mut Context<V>);
+
+/// F6 and Shift-F6 for a window whose [`Regions`] view `V` keeps: put it on the view's root.
+/// `on_reveal` shows a pane F6 landed in while it was off screen.
+pub fn region_keys<E, V>(
+    element: E,
+    regions: fn(&mut V) -> &mut Regions,
+    on_reveal: OnReveal<V>,
+    cx: &mut Context<V>,
+) -> E
+where
+    E: InteractiveElement,
+    V: 'static,
+{
+    let cycle = move |forward: bool| {
+        move |view: &mut V, window: &mut Window, cx: &mut Context<V>| {
+            if let Some(landed) = regions(view).cycle(forward, window, cx) {
+                if landed.reveal {
+                    on_reveal(view, landed.name, window, cx);
+                }
+                cx.notify();
+            }
+        }
+    };
+    let (next, prev) = (cycle(true), cycle(false));
+    element
+        .on_action(cx.listener(move |v, _: &NextRegion, w, cx| next(v, w, cx)))
+        .on_action(cx.listener(move |v, _: &PrevRegion, w, cx| prev(v, w, cx)))
+}
