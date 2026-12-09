@@ -301,7 +301,7 @@ The look comes from design language v2 (V0.4). The kit makes every screen keep t
 | ⬜ | K4 | **Ported internals behind the v2 API:** the text editor, the virtual list (with `list()`'s `splice` and `remeasure_items`, plus height estimates before rows are measured), focus and F6 regions, the overlay stack, shortcuts, the pane arrangement. Each keeps its v1 tests | Ported tests green |
 | ⬜ | K5 | **Components,** per docs/04 v2 §9. Each comes with a Gallery page (every state, theme and density), an accessibility test, shots, and a registry entry. Complex widgets come through V1.G | All of §9 in the Gallery |
 | ⬜ | K6 | **Colour in use:** status triplets and per-person hues (your own hue reserved), applied across components | Contrast checks green |
-| ⬜ | K8 | **Component registry:** a `Component` trait (scope, status, description, preview), kept by hand and checked by a test (no new dependency). It drives the Gallery, `just shots` and the keyboard tests | A missing component fails a test |
+| ✅ | K8 | **Component registry:** a `Component` trait (scope, status, description, preview), kept by hand and checked by a test (no new dependency). It drives the Gallery, `just shots` and the keyboard tests | A missing component fails a test |
 | ⬜ | K7 | The look-and-feel review, written as a checklist in this file ([Look-and-feel checklist](#look-and-feel-checklist-k7), below). Each screen is checked in light, dark and high contrast; at both densities; with text at 90–130 %; in narrow and wide windows; and by keyboard only. Check it in the Gallery and in the app, against docs/04. V2–V4 run the review per screen; fixes go into the kit first and the screen second | Checklist in this file; used from V2 on |
 
 #### Look-and-feel checklist (K7)
