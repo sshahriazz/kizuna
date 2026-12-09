@@ -88,6 +88,14 @@ shots-accept:
 a11y-accept:
     KIZUNA_UPDATE_A11Y=1 cargo nextest run -p kizuna-ui-gallery -E 'binary(a11y)'
 
+# Frame-time bench (T3): the v2 virtual list with 100,000 messages scrolled, loaded and appended,
+# with real text shaping and GPU rendering, headless (no window). Fails above v1's floor
+# (client/ui-gallery/benches/virtual_list/floor.rs) or on any frame over the 8 ms frame budget.
+# The floor was measured on the owner's Mac: `KIZUNA_BENCH_FLOOR=off` reports it without judging
+# it, as CI does (T6), judging the frame budget only.
+bench-list:
+    cargo bench -p kizuna-ui-gallery --bench virtual_list
+
 # Run the server binary with arguments, e.g. `just server version`.
 server *args:
     cargo run -p kizuna-server -- {{args}}

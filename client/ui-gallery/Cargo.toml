@@ -15,8 +15,9 @@ kizuna-ui-kit.workspace = true
 [dev-dependencies]
 # Headless windows (TestAppContext, VisualTestContext): the tests never open a real one.
 gpui = { workspace = true, features = ["test-support"] }
-# `just shots`: the platform's text system and its headless renderer (Metal on macOS), and the
-# pictures it saves and compares (`image`, already in the build through GPUI).
+# `just shots` and `just bench-list`: the platform's text system and its headless renderer (Metal
+# on macOS), and the pictures shots saves and compares (`image`, already in the build through
+# GPUI).
 gpui_platform = { workspace = true, features = ["font-kit", "test-support"] }
 image.workspace = true
 
@@ -25,6 +26,11 @@ image.workspace = true
 [[test]]
 name = "shots"
 path = "tests/shots/main.rs"
+harness = false
+
+# `just bench-list`: the v2 virtual list under v1's floor, no frame over the frame budget (T3).
+[[bench]]
+name = "virtual_list"
 harness = false
 
 [lints]
