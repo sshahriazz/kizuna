@@ -205,17 +205,18 @@ pub const PEOPLE: [Person; 14] = [
     ),
 ];
 
-/// The person with `id`.
-///
-/// # Panics
-/// If there is no such person (mock data is fixed, so that's a typo).
+/// The person with `id`, if there is one (mock data is fixed, so `None`
+/// is a typo).
 #[must_use]
-pub fn person_by_id(id: &str) -> &'static Person {
-    PEOPLE
-        .iter()
-        .chain(crowd().iter())
-        .find(|p| p.id == id)
-        .unwrap_or_else(|| panic!("no mock person {id}"))
+pub fn person_by_id(id: &str) -> Option<&'static Person> {
+    PEOPLE.iter().chain(crowd().iter()).find(|p| p.id == id)
+}
+
+/// The name of the person with `id`; the id itself if there is no such
+/// person.
+#[must_use]
+pub fn name_of(id: &str) -> &str {
+    person_by_id(id).map_or(id, |p| p.name)
 }
 
 // ── the crowd ───────────────────────────────────────────────────────────────
@@ -297,9 +298,14 @@ fn leak(s: String) -> &'static str {
     Box::leak(s.into_boxed_str())
 }
 
+/// `items[i % len]`, the generator's cyclic pick; `None` only when empty.
+fn nth<T: Copy>(items: &[T], i: usize) -> Option<T> {
+    items.get(i.checked_rem(items.len())?).copied()
+}
+
 fn crowd_person(i: usize) -> Person {
-    let first = FIRST[i % FIRST.len()];
-    let last = LAST[(i / FIRST.len() + i * 7) % LAST.len()];
+    let first = nth(&FIRST, i).unwrap_or_default();
+    let last = nth(&LAST, i / FIRST.len() + i * 7).unwrap_or_default();
     let presence = match (i * 13) % 10 {
         0..=2 => Presence::Online,
         3 => Presence::Idle,
@@ -320,22 +326,23 @@ fn crowd_person(i: usize) -> Person {
             last.to_lowercase()
         )),
         presence,
-        status: (i % 11 == 5).then(|| CROWD_STATUSES[i % CROWD_STATUSES.len()]),
+        status: (i % 11 == 5).then(|| nth(&CROWD_STATUSES, i)).flatten(),
         role: if i % 40 == 39 { "Guest" } else { "Member" },
-        title: TITLES[(i * 5) % TITLES.len()],
+        title: nth(&TITLES, i * 5).unwrap_or_default(),
         pronouns,
-        timezone: ZONES[(i * 3) % ZONES.len()],
+        timezone: nth(&ZONES, i * 3).unwrap_or_default(),
     }
 }
 
 /// The people in channel `id`: everyone named first, then the crowd. Small
-/// channels have a few of the named people (always you).
-///
-/// # Panics
-/// If there is no such channel.
+/// channels have a few of the named people (always you). None for a
+/// channel that does not exist.
 #[must_use]
 pub fn channel_members(id: &str) -> Vec<&'static Person> {
-    let n = channel_by_id(id).members as usize;
+    let Some(channel) = channel_by_id(id) else {
+        return Vec::new();
+    };
+    let n = channel.members as usize;
     if n >= PEOPLE.len() {
         return PEOPLE
             .iter()
@@ -351,7 +358,8 @@ pub fn channel_members(id: &str) -> Vec<&'static Person> {
         p.id.bytes()
             .fold(seed, |h, b| h.wrapping_mul(16_777_619) ^ u32::from(b))
     });
-    std::iter::once(person_by_id(ME))
+    person_by_id(ME)
+        .into_iter()
         .chain(others.into_iter().take(n - 1))
         .collect()
 }
@@ -624,15 +632,10 @@ pub fn channels() -> impl Iterator<Item = &'static Channel> {
     CATEGORIES.iter().flat_map(|c| c.channels.iter())
 }
 
-/// The channel with `id`.
-///
-/// # Panics
-/// If there is no such channel.
+/// The channel with `id`, if there is one.
 #[must_use]
-pub fn channel_by_id(id: &str) -> &'static Channel {
-    channels()
-        .find(|c| c.id == id)
-        .unwrap_or_else(|| panic!("no mock channel {id}"))
+pub fn channel_by_id(id: &str) -> Option<&'static Channel> {
+    channels().find(|c| c.id == id)
 }
 
 /// Unread items in the Inbox (mentions, replies, reactions).
@@ -691,11 +694,11 @@ pub const DMS: [Dm; 5] = [
 #[must_use]
 pub fn dm_title(dm: &Dm) -> String {
     match dm.with {
-        [one] => person_by_id(one).name.to_owned(),
+        [one] => name_of(one).to_owned(),
         many => {
             let first: Vec<&str> = many
                 .iter()
-                .map(|id| person_by_id(id).name.split(' ').next().unwrap_or_default())
+                .map(|id| name_of(id).split(' ').next().unwrap_or_default())
                 .collect();
             match first.split_last() {
                 Some((last, rest)) if !rest.is_empty() => {
@@ -727,16 +730,10 @@ pub fn dms() -> Vec<&'static Dm> {
     all
 }
 
-/// The DM with `id`.
-///
-/// # Panics
-/// If there is no such DM.
+/// The DM with `id`, if there is one.
 #[must_use]
-pub fn dm_by_id(id: &str) -> &'static Dm {
-    dms()
-        .into_iter()
-        .find(|d| d.id == id)
-        .unwrap_or_else(|| panic!("no mock DM {id}"))
+pub fn dm_by_id(id: &str) -> Option<&'static Dm> {
+    dms().into_iter().find(|d| d.id == id)
 }
 
 /// The DM with exactly these people (besides you), in any order.
@@ -906,16 +903,10 @@ pub const FORUM_POSTS: [ForumPost; 8] = [
     },
 ];
 
-/// The forum post with `id`.
-///
-/// # Panics
-/// If there is no such post.
+/// The forum post with `id`, if there is one.
 #[must_use]
-pub fn forum_post(id: &str) -> &'static ForumPost {
-    FORUM_POSTS
-        .iter()
-        .find(|p| p.id == id)
-        .unwrap_or_else(|| panic!("no mock post {id}"))
+pub fn forum_post(id: &str) -> Option<&'static ForumPost> {
+    FORUM_POSTS.iter().find(|p| p.id == id)
 }
 
 #[cfg(test)]
@@ -932,11 +923,15 @@ mod tests {
         channel_ids.sort_unstable();
         channel_ids.dedup();
         assert_eq!(channel_ids.len(), channels().count());
-        assert_eq!(person_by_id(ME).name, "Ada Okafor");
-        assert_eq!(channel_by_id("design").mentions, 2);
+        assert_eq!(person_by_id(ME).unwrap().name, "Ada Okafor");
+        assert_eq!(name_of(ME), "Ada Okafor");
+        assert_eq!(name_of("nobody"), "nobody");
+        assert_eq!(channel_by_id("design").unwrap().mentions, 2);
+        assert!(channel_by_id("nowhere").is_none());
+        assert!(channel_members("nowhere").is_empty());
         for dm in &DMS {
             for id in dm.with {
-                let _ = person_by_id(id);
+                assert!(person_by_id(id).is_some(), "{id}");
             }
         }
     }
@@ -956,9 +951,11 @@ mod tests {
             "the same people, the same DM"
         );
         assert_eq!(dms()[0].id, dm.id, "newest first");
-        assert_eq!(dm_by_id(dm.id).with, ["sofia", "omar"]);
+        assert_eq!(dm_by_id(dm.id).unwrap().with, ["sofia", "omar"]);
+        assert!(dm_by_id("dm-nobody").is_none());
         for post in &FORUM_POSTS {
-            let _ = person_by_id(post.author);
+            assert!(person_by_id(post.author).is_some(), "{}", post.author);
+            assert_eq!(forum_post(post.id).unwrap().id, post.id);
             assert!(post.tags.iter().all(|t| FORUM_TAGS.contains(t)));
         }
     }
@@ -971,7 +968,7 @@ mod tests {
         assert_eq!(security.len(), 4);
         assert_eq!(security[0].id, ME);
         assert_eq!(security, channel_members("security"), "the same every time");
-        let m = person_by_id("m-41");
+        let m = person_by_id("m-41").unwrap();
         assert_eq!(m.id, "m-41");
         assert!(crowd().iter().any(|p| p.role == "Guest"));
         let mut names: Vec<_> = crowd().iter().map(|p| p.username).collect();

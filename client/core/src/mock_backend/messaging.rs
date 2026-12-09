@@ -163,7 +163,8 @@ impl MockBackend {
             }
         };
         Ok(Reply::History(History {
-            messages: log[lo..hi].to_vec(),
+            // lo ≤ hi ≤ len by construction; empty if that ever broke.
+            messages: log.get(lo..hi).unwrap_or_default().to_vec(),
             more_before: lo > 0,
             more_after: hi < len,
             last_seq: len as u64,
@@ -217,8 +218,16 @@ fn seeded(channel: &str, n: u64, now_ms: i64, rng: &mut fastrand::Rng) -> Vec<Ch
                 channel_id: channel.to_owned(),
                 id: uuid(rng),
                 seq,
-                author_id: people[i % people.len()].id.to_owned(),
-                kind: MessageKind::Text(SAID[(i * 5) % SAID.len()].to_owned()),
+                author_id: people
+                    .get(i % people.len())
+                    .map_or(crate::mock::ME, |p| p.id)
+                    .to_owned(),
+                kind: MessageKind::Text(
+                    SAID.get((i * 5) % SAID.len())
+                        .copied()
+                        .unwrap_or_default()
+                        .to_owned(),
+                ),
                 created_at_ms: now_ms - 60_000 - back * STEP,
             }
         })
@@ -227,13 +236,14 @@ fn seeded(channel: &str, n: u64, now_ms: i64, rng: &mut fastrand::Rng) -> Vec<Ch
 
 /// A UUID-shaped id drawn from `rng` (the mock's own things).
 pub(super) fn uuid(rng: &mut fastrand::Rng) -> String {
-    let hex = format!("{:016x}{:016x}", rng.u64(..), rng.u64(..));
+    // The 32 hex digits of two draws, grouped 8-4-4-4-12.
+    let (a, b) = (rng.u64(..), rng.u64(..));
     format!(
-        "{}-{}-{}-{}-{}",
-        &hex[..8],
-        &hex[8..12],
-        &hex[12..16],
-        &hex[16..20],
-        &hex[20..]
+        "{:08x}-{:04x}-{:04x}-{:04x}-{:012x}",
+        a >> 32,
+        (a >> 16) & 0xffff,
+        a & 0xffff,
+        b >> 48,
+        b & 0xffff_ffff_ffff
     )
 }

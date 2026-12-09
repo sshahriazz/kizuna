@@ -11,7 +11,8 @@
 //! exist) build for every host, wasm and mobile included: no GPUI, sockets,
 //! threads, clock reads or keychain, in their dependencies (`portable`) or
 //! in the code they ship, workspace crates they depend on included
-//! (`source_scan`).
+//! (`source_scan`). Their `[lints]` copy the workspace's and deny unwrap,
+//! expect, unchecked indexing and panic outside tests (`portable::lints`).
 
 mod kit;
 mod layers;
@@ -59,6 +60,7 @@ pub fn run() -> Result<bool> {
     problems.extend(kit_problems);
     let (portable_problems, portable) = portable::check(&ws);
     problems.extend(portable_problems);
+    problems.extend(portable::lint_problems(&ws)?);
     let (scan_problems, scanned) = source_scan::check(&ws, &portable.shipped_members);
     problems.extend(scan_problems);
 
@@ -82,7 +84,7 @@ pub fn run() -> Result<bool> {
         );
         println!(
             "portable ok: {} portable crates ({}): {} normal dependencies and {scanned} \
-             shipped source files of {} workspace crates checked",
+             shipped source files of {} workspace crates checked; strict lints on",
             portable.crates.len(),
             portable.crates.join(", "),
             portable.dependencies,

@@ -217,7 +217,7 @@ impl MockBackend {
             code: code_from(self.rng.u64(..).to_le_bytes()),
             workspace_id: w.id.clone(),
             created_by: crate::mock::ME.to_owned(),
-            created_by_name: crate::mock::person_by_id(crate::mock::ME).name.to_owned(),
+            created_by_name: crate::mock::name_of(crate::mock::ME).to_owned(),
             uses: 0,
             max_uses: (max_uses > 0).then_some(max_uses),
             expires_at_ms: (expires_in_s > 0).then(|| now + i64::from(expires_in_s) * 1000),

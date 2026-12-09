@@ -311,8 +311,13 @@ pub fn export(fragment: &Fragment) -> String {
                 match kind {
                     ListKind::Bullet => out.push_str("- "),
                     ListKind::Ordered => {
-                        numbers[i] += 1;
-                        out.push_str(&format!("{}. ", numbers[i]));
+                        // A hand-built indent past MAX_INDENT counts at the
+                        // deepest level (it used to panic).
+                        let level = i.min(numbers.len() - 1);
+                        if let Some(n) = numbers.get_mut(level) {
+                            *n += 1;
+                            out.push_str(&format!("{n}. "));
+                        }
                     }
                 }
                 inline_md(line, &mut out);

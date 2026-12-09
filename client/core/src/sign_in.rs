@@ -158,8 +158,8 @@ fn decode(value: &str) -> String {
     let bytes = value.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
-    while i < bytes.len() {
-        let escaped = (bytes[i] == b'%')
+    while let Some(&byte) = bytes.get(i) {
+        let escaped = (byte == b'%')
             .then(|| {
                 Some((
                     hex_digit(*bytes.get(i + 1)?)?,
@@ -167,7 +167,7 @@ fn decode(value: &str) -> String {
                 ))
             })
             .flatten();
-        match (bytes[i], escaped) {
+        match (byte, escaped) {
             (_, Some((hi, lo))) => {
                 out.push(hi << 4 | lo);
                 i += 3;

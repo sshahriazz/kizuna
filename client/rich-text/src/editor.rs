@@ -203,7 +203,7 @@ impl Editor {
     #[must_use]
     pub fn text(&self) -> &str {
         let t = self.doc.text();
-        &t[..t.len() - 1]
+        t.strip_suffix('\n').unwrap_or(t)
     }
 
     #[must_use]
@@ -222,7 +222,7 @@ impl Editor {
     /// The block type at the caret.
     #[must_use]
     pub fn block_at_caret(&self) -> &Block {
-        &self.doc.lines()[self.doc.line_at(self.sel.head)].block
+        &self.doc.line_of(self.sel.head).block
     }
 
     /// True if `mark` is on for the selection (or for typing at the caret).
@@ -238,7 +238,7 @@ impl Editor {
     // ── transactions ────────────────────────────────────────────────────────
 
     fn unicode(&self, byte: usize) -> usize {
-        self.doc.text()[..byte.min(self.doc.len())].chars().count()
+        self.doc.slice(0..byte.min(self.doc.len())).chars().count()
     }
 
     fn byte(&self, unicode: usize) -> usize {
@@ -330,8 +330,8 @@ impl Editor {
     /// Selects the word (or the run of spaces or punctuation) at `pos`.
     pub fn select_word_at(&mut self, pos: usize) {
         let text = self.doc.text();
-        let line = &self.doc.lines()[self.doc.line_at(pos)];
-        let content = &text[line.range.clone()];
+        let line = self.doc.line_of(pos);
+        let content = text.get(line.range.clone()).unwrap_or_default();
         let local = pos.saturating_sub(line.range.start).min(content.len());
         let mut range = line.range.start..line.range.start;
         for (i, w) in content.split_word_bound_indices() {
@@ -348,7 +348,7 @@ impl Editor {
 
     /// Selects the whole line (block) at `pos`.
     pub fn select_line_at(&mut self, pos: usize) {
-        let line = self.doc.lines()[self.doc.line_at(pos)].range.clone();
+        let line = self.doc.line_of(pos).range.clone();
         self.select(line.start, line.end);
     }
 
@@ -391,10 +391,15 @@ impl Editor {
     /// line start is a stop).
     fn prev_word(&self, pos: usize) -> usize {
         let text = self.doc.text();
-        if text[..pos].ends_with('\n') {
+        if text.get(..pos).unwrap_or_default().ends_with('\n') {
             return pos - 1;
         }
-        for (start, w) in text[..pos].split_word_bound_indices().rev() {
+        for (start, w) in text
+            .get(..pos)
+            .unwrap_or_default()
+            .split_word_bound_indices()
+            .rev()
+        {
             if w == "\n" {
                 return start + 1;
             }
@@ -410,10 +415,14 @@ impl Editor {
     fn next_word(&self, pos: usize) -> usize {
         let text = self.doc.text();
         let end = text.len() - 1;
-        if pos < end && text[pos..].starts_with('\n') {
+        if pos < end && text.get(pos..).unwrap_or_default().starts_with('\n') {
             return pos + 1;
         }
-        for (i, w) in text[pos..end].split_word_bound_indices() {
+        for (i, w) in text
+            .get(pos..end)
+            .unwrap_or_default()
+            .split_word_bound_indices()
+        {
             if w == "\n" {
                 return pos + i;
             }
@@ -427,7 +436,7 @@ impl Editor {
     /// Where `unit` steps lead from `pos`.
     #[must_use]
     pub fn step(&self, pos: usize, unit: Unit, forward: bool) -> usize {
-        let line = &self.doc.lines()[self.doc.line_at(pos)];
+        let line = self.doc.line_of(pos);
         match (unit, forward) {
             (Unit::Grapheme, true) => self.next_grapheme(pos),
             (Unit::Grapheme, false) => self.prev_grapheme(pos),
@@ -522,7 +531,7 @@ impl Editor {
         }
         let pos = self.sel.head;
         let line_i = self.doc.line_at(pos);
-        let line = self.doc.lines()[line_i].clone();
+        let line = self.doc.line(line_i).clone();
         // Backspace at the start of a formatted block unformats it first.
         if !forward && pos == line.range.start && line.block != Block::Paragraph {
             let block = match line.block {
@@ -554,7 +563,7 @@ impl Editor {
         self.edit(|e| {
             e.delete_selection();
             let pos = e.sel.head;
-            let line = e.doc.lines()[e.doc.line_at(pos)].clone();
+            let line = e.doc.line_of(pos).clone();
             let empty = line.range.is_empty();
             // Enter on an empty list item, quote or last code line leaves it.
             let leave = empty
@@ -619,7 +628,9 @@ impl Editor {
         let range = self.sel.range();
         let first = self.doc.line_at(range.start);
         let last = self.doc.line_at(range.end);
-        let all = self.doc.lines()[first..=last]
+        let all = self
+            .doc
+            .lines_in(first..=last)
             .iter()
             .all(|l| l.block.same_kind(block));
         let target = if all { Block::Paragraph } else { block.clone() };
@@ -633,7 +644,7 @@ impl Editor {
         let range = self.sel.range();
         let first = self.doc.line_at(range.start);
         let last = self.doc.line_at(range.end);
-        let lines: Vec<_> = self.doc.lines()[first..=last].to_vec();
+        let lines: Vec<_> = self.doc.lines_in(first..=last).to_vec();
         if lines.iter().all(|l| l.block.is_code()) {
             self.indent_code(&lines, deeper);
             return true;
@@ -676,7 +687,7 @@ impl Editor {
                 if deeper {
                     (l.range.start, TAB.len().cast_signed())
                 } else {
-                    let content = &self.doc.text()[l.range.clone()];
+                    let content = self.doc.slice(l.range.clone());
                     let spaces = content
                         .bytes()
                         .take(TAB.len())
@@ -938,8 +949,8 @@ impl Editor {
     /// back.
     fn input_rules(&mut self) {
         let pos = self.sel.head;
-        let line = self.doc.lines()[self.doc.line_at(pos)].clone();
-        let before = self.doc.text()[line.range.start..pos].to_owned();
+        let line = self.doc.line_of(pos).clone();
+        let before = self.doc.slice(line.range.start..pos).to_owned();
         if line.block == Block::Paragraph
             && let Some((block, marker_len)) = block_rule(&before)
         {
@@ -993,7 +1004,7 @@ impl Editor {
             for span in &line.spans {
                 let t = match &span.mention {
                     Some(m) => m.display(),
-                    None => self.doc.text()[span.range.clone()].to_owned(),
+                    None => self.doc.slice(span.range.clone()).to_owned(),
                 };
                 let mut t = t;
                 let m = &span.marks;
@@ -1101,7 +1112,13 @@ fn mark_rule(before: &str) -> Option<MarkRule> {
         let Some(open) = head.rfind(marker) else {
             continue;
         };
-        let content = &head[open + marker.len()..];
+        // `open` is where `marker` starts, so both always succeed.
+        let Some((prefix, rest)) = head.split_at_checked(open) else {
+            continue;
+        };
+        let Some(content) = rest.strip_prefix(marker) else {
+            continue;
+        };
         if content.is_empty()
             || content.starts_with(' ')
             || content.ends_with(' ')
@@ -1111,15 +1128,10 @@ fn mark_rule(before: &str) -> Option<MarkRule> {
         }
         if marker.len() == 1 {
             // `**x*` is not italic, and `_` inside words (snake_case) stays.
-            if head[..open].ends_with(marker) {
+            if prefix.ends_with(marker) {
                 continue;
             }
-            if marker == "_"
-                && head[..open]
-                    .chars()
-                    .last()
-                    .is_some_and(char::is_alphanumeric)
-            {
+            if marker == "_" && prefix.chars().last().is_some_and(char::is_alphanumeric) {
                 continue;
             }
         }

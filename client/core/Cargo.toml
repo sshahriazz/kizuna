@@ -30,5 +30,22 @@ serde.workspace = true
 # and signal, and inherited features only add.
 tokio = { version = "1", default-features = false, features = ["sync"] }
 
-[lints]
-workspace = true
+# Spelled out, not `[lints] workspace = true`: Cargo refuses local lints
+# beside it, and portable crates add four. So this is [workspace.lints]
+# copied, plus the four; `cargo xtask check-boundaries` fails if the copy
+# drifts from the workspace's (ADR 038, C0.6).
+[lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "deny"
+todo = "warn"
+print_stdout = "allow"
+# No panics outside tests: the engine must not take down a browser page or
+# unwind across an FFI boundary. Tests may (clippy.toml's allow-*-in-tests).
+unwrap_used = "deny"
+expect_used = "deny"
+indexing_slicing = "deny"
+panic = "deny"

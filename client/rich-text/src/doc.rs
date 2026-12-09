@@ -30,6 +30,13 @@ pub struct LineInfo {
     pub spans: Vec<Span>,
 }
 
+/// What [`Document::line`] answers past the end: an empty paragraph.
+static NO_LINE: LineInfo = LineInfo {
+    range: 0..0,
+    block: Block::Paragraph,
+    spans: Vec::new(),
+};
+
 /// A Kizuna rich-text document.
 pub struct Document {
     doc: LoroDoc,
@@ -152,12 +159,39 @@ impl Document {
     /// True when the document is one empty paragraph.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.text == "\n" && self.lines[0].block == Block::Paragraph
+        self.text == "\n" && self.line(0).block == Block::Paragraph
     }
 
     #[must_use]
     pub fn lines(&self) -> &[LineInfo] {
         &self.lines
+    }
+
+    /// Line `i`; past the end, an empty paragraph (never seen while the
+    /// lines stay non-empty and indexes come from [`Self::line_at`], but it
+    /// keeps the lookup total, ADR 038).
+    #[must_use]
+    pub fn line(&self, i: usize) -> &LineInfo {
+        self.lines.get(i).unwrap_or(&NO_LINE)
+    }
+
+    /// The line containing byte `pos` (see [`Self::line_at`]).
+    #[must_use]
+    pub fn line_of(&self, pos: usize) -> &LineInfo {
+        self.line(self.line_at(pos))
+    }
+
+    /// Lines `range` (by index); none past the end.
+    #[must_use]
+    pub fn lines_in(&self, range: std::ops::RangeInclusive<usize>) -> &[LineInfo] {
+        self.lines.get(range).unwrap_or_default()
+    }
+
+    /// The text in byte `range`; empty if it is out of bounds or not on
+    /// character boundaries (callers pass positions from this document).
+    #[must_use]
+    pub fn slice(&self, range: Range<usize>) -> &str {
+        self.text.get(range).unwrap_or_default()
     }
 
     /// The index of the line containing byte `pos` (a newline belongs to the
@@ -172,7 +206,7 @@ impl Document {
 
     /// The span containing `pos`, or ending at it.
     fn span_before(&self, pos: usize) -> Option<&Span> {
-        let line = &self.lines[self.line_at(pos)];
+        let line = self.line_of(pos);
         line.spans
             .iter()
             .rev()
@@ -195,7 +229,7 @@ impl Document {
     /// The mention at byte `pos` (its object character starts there).
     #[must_use]
     pub fn mention_at(&self, pos: usize) -> Option<&Mention> {
-        let line = &self.lines[self.line_at(pos)];
+        let line = self.line_of(pos);
         line.spans
             .iter()
             .find(|s| s.range.start == pos)
@@ -205,7 +239,7 @@ impl Document {
     // ── editing (callers commit) ────────────────────────────────────────────
 
     fn unicode(&self, byte: usize) -> usize {
-        self.text[..byte].chars().count()
+        self.slice(0..byte).chars().count()
     }
 
     /// Inserts `text` (no newlines) at `pos` with exactly `marks`.
@@ -261,7 +295,7 @@ impl Document {
 
     /// Splits the line at `pos`: both halves keep the line's type.
     pub fn split_line(&mut self, pos: usize) {
-        let block = self.lines[self.line_at(pos)].block.clone();
+        let block = self.line_of(pos).block.clone();
         let _ = self.body.insert_utf8(pos, "\n");
         self.refresh();
         self.write_block(pos, &block);
@@ -275,13 +309,13 @@ impl Document {
         if range.start >= end {
             return;
         }
-        let first_block = self.lines[self.line_at(range.start)].block.clone();
-        let joins = self.text[range.start..end].contains('\n');
+        let first_block = self.line_of(range.start).block.clone();
+        let joins = self.slice(range.start..end).contains('\n');
         let _ = self.body.delete_utf8(range.start, end - range.start);
         self.refresh();
         if joins {
             let line = self.line_at(range.start);
-            let newline = self.lines[line].range.end;
+            let newline = self.line(line).range.end;
             self.write_block(newline, &first_block);
             self.refresh();
         }
@@ -291,7 +325,8 @@ impl Document {
     pub fn set_block(&mut self, range: Range<usize>, block: &Block) {
         let first = self.line_at(range.start);
         let last = self.line_at(range.end);
-        let newlines: Vec<usize> = self.lines[first..=last]
+        let newlines: Vec<usize> = self
+            .lines_in(first..=last)
             .iter()
             .map(|l| l.range.end)
             .collect();
@@ -403,9 +438,9 @@ impl Document {
         let mut at = pos;
         let n = fragment.lines.len();
         for (i, line) in fragment.lines.iter().enumerate() {
-            if i > 0 {
+            if let Some(prev) = i.checked_sub(1).and_then(|p| fragment.lines.get(p)) {
                 // End the previous pasted line with its own type.
-                let prev = &fragment.lines[i - 1].block;
+                let prev = &prev.block;
                 let _ = self.body.insert_utf8(at, "\n");
                 self.refresh();
                 self.write_block(at, prev);
@@ -428,8 +463,8 @@ impl Document {
             if i == n - 1 && line.block != Block::Paragraph {
                 // The pasted last line's type wins when it brings one.
                 let l = self.line_at(at);
-                let newline = self.lines[l].range.end;
-                let current = self.lines[l].block.clone();
+                let newline = self.line(l).range.end;
+                let current = self.line(l).block.clone();
                 if current == Block::Paragraph || n > 1 {
                     self.write_block(newline, &line.block);
                     self.refresh();
@@ -457,7 +492,7 @@ impl Document {
                 }
                 match &span.mention {
                     Some(m) => line.push_mention(m.clone()),
-                    None => line.push_text(&self.text[start..end], &span.marks),
+                    None => line.push_text(self.slice(start..end), &span.marks),
                 }
             }
             lines.push(line);

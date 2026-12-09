@@ -51,11 +51,11 @@ impl Editor {
             return None;
         }
         let caret = self.sel.head;
-        let line = &self.doc.lines()[self.doc.line_at(caret)];
+        let line = self.doc.line_of(caret);
         if line.block.is_code() {
             return None;
         }
-        let text = &self.doc.text()[line.range.start..caret];
+        let text = self.doc.slice(line.range.start..caret);
         let (at, sigil) = text
             .char_indices()
             .rev()
@@ -65,7 +65,7 @@ impl Editor {
             '@' => TriggerKind::Mention,
             _ => return None,
         };
-        let before = text[..at].chars().next_back();
+        let before = text.get(..at).unwrap_or_default().chars().next_back();
         if before.is_some_and(|c| !c.is_whitespace()) {
             return None;
         }
@@ -73,7 +73,7 @@ impl Editor {
         if self.doc.marks_at(start + 1).has(Mark::Code) {
             return None;
         }
-        let query = &text[at + 1..];
+        let query = text.get(at + 1..).unwrap_or_default();
         if query.chars().count() > MAX_QUERY {
             return None;
         }

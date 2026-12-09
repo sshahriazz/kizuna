@@ -28,8 +28,11 @@
 //! per portable crate, which resolves features per package.
 
 mod features;
+mod lints;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+use anyhow::{Context, Result};
 
 use super::workspace::Workspace;
 
@@ -92,6 +95,31 @@ pub fn names(ws: &Workspace) -> Result<Vec<String>, Vec<String>> {
     }
     names.sort();
     Ok(names)
+}
+
+/// Each portable crate's `[lints]` against `[workspace.lints]`: the
+/// workspace's, plus the strict ones at `deny` ([`lints`]).
+pub fn lint_problems(ws: &Workspace) -> Result<Vec<String>> {
+    let read = |path: std::path::PathBuf| -> Result<toml::Table> {
+        let text = std::fs::read_to_string(&path)
+            .with_context(|| format!("reading {}", path.display()))?;
+        text.parse()
+            .with_context(|| format!("parsing {}", path.display()))
+    };
+    let root = read(ws.root.join("Cargo.toml"))?;
+    let workspace = root
+        .get("workspace")
+        .and_then(|w| w.get("lints"))
+        .and_then(toml::Value::as_table)
+        .cloned()
+        .unwrap_or_default();
+    let mut problems = Vec::new();
+    for m in ws.members.values().filter(|m| m.marker == Ok(true)) {
+        let manifest = read(m.dir.join("Cargo.toml"))?;
+        let local = manifest.get("lints").and_then(toml::Value::as_table);
+        problems.extend(lints::problems(&m.name, &workspace, local));
+    }
+    Ok(problems)
 }
 
 /// What the portable check looked at.

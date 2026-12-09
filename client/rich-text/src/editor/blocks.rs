@@ -94,8 +94,8 @@ impl Editor {
     pub fn delete_blocks(&mut self) {
         let lines = self.selected_lines();
         let doc_lines = self.doc.lines();
-        let start = doc_lines[lines.start].range.start;
-        let end = doc_lines[lines.end - 1].range.end;
+        let start = self.doc.line(lines.start).range.start;
+        let end = self.doc.line(lines.end - 1).range.end;
         let last_in_doc = lines.end == doc_lines.len();
         // A join keeps the first line's type, so remember the survivor's own.
         let next = doc_lines.get(lines.end).map(|l| l.block.clone());
@@ -107,10 +107,10 @@ impl Editor {
                 e.sel = Selection::caret(start);
             } else if start > 0 {
                 // Last lines: remove the break before them instead.
-                let prev_block = e.doc.lines()[lines.start - 1].block.clone();
+                let prev_block = e.doc.line(lines.start - 1).block.clone();
                 e.doc.delete(start - 1..end);
                 e.doc.set_block(start - 1..start - 1, &prev_block);
-                let line = &e.doc.lines()[e.doc.line_at(start - 1)];
+                let line = e.doc.line_of(start - 1);
                 e.sel = Selection::caret(line.range.start);
             } else {
                 // The whole document: one empty paragraph remains.
@@ -125,45 +125,44 @@ impl Editor {
     #[must_use]
     pub fn link_at_selection(&self) -> Option<(Range<usize>, String)> {
         let pos = self.sel.range().start;
-        let line = &self.doc.lines()[self.doc.line_at(pos)];
+        let line = self.doc.line_of(pos);
         let i = line.spans.iter().position(|s| {
             s.marks.link.is_some() && s.range.start <= pos && pos < s.range.end
                 || s.marks.link.is_some() && s.range.end == pos && !self.sel.is_empty()
         })?;
-        let url = line.spans[i].marks.link.clone()?;
+        let url = line.spans.get(i)?.marks.link.clone()?;
         let same = |s: &crate::doc::Span| s.marks.link.as_deref() == Some(url.as_str());
         let mut start = i;
-        while start > 0 && same(&line.spans[start - 1]) {
+        while start > 0 && line.spans.get(start - 1).is_some_and(same) {
             start -= 1;
         }
         let mut end = i;
-        while end + 1 < line.spans.len() && same(&line.spans[end + 1]) {
+        while line.spans.get(end + 1).is_some_and(same) {
             end += 1;
         }
         Some((
-            line.spans[start].range.start..line.spans[end].range.end,
+            line.spans.get(start)?.range.start..line.spans.get(end)?.range.end,
             url,
         ))
     }
 
     /// Bytes of line `i` including its line break.
     fn line_len(&self, i: usize) -> usize {
-        let r = &self.doc.lines()[i].range;
+        let r = &self.doc.line(i).range;
         r.end + 1 - r.start
     }
 
     /// Lines `range` (by index) as fragment lines, empty ones included.
     fn region(&self, range: Range<usize>) -> Vec<Line> {
-        let lines = self.doc.lines();
         range
             .map(|i| {
-                let r = &lines[i].range;
+                let r = &self.doc.line(i).range;
                 self.doc
                     .fragment(r.start..r.end + 1)
                     .lines
                     .into_iter()
                     .next()
-                    .unwrap_or_else(|| Line::new(lines[i].block.clone()))
+                    .unwrap_or_else(|| Line::new(self.doc.line(i).block.clone()))
             })
             .collect()
     }
@@ -171,9 +170,8 @@ impl Editor {
     /// Replaces lines `range` (by index) with `new` as one undo step and
     /// sets the selection. Each line keeps exactly its own block type.
     fn replace_lines(&mut self, range: Range<usize>, new: &[Line], sel: Selection) {
-        let lines = self.doc.lines();
-        let start = lines[range.start].range.start;
-        let end = lines[range.end - 1].range.end;
+        let start = self.doc.line(range.start).range.start;
+        let end = self.doc.line(range.end - 1).range.end;
         let first = range.start;
         self.edit(|e| {
             e.doc.delete(start..end);
@@ -197,7 +195,7 @@ impl Editor {
                 }
             }
             for (i, line) in new.iter().enumerate() {
-                let pos = e.doc.lines()[first + i].range.start;
+                let pos = e.doc.line(first + i).range.start;
                 e.doc.set_block(pos..pos, &line.block);
             }
             e.sel = sel;

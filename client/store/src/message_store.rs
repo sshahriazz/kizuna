@@ -211,7 +211,7 @@ impl Window {
     /// Moves `hi` on over the messages that follow it without a gap.
     fn absorb(&mut self) {
         let from = self.messages.partition_point(|m| m.seq <= self.hi);
-        for m in &self.messages[from..] {
+        for m in self.messages.iter().skip(from) {
             if m.seq == self.hi + 1 {
                 self.hi = m.seq;
             } else {
@@ -612,9 +612,11 @@ impl Messages {
             Ok(_) => BackendError::Server("The server's answer wasn't understood.".to_owned()),
             Err(e) => e.clone(),
         };
-        let o = &mut self.outbox[at];
-        o.delivery = Delivery::Failed(why.clone());
-        self.changed.entry(o.channel.clone()).or_default();
+        // `at` was found above and nothing was removed on this path.
+        if let Some(o) = self.outbox.get_mut(at) {
+            o.delivery = Delivery::Failed(why.clone());
+            self.changed.entry(o.channel.clone()).or_default();
+        }
         self.failed.push(why);
     }
 
