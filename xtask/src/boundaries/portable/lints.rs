@@ -1,36 +1,98 @@
 //! Portable crates' strict lints (ADR 038, docs/CLIENT-WORK.md C0.6): no
-//! `unwrap`, `expect`, unchecked indexing or `panic!` outside tests, so the
-//! engine stays panic-free on every host (a panic in wasm aborts the page's
-//! module; over FFI it is undefined behaviour unless caught).
+//! `unwrap`, `expect`, unchecked indexing or `panic!` outside tests. That
+//! removes the common panics, not all of them: `Vec::remove`/`insert` out
+//! of range, `% 0` and `len() - 1` underflow are not covered (clippy's
+//! `arithmetic_side_effects` is a possible later step). A panic in wasm
+//! aborts the page's module, and over FFI it must be caught.
 //!
 //! Cargo refuses local lints beside `[lints] workspace = true`, so a
-//! portable crate spells its `[lints]` out: the workspace's, plus the four
-//! at `deny`. This check keeps the copy honest: every `[workspace.lints]`
-//! entry must appear in the crate unchanged (the four excepted, which must
-//! be `deny` or `forbid`), so a lint added to the workspace cannot silently
-//! skip the portable crates. Extra local lints are fine.
+//! portable crate spells its `[lints]` out: the workspace's, plus the four.
+//! This check keeps that honest:
+//! - every `[workspace.lints]` entry appears in the crate unchanged (the
+//!   four excepted), so a lint added to the workspace cannot skip them;
+//! - the four are `forbid`, so no `#[allow]` or `#[expect]` in the source
+//!   can lower them (rustc refuses it); tests may still break them through
+//!   clippy.toml's `allow-*-in-tests`, which the lints themselves honour;
+//! - no other clippy entry turns them down: `restriction` (their group)
+//!   only at `deny` or `forbid`, and a crate's own `allow` or `warn` entries
+//!   sit at a lower priority than the four, so they apply first.
 
 use toml::{Table, Value};
 
-/// The lints every portable crate denies (clippy's). Tests may break them:
-/// clippy.toml's `allow-*-in-tests`.
+/// The lints every portable crate forbids (clippy's).
 pub const STRICT: [&str; 4] = ["unwrap_used", "expect_used", "indexing_slicing", "panic"];
+
+const WHY: &str = "portable crates forbid unwrap, expect, unchecked indexing and panic \
+                   outside tests (ADR 038, C0.6)";
+
+/// An entry's level and priority (`"warn"` or `{ level, priority }`).
+fn level(value: &Value) -> (Option<&str>, i64) {
+    match value {
+        Value::String(s) => (Some(s.as_str()), 0),
+        Value::Table(t) => (
+            t.get("level").and_then(Value::as_str),
+            t.get("priority").and_then(Value::as_integer).unwrap_or(0),
+        ),
+        _ => (None, 0),
+    }
+}
 
 /// What is wrong with `crate_name`'s `[lints]` (`lints`, absent when the
 /// manifest has none) against `[workspace.lints]` (`workspace`).
 pub fn problems(crate_name: &str, workspace: &Table, lints: Option<&Table>) -> Vec<String> {
     let empty = Table::new();
     let lints = lints.unwrap_or(&empty);
-    let why = "portable crates deny unwrap, expect, unchecked indexing and panic \
-               outside tests (ADR 038, C0.6)";
     if lints.get("workspace").and_then(Value::as_bool) == Some(true) {
         return vec![format!(
             "{crate_name}: `[lints] workspace = true` cannot add the strict lints; spell \
-             out [lints.rust] and [lints.clippy] (the workspace's, plus {}): {why}",
+             out [lints.rust] and [lints.clippy] (the workspace's, plus {}): {WHY}",
             STRICT.join(", ")
         )];
     }
     let mut problems = Vec::new();
+    copied(crate_name, workspace, lints, &mut problems);
+    let clippy = lints.get("clippy").and_then(Value::as_table);
+    let mut strict_priority = i64::MAX;
+    for lint in STRICT {
+        let (lvl, priority) = clippy.and_then(|t| t.get(lint)).map_or((None, 0), level);
+        strict_priority = strict_priority.min(priority);
+        if lvl != Some("forbid") {
+            problems.push(format!(
+                "{crate_name}: [lints.clippy] {lint} must be \"forbid\" (it is {}): {WHY}",
+                lvl.unwrap_or("missing")
+            ));
+        }
+    }
+    let shared = workspace.get("clippy").and_then(Value::as_table);
+    for (lint, value) in clippy.into_iter().flatten() {
+        if STRICT.contains(&lint.as_str()) {
+            continue;
+        }
+        let (lvl, priority) = level(value);
+        let lowers = matches!(lvl, Some("allow" | "warn"));
+        if lint == "restriction" && !matches!(lvl, Some("deny" | "forbid")) {
+            problems.push(format!(
+                "{crate_name}: [lints.clippy] restriction must not be lowered (it holds the \
+                 strict lints): {WHY}"
+            ));
+        } else if lowers
+            && priority >= strict_priority
+            && shared.and_then(|t| t.get(lint)) != Some(value)
+        {
+            problems.push(format!(
+                "{crate_name}: [lints.clippy] {lint} = {} needs a priority below the strict \
+                 lints' ({strict_priority}), e.g. {{ level = \"{}\", priority = {} }}: {WHY}",
+                show(value),
+                lvl.unwrap_or_default(),
+                strict_priority.saturating_sub(1)
+            ));
+        }
+    }
+    problems
+}
+
+/// Every `[workspace.lints]` entry, but the strict four, copied unchanged.
+fn copied(crate_name: &str, workspace: &Table, lints: &Table, problems: &mut Vec<String>) {
     for (tool, entries) in workspace {
         let Some(entries) = entries.as_table() else {
             continue;
@@ -38,7 +100,7 @@ pub fn problems(crate_name: &str, workspace: &Table, lints: Option<&Table>) -> V
         let local = lints.get(tool).and_then(Value::as_table);
         for (lint, level) in entries {
             if tool == "clippy" && STRICT.contains(&lint.as_str()) {
-                continue; // checked below, with the ones the workspace lacks
+                continue;
             }
             let have = local.and_then(|t| t.get(lint));
             if have != Some(level) {
@@ -52,21 +114,6 @@ pub fn problems(crate_name: &str, workspace: &Table, lints: Option<&Table>) -> V
             }
         }
     }
-    let clippy = lints.get("clippy").and_then(Value::as_table);
-    for lint in STRICT {
-        let level = clippy.and_then(|t| t.get(lint)).and_then(|v| match v {
-            Value::String(s) => Some(s.as_str()),
-            Value::Table(t) => t.get("level").and_then(Value::as_str),
-            _ => None,
-        });
-        if !matches!(level, Some("deny" | "forbid")) {
-            problems.push(format!(
-                "{crate_name}: [lints.clippy] {lint} must be \"deny\" (it is {}): {why}",
-                level.unwrap_or("missing")
-            ));
-        }
-    }
-    problems
 }
 
 /// A lint level as written in a manifest: `"warn"`, `{ level = "warn", priority = -1 }`.
@@ -86,87 +133,4 @@ fn show(value: &Value) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const WORKSPACE: &str = r#"
-        [rust]
-        unsafe_code = "forbid"
-        [clippy]
-        all = { level = "warn", priority = -1 }
-        unwrap_used = "warn"
-    "#;
-
-    const GOOD: &str = r#"
-        [rust]
-        unsafe_code = "forbid"
-        [clippy]
-        all = { level = "warn", priority = -1 }
-        unwrap_used = "deny"
-        expect_used = "deny"
-        indexing_slicing = "deny"
-        panic = { level = "forbid", priority = 1 }
-        missing_docs_in_private_items = "warn"
-    "#;
-
-    fn found(lints: &str) -> Vec<String> {
-        let workspace: Table = WORKSPACE.parse().unwrap();
-        let lints: Table = lints.parse().unwrap();
-        problems("core", &workspace, Some(&lints))
-    }
-
-    #[test]
-    fn the_workspace_lints_plus_the_strict_four_pass() {
-        assert_eq!(found(GOOD), Vec::<String>::new());
-    }
-
-    #[test]
-    fn workspace_true_is_refused() {
-        let found = found("workspace = true");
-        assert_eq!(found.len(), 1);
-        assert!(
-            found[0].contains("cannot add the strict lints"),
-            "{found:?}"
-        );
-    }
-
-    #[test]
-    fn no_lints_at_all_names_every_missing_one() {
-        let workspace: Table = WORKSPACE.parse().unwrap();
-        let found = problems("core", &workspace, None);
-        // unsafe_code and all, then the strict four.
-        assert_eq!(found.len(), 6, "{found:?}");
-    }
-
-    #[test]
-    fn a_dropped_or_changed_workspace_lint_is_found() {
-        let found = found(&GOOD.replace("unsafe_code = \"forbid\"", "unsafe_code = \"warn\""));
-        assert_eq!(found.len(), 1, "{found:?}");
-        assert!(
-            found[0].contains("[lints.rust] unsafe_code must be \"forbid\"")
-                && found[0].contains("(it is \"warn\")"),
-            "{found:?}"
-        );
-        let found = found_without("all = { level = \"warn\", priority = -1 }");
-        assert_eq!(found.len(), 1, "{found:?}");
-        assert!(
-            found[0].contains("all must be { level = \"warn\", priority = -1 }")
-                && found[0].contains("(it is missing)"),
-            "{found:?}"
-        );
-    }
-
-    #[test]
-    fn a_strict_lint_below_deny_is_found() {
-        let found = found(&GOOD.replace("expect_used = \"deny\"", "expect_used = \"warn\""));
-        assert_eq!(found.len(), 1, "{found:?}");
-        assert!(found[0].contains("expect_used must be \"deny\" (it is warn)"));
-        let found = found_without("indexing_slicing = \"deny\"");
-        assert_eq!(found.len(), 1, "{found:?}");
-        assert!(found[0].contains("indexing_slicing must be \"deny\" (it is missing)"));
-    }
-
-    fn found_without(line: &str) -> Vec<String> {
-        found(&GOOD.replace(line, ""))
-    }
-}
+mod tests;

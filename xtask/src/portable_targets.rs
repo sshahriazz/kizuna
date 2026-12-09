@@ -1,7 +1,9 @@
 //! `cargo xtask check-portable-targets` (`just portable`): every portable
 //! crate (`[package.metadata.kizuna] portable = true`, ADR 038) type-checks
-//! for every host it must run on that this machine does not: wasm32 today,
-//! the mobile targets when Flutter's F.1 starts (docs/CLIENT-WORK.md C0.5).
+//! and lints clean (clippy, `-D warnings`) for every host it must run on
+//! that this machine does not: wasm32 today, the mobile targets when
+//! Flutter's F.1 starts (docs/CLIENT-WORK.md C0.5). Clippy rather than
+//! check, so code behind a wasm-only `cfg` meets the strict lints too.
 //!
 //! The list comes from the marker, never by hand, so a new portable crate
 //! is checked from the commit that marks it. Each crate is checked on its
@@ -27,11 +29,12 @@ pub fn run() -> Result<bool> {
     let mut failed = Vec::new();
     for target in TARGETS {
         for name in &crates {
-            println!("portable: checking {name} for {target}");
+            println!("portable: linting {name} for {target}");
             let status = Command::new(&cargo)
-                .args(["check", "--quiet", "--target", target, "--package", name])
+                .args(["clippy", "--quiet", "--target", target, "--package", name])
+                .args(["--", "-D", "warnings"])
                 .status()
-                .with_context(|| format!("running cargo check for {name} ({target})"))?;
+                .with_context(|| format!("running cargo clippy for {name} ({target})"))?;
             if !status.success() {
                 failed.push(format!("{name} ({target})"));
             }
@@ -39,7 +42,7 @@ pub fn run() -> Result<bool> {
     }
     if failed.is_empty() {
         println!(
-            "portable targets ok: {} portable crates ({}) check for {}",
+            "portable targets ok: {} portable crates ({}) build and lint clean for {}",
             crates.len(),
             crates.join(", "),
             TARGETS.join(", ")

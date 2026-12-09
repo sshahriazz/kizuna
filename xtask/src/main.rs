@@ -1,8 +1,10 @@
 //! `cargo xtask <command>`: repository tooling.
 //!
-//! check-boundaries         enforce the layer rules of docs/02-ARCHITECTURE.md §3.2
+//! check-boundaries         enforce the layer rules of docs/02-ARCHITECTURE.md §3.2, the kit and
+//!                          token rules, and the portable crates' rules (ADR 038): dependencies,
+//!                          shipped code, and [lints] (the workspace's, plus the strict four)
 //! check-catalog            contracts/catalog.toml is consistent (docs/design/client-contract.md)
-//! check-portable-targets   every portable crate type-checks for wasm32 (ADR 038; `just portable`)
+//! check-portable-targets   every portable crate lints clean (clippy) for wasm32 (ADR 038; `just portable`)
 //! licence-gate-selftest    prove cargo-deny rejects GPL/AGPL/BUSL/SSPL/LGPL crates
 //! licences [--check]       generate (or verify) apps/*/licenses.json via cargo-about
 //! check-infra-licences     every infrastructure image is in the licence register

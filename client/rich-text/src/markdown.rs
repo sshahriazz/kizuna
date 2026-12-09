@@ -303,7 +303,9 @@ pub fn export(fragment: &Fragment) -> String {
                 inline_md(line, &mut out);
             }
             Block::List { kind, indent } => {
-                let i = usize::from(*indent);
+                // A hand-built indent past MAX_INDENT is the deepest level
+                // (the document stores it clamped too; it used to panic here).
+                let i = usize::from((*indent).min(MAX_INDENT));
                 for n in numbers.iter_mut().skip(i + 1) {
                     *n = 0;
                 }
@@ -311,10 +313,7 @@ pub fn export(fragment: &Fragment) -> String {
                 match kind {
                     ListKind::Bullet => out.push_str("- "),
                     ListKind::Ordered => {
-                        // A hand-built indent past MAX_INDENT counts at the
-                        // deepest level (it used to panic).
-                        let level = i.min(numbers.len() - 1);
-                        if let Some(n) = numbers.get_mut(level) {
+                        if let Some(n) = numbers.get_mut(i) {
                             *n += 1;
                             out.push_str(&format!("{n}. "));
                         }
@@ -392,6 +391,23 @@ mod tests {
         assert!(looks_like_markdown("- milk\n- eggs"));
         assert!(looks_like_markdown("see **this**"));
         assert!(looks_like_markdown("[docs](https://kizuna.app)"));
+    }
+
+    #[test]
+    fn an_indent_past_the_deepest_level_exports_at_it() {
+        // A hand-built fragment (the document never stores one): this panicked.
+        let item = |indent: u8, text: &str| {
+            let mut line = Line::new(Block::List {
+                kind: ListKind::Ordered,
+                indent,
+            });
+            line.push_text(text, &Marks::default());
+            line
+        };
+        let f = Fragment {
+            lines: vec![item(0, "a"), item(7, "b"), item(8, "c"), item(2, "d")],
+        };
+        assert_eq!(export(&f), "1. a\n      1. b\n      2. c\n      3. d");
     }
 
     #[test]

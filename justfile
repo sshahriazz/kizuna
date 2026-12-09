@@ -24,11 +24,12 @@ fmt-check:
 
 # Layer rules: modules never depend on modules, features never on features (docs/02-ARCHITECTURE.md §3);
 # design tokens and kit components (docs/04 §9.4, §13); portable crates (ADR 038, docs/02 §17) reach no
-# GPUI, sockets, threads, clock reads or keychain, and take Tokio's `sync` only, in their dependencies or code.
+# GPUI, sockets, threads, clock reads or keychain, and take Tokio's `sync` only, in their dependencies or code;
+# their [lints] copy the workspace's and forbid unwrap, expect, unchecked indexing and panic (no drift, no lowering).
 boundaries:
     cargo xtask check-boundaries
 
-# Every portable crate (`[package.metadata.kizuna] portable = true`) type-checks for wasm32, each on its own (ADR 038).
+# Every portable crate (`[package.metadata.kizuna] portable = true`) builds and lints clean (clippy) for wasm32, each on its own (ADR 038).
 portable:
     cargo xtask check-portable-targets
 

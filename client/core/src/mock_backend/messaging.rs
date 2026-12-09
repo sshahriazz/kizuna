@@ -9,6 +9,7 @@ use crate::backend::{
     BackendError, Channel, ChannelHead, ChatMessage, CommandId, History, HistoryAnchor,
     MessageKind, Profile, Push, Reply, Workspace, messages, profiles,
 };
+use crate::mock::nth;
 
 impl MockBackend {
     /// The next id for something the mock makes.
@@ -218,16 +219,9 @@ fn seeded(channel: &str, n: u64, now_ms: i64, rng: &mut fastrand::Rng) -> Vec<Ch
                 channel_id: channel.to_owned(),
                 id: uuid(rng),
                 seq,
-                author_id: people
-                    .get(i % people.len())
-                    .map_or(crate::mock::ME, |p| p.id)
-                    .to_owned(),
-                kind: MessageKind::Text(
-                    SAID.get((i * 5) % SAID.len())
-                        .copied()
-                        .unwrap_or_default()
-                        .to_owned(),
-                ),
+                // `nth` is `None` only for an empty list (these are fixed).
+                author_id: nth(people, i).map_or(crate::mock::ME, |p| p.id).to_owned(),
+                kind: MessageKind::Text(nth(&SAID, i * 5).unwrap_or_default().to_owned()),
                 created_at_ms: now_ms - 60_000 - back * STEP,
             }
         })

@@ -98,7 +98,7 @@ pub fn names(ws: &Workspace) -> Result<Vec<String>, Vec<String>> {
 }
 
 /// Each portable crate's `[lints]` against `[workspace.lints]`: the
-/// workspace's, plus the strict ones at `deny` ([`lints`]).
+/// workspace's, plus the strict ones at `forbid`, never lowered ([`lints`]).
 pub fn lint_problems(ws: &Workspace) -> Result<Vec<String>> {
     let read = |path: std::path::PathBuf| -> Result<toml::Table> {
         let text = std::fs::read_to_string(&path)

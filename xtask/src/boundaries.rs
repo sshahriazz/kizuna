@@ -11,7 +11,7 @@
 //! exist) build for every host, wasm and mobile included: no GPUI, sockets,
 //! threads, clock reads or keychain, in their dependencies (`portable`) or
 //! in the code they ship, workspace crates they depend on included
-//! (`source_scan`). Their `[lints]` copy the workspace's and deny unwrap,
+//! (`source_scan`). Their `[lints]` copy the workspace's and forbid unwrap,
 //! expect, unchecked indexing and panic outside tests (`portable::lints`).
 
 mod kit;

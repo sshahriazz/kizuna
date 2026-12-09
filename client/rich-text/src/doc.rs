@@ -187,11 +187,14 @@ impl Document {
         self.lines.get(range).unwrap_or_default()
     }
 
-    /// The text in byte `range`; empty if it is out of bounds or not on
-    /// character boundaries (callers pass positions from this document).
+    /// The text in byte `range`, each end clamped to the text and moved back
+    /// to a character boundary (callers pass positions from this document,
+    /// so that only matters if one is wrong: a nearby slice, never a panic).
     #[must_use]
     pub fn slice(&self, range: Range<usize>) -> &str {
-        self.text.get(range).unwrap_or_default()
+        let end = self.text.floor_char_boundary(range.end);
+        let start = self.text.floor_char_boundary(range.start).min(end);
+        self.text.get(start..end).unwrap_or_default()
     }
 
     /// The index of the line containing byte `pos` (a newline belongs to the
@@ -238,8 +241,12 @@ impl Document {
 
     // ── editing (callers commit) ────────────────────────────────────────────
 
-    fn unicode(&self, byte: usize) -> usize {
-        self.slice(0..byte).chars().count()
+    /// Byte `range` in characters (Loro's unmark counts them); `None` if
+    /// an end is past the text or inside a character, so a wrong position
+    /// from upstream changes nothing rather than formatting elsewhere.
+    fn unicode_range(&self, range: Range<usize>) -> Option<Range<usize>> {
+        let at = |byte: usize| self.text.get(..byte).map(|s| s.chars().count());
+        Some(at(range.start)?..at(range.end)?)
     }
 
     /// Inserts `text` (no newlines) at `pos` with exactly `marks`.
@@ -248,7 +255,7 @@ impl Document {
             .chars()
             .filter(|c| !matches!(*c, '\n' | '\r' | OBJECT))
             .collect();
-        if text.is_empty() {
+        if text.is_empty() || !self.text.is_char_boundary(pos) {
             return;
         }
         let _ = self.body.insert_utf8(pos, &text);
@@ -262,7 +269,9 @@ impl Document {
         if range.is_empty() {
             return;
         }
-        let uni = self.unicode(range.start)..self.unicode(range.end);
+        let Some(uni) = self.unicode_range(range.clone()) else {
+            return;
+        };
         for mark in Mark::ALL {
             if marks.has(mark) {
                 let _ = self.body.mark_utf8(range.clone(), mark.key(), true);
@@ -283,6 +292,9 @@ impl Document {
 
     /// Inserts a mention chip at `pos`.
     pub fn insert_mention(&mut self, pos: usize, mention: &Mention) {
+        if !self.text.is_char_boundary(pos) {
+            return;
+        }
         let _ = self.body.insert_utf8(pos, &OBJECT.to_string());
         self.refresh();
         let range = pos..pos + OBJECT.len_utf8();
@@ -339,7 +351,9 @@ impl Document {
     /// Writes `block` as the marks of the newline at byte `newline`.
     fn write_block(&mut self, newline: usize, block: &Block) {
         let range = newline..newline + 1;
-        let uni = self.unicode(newline)..self.unicode(newline) + 1;
+        let Some(uni) = self.unicode_range(range.clone()) else {
+            return;
+        };
         for k in key::BLOCK {
             let _ = self.body.unmark(uni.clone(), k);
         }
@@ -376,8 +390,7 @@ impl Document {
         for seg in self.segments(range) {
             if on {
                 let _ = self.body.mark_utf8(seg, mark.key(), true);
-            } else {
-                let uni = self.unicode(seg.start)..self.unicode(seg.end);
+            } else if let Some(uni) = self.unicode_range(seg) {
                 let _ = self.body.unmark(uni, mark.key());
             }
         }
@@ -392,8 +405,9 @@ impl Document {
                     let _ = self.body.mark_utf8(seg, key::LINK, url);
                 }
                 None => {
-                    let uni = self.unicode(seg.start)..self.unicode(seg.end);
-                    let _ = self.body.unmark(uni, key::LINK);
+                    if let Some(uni) = self.unicode_range(seg) {
+                        let _ = self.body.unmark(uni, key::LINK);
+                    }
                 }
             }
         }
@@ -650,6 +664,26 @@ mod tests {
         assert!(d.is_empty());
         assert_eq!(d.lines().len(), 1);
         assert_eq!(d.lines()[0].range, 0..0);
+    }
+
+    #[test]
+    fn a_wrong_position_changes_nothing_else() {
+        // "é" is two bytes: 1 is inside it; 99 is past the end.
+        let mut d = Document::new();
+        d.insert_text(0, "éa bold", &bold());
+        let before = (d.text().to_owned(), d.lines().to_vec());
+        for pos in [1, 99] {
+            d.insert_text(pos, "x", &Marks::default());
+            d.insert_mention(pos, &Mention::user("u1", "Mei"));
+            d.set_mark(pos..pos + 3, Mark::Bold, false);
+            d.set_link(pos..pos + 3, None);
+            assert_eq!((d.text().to_owned(), d.lines().to_vec()), before, "{pos}");
+        }
+        assert!(d.lines()[0].spans.iter().all(|s| s.marks.bold));
+        // Slicing clamps to the text and to character boundaries.
+        assert_eq!(d.slice(1..2), "é");
+        assert_eq!(d.slice(1..1), "");
+        assert_eq!(d.slice(3..99), " bold\n");
     }
 
     #[test]

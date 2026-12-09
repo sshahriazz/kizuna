@@ -88,7 +88,7 @@ jobs:
       - run: cargo nextest run --workspace --profile ci
 
   # Portable crates (ADR 038: core, store, rich-text; any crate marked
-  # `[package.metadata.kizuna] portable = true`) type-check for wasm32, each
+  # `[package.metadata.kizuna] portable = true`) lint clean for wasm32, each
   # on its own, as `just portable`. Its own job: no system libraries, no
   # services, and it runs beside `checks`.
   portable:

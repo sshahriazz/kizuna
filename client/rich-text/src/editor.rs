@@ -237,8 +237,14 @@ impl Editor {
 
     // ── transactions ────────────────────────────────────────────────────────
 
+    /// Characters before byte `byte` (a character it falls inside counts):
+    /// total and monotone, so a wrong position stays near where it was.
     fn unicode(&self, byte: usize) -> usize {
-        self.doc.slice(0..byte.min(self.doc.len())).chars().count()
+        self.doc
+            .text()
+            .char_indices()
+            .take_while(|(i, _)| *i < byte)
+            .count()
     }
 
     fn byte(&self, unicode: usize) -> usize {
@@ -391,15 +397,12 @@ impl Editor {
     /// line start is a stop).
     fn prev_word(&self, pos: usize) -> usize {
         let text = self.doc.text();
-        if text.get(..pos).unwrap_or_default().ends_with('\n') {
+        let pos = text.floor_char_boundary(pos);
+        let before = text.get(..pos).unwrap_or_default();
+        if before.ends_with('\n') {
             return pos - 1;
         }
-        for (start, w) in text
-            .get(..pos)
-            .unwrap_or_default()
-            .split_word_bound_indices()
-            .rev()
-        {
+        for (start, w) in before.split_word_bound_indices().rev() {
             if w == "\n" {
                 return start + 1;
             }
@@ -415,6 +418,7 @@ impl Editor {
     fn next_word(&self, pos: usize) -> usize {
         let text = self.doc.text();
         let end = text.len() - 1;
+        let pos = text.floor_char_boundary(pos);
         if pos < end && text.get(pos..).unwrap_or_default().starts_with('\n') {
             return pos + 1;
         }
@@ -1180,6 +1184,18 @@ pub(crate) mod tests {
         assert_eq!(e.text(), "ae\u{301}🇯🇵z");
         e.move_to(6, false); // inside the flag
         assert_eq!(e.selection().head, 4);
+    }
+
+    #[test]
+    fn a_word_step_from_inside_a_character_stays_near_it() {
+        // "ö" is bytes 7..9: 8 is inside it; 99 is past the end.
+        let mut e = Editor::new(Config::MULTI_LINE);
+        e.insert_text("hello wörld");
+        assert_eq!(e.step(8, Unit::Word, false), 6);
+        assert_eq!(e.step(8, Unit::Word, true), 12);
+        assert_eq!(e.step(99, Unit::Word, false), 12, "the end, not the start");
+        assert_eq!(e.unicode(8), 8);
+        assert_eq!(e.unicode(99), 12);
     }
 
     #[test]

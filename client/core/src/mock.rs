@@ -299,7 +299,7 @@ fn leak(s: String) -> &'static str {
 }
 
 /// `items[i % len]`, the generator's cyclic pick; `None` only when empty.
-fn nth<T: Copy>(items: &[T], i: usize) -> Option<T> {
+pub(crate) fn nth<T: Copy>(items: &[T], i: usize) -> Option<T> {
     items.get(i.checked_rem(items.len())?).copied()
 }
 
