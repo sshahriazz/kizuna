@@ -93,6 +93,8 @@ VALUES = {
     "mention-pill-bg": ("accent.4", "accent.4"),
     "mention-pill-text": ("accent.12", "accent.12"),
     "unread-dot": ("accent.9", "accent.9"),
+    "badge-bg": ("@accent-solid", "@accent-solid"),  # count badges stay the accent pill (Sumi's S2; no-op here)
+    "badge-text": ("@text-on-accent", "@text-on-accent"),
     "code-bg": ([0.240, 0.030, 312], [0.140, 0.025, 312]),  # a dark plum card in both themes
     "code-text": ([0.950, 0.010, 312], [0.950, 0.010, 312]),
     "code-muted": ("@code-comment", "@code-comment"),  # the card's own quiet colour, so it follows HC

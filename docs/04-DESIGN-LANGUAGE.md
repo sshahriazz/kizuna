@@ -106,7 +106,7 @@ UI code uses **only** these names; switching theme or identity swaps the values.
 | `text-secondary` | Secondary labels, channel names in the sidebar. |
 | `text-muted` | Timestamps, hints, muted channels. |
 | `text-disabled` | Disabled controls only (exempt from contrast; pair with a tooltip). |
-| `accent-solid` | Primary buttons, active switches, unread and mention pills, the mention bar. |
+| `accent-solid` | Primary buttons, active switches, the mention bar. |
 | `accent-solid-hover` | Primary hover and press: moves away from text-on-accent, so contrast only grows. |
 | `accent-subtle` | Accent-tinted fills: your reaction chip, a just-sent message. |
 | `accent-border` | Edge of accent-subtle fills (your reaction chip). |
@@ -117,6 +117,8 @@ UI code uses **only** these names; switching theme or identity swaps the values.
 | `mention-pill-bg` | The inline @name or @here pill. |
 | `mention-pill-text` | Text of the @name pill. |
 | `unread-dot` | Unread mark: the pill on the rail and the dot (size-dot; a badge without a count). |
+| `badge-bg` | Count badges: the mention count on rows and rail tiles (3:1). |
+| `badge-text` | Text and numbers on badge-bg. |
 | `code-bg` | Code blocks. |
 | `code-text` | Text of code blocks, on code-bg; syntax colours sit on it too. |
 | `code-muted` | Quiet marks on code-bg: a code block's language label, its copy icon at rest and its scroll thumb while hovered. |
@@ -174,17 +176,17 @@ UI code uses **only** these names; switching theme or identity swaps the values.
 | theme `high-contrast` | `high-contrast-light`, `high-contrast-dark` | High contrast exists in both appearances, as macOS's "Increase contrast" does |
 | scales `neutral-50` … `-950`, `indigo-*`, `green-*`, `amber-*`, `red-*`, `ink-0` … `-7` | `neutral`, `accent`, `success`, `warning`, `danger`, `info`, steps 1–12 | 12 steps with one role each; dark surfaces come from the dark ladder instead of a separate ink run |
 
-New in v2: `bg-highlight`, `text-selection`, `accent-border`, `mention-pill-bg`, the `-bg` and `-border` of every status, the whole `info` set, `code-bg`, `code-text`, `code-muted`, `code-inline-bg`, `code-inline-text`, `code-keyword`, `code-string`, `code-comment`, `shadow-ink`, `unread-dot`, `avatar-self` and `name-1` … `name-self`.
+New in v2: `bg-highlight`, `text-selection`, `accent-border`, `mention-pill-bg`, the `-bg` and `-border` of every status, the whole `info` set, `code-bg`, `code-text`, `code-muted`, `code-inline-bg`, `code-inline-text`, `code-keyword`, `code-string`, `code-comment`, `shadow-ink`, `unread-dot`, `badge-bg`, `badge-text`, `avatar-self` and `name-1` … `name-self`.
 
 ### 2.3 Rules
 
-- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 278 pairs per theme in each identity (1,112 an identity) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
+- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 282 pairs per theme in each identity (1,128 an identity) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
 - **Every surface a message sits on** is checked for `text-primary`, `text-secondary`, `text-muted`, `accent-text` and every `name-*`: `bg-app`, `bg-raised`, `bg-highlight`, `mention-bg`, `accent-subtle` and `danger-bg`, each plain and hovered (`bg-hover` over it). That covers the plain message, the hovered one, the one you jumped to, the one that mentions you, the thread pane on either `bg-app` or `bg-raised`, your message while it is pending or queued and a message that has just arrived (the fresh tint, `accent-subtle`), and your message that failed (`danger-bg`, where `danger-text` is checked on the hovered tint too).
 - **Tags** (`text-secondary` and `text-muted` on a `bg-control` fill, §9.7) are checked on `bg-sidebar`, `bg-overlay` and every message surface. On a hovered, pressed or selected row (sidebar, menu or list) and on a hovered tinted message (mention, highlight, fresh or failed) a tag drops its fill and keeps its text, so those pairs are the row's or the message's own.
 - **Hover moves away from the text.** `accent-solid-hover` and `danger-solid-hover` change in the direction that makes the text on them stronger: deeper under light text, lighter under dark text. Contrast never drops on hover.
 - **Mentions of you:** the row is `mention-bg` with an `accent-solid` bar on its left edge (colour plus shape); the @name itself is a pill, `mention-pill-text` on `mention-pill-bg`, for anyone mentioned.
 - **Jumping to a message** (a link, search result, pin or reply) tints it `bg-highlight`, a marker tint kept apart from the accent, which then fades away (timing in §7).
-- **Unread** is a bold name in `text-primary`, and the rail's unread pill and the unread dot are `unread-dot`; the **mention count** is an `accent-solid` pill with `text-on-accent`. Muted channels drop to `text-muted` and never show a pill unless you were mentioned.
+- **Unread** is a bold name in `text-primary`, and the rail's unread pill and the unread dot are `unread-dot`; the **mention count** is a `badge-bg` pill with `badge-text`. Muted channels drop to `text-muted` and never show a pill unless you were mentioned.
 - **The accent means you, action or attention.** It is never used for decoration, branding flourishes or large fills; steps 9–10 cover small areas only.
 - **Status colours mean status.** Green, amber, red and blue are never decoration, and people hues never stand in for status.
 - **People colours are identity, not meaning.** A person's colour is always beside their name or initials, never on its own. Person-coloured names are off by default; when on, they apply to sender names in the message list and the thread pane only (the sidebar, member list and menus keep `text-primary`). Your own name and fallback avatar use the reserved accent hue.
@@ -2062,12 +2064,12 @@ A round button with `space-1` of gutter round its avatar, so `ring-focus` (drawn
 
 | Mark | Tokens |
 |---|---|
-| Count badge | Height and minimum width `size-badge`, padding `space-1-5` at the sides, `radius-full`. `micro` (tabular) in `text-on-accent` on `accent-solid`. "99+" above 99; screen readers hear the exact count. Over a tile or avatar, a `line-badge-ring` ring in the surface colour |
+| Count badge | Height and minimum width `size-badge`, padding `space-1-5` at the sides, `radius-full`. `micro` (tabular) in `badge-text` on `badge-bg`. "99+" above 99; screen readers hear the exact count. Over a tile or avatar, a `line-badge-ring` ring in the surface colour |
 | Unread dot | `size-dot`, `radius-full`, `unread-dot` (a badge without a count) |
 | Rail unread pill | §5: a `line-rail-pill` × 8 `unread-dot` bar on the rail's edge |
 | Plain count | Where a number is information, not a call (the Inbox shortcut, a tab's total): `caption`, `text-muted`, tabular, no pill |
 
-One badge tone: counts of mentions, DMs and things waiting on you (agent approvals) are all `accent-solid` (§2.3). Motion: rows 47–49. Icons: none.
+One badge tone: counts of mentions, DMs and things waiting on you (agent approvals) are all `badge-bg` (§2.3). Motion: rows 47–49. Icons: none.
 
 #### Tag and status
 

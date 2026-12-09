@@ -22,7 +22,7 @@ The D0 page was drawn before the shared rules existed. This part keeps its look 
 - **People hues.** D0's 25 and 85 sat 22° and 38° from the accent (47); docs/04 §2 asks for 50°. They moved to 355 (Rose) and 100 (Olive), 52° and 53° away; the other four hues, and every lightness and chroma, are D0's (§2).
 - **Distinct surfaces.** On D0, light `bg-app`, `bg-raised` and `bg-overlay` were the same white and `bg-sunken` equalled `bg-sidebar` in both modes; docs/04 §2.2 needs six distinct surfaces. Small nudges keep the look of white on white with hairlines (§2, Values).
 - **State layers.** D0's hover and pressed were opaque neutral steps; docs/04 §2.2 makes them translucent layers. They are graphite ink in light and chalk in dark, and land within a step of D0's tones (§2, Values).
-- **Count badges.** D0's badges were ink (`neutral.12`, white text) and needed `badge-bg` and `badge-text`, which are not shared tokens. Here the mention count is the shared `accent-solid` pill with `text-on-accent` (orange with ink text). Extension P2 (proposed to the owner) would add the two tokens.
+- **Count badges.** D0's badges were ink: `neutral.12` with `neutral.1` numbers, black and white in high contrast. They take the shared `badge-bg` and `badge-text` (the extension S2, approved by the owner on 2026-12-09), so the only orange on a busy sidebar stays the unread marks and the mention bar.
 - **Jumped-to messages.** D0 had no `bg-highlight`; Sumi's is steel blue from its `info` scale, kept apart from the orange accent, from `warning-bg` and from the neutral hover layer (§2, Values).
 - **Labels and meta.** D0 set times, counts, category labels and the day divider in Plex Mono (its "Meta" and "Label" styles). docs/04 §3.2 lets a part set `caption` in its code face (the promotion S1, approved by the owner on 2026-12-09), so `caption` is Plex Mono 11.5 / 16 at 400, D0's Meta exactly. Category labels and the day divider take Meta's size and weight, not D0's Label (Plex Mono 500 at 10.5 / 14 in capitals): a variant holds only a weight or a line height, and capitals are a wish. Badges and key caps stay `micro`, Plex Sans 600, as D0 drew its badges. Mono times and counts are what makes a busy Sumi channel read as a log, the look the owner chose; the costs are small (§3, Coverage).
 - **Gutter time.** D0 drew the time beside a continued message in Plex Mono (`--gutter-font`), like the header time. Here it is `micro` at 400 in Plex Sans: a variant holds only a weight or a line height, and S1 lets only `caption` take the code face. So the header time is Plex Mono and the gutter time Plex Sans, two faces for times on neighbouring lines; letting the gutter time follow `caption`'s face would need S1 to name it too (an owner question).
@@ -79,6 +79,8 @@ Things the D0 page showed that the shared rules don't allow and no proposal cove
 
 - **S1, mono captions:** the promotion of docs/04 §3.1 and §3.2. Besides code, a part may set `caption` (measured text: times, counts, category labels, the day divider) in its code face, at a weight that face bundles; no other role. Sumi's `caption` is Plex Mono 11.5 / 16 at 400, D0's Meta, with no new font file (§3).
 
+- **S2, ink count badges:** the extension `badge-bg` and `badge-text` (docs/04 §2.2), now shared tokens: the mention count is a `badge-bg` pill with `badge-text`. Sumi's are ink (`neutral.12` with `neutral.1` numbers; black and white in high contrast), so the only orange on a busy sidebar is the unread marks and the mention bar (§2). Washi and Matsuri alias them to `accent-solid` and `text-on-accent`, the badges they drew before.
+
 - **S4, tabular figures in running text:** the promotion of docs/04 §3.3. Running text stays proportional where the text face has proportional figures; a text face whose only figures are tabular sets them tabular, and its part says so. IBM Plex Sans has no proportional figures, so Sumi's running text is tabular (§3, Numerals).
 
 - **S5, a family that reserves its name ships byte for byte:** the promotion of docs/04 §3.6. A face with no Reserved Font Name may still be subset or cut; a family that reserves its name ships unmodified, and the kit's font step never subsets it. IBM Plex reserves "Plex", so Sumi's files ship as IBM made them (§3, Font files).
@@ -133,7 +135,7 @@ Each theme uses one lightness and chroma for all avatar fills and one for all na
 
 ### Values
 
-The D0 names map to the shared ones: `bg.mention` is `mention-bg`, `mention.bg` and `mention.text` are `mention-pill-bg` and `mention-pill-text`; D0's `badge.bg` and `badge.text` have no shared token (§1). `bg-control`, `text-selection`, `shimmer`, `scrim`, `rim-light` (none) and `bg-highlight` are v2 tokens the D0 page didn't show.
+The D0 names map to the shared ones: `bg.mention` is `mention-bg`, `mention.bg` and `mention.text` are `mention-pill-bg` and `mention-pill-text`; D0's `badge.bg` and `badge.text` are `badge-bg` and `badge-text` (§1). `bg-control`, `text-selection`, `shimmer`, `scrim`, `rim-light` (none) and `bg-highlight` are v2 tokens the D0 page didn't show.
 
 - **State layers** are graphite ink (L 0.20) in the light themes and chalk (L 0.98) in the dark ones. Laid over the surfaces they land close to D0's opaque steps: light hover on the sidebar `#e9ebed` (D0 `#e8ebed`) and pressed `#dddfe1` (D0 `#e1e3e5`); dark hover on the page `#1e1f20` (D0 `#1c1e1f`) and pressed `#2c2d2e` (D0 `#222426`). In high contrast they are a little stronger than D0's: light hover on white `#e7e7e7` (D0 `#eff1f3`) and pressed `#d9dada` (D0 `#e8ebed`); dark hover on black `#232323` (D0 `#252728`) and pressed `#2d2d2d` (D0 `#313335`). In every theme a hovered row is the faintest of the three and the selected fill stands further from the surface than hover does, as on D0.
 - **Surfaces.** In light, `bg-raised` is `#fefeff` and `bg-overlay` pure white over the `#fcfeff` page, and `bg-sunken` is `#f3f5f6`, a step below the sidebar. The page and a card differ by 2/255, so in practice the hairline carries a card's edge, as on D0, rather than its tone: `border-edge` is `border-subtle`, so raised edges and dividers are the same hairline. In dark, `bg-sunken` is `#08090a`, just under the sidebar.
@@ -181,6 +183,8 @@ The D0 names map to the shared ones: `bg.mention` is `mention-bg`, `mention.bg` 
 | `mention-pill-bg` | `#ffe4d8` | `#341100` | `#ffe4d8` | `#58290e` |
 | `mention-pill-text` | `#552100` | `#ffe5d9` | `#4e1d00` | `#ffffff` |
 | `unread-dot` | `#a84800` | `#f7721a` | `#000000` | `#ffffff` |
+| `badge-bg` | `#141618` | `#eceff1` | `#000000` | `#ffffff` |
+| `badge-text` | `#fcfeff` | `#0a0b0c` | `#ffffff` | `#000000` |
 | `code-bg` | `#f6f8fa` | `#0a0b0c` | `#f6f8fa` | `#000000` |
 | `code-text` | `#141618` | `#eceff1` | `#000000` | `#ffffff` |
 | `code-muted` | `#5d5f62` | `#a2a5a7` | `#343637` | `#dcdee0` |
@@ -233,7 +237,7 @@ Which of Sumi's tokens sit on which step (docs/04 §2.1 gives each step's role):
 
 | Step | Typical tokens |
 |---|---|
-| 1 | `bg-app` (light), `bg-sidebar` and `code-bg` (dark), `text-on-accent` (dark) |
+| 1 | `bg-app` (light), `bg-sidebar` and `code-bg` (dark), `text-on-accent` (dark), `badge-text` |
 | 2 | `bg-sidebar` and `code-bg` (light), `bg-app` (dark), `mention-bg` |
 | 3 | `bg-rail` (light), `bg-raised` (dark), `accent-subtle`, status `-bg` |
 | 4 | `bg-overlay` (dark), `mention-pill-bg` |
@@ -244,7 +248,7 @@ Which of Sumi's tokens sit on which step (docs/04 §2.1 gives each step's role):
 | 9 | `accent-solid`, `border-control`, `presence-offline`, status `-solid`; `focus-ring` and `unread-dot` (dark) |
 | 10 | `accent-solid-hover`, `danger-solid-hover` |
 | 11 | `accent-text`, `code-keyword`, `code-string`, status `-text`, `text-secondary` (dark); `focus-ring` and `unread-dot` (light) |
-| 12 | `text-primary`, `mention-pill-text`, `text-on-accent` (light) |
+| 12 | `text-primary`, `mention-pill-text`, `text-on-accent` (light), `badge-bg` |
 
 ## 3. Type
 

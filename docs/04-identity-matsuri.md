@@ -165,6 +165,8 @@ State layers are plum ink in the light themes and plum-white in the dark ones. `
 | `mention-pill-bg` | `#ffdcea` | `#4a012c` | `#ffdcea` | `#651e43` |
 | `mention-pill-text` | `#590737` | `#ffe7f0` | `#560334` | `#ffffff` |
 | `unread-dot` | `#cc1182` | `#f978b6` | `#810850` | `#ffbfda` |
+| `badge-bg` | `#cc1182` | `#f978b6` | `#8b0657` | `#ffafd1` |
+| `badge-text` | `#ffffff` | `#131114` | `#ffffff` | `#000000` |
 | `code-bg` | `#241b2a` | `#0d0611` | `#0f0813` | `#000000` |
 | `code-text` | `#f1edf3` | `#f1edf3` | `#ffffff` | `#ffffff` |
 | `code-muted` | `#b6adbd` | `#afa7b5` | `#cfc7d4` | `#d1cbd5` |

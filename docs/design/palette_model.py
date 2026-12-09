@@ -46,7 +46,7 @@ TOKENS = [
     ("text-secondary", "Secondary labels, channel names in the sidebar."),
     ("text-muted", "Timestamps, hints, muted channels."),
     ("text-disabled", "Disabled controls only (exempt from contrast; pair with a tooltip)."),
-    ("accent-solid", "Primary buttons, active switches, unread and mention pills, the mention bar."),
+    ("accent-solid", "Primary buttons, active switches, the mention bar."),
     ("accent-solid-hover", "Primary hover and press: moves away from text-on-accent, so contrast only grows."),
     ("accent-subtle", "Accent-tinted fills: your reaction chip, a just-sent message."),
     ("accent-border", "Edge of accent-subtle fills (your reaction chip)."),
@@ -58,6 +58,8 @@ TOKENS = [
     ("mention-pill-bg", "The inline @name or @here pill."),
     ("mention-pill-text", "Text of the @name pill."),
     ("unread-dot", "Unread mark: the pill on the rail and the dot (size-dot; a badge without a count)."),
+    ("badge-bg", "Count badges: the mention count on rows and rail tiles (3:1)."),
+    ("badge-text", "Text and numbers on badge-bg."),
     ("code-bg", "Code blocks."),
     ("code-text", "Text of code blocks, on code-bg; syntax colours sit on it too."),
     ("code-muted", "Quiet marks on code-bg: a code block's language label, its copy icon at rest and its "
@@ -96,7 +98,7 @@ GROUP_OF = {n: "effect" for n in ("scrim", "rim-light", "shadow-ink", "shimmer")
 GROUP_OF.update({n: "state" for n in ("bg-hover", "bg-control", "bg-pressed", "bg-selected", "bg-highlight",
                                      "text-selection")})
 GROUP_OF.update({"text-on-accent": "accent", "focus-ring": "accent", "text-on-danger": "status",
-                 "text-on-avatar": "people"})
+                 "text-on-avatar": "people", "badge-bg": "unread", "badge-text": "unread"})
 GROUP_PREFIX = [("bg-", "surface"), ("border-", "border"), ("text-", "text"), ("accent-", "accent"),
                 ("mention-", "mention"), ("unread-", "unread"), ("code-", "code"), ("presence-", "presence"),
                 ("avatar-", "people"), ("name-", "people"), ("", "status")]
@@ -207,6 +209,7 @@ def checks():
     c += [("focus-ring", bg, UI) for bg in SURFACES + ["bg-selected", "mention-bg"]]
     c += [("accent-solid", bg, UI) for bg in ("bg-app", "bg-rail", "bg-sidebar", "bg-raised", "mention-bg")]
     c += [("unread-dot", bg, UI) for bg in ("bg-rail", "bg-sidebar", "bg-selected")]
+    c += [("badge-text", "badge-bg", TEXT)] + [("badge-bg", bg, UI) for bg in ("bg-rail", "bg-sidebar", "bg-selected")]
     c += [(f"presence-{p}", bg, UI) for p in ("online", "idle", "dnd", "offline")
           for bg in ("bg-sidebar", "bg-app", "bg-raised", "bg-overlay")]
     return c

@@ -103,6 +103,8 @@ State layers are warm ink in the light themes and warm white in the dark ones. `
 | `mention-pill-bg` | `#cff0ee` | `#003432` | `#cff0ee` | `#004140` |
 | `mention-pill-text` | `#003634` | `#d1f8f5` | `#002b2a` | `#ffffff` |
 | `unread-dot` | `#24201a` | `#f2ece4` | `#0e0b07` | `#ffffff` |
+| `badge-bg` | `#007c79` | `#48c7c3` | `#005351` | `#7be6e2` |
+| `badge-text` | `#ffffff` | `#12100e` | `#ffffff` | `#000000` |
 | `code-bg` | `#f7f1eb` | `#110e0b` | `#fefaf7` | `#000000` |
 | `code-text` | `#24201a` | `#f2ece4` | `#0e0b07` | `#ffffff` |
 | `code-muted` | `#635c54` | `#b0aaa1` | `#3c3731` | `#dcd6d0` |

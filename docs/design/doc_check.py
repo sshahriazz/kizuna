@@ -12,9 +12,9 @@ import doc_part
 import doc_shared
 
 MINIMUMS = {
-    "identities": 21, "palette": 97, "names": 237, "type": 14, "geometry": 184, "layout": 18, "complete": 97,
+    "identities": 21, "palette": 99, "names": 237, "type": 14, "geometry": 184, "layout": 18, "complete": 97,
     "density": 35, "depth": 6, "motion": 33, "icons": 453, "emoji": 8,
-    "part matsuri": 807, "part washi": 809, "part sumi": 807,
+    "part matsuri": 815, "part washi": 817, "part sumi": 815,
 }
 # A filled part compares its value tables, far more than a slot: a slot's floor applies until its task fills it.
 

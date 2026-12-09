@@ -232,7 +232,7 @@
     {
      "name": "accent-solid",
      "group": "accent",
-     "usage": "Primary buttons, active switches, unread and mention pills, the mention bar."
+     "usage": "Primary buttons, active switches, the mention bar."
     },
     {
      "name": "accent-solid-hover",
@@ -283,6 +283,16 @@
      "name": "unread-dot",
      "group": "unread",
      "usage": "Unread mark: the pill on the rail and the dot (size-dot; a badge without a count)."
+    },
+    {
+     "name": "badge-bg",
+     "group": "unread",
+     "usage": "Count badges: the mention count on rows and rail tiles (3:1)."
+    },
+    {
+     "name": "badge-text",
+     "group": "unread",
+     "usage": "Text and numbers on badge-bg."
     },
     {
      "name": "code-bg",
@@ -534,7 +544,7 @@
     }
    },
    "contrast": {
-    "pairs_per_theme": 278,
+    "pairs_per_theme": 282,
     "minimums": {
      "text": 4.5,
      "ui": 3.0,
@@ -3282,6 +3292,8 @@
    "mention-pill-bg",
    "mention-pill-text",
    "unread-dot",
+   "badge-bg",
+   "badge-text",
    "code-bg",
    "code-text",
    "code-muted",
@@ -3989,6 +4001,36 @@
        "dark": "oklch(0.740 0.170 352)",
        "high-contrast-light": "oklch(0.400 0.160 352)",
        "high-contrast-dark": "oklch(0.870 0.081 352)"
+      }
+     },
+     {
+      "name": "badge-bg",
+      "value": {
+       "light": "#cc1182",
+       "dark": "#f978b6",
+       "high-contrast-light": "#8b0657",
+       "high-contrast-dark": "#ffafd1"
+      },
+      "oklch": {
+       "light": "oklch(0.560 0.225 352)",
+       "dark": "oklch(0.740 0.170 352)",
+       "high-contrast-light": "oklch(0.420 0.170 352)",
+       "high-contrast-dark": "oklch(0.840 0.102 352)"
+      }
+     },
+     {
+      "name": "badge-text",
+      "value": {
+       "light": "#ffffff",
+       "dark": "#131114",
+       "high-contrast-light": "#ffffff",
+       "high-contrast-dark": "#000000"
+      },
+      "oklch": {
+       "light": "#ffffff",
+       "dark": "oklch(0.180 0.008 312)",
+       "high-contrast-light": "#ffffff",
+       "high-contrast-dark": "#000000"
       }
      },
      {
@@ -5356,7 +5398,7 @@
      }
     },
     "contrast": {
-     "pairs": 1112,
+     "pairs": 1128,
      "failures": 0
     }
    },
@@ -7159,6 +7201,36 @@
       }
      },
      {
+      "name": "badge-bg",
+      "value": {
+       "light": "#007c79",
+       "dark": "#48c7c3",
+       "high-contrast-light": "#005351",
+       "high-contrast-dark": "#7be6e2"
+      },
+      "oklch": {
+       "light": "oklch(0.530 0.091 192)",
+       "dark": "oklch(0.760 0.110 192)",
+       "high-contrast-light": "oklch(0.400 0.069 192)",
+       "high-contrast-dark": "oklch(0.860 0.100 192)"
+      }
+     },
+     {
+      "name": "badge-text",
+      "value": {
+       "light": "#ffffff",
+       "dark": "#12100e",
+       "high-contrast-light": "#ffffff",
+       "high-contrast-dark": "#000000"
+      },
+      "oklch": {
+       "light": "#ffffff",
+       "dark": "oklch(0.175 0.006 72)",
+       "high-contrast-light": "#ffffff",
+       "high-contrast-dark": "#000000"
+      }
+     },
+     {
       "name": "code-bg",
       "value": {
        "light": "#f7f1eb",
@@ -8523,7 +8595,7 @@
      }
     },
     "contrast": {
-     "pairs": 1112,
+     "pairs": 1128,
      "failures": 0
     }
    },
@@ -10394,6 +10466,36 @@
       }
      },
      {
+      "name": "badge-bg",
+      "value": {
+       "light": "#141618",
+       "dark": "#eceff1",
+       "high-contrast-light": "#000000",
+       "high-contrast-dark": "#ffffff"
+      },
+      "oklch": {
+       "light": "oklch(0.200 0.004 240)",
+       "dark": "oklch(0.950 0.004 240)",
+       "high-contrast-light": "#000000",
+       "high-contrast-dark": "#ffffff"
+      }
+     },
+     {
+      "name": "badge-text",
+      "value": {
+       "light": "#fcfeff",
+       "dark": "#0a0b0c",
+       "high-contrast-light": "#ffffff",
+       "high-contrast-dark": "#000000"
+      },
+      "oklch": {
+       "light": "oklch(0.995 0.002 240)",
+       "dark": "oklch(0.150 0.002 240)",
+       "high-contrast-light": "#ffffff",
+       "high-contrast-dark": "#000000"
+      }
+     },
+     {
       "name": "code-bg",
       "value": {
        "light": "#f6f8fa",
@@ -11758,7 +11860,7 @@
      }
     },
     "contrast": {
-     "pairs": 1112,
+     "pairs": 1128,
      "failures": 0
     }
    },

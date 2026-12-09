@@ -91,6 +91,8 @@ VALUES = {
     "mention-pill-bg": ("accent.4", "accent.5"),
     "mention-pill-text": ("accent.12", "accent.12"),
     "unread-dot": ("@text-primary", "@text-primary"),
+    "badge-bg": ("@accent-solid", "@accent-solid"),
+    "badge-text": ("@text-on-accent", "@text-on-accent"),
     "code-bg": ("@bg-sunken", "@bg-sunken"),
     "code-text": ("@text-primary", "@text-primary"),
     "code-muted": ("@text-muted", "@text-muted"),
