@@ -318,6 +318,10 @@ fn millis(d: Duration) -> u64 {
 }
 
 #[cfg(test)]
+#[path = "live_backend_test_gateway.rs"]
+mod test_gateway;
+
+#[cfg(test)]
 #[path = "live_backend_tests.rs"]
 mod tests;
 

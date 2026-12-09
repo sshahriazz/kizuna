@@ -3,7 +3,7 @@
 
 use kizuna_client_core::backend::{
     Category, CategoryId, ChannelKind, ConversationCommand, DirectoryCommand, HistoryAnchor,
-    IdentityCommand, MessagingCommand,
+    IdError, IdentityCommand, MessagingCommand,
 };
 use kizuna_contract_conversation as conversation;
 use kizuna_contract_envelope::{Any, Body, Message as _};
@@ -188,11 +188,16 @@ fn a_bad_id_is_an_error_at_the_edge() {
             ),
             not_understood
         );
-        // A push with a bad id: skipped.
+        // A push with a bad id: an error (the live backend skips it).
+        let why = if bad.len() == 16 {
+            IdError::Nil
+        } else {
+            IdError::Length(bad.len())
+        };
         let gone = sessions::SessionRevoked { session_id: bad };
         assert_eq!(
-            pushed(sessions::SESSION_REVOKED, &gone.encode_to_vec()),
-            None
+            super::super::push(sessions::SESSION_REVOKED, &gone.encode_to_vec()),
+            Err(why)
         );
     }
 }

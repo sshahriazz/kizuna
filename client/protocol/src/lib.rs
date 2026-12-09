@@ -20,7 +20,8 @@
 //! Each context file has, for its context only, the request (command →
 //! type and payload), the reply (the server's `Any` → core's reply) and
 //! the pushes (event type and payload → core's `Push`). `wire/mod.rs`
-//! only routes by context, so it never names a single command.
+//! routes by context and names no context's command; its one exception
+//! is the gateway's own ping (`Command::Ping` / `Reply::Pong`).
 //!
 //! # How to add a command
 //!
@@ -28,20 +29,24 @@
 //!
 //! 1. **Core:** a variant in `IdentityCommand` and its answer in
 //!    `IdentityReply` (`client/core/src/backend/command/identity.rs`).
-//! 2. **The wire:** its arm in `request`, `reply` (and, if it serves the
-//!    simulation only, `on_server`) in `wire/identity.rs`, with a test in
-//!    `wire/tests/identity.rs`: out as the gateway expects, back as the
-//!    app keeps it, a wrong type or bad id not understood.
+//! 2. **The wire:** its arms in `request`, `on_server` and `reply` in
+//!    `wire/identity.rs`, with a test in `wire/tests/identity.rs`: out as
+//!    the gateway expects, back as the app keeps it, a wrong type or bad
+//!    id not understood.
 //! 3. **The mock:** its arm in `MockBackend`'s `serve_identity`
 //!    (`client/core/src/mock_backend/serve.rs`), answering as the server
-//!    does.
-//! 4. **The engine** (today `kizuna-session`): who sends it and where the
-//!    reply goes.
+//!    does, and in `dispatch`'s rate-limit match there.
+//! 4. **The engine:** who sends it and where the reply goes
+//!    (`client/engine/src/requests.rs`).
+//! 5. **Until C14** moves the rest into the engine, also
+//!    `kizuna-session` (`client/session/src/lib.rs`), where the app's
+//!    calls send commands, and the store if the command is a retried
+//!    send (`client/store/src/message_store/outbox.rs`, `retry`).
 //!
-//! Nothing else: the routing in `wire/mod.rs`, the live backend and
-//! `HybridBackend` match contexts, not commands, and the compiler points
-//! at each `match` the new variant must join. A new *context* adds a file
-//! here, an enum pair in core and one arm in each router.
+//! The routing in `wire/mod.rs`, the live backend and `HybridBackend`
+//! match contexts, not commands; the matches above are exhaustive, so the
+//! compiler points at each one the new variant must join. A new *context*
+//! adds a file here, an enum pair in core and one arm in each router.
 //!
 //! [`Command`]: kizuna_client_core::backend::Command
 

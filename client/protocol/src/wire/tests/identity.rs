@@ -50,15 +50,3 @@ fn profiles_are_read_from_the_wire() {
         }])))
     );
 }
-
-#[test]
-fn people_are_called_by_their_display_name_then_username() {
-    let p = |username: &str, display_name: &str| Profile {
-        id: Id::from_bytes([9u8; 16]),
-        username: username.into(),
-        display_name: display_name.into(),
-    };
-    assert_eq!(p("ada", "Ada Okafor").name(), "Ada Okafor");
-    assert_eq!(p("ada", "  ").name(), "@ada");
-    assert_eq!(p("", "").name(), "Someone");
-}

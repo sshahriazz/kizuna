@@ -1,7 +1,8 @@
 //! Commands to frames, and replies, pushes and error frames back, routed
 //! by context. Each context's file maps its own commands, replies and
-//! pushes; this file names contexts only, never a command (crate docs:
-//! how to add one).
+//! pushes; this file names contexts, never a context's command. The one
+//! exception is the gateway's own ping (`Command::Ping` / `Reply::Pong`),
+//! which belongs to no context (crate docs: how to add a command).
 
 mod conversation;
 mod directory;
@@ -16,7 +17,7 @@ use kizuna_contract_envelope::v1::reply;
 use kizuna_contract_envelope::{Any, Body, Frame, Message, frame};
 
 pub use self::error::api_error;
-pub use self::gateway::{DEFAULT_HEARTBEAT, server_info, signed_out_reason};
+pub use self::gateway::{server_info, signed_out_reason};
 
 /// A command as the gateway takes it: its type and payload.
 #[derive(Debug, Clone, PartialEq, Eq)]

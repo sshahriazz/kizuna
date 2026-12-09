@@ -7,7 +7,7 @@ use kizuna_contract_envelope::{
     Any, Body, Control, Reply as WireReply, SignedOut, SignedOutReason as WireReason,
 };
 
-use super::tests::{
+use super::test_gateway::{
     Server, accept, admit, connected, gateway, ok, read, read_command, until, welcome, write,
 };
 use super::*;

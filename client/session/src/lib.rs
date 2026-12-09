@@ -661,8 +661,9 @@ impl Session {
     /// (`category`: a category's id, `None` uncategorised; `topic` may be
     /// empty). Check `name` with [`channels::channel_name`] first. Its
     /// [`SessionEvent::Reply`] carries the id returned
-    /// ([`ConversationReply::ChannelCreated`], or the server's refusal in words, such
-    /// as [`channels::channel_taken`]); the store has the channel then.
+    /// ([`ConversationReply::ChannelCreated`], or the server's refusal in
+    /// words, such as [`channels::channel_taken`]); the store has the
+    /// channel then.
     pub fn create_channel(
         &mut self,
         workspace: WorkspaceId,
@@ -740,8 +741,8 @@ impl Session {
     }
 
     /// A new invite link to `workspace` (slice 4.2); its
-    /// [`SessionEvent::Reply`] is [`DirectoryReply::Invite`]. Pick `expires_in_s` and
-    /// `max_uses` from [`invites::EXPIRY_CHOICES`] and
+    /// [`SessionEvent::Reply`] is [`DirectoryReply::Invite`]. Pick
+    /// `expires_in_s` and `max_uses` from [`invites::EXPIRY_CHOICES`] and
     /// [`invites::MAX_USES_CHOICES`], starting from [`invite_defaults`].
     pub fn create_invite(
         &mut self,
@@ -769,7 +770,8 @@ impl Session {
         )
     }
 
-    /// Stops invite `code` of `workspace` ([`DirectoryReply::Invite`], revoked).
+    /// Stops invite `code` of `workspace` ([`DirectoryReply::Invite`],
+    /// revoked).
     pub fn revoke_invite(
         &mut self,
         workspace: WorkspaceId,
@@ -786,8 +788,8 @@ impl Session {
     }
 
     /// Joins with invite `code` (a link or a code; signed in). Its
-    /// [`SessionEvent::Reply`] is [`DirectoryReply::Joined`], and the list has the
-    /// workspace then; in already answers the same way.
+    /// [`SessionEvent::Reply`] is [`DirectoryReply::Joined`], and the list
+    /// has the workspace then; in already answers the same way.
     pub fn accept_invite(&mut self, code: impl Into<String>, cx: &mut Context<Self>) -> CommandId {
         self.send(
             Command::Directory(DirectoryCommand::AcceptInvite { code: code.into() }),

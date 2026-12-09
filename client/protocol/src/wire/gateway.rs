@@ -13,7 +13,7 @@ use super::ids::maybe_id;
 const PING: &str = "gateway.ping";
 
 /// The heartbeat interval when the server names none.
-pub const DEFAULT_HEARTBEAT: Duration = Duration::from_secs(25);
+const DEFAULT_HEARTBEAT: Duration = Duration::from_secs(25);
 
 pub(super) fn ping() -> Request {
     Request::bare(PING)

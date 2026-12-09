@@ -21,11 +21,18 @@ impl MockBackend {
         self.now_ms = self.clock.at(now);
         self.dispatched += 1;
         let fails = self.network == Network::Flaky && self.dispatched.is_multiple_of(FLAKY_EVERY);
+        // Sending is rate-limited, as the server's is; nothing else is.
         let limited = match &command {
             Command::Messaging(
                 MessagingCommand::Post { .. } | MessagingCommand::SendMessage { .. },
             ) => self.sends.take(now).err(),
-            _ => None,
+            Command::Messaging(
+                MessagingCommand::SubscribeChannels { .. } | MessagingCommand::FetchHistory { .. },
+            )
+            | Command::Ping
+            | Command::Identity(_)
+            | Command::Directory(_)
+            | Command::Conversation(_) => None,
         };
         let result = if let Some(retry_after) = limited {
             Err(ApiError::new(ErrorCode::RateLimited, "Slow down").with_retry_after(retry_after))
