@@ -139,6 +139,12 @@ impl Messages {
         self.heads.get(&channel)
     }
 
+    /// The channels whose head is known (what [`Messages::clear`] forgets
+    /// besides the windows), in no particular order.
+    pub fn head_channels(&self) -> impl Iterator<Item = ChannelId> + '_ {
+        self.heads.keys().copied()
+    }
+
     /// The channel open now (the most recently opened).
     #[must_use]
     pub fn open(&self) -> Option<ChannelId> {

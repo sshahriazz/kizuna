@@ -3,6 +3,7 @@
   "workspace_members": [
     "path+file:///w/client/core#kizuna-client-core@0.1.0",
     "path+file:///w/client/store#kizuna-client-store@0.1.0",
+    "path+file:///w/client/engine#kizuna-client-engine@0.1.0",
     "path+file:///w/client/rich-text#kizuna-rich-text@0.1.0",
     "path+file:///w/client/host-native#kizuna-client-host-native@0.1.0",
     "path+file:///w/client/session#kizuna-session@0.1.0"
@@ -28,6 +29,18 @@
       "features": {},
       "dependencies": [
         { "name": "kizuna-client-core", "kind": null, "rename": null, "optional": false, "features": [], "target": null, "path": "/w/client/core" }
+      ]
+    },
+    {
+      "name": "kizuna-client-engine",
+      "id": "path+file:///w/client/engine#kizuna-client-engine@0.1.0",
+      "manifest_path": "/w/client/engine/Cargo.toml",
+      "targets": [{ "kind": ["lib"], "src_path": "/w/client/engine/src/lib.rs" }],
+      "metadata": { "kizuna": { "portable": true } },
+      "features": {},
+      "dependencies": [
+        { "name": "kizuna-client-core", "kind": null, "rename": null, "optional": false, "features": [], "target": null, "path": "/w/client/core" },
+        { "name": "kizuna-client-store", "kind": null, "rename": null, "optional": false, "features": [], "target": null, "path": "/w/client/store" }
       ]
     },
     {
@@ -111,6 +124,13 @@
         "id": "path+file:///w/client/store#kizuna-client-store@0.1.0",
         "deps": [
           { "name": "kizuna_client_core", "pkg": "path+file:///w/client/core#kizuna-client-core@0.1.0", "dep_kinds": [{ "kind": null, "target": null }] }
+        ]
+      },
+      {
+        "id": "path+file:///w/client/engine#kizuna-client-engine@0.1.0",
+        "deps": [
+          { "name": "kizuna_client_core", "pkg": "path+file:///w/client/core#kizuna-client-core@0.1.0", "dep_kinds": [{ "kind": null, "target": null }] },
+          { "name": "kizuna_client_store", "pkg": "path+file:///w/client/store#kizuna-client-store@0.1.0", "dep_kinds": [{ "kind": null, "target": null }] }
         ]
       },
       { "id": "path+file:///w/client/rich-text#kizuna-rich-text@0.1.0", "deps": [] },

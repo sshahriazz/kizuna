@@ -3972,6 +3972,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "kizuna-client-engine"
+version = "0.1.0"
+dependencies = [
+ "kizuna-client-core",
+ "kizuna-client-store",
+]
+
+[[package]]
 name = "kizuna-client-host-native"
 version = "0.1.0"
 dependencies = [

@@ -63,10 +63,12 @@ fn the_latest_subscribe_answer_and_head_win() {
         s.take_heads().into_iter().collect::<Vec<_>>(),
         [ch("general")]
     );
+    assert_eq!(s.head_channels().collect::<Vec<_>>(), [ch("general")]);
 
     s.opened(ch("general"));
     s.pushed(&Push::MessagePosted(message("general", "a", 1)));
     assert_eq!(s.clear(), [ch("general")]);
     assert!(s.get(ch("general")).is_empty() && s.head(ch("general")).is_none());
+    assert_eq!(s.head_channels().count(), 0);
     assert!(s.wanted().is_empty() && s.subscribed().is_empty());
 }
