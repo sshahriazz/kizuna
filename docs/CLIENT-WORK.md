@@ -253,7 +253,7 @@ Two tracks that touch different crates, so two agents can work on them at once (
 
 | Status | Step | What | Done when |
 |---|---|---|---|
-| ⬜ | C2.1 | Topics and a revision count per topic in the engine | Unit tests: each intent and event marks exactly its topics |
+| ✅ | C2.1 | Topics and a revision count per topic in the engine | Unit tests: each intent and event marks exactly its topics |
 | ⬜ | C2.2 | Per-topic subscription in the binding. The default is one small entity per topic, because GPUI's cache is keyed on the view's own `notify`; an event filtered by topic is measured against it on `just bench-app` | Choice and numbers written in ADR 038 |
 | ⬜ | C2.4 | A render-count test harness for v2 screens: a profile arriving, or a round-trip update, doesn't redraw the message pane | Harness in place; used from V2 on |
 | ⬜ | C2.5 | Re-measure with GPUI's `profiler` feature (per-view draw times) and record; the bench budget joins the gate | Frame times recorded; under v1's floor (V0.1) |
