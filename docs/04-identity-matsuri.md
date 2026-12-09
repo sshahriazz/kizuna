@@ -360,6 +360,8 @@ Pills (chips, reactions, the jump pill and the day-divider label) are round up t
 | `corner-tile` | 0.33 | none |
 | `corner-pill` | 0.5 | 12 |
 | `corner-badge` | 0.5 | 8 |
+| `corner-presence` | 0.5 | none |
+| `corner-dot` | 0.5 | none |
 
 ### Lines
 
@@ -386,12 +388,24 @@ Outlines, edges and control borders are 2, as on the page; the focus ring and it
 | `line-avatar` | 2 |
 | `line-row-ring` | 2 |
 | `line-code` | 0 |
+| `line-code-lead` | 0 |
 | `line-rail-edge` | 0 |
 
 - From the page: the 2-px outline, the 4-px mention bar, the 5-px rail pill and the 3-px cut ring round a badge. `line-selected` (3) and `line-stack` (2) are chosen: the page drew no tab bar, and it drew stacked avatars with no ring.
 - Dividers, pane edges and table rules are `line-divider`, 1 as on the page (the extension P4); the day divider's rules stay `line-edge`, 2 as on the page.
 - The selected nav row wears the page's inset 2-px ring in `accent-border` (`line-row-ring`); code blocks have no edge (`line-code` 0), the page's borderless dark card; the rail has no rule beside the sidebar (`line-rail-edge` 0). All three extensions date from 2026-12-09.
 - Text decorations are `line-text`, 1 px (the owner's extension of 2026-12-09, docs/04 §4): link underlines, strikethroughs, the input method's composition underline and the key cap's edge stay thin, as the page drew text, though Matsuri's edges are 2.
+
+### Structure variants
+
+What the D0 page draws (docs/04 §9.0):
+
+| Variant | Choice | What it draws |
+|---|---|---|
+| `message-time` | `trail` | The time after the author's name, `space-2` after it on the same baseline |
+| `day-divider` | `chip` | The label centred between two rules, in a `corner-pill` chip |
+| `presence-shape` | `round` | Filled circle, crescent, circle with a bar, hollow ring |
+| `workspace-hint` | `none` | The workspace name alone |
 
 ## 5. Depth
 
@@ -533,6 +547,13 @@ Matsuri's motion is springier than Washi's, in the same shared catalogue (docs/0
 | `icon-press-from` | 0.7 |
 | `icon-press-turn` | −20° |
 | `icon-sway` | 12° |
+
+**Structure variants** (docs/04 §9.0):
+
+| Variant | Choice | What it draws |
+|---|---|---|
+| `typing-dots` | `wave` | The opacity wave of §7.3 row 38 |
+| `bell` | `swing` | The decaying swing of §8.6 |
 
 At 60 Hz the icon moments (docs/04 §8.6) and the burst run about this many frames: copy 5, chevron 7, inbox 12, send 17, bell 41, the burst 23. The bell's peaks are about +14.8°, −9.0°, +4.7°, −1.8°.
 

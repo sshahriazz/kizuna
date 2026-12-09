@@ -18,7 +18,15 @@ Kizuna has three identities. Each is a whole look: a person picks one, and it ch
 
 Matsuri is the default identity. The app and the generators use the **effective default**: the default identity when its part is filled, otherwise the first filled identity in this order. Today they are the same (Matsuri). A slot is listed, never built or checked; `tokens.py --strict` fails while any identity is a slot, and Q2 and K1 need it to pass.
 
-**What an identity gives** (its part): colour values (scales, the six people hues, every token in four themes); its faces and every role's size, line height, weight and the tracking it wishes; radii, the corners of avatars, tiles and pills, and line widths; shadow layers, the rim and the high-contrast outline; both values of every **D** token; durations, curves, springs, the burst and the icon motion values; the icon weight and the mark weight (§8.2); the owner approved every identity's two weights on 2026-12-09 after seeing the icon weights page. Its personality and voice notes sit there too.
+**What an identity gives** (its part): colour values (scales, the six people hues, every token in four themes); its faces and every role's size, line height, weight and the tracking it wishes; radii, the corners of avatars, tiles and pills, and line widths; shadow layers, the rim and the high-contrast outline; both values of every **D** token; durations, curves, springs, the burst and the icon motion values; the icon weight and the mark weight (§8.2); the owner approved every identity's two weights on 2026-12-09 after seeing the icon weights page; and its choice of each structure variant (§9.0), where its D0 page draws a component in a different structure:
+
+| Part | `message-time` | `day-divider` | `presence-shape` | `workspace-hint` | `typing-dots` | `bell` |
+|---|---|---|---|---|---|---|
+| Matsuri | `trail` | `chip` | `round` | `none` | `wave` | `swing` |
+| Washi | `trail` | `chip` | `round` | `none` | `wave` | `swing` |
+| Sumi | `lead` | `plain` | `square` | `shortcut` | `step` | `tick` |
+
+Its personality and voice notes sit there too.
 
 **What an identity never changes** (this document): token names, uses and which tokens exist; step roles, contrast minimums and the pairs checked; type roles and their jobs; the space scale, fixed sizes, layout and breakpoints; elevation levels and what each means; which tokens change with density; the icon library, its mapping and the active set; the one emoji set (Noto); components (§9), states (§10), accessibility (§11) and the voice rules (§12). Shared in every identity, by the owner's decision: compact density, person-coloured names and the reaction burst; no window vibrancy; hover, press and switches are instant; no saturation setting.
 
@@ -351,6 +359,7 @@ Every fixed size is a token. Controls that sit side by side share a height, so a
 | `size-badge` | 18 | Count badge height and minimum width |
 | `size-dot` | 8 | Unread dot, badge without a count |
 | `size-typing-dot` | **D** | A typing dot (§9.6) |
+| `size-time-lead` | 34 | The time column at the start of a message's name line, where `message-time` is `lead` (§9.0) |
 | `size-presence-row` | **D** | Presence badge on `size-avatar-row` avatars: sidebar DMs, the account strip |
 | `size-progress` | 4 | Progress bar track |
 | `size-scrollbar` | 6 (8 hovered) | Scroll thumb; its track is 12 |
@@ -423,6 +432,8 @@ The radius grows with the size of the thing. Each part's §4 gives the values.
 | `corner-tile` | Workspace tiles on the rail, the DM tile and the add tile |
 | `corner-pill` | Chips, reactions, pills (the jump pill), the day-divider label |
 | `corner-badge` | Count badges |
+| `corner-presence` | Presence marks (round where the limit is none; square with this corner where presence-shape is square) |
+| `corner-dot` | Typing dots |
 
 Rules:
 - **Concentric corners.** When a container holds a child close to its edge (8 px or less), the outer radius is the inner radius plus the gap: a menu (`radius-lg`, 8-px padding) around rows (`radius-row`); the composer (`radius-composer`) around its send button (`radius-send`). A part whose corners are sharp (its `radius-lg` under `radius-row` plus the gap) may keep them instead, and a part may keep the corners its D0 page draws; its §4 says so.
@@ -455,12 +466,13 @@ Every line has a token: its colour is the shared token named here, its width is 
 | `line-avatar` | `border-strong` | The outline around avatars of size-avatar-24 and up and workspace tiles, drawn inside the size, where the identity has one (0: none); never on smaller avatars or in a stack, where line-stack is the ring |
 | `line-row-ring` | `accent-border` | The ring inside a selected nav row, where the identity has one (0: none) |
 | `line-code` | `border-subtle` | The edge of a code block, where the identity has one (0: none) |
+| `line-code-lead` | `border-strong` | A code block's leading edge, drawn over its line-code edge, where the identity has one (0: none) |
 | `line-rail-edge` | `border-subtle` | The rule between the workspace rail and the sidebar, where the identity has one (0: none) |
 
 - Lines are drawn **inside** an element's bounds in GPUI, so adding or thickening one never moves anything; a state change never changes a line's width (hover changes its colour only).
 - Widths are logical pixels: on Retina one logical pixel is two device pixels.
 - Dashed lines (GPUI `border_dashed`) are only for "add" places: the add-workspace tile, a drop zone.
-- A labelled divider ("Today", "New messages") centres its label between two `line-edge` rules in `border-subtle`; the label sits on a `corner-pill` chip (`bg-raised`, `border-edge`).
+- A labelled divider ("Today", "New messages") draws its rules at `line-edge` in `border-subtle`; where the label sits is the `day-divider` variant (§9.0): centred on a `corner-pill` chip (`bg-raised`, `border-edge`), or at the start with no chip.
 - Text decorations stay thin whatever an identity's edges are (owner, 2026-12-09): a link's or the composition's underline is `line-text` in the text's colour, as is a strikethrough, and a key cap's edge is `line-text` too. Every part keeps `line-text` a hairline (checked, `geometry.TEXT_LINE_MAX`), so a part with thick edges never thickens text.
 
 ### 4.1 Depth: layers and one light source
@@ -825,7 +837,7 @@ The **GPUI method** column names `with_animation` (timed, eased), `with_spring` 
 | 35 | A message is deleted | Row | Fades out, then the gap closes at once | `duration-small` exit, `ease-exit` | `with_animation`, Presence (owned by the list, K7) | Row | Removed at once |
 | 36 | A message is edited | Row | The text and "(edited)" change at once | `duration-instant` | none | Row, once | Same |
 | 37 | Someone starts or stops typing | Typing line (its space is reserved, so the list never moves) | Fades in; fades out when they stop, or just before their message fades in | `duration-small` in and exit | `with_animation`, Presence | Leaf | Instant |
-| 38 | Typing dots | Three dots | An opacity wave, 35 % → 100 % → 35 %, each dot 180 ms behind the one before; the phase is shared app-wide | `duration-loop`, `ease-settle` | `with_animation` with `repeat_synced` and `with_max_fps(30)` in a leaf view. Moves to an SVG timed transformation (GPU) when GPUI gains a phase offset (§7.5) | Leaf, 30 renders a second while visible | Static at 70 % |
+| 38 | Typing dots | Three dots | An opacity wave, 35 % → 100 % → 35 %, each dot 180 ms behind the one before; the phase is shared app-wide. Where the `typing-dots` variant is `step` (§9.0): one dot lit at a time (100 %, the others 30 %), three steps a period, no easing | `duration-loop`, `ease-settle` | `with_animation` with `repeat_synced` and `with_max_fps(30)` in a leaf view. Moves to an SVG timed transformation (GPU) when GPUI gains a phase offset (§7.5) | Leaf, 30 renders a second while visible | Static at 70 % |
 | **Feedback** | | | | | | | |
 | 39 | Hover (rows, buttons, chips, cards, attachments) | Background, border, text colour | Changes at once; no lift, no movement | `duration-instant` | none (GPUI hover style) | None (GPUI re-renders the region once on enter and leave) | Same |
 | 40 | Press | Fill and shadow | The fill deepens and the shadow flattens at once; back at once on release. No movement | `duration-instant` | none | None (a mouse-down already redraws the window) | Same |
@@ -1155,7 +1167,7 @@ Nine icons move, each at one moment that explains something: your message left, 
 |---|---|---|---|---|---|---|
 | `send` | You send and the composer accepts it (Enter or the button; not when the send is refused or empty) | Translate `icon-nudge` along the plane's heading (split equally between x and −y), alpha 1 → 0.85, then back to rest | Out `duration-small`, `ease-enter`; back `duration-medium`, `ease-move` | `with_animations` (two phases) → `with_transformation`, in `IconMoment` | Leaf | Still: the message appearing (§7.3 row 25) is the feedback |
 | `inbox` | A new mention of you, or a reply to you, reaches the Inbox while the window is focused and the shortcut is visible. Not for muted channels unless you were mentioned, not while do not disturb holds alerts, and at most once per `icon-quiet` | Translate down `icon-dip`, then back: something landed in the tray | Down `duration-micro`, `ease-enter`; back `duration-small`, `ease-move` | `with_animations` → `with_transformation`, `IconMoment` | Leaf | Still: the count changing (§7.3 row 49) is the signal |
-| `bell` | You turn a channel's notifications back on (unmute, or from "Nothing" to a level that alerts). Muting swaps to `bell-off` at once, with no motion: going quiet is quiet | Rotate about the bell's top (pivot at 128, 24 on the 256 grid: where the bell hangs): θ(t) = `icon-swing` · (1 − t)² · sin(5πt), a swing that dies away (peaks at about 0.82, −0.50, 0.26 and −0.10 of `icon-swing`) | `duration-swing`, `ease-linear` (the curve is in θ) | `with_animation` → `with_transformation` (rotation plus pivot translation), `IconMoment` | Leaf | Still: the glyph swaps at once |
+| `bell` | You turn a channel's notifications back on (unmute, or from "Nothing" to a level that alerts). Muting swaps to `bell-off` at once, with no motion: going quiet is quiet | Rotate about the bell's top (pivot at 128, 24 on the 256 grid: where the bell hangs): θ(t) = `icon-swing` · (1 − t)² · sin(5πt), a swing that dies away (peaks at about 0.82, −0.50, 0.26 and −0.10 of `icon-swing`); where the `bell` variant is `tick` (§9.0), three equal ticks of `icon-swing` instead, linear | `duration-swing`, `ease-linear` (the curve is in θ) | `with_animation` → `with_transformation` (rotation plus pivot translation), `IconMoment` | Leaf | Still: the glyph swaps at once |
 | `check` (confirm) | The server acknowledges your message (the sent check appears, §7.3 row 27); a checkbox or radio is ticked (§7.3 row 43); "Saved" after a setting is stored | Scale `icon-grow-from` → 1 and alpha 0 → 1. Going away (unticking) fades out with no scale | `duration-micro`, `ease-enter` | `with_animation` → `with_transformation`; in a message row it rides on row 27's animation, with no view of its own | Leaf (controls), Row (the sent check) | Appears at once |
 | `copy` → `check` | A copy succeeds (the clipboard write returned) | `copy` swaps to `check` in `success-text`, which grows in as the confirm check does. After `delay-copied` it swaps back to `copy` at once. "Copied" goes to the live region and the tooltip | Grow `duration-micro`, `ease-enter`; the hold is a timer | `with_animation` → `with_transformation`, `IconMoment`; timer for the swap back | Leaf | Swaps at once, holds, swaps back |
 | `chevron` | You collapse or expand a disclosure (a sidebar category, the launch details, an expandable row) | Rotate 0 ↔ `icon-turn` about its centre. At rest the angle is a static `with_transformation`, which costs nothing. A second toggle mid-turn jumps to the end and turns back from there (§7.1) | `duration-small`, `ease-move` | `with_animation` → `with_transformation`, `IconMoment`; static `with_transformation` at rest | Leaf | At the new angle at once (GPUI draws the end pose) |
@@ -1437,6 +1449,23 @@ Every component of the v2 kit, by family. Each entry gives its parts and the tok
 - **Copied, not borrowed** (ADR 024, amended 2026-12-09). Kizuna doesn't depend on gpui-component. The slider, date and time picker, table, chart, colour picker and code highlighter are kit components like any other. Where gpui-base already has the behaviour (the calendar's date logic, the slider, tree, time field and colour picker), the kit copies it into `ui-kit/src/vendored/` under its Apache-2.0 notice and fixes what R2 found missing. The data table is built on our virtual list (K21). Their entries end with **Wrapper sets:**, read as what our component must do to look and behave like the rest of the kit.
 - **Coming soon.** A feature whose server part isn't built yet is shown in place, never hidden: disabled (§10), with a neutral "Coming soon" tag (9.7) after its label and a tooltip saying what it will do.
 - **Motion** comes only from §7.3 and §8.6. A component animates only where its entry names a row.
+- **Structure variants.** A few components are drawn in a different structure by an identity's D0 page, not only with other values. Each is a named variant: the part picks one choice (its §4 or §7, and §0 lists every identity's), the kit switches on it, and screens read the choice, never the identity.
+
+| Variant | Choice | What it draws | Where |
+|---|---|---|---|
+| `message-time` | `trail` | The time after the author's name, `space-2` after it on the same baseline | 9.6 Message row |
+| `message-time` | `lead` | The time first in the name line, in a column `size-time-lead` wide, then the name | 9.6 Message row |
+| `day-divider` | `chip` | The label centred between two rules, in a `corner-pill` chip | 9.6 Day divider |
+| `day-divider` | `plain` | The label at the start of the line with no chip, then one rule to the end, `space-2` after it | 9.6 Day divider |
+| `presence-shape` | `round` | Filled circle, crescent, circle with a bar, hollow ring | 9.7 Presence |
+| `presence-shape` | `square` | Filled square, a square with its top-left half cut away, square with a bar, hollow square; corners `corner-presence` | 9.7 Presence |
+| `workspace-hint` | `none` | The workspace name alone | 9.4 Sidebar |
+| `workspace-hint` | `shortcut` | The quick switcher's shortcut as a key cap (9.7) after the workspace name, `space-2` after it | 9.4 Sidebar |
+| `typing-dots` | `wave` | The opacity wave of §7.3 row 38 | 9.6 Typing indicator |
+| `typing-dots` | `step` | One dot lit at a time, stepping with no easing: three steps per `duration-loop` | 9.6 Typing indicator |
+| `bell` | `swing` | The decaying swing of §8.6 | 8.6 Micro-animations |
+| `bell` | `tick` | Three equal ticks of `icon-swing` (one way, back, the first way again), then rest, linear, over `duration-swing` | 8.6 Micro-animations |
+
 - **Every component** joins the kit with a Gallery page (every state, in all four themes, at both densities), an accessibility test, shots and a registry entry (kit rule 2).
 
 ### 9.1 Actions (K12)
@@ -1819,7 +1848,7 @@ Hover: the `bg-hover` layer on the tile, and a tooltip to its right with the wor
 | Part | Tokens |
 |---|---|
 | Column | `layout-sidebar` wide (220–360), `bg-sidebar`; its right edge is the splitter |
-| Header | `layout-header` tall, padding `space-4`, a `line-divider` rule in `border-subtle` under it. The workspace's name in `title` at its workspace size (the title face, or the title fallback when the name has characters it lacks, §3.1), truncated; `chevron` at `size-icon-md` in `text-muted` after it. The whole header is a menu button for the workspace menu (9.9) |
+| Header | `layout-header` tall, padding `space-4`, a `line-divider` rule in `border-subtle` under it. The workspace's name in `title` at its workspace size (the title face, or the title fallback when the name has characters it lacks, §3.1), truncated; where the `workspace-hint` variant is `shortcut` (§9.0), the quick switcher's key cap (9.7) `space-2` after it; `chevron` at `size-icon-md` in `text-muted` after that. The whole header is a menu button for the workspace menu (9.9) |
 | Search | A field trigger at `size-row-nav`, inset `space-sidebar-inset`, `space-2` above the shortcuts |
 | Shortcuts | Nav rows: `inbox` Inbox, with its count at the end (`caption` at its count weight, `text-muted`, tabular); `threads` Threads; `bookmark` Saved |
 | Sections | A section header (9.4) per category, then "Direct messages" |
@@ -1927,7 +1956,7 @@ Elevation: none. Density: through its rows. Motion: rows 22–23, 30–35. Icons
 | Avatar | `size-avatar-message`, top-aligned with the first line, `space-avatar-gap` from the text column. Yours is `avatar-self` when it is initials |
 | Name | `body-strong`, `text-primary`; `name-1` to `name-6` (yours `name-self`) when **Colour names by person** is on (§2.3). A plain link that opens the profile popover |
 | Marks after the name | An agent: `robot` at `size-icon-sm` and an "Agent" tag; a role tag where the workspace shows one. `space-1-5` apart |
-| Time | `caption`, `text-muted`, tabular, `space-2` after the name on the same baseline; its tooltip gives the full date |
+| Time | `caption`, `text-muted`, tabular, its tooltip giving the full date; placed by the `message-time` variant (§9.0): `space-2` after the name on the same baseline, or first in the line in a `size-time-lead` column |
 | Marks after the time | Your message, once the server has it: `check` at `size-icon-sm` in `text-muted`. Pinned: `pin`, active; saved by you: `bookmark`, active (both `size-icon-sm`, `text-muted`). Edited: "(edited)" in `caption`, `text-muted`, whose tooltip gives the time. `space-1-5` apart |
 | Reply quote (optional) | Above the body (below) |
 | Body | `body` (`body-compact` in compact density), `text-primary`; rich text as 9.3. `space-0-5` under the name line. A body of only emoji (1 to 10, with spaces) is **jumbo**: each at `size-emoji-jumbo`, `space-1` apart, wrapping, drawn by the kit (§8.8.2) |
@@ -1962,8 +1991,8 @@ Elevation: none (no blurred shadow on anything repeated in a list, §4.1). Densi
 
 | Part | Tokens |
 |---|---|
-| Rules | `border-subtle` at `line-edge` on either side of the label |
-| Label | A `corner-pill` chip: `bg-raised`, `border-edge` at `line-edge`, padding `space-3` at the sides. Text `caption` at its day-divider weight and line height (§3.2), `text-muted` |
+| Rules | `border-subtle` at `line-edge`: on either side of the label, or after it where the `day-divider` variant is `plain` (§9.0) |
+| Label | Text `caption` at its day-divider weight and line height (§3.2), `text-muted`. `chip`: centred, on a `corner-pill` chip: `bg-raised`, `border-edge` at `line-edge`, padding `space-3` at the sides. `plain`: at the start of the line, no chip, `space-2` before the rule |
 | Space | `space-day` above and below; the rules line up with the plate's content (`space-message-plate` + `space-message-x` from the list's edges) |
 | New messages | The same shape: label "New messages" in `text-primary`, rules `border-strong`. Unread is ink, not the accent (§2.3), so no colour is added |
 
@@ -2040,7 +2069,7 @@ Hover: level 2 and `border-strong`. Elevation: level 1. Motion: rows 39–41. Ic
 
 | Part | Tokens |
 |---|---|
-| Block | `code-bg`, `border-subtle` at `line-code` where the identity has an edge, `radius-code`, padding `space-2-5` × `space-3` |
+| Block | `code-bg`, `border-subtle` at `line-code` where the identity has an edge, and a leading edge in `border-strong` at `line-code-lead` where it has one; `radius-code`, padding `space-2-5` × `space-3` |
 | Text | `code`, `code-text`; `code-keyword`, `code-string` and `code-comment` for syntax. No wrapping: the block scrolls sideways with its own scrollbar (9.5) |
 | Language | `caption`, `code-muted`, at the top right, shown with the copy button |
 | Copy | A `copy` icon button (`size-tool`) at the top right, shown on hover and focus; swaps to `check` (§8.6 `copy`). It sits on `code-bg`, so its icon is `code-muted` at rest and `code-text` on hover and press (over `bg-hover` and `bg-pressed`); its focus is `ring-focus`, whose `bg-app` halo carries it on any card |
@@ -2050,7 +2079,7 @@ Hover: level 2 and `border-strong`. Elevation: level 1. Motion: rows 39–41. Ic
 
 #### Typing indicator
 
-A line `layout-typing-line` tall (§5) between the list and the composer, starting where the plate's content starts: three dots, each `size-typing-dot` across, `space-typing-dot` apart, in `text-muted`; then `space-2` later "**Aiko** and **Mateo** are typing…" in `small` at its typing size and typing weight, `text-muted`, with the names at its typing-name weight in `text-secondary` (every D0 page sets the line at `caption`'s size, in the text face, which `small` always is). It is exposed as text but not announced (it would interrupt). Motion: rows 37–38. Icons: none (the dots are drawn by the kit).
+A line `layout-typing-line` tall (§5) between the list and the composer, starting where the plate's content starts: three dots, each `size-typing-dot` across with `corner-dot` corners, `space-typing-dot` apart, in `text-muted`, looping as the `typing-dots` variant says (§9.0); then `space-2` later "**Aiko** and **Mateo** are typing…" in `small` at its typing size and typing weight, `text-muted`, with the names at its typing-name weight in `text-secondary` (every D0 page sets the line at `caption`'s size, in the text face, which `small` always is). It is exposed as text but not announced (it would interrupt). Motion: rows 37–38. Icons: none (the dots are drawn by the kit).
 
 ### 9.7 People, marks and labels (K18; dot and pill K17)
 
@@ -2077,12 +2106,14 @@ Screen readers hear "name, presence" unless the name is already beside the avata
 
 A mark at the avatar's bottom-right, sized by §4's table (8 px, the part's `size-presence-row`, or 12, 14 or 18 px) with a ring (2 or 3 px) in the colour of the surface behind it, composited with the row's state layer so a hovered or selected row keeps a clean cut.
 
-| Presence | Shape | Colour |
-|---|---|---|
-| Online | Filled circle | `presence-online` |
-| Idle ("Away") | Crescent | `presence-idle` |
-| Do not disturb | Circle with a bar across it (the bar in the ring's colour) | `presence-dnd` |
-| Offline | Hollow ring | `presence-offline` |
+| Presence | Shape (`round`) | Shape (`square`) | Colour |
+|---|---|---|---|
+| Online | Filled circle | Filled square | `presence-online` |
+| Idle ("Away") | Crescent | A square with its top-left half cut away | `presence-idle` |
+| Do not disturb | Circle with a bar across it (the bar in the ring's colour) | Square with a bar across it | `presence-dnd` |
+| Offline | Hollow ring | Hollow square | `presence-offline` |
+
+The shape is the `presence-shape` variant (§9.0); square marks take `corner-presence`.
 
 Drawn by the kit, not icons (§8.1). Never colour alone: the shape differs, and the person's accessible name includes it ("Mei Chen, online"). Motion: row 50 (instant). The presence picker uses the same marks at 12 px.
 

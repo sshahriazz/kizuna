@@ -11,9 +11,9 @@ its **part**, `docs/04-identity-<id>.md`. This folder holds what the generators 
 | `<id>.py` | The meta: name, kanji, meaning, whether it is the default, the task that fills it, its part, its D0 page and data, and its icon weight | 8. Icons |
 | `<id>_colour.py` | Ladders, scales, people hues and names, every token's light and dark recipe, the high-contrast changes | 2. Colour |
 | `<id>_type.py` | The text, title and code faces, every role's values, italic, initials, the title fallback, numerals | 3. Type |
-| `<id>_shape.py` | Radii, the corners of avatars, tiles and pills, line widths, both values of every density token | 4. Shape, 6. Density values |
+| `<id>_shape.py` | Radii, the corners of avatars, tiles and pills, line widths, both values of every density token, the shape structure variants (docs/04 §9.0) | 4. Shape, 6. Density values |
 | `<id>_depth.py` | Drop layers in paint order (bottom first), the rim, the high-contrast outline | 5. Depth |
-| `<id>_motion.py` | Durations, special durations, curves, springs, the burst, icon motion values | 7. Motion values |
+| `<id>_motion.py` | Durations, special durations, curves, springs, the burst, icon motion values, the motion structure variants (docs/04 §9.0) | 7. Motion values |
 
 `washi_*.py` is the worked example: every variable's shape is there.
 

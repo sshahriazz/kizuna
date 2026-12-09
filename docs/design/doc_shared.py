@@ -13,6 +13,7 @@ run(data) -> ({check: values compared}, [differences]). Covers:
   §7    duration, curve and spring names; the shared durations and delays; epsilon,
         movement distances, loops and reduce motion
   §8    the weights, the icon list against icons.py, the icon motion table, emoji
+  §0, §9.0  the structure variants: each identity's choices and every choice's drawing
 """
 import os
 import re
@@ -24,6 +25,7 @@ import motion
 import palette
 import palette_model
 import type_ramp
+import variants
 from doc_util import Checker, fmt, num, section, table, tables, tick
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -72,6 +74,30 @@ def check_identities(c, doc, data):
     c.eq("docs/04 §0 effective default", f"({identity.meta(eff)['NAME']})" in s0 if eff else True, True)
 
 
+def variant_rows():
+    """docs/04 §9.0's variants table body: one row per choice."""
+    return [f"| `{n}` | `{k}` | {what} | {where} |" for n, _, ch, where in variants.CHOICES for k, what in ch.items()]
+
+
+def variant_identity_rows():
+    """docs/04 §0's table of each identity's choices (header included)."""
+    head = "| Part | " + " | ".join(f"`{n}`" for n in variants.NAMES) + " |"
+    rows = [head, "|---" * (len(variants.NAMES) + 1) + "|"]
+    for ident in identity.built():
+        have = variants.choices(identity.module(ident, "shape"), identity.module(ident, "motion"))
+        rows.append(f"| {identity.meta(ident)['NAME']} | " + " | ".join(f"`{have[n]}`" for n in variants.NAMES) + " |")
+    return rows
+
+
+def check_variants(c, doc):
+    s0 = section(doc, "## 0. Identities", "## 1. ")
+    s90 = section(doc, "### 9.0", "### 9.1")
+    for label, text, rows in (("§9.0 variants table", s90, variant_rows()),
+                              ("§0 structure variants table", s0, variant_identity_rows())):
+        c.compared += len(rows)
+        c.eq(f"docs/04 {label} (variants.CHOICES and each identity's VARIANTS)", "\n".join(rows) in text, True)
+
+
 def check_palette(c, doc):
     for block in palette.markdown().split("\n\n"):
         c.compared += block.count("\n") + 1
@@ -101,7 +127,7 @@ def check_names(c, doc, data):
     others = set(geo_tokens(sh)) | {t["name"] for g in ("radius", "corner", "line", "elevation") for t in sh[g]["tokens"]}
     m = sh["motion"]
     others |= {t["name"] for k in ("durations", "delays", "easings", "springs", "icon", "emoji") for t in m[k]}
-    for name in sorted(set(re.findall(r"`([a-z][a-z0-9-]*[a-z0-9])`", text)) - icon_names(doc)):
+    for name in sorted(set(re.findall(r"`([a-z][a-z0-9-]*[a-z0-9])`", text)) - icon_names(doc) - set(variants.NAMES)):
         if name.startswith(COLOUR_PREFIXES):
             c.eq(f"docs/04: colour token `{name}` defined in §2", name in colours, True)
         elif name.startswith(OTHER_PREFIXES):
@@ -371,7 +397,7 @@ def run(data):
                            ("complete", check_complete, (doc, data)),
                            ("density", check_density, (doc, data)), ("depth", check_depth, (doc, data)),
                            ("motion", check_motion, (doc, data)), ("icons", check_icons, (doc,)),
-                           ("emoji", check_emoji, (doc, data))):
+                           ("emoji", check_emoji, (doc, data)), ("variants", check_variants, (doc,))):
         c = Checker()
         try:
             fn(c, *args)

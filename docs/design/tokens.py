@@ -9,7 +9,7 @@ and the identity parts.
     python3 docs/design/tokens.py --markdown ID  # print an identity part's value tables (§2-§8) to paste
 
 Sources: docs/design/palette.json (colour, from palette.py), the shared modules here
-(type_ramp.py §3, geometry.py §4-§6, depth.py §4.1, motion.py §7, icons.py §8; docs/04)
+(type_ramp.py §3, geometry.py §4-§6, depth.py §4.1, motion.py §7, icons.py §8, variants.py §9.0; docs/04)
 and docs/design/identities/ (each identity's values; its part docs/04-identity-<id>.md).
 Only identities whose five modules are complete are built; slots are listed.
 Python 3.9 standard library only.
@@ -36,6 +36,7 @@ import palette_model  # noqa: E402
 import reference  # noqa: E402
 import tokens_build  # noqa: E402
 import type_ramp  # noqa: E402
+import variants  # noqa: E402
 
 OUT_JSON = os.path.join(HERE, "design-tokens.json")
 OUT_REPORT = os.path.join(HERE, "contrast-report.txt")
@@ -73,6 +74,7 @@ def module_problems(data):
             out += geometry.limit_problems(shape, identity.module(ident, "type"), ident)
         out += depth.limit_problems(identity.module(ident, "depth"), shape["LINES"], ident)
         out += motion.key_problems(identity.module(ident, "motion"), ident)
+        out += variants.key_problems(shape, identity.module(ident, "motion"), ident)
     out += motion.offset_problems()
     out += tokens_build.partition_problems(data)
     return out

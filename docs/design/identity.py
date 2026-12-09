@@ -24,9 +24,9 @@ REQUIRED = {
     "colour": ("LADDERS", "SCALES", "SCALE_NOTES", "PEOPLE_HUES", "SELF_HUE", "PEOPLE_NAMES", "PEOPLE", "VALUES",
                "HC"),
     "type": ("FACES", "RAMP", "ITALIC", "INITIALS", "TITLE_FALLBACK", "NUMERALS"),
-    "shape": ("RADII", "CORNERS", "LINES", "DENSITY"),
+    "shape": ("RADII", "CORNERS", "LINES", "DENSITY", "VARIANTS"),
     "depth": ("DROP", "RIM", "HC_OUTLINE"),
-    "motion": ("DURATIONS", "SPECIAL", "EASINGS", "SPRINGS", "BURST", "ICON_MOTION"),
+    "motion": ("DURATIONS", "SPECIAL", "EASINGS", "SPRINGS", "BURST", "ICON_MOTION", "VARIANTS"),
 }
 _cache = {}
 

@@ -15,6 +15,7 @@ import identity
 import motion
 import palette
 import type_ramp
+import variants
 from doc_util import Checker, num_text, sections
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -95,7 +96,7 @@ def shape_tables(shape):
                        "none" if shape["CORNERS"][n][1] is None else f"{shape['CORNERS'][n][1]:g}"]
                       for n, _ in geometry.CORNERS])
     lines = _table(["Token", "px"], [[f"`{n}`", f"{shape['LINES'][n]:g}"] for n, _, _ in geometry.LINES])
-    return [radii, corners, lines]
+    return [radii, corners, lines, _table(["Variant", "Choice", "What it draws"], variants.markdown_rows(shape, "shape"))]
 
 
 def depth_tables(dep):
@@ -149,16 +150,20 @@ def motion_tables(mo):
         ["The emoji's growth, at most", f"{b['emoji_max_px']} px"]])
     units = {"px": " px", "deg": "°", "ms": " ms", "scale": ""}
     icon = _table(["Token", "Value"], [[f"`{n}`", f"{num_text(v)}{units[u]}"] for n, (v, u) in mo["ICON_MOTION"].items()])
-    return [durs, special, eases, springs, burst, icon, moments_line(mo)]
+    varied = _table(["Variant", "Choice", "What it draws"], variants.markdown_rows(mo, "motion"))
+    return [durs, special, eases, springs, burst, icon, varied, moments_line(mo)]
 
 
 def moments_line(mo):
     """The frame counts and bell peaks docs/04 §8.6 leaves to the part (a sentence, generated)."""
     counts = ", ".join(f"{what} {motion.frames(mo, names)}" for what, names in motion.MOMENTS)
     swing = mo["ICON_MOTION"]["icon-swing"][0]
-    peaks = ", ".join(f"{'+' if p > 0 else '−'}{abs(p * swing):.1f}°" for p in motion.BELL_PEAKS)
-    return (f"At 60 Hz the icon moments (docs/04 §8.6) and the burst run about this many frames: {counts}. "
-            f"The bell's peaks are about {peaks}.")
+    if mo["VARIANTS"]["bell"] == "tick":
+        bell = f"The bell ticks to +{swing:g}°, −{swing:g}° and +{swing:g}°, then rests (`bell` `tick`)."
+    else:
+        peaks = ", ".join(f"{'+' if p > 0 else '−'}{abs(p * swing):.1f}°" for p in motion.BELL_PEAKS)
+        bell = f"The bell's peaks are about {peaks}."
+    return f"At 60 Hz the icon moments (docs/04 §8.6) and the burst run about this many frames: {counts}. {bell}"
 
 
 def icon_tables(ident):

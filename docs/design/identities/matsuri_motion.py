@@ -50,3 +50,9 @@ ICON_MOTION = {
     "icon-press-turn": (-20, "deg"),
     "icon-sway": (12, "deg"),
 }
+
+# Structure variants (docs/04 §9.0): the typing dots' loop and the bell's moment, as the page draws them.
+VARIANTS = {
+    "typing-dots": "wave",
+    "bell": "swing",
+}

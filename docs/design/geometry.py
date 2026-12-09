@@ -72,6 +72,7 @@ SIZE = [
     ("size-dot", 8, "Unread dot, badge without a count"),
     ("size-typing-dot", D, "A typing dot"),
     ("size-presence-row", D, "Presence badge on size-avatar-row avatars: sidebar DMs, the account strip"),
+    ("size-time-lead", 34, "The time column at the start of a message's name line, where message-time is lead"),
     ("size-progress", 4, "Progress bar track"),
     ("size-scrollbar", {"thumb": 6, "thumb_hovered": 8, "track": 12}, "Scroll thumb; its track is 12"),
     # icons (§4)
@@ -149,6 +150,8 @@ CORNERS = [
     ("corner-tile", "Workspace tiles on the rail, the DM tile and the add tile"),
     ("corner-pill", "Chips, reactions, pills (the jump pill), the day-divider label"),
     ("corner-badge", "Count badges"),
+    ("corner-presence", "Presence marks (round where the limit is none; square with this corner where presence-shape is square)"),
+    ("corner-dot", "Typing dots"),
 ]
 
 # Lines (§4): (token, colour token, use). "a tone" is a status's -solid; "the surface" is the
@@ -173,9 +176,10 @@ LINES = [
     ("line-avatar", "border-strong", "The outline around avatars of size-avatar-24 and up and workspace tiles, drawn inside the size, where the identity has one (0: none); never on smaller avatars or in a stack, where line-stack is the ring"),
     ("line-row-ring", "accent-border", "The ring inside a selected nav row, where the identity has one (0: none)"),
     ("line-code", "border-subtle", "The edge of a code block, where the identity has one (0: none)"),
+    ("line-code-lead", "border-strong", "A code block's leading edge, drawn over its line-code edge, where the identity has one (0: none)"),
     ("line-rail-edge", "border-subtle", "The rule between the workspace rail and the sidebar, where the identity has one (0: none)"),
 ]
-OPTIONAL_LINES = ("line-avatar", "line-row-ring", "line-code", "line-rail-edge")  # lines an identity may set to 0 (none)
+OPTIONAL_LINES = ("line-avatar", "line-row-ring", "line-code", "line-code-lead", "line-rail-edge")  # lines an identity may set to 0 (none)
 TEXT_LINE_MAX = 1  # line-text: text decorations stay thin in every identity (owner, 2026-12-09)
 
 # (name, px or D, range or None, use)

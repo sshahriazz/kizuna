@@ -360,6 +360,8 @@ Avatars, workspace tiles and pills (chips, reactions, count badges, the jump pil
 | `corner-tile` | 0.5 | none |
 | `corner-pill` | 0.5 | none |
 | `corner-badge` | 0.5 | none |
+| `corner-presence` | 0.5 | none |
+| `corner-dot` | 0.5 | none |
 
 ### Lines
 
@@ -386,7 +388,19 @@ Hairlines everywhere; the focus ring and its halo are two each; bars that carry 
 | `line-avatar` | 0 |
 | `line-row-ring` | 0 |
 | `line-code` | 1 |
+| `line-code-lead` | 0 |
 | `line-rail-edge` | 0 |
+
+### Structure variants
+
+What the D0 page draws (docs/04 §9.0):
+
+| Variant | Choice | What it draws |
+|---|---|---|
+| `message-time` | `trail` | The time after the author's name, `space-2` after it on the same baseline |
+| `day-divider` | `chip` | The label centred between two rules, in a `corner-pill` chip |
+| `presence-shape` | `round` | Filled circle, crescent, circle with a bar, hollow ring |
+| `workspace-hint` | `none` | The workspace name alone |
 
 ## 5. Depth
 
@@ -525,6 +539,13 @@ Washi's motion is soft and settling: things fade and ease into place, then settl
 | `icon-press-from` | 0.8 |
 | `icon-press-turn` | −15° |
 | `icon-sway` | 10° |
+
+**Structure variants** (docs/04 §9.0):
+
+| Variant | Choice | What it draws |
+|---|---|---|
+| `typing-dots` | `wave` | The opacity wave of §7.3 row 38 |
+| `bell` | `swing` | The decaying swing of §8.6 |
 
 At 60 Hz the icon moments (docs/04 §8.6) and the burst run about this many frames: copy 5, chevron 8, inbox 13, send 20, bell 42, the burst 23. The bell's peaks are about +13.9°, −8.5°, +4.4°, −1.7°.
 

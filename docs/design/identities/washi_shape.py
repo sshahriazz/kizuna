@@ -32,6 +32,8 @@ CORNERS = {
     "corner-tile": (0.5, None),
     "corner-pill": (0.5, None),
     "corner-badge": (0.5, None),
+    "corner-presence": (0.5, None),
+    "corner-dot": (0.5, None),
 }
 
 LINES = {
@@ -53,6 +55,7 @@ LINES = {
     "line-text": 1,
     "line-row-ring": 0,
     "line-code": 1,
+    "line-code-lead": 0,
     "line-rail-edge": 0,
     "line-avatar": 0,
 }
@@ -96,4 +99,12 @@ DENSITY = {
     "space-composer-field": ({"top": 11, "x": 14, "bottom": 4}, {"top": 9, "x": 12, "bottom": 2}),
     "space-button-x": (16, 12),
     "space-typing-dot": (3, 3),
+}
+
+# Structure variants (docs/04 §9.0): what the page draws.
+VARIANTS = {
+    "message-time": "trail",
+    "day-divider": "chip",
+    "presence-shape": "round",
+    "workspace-hint": "none",
 }

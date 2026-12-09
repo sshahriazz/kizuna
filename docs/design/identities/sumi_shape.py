@@ -42,6 +42,8 @@ CORNERS = {
     "corner-tile": (0.5, 4),
     "corner-pill": (0.5, 3),
     "corner-badge": (0.5, 3),
+    "corner-presence": (0.5, 2),  # D0's square marks, 2-px corners
+    "corner-dot": (0.5, 1),  # D0's 1-px corners on its typing squares
 }
 
 LINES = {
@@ -63,6 +65,7 @@ LINES = {
     "line-text": 1,
     "line-row-ring": 0,
     "line-code": 1,
+    "line-code-lead": 2,  # D0's 2-px border-strong edge on a code block's left
     "line-rail-edge": 1,
     "line-avatar": 0,
 }
@@ -106,4 +109,12 @@ DENSITY = {
     "space-composer-field": ({"top": 11, "x": 12, "bottom": 4}, {"top": 9, "x": 12, "bottom": 2}),
     "space-button-x": (12, 10),
     "space-typing-dot": (3, 3),
+}
+
+# Structure variants (docs/04 §9.0): what the page draws.
+VARIANTS = {
+    "message-time": "lead",
+    "day-divider": "plain",
+    "presence-shape": "square",
+    "workspace-hint": "shortcut",
 }

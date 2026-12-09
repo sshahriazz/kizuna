@@ -1004,6 +1004,11 @@
      "density": true
     },
     {
+     "name": "size-time-lead",
+     "value": 34,
+     "usage": "The time column at the start of a message's name line, where message-time is lead"
+    },
+    {
      "name": "size-progress",
      "value": 4,
      "usage": "Progress bar track"
@@ -1331,6 +1336,14 @@
     {
      "name": "corner-badge",
      "usage": "Count badges"
+    },
+    {
+     "name": "corner-presence",
+     "usage": "Presence marks (round where the limit is none; square with this corner where presence-shape is square)"
+    },
+    {
+     "name": "corner-dot",
+     "usage": "Typing dots"
     }
    ]
   },
@@ -1431,6 +1444,11 @@
      "name": "line-code",
      "color": "border-subtle",
      "usage": "The edge of a code block, where the identity has one (0: none)"
+    },
+    {
+     "name": "line-code-lead",
+     "color": "border-strong",
+     "usage": "A code block's leading edge, drawn over its line-code edge, where the identity has one (0: none)"
     },
     {
      "name": "line-rail-edge",
@@ -2274,6 +2292,70 @@
      "cpu_ms": 8
     }
    ]
+  },
+  "variants": {
+   "note": "Structure variants (docs/04 §9.0): each identity picks one choice per variant; screens read the choice, never the identity.",
+   "variants": [
+    {
+     "name": "message-time",
+     "module": "shape",
+     "choices": {
+      "trail": "The time after the author's name, `space-2` after it on the same baseline",
+      "lead": "The time first in the name line, in a column `size-time-lead` wide, then the name"
+     },
+     "where": "9.6 Message row"
+    },
+    {
+     "name": "day-divider",
+     "module": "shape",
+     "choices": {
+      "chip": "The label centred between two rules, in a `corner-pill` chip",
+      "plain": "The label at the start of the line with no chip, then one rule to the end, `space-2` after it"
+     },
+     "where": "9.6 Day divider"
+    },
+    {
+     "name": "presence-shape",
+     "module": "shape",
+     "choices": {
+      "round": "Filled circle, crescent, circle with a bar, hollow ring",
+      "square": "Filled square, a square with its top-left half cut away, square with a bar, hollow square; corners `corner-presence`"
+     },
+     "where": "9.7 Presence"
+    },
+    {
+     "name": "workspace-hint",
+     "module": "shape",
+     "choices": {
+      "none": "The workspace name alone",
+      "shortcut": "The quick switcher's shortcut as a key cap (9.7) after the workspace name, `space-2` after it"
+     },
+     "where": "9.4 Sidebar"
+    },
+    {
+     "name": "typing-dots",
+     "module": "motion",
+     "choices": {
+      "wave": "The opacity wave of §7.3 row 38",
+      "step": "One dot lit at a time, stepping with no easing: three steps per `duration-loop`"
+     },
+     "where": "9.6 Typing indicator"
+    },
+    {
+     "name": "bell",
+     "module": "motion",
+     "choices": {
+      "swing": "The decaying swing of §8.6",
+      "tick": "Three equal ticks of `icon-swing` (one way, back, the first way again), then rest, linear, over `duration-swing`"
+     },
+     "where": "8.6 Micro-animations"
+    }
+   ],
+   "step": {
+    "lit": 1.0,
+    "rest": 0.3,
+    "steps": 3
+   }
   },
   "icons": {
    "ships": {
@@ -3526,7 +3608,9 @@
    "corner-avatar",
    "corner-tile",
    "corner-pill",
-   "corner-badge"
+   "corner-badge",
+   "corner-presence",
+   "corner-dot"
   ],
   "line": [
    "line-edge",
@@ -3548,6 +3632,7 @@
    "line-avatar",
    "line-row-ring",
    "line-code",
+   "line-code-lead",
    "line-rail-edge"
   ],
   "density": [
@@ -3630,6 +3715,14 @@
    "icon-press-turn",
    "icon-sway",
    "burst"
+  ],
+  "variants": [
+   "message-time",
+   "day-divider",
+   "presence-shape",
+   "workspace-hint",
+   "typing-dots",
+   "bell"
   ],
   "icons": [
    "weight",
@@ -5971,6 +6064,16 @@
       "name": "corner-badge",
       "fraction": 0.5,
       "max": 8
+     },
+     {
+      "name": "corner-presence",
+      "fraction": 0.5,
+      "max": null
+     },
+     {
+      "name": "corner-dot",
+      "fraction": 0.5,
+      "max": null
      }
     ]
    },
@@ -6050,6 +6153,10 @@
      },
      {
       "name": "line-code",
+      "width": 0
+     },
+     {
+      "name": "line-code-lead",
       "width": 0
      },
      {
@@ -6950,6 +7057,34 @@
      "emoji_from_scale": 0.5,
      "emoji_max_px": 11
     }
+   },
+   "variants": {
+    "tokens": [
+     {
+      "name": "message-time",
+      "choice": "trail"
+     },
+     {
+      "name": "day-divider",
+      "choice": "chip"
+     },
+     {
+      "name": "presence-shape",
+      "choice": "round"
+     },
+     {
+      "name": "workspace-hint",
+      "choice": "none"
+     },
+     {
+      "name": "typing-dots",
+      "choice": "wave"
+     },
+     {
+      "name": "bell",
+      "choice": "swing"
+     }
+    ]
    },
    "icons": {
     "weight": "duotone",
@@ -9357,6 +9492,16 @@
       "name": "corner-badge",
       "fraction": 0.5,
       "max": null
+     },
+     {
+      "name": "corner-presence",
+      "fraction": 0.5,
+      "max": null
+     },
+     {
+      "name": "corner-dot",
+      "fraction": 0.5,
+      "max": null
      }
     ]
    },
@@ -9437,6 +9582,10 @@
      {
       "name": "line-code",
       "width": 1
+     },
+     {
+      "name": "line-code-lead",
+      "width": 0
      },
      {
       "name": "line-rail-edge",
@@ -10378,6 +10527,34 @@
      "emoji_from_scale": 0.6,
      "emoji_max_px": 9
     }
+   },
+   "variants": {
+    "tokens": [
+     {
+      "name": "message-time",
+      "choice": "trail"
+     },
+     {
+      "name": "day-divider",
+      "choice": "chip"
+     },
+     {
+      "name": "presence-shape",
+      "choice": "round"
+     },
+     {
+      "name": "workspace-hint",
+      "choice": "none"
+     },
+     {
+      "name": "typing-dots",
+      "choice": "wave"
+     },
+     {
+      "name": "bell",
+      "choice": "swing"
+     }
+    ]
    },
    "icons": {
     "weight": "regular",
@@ -12763,6 +12940,16 @@
       "name": "corner-badge",
       "fraction": 0.5,
       "max": 3
+     },
+     {
+      "name": "corner-presence",
+      "fraction": 0.5,
+      "max": 2
+     },
+     {
+      "name": "corner-dot",
+      "fraction": 0.5,
+      "max": 1
      }
     ]
    },
@@ -12843,6 +13030,10 @@
      {
       "name": "line-code",
       "width": 1
+     },
+     {
+      "name": "line-code-lead",
+      "width": 2
      },
      {
       "name": "line-rail-edge",
@@ -13568,6 +13759,34 @@
      "emoji_from_scale": 0.88,
      "emoji_max_px": 2
     }
+   },
+   "variants": {
+    "tokens": [
+     {
+      "name": "message-time",
+      "choice": "lead"
+     },
+     {
+      "name": "day-divider",
+      "choice": "plain"
+     },
+     {
+      "name": "presence-shape",
+      "choice": "square"
+     },
+     {
+      "name": "workspace-hint",
+      "choice": "shortcut"
+     },
+     {
+      "name": "typing-dots",
+      "choice": "step"
+     },
+     {
+      "name": "bell",
+      "choice": "tick"
+     }
+    ]
    },
    "icons": {
     "weight": "light",

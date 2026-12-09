@@ -28,7 +28,8 @@ The D0 page was drawn before the shared rules existed, and it is the spec (owner
 - **Gutter time.** D0 drew the time beside a continued message in Plex Mono 11 px at 400 (`--gutter-font`), like the header time. docs/04 §3.2 now sets the gutter time in `caption`'s face, at `micro`'s size and its gutter-time weight (2026-12-09, following the page; Washi's and Matsuri's `caption` is their text face, so nothing changes for them), so Sumi's is Plex Mono 11 px at 400, as on D0.
 - **Plain counts.** D0's counts were Plex Sans 600; the shared plain count is `caption`, which has one weight, 400 here.
 - **Typing line.** D0 set it in Plex Sans at 11.5 px, 400, with the names at 600 and 4-px dots 3 apart: `small`'s typing size and weights (§3) and `size-typing-dot` 4, `space-typing-dot` 3 (§6), as on D0 (2026-12-09).
-- **Presence marks** were 9 px on D0's 18-px avatars: `size-presence-row` is 9 compact and 11 comfortable (§6).
+- **Presence marks** were 9 px on D0's 18-px avatars: `size-presence-row` is 9 compact and 11 comfortable (§6). They are D0's squares with 2-px corners: `presence-shape` `square` and `corner-presence` at most 2 (§4, docs/04 §9.0, 2026-12-09).
+- **Structure as on D0** (docs/04 §9.0, 2026-12-09): a message's time leads its name line in a 34-px column (`message-time` `lead`, `size-time-lead`); the day label sits at the start with no chip and one rule after it (`day-divider` `plain`); the ⌘K key cap follows the workspace name (`workspace-hint` `shortcut`); the typing dots are D0's squares with 1-px corners (`corner-dot`), lit one at a time (`typing-dots` `step`); the bell ticks ±10° three times, linear (`bell` `tick`, §7).
 - **Section rows and the pane header.** D0's section rows are 22 tall and its header starts 18 px from its leading edge, as on every D0 page; both are shared now (docs/04 §4, §9.4, §9.5).
 - **Send and the composer field.** D0's send button is 28 px with a 14-px glyph, and its field is padded 9 above, 12 at the sides and 2 below: `size-send` 28 and `size-icon-send` 14 compact, 32 and 16 comfortable (controls 4 larger, glyphs 2, as the rest of comfortable), and `space-composer-field` 9 × 12 × 2 compact, 11 × 12 × 4 comfortable (§6, 2026-12-09).
 - **Tabular figures everywhere.** IBM Plex Sans has only tabular figures (no `pnum`; every digit is 600 units), so numbers in running text are tabular too. docs/04 §3.3 allows that for a text face with no proportional figures (the promotion S4, approved by the owner on 2026-12-09).
@@ -44,7 +45,7 @@ The D0 page was drawn before the shared rules existed, and it is the spec (owner
 - **Small avatars.** 18 px is not an avatar size (docs/04 §4); compact `size-avatar-row` is 20, comfortable 24.
 - **Message spacing.** D0's 3-px and 5-px message padding are off the 4-px grid; `space-message-y` is 2 and 4, and `space-message-group` 8 and 12, so the gap between people is D0's 12 and 20 px (§6).
 - **Default density.** D0 was compact by default; the app's default is Comfortable in every identity (docs/04 §0, §1.4). Compact is D0's own spacing (§6).
-- **Code blocks.** D0 edged a code block's left side with a 2-px `border-strong` line; the shared block (docs/04 §9.6) has a hairline all round, so the edge is a wish.
+- **Code blocks.** D0 edged a code block's left side with a 2-px `border-strong` line over its hairline: `line-code-lead` 2 (§4, 2026-12-09).
 - **Composer and hovered cards.** No shadow, as on D0 (levels 1 and 2 are flat and `shadow-composer` is empty, §5). The "N new messages" pill loses D0's 1-px shadow and keeps its hairline.
 - **New messages.** D0 showed a new message in the same frame; docs/04 §7.1 fades it in, here over `duration-medium` (80 ms, §7).
 - **Pane contents.** D0 showed a pane's contents together with its panel; docs/04 §7.2 fades them in after the shared `delay-content` (60 ms).
@@ -52,7 +53,6 @@ The D0 page was drawn before the shared rules existed, and it is the spec (owner
 - **Reduced fade.** D0's reduced fade was 60 ms; the shared `duration-reduced` is 100 ms in and 80 ms out, so under reduce motion Sumi's fades are a little longer than its own 80 and 60 ms (§7).
 - **Icons under reduce motion.** D0 tinted the bell, the send arrow and the reaction face `accent-text` for a moment instead of moving them; docs/04 §8.6 gives icons no reduced motion, so they stand still.
 - **The reaction pop.** D0 had "no pop"; the pop and burst are a shared feature (owner decision), drawn here in Sumi's style: four dots, a short ring, the emoji dipping only to 88 % (§7).
-- **Bell.** D0 ticked ±10° three times, linear; docs/04 §8.6 swings with a decay, here from 10° in 240 ms (§7).
 - **Icons.** Bootstrap Icons on the D0 page became Phosphor **light**, the one icon library (owner, 2026-12-09; §8).
 - **Icon buttons.** D0 drew resting icon buttons in `text-secondary`, as every D0 page did, and docs/04 §8.3 now rests them there too (2026-12-09).
 - **Emoji.** Fluent Emoji flat became Noto, the one emoji set (owner decision). D0's "emoji always still" is the shared **Animate emoji** switch turned off.
@@ -62,19 +62,12 @@ The D0 page was drawn before the shared rules existed, and it is the spec (owner
 Things the D0 page showed that the shared rules don't allow and no proposal covers. They stay here until the owner promotes one (docs/04 §0):
 
 - Category labels, the day divider and the ⌘K hint in capitals with +8 % tracking. docs/04 §12 asks for sentence case, GPUI has no letter-spacing, and capitals depend on the language, so this part doesn't recommend promoting it.
-- Times leading each message line, in a 34-px column before the name (docs/04 §9.6 puts the time after the name).
-- A left-aligned day label with no chip around it.
-- Square presence marks.
 - Cards with `border-strong` at rest. Since the owner approved `border-edge` (2026-12-09) this needs no shared change, only Sumi's `border-edge` set to `border-strong`, which would also darken the edges of chips, reactions, menus and dialogs.
 - A sent message marked by a 3-px orange edge that fades to the border colour, instead of the fresh tint.
 - New messages appearing in the same frame, with no fade.
 - Toasts and the pill moving 4 px, and a 60-ms reduced fade.
 - Icons that tint to `accent-text` for a moment under reduce motion instead of standing still.
 - A pane's contents shown with its panel, with no `delay-content`.
-- A 2-px `border-strong` edge on the left of code blocks.
-- The bell's equal ±10° ticks, linear.
-- The typing indicator as three squares lit one at a time, stepping about three times a second.
-- The ⌘K hint beside the workspace name.
 - Rail tile letters in Plex Mono 600.
 
 **Approved by the owner on 2026-12-09** (each was proposed as a separate change after this part's own, prepared as docs/04 §0 asks: what changes, why, the checks, and Washi's no-op; they are named S1 to S5 so they don't collide with Matsuri's P1 to P4. Each is now a shared rule in docs/04, and every filled identity gives its tokens a value; Washi's and Matsuri's change nothing they draw unless the item says so):
@@ -360,7 +353,7 @@ Sharp but not hostile: small radii take the edge off without softening, and line
 
 - `radius-sm` is 4 and rows are D0's 3 (`radius-row`). `radius-md` is 4 too: cards and message plates stay sharp, and buttons, the file tile, the send button and code blocks take 4 through their own component radii.
 - `radius-lg` and `radius-xl` are D0's 6. A menu's 8-px padding round 4-px rows would ask for 12 (concentric corners); Sumi keeps its sharp corners instead, as docs/04 §4 allows a sharp part (S3). The composer and toasts are D0's 4 (`radius-composer`, `radius-toast`).
-- `radius-full` stays a full round for presence, unread dots, radios, switches and their knobs, progress bars and scrollbar thumbs (D0: "round · switches only"; square presence marks are a wish, §1).
+- `radius-full` stays a full round for presence, unread dots, radios, switches and their knobs, progress bars and scrollbar thumbs (D0: "round · switches only"). Presence marks are square, with `corner-presence`'s 2-px corners, and the typing dots square with `corner-dot`'s 1 px (Corners, below).
 
 ### Corners
 
@@ -372,6 +365,8 @@ D0's square shapes (S3). D0 drew its small avatars (18 and 22 px) with a 3-px co
 | `corner-tile` | 0.5 | 4 |
 | `corner-pill` | 0.5 | 3 |
 | `corner-badge` | 0.5 | 3 |
+| `corner-presence` | 0.5 | 2 |
+| `corner-dot` | 0.5 | 1 |
 
 ### Lines
 
@@ -398,7 +393,19 @@ Hairlines everywhere. The focus ring is 2 px over a 1-px halo, the crisp ring D0
 | `line-avatar` | 0 |
 | `line-row-ring` | 0 |
 | `line-code` | 1 |
+| `line-code-lead` | 2 |
 | `line-rail-edge` | 1 |
+
+### Structure variants
+
+What the D0 page draws (docs/04 §9.0):
+
+| Variant | Choice | What it draws |
+|---|---|---|
+| `message-time` | `lead` | The time first in the name line, in a column `size-time-lead` wide, then the name |
+| `day-divider` | `plain` | The label at the start of the line with no chip, then one rule to the end, `space-2` after it |
+| `presence-shape` | `square` | Filled square, a square with its top-left half cut away, square with a bar, hollow square; corners `corner-presence` |
+| `workspace-hint` | `shortcut` | The quick switcher's shortcut as a key cap (9.7) after the workspace name, `space-2` after it |
 
 ## 5. Depth
 
@@ -498,7 +505,7 @@ Sumi's motion is instant or nearly: what moves finishes within 120 ms, enters wi
 | `ease-settle` | `cubic-bezier(0.4, 0, 0.6, 1)` | Even | `EaseInOut` |
 | `ease-linear` | `linear` | Constant | `Linear` |
 
-`ease-settle` stays a gentle curve, not linear: the shared typing wave and skeleton pulse use it, and GPUI's SVG easing for them is `EaseInOut`. The typing wave runs at D0's 0.9 s period (D0's stepped squares are a wish, §1).
+`ease-settle` stays a gentle curve, not linear: the shared typing wave and skeleton pulse use it, and GPUI's SVG easing for them is `EaseInOut`. The typing dots step at D0's 0.9 s period (`typing-dots` `step`: one lit at a time, three steps a period, no easing).
 
 | Token | Stiffness, damping, mass | Damping ratio ζ | Overshoot | Time to 95 % / 99 % |
 |---|---|---|---|---|
@@ -520,7 +527,7 @@ Sumi's motion is instant or nearly: what moves finishes within 120 ms, enters wi
 | The emoji you add grows from | 88 % |
 | The emoji's growth, at most | 2 px |
 
-**Icon motion values** (docs/04 §8.6 says what each is for). D0's micro-animations give them: the send arrow steps 3 px, the reaction face presses to 88 %, the bell swings from 10° in 240 ms.
+**Icon motion values** (docs/04 §8.6 says what each is for). D0's micro-animations give them: the send arrow steps 3 px, the reaction face presses to 88 %, the bell ticks ±10° in 240 ms (`bell` `tick`).
 
 | Token | Value |
 |---|---|
@@ -533,7 +540,14 @@ Sumi's motion is instant or nearly: what moves finishes within 120 ms, enters wi
 | `icon-press-turn` | −10° |
 | `icon-sway` | 6° |
 
-At 60 Hz the icon moments (docs/04 §8.6) and the burst run about this many frames: copy 5, chevron 5, inbox 10, send 10, bell 14, the burst 10. The bell's peaks are about +8.2°, −5.0°, +2.6°, −1.0°.
+**Structure variants** (docs/04 §9.0):
+
+| Variant | Choice | What it draws |
+|---|---|---|
+| `typing-dots` | `step` | One dot lit at a time, stepping with no easing: three steps per `duration-loop` |
+| `bell` | `tick` | Three equal ticks of `icon-swing` (one way, back, the first way again), then rest, linear, over `duration-swing` |
+
+At 60 Hz the icon moments (docs/04 §8.6) and the burst run about this many frames: copy 5, chevron 5, inbox 10, send 10, bell 14, the burst 10. The bell ticks to +10°, −10° and +10°, then rests (`bell` `tick`).
 
 Reduce motion is the shared one (docs/04 §7.2.5). Its fades (`duration-reduced`, 100 ms in and 80 ms out) are a little longer than Sumi's own 80 and 60 ms; a 60-ms reduced fade is a wish (§1).
 
