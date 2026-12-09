@@ -44,6 +44,14 @@ fn rust_files(dir: &Path) -> Result<Vec<PathBuf>> {
     Ok(files)
 }
 
+/// The portable crates' names, sorted, from `cargo metadata`; fails on a
+/// malformed `[package.metadata.kizuna]` marker.
+pub fn portable_crates() -> Result<Vec<String>> {
+    portable::names(&workspace::load()?).map_err(|malformed| {
+        anyhow::anyhow!("malformed portable markers:\n  {}", malformed.join("\n  "))
+    })
+}
+
 pub fn run() -> Result<bool> {
     let ws = workspace::load()?;
     let (mut problems, crates, edges) = layers::check(&ws);

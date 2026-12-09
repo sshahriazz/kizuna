@@ -1,4 +1,6 @@
 [toolchain]
 channel = "1.100.1"
 components = ["rustfmt", "clippy"]
+# Portable crates must build for the browser (ADR 038; `just portable`).
+targets = ["wasm32-unknown-unknown"]
 profile = "minimal"

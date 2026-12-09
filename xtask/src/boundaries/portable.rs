@@ -74,6 +74,26 @@ pub fn banned(package: &str) -> Option<&'static str> {
     BANNED.iter().find(|(b, _)| *b == name).map(|(_, why)| *why)
 }
 
+/// The portable crates' names, sorted, as `cargo xtask
+/// check-portable-targets` builds them; an error naming every malformed
+/// marker (a typo must not drop a crate from the build).
+pub fn names(ws: &Workspace) -> Result<Vec<String>, Vec<String>> {
+    let mut names = Vec::new();
+    let mut malformed = Vec::new();
+    for m in ws.members.values() {
+        match &m.marker {
+            Ok(true) => names.push(m.name.clone()),
+            Ok(false) => {}
+            Err(err) => malformed.push(format!("{}: [package.metadata.kizuna] {err}", m.name)),
+        }
+    }
+    if !malformed.is_empty() {
+        return Err(malformed);
+    }
+    names.sort();
+    Ok(names)
+}
+
 /// What the portable check looked at.
 pub struct PortableCounts {
     /// The portable crates, by name.

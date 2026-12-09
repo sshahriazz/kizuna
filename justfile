@@ -14,7 +14,7 @@ default:
     @just --list
 
 # Everything CI checks, in the same order.
-check: fmt-check boundaries check-catalog check-design clippy test deny licences
+check: fmt-check boundaries portable check-catalog check-design clippy test deny licences
 
 fmt:
     cargo fmt --all
@@ -22,9 +22,15 @@ fmt:
 fmt-check:
     cargo fmt --all --check
 
-# Layer rules: modules never depend on modules, features never on features (docs/02-ARCHITECTURE.md §3).
+# Layer rules: modules never depend on modules, features never on features (docs/02-ARCHITECTURE.md §3);
+# design tokens and kit components (docs/04 §9.4, §13); portable crates (ADR 038, docs/02 §17) reach no
+# GPUI, sockets, threads, clock reads or keychain, and take Tokio's `sync` only, in their dependencies or code.
 boundaries:
     cargo xtask check-boundaries
+
+# Every portable crate (`[package.metadata.kizuna] portable = true`) type-checks for wasm32, each on its own (ADR 038).
+portable:
+    cargo xtask check-portable-targets
 
 # The client contract catalog is consistent: unique names, references resolve, slices exist and come in order (docs/design/client-contract.md).
 check-catalog:

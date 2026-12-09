@@ -86,3 +86,21 @@ jobs:
       - run: cargo xtask sqlx-prepare --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo nextest run --workspace --profile ci
+
+  # Portable crates (ADR 038: core, store, rich-text; any crate marked
+  # `[package.metadata.kizuna] portable = true`) type-check for wasm32, each
+  # on its own, as `just portable`. Its own job: no system libraries, no
+  # services, and it runs beside `checks`.
+  portable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      # The toolchain file lists the wasm32 target; `target add` also covers
+      # a runner whose 1.100.1 was installed without it.
+      - name: Toolchain (from rust-toolchain.toml) and the wasm32 target
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo xtask check-portable-targets

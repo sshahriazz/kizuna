@@ -243,6 +243,25 @@ fn malformed_markers_are_reported() {
 }
 
 #[test]
+fn names_lists_the_portable_crates_sorted_or_every_malformed_marker() {
+    let meta = fixture();
+    assert_eq!(
+        names(&parse(&meta).unwrap()).unwrap(),
+        [
+            "kizuna-client-core",
+            "kizuna-client-store",
+            "kizuna-rich-text"
+        ]
+    );
+    let mut meta = fixture();
+    package(&mut meta, "kizuna-client-host-native")["metadata"] =
+        json!({ "kizuna": { "portable": "yes" } });
+    package(&mut meta, "kizuna-session")["metadata"] = json!({ "kizuna": { "portabel": true } });
+    let malformed = names(&parse(&meta).unwrap()).unwrap_err();
+    assert_eq!(malformed.len(), 2, "{malformed:?}");
+}
+
+#[test]
 fn the_adr_038_crates_keep_their_mark() {
     for metadata in [Value::Null, json!({ "kizuna": { "portable": false } })] {
         let mut meta = fixture();
