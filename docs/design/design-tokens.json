@@ -3390,7 +3390,7 @@
    "doc": "docs/04-identity-matsuri.md",
    "icons": {
     "weight": "duotone",
-    "status": "proposed"
+    "status": "approved"
    }
   },
   "washi": {
@@ -6470,7 +6470,7 @@
    },
    "icons": {
     "weight": "regular",
-    "status": "proposed",
+    "status": "approved",
     "mark_weight": "regular",
     "second_tone": null,
     "active_weight": "fill",
@@ -6530,7 +6530,7 @@
    "doc": "docs/04-identity-sumi.md",
    "icons": {
     "weight": "light",
-    "status": "proposed"
+    "status": "approved"
    }
   }
  }

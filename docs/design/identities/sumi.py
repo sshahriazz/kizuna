@@ -18,4 +18,4 @@ D0_DATA = "docs/design/identity/sumi.json"
 # Icons (docs/04 §8; this identity's part, §8). The weight stays "proposed" until the owner has
 # seen docs/design/identity/icon-weights.html. second_tone: duotone only; None is upstream 0.2
 # (another value needs owner approval and a rewrite of the opacity attribute at copy time).
-ICON = {"weight": "light", "status": "proposed", "mark_weight": "light", "second_tone": None}
+ICON = {"weight": "light", "status": "approved", "mark_weight": "light", "second_tone": None}

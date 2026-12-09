@@ -2,7 +2,7 @@
 
 > **Washi** (和紙, hand-made paper): warm, unhurried, kind, crafted; a well-kept notebook you share with the people you work and play with. **Accent:** tea-green teal (OKLCH hue 192) on warm paper neutrals (hue 72).
 > **A part of** [docs/04-DESIGN-LANGUAGE.md](04-DESIGN-LANGUAGE.md): the shared rules, names and uses are there (§0 says what a part holds); this part gives Washi's values and its own wishes. Generator inputs: `docs/design/identities/washi.py` and `washi_*.py`. D0 page: [`docs/design/identity/washi.html`](design/identity/washi.html), the page the owner chose from (Q1, 2026-12-08).
-> **Status:** filled (D11). Moved unchanged from docs/04 v2.0 (D1–D8, D10): every number is the same, checked by `tokens.py --check`. The icon weight (§8) is proposed, not yet approved.
+> **Status:** filled (D11). Moved unchanged from docs/04 v2.0 (D1–D8, D10): every number is the same, checked by `tokens.py --check`. The icon weight (§8), Phosphor regular, was approved by the owner on 2026-12-09.
 
 ## 1. Personality and principles
 
@@ -450,11 +450,11 @@ At 60 Hz the icon moments (docs/04 §8.6) and the burst run about this many fram
 
 ## 8. Icons
 
-Washi draws Phosphor's **regular** weight (proposed, D11; the owner picks on [the icon weights page](design/identity/icon-weights.html)), with marks (`check`, `x`, `plus`, `minus`, `dots`) in regular too wherever they appear, and the active set in fill.
+Washi draws Phosphor's **regular** weight (owner, 2026-12-09, after seeing [the icon weights page](design/identity/icon-weights.html)), with marks (`check`, `x`, `plus`, `minus`, `dots`) in regular too wherever they appear, and the active set in fill.
 
 | Weight | Status | Marks | Active (on) | Line units |
 |---|---|---|---|---|
-| **regular** | proposed | regular | fill | 16 / 256 |
+| **regular** | approved | regular | fill | 16 / 256 |
 
 | Size token | px | Line (px) |
 |---|---|---|
@@ -466,7 +466,7 @@ Washi draws Phosphor's **regular** weight (proposed, D11; the owner picks on [th
 | `size-icon-xl` | 24 | 1.50 |
 | `size-icon-empty` | 32 | 2.00 |
 
-**What changes from the approved D10 icons.** Washi's icons change from Tabler at the approved bands to Phosphor regular (proposed): 0.75 against 1.0 px at 12, 0.88/1.17 at 14, 1.0/1.17 at 16, 1.13/1.31 at 18, 1.25/1.46 at 20; equal at 24 (1.5) and 32 (2.0); 14–25 % thinner at 12–20; bold is closest at 12–14. The approved bands stay below as the reference the owner signed off.
+**What changes from the approved D10 icons.** Washi's icons change from Tabler at the approved bands to Phosphor regular (approved 2026-12-09): 0.75 against 1.0 px at 12, 0.88/1.17 at 14, 1.0/1.17 at 16, 1.13/1.31 at 18, 1.25/1.46 at 20; equal at 24 (1.5) and 32 (2.0); 14–25 % thinner at 12–20; bold is closest at 12–14. The approved bands stay below as the reference the owner signed off.
 
 | Size token | px | Band (D10) | File line (24 grid) | On screen (D10) |
 |---|---|---|---|---|

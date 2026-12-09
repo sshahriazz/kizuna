@@ -43,4 +43,4 @@ _Slot: D13 writes this from [sumi.html](design/identity/sumi.html) and `identity
 
 _Slot: D13 writes this from [sumi.html](design/identity/sumi.html) and `identity/sumi.json`._
 
-Proposed weight (D11): **light**, marks in light wherever they appear, the active set in fill. The owner picks on [the icon weights page](design/identity/icon-weights.html).
+Weight: **light** (approved by the owner on 2026-12-09, after seeing [the icon weights page](design/identity/icon-weights.html)), marks in light wherever they appear, the active set in fill. D13 checks its legibility at 12–14 px.

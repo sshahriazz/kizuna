@@ -10,7 +10,7 @@
 
 Kizuna has three identities. Each is a whole look: a person picks one, and it changes colour, type, shape, depth, density values, motion values and the icon weight together, never one of them alone. This section is the only one that names them; everything after it holds for all three.
 
-| Identity | Part | Status | Icon weight (proposed) | Mark weight (proposed) | D0 page |
+| Identity | Part | Status | Icon weight | Mark weight | D0 page |
 |---|---|---|---|---|---|
 | **Matsuri** (祭り, festival) | [`docs/04-identity-matsuri.md`](04-identity-matsuri.md) | slot (D12) | duotone | regular | [`matsuri.html`](design/identity/matsuri.html) |
 | **Washi** (和紙, hand-made paper) | [`docs/04-identity-washi.md`](04-identity-washi.md) | filled (D11) | regular | regular | [`washi.html`](design/identity/washi.html) |

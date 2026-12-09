@@ -3,7 +3,7 @@ part holds them.
 
 A filled part carries, under its eight headings, the tables `tokens.py --markdown ID`
 prints (§2 from palette.py; §3-§8 from here), pasted as they are. A slot part has the
-eight headings, each with its slot line, the proposed icon weights (§8) and no tables. run() -> ({check: values
+eight headings, each with its slot line, its icon weights (§8) and no tables. run() -> ({check: values
 compared}, [differences]).
 """
 import os
@@ -23,10 +23,13 @@ HEADINGS = ["1. Personality and principles", "2. Colour", "3. Type", "4. Shape",
 
 
 def proposed_line(ident):
-    """A slot part's §8 line: the icon weights D11 proposed (generated from the meta)."""
+    """A slot part's §8 line: its icon weights, proposed (D11) or approved (generated from the meta)."""
     ic = identity.meta(ident)["ICON"]
-    return (f"Proposed weight (D11): **{ic['weight']}**, marks in {ic['mark_weight']} wherever they appear, the "
-            f"active set in {icons.ACTIVE_WEIGHT}. The owner picks on [the icon weights page]"
+    marks = (f"marks in {ic['mark_weight']} wherever they appear, the active set in {icons.ACTIVE_WEIGHT}.")
+    if ic["status"] == "approved":
+        return (f"Weight: **{ic['weight']}** (approved by the owner on 2026-12-09, after seeing [the icon weights "
+                f"page](design/identity/icon-weights.html)), {marks}")
+    return (f"Proposed weight (D11): **{ic['weight']}**, {marks} The owner picks on [the icon weights page]"
             f"(design/identity/icon-weights.html).")
 
 
@@ -214,7 +217,7 @@ def check_part(c, ident):
         line = slot_line(ident)
         for head in HEADINGS:
             c.eq(f"{m['DOC']} §{head} slot line", line in secs.get(head, ""), True)
-        c.eq(f"{m['DOC']} §8 proposed icon weights", proposed_line(ident) in secs.get("8. Icons", ""), True)
+        c.eq(f"{m['DOC']} §8 icon weights line", proposed_line(ident) in secs.get("8. Icons", ""), True)
         tabs = [ln for ln in text.split("\n") if ln.startswith("|")]
         c.eq(f"{m['DOC']}: a slot holds no value tables", tabs, [])
 
