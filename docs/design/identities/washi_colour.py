@@ -93,6 +93,8 @@ VALUES = {
     "code-bg": ("@bg-sunken", "@bg-sunken"),
     "code-text": ("@text-primary", "@text-primary"),
     "code-muted": ("@text-muted", "@text-muted"),
+    "code-inline-bg": ("@code-bg", "@code-bg"),
+    "code-inline-text": ("@text-primary", "@text-primary"),
     "code-keyword": ("accent.11", "accent.11"),
     "code-string": ("success.11", "success.11"),
     "code-comment": ([0.500, 0.016, 72], "@text-muted"),

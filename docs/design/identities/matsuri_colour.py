@@ -95,6 +95,8 @@ VALUES = {
     "code-bg": ([0.240, 0.030, 312], [0.140, 0.025, 312]),  # a dark plum card in both themes
     "code-text": ([0.950, 0.010, 312], [0.950, 0.010, 312]),
     "code-muted": ("@code-comment", "@code-comment"),  # the card's own quiet colour, so it follows HC
+    "code-inline-bg": ("@bg-sunken", "@code-bg"),  # inline code stays a light tint in light; dark: the dark card, as before P1
+    "code-inline-text": ("@text-primary", "@text-primary"),
     "code-keyword": ([0.800, 0.120, 352], [0.800, 0.120, 352]),
     "code-string": ([0.840, 0.120, 162], [0.840, 0.120, 162]),
     "code-comment": ([0.760, 0.025, 312], [0.740, 0.022, 312]),

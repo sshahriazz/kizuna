@@ -31,7 +31,7 @@ TOKENS = [
     ("shadow-ink", "Colour of every drop shadow, only ever at a level's opacity (§4.1)."),
     ("shimmer", "The highlight that sweeps over skeleton blocks (bg-control)."),
     ("bg-hover", "State layer: hovered rows, messages, items and ghost buttons."),
-    ("bg-control", "Resting fill of soft buttons, chips, tags and inline code."),
+    ("bg-control", "Resting fill of soft buttons, chips and tags."),
     ("bg-pressed", "State layer: pressed, and hovered chips or soft buttons."),
     ("bg-selected", "Selected channel or row (opaque); text-primary sits on it."),
     ("bg-highlight", "A message you jumped to (link, search, pin, reply): a marker tint, apart from the accent, "
@@ -56,10 +56,12 @@ TOKENS = [
     ("mention-pill-bg", "The inline @name or @here pill."),
     ("mention-pill-text", "Text of the @name pill."),
     ("unread-dot", "Unread mark: the pill on the rail and the dot (size-dot; a badge without a count)."),
-    ("code-bg", "Code blocks and inline code."),
-    ("code-text", "Text of code blocks and inline code, on code-bg; syntax colours sit on it too."),
+    ("code-bg", "Code blocks."),
+    ("code-text", "Text of code blocks, on code-bg; syntax colours sit on it too."),
     ("code-muted", "Quiet marks on code-bg: a code block's language label, its copy icon at rest and its "
                    "scroll thumb while hovered."),
+    ("code-inline-bg", "Inline code: the chip behind code in running text (messages, the composer)."),
+    ("code-inline-text", "Text of inline code, on code-inline-bg."),
     ("code-keyword", "Syntax: keywords."),
     ("code-string", "Syntax: strings."),
     ("code-comment", "Syntax: comments."),
@@ -195,6 +197,7 @@ def checks():
     c += [(f"code-{k}", "code-bg", TEXT) for k in ("keyword", "string", "comment")]
     c += [("code-text", "code-bg", TEXT), ("code-text", "text-selection@code-bg", TEXT)]
     c += [("code-muted", "code-bg", TEXT), ("code-text", "bg-hover@code-bg", UI), ("code-text", "bg-pressed@code-bg", UI)]
+    c += [("code-inline-text", "code-inline-bg", TEXT), ("code-inline-text", "text-selection@code-inline-bg", TEXT)]
     keys = [str(i) for i in range(1, PEOPLE_SLOTS + 1)] + ["self"]
     c += [("text-on-avatar", f"avatar-{k}", TEXT) for k in keys]
     c += [(f"name-{k}", bg, TEXT) for k in keys for bg in MESSAGE]

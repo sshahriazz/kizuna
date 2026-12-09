@@ -154,6 +154,8 @@ Columns: result, foreground, background, foreground hex, background hex, ratio, 
  PASS code-muted           code-bg                            #b6adbd #241b2a   7.67  4.5
  PASS code-text            bg-hover@code-bg                   #f1edf3 #261b2d  14.21  3.0
  PASS code-text            bg-pressed@code-bg                 #f1edf3 #271b2f  14.13  3.0
+ PASS code-inline-text     code-inline-bg                     #221927 #f6f0f9  15.17  4.5
+ PASS code-inline-text     text-selection@code-inline-bg      #221927 #edbfdf  10.61  4.5
  PASS text-on-avatar       avatar-1                           #241b2a #ffc5af  10.95  4.5
  PASS text-on-avatar       avatar-2                           #241b2a #f4ce90  11.13  4.5
  PASS text-on-avatar       avatar-3                           #241b2a #aae5b5  11.53  4.5
@@ -283,7 +285,7 @@ Columns: result, foreground, background, foreground hex, background hex, ratio, 
  PASS presence-offline     bg-app                             #857c8c #fdfbff   3.88  3.0
  PASS presence-offline     bg-raised                          #857c8c #fefdff   3.94  3.0
  PASS presence-offline     bg-overlay                         #857c8c #ffffff   3.99  3.0
-Light                  276 of 276 pass
+Light                  278 of 278 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #f7ebff #110a15  16.96  4.5
@@ -433,6 +435,8 @@ Light                  276 of 276 pass
  PASS code-muted           code-bg                            #afa7b5 #0d0611   8.58  4.5
  PASS code-text            bg-hover@code-bg                   #f1edf3 #1e1722  15.11  3.0
  PASS code-text            bg-pressed@code-bg                 #f1edf3 #2a232d  13.18  3.0
+ PASS code-inline-text     code-inline-bg                     #f7ebff #0d0611  17.39  4.5
+ PASS code-inline-text     text-selection@code-inline-bg      #f7ebff #592b46   9.84  4.5
  PASS text-on-avatar       avatar-1                           #1b1220 #ec9979   8.14  4.5
  PASS text-on-avatar       avatar-2                           #1b1220 #d6a95b   8.39  4.5
  PASS text-on-avatar       avatar-3                           #1b1220 #7cc58c   8.86  4.5
@@ -562,7 +566,7 @@ Light                  276 of 276 pass
  PASS presence-offline     bg-app                             #8b8292 #1a161c   4.85  3.0
  PASS presence-offline     bg-raised                          #8b8292 #221d25   4.49  3.0
  PASS presence-offline     bg-overlay                         #8b8292 #29242d   4.12  3.0
-Dark                   276 of 276 pass
+Dark                   278 of 278 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #0f0813 #f8f4fc  18.17  7.0
@@ -712,6 +716,8 @@ Dark                   276 of 276 pass
  PASS code-muted           code-bg                            #cfc7d4 #0f0813  12.00  7.0
  PASS code-text            bg-hover@code-bg                   #ffffff #130a19  19.35  4.5
  PASS code-text            bg-pressed@code-bg                 #ffffff #170b1d  19.06  4.5
+ PASS code-inline-text     code-inline-bg                     #0f0813 #fdfbff  19.18  7.0
+ PASS code-inline-text     text-selection@code-inline-bg      #0f0813 #eeb5da  11.52  7.0
  PASS text-on-avatar       avatar-1                           #0f0813 #ffd3c2  14.42  7.0
  PASS text-on-avatar       avatar-2                           #0f0813 #f7daaa  14.62  7.0
  PASS text-on-avatar       avatar-3                           #0f0813 #beecc6  15.03  7.0
@@ -841,7 +847,7 @@ Dark                   276 of 276 pass
  PASS presence-offline     bg-app                             #56505b #ffffff   7.79  4.5
  PASS presence-offline     bg-raised                          #56505b #ffffff   7.79  4.5
  PASS presence-offline     bg-overlay                         #56505b #ffffff   7.79  4.5
-High contrast light    276 of 276 pass
+High contrast light    278 of 278 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -991,6 +997,8 @@ High contrast light    276 of 276 pass
  PASS code-muted           code-bg                            #d1cbd5 #000000  13.21  7.0
  PASS code-text            bg-hover@code-bg                   #ffffff #1e1e1f  16.66  4.5
  PASS code-text            bg-pressed@code-bg                 #ffffff #2d2c2d  13.91  4.5
+ PASS code-inline-text     code-inline-bg                     #ffffff #000000  21.00  7.0
+ PASS code-inline-text     text-selection@code-inline-bg      #ffffff #643049  10.19  7.0
  PASS text-on-avatar       avatar-1                           #000000 #ffbca2  12.97  7.0
  PASS text-on-avatar       avatar-2                           #000000 #edc889  13.22  7.0
  PASS text-on-avatar       avatar-3                           #000000 #a4dfaf  13.75  7.0
@@ -1120,9 +1128,9 @@ High contrast light    276 of 276 pass
  PASS presence-offline     bg-app                             #b5aebb #0a050d   9.36  4.5
  PASS presence-offline     bg-raised                          #b5aebb #150e19   8.78  4.5
  PASS presence-offline     bg-overlay                         #b5aebb #1c1521   8.26  4.5
-High contrast dark     276 of 276 pass
+High contrast dark     278 of 278 pass
 
-matsuri: 1104 of 1104 pairs pass; 77 tokens, 4 themes; 0 fail.
+matsuri: 1112 of 1112 pairs pass; 79 tokens, 4 themes; 0 fail.
 
 ######## washi
 
@@ -1274,6 +1282,8 @@ matsuri: 1104 of 1104 pairs pass; 77 tokens, 4 themes; 0 fail.
  PASS code-muted           code-bg                            #635c54 #f7f1eb   5.87  4.5
  PASS code-text            bg-hover@code-bg                   #24201a #ece6e0  13.08  3.0
  PASS code-text            bg-pressed@code-bg                 #24201a #e2dbd4  11.81  3.0
+ PASS code-inline-text     code-inline-bg                     #24201a #f7f1eb  14.45  4.5
+ PASS code-inline-text     text-selection@code-inline-bg      #24201a #c1d7d2  10.73  4.5
  PASS text-on-avatar       avatar-1                           #ffffff #9a5146   5.77  4.5
  PASS text-on-avatar       avatar-2                           #ffffff #8a5f18   5.63  4.5
  PASS text-on-avatar       avatar-3                           #ffffff #48773e   5.27  4.5
@@ -1403,7 +1413,7 @@ matsuri: 1104 of 1104 pairs pass; 77 tokens, 4 themes; 0 fail.
  PASS presence-offline     bg-app                             #877f75 #fefaf7   3.80  3.0
  PASS presence-offline     bg-raised                          #877f75 #fffdfa   3.89  3.0
  PASS presence-offline     bg-overlay                         #877f75 #fffffe   3.94  3.0
-Light                  276 of 276 pass
+Light                  278 of 278 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #f2ece4 #0e0c09  16.64  4.5
@@ -1553,6 +1563,8 @@ Light                  276 of 276 pass
  PASS code-muted           code-bg                            #b0aaa1 #110e0b   8.35  4.5
  PASS code-text            bg-hover@code-bg                   #f2ece4 #1f1c18  14.46  3.0
  PASS code-text            bg-pressed@code-bg                 #f2ece4 #2d2a27  12.16  3.0
+ PASS code-inline-text     code-inline-bg                     #f2ece4 #110e0b  16.39  4.5
+ PASS code-inline-text     text-selection@code-inline-bg      #f2ece4 #234946   8.47  4.5
  PASS text-on-avatar       avatar-1                           #ffffff #8f4e44   6.29  4.5
  PASS text-on-avatar       avatar-2                           #ffffff #815b1f   6.09  4.5
  PASS text-on-avatar       avatar-3                           #ffffff #46703d   5.76  4.5
@@ -1682,7 +1694,7 @@ Light                  276 of 276 pass
  PASS presence-offline     bg-app                             #877f75 #191512   4.60  3.0
  PASS presence-offline     bg-raised                          #877f75 #211d18   4.25  3.0
  PASS presence-offline     bg-overlay                         #877f75 #28241e   3.91  3.0
-Dark                   276 of 276 pass
+Dark                   278 of 278 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #0e0b07 #faf5ef  18.11  7.0
@@ -1832,6 +1844,8 @@ Dark                   276 of 276 pass
  PASS code-muted           code-bg                            #3c3731 #fefaf7  11.35  7.0
  PASS code-text            bg-hover@code-bg                   #0e0b07 #eae5e1  15.70  4.5
  PASS code-text            bg-pressed@code-bg                 #0e0b07 #ded9d4  14.01  4.5
+ PASS code-inline-text     code-inline-bg                     #0e0b07 #fefaf7  18.91  7.0
+ PASS code-inline-text     text-selection@code-inline-bg      #0e0b07 #b2d4d1  12.37  7.0
  PASS text-on-avatar       avatar-1                           #ffffff #6a2d24  10.43  7.0
  PASS text-on-avatar       avatar-2                           #ffffff #5b3b00  10.14  7.0
  PASS text-on-avatar       avatar-3                           #ffffff #254e1c   9.61  7.0
@@ -1961,7 +1975,7 @@ Dark                   276 of 276 pass
  PASS presence-offline     bg-app                             #56524d #ffffff   7.75  4.5
  PASS presence-offline     bg-raised                          #56524d #ffffff   7.75  4.5
  PASS presence-offline     bg-overlay                         #56524d #ffffff   7.75  4.5
-High contrast light    276 of 276 pass
+High contrast light    278 of 278 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -2111,6 +2125,8 @@ High contrast light    276 of 276 pass
  PASS code-muted           code-bg                            #dcd6d0 #000000  14.57  7.0
  PASS code-text            bg-hover@code-bg                   #ffffff #1e1e1d  16.68  4.5
  PASS code-text            bg-pressed@code-bg                 #ffffff #2d2c2b  13.94  4.5
+ PASS code-inline-text     code-inline-bg                     #ffffff #000000  21.00  7.0
+ PASS code-inline-text     text-selection@code-inline-bg      #ffffff #1d504e   9.09  7.0
  PASS text-on-avatar       avatar-1                           #ffffff #6a2d24  10.43  7.0
  PASS text-on-avatar       avatar-2                           #ffffff #5b3b00  10.14  7.0
  PASS text-on-avatar       avatar-3                           #ffffff #254e1c   9.61  7.0
@@ -2240,9 +2256,9 @@ High contrast light    276 of 276 pass
  PASS presence-offline     bg-app                             #b5b0aa #090705   9.34  4.5
  PASS presence-offline     bg-raised                          #b5b0aa #14110e   8.74  4.5
  PASS presence-offline     bg-overlay                         #b5b0aa #181512   8.45  4.5
-High contrast dark     276 of 276 pass
+High contrast dark     278 of 278 pass
 
-washi: 1104 of 1104 pairs pass; 77 tokens, 4 themes; 0 fail.
+washi: 1112 of 1112 pairs pass; 79 tokens, 4 themes; 0 fail.
 
 ######## sumi
 
@@ -2394,6 +2410,8 @@ washi: 1104 of 1104 pairs pass; 77 tokens, 4 themes; 0 fail.
  PASS code-muted           code-bg                            #5d5f62 #f6f8fa   6.02  4.5
  PASS code-text            bg-hover@code-bg                   #141618 #e9ebed  15.18  3.0
  PASS code-text            bg-pressed@code-bg                 #141618 #dddfe1  13.58  3.0
+ PASS code-inline-text     code-inline-bg                     #141618 #f6f8fa  17.04  4.5
+ PASS code-inline-text     text-selection@code-inline-bg      #141618 #f2e1d5  14.26  4.5
  PASS text-on-avatar       avatar-1                           #ffffff #7f5565   6.20  4.5
  PASS text-on-avatar       avatar-2                           #ffffff #6b643b   5.98  4.5
  PASS text-on-avatar       avatar-3                           #ffffff #4a6d51   5.84  4.5
@@ -2523,7 +2541,7 @@ washi: 1104 of 1104 pairs pass; 77 tokens, 4 themes; 0 fail.
  PASS presence-offline     bg-app                             #838789 #fcfeff   3.58  3.0
  PASS presence-offline     bg-raised                          #838789 #fefeff   3.60  3.0
  PASS presence-offline     bg-overlay                         #838789 #ffffff   3.63  3.0
-Light                  276 of 276 pass
+Light                  278 of 278 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #eceff1 #070708  17.43  4.5
@@ -2673,6 +2691,8 @@ Light                  276 of 276 pass
  PASS code-muted           code-bg                            #a2a5a7 #0a0b0c   7.95  4.5
  PASS code-text            bg-hover@code-bg                   #eceff1 #18191a  15.24  3.0
  PASS code-text            bg-pressed@code-bg                 #eceff1 #272829  12.79  3.0
+ PASS code-inline-text     code-inline-bg                     #eceff1 #0a0b0c  17.06  4.5
+ PASS code-inline-text     text-selection@code-inline-bg      #eceff1 #452510  11.92  4.5
  PASS text-on-avatar       avatar-1                           #ffffff #794f5f   6.78  4.5
  PASS text-on-avatar       avatar-2                           #ffffff #655f35   6.48  4.5
  PASS text-on-avatar       avatar-3                           #ffffff #45674c   6.37  4.5
@@ -2802,7 +2822,7 @@ Light                  276 of 276 pass
  PASS presence-offline     bg-app                             #838789 #101112   5.21  3.0
  PASS presence-offline     bg-raised                          #838789 #161718   4.95  3.0
  PASS presence-offline     bg-overlay                         #838789 #1c1e1f   4.62  3.0
-Dark                   276 of 276 pass
+Dark                   278 of 278 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #000000 #f6f8fa  19.73  7.0
@@ -2952,6 +2972,8 @@ Dark                   276 of 276 pass
  PASS code-muted           code-bg                            #343637 #f6f8fa  11.41  7.0
  PASS code-text            bg-hover@code-bg                   #000000 #dfe1e3  16.02  4.5
  PASS code-text            bg-pressed@code-bg                 #000000 #d2d4d6  14.13  4.5
+ PASS code-inline-text     code-inline-bg                     #000000 #f6f8fa  19.73  7.0
+ PASS code-inline-text     text-selection@code-inline-bg      #000000 #f1dac8  15.60  7.0
  PASS text-on-avatar       avatar-1                           #ffffff #5b3444  10.40  7.0
  PASS text-on-avatar       avatar-2                           #ffffff #4a431a   9.96  7.0
  PASS text-on-avatar       avatar-3                           #ffffff #294b31   9.79  7.0
@@ -3081,7 +3103,7 @@ Dark                   276 of 276 pass
  PASS presence-offline     bg-app                             #505355 #ffffff   7.75  4.5
  PASS presence-offline     bg-raised                          #505355 #ffffff   7.75  4.5
  PASS presence-offline     bg-overlay                         #505355 #ffffff   7.75  4.5
-High contrast light    276 of 276 pass
+High contrast light    278 of 278 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -3231,6 +3253,8 @@ High contrast light    276 of 276 pass
  PASS code-muted           code-bg                            #dcdee0 #000000  15.57  7.0
  PASS code-text            bg-hover@code-bg                   #ffffff #232323  15.72  4.5
  PASS code-text            bg-pressed@code-bg                 #ffffff #2d2d2d  13.77  4.5
+ PASS code-inline-text     code-inline-bg                     #ffffff #000000  21.00  7.0
+ PASS code-inline-text     text-selection@code-inline-bg      #ffffff #4a2208  13.78  7.0
  PASS text-on-avatar       avatar-1                           #ffffff #5b3444  10.40  7.0
  PASS text-on-avatar       avatar-2                           #ffffff #4a431a   9.96  7.0
  PASS text-on-avatar       avatar-3                           #ffffff #294b31   9.79  7.0
@@ -3360,6 +3384,6 @@ High contrast light    276 of 276 pass
  PASS presence-offline     bg-app                             #afb1b3 #000000   9.76  4.5
  PASS presence-offline     bg-raised                          #afb1b3 #0e1011   8.87  4.5
  PASS presence-offline     bg-overlay                         #afb1b3 #151617   8.42  4.5
-High contrast dark     276 of 276 pass
+High contrast dark     278 of 278 pass
 
-sumi: 1104 of 1104 pairs pass; 77 tokens, 4 themes; 0 fail.
+sumi: 1112 of 1112 pairs pass; 79 tokens, 4 themes; 0 fail.
