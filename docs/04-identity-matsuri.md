@@ -15,7 +15,7 @@ Matsuri is a festival: lanterns, colour and people together. It is for communiti
 - **Play stops at the message.** Text is calm and readable at 14.5 px with a generous line height; decoration lives around it, never inside it (§3).
 - **Voice.** The shared voice (docs/04 §12); the page gave Matsuri none of its own.
 
-The D0 page listed a sixth thing, its delight moments: a send plane that flies off, toasts and the unread pill that bounce, typing dots that hop. The shared rules keep one delight moment for every identity (the reaction burst, docs/04 §7), so those are Matsuri's wishes below.
+The D0 page listed a sixth thing, its delight moments: a send plane that flies off, toasts and the unread pill that bounce, typing dots that hop. The shared rules keep one delight moment for every identity (the reaction burst, docs/04 §7), and the owner declined Matsuri's extra ones on 2026-12-09, so they are gone, not wishes.
 
 ### How the D0 page meets the shared rules
 
@@ -34,7 +34,7 @@ Where the page and docs/04 differ, the shared rule holds and the page's way is k
 | Toasts and code blocks at radius 14, the mention pill 8; the workspace name in the sidebar head 21 px | Each thing takes its shared role: toasts `radius-lg`, code blocks `radius-md`, the mention pill `radius-xs`; the workspace name is `title` (docs/04 §3.2, §9) | 20, 16 and 6 (§4); the workspace name 23 px, the page's channel-title size (§3). No wish: the roles keep corners concentric and titles one size |
 | 2-px outlines on everything interactive | Lines have tokens (docs/04 §4) | `line-edge`, `line-strong` and `line-control` at 2 (§4) |
 | Pane dividers at 1, day rules and card edges at 2 | `line-edge` was every raised edge and every divider | Dividers and pane edges at 1 (`line-divider`), raised edges and the day rules at 2 (§4; the extension P4) |
-| Message avatars 40 (compact 32) | Avatars come in nine sizes, with presence sized per size (docs/04 §4) | 38 (compact 32) (§6) |
+| Message avatars 40 (compact 32) | Avatars come in nine sizes, with presence sized per size (docs/04 §4) | 38 (compact 32), the shared size: a deliberate difference, kept by the owner on 2026-12-09 (§6) |
 | Compact message padding 3 | A 4-px grid | 4 (§6) |
 | Body 14.5 / 22.5, the day label 12 / 21.6 | Whole-pixel line heights | 14.5 / 22 and 12 / 22 (§3) |
 | Weight 600 asked for in about sixteen places (selected row, counts, buttons) but never loaded, so drawn at 700 | Each part's weights are bundled styles | 700, as the owner saw it (§3) |
@@ -42,9 +42,9 @@ Where the page and docs/04 differ, the shared rule holds and the page's way is k
 | Hover 80 ms, press 60 ms | Hover, press and switches are instant (owner) | Instant |
 | Fluent Emoji 3D | One emoji set, Noto (owner) | Noto |
 | Code on a dark card in both themes, with its own `code-text` | Code sits on `code-bg` in `text-primary` | Code blocks on a dark plum card in both themes, in `code-text`; inline code a light chip (§2; the extension P1) |
-| Toasts and the pill bounce (`spring-bounce` 320/20); the plane flies off and a new one pops in; the bell grows to 1.12; the smile wiggles | Only the reaction you add overshoots; icon moments never grow past 1 (docs/04 §7, §8.6) | Wishes (§7) |
-| The reaction emoji's `spring-pop` (420/14, about 32 % overshoot: from 50 % to about 116 %, though the caption said past 125 %) | `spring-lift` overshoots "only a little" (docs/04 §7.1) | 420/18: about 21 %, from 50 % to about 111 % (§7) |
-| Typing dots hop in a wave in three person colours | The shared typing line | Shared; a wish |
+| Toasts and the pill bounce (`spring-bounce` 320/20); the plane flies off and a new one pops in; the bell grows to 1.12; the smile wiggles | Only the reaction you add overshoots; icon moments never grow past 1 (docs/04 §7, §8.6) | As the shared rules: the owner declined these on 2026-12-09 (§7) |
+| The reaction emoji's `spring-pop` (420/14, about 32 % overshoot: from 50 % to about 116 %, though the caption said past 125 %) | `spring-lift` overshoots "only a little" (docs/04 §7.1) | 420/18: about 21 %, from 50 % to about 111 % (§7); the bouncier lift was declined by the owner on 2026-12-09 |
+| Typing dots hop in a wave in three person colours | The shared typing line | Shared: the hop was declined by the owner on 2026-12-09 |
 | Your own reaction chip keeps a dark fuchsia edge (`accent-solid`, 4.5:1 on its `accent-subtle` fill in light) | Yours was edged in `accent-border`, which is also the edge of filter chips, choice cards and the Today ring | `accent-edge` is `accent-solid`, as on the page (the extension `accent-edge`, 2026-12-09, docs/04 §2.2); `accent-border` stays the pale step 7 for the others. A hovered chip of yours keeps its edge and shows hover by its layer, as others' chips do here |
 | Rail tile monograms in the title face | Tiles take the avatar initials' face | Plus Jakarta Sans 700; a wish |
 | Rounded-square avatars and squircle rail tiles, each with a 2-px `border-strong` outline | Avatars and tiles were round, with no outline | `corner-avatar` 0.35, `corner-tile` 0.33 and `line-avatar` 2 (§4; the extension P2) |
@@ -60,9 +60,11 @@ Where the page and docs/04 differ, the shared rule holds and the page's way is k
 - Rail tile monograms in Bricolage Grotesque 800.
 - The selected nav row's inset 2-px `accent-border` ring.
 - A round 36-px send button with a 2-px sticker shadow.
-- Message avatars at 40 px.
 - Code blocks with no edge: the page drew the dark card borderless, where the shared block has a `line-edge` edge.
-- Delight beyond the reaction: the toast and the unread pill spring up with one overshoot; the send plane flies off and a new one springs in; the bell grows while it swings; the add-reaction smile wiggles; the reaction emoji springs past 125 %; the typing dots hop in a wave in three person colours.
+
+**Declined by the owner on 2026-12-09:** the delight beyond the reaction that the page showed: the toast and the unread pill springing up with one overshoot, the send plane flying off and a new one springing in, the bell growing while it swings, the add-reaction smile's wiggle, the reaction emoji springing past 125 % (a bouncier lift), and the typing dots hopping in a wave in three person colours. Matsuri moves as the shared catalogue says (§7).
+
+**Kept by the owner on 2026-12-09:** message avatars at the shared 38 px (compact 32), where the page drew 40: a deliberate difference, not a wish (§6).
 
 **Approved by the owner on 2026-12-09** (each was proposed as a separate change after this part's own, prepared as docs/04 §0 asks: what changes, why, the checks, and Washi's no-op. All four are now shared rules in docs/04, and every filled identity gives their tokens a value; Washi's and Sumi's change nothing they draw):
 
@@ -440,7 +442,7 @@ Comfortable is the page's medium density; compact is the page's compact column.
 | `space-composer-field` | 12 × 14 | 8 × 12 | Composer field padding, vertical × horizontal |
 | `space-button-x` | 16 | 12 | Button side padding |
 
-- **From the page:** rows 34 / 30, the rail tile 48 in a 76-px rail (compact 40 in 64), the header 62 / 52, the composer 14 / 10 from the edges, message padding 6 and 10 px between people. Two values moved: the message avatar is 38, a shared avatar size, where the page drew 40 (compact 32 is the page's); and compact message padding is 4, on the grid, where the page had 3.
+- **From the page:** rows 34 / 30, the rail tile 48 in a 76-px rail (compact 40 in 64), the header 62 / 52, the composer 14 / 10 from the edges, message padding 6 and 10 px between people. Two values moved: the message avatar is 38, a shared avatar size, where the page drew 40 (compact 32 is the page's), a deliberate difference the owner kept on 2026-12-09; and compact message padding is 4, on the grid, where the page had 3.
 - Gaps between people: 6 + 10 + 6 = 22 px in comfortable, 4 + 6 + 4 = 14 px in compact.
 - Compact density never goes below the 24-px target: reactions are 24.
 
@@ -513,8 +515,8 @@ Matsuri's motion is springier than Washi's, in the same shared catalogue (docs/0
 At 60 Hz the icon moments (docs/04 §8.6) and the burst run about this many frames: copy 5, chevron 7, inbox 12, send 17, bell 41, the burst 23. The bell's peaks are about +14.8°, −9.0°, +4.7°, −1.8°.
 
 - **From the page:** a message fades in over 160 ms and a toast fades out over 140 (`duration-medium`); panels open in 240 and close in 160 (`duration-large`); the fresh wash settles in 520 (`duration-settle`); the burst is 390 ms; the typing loop is 1100 ms. `ease-enter` is the page's panel curve and `ease-exit` its quick ease-out.
-- **Springs:** `spring-settle` is the page's `spring-firm` (300/34) and `spring-snug` a stiffer critically damped one. `spring-lift` is the page's `spring-pop` (420/14) with more damping: the page's own numbers overshoot about 32 % (from 50 % to about 116 %; the caption's "past 125 %" came from the CSS curve, not the spring), and docs/04 §7.1 allows "only a little". At 18 it overshoots about 21 %, still the springiest of the identities. The page's `spring-bounce` (320/20, toasts and the pill) has no use in the shared catalogue.
-- **The bell** keeps the page's 18° swing over 690 ms; its grow to 1.12 is dropped (icon moments never grow past 1). The page's send plane that flies off and springs back became the shared 4-px nudge, and the smile's wiggle is dropped, because add-reaction doesn't move (docs/04 §8.6). These are wishes (§1).
+- **Springs:** `spring-settle` is the page's `spring-firm` (300/34) and `spring-snug` a stiffer critically damped one. `spring-lift` is the page's `spring-pop` (420/14) with more damping: the page's own numbers overshoot about 32 % (from 50 % to about 116 %; the caption's "past 125 %" came from the CSS curve, not the spring), and docs/04 §7.1 allows "only a little". At 18 it overshoots about 21 %, still the springiest of the identities. The page's `spring-bounce` (320/20, toasts and the pill) has no use in the shared catalogue; the owner declined it on 2026-12-09.
+- **The bell** keeps the page's 18° swing over 690 ms; its grow to 1.12 is dropped (icon moments never grow past 1). The page's send plane that flies off and springs back became the shared 4-px nudge, and the smile's wiggle is dropped, because add-reaction doesn't move (docs/04 §8.6). The owner declined all three on 2026-12-09 (§1).
 - **Reduce motion** follows docs/04 §7: the page's 100-ms fades are the shared reduced fade.
 
 ## 8. Icons
@@ -537,4 +539,4 @@ Matsuri draws Phosphor's **duotone** weight (owner, 2026-12-09, after seeing [th
 
 - **The tone** is the icon's own colour token at Phosphor's 20 % (`second_tone` None, docs/04 §8.2): icons in `text-muted` at rest get a faint plum body; `text-on-accent` on `accent-solid` (send, a selected tile) gets a white 20 % body over fuchsia. The 20 % is exact on macOS; on Linux and Windows the mask's contrast lifts it to about 33 % with dark icon colours (K10 verifies).
 - **Chevrons are carets**, closed triangles in duotone (docs/04 §8.4).
-- **The page's icon moments** became the shared ones (docs/04 §8.6) with Matsuri's values (§7): the bell keeps its swing; the plane's fly-off and the smile's wiggle are wishes (§1).
+- **The page's icon moments** became the shared ones (docs/04 §8.6) with Matsuri's values (§7): the bell keeps its swing; the plane's fly-off and the smile's wiggle were declined by the owner on 2026-12-09 (§1).
