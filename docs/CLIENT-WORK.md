@@ -237,8 +237,8 @@ Two tracks that touch different crates, so two agents can work on them at once (
 |---|---|---|---|
 | ✅ | C0.3 | Split `client-core` (done 2026-12-09, work-list C1; PKCE stays open for C14). New `client/host-native` takes `live_backend` (and its tests), `gateway`, `health`, the HTTP and loopback parts of `sign_in` and `invite_preview`, the keychain `Vault`, and the file I/O of `prefs`. `client-core` keeps the types, the `Backend` and `Vault` traits, `MockBackend`, `rules` and `mock`. `MockBackend` takes the time from its caller (its 3 clock reads go). Decide where PKCE's hashing and randomness live: a pure-Rust crate checked for wasm32, or a port | `client-core` has no I/O dependency; all tests green |
 | ✅ | C0.4 | Mark portable crates with `[package.metadata.kizuna] portable = true`. `check-boundaries` refuses them gpui, gpui_platform, Tokio's `rt`/`net`, tungstenite, ureq, reqwest, keyring, rusqlite and rustls. Its source scan (like the token check) refuses `Instant::now`, `SystemTime::now` and `std::thread` in their non-test code | A probe dependency on gpui in `client-core` fails the check |
-| ⬜ | C0.5 | `just portable`: `cargo check --target wasm32-unknown-unknown` of every portable crate. Add `targets = ["wasm32-unknown-unknown"]` to `rust-toolchain.toml` so every machine and CI has it; run in CI. If a portable crate ever needs randomness, enable `getrandom`'s browser backend for wasm32 only | CI job green on `client-core` and `rich-text` |
-| ⬜ | C0.6 | Strict lints for portable crates: deny `unwrap_used`, `expect_used`, `indexing_slicing`, `panic` outside tests | Clippy green |
+| ✅ | C0.5 | `just portable`: `cargo clippy --target wasm32-unknown-unknown` of every portable crate. Add `targets = ["wasm32-unknown-unknown"]` to `rust-toolchain.toml` so every machine and CI has it; run in CI. If a portable crate ever needs randomness, enable `getrandom`'s browser backend for wasm32 only | CI job green on `client-core` and `rich-text` |
+| ✅ | C0.6 | Strict lints for portable crates: forbid `unwrap_used`, `expect_used`, `indexing_slicing`, `panic` outside tests | Clippy green |
 
 ### V1.C1 The engine and stores out of GPUI
 
