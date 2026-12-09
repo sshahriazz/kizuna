@@ -64,12 +64,18 @@ impl Motion {
 
     /// The same motion with every duration, delay and hold zero, the emoji clock stopped
     /// (`fps` 0, docs/04 §8.8.3) and springs that snap: a test sees each transition's end
-    /// state at once. Distances and curves stay.
+    /// state at once. Distances and curves stay, and so does `delay-type-ahead`.
     #[must_use]
     pub fn zeroed(self) -> Self {
         Self {
             duration: self.duration.map(|_| DurationPair::ZERO),
-            delay: self.delay.map(|_| Duration::ZERO),
+            delay: DelaySet {
+                // Input timing, not motion: how long a pause between letters ends a type-ahead
+                // search (§11.2). Zeroed, every letter would start a new search, so a keyboard
+                // test with motion zeroed would type differently from a person.
+                type_ahead: self.delay.type_ahead,
+                ..self.delay.map(|_| Duration::ZERO)
+            },
             icon: self.icon.without_time(),
             emoji: self.emoji.without_time(),
             loops: self.loops.without_time(),
@@ -92,7 +98,10 @@ mod tests {
             let motion = Motion::of(&identity.tokens().motion).zeroed();
             let durations = motion.duration.fields();
             assert!(durations.iter().all(|d| **d == DurationPair::ZERO));
-            assert!(motion.delay.fields().iter().all(|d| d.is_zero()));
+            let delays = DelaySet::<Duration>::NAMES.iter().zip(motion.delay.fields());
+            for (name, d) in delays.filter(|(name, _)| **name != "delay-type-ahead") {
+                assert!(d.is_zero(), "{identity:?} {name}");
+            }
             assert_eq!(motion.icon, motion.icon.without_time());
             assert_eq!(motion.emoji.fps, 0.0, "the emoji clock stops every play");
             assert!(motion.emoji.hover_max.is_zero());
@@ -104,6 +113,19 @@ mod tests {
             assert!(motion.rules.badge_debounce.is_zero());
             assert!(motion.rules.arrival_tint_quiet.is_zero());
             assert!(motion.snap_springs);
+        }
+    }
+
+    #[test]
+    fn zeroed_motion_keeps_the_type_ahead_pause() {
+        for identity in Identity::ALL {
+            let motion = Motion::of(&identity.tokens().motion);
+            assert!(!motion.delay.type_ahead.is_zero(), "{identity:?}: a real pause");
+            assert_eq!(
+                motion.zeroed().delay.type_ahead,
+                motion.delay.type_ahead,
+                "{identity:?}: input timing, not motion"
+            );
         }
     }
 
