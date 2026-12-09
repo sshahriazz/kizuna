@@ -201,7 +201,7 @@ Every identity has three faces, each with one job: a **text** face for everythin
 |---|---|
 | text | All UI and message text |
 | title | Names of places: workspace and channel titles, onboarding and empty-state headlines. It may be the text face |
-| code | Code: blocks and inline code |
+| code | Code: blocks and inline code. A part may also set `caption` in it (§3.2) |
 | Emoji | In text: the OS emoji font, through fallback (§3.4). Standing on their own: **Noto**, drawn by the kit (§8.8), the same in every identity |
 
 **The title face is never used for running text, numbers that change, or anything a person types.** If a workspace or channel name has a character the title face doesn't cover, that whole title is drawn in the **title fallback** (the text face's bold, at the same size and line height; the part names it), rather than mixing faces with fallback glyphs inside one name. Check once per title string with the font's character map, and cache the result with the string (K11).
@@ -227,7 +227,7 @@ Eleven roles; each part gives every role's face, size and line height (px at 100
 | `body-compact` | Message text in compact density |
 
 - **Variants.** A few roles have a named weight or line height that components ask for by name, never by number; every part's §3 gives each one: `body` button and mention weights, `body-compact` mention weight, `label` selected, unread and name weights, `caption` day-divider line height, `micro` gutter-time weight.
-- **Code** uses the code face, always, and only code does; inline code takes the `code` role's size inside the line height of the role around it.
+- **Code** uses the code face, always; inline code takes the `code` role's size inside the line height of the role around it. Besides code, a part may set `caption` (measured text: times, counts, category labels, the day divider) in its code face, at a weight that face bundles; no other role. Its part says so.
 - **Density.** §6 owns which parts change in compact density. The only type size compact density may use is `body-compact`; every other role stays the same.
 - **Tracking is 0 everywhere,** because GPUI's `TextStyle` has no letter-spacing (checked in 0.3.15 and 0.3.16). Each part states the tracking it wishes per role; if GPUI gains letter-spacing, those apply.
 - **Italic** is a style of a role, not a role: each part says which bundled italic each weight resolves to. The title and code faces are never italic or bold: a bold or italic mark over inline code keeps the code face's regular.

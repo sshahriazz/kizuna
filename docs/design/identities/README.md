@@ -50,9 +50,9 @@ K1 need them to pass. The default identity is Matsuri; while it is a slot the ge
   row heights even, targets at least 24 in both densities, compact never larger than comfortable,
   icons and text centred on whole pixels, `caption`'s line fitting the 24-px bars, every line at
   least 1 (`line-avatar` may be 0: none), every corner above 0 and at most 0.5, the type variants
-  of docs/04 §3.2, the code face for code only, icon movement at most 4 px, icon scales below 1,
-  and every weight a part asks for a style its face bundles (`geometry.limit_problems`,
-  `type_ramp.key_problems`, `motion.key_problems`).
+  of docs/04 §3.2, the code face for code and `caption` only, icon movement at most 4 px, icon
+  scales below 1, and every weight a part asks for a style its face bundles
+  (`geometry.limit_problems`, `type_ramp.key_problems`, `motion.key_problems`).
 - Every number a part states comes from these files; `tokens.py --check` fails if a part's tables
   differ from them, and `doc_lint.py` fails if docs/04 states an identity's look.
 

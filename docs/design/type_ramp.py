@@ -9,7 +9,9 @@ density changes only message text, to `body-compact` (§3, §6).
 FACE_JOBS = [("text", "All UI and message text"),
              ("title", "Names of places: workspace and channel titles, onboarding and empty-state headlines; "
                        "may be the text face"),
-             ("code", "Code: blocks and inline code")]
+             ("code", "Code: blocks and inline code; a part may also set `caption` in it")]
+# Roles a part may set in its code face (docs/04 §3.2): code, and caption, which is measured text.
+CODE_FACE_ROLES = ("code", "caption")
 ROLES = [
     ("display", "Onboarding and empty-state headlines"),
     ("title", "Channel name in the header, workspace name in the sidebar header, dialog and settings-page titles"),
@@ -108,8 +110,9 @@ def key_problems(typ, ident):
     if typ["RAMP"].get("code", ("code",))[0] != "code":
         out.append(f"{ident}_type: the code role must use the code face")
     for name, row in typ["RAMP"].items():
-        if name != "code" and row[0] == "code":
-            out.append(f"{ident}_type: role {name} uses the code face, which is for code only (docs/04 §3.1)")
+        if name not in CODE_FACE_ROLES and row[0] == "code":
+            out.append(f"{ident}_type: role {name} uses the code face, which is for code and caption only "
+                       f"(docs/04 §3.2)")
         extra = {k: sorted(v) for k, v in row[6].items()}
         want = {k: sorted(v) for k, v in VARIANTS.get(name, {}).items()}
         if extra != want:

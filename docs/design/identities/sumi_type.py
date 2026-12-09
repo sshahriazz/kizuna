@@ -5,8 +5,9 @@ FACES: the text, title and code faces (docs/04 §3 names the jobs). RAMP: per sh
 tracking wished (% of the size; GPUI draws 0), figures, and the named variants (weights or
 line heights; docs/04 §3.2 names them, type_ramp.VARIANTS).
 From the D0 page (docs/design/identity/sumi.html, Typography; src/sumi.css). The page has no
-display face: titles are the text face at 600. It loaded no Plex Sans 700, so every bold the
-owner saw was SemiBold 600, and 600 is Sumi's bold here too.
+display face: titles are the text face at 600; captions are the code face, D0's Meta. It
+loaded no Plex Sans 700, so every bold the owner saw was SemiBold 600, and 600 is Sumi's
+bold here too.
 """
 
 _DESIGNER = "Mike Abbink, Paul van der Laan and Pieter van Rosmalen (Bold Monday), for IBM"
@@ -26,7 +27,8 @@ FACES = [
     {"id": "code", "family": "IBM Plex Mono", "designer": _DESIGNER,
      "reserved_name": "Plex",
      "styles": [{"weight": 400}], "files": ["IBMPlexMono-Regular.ttf"], "licence": "IBMPlex-OFL.txt",
-     "tabular_figures": None, "usage": "Code"},
+     "tabular_figures": None,
+     "usage": "Code, and caption: times, counts, category labels, the day divider"},
 ]
 
 # role: (face id, size, line height, weight, tracking wished in %, figures, extra)
@@ -39,7 +41,7 @@ RAMP = {
     "body-strong": ("text", 14, 20, 600, 0, "tabular", {}),
     "label": ("text", 13, 18, 400, 0, "tabular", {"weights": {"selected": 600, "unread": 600, "name": 600}}),
     "small": ("text", 12.5, 18, 400, 0, "tabular", {}),
-    "caption": ("text", 11.5, 16, 400, 0, "tabular", {"line_heights": {"day-divider": 16}}),
+    "caption": ("code", 11.5, 16, 400, 0, "fixed", {"line_heights": {"day-divider": 16}}),
     "micro": ("text", 11, 14, 600, 0, "tabular", {"weights": {"gutter-time": 400}}),
     "code": ("code", 12.5, 19, 400, 0, "fixed", {}),
     "body-compact": ("text", 14, 20, 400, 0, "tabular", {"weights": {"mention": 600}}),

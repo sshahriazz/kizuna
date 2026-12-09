@@ -24,8 +24,8 @@ The D0 page was drawn before the shared rules existed. This part keeps its look 
 - **State layers.** D0's hover and pressed were opaque neutral steps; docs/04 §2.2 makes them translucent layers. They are graphite ink in light and chalk in dark, and land within a step of D0's tones (§2, Values).
 - **Count badges.** D0's badges were ink (`neutral.12`, white text) and needed `badge-bg` and `badge-text`, which are not shared tokens. Here the mention count is the shared `accent-solid` pill with `text-on-accent` (orange with ink text). Extension P2 (proposed to the owner) would add the two tokens.
 - **Jumped-to messages.** D0 had no `bg-highlight`; Sumi's is steel blue from its `info` scale, kept apart from the orange accent, from `warning-bg` and from the neutral hover layer (§2, Values).
-- **Labels and meta.** D0 set times, counts, category labels and the day divider in Plex Mono (its "Meta" and "Label" styles), but docs/04 §3.1 gives the code face to code only. Here `caption` is Plex Sans 11.5 / 16 at 400. Promotion P1 (proposed to the owner) would let a part set `caption` in its code face.
-- **Gutter time.** D0 drew the time beside a continued message in Plex Mono (`--gutter-font`), like the header time. Here it is `micro` at 400 in Plex Sans: a variant holds only a weight or a line height.
+- **Labels and meta.** D0 set times, counts, category labels and the day divider in Plex Mono (its "Meta" and "Label" styles). docs/04 §3.2 lets a part set `caption` in its code face (the promotion S1, approved by the owner on 2026-12-09), so `caption` is Plex Mono 11.5 / 16 at 400, D0's Meta exactly. Category labels and the day divider take Meta's size and weight, not D0's Label (Plex Mono 500 at 10.5 / 14 in capitals): a variant holds only a weight or a line height, and capitals are a wish. Badges and key caps stay `micro`, Plex Sans 600, as D0 drew its badges. Mono times and counts are what makes a busy Sumi channel read as a log, the look the owner chose; the costs are small (§3, Coverage).
+- **Gutter time.** D0 drew the time beside a continued message in Plex Mono (`--gutter-font`), like the header time. Here it is `micro` at 400 in Plex Sans: a variant holds only a weight or a line height, and S1 lets only `caption` take the code face. So the header time is Plex Mono and the gutter time Plex Sans, two faces for times on neighbouring lines; letting the gutter time follow `caption`'s face would need S1 to name it too (an owner question).
 - **Plain counts.** D0's counts were Plex Sans 600; the shared plain count is `caption`, which has one weight, 400 here.
 - **Tabular figures everywhere.** IBM Plex Sans has only tabular figures (no `pnum`; every digit is 600 units), so numbers in running text are tabular too. docs/04 §3.3 allows that for a text face with no proportional figures (the promotion S4, approved by the owner on 2026-12-09).
 - **Workspace name.** D0 set it at 14 px; it is the shared `title` role, 15 px here (§3).
@@ -63,6 +63,7 @@ Things the D0 page showed that the shared rules don't allow and no proposal cove
 - Cards with `border-strong` at rest. Since the owner approved `border-edge` (2026-12-09) this needs no shared change, only Sumi's `border-edge` set to `border-strong`, which would also darken the edges of chips, reactions, menus and dialogs.
 - A sent message marked by a 3-px orange edge that fades to the border colour, instead of the fresh tint.
 - New messages appearing in the same frame, with no fade.
+- The gutter time in Plex Mono, like the header time.
 - Toasts and the pill moving 4 px, and a 60-ms reduced fade.
 - Icons that tint to `accent-text` for a moment under reduce motion instead of standing still.
 - A pane's contents shown with its panel, with no `delay-content`.
@@ -75,6 +76,8 @@ Things the D0 page showed that the shared rules don't allow and no proposal cove
 - Rail tile letters in Plex Mono 600.
 
 **Approved by the owner on 2026-12-09** (each was proposed as a separate change after this part's own, prepared as docs/04 §0 asks: what changes, why, the checks, and Washi's no-op; they are named S1 to S5 so they don't collide with Matsuri's P1 to P4. Each is now a shared rule in docs/04, and every filled identity gives its tokens a value; Washi's and Matsuri's change nothing they draw unless the item says so):
+
+- **S1, mono captions:** the promotion of docs/04 §3.1 and §3.2. Besides code, a part may set `caption` (measured text: times, counts, category labels, the day divider) in its code face, at a weight that face bundles; no other role. Sumi's `caption` is Plex Mono 11.5 / 16 at 400, D0's Meta, with no new font file (§3).
 
 - **S4, tabular figures in running text:** the promotion of docs/04 §3.3. Running text stays proportional where the text face has proportional figures; a text face whose only figures are tabular sets them tabular, and its part says so. IBM Plex Sans has no proportional figures, so Sumi's running text is tabular (§3, Numerals).
 
@@ -245,7 +248,7 @@ Which of Sumi's tokens sit on which step (docs/04 §2.1 gives each step's role):
 
 ## 3. Type
 
-Sumi's type is one engineered family in two voices: **IBM Plex Sans** for everything people read and type, and for titles (the D0 page has no display face), and **IBM Plex Mono** for code. The values match the Sumi identity page (*Typography*) that the owner chose.
+Sumi's type is one engineered family in two voices: **IBM Plex Sans** for everything people read and type, and for titles (the D0 page has no display face), and **IBM Plex Mono** for code and for `caption`: times, counts, category labels and the day divider, D0's "Meta" (§1). The values match the Sumi identity page (*Typography*) that the owner chose.
 
 | Face | Family | Designer | Styles | Files | Licence |
 |---|---|---|---|---|---|
@@ -254,7 +257,7 @@ Sumi's type is one engineered family in two voices: **IBM Plex Sans** for everyt
 | code | **IBM Plex Mono** | Mike Abbink, Paul van der Laan and Pieter van Rosmalen (Bold Monday), for IBM | 400 | `IBMPlexMono-Regular.ttf` | `IBMPlex-OFL.txt` |
 
 - **IBM Plex Sans** (text and title): a grotesque with engineered details; clear at 12–14 px, with distinct `Il1` and open counters. Titles are its SemiBold: hierarchy comes from weight and colour, not a change of voice.
-- **IBM Plex Mono** (code): the same design, fixed width; `0` and `O`, `1`, `l` and `I` are distinct. Its `zero` feature gives a slashed zero (the D0 numerals demo); it is not used.
+- **IBM Plex Mono** (code and `caption`): the same design, fixed width, so a busy channel's times line up like a log; `0` and `O`, `1`, `l` and `I` are distinct. Its `zero` feature gives a slashed zero (the D0 numerals demo); it is not used.
 
 ### Ramp values
 
@@ -269,7 +272,7 @@ Sizes and line heights are px at 100 %, comfortable density (docs/04 §3.2 gives
 | `body-strong` | text | 14 / 20 | 600 | 0 % | tabular |
 | `label` | text | 13 / 18 | 400 (selected 600; unread 600; name 600) | 0 % | tabular |
 | `small` | text | 12.5 / 18 | 400 | 0 % | tabular |
-| `caption` | text | 11.5 / 16 (day-divider 16) | 400 | 0 % | tabular |
+| `caption` | code | 11.5 / 16 (day-divider 16) | 400 | 0 % | fixed width |
 | `micro` | text | 11 / 14 | 600 (gutter-time 400) | 0 % | tabular |
 | `code` | code | 12.5 / 19 | 400 | 0 % | fixed width |
 | `body-compact` | text | 14 / 20 | 400 (mention 600) | 0 % | tabular |
@@ -296,7 +299,7 @@ Sizes and line heights are px at 100 %, comfortable density (docs/04 §3.2 gives
 
 ### Coverage
 
-Plex Sans covers Latin-1, all of Latin Extended-A, 33 Latin Extended-B code points, 73 Greek, 192 Cyrillic and full Vietnamese, and has U+202F and U+00A0. Plex Mono has the same Latin, Cyrillic and Vietnamese, but only one Greek code point (π), so Greek in code falls back to the OS font. Neither has ⌘ ⌥ ⇧; they come from the OS (docs/04 §3.4). Both have ✓.
+Plex Sans covers Latin-1, all of Latin Extended-A, 33 Latin Extended-B code points, 73 Greek, 192 Cyrillic and full Vietnamese, and has U+202F and U+00A0. Plex Mono has the same Latin, Cyrillic and Vietnamese, but only one Greek code point (π), so Greek in code or in a caption (a translated day label) falls back to the OS font. Mono text is wider, so category names in a narrow sidebar truncate a little sooner than they would in Plex Sans. Neither has ⌘ ⌥ ⇧; they come from the OS (docs/04 §3.4). Both have ✓.
 
 ### Font files
 

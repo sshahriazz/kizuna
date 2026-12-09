@@ -557,7 +557,7 @@
     },
     {
      "id": "code",
-     "usage": "Code: blocks and inline code"
+     "usage": "Code: blocks and inline code; a part may also set `caption` in it"
     }
    ],
    "roles": [
@@ -11827,7 +11827,7 @@
       ],
       "licence": "IBMPlex-OFL.txt",
       "tabular_figures": null,
-      "usage": "Code"
+      "usage": "Code, and caption: times, counts, category labels, the day divider"
      }
     ],
     "tokens": [
@@ -11919,14 +11919,14 @@
      },
      {
       "name": "caption",
-      "face": "text",
-      "family": "IBM Plex Sans",
+      "face": "code",
+      "family": "IBM Plex Mono",
       "size": 11.5,
       "line_height": 16,
       "weight": 400,
       "tracking": 0,
       "tracking_wish": 0,
-      "figures": "tabular",
+      "figures": "fixed",
       "line_heights": {
        "day-divider": 16
       }
