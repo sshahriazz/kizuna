@@ -238,7 +238,7 @@ Eleven roles; each part gives every role's face, size and line height (px at 100
 
 ### 3.3 Numerals
 
-`caption` and `micro` use **tabular** figures: through the text face's `tnum` feature (GPUI's `FontFeatures`, `("tnum", 1)`) or a fixed-width face; each part's §3 says which. So do times, counts, badges, file sizes, durations, upload progress and any number in a column or one that changes while shown. Numbers in running text (`body`, `small`) stay proportional. A face without tabular figures never sets numbers that change or need to line up.
+`caption` and `micro` use **tabular** figures: through the text face's `tnum` feature (GPUI's `FontFeatures`, `("tnum", 1)`) or a fixed-width face; each part's §3 says which. So do times, counts, badges, file sizes, durations, upload progress and any number in a column or one that changes while shown. Numbers in running text (`body`, `small`) stay proportional where the text face has proportional figures; a text face whose only figures are tabular sets them tabular, and its part says so (`"proportional": False` in its numerals; `tokens.py --check` holds every role's figures to what its face can draw). A face without tabular figures never sets numbers that change or need to line up.
 
 Badge counts over 99 show "99+", so a badge never grows past three characters.
 

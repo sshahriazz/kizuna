@@ -53,7 +53,8 @@ INITIALS = {"face": "text", "weight": 600, "size_factor": 0.38}
 TITLE_FALLBACK = {"face": "text", "weight": 600,
                   "when": "never in practice: the title face is the text face, so a title is never mixed"}
 # How each face gives tabular figures: a feature to turn on, none needed because the default
-# figures are already tabular (default_tabular), or a fixed-width face.
-NUMERALS = {"text": {"feature": None, "default_tabular": True},
-            "title": {"feature": None, "default_tabular": True},
+# figures are already tabular (default_tabular), or a fixed-width face. "proportional": False says
+# the face has no proportional figures at all, so running text is tabular too (docs/04 §3.3).
+NUMERALS = {"text": {"feature": None, "default_tabular": True, "proportional": False},
+            "title": {"feature": None, "default_tabular": True, "proportional": False},
             "code": {"fixed_width": True}}

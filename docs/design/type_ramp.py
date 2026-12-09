@@ -71,6 +71,28 @@ def owned(typ):
             "title_fallback": typ["TITLE_FALLBACK"], "numerals": typ["NUMERALS"]}
 
 
+RUNNING_TEXT = ("body", "small", "body-compact")  # docs/04 §3.3: proportional where the face has them
+
+
+def figure_problems(typ, ident):
+    """Each role's figures are backed by its face (docs/04 §3.3): tabular through a feature, default
+    tabular digits or a fixed-width face; fixed only in a fixed-width face; running text proportional
+    unless the text face has no proportional figures (its NUMERALS entry says "proportional": False)."""
+    out, num = [], typ["NUMERALS"]
+    for name, row in typ["RAMP"].items():
+        face, figures = row[0], row[5]
+        n = num.get(face, {})
+        if figures == "tabular" and not (n.get("feature") or n.get("default_tabular") or n.get("fixed_width")):
+            out.append(f"{ident}_type: role {name} asks for tabular figures, but the {face} face has no tnum "
+                       f"feature, default tabular digits or fixed width")
+        if figures == "fixed" and not n.get("fixed_width"):
+            out.append(f"{ident}_type: role {name} asks for fixed figures, but the {face} face isn't fixed width")
+        if name in RUNNING_TEXT and figures != "proportional" and n.get("proportional", True):
+            out.append(f"{ident}_type: role {name} is running text: its figures stay proportional while the "
+                       f"{face} face has proportional figures (docs/04 §3.3)")
+    return out
+
+
 def key_problems(typ, ident):
     out = []
     got, want = set(typ["RAMP"]), {n for n, _ in ROLES}
@@ -95,6 +117,7 @@ def key_problems(typ, ident):
     for role, allowed in FIGURES_RULE.items():
         if role in typ["RAMP"] and typ["RAMP"][role][5] not in allowed:
             out.append(f"{ident}_type: {role} must use tabular or monospaced figures")
+    out += figure_problems(typ, ident)
     return out + weight_problems(typ, ident)
 
 

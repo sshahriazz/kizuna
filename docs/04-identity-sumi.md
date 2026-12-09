@@ -27,7 +27,7 @@ The D0 page was drawn before the shared rules existed. This part keeps its look 
 - **Labels and meta.** D0 set times, counts, category labels and the day divider in Plex Mono (its "Meta" and "Label" styles), but docs/04 §3.1 gives the code face to code only. Here `caption` is Plex Sans 11.5 / 16 at 400. Promotion P1 (proposed to the owner) would let a part set `caption` in its code face.
 - **Gutter time.** D0 drew the time beside a continued message in Plex Mono (`--gutter-font`), like the header time. Here it is `micro` at 400 in Plex Sans: a variant holds only a weight or a line height.
 - **Plain counts.** D0's counts were Plex Sans 600; the shared plain count is `caption`, which has one weight, 400 here.
-- **Tabular figures everywhere.** IBM Plex Sans has only tabular figures (no `pnum`; every digit is 600 units), so docs/04 §3.3's "numbers in running text stay proportional" cannot hold for Sumi. P4 (proposed to the owner) would allow it; refusing it means Sumi needs a different text face.
+- **Tabular figures everywhere.** IBM Plex Sans has only tabular figures (no `pnum`; every digit is 600 units), so numbers in running text are tabular too. docs/04 §3.3 allows that for a text face with no proportional figures (the promotion S4, approved by the owner on 2026-12-09).
 - **Workspace name.** D0 set it at 14 px; it is the shared `title` role, 15 px here (§3).
 - **Reserved Font Name.** IBM Plex reserves the name "Plex", so its files ship byte for byte: never subset, cut or renamed (§3, Font files). docs/04 §3.6 allows a family that reserves its name if it ships unmodified (the promotion S5, approved by the owner on 2026-12-09).
 - **Selected rows.** D0's high-contrast light `bg-selected` was `neutral.4`, lighter than the v2 hover layer there; it is `neutral.6` here, so a selected row stays darker than a hovered one and apart from an unread one (§2, Values).
@@ -75,6 +75,8 @@ Things the D0 page showed that the shared rules don't allow and no proposal cove
 - Rail tile letters in Plex Mono 600.
 
 **Approved by the owner on 2026-12-09** (each was proposed as a separate change after this part's own, prepared as docs/04 §0 asks: what changes, why, the checks, and Washi's no-op; they are named S1 to S5 so they don't collide with Matsuri's P1 to P4. Each is now a shared rule in docs/04, and every filled identity gives its tokens a value; Washi's and Matsuri's change nothing they draw unless the item says so):
+
+- **S4, tabular figures in running text:** the promotion of docs/04 §3.3. Running text stays proportional where the text face has proportional figures; a text face whose only figures are tabular sets them tabular, and its part says so. IBM Plex Sans has no proportional figures, so Sumi's running text is tabular (§3, Numerals).
 
 - **S5, a family that reserves its name ships byte for byte:** the promotion of docs/04 §3.6. A face with no Reserved Font Name may still be subset or cut; a family that reserves its name ships unmodified, and the kit's font step never subsets it. IBM Plex reserves "Plex", so Sumi's files ship as IBM made them (§3, Font files).
 
@@ -288,7 +290,7 @@ Sizes and line heights are px at 100 %, comfortable density (docs/04 §3.2 gives
 | title | default figures (every digit is the same width) |
 | code | fixed width |
 
-- **IBM Plex Sans** has no `tnum` and no `pnum` feature, but all ten default digits are 600 units wide in every weight (checked in the 3.006 files), so its figures are already tabular and no feature is requested. It cannot draw proportional figures, so numbers in running text are tabular too (§1, P4).
+- **IBM Plex Sans** has no `tnum` and no `pnum` feature, but all ten default digits are 600 units wide in every weight (checked in the 3.006 files), so its figures are already tabular and no feature is requested. It cannot draw proportional figures, so numbers in running text are tabular too, as docs/04 §3.3 allows for such a face (§1, S4).
 - **IBM Plex Mono:** every glyph is 600 units wide.
 - **For K1:** `default_tabular: true` in the numerals data means "request no feature: the default figures are already tabular". A `("tnum", 1)` request would do nothing on Plex.
 

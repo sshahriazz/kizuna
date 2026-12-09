@@ -12001,11 +12001,13 @@
     "numerals": {
      "text": {
       "feature": null,
-      "default_tabular": true
+      "default_tabular": true,
+      "proportional": false
      },
      "title": {
       "feature": null,
-      "default_tabular": true
+      "default_tabular": true,
+      "proportional": false
      },
      "code": {
       "fixed_width": true
