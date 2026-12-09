@@ -356,6 +356,7 @@ Outlines, edges and control borders are 2, as on the page; the focus ring and it
 |---|---|
 | `line-edge` | 2 |
 | `line-divider` | 1 |
+| `line-text` | 1 |
 | `line-strong` | 2 |
 | `line-control` | 2 |
 | `line-focus` | 2 |
@@ -373,7 +374,7 @@ Outlines, edges and control borders are 2, as on the page; the focus ring and it
 
 - From the page: the 2-px outline, the 4-px mention bar, the 5-px rail pill and the 3-px cut ring round a badge. `line-selected` (3) and `line-stack` (2) are chosen: the page drew no tab bar, and it drew stacked avatars with no ring.
 - Dividers, pane edges and table rules are `line-divider`, 1 as on the page (the extension P4); the day divider's rules stay `line-edge`, 2 as on the page.
-- `line-edge` is also the line of text decorations and small edges (docs/04 §4, §9): link underlines, strikethroughs, the input method's composition underline, an image's hairline and the key cap's edge are 2 px in Matsuri, where the page drew none of them at 2. This follows the shared rule; if the owner wants them thinner, that needs its own extension (for example a `line-text` that Washi aliases to `line-edge`).
+- Text decorations are `line-text`, 1 px (the owner's extension of 2026-12-09, docs/04 §4): link underlines, strikethroughs, the input method's composition underline and the key cap's edge stay thin, as the page drew text, though Matsuri's edges are 2.
 
 ## 5. Depth
 

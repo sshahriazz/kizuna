@@ -136,6 +136,7 @@ CORNERS = [
 LINES = [
     ("line-edge", "border-edge", "Every edge of a raised surface, and of chips and reactions at rest"),
     ("line-divider", "border-subtle", "Dividers, pane edges, splitters at rest, table and header rules"),
+    ("line-text", "the text's colour", "Lines on text: a link's underline, a strikethrough, the input method's composition underline; also a key cap's edge, in border-subtle. Thin in every identity"),
     ("line-strong", "border-strong", "Hovered cards and chips, the floating toolbar's edge, every raised edge in high contrast, the splitter on hover"),
     ("line-control", "border-control", "Inputs, checkboxes, radios, switch tracks, the composer (≥ 3:1 against their surface)"),
     ("line-focus", "focus-ring", "The keyboard focus ring, drawn inside the control; the splitter while focused or dragged"),
@@ -152,6 +153,7 @@ LINES = [
     ("line-avatar", "border-strong", "The outline around avatars of size-avatar-24 and up and workspace tiles, drawn inside the size, where the identity has one (0: none); never on smaller avatars or in a stack, where line-stack is the ring"),
 ]
 OPTIONAL_LINES = ("line-avatar",)  # lines an identity may set to 0 (none)
+TEXT_LINE_MAX = 1  # line-text: text decorations stay thin in every identity (owner, 2026-12-09)
 
 # (name, px or D, range or None, use)
 LAYOUT = [
@@ -339,6 +341,9 @@ def limit_problems(shape, typ, ident):
             out.append(f"{ident}_shape: {n} is {w:g}, below 0 (0 means none; docs/04 §4)")
         elif w < 1 and not (n in OPTIONAL_LINES and w == 0):
             out.append(f"{ident}_shape: {n} is {w:g}, under 1 px (docs/04 §4)")
+    if shape["LINES"].get("line-text", 0) > TEXT_LINE_MAX:
+        out.append(f"{ident}_shape: line-text is {shape['LINES']['line-text']:g}; text decorations stay thin, at most "
+                   f"{TEXT_LINE_MAX} px (docs/04 §4)")
     for n, (f, most) in shape["CORNERS"].items():
         if not 0 < f <= 0.5:
             out.append(f"{ident}_shape: {n} is {f:g}; a corner is above 0 and at most 0.5 of the size (docs/04 §4)")

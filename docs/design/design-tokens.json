@@ -1225,6 +1225,11 @@
      "usage": "Dividers, pane edges, splitters at rest, table and header rules"
     },
     {
+     "name": "line-text",
+     "color": "the text's colour",
+     "usage": "Lines on text: a link's underline, a strikethrough, the input method's composition underline; also a key cap's edge, in border-subtle. Thin in every identity"
+    },
+    {
      "name": "line-strong",
      "color": "border-strong",
      "usage": "Hovered cards and chips, the floating toolbar's edge, every raised edge in high contrast, the splitter on hover"
@@ -3367,6 +3372,7 @@
   "line": [
    "line-edge",
    "line-divider",
+   "line-text",
    "line-strong",
    "line-control",
    "line-focus",
@@ -5709,6 +5715,10 @@
      },
      {
       "name": "line-divider",
+      "width": 1
+     },
+     {
+      "name": "line-text",
       "width": 1
      },
      {
@@ -8904,6 +8914,10 @@
      },
      {
       "name": "line-divider",
+      "width": 1
+     },
+     {
+      "name": "line-text",
       "width": 1
      },
      {
@@ -12139,6 +12153,10 @@
      },
      {
       "name": "line-divider",
+      "width": 1
+     },
+     {
+      "name": "line-text",
       "width": 1
      },
      {

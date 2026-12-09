@@ -367,6 +367,7 @@ Hairlines everywhere. The focus ring is 2 px over a 1-px halo, the crisp ring D0
 |---|---|
 | `line-edge` | 1 |
 | `line-divider` | 1 |
+| `line-text` | 1 |
 | `line-strong` | 1 |
 | `line-control` | 1 |
 | `line-focus` | 2 |

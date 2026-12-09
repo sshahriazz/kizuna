@@ -317,6 +317,7 @@ Hairlines everywhere; the focus ring and its halo are two each; bars that carry 
 |---|---|
 | `line-edge` | 1 |
 | `line-divider` | 1 |
+| `line-text` | 1 |
 | `line-strong` | 1 |
 | `line-control` | 1 |
 | `line-focus` | 2 |

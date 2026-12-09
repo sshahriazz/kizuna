@@ -414,6 +414,7 @@ Every line has a token: its colour is the shared token named here, its width is 
 |---|---|---|
 | `line-edge` | `border-edge` | Every edge of a raised surface, and of chips and reactions at rest |
 | `line-divider` | `border-subtle` | Dividers, pane edges, splitters at rest, table and header rules |
+| `line-text` | the text's colour | Lines on text: a link's underline, a strikethrough, the input method's composition underline; also a key cap's edge, in border-subtle. Thin in every identity |
 | `line-strong` | `border-strong` | Hovered cards and chips, the floating toolbar's edge, every raised edge in high contrast, the splitter on hover |
 | `line-control` | `border-control` | Inputs, checkboxes, radios, switch tracks, the composer (≥ 3:1 against their surface) |
 | `line-focus` | `focus-ring` | The keyboard focus ring, drawn inside the control; the splitter while focused or dragged |
@@ -433,7 +434,7 @@ Every line has a token: its colour is the shared token named here, its width is 
 - Widths are logical pixels: on Retina one logical pixel is two device pixels.
 - Dashed lines (GPUI `border_dashed`) are only for "add" places: the add-workspace tile, a drop zone.
 - A labelled divider ("Today", "New messages") centres its label between two `line-edge` rules in `border-subtle`; the label sits on a `corner-pill` chip (`bg-raised`, `border-edge`).
-- Text decorations take the line of their use: a link's or the composition's underline is `line-edge` in the text's colour, as is a strikethrough.
+- Text decorations stay thin whatever an identity's edges are (owner, 2026-12-09): a link's or the composition's underline is `line-text` in the text's colour, as is a strikethrough, and a key cap's edge is `line-text` too. Every part keeps `line-text` a hairline (checked, `geometry.TEXT_LINE_MAX`), so a part with thick edges never thickens text.
 
 ### 4.1 Depth: layers and one light source
 
@@ -1449,7 +1450,7 @@ Elevation: none (send: `shadow-button`). Density: the box and `size-icon-control
 | Part | Tokens |
 |---|---|
 | Text | The surrounding type role. **Accent link:** `accent-text`. **Plain link** (an author's name, a reply quote, a thread summary's time): the surrounding text colour |
-| Underline | `line-edge` in the link's colour (§4). Links inside message text and paragraphs are always underlined, so they never rely on colour alone (WCAG 1.4.1). Links that stand alone (a "View full profile" line) underline on hover and while pressed |
+| Underline | `line-text` in the link's colour (§4). Links inside message text and paragraphs are always underlined, so they never rely on colour alone (WCAG 1.4.1). Links that stand alone (a "View full profile" line) underline on hover and while pressed |
 | External mark | `external-link` at `size-icon-sm` after the text, when the link opens the browser |
 | Focus gutter | `space-1` of padding round the text, given back by a negative margin, so `ring-focus` never touches the glyphs (v1, as built) |
 
@@ -1633,7 +1634,7 @@ The same rendering in the composer, an edited message and message bodies in the 
 | Part | Tokens |
 |---|---|
 | Bold, italic | The text face's bold; its italic (§3.2, the part's §3) |
-| Strikethrough | A `line-edge` line through the text, in the text's colour |
+| Strikethrough | A `line-text` line through the text, in the text's colour |
 | Inline code | The code face at the `code` role's size (§3.2), `code-inline-text` on `code-inline-bg`, `radius-xs`, padding `space-1` at the sides. Inline code has its own pair, apart from the block's `code-text` on `code-bg` (9.6), so an identity can put blocks on a dark card and keep inline code a light chip in running text |
 | Link | `accent-text`, always underlined |
 | Mention | A pill: `mention-pill-text` on `mention-pill-bg`, `radius-xs`, padding `space-1` at the sides, the surrounding role at its mention weight (§3.2). It is one atomic piece while editing. Channel links (`#design`) use the same pill |
@@ -1641,7 +1642,7 @@ The same rendering in the composer, an edited message and message bodies in the 
 | Lists | Markers in `text-secondary` in a `space-6` gutter per level (• ◦ ▪; numbers count per level, tabular) |
 | Quote | A `line-quote` bar in `border-strong`, text inset `space-3-5`, in `text-secondary` |
 | Code block | As 9.6's code block |
-| Input method | Text being composed is underlined (`line-edge`, `text-primary`) |
+| Input method | Text being composed is underlined (`line-text`, `text-primary`) |
 | Emoji | In text, a glyph of the OS emoji font at the role's size, on its baseline, never taller than the line (§3.1). A message that is only emoji is jumbo (9.6, §8.8.2) |
 
 #### Pickers in the editor
@@ -2083,7 +2084,7 @@ Tags never truncate. Motion: none. Icons: none.
 
 #### Key cap
 
-Minimum width and height `size-badge`, padding `space-1` at the sides, `radius-xs`, `bg-control` with a `line-edge` edge in `border-subtle`; `micro` in `text-secondary`. Keys are written the way each OS writes them (§11.2) and spoken as words ("Command K"). Used in tooltips, the shortcut sheet, field triggers and the quick switcher's footer.
+Minimum width and height `size-badge`, padding `space-1` at the sides, `radius-xs`, `bg-control` with a `line-text` edge in `border-subtle`; `micro` in `text-secondary`. Keys are written the way each OS writes them (§11.2) and spoken as words ("Command K"). Used in tooltips, the shortcut sheet, field triggers and the quick switcher's footer.
 
 #### Chips
 

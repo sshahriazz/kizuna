@@ -38,6 +38,7 @@ LINES = {
     "line-stack": 2,
     "line-swatch": 2,
     "line-caret": 2,
+    "line-text": 1,
     "line-avatar": 0,
 }
 
