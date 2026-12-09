@@ -90,6 +90,10 @@ impl EntityInputHandler for TextEditor {
         _: &mut Window,
         _: &mut Context<Self>,
     ) -> Option<String> {
+        // A secret is never handed out, not even to the system's Look Up or Services.
+        if self.secret {
+            return None;
+        }
         let input = self.input_text();
         let start = utf16_to_utf8(&input, range.start);
         let end = utf16_to_utf8(&input, range.end).max(start);
@@ -126,6 +130,9 @@ impl EntityInputHandler for TextEditor {
     }
 
     fn unmark_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.disabled {
+            return;
+        }
         if let Some(text) = self.editor.preedit().map(|p| p.text.clone()) {
             self.apply(window, cx, false, |this| this.editor.commit_preedit(&text));
         }
@@ -146,7 +153,8 @@ impl EntityInputHandler for TextEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.disabled {
+        // Tab is a key, never text: where no one moves focus with it, it types nothing.
+        if self.disabled || text == "\t" {
             return;
         }
         let range = range.map(|r| self.doc_range(&r));
@@ -244,7 +252,7 @@ impl EntityInputHandler for TextEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.editor.preedit().is_some() {
+        if self.disabled || self.editor.preedit().is_some() {
             return;
         }
         let r = self.doc_range(&range);

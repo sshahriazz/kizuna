@@ -144,16 +144,14 @@ impl TextEditor {
         self.apply(window, cx, false, |this| this.editor.newline());
     }
 
-    /// Tab nests a list item (Shift-Tab un-nests it). Anywhere else Tab moves focus as it
-    /// does everywhere: never a keyboard trap, never a typed tab. (K8b: an open list picks
+    /// Tab nests a list item (Shift-Tab un-nests it). Anywhere else the key goes on to the
+    /// next binding, the kit's `FocusNext` and `FocusPrev`, so Tab moves focus as it does
+    /// everywhere and a modal around the field keeps it inside (`focus::modal_keys`): never
+    /// a keyboard trap, never a way out of one, never a typed tab. (K8b: an open list picks
     /// first.)
     pub(super) fn indent(&mut self, deeper: bool, window: &mut Window, cx: &mut Context<Self>) {
         if !self.apply(window, cx, false, |this| this.editor.indent(deeper)) {
-            if deeper {
-                window.focus_next(cx);
-            } else {
-                window.focus_prev(cx);
-            }
+            cx.propagate();
         }
     }
 

@@ -157,8 +157,9 @@ impl Element for EditorElement {
             None => laid.point_for(sel.head),
         };
         let lh = laid.line_height;
+        // A disabled field shows its text alone: no caret, no selection.
         let caret = caret_point
-            .filter(|_| sel.is_empty() || editor.preedit().is_some())
+            .filter(|_| !view.disabled && (sel.is_empty() || editor.preedit().is_some()))
             .map(|p| Bounds::new(p, size(caret_width, lh)));
         // A single-line field scrolls sideways to keep the caret in view.
         let mut scroll_x = view.scroll_x;
@@ -199,7 +200,7 @@ impl Element for EditorElement {
         scroll_y = scroll_y
             .min((laid.height - visible).max(px(0.0)))
             .max(px(0.0));
-        let selection = if editor.preedit().is_some() {
+        let selection = if view.disabled || editor.preedit().is_some() {
             Vec::new()
         } else {
             laid.selection_rects(sel.range())

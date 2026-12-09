@@ -215,14 +215,18 @@ impl TextEditor {
     }
 
     /// Disables the field: not editable, out of the Tab order, announced as unavailable,
-    /// drawn in the disabled colours. Like every kit control, a field disabled while it has
-    /// focus keeps it, so Tab goes on from there (the press core, `Press::wire_field`).
+    /// drawn in the disabled colours with no caret or selection. Like every kit control, a
+    /// field disabled while it has focus keeps it, so Tab goes on from there (the press core,
+    /// `Press::wire_field`). A composition under way is dropped, never committed later.
     pub fn set_disabled(&mut self, disabled: bool, cx: &mut Context<Self>) {
         if self.disabled == disabled {
             return;
         }
         self.disabled = disabled;
         self.drag = None;
+        if disabled {
+            self.editor.cancel_preedit();
+        }
         cx.notify();
     }
 
@@ -299,6 +303,18 @@ impl TextEditor {
     pub fn text_box(&self) -> Option<(Pixels, Pixels, Pixels)> {
         let laid = self.layout.as_ref()?;
         Some((laid.origin.y, laid.visible_height, self.scroll_y))
+    }
+
+    /// The text element's bounds in window coordinates, as last drawn: what GPUI hands the
+    /// input handler as `element_bounds`.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn text_bounds(&self) -> Option<gpui::Bounds<Pixels>> {
+        let laid = self.layout.as_ref()?;
+        Some(gpui::Bounds::new(
+            laid.origin,
+            gpui::size(laid.width, laid.visible_height),
+        ))
     }
 
     /// How tall the whole text is, as last laid out.

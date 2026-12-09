@@ -6,7 +6,7 @@ use gpui::{
     accesskit, transparent_black,
 };
 
-use super::{Layers, Look, Press, Shadow, Status, held};
+use super::{A11yChildren, Layers, Look, Press, Shadow, Status, held};
 use crate::{ActiveTheme as _, Theme};
 
 impl Press {
@@ -55,22 +55,9 @@ impl Press {
         if let Some(toggle) = toggle {
             el = el.aria_toggled(toggle.accessible());
         }
-        if disabled || busy || a11y_children.is_some() {
-            el = el.a11y_synthetic_children(move |b: &mut A11ySubtreeBuilder| {
-                mark(b.parent_node(), disabled, busy);
-                if let Some(children) = a11y_children {
-                    children(b);
-                }
-            });
-        }
+        el = a11y_slot(el, disabled, busy, a11y_children);
         if disabled {
-            // Out of the Tab order and deaf to presses; screen readers still list it. A
-            // control disabled while it has focus keeps its place, so Tab goes on from there;
-            // a menu item stays reachable by the arrow keys.
-            if let Some(focus) = focus.filter(|f| focusable_when_disabled || f.is_focused(window)) {
-                el = el.track_focus(&focus);
-            }
-            return el.cursor(CursorStyle::OperationNotAllowed);
+            return wire_disabled(el, focus, focusable_when_disabled, window);
         }
         if let (Some(focus), Some(look)) = (&focus, &looks.focus) {
             el = el.focus_ring(focus, look, &theme);
@@ -102,8 +89,43 @@ impl Press {
     }
 }
 
+/// The accessibility slot: the disabled and busy marks, then the component's own children
+/// ([`Press::a11y_children`]). Every pressable and every field goes through it.
+pub(super) fn a11y_slot(
+    el: Stateful<Div>,
+    disabled: bool,
+    busy: bool,
+    children: Option<A11yChildren>,
+) -> Stateful<Div> {
+    if !(disabled || busy || children.is_some()) {
+        return el;
+    }
+    el.a11y_synthetic_children(move |b: &mut A11ySubtreeBuilder| {
+        mark(b.parent_node(), disabled, busy);
+        if let Some(children) = children {
+            children(b);
+        }
+    })
+}
+
+/// A disabled control or field: out of the Tab order and deaf to the pointer; screen readers
+/// still list it. One disabled while it has focus keeps its place, so Tab goes on from
+/// there; `keep_focusable` keeps it reachable anyway (a menu item, by the arrow keys).
+pub(super) fn wire_disabled(
+    el: Stateful<Div>,
+    focus: Option<FocusHandle>,
+    keep_focusable: bool,
+    window: &Window,
+) -> Stateful<Div> {
+    let mut el = el;
+    if let Some(focus) = focus.filter(|f| keep_focusable || f.is_focused(window)) {
+        el = el.track_focus(&focus);
+    }
+    el.cursor(CursorStyle::OperationNotAllowed)
+}
+
 /// Tells screen readers a control is unavailable or busy.
-pub(super) fn mark(node: &mut accesskit::Node, disabled: bool, busy: bool) {
+fn mark(node: &mut accesskit::Node, disabled: bool, busy: bool) {
     if disabled {
         node.set_disabled();
     }

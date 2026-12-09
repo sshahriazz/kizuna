@@ -119,7 +119,8 @@ fn run(
         font.weight = fonts.mention;
         color = c.mention_pill_text;
         background = Some(c.mention_pill_bg);
-    } else if marks.bold && !inline_code {
+    } else if marks.bold && !(marks.code || place.code_block) {
+        // The code face is never bold (docs/04 §3.2).
         font.weight = fonts.bold;
     }
     if marks.italic && !marks.code && !place.code_block {

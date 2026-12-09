@@ -6,12 +6,9 @@
 
 use std::sync::Arc;
 
-use gpui::{
-    A11ySubtreeBuilder, App, CursorStyle, Div, InteractiveElement, Refineable, Stateful,
-    StatefulInteractiveElement, Styled, Window,
-};
+use gpui::{App, CursorStyle, Div, InteractiveElement, Refineable, Stateful, Styled, Window};
 
-use super::wire::{FocusRing, mark, rest_style};
+use super::wire::{FocusRing, a11y_slot, rest_style, wire_disabled};
 use super::{Layers, Press, Status};
 use crate::ActiveTheme as _;
 
@@ -50,21 +47,9 @@ impl Press {
             );
             el.style().refine(&rest_style(&looks.rest, &theme));
         }
-        if disabled || a11y_children.is_some() {
-            el = el.a11y_synthetic_children(move |b: &mut A11ySubtreeBuilder| {
-                mark(b.parent_node(), disabled, false);
-                if let Some(children) = a11y_children {
-                    children(b);
-                }
-            });
-        }
+        el = a11y_slot(el, disabled, false, a11y_children);
         if disabled {
-            // Out of the Tab order; one disabled while it has focus keeps its place, so Tab
-            // goes on from there.
-            if let Some(focus) = focus.filter(|f| f.is_focused(window)) {
-                el = el.track_focus(&focus);
-            }
-            return el.cursor(CursorStyle::OperationNotAllowed);
+            return wire_disabled(el, focus, false, window);
         }
         if let Some(focus) = &focus {
             el = match looks.as_ref().and_then(|looks| looks.focus.as_ref()) {

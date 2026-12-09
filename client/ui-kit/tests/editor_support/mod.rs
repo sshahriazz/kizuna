@@ -1,7 +1,9 @@
 //! Small fixture windows for the editor's tests (moved from v1's editor and Gallery tests):
-//! an editor alone in a window, and the composer inside a scrolling page.
+//! an editor alone in a window, the composer inside a scrolling page, and a form ([`form`]).
 
 #![allow(dead_code)]
+
+pub mod form;
 
 use std::cell::Cell;
 use std::rc::Rc;

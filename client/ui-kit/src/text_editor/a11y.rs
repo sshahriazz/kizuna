@@ -96,23 +96,14 @@ impl TextEditor {
 /// Adds the runs and the selection as synthetic children of the field's node; `invalid`
 /// flags a value with an error.
 pub(super) fn children(builder: &mut A11ySubtreeBuilder, text: AccessibleText, invalid: bool) {
-    if invalid {
-        builder.parent_node().set_invalid(accesskit::Invalid::True);
-    }
+    mark_invalid(builder.parent_node(), invalid);
     let ids: Vec<accesskit::NodeId> = text
         .runs
         .into_iter()
         .enumerate()
         .map(|(i, run)| {
             let id = builder.synthetic_node_id(i);
-            let mut node = accesskit::Node::new(Role::TextRun);
-            node.set_character_lengths(
-                run.chars()
-                    .map(|c| u8::try_from(c.len_utf8()).unwrap_or(4))
-                    .collect::<Vec<u8>>(),
-            );
-            node.set_value(run);
-            builder.push_child(id, node);
+            builder.push_child(id, run_node(run));
             id
         })
         .collect();
@@ -126,5 +117,45 @@ pub(super) fn children(builder: &mut A11ySubtreeBuilder, text: AccessibleText, i
         builder
             .parent_node()
             .set_text_selection(accesskit::TextSelection { anchor, focus });
+    }
+}
+
+/// Flags a value with an error (`aria-invalid`), or clears the flag.
+fn mark_invalid(node: &mut accesskit::Node, invalid: bool) {
+    if invalid {
+        node.set_invalid(accesskit::Invalid::True);
+    } else {
+        node.clear_invalid();
+    }
+}
+
+/// One line as a text run: its text, and each character's length in bytes.
+fn run_node(run: String) -> accesskit::Node {
+    let mut node = accesskit::Node::new(Role::TextRun);
+    node.set_character_lengths(
+        run.chars()
+            .map(|c| u8::try_from(c.len_utf8()).unwrap_or(4))
+            .collect::<Vec<u8>>(),
+    );
+    node.set_value(run);
+    node
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_error_marks_the_value_invalid_and_runs_count_bytes() {
+        let mut node = accesskit::Node::new(Role::TextInput);
+        mark_invalid(&mut node, false);
+        assert_eq!(node.invalid(), None, "no error, no flag");
+        mark_invalid(&mut node, true);
+        assert_eq!(node.invalid(), Some(accesskit::Invalid::True));
+        mark_invalid(&mut node, false);
+        assert_eq!(node.invalid(), None, "fixed, the flag goes");
+        let run = run_node("aé🙂".to_owned());
+        assert_eq!(run.value(), Some("aé🙂"));
+        assert_eq!(run.character_lengths(), &[1u8, 2, 4][..]);
     }
 }

@@ -71,7 +71,12 @@ impl Render for TextEditor {
             })
             .type_style(&theme.text.body)
             .child(EditorElement::new(cx.entity()));
-        let el = if disabled { el } else { self.listen(el, cx) };
+        // A disabled field still scrolls, so all of its text stays readable.
+        let el = if disabled {
+            el.on_scroll(cx.listener(Self::wheel))
+        } else {
+            self.listen(el, cx)
+        };
         let layers = layers(&theme, invalid);
         Press::default()
             .focusable(&self.focus)

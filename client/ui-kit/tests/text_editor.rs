@@ -120,7 +120,7 @@ fn enter_submits_single_line_fields(cx: &mut TestAppContext) {
 #[gpui::test]
 fn tab_nests_list_items_and_is_never_typed(cx: &mut TestAppContext) {
     let (view, cx) = open(cx, rich);
-    // Outside a list Tab is not consumed (it moves focus) and types nothing.
+    // Outside a list Tab goes on to the window (which moves focus) and types nothing.
     cx.simulate_input("plain");
     cx.simulate_keystrokes("tab");
     assert_eq!(debug(&view, cx), "plain\n");
@@ -156,9 +156,13 @@ fn input_methods_compose_outside_the_document(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn input_methods_find_the_text_on_screen(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx, rich);
-    cx.simulate_input("ab");
+fn input_methods_find_the_text_where_it_is_drawn(cx: &mut TestAppContext) {
+    // A single-line field scrolled sideways: the boxes are the element's origin plus the
+    // text's place, less the scroll.
+    let (view, cx) = open(cx, |cx| TextEditor::single_line("Name", cx));
+    let typed = "word ".repeat(200);
+    cx.simulate_input(&typed);
+    let end = typed.len();
     cx.update(|window, cx| {
         view.update(cx, |v, cx| {
             v.replace_and_mark_text_in_range(None, "にほ", Some(2..2), window, cx);
@@ -167,18 +171,61 @@ fn input_methods_find_the_text_on_screen(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.update(|window, cx| {
         view.update(cx, |v, cx| {
-            let origin = v.caret_bounds(0).expect("laid out").origin;
-            let element = gpui::Bounds::new(origin, gpui::size(gpui::px(400.0), gpui::px(80.0)));
+            let element = v.text_bounds().expect("drawn");
             let start = v
-                .bounds_for_range(2..2, element, window, cx)
+                .bounds_for_range(end..end, element, window, cx)
                 .expect("the composition's start");
-            let end = v
-                .bounds_for_range(4..4, element, window, cx)
+            let after = v
+                .bounds_for_range(end + 2..end + 2, element, window, cx)
                 .expect("its end");
-            assert_eq!(start.top(), end.top(), "one line");
-            assert!(end.left() > start.left(), "the candidate window follows it");
-            let index = v.character_index_for_point(end.origin, window, cx);
+            assert_eq!(
+                start.top(),
+                element.top(),
+                "one line, not scrolled up or down"
+            );
+            assert!(
+                after.left() > start.left(),
+                "the candidate window follows it"
+            );
+            assert!(
+                start.left() >= element.left() && after.left() <= element.right(),
+                "the composition is in view: {start:?} {after:?} in {element:?}"
+            );
+            let first = v
+                .bounds_for_range(0..0, element, window, cx)
+                .expect("the first character");
+            assert!(
+                first.left() < element.left(),
+                "the start scrolled out of view"
+            );
+            assert_eq!(Some(first.origin), v.caret_bounds(0).map(|b| b.origin));
+            let index = v.character_index_for_point(after.origin, window, cx);
             assert!(index.is_some(), "a point on the text has an index");
+        });
+    });
+}
+
+#[gpui::test]
+fn input_methods_get_one_box_per_line_of_a_selection(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx, |cx| TextEditor::multi_line("Notes", cx));
+    cx.simulate_input("one");
+    cx.simulate_keystrokes("enter");
+    cx.simulate_input("two");
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        view.update(cx, |v, cx| {
+            let element = v.text_bounds().expect("drawn");
+            let word = v.selection_bounds_for_range(0..3, element, window, cx);
+            assert_eq!(word.len(), 1, "one line, one box");
+            assert_eq!(word[0].origin, element.origin, "from the element's corner");
+            assert!(word[0].size.width > gpui::px(0.0));
+            let both = v.selection_bounds_for_range(0..7, element, window, cx);
+            assert_eq!(both.len(), 2, "two lines, two boxes");
+            assert!(both[1].top() > both[0].top());
+            assert!(
+                both.iter().all(|b| element.contains(&b.origin)),
+                "inside the field: {both:?} in {element:?}"
+            );
         });
     });
 }
@@ -315,6 +362,10 @@ fn an_installed_clipboard_backend_carries_every_copy_and_paste(cx: &mut TestAppC
     );
 }
 
+/// Same keys in the same context only: the registry groups by keys and context, so an editor
+/// binding over a kit binding in another context (Tab: `Indent` in the editor, the kit's
+/// `FocusNext` around it) is not a clash. The editor hands such keys on when it has no use
+/// for them; `text_editor_states.rs` checks Tab reaches the form and a modal's trap.
 #[test]
 fn the_editors_shortcuts_never_clash_with_the_kits_on_any_os() {
     use gpui::OperatingSystem;
