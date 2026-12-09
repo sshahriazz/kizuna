@@ -184,6 +184,7 @@ fn layout_rules_match() {
             (layout.splitter_grab, &rules["splitter_grab"]),
             (layout.splitter_key_step, &rules["splitter_key_step"]),
             (layout.rail_top, &rules["rail_top"]),
+            (layout.list_overdraw, &rules["list_overdraw"]),
             (
                 layout.rail_unread_pill_height,
                 &rules["rail_unread_pill"]["height"],

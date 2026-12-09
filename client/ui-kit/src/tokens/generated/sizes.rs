@@ -380,6 +380,8 @@ pub struct Layout {
     pub compact_sheet_height_fraction: f32,
     /// Layout rule `composer max fraction`.
     pub composer_max_fraction: f32,
+    /// Layout rule `list overdraw`.
+    pub list_overdraw: Pixels,
     /// Layout rule `overlay window margin`.
     pub overlay_window_margin: Pixels,
     /// Layout rule `rail active pill height fraction`.
@@ -427,6 +429,7 @@ impl Layout {
             compact_dialog_margin: px(16.0),
             compact_sheet_height_fraction: 0.85,
             composer_max_fraction: 0.4,
+            list_overdraw: px(800.0),
             overlay_window_margin: px(8.0),
             rail_active_pill_height_fraction: 0.62,
             rail_top: px(12.0),

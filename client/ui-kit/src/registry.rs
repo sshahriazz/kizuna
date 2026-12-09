@@ -11,7 +11,9 @@ use gpui::{AnyElement, App, Window};
 
 use crate::overlay::OverlayFixture;
 use crate::press::Specimen;
+use crate::scroll::Scrollbar;
 use crate::text_editor::TextEditor;
+use crate::virtual_list::VirtualList;
 
 /// Where a component belongs: the families of docs/04 §9, plus the foundation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -165,6 +167,8 @@ pub const COMPONENTS: &[Entry] = &[
     Entry::of::<crate::shell::Pane>(),
     Entry::of::<crate::shell::Splitter>(),
     Entry::of::<crate::shell::PaneHeader>(),
+    Entry::of::<Scrollbar>(),
+    Entry::of::<VirtualList>(),
     Entry::of::<OverlayFixture>(),
 ];
 

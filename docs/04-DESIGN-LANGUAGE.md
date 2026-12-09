@@ -1961,7 +1961,7 @@ The Kizuna mark (drawn by the kit, §8.1) centred on `bg-app`; under it, `space-
 
 | Part | Tokens |
 |---|---|
-| List | `bg-app`. Content capped at `layout-reading-max` and centred in wide windows. Newest at the bottom; only rows on screen (plus about 800 px either side) are laid out |
+| List | `bg-app`. Content capped at `layout-reading-max` and centred in wide windows. Newest at the bottom; only rows on screen (plus the layout rule `list_overdraw`, 800 px, either side) are laid out; rows not yet laid out count at the mean height of the rows on screen, so the scrollbar is near right before they are measured |
 | Ends | At the bottom it stays there as messages arrive; scrolled up, nothing moves and the jump pill counts what arrived. Older history loads a page at a time as the reader nears the oldest loaded message, and what is on screen doesn't move (v1, as built) |
 | Keyboard place | The plate of the keyboard's message shows `bg-hover` and `ring-focus` inside it, so the text never shifts |
 | Typing line | Its `layout-typing-line` is reserved under the list (§5), so the list never moves when someone starts typing |

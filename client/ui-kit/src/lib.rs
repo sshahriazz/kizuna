@@ -21,6 +21,7 @@ pub mod prelude;
 pub mod press;
 pub mod registry;
 pub mod responsive;
+pub mod scroll;
 pub mod shell;
 pub mod shortcuts;
 pub mod text_editor;
@@ -29,6 +30,7 @@ pub mod tokens;
 pub mod traits;
 pub mod typography;
 mod vendored;
+pub mod virtual_list;
 
 pub use shortcuts::Shortcut;
 pub use shortcuts::actions::{

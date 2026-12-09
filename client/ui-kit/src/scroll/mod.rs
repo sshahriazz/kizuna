@@ -1,0 +1,46 @@
+//! Scroll areas (docs/04 §9.5 Scrollbar): GPUI draws no scrollbar, so a pane that scrolls gets
+//! one from here. The thumb is `size-scrollbar` wide (wider while hovered or dragged),
+//! `space-0-5` in from the edge on a `size-scrollbar` track, `border-strong` at rest and
+//! `text-muted` while hot, and shows only while the content overflows, with no fade. Drag the
+//! thumb, press the track to jump, or use the wheel over it (it goes through to the pane).
+//!
+//! Place [`scrollbar`] as the last child of a `relative()` box that holds the scrolling element
+//! (which `track_scroll`s the same handle), or [`list_scrollbar`] over a GPUI `list`. It is
+//! drawn and handled at paint time from the current scroll state, so it never lags a frame
+//! behind the content. Keyboard and screen-reader users scroll by moving focus, as everywhere
+//! else: the bar is pointer-only and takes no focus.
+//!
+//! [`ContainScroll`] keeps the wheel inside a scroller nested in another one. The thumb's maths
+//! ([`Track`]) is plain numbers, tested without a window.
+
+mod bar;
+mod preview;
+mod source;
+mod thumb;
+
+use gpui::{InteractiveElement, ScrollHandle};
+
+pub use bar::{Scrollbar, list_scrollbar, scrollbar};
+pub use thumb::{Thumb, Track};
+
+/// Keeps the wheel inside a scroller that sits inside another one (a list in a dialog): GPUI
+/// hands a wheel event to every scroller under the pointer, so without this the dialog scrolls
+/// along with its list. Like CSS `overscroll-behavior: contain`, it holds the wheel even at the
+/// list's ends; a list too short to scroll lets it through to the outer scroller. Pass the
+/// handle the element `track_scroll`s.
+pub trait ContainScroll: InteractiveElement + Sized {
+    #[must_use]
+    fn contain_scroll(self, handle: &ScrollHandle) -> Self {
+        let handle = handle.clone();
+        // GPUI runs the element's own scroll before this listener, so the pane still moves;
+        // only its ancestors don't.
+        self.on_scroll(move |_, _, cx| {
+            let max = handle.max_offset();
+            if max.y > gpui::Pixels::ZERO || max.x > gpui::Pixels::ZERO {
+                cx.stop_propagation();
+            }
+        })
+    }
+}
+
+impl<E: InteractiveElement> ContainScroll for E {}
