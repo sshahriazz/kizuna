@@ -1,11 +1,13 @@
-//! Preferences and layout (slice 3.6) against a real PostgreSQL, and a
-//! sign-in's device being new or known (slice 3.5).
+//! Preferences and layout (slice 3.6) against a real PostgreSQL, the old
+//! appearance moved by migration 0007 (C34), and a sign-in's device being
+//! new or known (slice 3.5).
 
 mod common;
 
 use common::{TestDb, device};
 use kizuna_contract_identity::preferences::{
-    self as contract, Density, LayoutState, Preferences, Theme, UpdateLayout, UpdatePreferences,
+    self as contract, Contrast, Density, Identity, LayoutState, Mode, Preferences, UpdateLayout,
+    UpdatePreferences,
 };
 use kizuna_contract_identity::sections::{Change, PlaceChannel, SectionChange, SidebarSection};
 use kizuna_module_identity::Error;
@@ -36,7 +38,7 @@ async fn preferences_merge_field_by_field() {
         .update_preferences(
             ada,
             &set(Preferences {
-                theme: Some(Theme::Dark.into()),
+                mode: Some(Mode::Dark.into()),
                 keybindings: [("app.search".to_owned(), "secondary-j".to_owned())].into(),
                 ..Preferences::default()
             }),
@@ -44,12 +46,12 @@ async fn preferences_merge_field_by_field() {
         .await
         .unwrap();
     assert!(changed);
-    assert_eq!((now.theme(), now.version), (Theme::Dark, 1));
+    assert_eq!((now.mode(), now.version), (Mode::Dark, 1));
     let (same, changed) = store
         .update_preferences(
             ada,
             &set(Preferences {
-                theme: Some(Theme::Dark.into()),
+                mode: Some(Mode::Dark.into()),
                 ..Preferences::default()
             }),
         )
@@ -84,8 +86,8 @@ async fn preferences_merge_field_by_field() {
     }
     let (after, _) = store.preferences(ada).await.unwrap();
     assert_eq!(
-        (after.theme(), after.density(), after.reduce_motion),
-        (Theme::Dark, Density::Compact, Some(true))
+        (after.mode(), after.density(), after.reduce_motion),
+        (Mode::Dark, Density::Compact, Some(true))
     );
     assert_eq!(after.keybindings.len(), 6, "app.search and s.1, 3, 5, 7, 9");
     assert_eq!(after.version, 11);
@@ -136,6 +138,112 @@ async fn preferences_merge_field_by_field() {
         Preferences::default()
     );
     db.drop().await;
+}
+
+/// Old appearance rows (3.6's `theme` and `increase_contrast`) read back as
+/// mode and contrast once migration 0007 has run, each path with a new
+/// version; new keys win over old ones; rows without old keys, and a second
+/// run, change nothing.
+#[tokio::test]
+async fn old_appearance_reads_back_migrated() {
+    let Some(db) = TestDb::new().await else {
+        return;
+    };
+    let id = db.identity();
+    let store = id.store();
+    // (stored before C34, at version 3) → (mode, contrast, version after).
+    let cases: [(&str, Option<Mode>, Option<Contrast>, i64); 8] = [
+        (r#"{"theme": "system"}"#, Some(Mode::System), None, 4),
+        (r#"{"theme": "light"}"#, Some(Mode::Light), None, 4),
+        (
+            r#"{"theme": "dark", "increase_contrast": false}"#,
+            Some(Mode::Dark),
+            Some(Contrast::System),
+            4,
+        ),
+        (
+            r#"{"theme": "high_contrast"}"#,
+            None,
+            Some(Contrast::High),
+            4,
+        ),
+        (
+            r#"{"theme": "high_contrast", "increase_contrast": true}"#,
+            None,
+            Some(Contrast::High),
+            4,
+        ),
+        (
+            r#"{"increase_contrast": true}"#,
+            None,
+            Some(Contrast::System),
+            4,
+        ),
+        (
+            r#"{"theme": "light", "mode": "dark", "contrast": "standard"}"#,
+            Some(Mode::Dark),
+            Some(Contrast::Standard),
+            4,
+        ),
+        (r#"{"mode": "dark"}"#, Some(Mode::Dark), None, 3),
+    ];
+    let mut people = Vec::new();
+    for (i, (old, ..)) in cases.iter().enumerate() {
+        let who = db.person(&id, &format!("p{i}")).await;
+        // With other settings beside the old keys: they stay.
+        let value = old.replacen('{', r#"{"density": "compact", "focus_rings": true, "#, 1);
+        sqlx::query(
+            "INSERT INTO identity.user_preferences (principal_id, kind, value, version)
+             VALUES ($1, 'appearance', $2::text::jsonb, 3)",
+        )
+        .bind(who)
+        .bind(value)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+        people.push(who);
+    }
+    rerun_0007(&db).await;
+    for (who, (old, mode, contrast, version)) in people.iter().zip(cases) {
+        let (p, _) = store.preferences(*who).await.unwrap();
+        let want = Preferences {
+            mode: mode.map(Into::into),
+            contrast: contrast.map(Into::into),
+            density: Some(Density::Compact.into()),
+            focus_rings: Some(true),
+            version,
+            ..Preferences::default()
+        };
+        assert_eq!(p, want, "{old}");
+        assert_eq!(p.shown_identity(), Identity::Matsuri, "never picked");
+    }
+    // A second run finds no old keys: nothing changes, not even a version.
+    let before = read_all(store, &people).await;
+    rerun_0007(&db).await;
+    assert_eq!(read_all(store, &people).await, before);
+    db.drop().await;
+}
+
+/// Runs migration 0007 again, as on a database that had old rows.
+async fn rerun_0007(db: &TestDb) {
+    sqlx::query("DELETE FROM identity._sqlx_migrations WHERE version = 7")
+        .execute(&db.pool)
+        .await
+        .expect("forget 0007");
+    kizuna_module_identity::migrate(&db.pool)
+        .await
+        .expect("0007 again");
+}
+
+async fn read_all(
+    store: &kizuna_module_identity::Store,
+    people: &[uuid::Uuid],
+) -> Vec<Preferences> {
+    let mut all = Vec::new();
+    for who in people {
+        all.push(store.preferences(*who).await.expect("read").0);
+    }
+    all
 }
 
 /// The layout: widths and switches set, categories collapsed and

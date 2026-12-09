@@ -2,10 +2,14 @@
 //! (the contract's field names), changed by patches merged under the
 //! row's lock (`kizuna_contract_identity::preferences::apply_*`), so two
 //! devices changing different settings at once both count. A patch that
-//! changes nothing writes nothing.
+//! changes nothing writes nothing. The appearance's choices are stored by
+//! name, the contract's enum value without its prefix, in lower case
+//! (`MODE_DARK` → `"dark"`); the old `theme` and `increase_contrast` were
+//! moved to mode and contrast by migration 0007 (C34).
 
 use kizuna_contract_identity::preferences::{
-    self as contract, Density, LayoutState, Preferences, Theme, UpdateLayout, UpdatePreferences,
+    self as contract, Contrast, Density, Identity, LayoutState, Mode, Preferences, UpdateLayout,
+    UpdatePreferences,
 };
 use kizuna_contract_identity::sections::SidebarSection;
 use serde_json::{Map, Value, json};
@@ -18,38 +22,43 @@ use crate::Error;
 const APPEARANCE: &str = "appearance";
 const LAYOUT: &str = "layout";
 
-fn theme_name(t: Theme) -> &'static str {
-    match t {
-        Theme::System | Theme::Unspecified => "system",
-        Theme::Light => "light",
-        Theme::Dark => "dark",
-        Theme::HighContrast => "high_contrast",
-    }
+/// A contract enum stored by name (`PREFIX` and its value's name).
+trait Named: TryFrom<i32> + Into<i32> + Copy {
+    const PREFIX: &'static str;
+    fn proto_name(self) -> &'static str;
+    fn of_proto_name(name: &str) -> Option<Self>;
 }
 
-fn theme_of(name: &str) -> Option<Theme> {
-    Some(match name {
-        "system" => Theme::System,
-        "light" => Theme::Light,
-        "dark" => Theme::Dark,
-        "high_contrast" => Theme::HighContrast,
-        _ => return None,
-    })
+macro_rules! named {
+    ($($t:ty => $prefix:literal),*) => {$(
+        impl Named for $t {
+            const PREFIX: &'static str = $prefix;
+            fn proto_name(self) -> &'static str {
+                self.as_str_name()
+            }
+            fn of_proto_name(name: &str) -> Option<Self> {
+                Self::from_str_name(name)
+            }
+        }
+    )*};
 }
 
-fn density_name(d: Density) -> &'static str {
-    match d {
-        Density::Comfortable | Density::Unspecified => "comfortable",
-        Density::Compact => "compact",
-    }
+named!(Mode => "MODE_", Contrast => "CONTRAST_", Identity => "IDENTITY_", Density => "DENSITY_");
+
+/// The stored name of `raw` (none for `UNSPECIFIED` or a value not listed).
+fn name_of<E: Named>(raw: Option<i32>) -> Option<String> {
+    let name = E::try_from(raw?)
+        .ok()?
+        .proto_name()
+        .strip_prefix(E::PREFIX)?;
+    (name != "UNSPECIFIED").then(|| name.to_ascii_lowercase())
 }
 
-fn density_of(name: &str) -> Option<Density> {
-    Some(match name {
-        "comfortable" => Density::Comfortable,
-        "compact" => Density::Compact,
-        _ => return None,
-    })
+/// The value stored at `key`, back (none when it isn't one of the list).
+fn named_at<E: Named>(v: &Value, key: &str) -> Option<i32> {
+    let name = v.get(key)?.as_str()?;
+    let raw = E::of_proto_name(&format!("{}{}", E::PREFIX, name.to_ascii_uppercase()))?.into();
+    (name_of::<E>(Some(raw)).as_deref() == Some(name)).then_some(raw)
 }
 
 /// Sets `key` when `value` is.
@@ -71,25 +80,14 @@ fn bool_at(v: &Value, key: &str) -> Option<bool> {
 #[must_use]
 pub fn preferences_json(p: &Preferences) -> Value {
     let mut m = Map::new();
-    put(
-        &mut m,
-        "theme",
-        p.theme
-            .and_then(|t| Theme::try_from(t).ok())
-            .map(theme_name),
-    );
-    put(
-        &mut m,
-        "density",
-        p.density
-            .and_then(|d| Density::try_from(d).ok())
-            .map(density_name),
-    );
+    put(&mut m, "mode", name_of::<Mode>(p.mode));
+    put(&mut m, "contrast", name_of::<Contrast>(p.contrast));
+    put(&mut m, "identity", name_of::<Identity>(p.identity));
+    put(&mut m, "density", name_of::<Density>(p.density));
     put(&mut m, "text_size_percent", p.text_size_percent);
     put(&mut m, "reduce_motion", p.reduce_motion);
     put(&mut m, "focus_rings", p.focus_rings);
     put(&mut m, "underline_links", p.underline_links);
-    put(&mut m, "increase_contrast", p.increase_contrast);
     put(&mut m, "announce_new_messages", p.announce_new_messages);
     put(&mut m, "composer_expanded", p.composer_expanded);
     if !p.keybindings.is_empty() {
@@ -108,21 +106,14 @@ pub fn preferences_json(p: &Preferences) -> Value {
 #[must_use]
 pub fn preferences_of(v: &Value, version: i64) -> Preferences {
     Preferences {
-        theme: v
-            .get("theme")
-            .and_then(Value::as_str)
-            .and_then(theme_of)
-            .map(Into::into),
-        density: v
-            .get("density")
-            .and_then(Value::as_str)
-            .and_then(density_of)
-            .map(Into::into),
+        mode: named_at::<Mode>(v, "mode"),
+        contrast: named_at::<Contrast>(v, "contrast"),
+        identity: named_at::<Identity>(v, "identity"),
+        density: named_at::<Density>(v, "density"),
         text_size_percent: u32_at(v, "text_size_percent"),
         reduce_motion: bool_at(v, "reduce_motion"),
         focus_rings: bool_at(v, "focus_rings"),
         underline_links: bool_at(v, "underline_links"),
-        increase_contrast: bool_at(v, "increase_contrast"),
         announce_new_messages: bool_at(v, "announce_new_messages"),
         composer_expanded: bool_at(v, "composer_expanded"),
         keybindings: v
@@ -360,26 +351,59 @@ mod tests {
     #[test]
     fn preferences_round_trip_as_json() {
         let p = Preferences {
-            theme: Some(Theme::HighContrast.into()),
+            mode: Some(Mode::Dark.into()),
+            contrast: Some(Contrast::High.into()),
+            identity: Some(Identity::Washi.into()),
             density: Some(Density::Compact.into()),
             text_size_percent: Some(120),
             reduce_motion: Some(true),
             focus_rings: Some(false),
             underline_links: None,
-            increase_contrast: Some(true),
             announce_new_messages: Some(false),
             composer_expanded: Some(true),
             keybindings: [("app.search".to_owned(), String::new())].into(),
             version: 7,
         };
         let v = preferences_json(&p);
-        assert_eq!(v["theme"], "high_contrast");
+        assert_eq!(
+            (&v["mode"], &v["contrast"], &v["identity"], &v["density"]),
+            (
+                &json!("dark"),
+                &json!("high"),
+                &json!("washi"),
+                &json!("compact")
+            )
+        );
         assert!(v.get("underline_links").is_none(), "unset stays unset");
         assert_eq!(preferences_of(&v, 7), p);
+        // Not one of the list (or not as preferences_json writes it): left
+        // out. The old keys are migration 0007's, never read here.
         assert_eq!(
-            preferences_of(&json!({"theme": "neon", "text_size_percent": -1}), 0),
+            preferences_of(
+                &json!({
+                    "mode": "neon", "contrast": "HIGH", "identity": "unspecified",
+                    "density": 2, "text_size_percent": -1,
+                    "theme": "dark", "increase_contrast": true
+                }),
+                0
+            ),
             Preferences::default()
         );
+        // Every listed value round-trips; Unspecified is never stored.
+        for raw in 0..=3 {
+            let p = Preferences {
+                mode: Some(raw),
+                contrast: Some(raw),
+                identity: Some(raw),
+                ..Preferences::default()
+            };
+            let back = preferences_of(&preferences_json(&p), 0);
+            let want = (raw != 0).then_some(raw);
+            assert_eq!(
+                (back.mode, back.contrast, back.identity),
+                (want, want, want)
+            );
+        }
     }
 
     #[test]

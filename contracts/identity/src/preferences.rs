@@ -4,12 +4,17 @@
 //! `proto/kizuna/identity/v1/preferences.proto`, and how a patch applies
 //! ([`apply_preferences`], [`apply_layout`]), the same in the apps and on
 //! the server.
+//!
+//! Appearance is four choices (docs/04 §0, Preferences; C34): the
+//! [`Identity`] (not set until the person picks one: [`DEFAULT_IDENTITY`]
+//! is shown), the [`Mode`], the [`Contrast`] and the [`Density`]. Mode and
+//! contrast together give the theme; `System` follows the OS.
 
 use std::collections::HashSet;
 
 pub use super::generated::{
-    Density, FetchPreferences, LayoutState, LayoutUpdated, Preferences, PreferencesUpdated,
-    SyncedPreferences, Theme, UpdateLayout, UpdatePreferences,
+    Contrast, Density, FetchPreferences, Identity, LayoutState, LayoutUpdated, Mode, Preferences,
+    PreferencesUpdated, SyncedPreferences, UpdateLayout, UpdatePreferences,
 };
 pub use prost::Message;
 
@@ -30,6 +35,11 @@ pub const PREFERENCES_TYPE: &str = "type.googleapis.com/kizuna.identity.v1.Prefe
 /// The `Any` type of a [`LayoutState`] reply.
 pub const LAYOUT_TYPE: &str = "type.googleapis.com/kizuna.identity.v1.LayoutState";
 
+/// The identity shown while the person hasn't picked one (docs/04 §0:
+/// Matsuri, the default identity; `design-tokens.json`'s
+/// `default_identity`).
+pub const DEFAULT_IDENTITY: Identity = Identity::Matsuri;
+
 /// Text size, in percent.
 pub const TEXT_SIZE_MIN: u32 = 90;
 pub const TEXT_SIZE_MAX: u32 = 130;
@@ -49,13 +59,31 @@ pub const COLLAPSED_MAX: usize = 500;
 /// The most categories one patch collapses or expands.
 pub const CATEGORIES_PER_PATCH: usize = 100;
 
-pub const BAD_THEME: &str = "Choose a theme from the list.";
+pub const BAD_MODE: &str = "Choose a mode from the list.";
+pub const BAD_CONTRAST: &str = "Choose a contrast from the list.";
+pub const BAD_IDENTITY: &str = "Choose an identity from the list.";
 pub const BAD_DENSITY: &str = "Choose a density from the list.";
 pub const BAD_TEXT_SIZE: &str = "Text size goes from 90 to 130 percent.";
 pub const BAD_SHORTCUT: &str = "That shortcut can't be saved.";
 pub const TOO_MANY_SHORTCUTS: &str = "Too many changed shortcuts.";
 pub const BAD_WIDTH: &str = "That width is out of range.";
 pub const BAD_CATEGORY: &str = "That category can't be saved.";
+
+impl Preferences {
+    /// The identity shown: the one picked, or [`DEFAULT_IDENTITY`].
+    #[must_use]
+    pub fn shown_identity(&self) -> Identity {
+        self.identity
+            .and_then(|i| Identity::try_from(i).ok())
+            .filter(|i| *i != Identity::Unspecified)
+            .unwrap_or(DEFAULT_IDENTITY)
+    }
+}
+
+/// `value`, when set, is one of the list (never `UNSPECIFIED`, `0`).
+fn listed<E: TryFrom<i32> + PartialEq>(value: Option<i32>, unspecified: &E) -> bool {
+    value.is_none_or(|v| E::try_from(v).is_ok_and(|e| e != *unspecified))
+}
 
 fn shortcut_ok(id: &str, keys: &str) -> bool {
     !id.is_empty()
@@ -77,14 +105,16 @@ pub fn apply_preferences(
     patch: &UpdatePreferences,
 ) -> Result<bool, &'static str> {
     let set = patch.set.clone().unwrap_or_default();
-    if let Some(t) = set.theme
-        && matches!(Theme::try_from(t), Ok(Theme::Unspecified) | Err(_))
-    {
-        return Err(BAD_THEME);
+    if !listed(set.mode, &Mode::Unspecified) {
+        return Err(BAD_MODE);
     }
-    if let Some(d) = set.density
-        && matches!(Density::try_from(d), Ok(Density::Unspecified) | Err(_))
-    {
+    if !listed(set.contrast, &Contrast::Unspecified) {
+        return Err(BAD_CONTRAST);
+    }
+    if !listed(set.identity, &Identity::Unspecified) {
+        return Err(BAD_IDENTITY);
+    }
+    if !listed(set.density, &Density::Unspecified) {
         return Err(BAD_DENSITY);
     }
     if set
@@ -110,13 +140,14 @@ pub fn apply_preferences(
         )*};
     }
     take!(
-        theme,
+        mode,
+        contrast,
+        identity,
         density,
         text_size_percent,
         reduce_motion,
         focus_rings,
         underline_links,
-        increase_contrast,
         announce_new_messages,
         composer_expanded
     );
@@ -195,230 +226,5 @@ pub fn apply_layout(now: &mut LayoutState, patch: &UpdateLayout) -> Result<bool,
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn prefs(set: Preferences, reset: &[&str]) -> UpdatePreferences {
-        UpdatePreferences {
-            set: Some(set),
-            reset_keybindings: reset.iter().map(|s| (*s).to_owned()).collect(),
-        }
-    }
-
-    #[test]
-    fn preferences_change_field_by_field() {
-        let mut now = Preferences::default();
-        let a = prefs(
-            Preferences {
-                theme: Some(Theme::Dark.into()),
-                text_size_percent: Some(110),
-                keybindings: [("app.search".to_owned(), "secondary-j".to_owned())].into(),
-                ..Preferences::default()
-            },
-            &[],
-        );
-        assert_eq!(apply_preferences(&mut now, &a), Ok(true));
-        assert_eq!(apply_preferences(&mut now, &a), Ok(false), "already so");
-        // Another device: density only; the theme stays.
-        let b = prefs(
-            Preferences {
-                density: Some(Density::Compact.into()),
-                reduce_motion: Some(false),
-                ..Preferences::default()
-            },
-            &["app.search"],
-        );
-        assert_eq!(apply_preferences(&mut now, &b), Ok(true));
-        assert_eq!(
-            (
-                now.theme(),
-                now.density(),
-                now.text_size_percent,
-                now.reduce_motion
-            ),
-            (Theme::Dark, Density::Compact, Some(110), Some(false))
-        );
-        assert!(now.keybindings.is_empty(), "back to the default");
-        assert_eq!(now.version, 0, "the caller's to bump");
-    }
-
-    #[test]
-    fn bad_preferences_change_nothing() {
-        let mut now = Preferences {
-            theme: Some(Theme::Light.into()),
-            ..Preferences::default()
-        };
-        let before = now.clone();
-        for (set, reset, why) in [
-            (
-                Preferences {
-                    theme: Some(0),
-                    ..Default::default()
-                },
-                vec![],
-                BAD_THEME,
-            ),
-            (
-                Preferences {
-                    theme: Some(9),
-                    ..Default::default()
-                },
-                vec![],
-                BAD_THEME,
-            ),
-            (
-                Preferences {
-                    density: Some(7),
-                    ..Default::default()
-                },
-                vec![],
-                BAD_DENSITY,
-            ),
-            (
-                Preferences {
-                    text_size_percent: Some(89),
-                    ..Default::default()
-                },
-                vec![],
-                BAD_TEXT_SIZE,
-            ),
-            (
-                Preferences {
-                    text_size_percent: Some(131),
-                    ..Default::default()
-                },
-                vec![],
-                BAD_TEXT_SIZE,
-            ),
-            (
-                Preferences {
-                    keybindings: [("bad id".to_owned(), "k".to_owned())].into(),
-                    ..Default::default()
-                },
-                vec![],
-                BAD_SHORTCUT,
-            ),
-            (
-                Preferences {
-                    keybindings: [("a.b".to_owned(), "x".repeat(65))].into(),
-                    ..Default::default()
-                },
-                vec![],
-                BAD_SHORTCUT,
-            ),
-            (Preferences::default(), vec![String::new()], BAD_SHORTCUT),
-            (
-                Preferences {
-                    keybindings: (0..=KEYBINDINGS_MAX)
-                        .map(|i| (format!("s.{i}"), "f1".to_owned()))
-                        .collect(),
-                    ..Default::default()
-                },
-                vec![],
-                TOO_MANY_SHORTCUTS,
-            ),
-        ] {
-            let patch = UpdatePreferences {
-                set: Some(set),
-                reset_keybindings: reset,
-            };
-            assert_eq!(apply_preferences(&mut now, &patch), Err(why));
-            assert_eq!(now, before);
-        }
-    }
-
-    fn id(n: u8) -> Vec<u8> {
-        vec![n; 16]
-    }
-
-    #[test]
-    fn layout_changes_and_categories_are_a_set() {
-        let mut now = LayoutState::default();
-        let patch = UpdateLayout {
-            set: Some(LayoutState {
-                sidebar_width: Some(300),
-                right_panel_open: Some(true),
-                collapsed_category_ids: vec![id(9)],
-                ..LayoutState::default()
-            }),
-            collapse_categories: vec![id(1), id(2), id(1)],
-            expand_categories: vec![],
-            sections: vec![],
-        };
-        assert_eq!(apply_layout(&mut now, &patch), Ok(true));
-        assert_eq!(
-            now.collapsed_category_ids,
-            [id(1), id(2)],
-            "not the set's list"
-        );
-        assert_eq!(apply_layout(&mut now, &patch), Ok(false));
-        // Another device expands 1 and collapses 3: 2 stays.
-        let other = UpdateLayout {
-            set: None,
-            collapse_categories: vec![id(3)],
-            expand_categories: vec![id(1)],
-            sections: vec![],
-        };
-        assert_eq!(apply_layout(&mut now, &other), Ok(true));
-        assert_eq!(now.collapsed_category_ids, [id(2), id(3)]);
-        assert_eq!(
-            (now.sidebar_width, now.right_panel_open),
-            (Some(300), Some(true))
-        );
-
-        // The oldest are forgotten past the cap.
-        let mut full = LayoutState {
-            collapsed_category_ids: (0..COLLAPSED_MAX)
-                .map(|i| {
-                    let mut v = vec![0; 16];
-                    v[..8].copy_from_slice(&(i as u64).to_be_bytes());
-                    v
-                })
-                .collect(),
-            ..LayoutState::default()
-        };
-        let first = full.collapsed_category_ids[0].clone();
-        apply_layout(
-            &mut full,
-            &UpdateLayout {
-                collapse_categories: vec![id(0xff)],
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        assert_eq!(full.collapsed_category_ids.len(), COLLAPSED_MAX);
-        assert!(!full.collapsed_category_ids.contains(&first));
-    }
-
-    #[test]
-    fn bad_layout_changes_nothing() {
-        let mut now = LayoutState::default();
-        for patch in [
-            UpdateLayout {
-                set: Some(LayoutState {
-                    sidebar_width: Some(219),
-                    ..Default::default()
-                }),
-                ..Default::default()
-            },
-            UpdateLayout {
-                set: Some(LayoutState {
-                    right_panel_width: Some(521),
-                    ..Default::default()
-                }),
-                ..Default::default()
-            },
-            UpdateLayout {
-                collapse_categories: vec![vec![1, 2]],
-                ..Default::default()
-            },
-            UpdateLayout {
-                expand_categories: vec![id(1); CATEGORIES_PER_PATCH + 1],
-                ..Default::default()
-            },
-        ] {
-            assert!(apply_layout(&mut now, &patch).is_err());
-            assert_eq!(now, LayoutState::default());
-        }
-    }
-}
+#[path = "preferences_tests.rs"]
+mod tests;

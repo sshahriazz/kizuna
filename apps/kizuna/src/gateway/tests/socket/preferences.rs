@@ -1,6 +1,7 @@
-//! Preferences on the wire (slice 3.6): Ada's Mac changes her theme and
-//! collapses a category (and adds a sidebar section, 5.5); her phone hears each change whole, the Mac only
-//! gets the reply; the phone reads both back. A change that changes
+//! Preferences on the wire (slice 3.6): Ada's Mac changes her mode and
+//! identity (C34) and collapses a category (and adds a sidebar section,
+//! 5.5); her phone hears each change whole, the Mac only gets the reply;
+//! the phone reads both back. A change that changes
 //! nothing tells nobody; a bad one is refused.
 
 use kizuna_contract_identity::preferences::{self as prefs, Message as _};
@@ -26,20 +27,24 @@ async fn a_change_on_one_device_reaches_the_others() {
     let (mut on_mac, _) = node.open_as(&mac.token).await;
     let (mut on_phone, _) = node.open_as(&phone.token).await;
 
-    let theme = prefs::UpdatePreferences {
+    let appearance = prefs::UpdatePreferences {
         set: Some(prefs::Preferences {
-            theme: Some(prefs::Theme::Dark.into()),
+            mode: Some(prefs::Mode::Dark.into()),
+            identity: Some(prefs::Identity::Sumi.into()),
             ..Default::default()
         }),
         reset_keybindings: Vec::new(),
     };
     send(
         &mut on_mac,
-        &identity_command(1, prefs::UPDATE_PREFERENCES, theme.encode_to_vec()),
+        &identity_command(1, prefs::UPDATE_PREFERENCES, appearance.encode_to_vec()),
     )
     .await;
     let now: prefs::Preferences = answer(&mut on_mac, prefs::PREFERENCES_TYPE).await;
-    assert_eq!((now.theme(), now.version), (prefs::Theme::Dark, 1));
+    assert_eq!(
+        (now.mode(), now.identity(), now.version),
+        (prefs::Mode::Dark, prefs::Identity::Sumi, 1)
+    );
     let heard = next_of(&mut on_phone, prefs::PREFERENCES_UPDATED).await;
     let heard = prefs::PreferencesUpdated::decode(heard.payload.as_slice())
         .unwrap()
@@ -85,7 +90,7 @@ async fn a_change_on_one_device_reaches_the_others() {
     // The same again: answered, nobody told. A bad one: refused, and why.
     send(
         &mut on_mac,
-        &identity_command(3, prefs::UPDATE_PREFERENCES, theme.encode_to_vec()),
+        &identity_command(3, prefs::UPDATE_PREFERENCES, appearance.encode_to_vec()),
     )
     .await;
     let same: prefs::Preferences = answer(&mut on_mac, prefs::PREFERENCES_TYPE).await;

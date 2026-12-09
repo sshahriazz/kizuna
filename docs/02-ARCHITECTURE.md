@@ -763,6 +763,7 @@ Appearance, accessibility, rebound shortcuts and the layout follow the person to
 - **Stored:** `identity.user_preferences`, one JSONB row per kind, the contract's field names; nothing queries inside it.
 - **Cost:** one locked row per change; rate class `prefs` (2 a second, bursts of 10; the app coalesces drags and clicks).
 - **The expanded composer** (6.5) is remembered per person: `Preferences.composer_expanded`, synced as the other preferences.
+- **Appearance for identities** (C34; docs/04 §0, Preferences): `mode` (system, light, dark), `contrast` (system, standard, high) and `density`, and the `identity` (Matsuri, Washi, Sumi), not set until the person picks one: the app then shows `DEFAULT_IDENTITY` (Matsuri) and nothing is stored. Stored by name (`MODE_DARK` → `"dark"`). 3.6's `theme` and `increase_contrast` are gone; their field numbers (1, 7) are reserved, and identity migration 0007 moved the stored values once (theme system, light or dark to that mode; high contrast to contrast high; increase contrast to contrast system), each moved row with a new version.
 - **Personal sidebar sections** (5.5, `contracts/identity/src/sections.rs`):
   - `LayoutState.sections` holds every workspace's sections, each workspace's in its order. A workspace's Starred section has the workspace's id and is always first.
   - Sections change through `UpdateLayout.sections` operations: add, rename, remove, move a section, and place a channel in a section, in Starred, or out of every section.

@@ -11,12 +11,29 @@ syntax = "proto3";
 
 package kizuna.identity.v1;
 
-enum Theme {
-  THEME_UNSPECIFIED = 0;
-  THEME_SYSTEM = 1;
-  THEME_LIGHT = 2;
-  THEME_DARK = 3;
-  THEME_HIGH_CONTRAST = 4;
+// Light, dark, or the OS appearance (docs/04 §0, Preferences).
+enum Mode {
+  MODE_UNSPECIFIED = 0;
+  MODE_SYSTEM = 1;
+  MODE_LIGHT = 2;
+  MODE_DARK = 3;
+}
+
+// Standard, high, or the OS increase-contrast setting. Mode and contrast
+// together give the theme (design-tokens.json, preferences.theme_of).
+enum Contrast {
+  CONTRAST_UNSPECIFIED = 0;
+  CONTRAST_SYSTEM = 1;
+  CONTRAST_STANDARD = 2;
+  CONTRAST_HIGH = 3;
+}
+
+// The built-in identities (docs/04 §0): each a whole look.
+enum Identity {
+  IDENTITY_UNSPECIFIED = 0;
+  IDENTITY_MATSURI = 1;
+  IDENTITY_WASHI = 2;
+  IDENTITY_SUMI = 3;
 }
 
 enum Density {
@@ -28,14 +45,18 @@ enum Density {
 // Appearance, accessibility and shortcuts. A field not set: the app's
 // default (an OS setting, where the app follows one).
 message Preferences {
-  optional Theme theme = 1;
+  // C34: `theme` (system, light, dark, high contrast) became mode and
+  // contrast, and `increase_contrast` became contrast system; the stored
+  // values were moved (identity migration 0007). An old app's theme is
+  // dropped as an unknown field.
+  reserved 1, 7;
+  reserved "theme", "increase_contrast";
   optional Density density = 2;
   // 90 to 130.
   optional uint32 text_size_percent = 3;
   optional bool reduce_motion = 4;
   optional bool focus_rings = 5;
   optional bool underline_links = 6;
-  optional bool increase_contrast = 7;
   optional bool announce_new_messages = 8;
   // Shortcut id → its keys (GPUI keystrokes, e.g. "secondary-k"; "" for
   // none): only the shortcuts changed from their defaults.
@@ -45,6 +66,13 @@ message Preferences {
   // The composer opens expanded (6.5: the full pane, Enter is a newline,
   // the formatting toolbar always shown).
   optional bool composer_expanded = 11;
+  // Not set: System.
+  optional Mode mode = 12;
+  // Not set: System.
+  optional Contrast contrast = 13;
+  // Not set until the person picks one: the default identity (Matsuri) is
+  // shown, and nothing is stored for it.
+  optional Identity identity = 14;
 }
 
 // `identity.update_preferences` → Preferences (all of them, now).

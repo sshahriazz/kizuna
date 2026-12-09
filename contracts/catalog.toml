@@ -162,8 +162,8 @@ name = "Preferences"
 context = "identity"
 store = "PrefsStore"
 slice = "3.6"
-fields = ["theme", "density", "text_size_percent", "reduce_motion", "focus_rings", "underline_links", "increase_contrast", "announce_new_messages", "keybindings", "composer_expanded", "version"]
-notes = "Appearance, accessibility and rebound shortcuts; one row per person, synced to every device (owner decision 2026-12-04). theme: system / light / dark / high contrast; text size 90-130 %; keybindings only what differs from the defaults. composer_expanded (6.5): the composer opens expanded."
+fields = ["mode", "contrast", "identity", "density", "text_size_percent", "reduce_motion", "focus_rings", "underline_links", "announce_new_messages", "keybindings", "composer_expanded", "version"]
+notes = "Appearance, accessibility and rebound shortcuts; one row per person, synced to every device (owner decision 2026-12-04). Appearance (C34; docs/04 §0, Preferences): mode system / light / dark and contrast system / standard / high (System follows the OS; together they give the theme), identity matsuri / washi / sumi (not set until the person picks one: the default identity, Matsuri, is shown and nothing is stored), density comfortable / compact. 3.6's theme and increase_contrast are gone (fields 1 and 7 reserved): identity migration 0007 moved stored values (theme system, light, dark to that mode; high contrast to contrast high; increase_contrast to contrast system). Text size 90-130 %; keybindings only what differs from the defaults. composer_expanded (6.5): the composer opens expanded."
 
 [[entity]]
 name = "LayoutState"
@@ -781,7 +781,7 @@ slice = "3.6"
 changes = ["Preferences"]
 emits = ["identity.preferences_updated"]
 idempotent = true
-notes = "A partial patch (only the fields changed), field-level last writer wins; applied at once on this device, pushed to the person's other sessions. Built 3.6 (preferences.proto): UpdatePreferences {set: Preferences (the fields set change; keybindings given are set), reset_keybindings} → Preferences now; the rules are the contract's (apply_preferences: theme and density from the list, text size 90-130, shortcut ids and keys ≤ 64 ASCII, ≤ 300 rebound). A patch that changes nothing writes and pushes nothing. Rate class prefs (2/s, burst 10)."
+notes = "A partial patch (only the fields changed), field-level last writer wins; applied at once on this device, pushed to the person's other sessions. Built 3.6 (preferences.proto): UpdatePreferences {set: Preferences (the fields set change; keybindings given are set), reset_keybindings} → Preferences now; the rules are the contract's (apply_preferences: mode, contrast, identity and density from the list, text size 90-130, shortcut ids and keys ≤ 64 ASCII, ≤ 300 rebound). A patch that changes nothing writes and pushes nothing. Rate class prefs (2/s, burst 10)."
 
 [[command]]
 name = "identity.update_layout"
