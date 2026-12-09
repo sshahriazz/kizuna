@@ -6,7 +6,9 @@ object value has named parts.
 From the D0 page (docs/design/identity/sumi.html, Shape and Density; src/sumi.css). The D0
 page is compact by default: its values are Sumi's compact column. Its Density table gives
 the comfortable rows (30), avatar (32), rail tile (38 in a 60 rail), header (50) and composer
-(16); every other comfortable value is compact + 4, rounded to even. radius-lg and radius-xl
+(16). The rest follow from compact: controls, rows, chips, small avatars and the larger gaps
++4; glyph boxes and the small gaps +2; the row icon gap, the message plate, the sidebar and
+the composer field's sides unchanged; jumbo emoji 32 -> 40. radius-lg and radius-xl
 are 12, not D0's 6, because docs/04 §4's concentric corners ask for row radius + gap.
 """
 

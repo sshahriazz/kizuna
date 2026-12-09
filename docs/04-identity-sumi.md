@@ -2,7 +2,7 @@
 
 > **Sumi** (墨, ink): precise, quiet, quick, exact; an instrument for people who live on the keyboard. **Accent:** signal orange (OKLCH hue 47) carrying ink-black text, on graphite neutrals (hue 240, chroma at most 0.005).
 > **A part of** [docs/04-DESIGN-LANGUAGE.md](04-DESIGN-LANGUAGE.md): the shared rules, names and uses are there (§0 says what a part holds); this part gives Sumi's values and its own wishes. Generator inputs: `docs/design/identities/sumi.py` and `sumi_*.py`. D0 page: [`docs/design/identity/sumi.html`](design/identity/sumi.html), the page the owner chose from (Q1, 2026-12-08), with its data `identity/sumi.json` and its sources `identity/src/sumi.html` and `sumi.css`.
-> **Status:** filled (D13), from the D0 page; every number is checked by `tokens.py --check`. The icon weight (§8), Phosphor light, was approved by the owner on 2026-12-09.
+> **Status:** filled (D13), from the D0 page; every value in its tables is checked by `tokens.py --check`, and the figures in its prose were worked out from the same values. The icon weight (§8), Phosphor light, was approved by the owner on 2026-12-09.
 
 ## 1. Personality and principles
 
@@ -23,12 +23,15 @@ The D0 page was drawn before the shared rules existed. This part keeps its look 
 - **Distinct surfaces.** On D0, light `bg-app`, `bg-raised` and `bg-overlay` were the same white and `bg-sunken` equalled `bg-sidebar` in both modes; docs/04 §2.2 needs six distinct surfaces. Small nudges keep the look of white on white with hairlines (§2, Values).
 - **State layers.** D0's hover and pressed were opaque neutral steps; docs/04 §2.2 makes them translucent layers. They are graphite ink in light and chalk in dark, and land within a step of D0's tones (§2, Values).
 - **Count badges.** D0's badges were ink (`neutral.12`, white text) and needed `badge-bg` and `badge-text`, which are not shared tokens. Here the mention count is the shared `accent-solid` pill with `text-on-accent` (orange with ink text). Extension P2 (proposed to the owner) would add the two tokens.
-- **Jumped-to messages.** D0 had no `bg-highlight`; Sumi's is a cool graphite marker, kept apart from the orange accent and from `warning-bg` (§2, Values).
+- **Jumped-to messages.** D0 had no `bg-highlight`; Sumi's is steel blue from its `info` scale, kept apart from the orange accent, from `warning-bg` and from the neutral hover layer (§2, Values).
 - **Labels and meta.** D0 set times, counts, category labels and the day divider in Plex Mono (its "Meta" and "Label" styles), but docs/04 §3.1 gives the code face to code only. Here `caption` is Plex Sans 11.5 / 16 at 400. Promotion P1 (proposed to the owner) would let a part set `caption` in its code face.
+- **Gutter time.** D0 drew the time beside a continued message in Plex Mono (`--gutter-font`), like the header time. Here it is `micro` at 400 in Plex Sans: a variant holds only a weight or a line height.
 - **Plain counts.** D0's counts were Plex Sans 600; the shared plain count is `caption`, which has one weight, 400 here.
 - **Tabular figures everywhere.** IBM Plex Sans has only tabular figures (no `pnum`; every digit is 600 units), so docs/04 §3.3's "numbers in running text stay proportional" cannot hold for Sumi. P4 (proposed to the owner) would allow it; refusing it means Sumi needs a different text face.
 - **Workspace name.** D0 set it at 14 px; it is the shared `title` role, 15 px here (§3).
 - **Reserved Font Name.** IBM Plex reserves the name "Plex", so its files ship byte for byte: never subset, cut or renamed (§3, Font files). docs/04 §3.6 says no bundled face has a Reserved Font Name. P5 (proposed to the owner) would allow it; refusing it means Sumi needs a different face.
+- **Selected rows.** D0's high-contrast light `bg-selected` was `neutral.4`, lighter than the v2 hover layer there; it is `neutral.6` here, so a selected row stays darker than a hovered one and apart from an unread one (§2, Values).
+- **High-contrast hairlines.** D0's high-contrast dark `border-subtle` (L 0.55) came to 4.34:1 on black and 3.74:1 on `bg-overlay`, under the 4.5:1 its own page promised for borders; it is L 0.60 here (§2, Values).
 - **Rail pill.** D0's 2-px orange edge is the part's `line-rail-pill` width (§4), not a raw number.
 - **Sharp shapes.** D0 had square avatars and tiles (4 px), 3-px chips, reactions and badges, and 6-px menus and dialogs. `radius-full` is a full round (docs/04 §4: avatars are round) and concentric corners ask a menu around 4-px rows with an 8-px gap for 12 px, so here avatars, tiles, chips, reactions and badges are round and `radius-lg` and `radius-xl` are 12 (D0's composer and toasts were 4, its menus and dialogs 6). P3 (proposed to the owner) would bring the sharp shapes back.
 - **Row corners.** D0's rows were 3 px and its buttons 4 px; both are `radius-sm` (docs/04 §4), 4 here.
@@ -36,10 +39,13 @@ The D0 page was drawn before the shared rules existed. This part keeps its look 
 - **Small avatars.** 18 px is not an avatar size (docs/04 §4); compact `size-avatar-row` is 20, comfortable 24.
 - **Message spacing.** D0's 3-px and 5-px message padding are off the 4-px grid; `space-message-y` is 2 and 4, and `space-message-group` 8 and 12, so the gap between people is D0's 12 and 20 px (§6).
 - **Default density.** D0 was compact by default; the app's default is Comfortable in every identity (docs/04 §0, §1.4). Compact is D0's own spacing (§6).
+- **Code blocks.** D0 edged a code block's left side with a 2-px `border-strong` line; the shared block (docs/04 §9.6) has a hairline all round, so the edge is a wish.
 - **Composer and hovered cards.** No shadow, as on D0 (levels 1 and 2 are flat, §5). The "N new messages" pill loses D0's 1-px shadow and keeps its hairline.
 - **New messages.** D0 showed a new message in the same frame; docs/04 §7.1 fades it in, here over `duration-medium` (80 ms, §7).
+- **Pane contents.** D0 showed a pane's contents together with its panel; docs/04 §7.2 fades them in after the shared `delay-content` (60 ms).
 - **Toast and pill offsets.** D0 raised the toast and dropped the pill 4 px; docs/04 §7.2.4 moves them 12 px and 8 px, at Sumi's 80 ms.
-- **Reduced fade.** D0's reduced fade was 60 ms; the shared `duration-reduced` is 100 ms in and 80 ms out.
+- **Reduced fade.** D0's reduced fade was 60 ms; the shared `duration-reduced` is 100 ms in and 80 ms out, so under reduce motion Sumi's fades are a little longer than its own 80 and 60 ms (§7).
+- **Icons under reduce motion.** D0 tinted the bell, the send arrow and the reaction face `accent-text` for a moment instead of moving them; docs/04 §8.6 gives icons no reduced motion, so they stand still.
 - **The reaction pop.** D0 had "no pop"; the pop and burst are a shared feature (owner decision), drawn here in Sumi's style: four dots, a short ring, the emoji dipping only to 88 % (§7).
 - **Bell.** D0 ticked ±10° three times, linear; docs/04 §8.6 swings with a decay, here from 10° in 240 ms (§7).
 - **Icons.** Bootstrap Icons on the D0 page became Phosphor **light**, the one icon library (owner, 2026-12-09; §8).
@@ -58,6 +64,9 @@ Things the D0 page showed that the shared rules don't allow and no proposal cove
 - A sent message marked by a 3-px orange edge that fades to the border colour, instead of the fresh tint.
 - New messages appearing in the same frame, with no fade.
 - Toasts and the pill moving 4 px, and a 60-ms reduced fade.
+- Icons that tint to `accent-text` for a moment under reduce motion instead of standing still.
+- A pane's contents shown with its panel, with no `delay-content`.
+- A 2-px `border-strong` edge on the left of code blocks.
 - The bell's equal ±10° ticks, linear.
 - Resting icon buttons in `text-secondary`.
 - The typing indicator as three squares lit one at a time, stepping about three times a second.
@@ -117,13 +126,14 @@ Each theme uses one lightness and chroma for all avatar fills and one for all na
 
 The D0 names map to the shared ones: `bg.mention` is `mention-bg`, `mention.bg` and `mention.text` are `mention-pill-bg` and `mention-pill-text`; D0's `badge.bg` and `badge.text` have no shared token (§1). `bg-control`, `text-selection`, `shimmer`, `scrim`, `rim-light` (none) and `bg-highlight` are v2 tokens the D0 page didn't show.
 
-- **State layers** are graphite ink (L 0.20) in the light themes and chalk (L 0.98) in the dark ones. Laid over the surfaces they land close to D0's opaque steps: light hover on the sidebar `#e9ebed` (D0 `#e8ebed`) and pressed `#dddfe1` (D0 `#e1e3e5`); dark hover on the page `#1e1f20` (D0 `#1c1e1f`) and pressed `#2c2d2e` (D0 `#222426`). In high contrast they are a little stronger than D0's: light hover on white `#e7e7e7` (D0 `#eff1f3`) and pressed `#d9dada` (D0 `#e8ebed`); dark hover on black `#232323` (D0 `#252728`) and pressed `#2d2d2d` (D0 `#313335`).
+- **State layers** are graphite ink (L 0.20) in the light themes and chalk (L 0.98) in the dark ones. Laid over the surfaces they land close to D0's opaque steps: light hover on the sidebar `#e9ebed` (D0 `#e8ebed`) and pressed `#dddfe1` (D0 `#e1e3e5`); dark hover on the page `#1e1f20` (D0 `#1c1e1f`) and pressed `#2c2d2e` (D0 `#222426`). In high contrast they are a little stronger than D0's: light hover on white `#e7e7e7` (D0 `#eff1f3`) and pressed `#d9dada` (D0 `#e8ebed`); dark hover on black `#232323` (D0 `#252728`) and pressed `#2d2d2d` (D0 `#313335`). In every theme a hovered row is the faintest of the three and the selected fill stands further from the surface than hover does, as on D0.
 - **Surfaces.** In light, `bg-raised` is `#fefeff` and `bg-overlay` pure white over the `#fcfeff` page, and `bg-sunken` is `#f3f5f6`, a step below the sidebar. The page and a card differ by 2/255, so in practice the hairline (`border-subtle`) carries a card's edge, as on D0, rather than its tone. In dark, `bg-sunken` is `#08090a`, just under the sidebar.
-- **Selection** is graphite (`neutral.5` light, `neutral.6` dark), as on D0: orange is kept for what needs you.
-- **Jumped-to messages** (`bg-highlight`) take a cool graphite marker, `#eaf1f6` light and `#20272d` dark: apart from the orange accent and clearly apart from `warning-bg` (`#f8f1d8`, `#1d1702`), so it never reads as a warning.
+- **The selected row** is graphite (`neutral.5` light, `neutral.6` dark), as on D0: orange is kept for what needs you. In high-contrast light it is `neutral.6` (`#d7d9db`), a step darker than D0's, because the stronger hover layer there would otherwise be darker than it. Sumi has one bold (600, §3), so an unread row and the selected row share a weight and the fill alone tells them apart: 1.21:1 against the sidebar in light, 1.42 in dark, 1.40 in high-contrast light and 1.66 in high-contrast dark. In light the selected fill sits 1.08:1 from a hovered row (the keyboard's current row), as close as D0's 1.07; the selected row's 600 label tells them apart there.
+- **Selected text** (`text-selection`) is the accent, kept faint: `accent.9` at 15 % in light, 25 % in dark, 20 % in high-contrast light and 30 % in high-contrast dark. Selected text is yours, one of the things orange marks (docs/04 §1.3). Each alpha is about the strongest at which `accent-text`, `text-muted` and every code colour still pass over the selection on the page, a raised or sunken surface and a code block (4.5:1; 7:1 in high contrast). The closest are light `accent-text` over a selection on `bg-sunken`, 4.50:1, and high-contrast light `code-keyword`, 7.16:1. The shared checks test only `text-primary` there. The cost is a faint selection: 1.19:1 against the page in light, 1.46 in dark.
+- **Jumped-to messages** (`bg-highlight`) are steel blue from Sumi's `info` scale: `info.3` in light and high-contrast light (`#e3f4ff`), `info.5` in dark (`#00283b`) and `info.4` in high-contrast dark (`#012031`). The hover layer is neutral and about as light, so a jumped-to message differs from a hovered one by hue, not lightness: 1.02:1 in contrast in light and 1.07 in dark, but a clear blue against grey (OKLab ΔE about 0.02 in light, 0.06 in dark). It is apart from the orange accent and from `warning-bg` (`#f8f1d8`, `#1d1702`), so it never reads as a warning. In the light themes it is the same colour as `info-bg`, which marks banners, never messages.
 - **Code blocks** are `neutral.2` in light and `neutral.1` in dark, D0's values, so a block keeps its tone on the white high-contrast page.
 - **Unread** marks are orange (accent step 11 in light, step 9 in dark), as on D0; in high contrast they are black or white.
-- **Tuned from D0 to pass the checks:** light `text-muted` L 0.500 → 0.485 (`#616466` → `#5d5f62`, for muted text on pressed rows); dark `text-muted` L 0.700 → 0.720 (`#9c9fa1` → `#a2a5a7`); high-contrast light `accent-text` L 0.40 → 0.38 (`#753000` → `#6d2c00`, so the hovered tints reach 7:1); high-contrast dark `text-muted` L 0.87 → 0.90 (`#d2d4d6` → `#dcdee0`) and `accent-text` L 0.84 → 0.87 (`#ffb895` → `#ffc6aa`). Every other D0 colour is unchanged.
+- **Tuned from D0 to pass the checks:** light `text-muted` L 0.500 → 0.485 (`#616466` → `#5d5f62`, for muted text on pressed rows); dark `text-muted` L 0.700 → 0.720 (`#9c9fa1` → `#a2a5a7`); high-contrast light `accent-text` L 0.40 → 0.38 (`#753000` → `#6d2c00`, so the hovered tints reach 7:1) and `bg-selected` `neutral.4` → `neutral.6` (`#e8ebed` → `#d7d9db`, above); high-contrast dark `border-subtle` L 0.55 → 0.60 (`#6f7274` → `#7e8082`, 4.57:1 on `bg-overlay` and 5.30:1 on black); high-contrast dark `text-muted` L 0.87 → 0.90 (`#d2d4d6` → `#dcdee0`) and `accent-text` L 0.84 → 0.87 (`#ffb895` → `#ffc6aa`). Every other D0 colour is unchanged.
 
 | Token | Light | Dark | HC light | HC dark |
 |---|---|---|---|---|
@@ -140,10 +150,10 @@ The D0 names map to the shared ones: `bg.mention` is `mention-bg`, `mention.bg` 
 | `bg-hover` | `#1416180f` | `#f7f9fa0f` | `#1416181a` | `#f7f9fa24` |
 | `bg-control` | `#14161812` | `#f7f9fa14` | `#14161812` | `#f7f9fa1a` |
 | `bg-pressed` | `#1416181c` | `#f7f9fa1f` | `#14161829` | `#f7f9fa2e` |
-| `bg-selected` | `#e1e3e5` | `#2b2d2e` | `#e8ebed` | `#313335` |
-| `bg-highlight` | `#eaf1f6` | `#20272d` | `#eaf1f6` | `#192025` |
-| `text-selection` | `#de610040` | `#f7721a4c` | `#de61004c` | `#f7721a66` |
-| `border-subtle` | `#d7d9db` | `#2b2d2e` | `#6f7274` | `#6f7274` |
+| `bg-selected` | `#e1e3e5` | `#2b2d2e` | `#d7d9db` | `#313335` |
+| `bg-highlight` | `#e3f4ff` | `#00283b` | `#e3f4ff` | `#012031` |
+| `text-selection` | `#de610026` | `#f7721a40` | `#de610033` | `#f7721a4c` |
+| `border-subtle` | `#d7d9db` | `#2b2d2e` | `#6f7274` | `#7e8082` |
 | `border-strong` | `#c6c9cc` | `#373a3c` | `#45484a` | `#a2a5a7` |
 | `border-control` | `#838789` | `#838789` | `#45484a` | `#a9abad` |
 | `text-primary` | `#141618` | `#eceff1` | `#000000` | `#ffffff` |
@@ -253,7 +263,7 @@ Sizes and line heights are px at 100 %, comfortable density (docs/04 §3.2 gives
 | `code` | code | 12.5 / 19 | 400 | 0 % | fixed width |
 | `body-compact` | text | 14 / 20 | 400 (mention 600) | 0 % | tabular |
 
-- **Bold is 600.** The D0 page loaded Plex Sans 400, 500 and 600 only, so every bold the owner saw (unread rows, badges, initials, `<b>`) drew at SemiBold 600. Sumi bundles no Bold: `heading`, `body-strong` and every bold variant are 600. Unread and selected rows therefore share a weight; colour and the selected fill tell them apart.
+- **Bold is 600.** The D0 page loaded Plex Sans 400, 500 and 600 only, so every bold the owner saw (unread rows, badges, initials, `<b>`) drew at SemiBold 600. Sumi bundles no Bold: `heading`, `body-strong` and every bold variant are 600. D0's CSS asked for 700 on unread rows, but the page drew 600. Unread and selected rows therefore share a weight, and the selected fill alone tells them apart (§2, Values, gives how far). Bundling Plex Sans Bold, about 210 KB as it ships, would let unread rows take 700; that is the owner's call.
 - **Variants** (docs/04 §3.2): buttons, tabs, segmented options and the jump pill set `body` at 600; a mention pill sets its role at 600; selected nav rows, unread nav rows and your name in the account strip are `label` at 600; the day divider's label is `caption` on its own 16-px line; the gutter time is `micro` at 400.
 - **`body-compact` equals `body`.** D0's 14 / 20 is already its compact text; compact density changes only spacing.
 - **Tracking wished.** The D0 ramp tightens `display` by −2 %; the channel title was drawn at 0 (`--title-tracking: 0`). GPUI draws tracking 0 (docs/04 §3.2); if it gains letter-spacing, `display` takes −2 %.
@@ -305,7 +315,7 @@ None. Every weight the ramp uses exists upstream as a static, hinted TTF, and th
 
 ## 4. Shape
 
-Sharp but not hostile: small radii take the edge off without softening, and lines are hairlines. The D0 page's radii were 2 (badges, chips, code), 3 (rows, reactions), 4 (buttons, inputs, cards, avatars) and 6 (menus, dialogs), with round kept for switches.
+Sharp but not hostile: small radii take the edge off without softening, and lines are hairlines. The D0 page's radius figure lists 2 (badges, chips, code), 3 (rows, reactions), 4 (buttons, inputs, cards, avatars) and 6 (menus, dialogs), with round kept for switches; its CSS draws badges, chips and reactions at 3 and the composer and toasts at 4, and §1 follows the CSS.
 
 | Token | px |
 |---|---|
@@ -362,7 +372,7 @@ The values are D0's `0 4px 12px`, at 1.2 × the theme's shadow opacity (light 0.
 
 ## 6. Density values
 
-Compact is the D0 page's own spacing (it was compact by default); comfortable is D0's own comfortable table: 30-px rows, 32-px avatars, 38-px tiles in a 60-px rail, a 50-px header and the composer 16 px from the edges. Every other comfortable value is the compact one plus 4, kept even.
+Compact is the D0 page's own spacing (it was compact by default); comfortable is D0's own comfortable table: 30-px rows, 32-px avatars, 38-px tiles in a 60-px rail, a 50-px header and the composer 16 px from the edges. The rest follow from compact: controls, rows, chips, small avatars and the larger gaps (section, message padding and group) add 4; glyph boxes (reaction chips, checks, control icons, reaction emoji) and the small gaps (rail, sidebar inset, row padding and gap, message spacing, avatar gap, day, the composer field's height, button padding) add 2; the row icon gap, the message plate, the sidebar width and the composer field's sides stay; jumbo emoji go from 32 to 40.
 
 | Token | Comfortable | Compact | Use |
 |---|---|---|---|
@@ -469,7 +479,7 @@ Sumi's motion is instant or nearly: what moves finishes within 120 ms, enters wi
 
 At 60 Hz the icon moments (docs/04 §8.6) and the burst run about this many frames: copy 5, chevron 5, inbox 10, send 10, bell 14, the burst 10. The bell's peaks are about +8.2°, −5.0°, +2.6°, −1.0°.
 
-Reduce motion is the shared one (docs/04 §7.2.5).
+Reduce motion is the shared one (docs/04 §7.2.5). Its fades (`duration-reduced`, 100 ms in and 80 ms out) are a little longer than Sumi's own 80 and 60 ms; a 60-ms reduced fade is a wish (§1).
 
 ## 8. Icons
 
@@ -492,9 +502,9 @@ Sumi draws Phosphor's **light** weight (owner, 2026-12-09, after seeing [the ico
 **Legibility at 12–14 px, stated honestly.** Nothing was rendered: these are estimates from a coverage model, the WCAG contrast of the icon colour laid over its surface at the line's coverage (a line under one device pixel wide drawn at that fraction).
 
 - **At 2× (Retina, most Macs)** every light line is at least 1.1 device px, so icons reach their colour's full contrast: `text-muted` 6.3:1 in light, 7.6:1 in dark.
-- **At 1× (Windows and Linux at 100 %), resting icon buttons** (`text-muted`, `size-icon-control`) come to about 4.4:1 at 18 px (comfortable) and 3.6:1 at 16 px (compact) in light, 5.7 and 4.8 in dark, and 5.6 in high-contrast light at 16 px. All pass 3:1; compact light only just.
-- **At 1×, 12–14 px icons in `text-muted` fall below 3:1 in light:** about 2.4:1 at 12 px and 2.9:1 at 14 px; dark 3.2 and 3.9; high-contrast light 3.3 and 4.2 (under its 4.5). These are chevrons, a chip's ×, the reply quote, the sent check and toned text. Each sits beside text that carries its meaning (docs/04 §1.9), and the wgpu and D3D11 renderers boost thin masks for dark colours, so this is the worst case.
+- **At 1× (any platform at 100 %, Macs on non-Retina displays included), resting icon buttons** (`text-muted`, `size-icon-control`) come to about 4.4:1 at 18 px (comfortable) and 3.6:1 at 16 px (compact) in light, 5.7 and 4.8 in dark, 5.6 in high-contrast light at 16 px and 8.6 in high-contrast dark. All pass 3:1 (4.5:1 in high contrast); compact light only just.
+- **At 1×, 12–14 px icons in `text-muted` fall below 3:1 in light:** about 2.4:1 at 12 px and 2.9:1 at 14 px; dark 3.2 and 3.9; high-contrast light 3.3 and 4.2 (under its 4.5); high-contrast dark passes, at 5.0 and 6.7. These are chevrons, a chip's ×, the reply quote, the sent check and toned text. Each sits beside text that carries its meaning (docs/04 §1.9). On a Mac at 1× these are the real values: Metal draws the glyph mask as it is. Only the wgpu and D3D11 renderers (Linux and Windows) boost thin masks for dark colours, so there they are the worst case.
 - **Levers inside the rules don't close the gap.** D0 drew icon buttons in `text-secondary`, which would give about 3.0 and 3.7:1 at 12 and 14 px, but docs/04 §8.3 rests them in `text-muted`. Darkening Sumi's light `text-muted` to L 0.45 (`#535658`) would give only 2.6 and 3.2:1, and darken every time and caption. Phosphor regular at 12–14 px would give about 3.6 and 4.7:1, but docs/04 §8.2 gives one weight at every size, so that needs the owner.
-- **K10's Gallery checks Sumi's icons at 100 % on Windows and Linux.** If 12–14 px icons look faint there, the fix to ask for is regular at 12–14 px for Sumi.
+- **K10's Gallery checks Sumi's icons at 100 % on Windows, Linux and a non-Retina Mac.** If 12–14 px icons look faint there, the fix to ask for is regular at 12–14 px for Sumi; that question is open with the owner.
 
 D0's icon micro-animations map to the values in §7: the bell, the send arrow and the reaction press.

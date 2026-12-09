@@ -94,4 +94,18 @@ def key_problems(typ, ident):
     for role, allowed in FIGURES_RULE.items():
         if role in typ["RAMP"] and typ["RAMP"][role][5] not in allowed:
             out.append(f"{ident}_type: {role} must use tabular or monospaced figures")
-    return out
+    return out + weight_problems(typ, ident)
+
+
+def weight_problems(typ, ident):
+    """Every weight a part asks for is a style its face bundles (docs/04 §3: all bundled, static files)."""
+    styles = {f["id"]: {(s["weight"], bool(s.get("italic"))) for s in f["styles"]} for f in typ["FACES"]}
+    asks = []
+    for name, row in typ["RAMP"].items():
+        asks.append((f"role {name}", row[0], row[3], False))
+        asks += [(f"role {name} variant {v}", row[0], w, False) for v, w in row[6].get("weights", {}).items()]
+    asks += [(f"italic {k}", v["face"], v["weight"], True) for k, v in typ["ITALIC"].items() if isinstance(v, dict)]
+    asks += [(what, typ[key]["face"], typ[key]["weight"], False)
+             for what, key in (("avatar initials", "INITIALS"), ("title fallback", "TITLE_FALLBACK"))]
+    return [f"{ident}_type: {what} asks for {face} {'italic ' if it else ''}{w}, which that face doesn't bundle"
+            for what, face, w, it in asks if (w, it) not in styles.get(face, set())]

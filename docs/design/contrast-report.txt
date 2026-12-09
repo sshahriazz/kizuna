@@ -2226,8 +2226,8 @@ washi: 1088 of 1088 pairs pass; 75 tokens, 4 themes; 0 fail.
  PASS text-primary         bg-pressed@bg-sidebar              #141618 #dddfe1  13.58  4.5
  PASS text-primary         bg-pressed@bg-overlay              #141618 #e5e5e6  14.41  4.5
  PASS text-primary         bg-hover@bg-app                    #141618 #eef0f1  15.87  4.5
- PASS text-primary         bg-highlight                       #141618 #eaf1f6  15.90  4.5
- PASS text-primary         bg-hover@bg-highlight              #141618 #dde4e9  14.12  4.5
+ PASS text-primary         bg-highlight                       #141618 #e3f4ff  16.11  4.5
+ PASS text-primary         bg-hover@bg-highlight              #141618 #d7e7f1  14.33  4.5
  PASS text-primary         mention-bg                         #141618 #fff6f1  17.02  4.5
  PASS text-primary         bg-hover@mention-bg                #141618 #f1e9e4  15.13  4.5
  PASS text-primary         bg-selected                        #141618 #e1e3e5  14.10  4.5
@@ -2249,8 +2249,8 @@ washi: 1088 of 1088 pairs pass; 75 tokens, 4 themes; 0 fail.
  PASS text-secondary       bg-pressed@bg-sidebar              #404345 #dddfe1   7.46  4.5
  PASS text-secondary       bg-pressed@bg-overlay              #404345 #e5e5e6   7.92  4.5
  PASS text-secondary       bg-hover@bg-app                    #404345 #eef0f1   8.72  4.5
- PASS text-secondary       bg-highlight                       #404345 #eaf1f6   8.74  4.5
- PASS text-secondary       bg-hover@bg-highlight              #404345 #dde4e9   7.76  4.5
+ PASS text-secondary       bg-highlight                       #404345 #e3f4ff   8.85  4.5
+ PASS text-secondary       bg-hover@bg-highlight              #404345 #d7e7f1   7.87  4.5
  PASS text-secondary       mention-bg                         #404345 #fff6f1   9.35  4.5
  PASS text-secondary       bg-hover@mention-bg                #404345 #f1e9e4   8.31  4.5
  PASS text-secondary       bg-selected                        #404345 #e1e3e5   7.75  4.5
@@ -2272,8 +2272,8 @@ washi: 1088 of 1088 pairs pass; 75 tokens, 4 themes; 0 fail.
  PASS text-muted           bg-pressed@bg-sidebar              #5d5f62 #dddfe1   4.79  4.5
  PASS text-muted           bg-pressed@bg-overlay              #5d5f62 #e5e5e6   5.09  4.5
  PASS text-muted           bg-hover@bg-app                    #5d5f62 #eef0f1   5.60  4.5
- PASS text-muted           bg-highlight                       #5d5f62 #eaf1f6   5.62  4.5
- PASS text-muted           bg-hover@bg-highlight              #5d5f62 #dde4e9   4.99  4.5
+ PASS text-muted           bg-highlight                       #5d5f62 #e3f4ff   5.69  4.5
+ PASS text-muted           bg-hover@bg-highlight              #5d5f62 #d7e7f1   5.06  4.5
  PASS text-muted           mention-bg                         #5d5f62 #fff6f1   6.01  4.5
  PASS text-muted           bg-hover@mention-bg                #5d5f62 #f1e9e4   5.34  4.5
  PASS text-muted           bg-selected                        #5d5f62 #e1e3e5   4.98  4.5
@@ -2287,7 +2287,7 @@ washi: 1088 of 1088 pairs pass; 75 tokens, 4 themes; 0 fail.
  PASS text-secondary       bg-control@bg-sidebar              #404345 #e6e8ea   8.11  4.5
  PASS text-secondary       bg-control@bg-overlay              #404345 #eeefef   8.65  4.5
  PASS text-secondary       bg-control@bg-hover@bg-app         #404345 #dfe1e2   7.60  4.5
- PASS text-secondary       bg-control@bg-highlight            #404345 #dbe2e6   7.61  4.5
+ PASS text-secondary       bg-control@bg-highlight            #404345 #d4e4ef   7.66  4.5
  PASS text-secondary       bg-control@mention-bg              #404345 #eee6e2   8.09  4.5
  PASS text-secondary       bg-control@bg-hover@bg-raised      #404345 #e0e1e2   7.61  4.5
  PASS text-secondary       bg-control@accent-subtle           #404345 #eeded6   7.62  4.5
@@ -2295,18 +2295,18 @@ washi: 1088 of 1088 pairs pass; 75 tokens, 4 themes; 0 fail.
  PASS text-muted           bg-control@bg-sidebar              #5d5f62 #e6e8ea   5.21  4.5
  PASS text-muted           bg-control@bg-overlay              #5d5f62 #eeefef   5.56  4.5
  PASS text-muted           bg-control@bg-hover@bg-app         #5d5f62 #dfe1e2   4.88  4.5
- PASS text-muted           bg-control@bg-highlight            #5d5f62 #dbe2e6   4.89  4.5
+ PASS text-muted           bg-control@bg-highlight            #5d5f62 #d4e4ef   4.92  4.5
  PASS text-muted           bg-control@mention-bg              #5d5f62 #eee6e2   5.20  4.5
  PASS text-muted           bg-control@bg-hover@bg-raised      #5d5f62 #e0e1e2   4.89  4.5
  PASS text-muted           bg-control@accent-subtle           #5d5f62 #eeded6   4.90  4.5
  PASS text-muted           bg-control@danger-bg               #5d5f62 #eedddc   4.88  4.5
- PASS text-primary         text-selection@bg-app              #141618 #f4d7bf  13.23  4.5
- PASS text-primary         text-selection@bg-sunken           #141618 #eed0b8  12.40  4.5
- PASS text-primary         text-selection@bg-raised           #141618 #f6d7bf  13.29  4.5
+ PASS text-primary         text-selection@bg-app              #141618 #f8e7d9  15.05  4.5
+ PASS text-primary         text-selection@bg-sunken           #141618 #f0dfd1  13.98  4.5
+ PASS text-primary         text-selection@bg-raised           #141618 #f9e7d9  15.08  4.5
  PASS accent-text          bg-app                             #a84800 #fcfeff   5.78  4.5
  PASS accent-text          bg-hover@bg-app                    #a84800 #eef0f1   5.11  4.5
- PASS accent-text          bg-highlight                       #a84800 #eaf1f6   5.13  4.5
- PASS accent-text          bg-hover@bg-highlight              #a84800 #dde4e9   4.55  4.5
+ PASS accent-text          bg-highlight                       #a84800 #e3f4ff   5.19  4.5
+ PASS accent-text          bg-hover@bg-highlight              #a84800 #d7e7f1   4.62  4.5
  PASS accent-text          mention-bg                         #a84800 #fff6f1   5.49  4.5
  PASS accent-text          bg-hover@mention-bg                #a84800 #f1e9e4   4.88  4.5
  PASS accent-text          bg-raised                          #a84800 #fefeff   5.80  4.5
@@ -2367,8 +2367,8 @@ washi: 1088 of 1088 pairs pass; 75 tokens, 4 themes; 0 fail.
  PASS text-on-avatar       avatar-self                        #ffffff #805945   6.12  4.5
  PASS name-1               bg-app                             #7b445a #fcfeff   7.37  4.5
  PASS name-1               bg-hover@bg-app                    #7b445a #eef0f1   6.52  4.5
- PASS name-1               bg-highlight                       #7b445a #eaf1f6   6.54  4.5
- PASS name-1               bg-hover@bg-highlight              #7b445a #dde4e9   5.80  4.5
+ PASS name-1               bg-highlight                       #7b445a #e3f4ff   6.62  4.5
+ PASS name-1               bg-hover@bg-highlight              #7b445a #d7e7f1   5.89  4.5
  PASS name-1               mention-bg                         #7b445a #fff6f1   7.00  4.5
  PASS name-1               bg-hover@mention-bg                #7b445a #f1e9e4   6.22  4.5
  PASS name-1               bg-raised                          #7b445a #fefeff   7.40  4.5
@@ -2379,8 +2379,8 @@ washi: 1088 of 1088 pairs pass; 75 tokens, 4 themes; 0 fail.
  PASS name-1               bg-hover@danger-bg                 #7b445a #f1dfdf   5.81  4.5
  PASS name-2               bg-app                             #63591d #fcfeff   6.97  4.5
  PASS name-2               bg-hover@bg-app                    #63591d #eef0f1   6.17  4.5
- PASS name-2               bg-highlight                       #63591d #eaf1f6   6.18  4.5
- PASS name-2               bg-hover@bg-highlight              #63591d #dde4e9   5.49  4.5
+ PASS name-2               bg-highlight                       #63591d #e3f4ff   6.26  4.5
+ PASS name-2               bg-hover@bg-highlight              #63591d #d7e7f1   5.57  4.5
  PASS name-2               mention-bg                         #63591d #fff6f1   6.62  4.5
  PASS name-2               bg-hover@mention-bg                #63591d #f1e9e4   5.88  4.5
  PASS name-2               bg-raised                          #63591d #fefeff   7.00  4.5
@@ -2391,8 +2391,8 @@ washi: 1088 of 1088 pairs pass; 75 tokens, 4 themes; 0 fail.
  PASS name-2               bg-hover@danger-bg                 #63591d #f1dfdf   5.50  4.5
  PASS name-3               bg-app                             #346440 #fcfeff   6.82  4.5
  PASS name-3               bg-hover@bg-app                    #346440 #eef0f1   6.04  4.5
- PASS name-3               bg-highlight                       #346440 #eaf1f6   6.05  4.5
- PASS name-3               bg-hover@bg-highlight              #346440 #dde4e9   5.37  4.5
+ PASS name-3               bg-highlight                       #346440 #e3f4ff   6.13  4.5
+ PASS name-3               bg-hover@bg-highlight              #346440 #d7e7f1   5.45  4.5
  PASS name-3               mention-bg                         #346440 #fff6f1   6.48  4.5
  PASS name-3               bg-hover@mention-bg                #346440 #f1e9e4   5.76  4.5
  PASS name-3               bg-raised                          #346440 #fefeff   6.85  4.5
@@ -2403,8 +2403,8 @@ washi: 1088 of 1088 pairs pass; 75 tokens, 4 themes; 0 fail.
  PASS name-3               bg-hover@danger-bg                 #346440 #f1dfdf   5.38  4.5
  PASS name-4               bg-app                             #006569 #fcfeff   6.77  4.5
  PASS name-4               bg-hover@bg-app                    #006569 #eef0f1   5.99  4.5
- PASS name-4               bg-highlight                       #006569 #eaf1f6   6.01  4.5
- PASS name-4               bg-hover@bg-highlight              #006569 #dde4e9   5.33  4.5
+ PASS name-4               bg-highlight                       #006569 #e3f4ff   6.08  4.5
+ PASS name-4               bg-hover@bg-highlight              #006569 #d7e7f1   5.41  4.5
  PASS name-4               mention-bg                         #006569 #fff6f1   6.43  4.5
  PASS name-4               bg-hover@mention-bg                #006569 #f1e9e4   5.71  4.5
  PASS name-4               bg-raised                          #006569 #fefeff   6.80  4.5
@@ -2415,8 +2415,8 @@ washi: 1088 of 1088 pairs pass; 75 tokens, 4 themes; 0 fail.
  PASS name-4               bg-hover@danger-bg                 #006569 #f1dfdf   5.34  4.5
  PASS name-5               bg-app                             #385984 #fcfeff   7.08  4.5
  PASS name-5               bg-hover@bg-app                    #385984 #eef0f1   6.27  4.5
- PASS name-5               bg-highlight                       #385984 #eaf1f6   6.28  4.5
- PASS name-5               bg-hover@bg-highlight              #385984 #dde4e9   5.58  4.5
+ PASS name-5               bg-highlight                       #385984 #e3f4ff   6.36  4.5
+ PASS name-5               bg-hover@bg-highlight              #385984 #d7e7f1   5.66  4.5
  PASS name-5               mention-bg                         #385984 #fff6f1   6.72  4.5
  PASS name-5               bg-hover@mention-bg                #385984 #f1e9e4   5.98  4.5
  PASS name-5               bg-raised                          #385984 #fefeff   7.11  4.5
@@ -2427,8 +2427,8 @@ washi: 1088 of 1088 pairs pass; 75 tokens, 4 themes; 0 fail.
  PASS name-5               bg-hover@danger-bg                 #385984 #f1dfdf   5.58  4.5
  PASS name-6               bg-app                             #664b79 #fcfeff   7.29  4.5
  PASS name-6               bg-hover@bg-app                    #664b79 #eef0f1   6.45  4.5
- PASS name-6               bg-highlight                       #664b79 #eaf1f6   6.47  4.5
- PASS name-6               bg-hover@bg-highlight              #664b79 #dde4e9   5.74  4.5
+ PASS name-6               bg-highlight                       #664b79 #e3f4ff   6.55  4.5
+ PASS name-6               bg-hover@bg-highlight              #664b79 #d7e7f1   5.83  4.5
  PASS name-6               mention-bg                         #664b79 #fff6f1   6.92  4.5
  PASS name-6               bg-hover@mention-bg                #664b79 #f1e9e4   6.15  4.5
  PASS name-6               bg-raised                          #664b79 #fefeff   7.32  4.5
@@ -2439,8 +2439,8 @@ washi: 1088 of 1088 pairs pass; 75 tokens, 4 themes; 0 fail.
  PASS name-6               bg-hover@danger-bg                 #664b79 #f1dfdf   5.75  4.5
  PASS name-self            bg-app                             #7c492f #fcfeff   7.28  4.5
  PASS name-self            bg-hover@bg-app                    #7c492f #eef0f1   6.44  4.5
- PASS name-self            bg-highlight                       #7c492f #eaf1f6   6.46  4.5
- PASS name-self            bg-hover@bg-highlight              #7c492f #dde4e9   5.73  4.5
+ PASS name-self            bg-highlight                       #7c492f #e3f4ff   6.54  4.5
+ PASS name-self            bg-hover@bg-highlight              #7c492f #d7e7f1   5.82  4.5
  PASS name-self            mention-bg                         #7c492f #fff6f1   6.91  4.5
  PASS name-self            bg-hover@mention-bg                #7c492f #f1e9e4   6.14  4.5
  PASS name-self            bg-raised                          #7c492f #fefeff   7.31  4.5
@@ -2501,8 +2501,8 @@ Light                  272 of 272 pass
  PASS text-primary         bg-pressed@bg-sidebar              #eceff1 #272829  12.79  4.5
  PASS text-primary         bg-pressed@bg-overlay              #eceff1 #37393a  10.05  4.5
  PASS text-primary         bg-hover@bg-app                    #eceff1 #1e1f20  14.29  4.5
- PASS text-primary         bg-highlight                       #eceff1 #20272d  13.09  4.5
- PASS text-primary         bg-hover@bg-highlight              #eceff1 #2d3339  11.06  4.5
+ PASS text-primary         bg-highlight                       #eceff1 #00283b  13.30  4.5
+ PASS text-primary         bg-hover@bg-highlight              #eceff1 #0f3446  11.36  4.5
  PASS text-primary         mention-bg                         #eceff1 #210900  16.47  4.5
  PASS text-primary         bg-hover@mention-bg                #eceff1 #2e170f  14.60  4.5
  PASS text-primary         bg-selected                        #eceff1 #2b2d2e  11.98  4.5
@@ -2524,8 +2524,8 @@ Light                  272 of 272 pass
  PASS text-secondary       bg-pressed@bg-sidebar              #b1b5b7 #272829   7.15  4.5
  PASS text-secondary       bg-pressed@bg-overlay              #b1b5b7 #37393a   5.62  4.5
  PASS text-secondary       bg-hover@bg-app                    #b1b5b7 #1e1f20   7.99  4.5
- PASS text-secondary       bg-highlight                       #b1b5b7 #20272d   7.31  4.5
- PASS text-secondary       bg-hover@bg-highlight              #b1b5b7 #2d3339   6.18  4.5
+ PASS text-secondary       bg-highlight                       #b1b5b7 #00283b   7.44  4.5
+ PASS text-secondary       bg-hover@bg-highlight              #b1b5b7 #0f3446   6.35  4.5
  PASS text-secondary       mention-bg                         #b1b5b7 #210900   9.21  4.5
  PASS text-secondary       bg-hover@mention-bg                #b1b5b7 #2e170f   8.16  4.5
  PASS text-secondary       bg-selected                        #b1b5b7 #2b2d2e   6.70  4.5
@@ -2547,8 +2547,8 @@ Light                  272 of 272 pass
  PASS text-muted           bg-pressed@bg-sidebar              #a2a5a7 #272829   5.96  4.5
  PASS text-muted           bg-pressed@bg-overlay              #a2a5a7 #37393a   4.69  4.5
  PASS text-muted           bg-hover@bg-app                    #a2a5a7 #1e1f20   6.66  4.5
- PASS text-muted           bg-highlight                       #a2a5a7 #20272d   6.10  4.5
- PASS text-muted           bg-hover@bg-highlight              #a2a5a7 #2d3339   5.16  4.5
+ PASS text-muted           bg-highlight                       #a2a5a7 #00283b   6.20  4.5
+ PASS text-muted           bg-hover@bg-highlight              #a2a5a7 #0f3446   5.30  4.5
  PASS text-muted           mention-bg                         #a2a5a7 #210900   7.68  4.5
  PASS text-muted           bg-hover@mention-bg                #a2a5a7 #2e170f   6.80  4.5
  PASS text-muted           bg-selected                        #a2a5a7 #2b2d2e   5.59  4.5
@@ -2562,7 +2562,7 @@ Light                  272 of 272 pass
  PASS text-secondary       bg-control@bg-sidebar              #b1b5b7 #1d1e1f   8.08  4.5
  PASS text-secondary       bg-control@bg-overlay              #b1b5b7 #2d2f30   6.51  4.5
  PASS text-secondary       bg-control@bg-hover@bg-app         #b1b5b7 #2f3031   6.40  4.5
- PASS text-secondary       bg-control@bg-highlight            #b1b5b7 #31373d   5.83  4.5
+ PASS text-secondary       bg-control@bg-highlight            #b1b5b7 #13384a   6.01  4.5
  PASS text-secondary       bg-control@mention-bg              #b1b5b7 #321c14   7.75  4.5
  PASS text-secondary       bg-control@bg-hover@bg-raised      #b1b5b7 #343536   5.95  4.5
  PASS text-secondary       bg-control@accent-subtle           #b1b5b7 #3b2014   7.25  4.5
@@ -2570,18 +2570,18 @@ Light                  272 of 272 pass
  PASS text-muted           bg-control@bg-sidebar              #a2a5a7 #1d1e1f   6.74  4.5
  PASS text-muted           bg-control@bg-overlay              #a2a5a7 #2d2f30   5.43  4.5
  PASS text-muted           bg-control@bg-hover@bg-app         #a2a5a7 #2f3031   5.34  4.5
- PASS text-muted           bg-control@bg-highlight            #a2a5a7 #31373d   4.86  4.5
+ PASS text-muted           bg-control@bg-highlight            #a2a5a7 #13384a   5.01  4.5
  PASS text-muted           bg-control@mention-bg              #a2a5a7 #321c14   6.46  4.5
  PASS text-muted           bg-control@bg-hover@bg-raised      #a2a5a7 #343536   4.96  4.5
  PASS text-muted           bg-control@accent-subtle           #a2a5a7 #3b2014   6.04  4.5
  PASS text-muted           bg-control@danger-bg               #a2a5a7 #3c1c1f   6.15  4.5
- PASS text-primary         text-selection@bg-app              #eceff1 #552e14  10.17  4.5
- PASS text-primary         text-selection@bg-sunken           #eceff1 #4f280f  11.07  4.5
- PASS text-primary         text-selection@bg-raised           #eceff1 #593219   9.60  4.5
+ PASS text-primary         text-selection@bg-app              #eceff1 #4a2914  11.24  4.5
+ PASS text-primary         text-selection@bg-sunken           #eceff1 #44230e  12.18  4.5
+ PASS text-primary         text-selection@bg-raised           #eceff1 #4e2e19  10.52  4.5
  PASS accent-text          bg-app                             #ff9a66 #101112   9.06  4.5
  PASS accent-text          bg-hover@bg-app                    #ff9a66 #1e1f20   7.91  4.5
- PASS accent-text          bg-highlight                       #ff9a66 #20272d   7.24  4.5
- PASS accent-text          bg-hover@bg-highlight              #ff9a66 #2d3339   6.12  4.5
+ PASS accent-text          bg-highlight                       #ff9a66 #00283b   7.37  4.5
+ PASS accent-text          bg-hover@bg-highlight              #ff9a66 #0f3446   6.29  4.5
  PASS accent-text          mention-bg                         #ff9a66 #210900   9.12  4.5
  PASS accent-text          bg-hover@mention-bg                #ff9a66 #2e170f   8.08  4.5
  PASS accent-text          bg-raised                          #ff9a66 #161718   8.60  4.5
@@ -2642,8 +2642,8 @@ Light                  272 of 272 pass
  PASS text-on-avatar       avatar-self                        #ffffff #7a5340   6.69  4.5
  PASS name-1               bg-app                             #e3acc0 #101112   9.84  4.5
  PASS name-1               bg-hover@bg-app                    #e3acc0 #1e1f20   8.59  4.5
- PASS name-1               bg-highlight                       #e3acc0 #20272d   7.86  4.5
- PASS name-1               bg-hover@bg-highlight              #e3acc0 #2d3339   6.65  4.5
+ PASS name-1               bg-highlight                       #e3acc0 #00283b   8.00  4.5
+ PASS name-1               bg-hover@bg-highlight              #e3acc0 #0f3446   6.83  4.5
  PASS name-1               mention-bg                         #e3acc0 #210900   9.90  4.5
  PASS name-1               bg-hover@mention-bg                #e3acc0 #2e170f   8.77  4.5
  PASS name-1               bg-raised                          #e3acc0 #161718   9.34  4.5
@@ -2654,8 +2654,8 @@ Light                  272 of 272 pass
  PASS name-1               bg-hover@danger-bg                 #e3acc0 #38171a   8.37  4.5
  PASS name-2               bg-app                             #c8bf8b #101112  10.15  4.5
  PASS name-2               bg-hover@bg-app                    #c8bf8b #1e1f20   8.87  4.5
- PASS name-2               bg-highlight                       #c8bf8b #20272d   8.12  4.5
- PASS name-2               bg-hover@bg-highlight              #c8bf8b #2d3339   6.86  4.5
+ PASS name-2               bg-highlight                       #c8bf8b #00283b   8.25  4.5
+ PASS name-2               bg-hover@bg-highlight              #c8bf8b #0f3446   7.05  4.5
  PASS name-2               mention-bg                         #c8bf8b #210900  10.22  4.5
  PASS name-2               bg-hover@mention-bg                #c8bf8b #2e170f   9.06  4.5
  PASS name-2               bg-raised                          #c8bf8b #161718   9.64  4.5
@@ -2666,8 +2666,8 @@ Light                  272 of 272 pass
  PASS name-2               bg-hover@danger-bg                 #c8bf8b #38171a   8.64  4.5
  PASS name-3               bg-app                             #9ecba6 #101112  10.39  4.5
  PASS name-3               bg-hover@bg-app                    #9ecba6 #1e1f20   9.08  4.5
- PASS name-3               bg-highlight                       #9ecba6 #20272d   8.31  4.5
- PASS name-3               bg-hover@bg-highlight              #9ecba6 #2d3339   7.02  4.5
+ PASS name-3               bg-highlight                       #9ecba6 #00283b   8.45  4.5
+ PASS name-3               bg-hover@bg-highlight              #9ecba6 #0f3446   7.22  4.5
  PASS name-3               mention-bg                         #9ecba6 #210900  10.46  4.5
  PASS name-3               bg-hover@mention-bg                #9ecba6 #2e170f   9.27  4.5
  PASS name-3               bg-raised                          #9ecba6 #161718   9.87  4.5
@@ -2678,8 +2678,8 @@ Light                  272 of 272 pass
  PASS name-3               bg-hover@danger-bg                 #9ecba6 #38171a   8.84  4.5
  PASS name-4               bg-app                             #86cccf #101112  10.40  4.5
  PASS name-4               bg-hover@bg-app                    #86cccf #1e1f20   9.08  4.5
- PASS name-4               bg-highlight                       #86cccf #20272d   8.31  4.5
- PASS name-4               bg-hover@bg-highlight              #86cccf #2d3339   7.03  4.5
+ PASS name-4               bg-highlight                       #86cccf #00283b   8.45  4.5
+ PASS name-4               bg-hover@bg-highlight              #86cccf #0f3446   7.22  4.5
  PASS name-4               mention-bg                         #86cccf #210900  10.47  4.5
  PASS name-4               bg-hover@mention-bg                #86cccf #2e170f   9.27  4.5
  PASS name-4               bg-raised                          #86cccf #161718   9.87  4.5
@@ -2690,8 +2690,8 @@ Light                  272 of 272 pass
  PASS name-4               bg-hover@danger-bg                 #86cccf #38171a   8.85  4.5
  PASS name-5               bg-app                             #a0c0eb #101112  10.11  4.5
  PASS name-5               bg-hover@bg-app                    #a0c0eb #1e1f20   8.83  4.5
- PASS name-5               bg-highlight                       #a0c0eb #20272d   8.08  4.5
- PASS name-5               bg-hover@bg-highlight              #a0c0eb #2d3339   6.83  4.5
+ PASS name-5               bg-highlight                       #a0c0eb #00283b   8.22  4.5
+ PASS name-5               bg-hover@bg-highlight              #a0c0eb #0f3446   7.02  4.5
  PASS name-5               mention-bg                         #a0c0eb #210900  10.18  4.5
  PASS name-5               bg-hover@mention-bg                #a0c0eb #2e170f   9.02  4.5
  PASS name-5               bg-raised                          #a0c0eb #161718   9.60  4.5
@@ -2702,8 +2702,8 @@ Light                  272 of 272 pass
  PASS name-5               bg-hover@danger-bg                 #a0c0eb #38171a   8.60  4.5
  PASS name-6               bg-app                             #ccb2e0 #101112   9.91  4.5
  PASS name-6               bg-hover@bg-app                    #ccb2e0 #1e1f20   8.66  4.5
- PASS name-6               bg-highlight                       #ccb2e0 #20272d   7.93  4.5
- PASS name-6               bg-hover@bg-highlight              #ccb2e0 #2d3339   6.70  4.5
+ PASS name-6               bg-highlight                       #ccb2e0 #00283b   8.06  4.5
+ PASS name-6               bg-hover@bg-highlight              #ccb2e0 #0f3446   6.88  4.5
  PASS name-6               mention-bg                         #ccb2e0 #210900   9.98  4.5
  PASS name-6               bg-hover@mention-bg                #ccb2e0 #2e170f   8.84  4.5
  PASS name-6               bg-raised                          #ccb2e0 #161718   9.41  4.5
@@ -2714,8 +2714,8 @@ Light                  272 of 272 pass
  PASS name-6               bg-hover@danger-bg                 #ccb2e0 #38171a   8.43  4.5
  PASS name-self            bg-app                             #e4b198 #101112   9.94  4.5
  PASS name-self            bg-hover@bg-app                    #e4b198 #1e1f20   8.68  4.5
- PASS name-self            bg-highlight                       #e4b198 #20272d   7.95  4.5
- PASS name-self            bg-hover@bg-highlight              #e4b198 #2d3339   6.72  4.5
+ PASS name-self            bg-highlight                       #e4b198 #00283b   8.08  4.5
+ PASS name-self            bg-hover@bg-highlight              #e4b198 #0f3446   6.90  4.5
  PASS name-self            mention-bg                         #e4b198 #210900  10.00  4.5
  PASS name-self            bg-hover@mention-bg                #e4b198 #2e170f   8.86  4.5
  PASS name-self            bg-raised                          #e4b198 #161718   9.44  4.5
@@ -2776,11 +2776,11 @@ Dark                   272 of 272 pass
  PASS text-primary         bg-pressed@bg-sidebar              #000000 #d7d9da  14.83  7.0
  PASS text-primary         bg-pressed@bg-overlay              #000000 #d9dada  14.99  7.0
  PASS text-primary         bg-hover@bg-app                    #000000 #e7e7e7  16.98  7.0
- PASS text-primary         bg-highlight                       #000000 #eaf1f6  18.41  7.0
- PASS text-primary         bg-hover@bg-highlight              #000000 #d4dbdf  15.00  7.0
+ PASS text-primary         bg-highlight                       #000000 #e3f4ff  18.65  7.0
+ PASS text-primary         bg-hover@bg-highlight              #000000 #cedde7  15.12  7.0
  PASS text-primary         mention-bg                         #000000 #fff6f1  19.70  7.0
  PASS text-primary         bg-hover@mention-bg                #000000 #e7dfdb  15.98  7.0
- PASS text-primary         bg-selected                        #000000 #e8ebed  17.54  7.0
+ PASS text-primary         bg-selected                        #000000 #d7d9db  14.84  7.0
  PASS text-primary         bg-control@bg-app                  #000000 #eeefef  18.23  7.0
  PASS text-primary         bg-control@bg-raised               #000000 #eeefef  18.23  7.0
  PASS text-primary         bg-hover@bg-raised                 #000000 #e7e7e7  16.98  7.0
@@ -2799,11 +2799,11 @@ Dark                   272 of 272 pass
  PASS text-secondary       bg-pressed@bg-sidebar              #202223 #d7d9da  11.28  7.0
  PASS text-secondary       bg-pressed@bg-overlay              #202223 #d9dada  11.40  7.0
  PASS text-secondary       bg-hover@bg-app                    #202223 #e7e7e7  12.92  7.0
- PASS text-secondary       bg-highlight                       #202223 #eaf1f6  14.01  7.0
- PASS text-secondary       bg-hover@bg-highlight              #202223 #d4dbdf  11.41  7.0
+ PASS text-secondary       bg-highlight                       #202223 #e3f4ff  14.19  7.0
+ PASS text-secondary       bg-hover@bg-highlight              #202223 #cedde7  11.50  7.0
  PASS text-secondary       mention-bg                         #202223 #fff6f1  14.99  7.0
  PASS text-secondary       bg-hover@mention-bg                #202223 #e7dfdb  12.15  7.0
- PASS text-secondary       bg-selected                        #202223 #e8ebed  13.34  7.0
+ PASS text-secondary       bg-selected                        #202223 #d7d9db  11.29  7.0
  PASS text-secondary       bg-control@bg-app                  #202223 #eeefef  13.87  7.0
  PASS text-secondary       bg-control@bg-raised               #202223 #eeefef  13.87  7.0
  PASS text-secondary       bg-hover@bg-raised                 #202223 #e7e7e7  12.92  7.0
@@ -2822,11 +2822,11 @@ Dark                   272 of 272 pass
  PASS text-muted           bg-pressed@bg-sidebar              #343637 #d7d9da   8.58  7.0
  PASS text-muted           bg-pressed@bg-overlay              #343637 #d9dada   8.67  7.0
  PASS text-muted           bg-hover@bg-app                    #343637 #e7e7e7   9.82  7.0
- PASS text-muted           bg-highlight                       #343637 #eaf1f6  10.65  7.0
- PASS text-muted           bg-hover@bg-highlight              #343637 #d4dbdf   8.67  7.0
+ PASS text-muted           bg-highlight                       #343637 #e3f4ff  10.79  7.0
+ PASS text-muted           bg-hover@bg-highlight              #343637 #cedde7   8.75  7.0
  PASS text-muted           mention-bg                         #343637 #fff6f1  11.40  7.0
  PASS text-muted           bg-hover@mention-bg                #343637 #e7dfdb   9.24  7.0
- PASS text-muted           bg-selected                        #343637 #e8ebed  10.14  7.0
+ PASS text-muted           bg-selected                        #343637 #d7d9db   8.58  7.0
  PASS text-muted           bg-control@bg-app                  #343637 #eeefef  10.54  7.0
  PASS text-muted           bg-control@bg-raised               #343637 #eeefef  10.54  7.0
  PASS text-muted           bg-hover@bg-raised                 #343637 #e7e7e7   9.82  7.0
@@ -2837,7 +2837,7 @@ Dark                   272 of 272 pass
  PASS text-secondary       bg-control@bg-sidebar              #202223 #eceeef  13.73  7.0
  PASS text-secondary       bg-control@bg-overlay              #202223 #eeefef  13.87  7.0
  PASS text-secondary       bg-control@bg-hover@bg-app         #202223 #d8d8d8  11.21  7.0
- PASS text-secondary       bg-control@bg-highlight            #202223 #dbe2e6  12.20  7.0
+ PASS text-secondary       bg-control@bg-highlight            #202223 #d4e4ef  12.28  7.0
  PASS text-secondary       bg-control@mention-bg              #202223 #eee6e2  12.97  7.0
  PASS text-secondary       bg-control@bg-hover@bg-raised      #202223 #d8d8d8  11.21  7.0
  PASS text-secondary       bg-control@accent-subtle           #202223 #eeded6  12.21  7.0
@@ -2845,18 +2845,18 @@ Dark                   272 of 272 pass
  PASS text-muted           bg-control@bg-sidebar              #343637 #eceeef  10.44  7.0
  PASS text-muted           bg-control@bg-overlay              #343637 #eeefef  10.54  7.0
  PASS text-muted           bg-control@bg-hover@bg-app         #343637 #d8d8d8   8.52  7.0
- PASS text-muted           bg-control@bg-highlight            #343637 #dbe2e6   9.27  7.0
+ PASS text-muted           bg-control@bg-highlight            #343637 #d4e4ef   9.34  7.0
  PASS text-muted           bg-control@mention-bg              #343637 #eee6e2   9.86  7.0
  PASS text-muted           bg-control@bg-hover@bg-raised      #343637 #d8d8d8   8.52  7.0
  PASS text-muted           bg-control@accent-subtle           #343637 #eeded6   9.29  7.0
  PASS text-muted           bg-control@danger-bg               #343637 #eedddc   9.26  7.0
- PASS text-primary         text-selection@bg-app              #000000 #f5d0b3  14.56  7.0
- PASS text-primary         text-selection@bg-sunken           #000000 #f3cfb3  14.39  7.0
- PASS text-primary         text-selection@bg-raised           #000000 #f5d0b3  14.56  7.0
+ PASS text-primary         text-selection@bg-app              #000000 #f8dfcc  16.42  7.0
+ PASS text-primary         text-selection@bg-sunken           #000000 #f6dfcc  16.35  7.0
+ PASS text-primary         text-selection@bg-raised           #000000 #f8dfcc  16.42  7.0
  PASS accent-text          bg-app                             #6d2c00 #ffffff  10.45  7.0
  PASS accent-text          bg-hover@bg-app                    #6d2c00 #e7e7e7   8.45  7.0
- PASS accent-text          bg-highlight                       #6d2c00 #eaf1f6   9.16  7.0
- PASS accent-text          bg-hover@bg-highlight              #6d2c00 #d4dbdf   7.46  7.0
+ PASS accent-text          bg-highlight                       #6d2c00 #e3f4ff   9.28  7.0
+ PASS accent-text          bg-hover@bg-highlight              #6d2c00 #cedde7   7.52  7.0
  PASS accent-text          mention-bg                         #6d2c00 #fff6f1   9.80  7.0
  PASS accent-text          bg-hover@mention-bg                #6d2c00 #e7dfdb   7.95  7.0
  PASS accent-text          bg-raised                          #6d2c00 #ffffff  10.45  7.0
@@ -2869,7 +2869,7 @@ Dark                   272 of 272 pass
  PASS accent-text          bg-sunken                          #6d2c00 #fcfeff  10.33  7.0
  PASS accent-text          bg-sidebar                         #6d2c00 #fcfeff  10.33  7.0
  PASS accent-text          bg-overlay                         #6d2c00 #ffffff  10.45  7.0
- PASS accent-text          bg-selected                        #6d2c00 #e8ebed   8.72  7.0
+ PASS accent-text          bg-selected                        #6d2c00 #d7d9db   7.38  7.0
  PASS text-on-accent       accent-solid                       #ffffff #863800   8.14  7.0
  PASS text-on-accent       accent-solid-hover                 #ffffff #6d2c00  10.45  7.0
  PASS mention-pill-text    mention-pill-bg                    #4e1d00 #ffe4d8  11.56  7.0
@@ -2917,8 +2917,8 @@ Dark                   272 of 272 pass
  PASS text-on-avatar       avatar-self                        #ffffff #5d3826  10.20  7.0
  PASS name-1               bg-app                             #5d293f #ffffff  11.32  7.0
  PASS name-1               bg-hover@bg-app                    #5d293f #e7e7e7   9.16  7.0
- PASS name-1               bg-highlight                       #5d293f #eaf1f6   9.93  7.0
- PASS name-1               bg-hover@bg-highlight              #5d293f #d4dbdf   8.09  7.0
+ PASS name-1               bg-highlight                       #5d293f #e3f4ff  10.06  7.0
+ PASS name-1               bg-hover@bg-highlight              #5d293f #cedde7   8.15  7.0
  PASS name-1               mention-bg                         #5d293f #fff6f1  10.63  7.0
  PASS name-1               bg-hover@mention-bg                #5d293f #e7dfdb   8.62  7.0
  PASS name-1               bg-raised                          #5d293f #ffffff  11.32  7.0
@@ -2929,8 +2929,8 @@ Dark                   272 of 272 pass
  PASS name-1               bg-hover@danger-bg                 #5d293f #e7d6d5   8.08  7.0
  PASS name-2               bg-app                             #463d00 #ffffff  10.89  7.0
  PASS name-2               bg-hover@bg-app                    #463d00 #e7e7e7   8.81  7.0
- PASS name-2               bg-highlight                       #463d00 #eaf1f6   9.55  7.0
- PASS name-2               bg-hover@bg-highlight              #463d00 #d4dbdf   7.78  7.0
+ PASS name-2               bg-highlight                       #463d00 #e3f4ff   9.67  7.0
+ PASS name-2               bg-hover@bg-highlight              #463d00 #cedde7   7.84  7.0
  PASS name-2               mention-bg                         #463d00 #fff6f1  10.22  7.0
  PASS name-2               bg-hover@mention-bg                #463d00 #e7dfdb   8.29  7.0
  PASS name-2               bg-raised                          #463d00 #ffffff  10.89  7.0
@@ -2941,8 +2941,8 @@ Dark                   272 of 272 pass
  PASS name-2               bg-hover@danger-bg                 #463d00 #e7d6d5   7.77  7.0
  PASS name-3               bg-app                             #174825 #ffffff  10.55  7.0
  PASS name-3               bg-hover@bg-app                    #174825 #e7e7e7   8.53  7.0
- PASS name-3               bg-highlight                       #174825 #eaf1f6   9.25  7.0
- PASS name-3               bg-hover@bg-highlight              #174825 #d4dbdf   7.54  7.0
+ PASS name-3               bg-highlight                       #174825 #e3f4ff   9.37  7.0
+ PASS name-3               bg-hover@bg-highlight              #174825 #cedde7   7.60  7.0
  PASS name-3               mention-bg                         #174825 #fff6f1   9.90  7.0
  PASS name-3               bg-hover@mention-bg                #174825 #e7dfdb   8.03  7.0
  PASS name-3               bg-raised                          #174825 #ffffff  10.55  7.0
@@ -2953,8 +2953,8 @@ Dark                   272 of 272 pass
  PASS name-3               bg-hover@danger-bg                 #174825 #e7d6d5   7.53  7.0
  PASS name-4               bg-app                             #00474a #ffffff  10.50  7.0
  PASS name-4               bg-hover@bg-app                    #00474a #e7e7e7   8.49  7.0
- PASS name-4               bg-highlight                       #00474a #eaf1f6   9.20  7.0
- PASS name-4               bg-hover@bg-highlight              #00474a #d4dbdf   7.50  7.0
+ PASS name-4               bg-highlight                       #00474a #e3f4ff   9.32  7.0
+ PASS name-4               bg-hover@bg-highlight              #00474a #cedde7   7.56  7.0
  PASS name-4               mention-bg                         #00474a #fff6f1   9.85  7.0
  PASS name-4               bg-hover@mention-bg                #00474a #e7dfdb   7.99  7.0
  PASS name-4               bg-raised                          #00474a #ffffff  10.50  7.0
@@ -2965,8 +2965,8 @@ Dark                   272 of 272 pass
  PASS name-4               bg-hover@danger-bg                 #00474a #e7d6d5   7.49  7.0
  PASS name-5               bg-app                             #1d3e66 #ffffff  10.86  7.0
  PASS name-5               bg-hover@bg-app                    #1d3e66 #e7e7e7   8.78  7.0
- PASS name-5               bg-highlight                       #1d3e66 #eaf1f6   9.52  7.0
- PASS name-5               bg-hover@bg-highlight              #1d3e66 #d4dbdf   7.76  7.0
+ PASS name-5               bg-highlight                       #1d3e66 #e3f4ff   9.65  7.0
+ PASS name-5               bg-hover@bg-highlight              #1d3e66 #cedde7   7.82  7.0
  PASS name-5               mention-bg                         #1d3e66 #fff6f1  10.19  7.0
  PASS name-5               bg-hover@mention-bg                #1d3e66 #e7dfdb   8.26  7.0
  PASS name-5               bg-raised                          #1d3e66 #ffffff  10.86  7.0
@@ -2977,8 +2977,8 @@ Dark                   272 of 272 pass
  PASS name-5               bg-hover@danger-bg                 #1d3e66 #e7d6d5   7.75  7.0
  PASS name-6               bg-app                             #4a305c #ffffff  11.24  7.0
  PASS name-6               bg-hover@bg-app                    #4a305c #e7e7e7   9.09  7.0
- PASS name-6               bg-highlight                       #4a305c #eaf1f6   9.85  7.0
- PASS name-6               bg-hover@bg-highlight              #4a305c #d4dbdf   8.03  7.0
+ PASS name-6               bg-highlight                       #4a305c #e3f4ff   9.98  7.0
+ PASS name-6               bg-hover@bg-highlight              #4a305c #cedde7   8.09  7.0
  PASS name-6               mention-bg                         #4a305c #fff6f1  10.55  7.0
  PASS name-6               bg-hover@mention-bg                #4a305c #e7dfdb   8.55  7.0
  PASS name-6               bg-raised                          #4a305c #ffffff  11.24  7.0
@@ -2989,8 +2989,8 @@ Dark                   272 of 272 pass
  PASS name-6               bg-hover@danger-bg                 #4a305c #e7d6d5   8.02  7.0
  PASS name-self            bg-app                             #5e2e14 #ffffff  11.19  7.0
  PASS name-self            bg-hover@bg-app                    #5e2e14 #e7e7e7   9.05  7.0
- PASS name-self            bg-highlight                       #5e2e14 #eaf1f6   9.81  7.0
- PASS name-self            bg-hover@bg-highlight              #5e2e14 #d4dbdf   7.99  7.0
+ PASS name-self            bg-highlight                       #5e2e14 #e3f4ff   9.94  7.0
+ PASS name-self            bg-hover@bg-highlight              #5e2e14 #cedde7   8.06  7.0
  PASS name-self            mention-bg                         #5e2e14 #fff6f1  10.50  7.0
  PASS name-self            bg-hover@mention-bg                #5e2e14 #e7dfdb   8.51  7.0
  PASS name-self            bg-raised                          #5e2e14 #ffffff  11.19  7.0
@@ -3011,7 +3011,7 @@ Dark                   272 of 272 pass
  PASS focus-ring           bg-app                             #753000 #ffffff   9.64  4.5
  PASS focus-ring           bg-raised                          #753000 #ffffff   9.64  4.5
  PASS focus-ring           bg-overlay                         #753000 #ffffff   9.64  4.5
- PASS focus-ring           bg-selected                        #753000 #e8ebed   8.05  4.5
+ PASS focus-ring           bg-selected                        #753000 #d7d9db   6.81  4.5
  PASS focus-ring           mention-bg                         #753000 #fff6f1   9.04  4.5
  PASS accent-solid         bg-app                             #863800 #ffffff   8.14  4.5
  PASS accent-solid         bg-rail                            #863800 #f6f8fa   7.65  4.5
@@ -3020,7 +3020,7 @@ Dark                   272 of 272 pass
  PASS accent-solid         mention-bg                         #863800 #fff6f1   7.64  4.5
  PASS unread-dot           bg-rail                            #000000 #f6f8fa  19.73  4.5
  PASS unread-dot           bg-sidebar                         #000000 #fcfeff  20.76  4.5
- PASS unread-dot           bg-selected                        #000000 #e8ebed  17.54  4.5
+ PASS unread-dot           bg-selected                        #000000 #d7d9db  14.84  4.5
  PASS presence-online      bg-sidebar                         #15632f #fcfeff   7.26  4.5
  PASS presence-online      bg-app                             #15632f #ffffff   7.35  4.5
  PASS presence-online      bg-raised                          #15632f #ffffff   7.35  4.5
@@ -3051,8 +3051,8 @@ High contrast light    272 of 272 pass
  PASS text-primary         bg-pressed@bg-sidebar              #ffffff #2d2d2d  13.77  7.0
  PASS text-primary         bg-pressed@bg-overlay              #ffffff #3e3f40  10.55  7.0
  PASS text-primary         bg-hover@bg-app                    #ffffff #232323  15.72  7.0
- PASS text-primary         bg-highlight                       #ffffff #192025  16.48  7.0
- PASS text-primary         bg-hover@bg-highlight              #ffffff #383f43  10.71  7.0
+ PASS text-primary         bg-highlight                       #ffffff #012031  16.77  7.0
+ PASS text-primary         bg-hover@bg-highlight              #ffffff #243f4d  11.09  7.0
  PASS text-primary         mention-bg                         #ffffff #2b1307  17.52  7.0
  PASS text-primary         bg-hover@mention-bg                #ffffff #483329  11.79  7.0
  PASS text-primary         bg-selected                        #ffffff #313335  12.68  7.0
@@ -3074,8 +3074,8 @@ High contrast light    272 of 272 pass
  PASS text-secondary       bg-pressed@bg-sidebar              #e6e8ea #2d2d2d  11.21  7.0
  PASS text-secondary       bg-pressed@bg-overlay              #e6e8ea #3e3f40   8.59  7.0
  PASS text-secondary       bg-hover@bg-app                    #e6e8ea #232323  12.79  7.0
- PASS text-secondary       bg-highlight                       #e6e8ea #192025  13.41  7.0
- PASS text-secondary       bg-hover@bg-highlight              #e6e8ea #383f43   8.72  7.0
+ PASS text-secondary       bg-highlight                       #e6e8ea #012031  13.65  7.0
+ PASS text-secondary       bg-hover@bg-highlight              #e6e8ea #243f4d   9.03  7.0
  PASS text-secondary       mention-bg                         #e6e8ea #2b1307  14.26  7.0
  PASS text-secondary       bg-hover@mention-bg                #e6e8ea #483329   9.60  7.0
  PASS text-secondary       bg-selected                        #e6e8ea #313335  10.33  7.0
@@ -3097,8 +3097,8 @@ High contrast light    272 of 272 pass
  PASS text-muted           bg-pressed@bg-sidebar              #dcdee0 #2d2d2d  10.21  7.0
  PASS text-muted           bg-pressed@bg-overlay              #dcdee0 #3e3f40   7.82  7.0
  PASS text-muted           bg-hover@bg-app                    #dcdee0 #232323  11.65  7.0
- PASS text-muted           bg-highlight                       #dcdee0 #192025  12.21  7.0
- PASS text-muted           bg-hover@bg-highlight              #dcdee0 #383f43   7.94  7.0
+ PASS text-muted           bg-highlight                       #dcdee0 #012031  12.43  7.0
+ PASS text-muted           bg-hover@bg-highlight              #dcdee0 #243f4d   8.22  7.0
  PASS text-muted           mention-bg                         #dcdee0 #2b1307  12.98  7.0
  PASS text-muted           bg-hover@mention-bg                #dcdee0 #483329   8.74  7.0
  PASS text-muted           bg-selected                        #dcdee0 #313335   9.40  7.0
@@ -3112,7 +3112,7 @@ High contrast light    272 of 272 pass
  PASS text-secondary       bg-control@bg-sidebar              #e6e8ea #191919  14.31  7.0
  PASS text-secondary       bg-control@bg-overlay              #e6e8ea #2c2d2e  11.23  7.0
  PASS text-secondary       bg-control@bg-hover@bg-app         #e6e8ea #393939   9.40  7.0
- PASS text-secondary       bg-control@bg-highlight            #e6e8ea #30363b   9.96  7.0
+ PASS text-secondary       bg-control@bg-highlight            #e6e8ea #1a3645  10.31  7.0
  PASS text-secondary       bg-control@mention-bg              #e6e8ea #402a20  10.89  7.0
  PASS text-secondary       bg-control@bg-hover@bg-raised      #e6e8ea #434546   7.85  7.0
  PASS text-secondary       bg-control@accent-subtle           #e6e8ea #402519  11.42  7.0
@@ -3120,18 +3120,18 @@ High contrast light    272 of 272 pass
  PASS text-muted           bg-control@bg-sidebar              #dcdee0 #191919  13.03  7.0
  PASS text-muted           bg-control@bg-overlay              #dcdee0 #2c2d2e  10.23  7.0
  PASS text-muted           bg-control@bg-hover@bg-app         #dcdee0 #393939   8.56  7.0
- PASS text-muted           bg-control@bg-highlight            #dcdee0 #30363b   9.07  7.0
+ PASS text-muted           bg-control@bg-highlight            #dcdee0 #1a3645   9.39  7.0
  PASS text-muted           bg-control@mention-bg              #dcdee0 #402a20   9.92  7.0
  PASS text-muted           bg-control@bg-hover@bg-raised      #dcdee0 #434546   7.15  7.0
  PASS text-muted           bg-control@accent-subtle           #dcdee0 #402519  10.40  7.0
  PASS text-muted           bg-control@danger-bg               #dcdee0 #412124  10.61  7.0
- PASS text-primary         text-selection@bg-app              #ffffff #632e0a  10.91  7.0
- PASS text-primary         text-selection@bg-sunken           #ffffff #632e0a  10.91  7.0
- PASS text-primary         text-selection@bg-raised           #ffffff #6b3715   9.62  7.0
+ PASS text-primary         text-selection@bg-app              #ffffff #4a2208  13.78  7.0
+ PASS text-primary         text-selection@bg-sunken           #ffffff #4a2208  13.78  7.0
+ PASS text-primary         text-selection@bg-raised           #ffffff #532d14  11.98  7.0
  PASS accent-text          bg-app                             #ffc6aa #000000  13.91  7.0
  PASS accent-text          bg-hover@bg-app                    #ffc6aa #232323  10.41  7.0
- PASS accent-text          bg-highlight                       #ffc6aa #192025  10.91  7.0
- PASS accent-text          bg-hover@bg-highlight              #ffc6aa #383f43   7.10  7.0
+ PASS accent-text          bg-highlight                       #ffc6aa #012031  11.11  7.0
+ PASS accent-text          bg-hover@bg-highlight              #ffc6aa #243f4d   7.35  7.0
  PASS accent-text          mention-bg                         #ffc6aa #2b1307  11.60  7.0
  PASS accent-text          bg-hover@mention-bg                #ffc6aa #483329   7.81  7.0
  PASS accent-text          bg-raised                          #ffc6aa #0e1011  12.64  7.0
@@ -3192,8 +3192,8 @@ High contrast light    272 of 272 pass
  PASS text-on-avatar       avatar-self                        #ffffff #5d3826  10.20  7.0
  PASS name-1               bg-app                             #f9c8d9 #000000  14.29  7.0
  PASS name-1               bg-hover@bg-app                    #f9c8d9 #232323  10.70  7.0
- PASS name-1               bg-highlight                       #f9c8d9 #192025  11.21  7.0
- PASS name-1               bg-hover@bg-highlight              #f9c8d9 #383f43   7.29  7.0
+ PASS name-1               bg-highlight                       #f9c8d9 #012031  11.41  7.0
+ PASS name-1               bg-hover@bg-highlight              #f9c8d9 #243f4d   7.55  7.0
  PASS name-1               mention-bg                         #f9c8d9 #2b1307  11.92  7.0
  PASS name-1               bg-hover@mention-bg                #f9c8d9 #483329   8.02  7.0
  PASS name-1               bg-raised                          #f9c8d9 #0e1011  12.98  7.0
@@ -3204,8 +3204,8 @@ High contrast light    272 of 272 pass
  PASS name-1               bg-hover@danger-bg                 #f9c8d9 #492b2e   8.57  7.0
  PASS name-2               bg-app                             #e0d9ac #000000  14.69  7.0
  PASS name-2               bg-hover@bg-app                    #e0d9ac #232323  10.99  7.0
- PASS name-2               bg-highlight                       #e0d9ac #192025  11.52  7.0
- PASS name-2               bg-hover@bg-highlight              #e0d9ac #383f43   7.49  7.0
+ PASS name-2               bg-highlight                       #e0d9ac #012031  11.73  7.0
+ PASS name-2               bg-hover@bg-highlight              #e0d9ac #243f4d   7.76  7.0
  PASS name-2               mention-bg                         #e0d9ac #2b1307  12.25  7.0
  PASS name-2               bg-hover@mention-bg                #e0d9ac #483329   8.25  7.0
  PASS name-2               bg-raised                          #e0d9ac #0e1011  13.34  7.0
@@ -3216,8 +3216,8 @@ High contrast light    272 of 272 pass
  PASS name-2               bg-hover@danger-bg                 #e0d9ac #492b2e   8.81  7.0
  PASS name-3               bg-app                             #bce3c3 #000000  14.91  7.0
  PASS name-3               bg-hover@bg-app                    #bce3c3 #232323  11.16  7.0
- PASS name-3               bg-highlight                       #bce3c3 #192025  11.70  7.0
- PASS name-3               bg-hover@bg-highlight              #bce3c3 #383f43   7.61  7.0
+ PASS name-3               bg-highlight                       #bce3c3 #012031  11.91  7.0
+ PASS name-3               bg-hover@bg-highlight              #bce3c3 #243f4d   7.88  7.0
  PASS name-3               mention-bg                         #bce3c3 #2b1307  12.44  7.0
  PASS name-3               bg-hover@mention-bg                #bce3c3 #483329   8.37  7.0
  PASS name-3               bg-raised                          #bce3c3 #0e1011  13.55  7.0
@@ -3228,8 +3228,8 @@ High contrast light    272 of 272 pass
  PASS name-3               bg-hover@danger-bg                 #bce3c3 #492b2e   8.94  7.0
  PASS name-4               bg-app                             #a9e4e7 #000000  14.94  7.0
  PASS name-4               bg-hover@bg-app                    #a9e4e7 #232323  11.18  7.0
- PASS name-4               bg-highlight                       #a9e4e7 #192025  11.72  7.0
- PASS name-4               bg-hover@bg-highlight              #a9e4e7 #383f43   7.62  7.0
+ PASS name-4               bg-highlight                       #a9e4e7 #012031  11.93  7.0
+ PASS name-4               bg-hover@bg-highlight              #a9e4e7 #243f4d   7.89  7.0
  PASS name-4               mention-bg                         #a9e4e7 #2b1307  12.46  7.0
  PASS name-4               bg-hover@mention-bg                #a9e4e7 #483329   8.39  7.0
  PASS name-4               bg-raised                          #a9e4e7 #0e1011  13.57  7.0
@@ -3240,8 +3240,8 @@ High contrast light    272 of 272 pass
  PASS name-4               bg-hover@danger-bg                 #a9e4e7 #492b2e   8.95  7.0
  PASS name-5               bg-app                             #bedaff #000000  14.66  7.0
  PASS name-5               bg-hover@bg-app                    #bedaff #232323  10.97  7.0
- PASS name-5               bg-highlight                       #bedaff #192025  11.50  7.0
- PASS name-5               bg-hover@bg-highlight              #bedaff #383f43   7.48  7.0
+ PASS name-5               bg-highlight                       #bedaff #012031  11.71  7.0
+ PASS name-5               bg-hover@bg-highlight              #bedaff #243f4d   7.74  7.0
  PASS name-5               mention-bg                         #bedaff #2b1307  12.23  7.0
  PASS name-5               bg-hover@mention-bg                #bedaff #483329   8.23  7.0
  PASS name-5               bg-raised                          #bedaff #0e1011  13.32  7.0
@@ -3252,8 +3252,8 @@ High contrast light    272 of 272 pass
  PASS name-5               bg-hover@danger-bg                 #bedaff #492b2e   8.79  7.0
  PASS name-6               bg-app                             #e4cdf6 #000000  14.36  7.0
  PASS name-6               bg-hover@bg-app                    #e4cdf6 #232323  10.75  7.0
- PASS name-6               bg-highlight                       #e4cdf6 #192025  11.27  7.0
- PASS name-6               bg-hover@bg-highlight              #e4cdf6 #383f43   7.33  7.0
+ PASS name-6               bg-highlight                       #e4cdf6 #012031  11.47  7.0
+ PASS name-6               bg-hover@bg-highlight              #e4cdf6 #243f4d   7.59  7.0
  PASS name-6               mention-bg                         #e4cdf6 #2b1307  11.98  7.0
  PASS name-6               bg-hover@mention-bg                #e4cdf6 #483329   8.06  7.0
  PASS name-6               bg-raised                          #e4cdf6 #0e1011  13.05  7.0
@@ -3264,8 +3264,8 @@ High contrast light    272 of 272 pass
  PASS name-6               bg-hover@danger-bg                 #e4cdf6 #492b2e   8.61  7.0
  PASS name-self            bg-app                             #faccb6 #000000  14.38  7.0
  PASS name-self            bg-hover@bg-app                    #faccb6 #232323  10.76  7.0
- PASS name-self            bg-highlight                       #faccb6 #192025  11.28  7.0
- PASS name-self            bg-hover@bg-highlight              #faccb6 #383f43   7.33  7.0
+ PASS name-self            bg-highlight                       #faccb6 #012031  11.48  7.0
+ PASS name-self            bg-hover@bg-highlight              #faccb6 #243f4d   7.59  7.0
  PASS name-self            mention-bg                         #faccb6 #2b1307  11.99  7.0
  PASS name-self            bg-hover@mention-bg                #faccb6 #483329   8.07  7.0
  PASS name-self            bg-raised                          #faccb6 #0e1011  13.06  7.0

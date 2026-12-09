@@ -7,7 +7,8 @@ token "@bg-app", a hex "#rrggbb[aa]" or OKLCH [L, C, h] / [L, C, h, alpha]; "/0.
 a step or token sets its alpha. HC: what the high-contrast themes change.
 From the D0 page's data (docs/design/identity/sumi.json; sumi.css), mapped to the v2 token
 names. The ladders and scales are the D0 values unchanged; the part's §2 lists every value
-that moved and why (people hues, distinct surfaces, translucent state layers, a few tunings).
+that moved and why (people hues, distinct surfaces, translucent state layers, a few tunings,
+the high-contrast selected fill and hairline); text-selection and bg-highlight are v2 tokens.
 """
 
 # Lightness per step and a chroma factor (times the scale's chroma) per step (D0, unchanged).
@@ -73,8 +74,8 @@ VALUES = {
     "bg-control": ([*INK_L, 0.070], [*INK_D, 0.080]),
     "bg-pressed": ([*INK_L, 0.110], [*INK_D, 0.120]),
     "bg-selected": ("neutral.5", "neutral.6"),
-    "bg-highlight": ([0.955, 0.010, 240], [0.270, 0.014, 240]),
-    "text-selection": ("accent.9/0.25", "accent.9/0.30"),
+    "bg-highlight": ("info.3", "info.5"),
+    "text-selection": ("accent.9/0.15", "accent.9/0.25"),
     "border-subtle": ("neutral.6", "neutral.6"),
     "border-strong": ("neutral.7", "neutral.7"),
     "border-control": ("neutral.9", "neutral.9"),
@@ -117,8 +118,8 @@ HC = {
         "bg-app": "#ffffff", "bg-raised": "#ffffff", "bg-overlay": "#ffffff", "bg-sidebar": "neutral.1",
         "bg-rail": "neutral.2", "bg-sunken": "neutral.1",
         "bg-hover": [*INK_L, 0.10], "bg-control": [*INK_L, 0.07], "bg-pressed": [*INK_L, 0.16],
-        "bg-selected": "neutral.4", "mention-bg": "accent.2", "bg-highlight": [0.955, 0.010, 240],
-        "text-selection": "accent.9/0.30", "scrim": [0.150, 0.004, 240, 0.60],
+        "bg-selected": "neutral.6", "mention-bg": "accent.2", "bg-highlight": "info.3",
+        "text-selection": "accent.9/0.20", "scrim": [0.150, 0.004, 240, 0.60],
         "border-subtle": [0.550, 0.005, 240], "border-strong": [0.400, 0.005, 240],
         "border-control": [0.400, 0.005, 240],
         "text-primary": "#000000", "text-secondary": [0.250, 0.004, 240], "text-muted": [0.330, 0.004, 240],
@@ -137,9 +138,9 @@ HC = {
         "bg-raised": [0.170, 0.003, 240], "bg-overlay": [0.200, 0.003, 240],
         "scrim": "#000000cc", "shimmer": "#ffffff1a",
         "bg-hover": [*INK_D, 0.14], "bg-control": [*INK_D, 0.10], "bg-pressed": [*INK_D, 0.18],
-        "bg-selected": [0.320, 0.004, 240], "mention-bg": [0.220, 0.045, 47], "bg-highlight": [0.240, 0.014, 240],
-        "text-selection": "accent.9/0.40",
-        "border-subtle": [0.550, 0.004, 240], "border-strong": [0.720, 0.004, 240],
+        "bg-selected": [0.320, 0.004, 240], "mention-bg": [0.220, 0.045, 47], "bg-highlight": "info.4",
+        "text-selection": "accent.9/0.30",
+        "border-subtle": [0.600, 0.004, 240], "border-strong": [0.720, 0.004, 240],
         "border-control": [0.740, 0.004, 240],
         "text-primary": "#ffffff", "text-secondary": [0.930, 0.003, 240], "text-muted": [0.900, 0.004, 240],
         "accent-solid": [0.800, 0.150, 47], "accent-solid-hover": [0.860, 0.120, 47],
