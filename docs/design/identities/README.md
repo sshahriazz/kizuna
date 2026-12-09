@@ -51,7 +51,7 @@ K1 need them to pass. The default identity is Matsuri; while it is a slot the ge
   icons and text centred on whole pixels, `caption`'s line fitting the 24-px bars, every line at
   least 1 (`line-avatar` may be 0: none), every corner's fraction above 0 and at most 0.5 and its
   limit at least 1 px or none, the type variants of docs/04 §3.2, the code face for code and
-  `caption` only, icon movement at most 4 px, icon scales below 1, and every weight a part asks for
+  `caption` only (the gutter time takes `caption`'s face), icon movement at most 4 px, icon scales below 1, and every weight a part asks for
   a style its face bundles (`geometry.limit_problems`, `type_ramp.key_problems`,
   `motion.key_problems`).
 - Every number a part states comes from these files; `tokens.py --check` fails if a part's tables

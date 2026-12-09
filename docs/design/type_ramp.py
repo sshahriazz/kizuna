@@ -31,9 +31,11 @@ VARIANTS = {
     "body": {"weights": ["button", "mention"]},
     "body-compact": {"weights": ["mention"]},
     "label": {"weights": ["selected", "unread", "name"]},
-    "caption": {"line_heights": ["day-divider"]},
+    "caption": {"weights": ["count", "category", "day-divider"], "line_heights": ["day-divider"]},
     "micro": {"weights": ["gutter-time"]},
 }
+# The gutter time is a time: it takes caption's face, at micro's size and its gutter-time weight (docs/04 §3.2).
+GUTTER_TIME = {"role": "micro", "variant": "gutter-time", "face_from": "caption"}
 FIGURES_RULE = {"caption": ("tabular", "fixed"), "micro": ("tabular", "fixed")}  # tabular or monospaced figures
 SCALING = {"min": 0.9, "max": 1.3, "round_line_heights": True, "applies_to": "every size and line height in the ramp"}
 MINIMUMS = {"badge_key_cap_gutter": "micro", "readable": "caption", "paragraph": "small"}
@@ -53,6 +55,7 @@ def shared():
         "minimums": MINIMUMS,
         "badge_max": "99+",
         "variants": VARIANTS,
+        "gutter_time": GUTTER_TIME,
         "density": DENSITY,
     }
 
@@ -68,6 +71,9 @@ def owned(typ):
         if figures == "tabular" and feat:
             t["features"] = [feat]
         t.update(extra)
+        if name == GUTTER_TIME["role"]:
+            gface = typ["RAMP"][GUTTER_TIME["face_from"]][0]
+            t["variant_faces"] = {GUTTER_TIME["variant"]: {"face": gface, "family": faces[gface]["family"]}}
         tokens.append(t)
     return {"faces": typ["FACES"], "tokens": tokens, "italic": typ["ITALIC"], "avatar_initials": typ["INITIALS"],
             "title_fallback": typ["TITLE_FALLBACK"], "numerals": typ["NUMERALS"]}
@@ -130,12 +136,20 @@ def weight_problems(typ, ident):
     asks = []
     for name, row in typ["RAMP"].items():
         asks.append((f"role {name}", row[0], row[3], False))
-        asks += [(f"role {name} variant {v}", row[0], w, False) for v, w in row[6].get("weights", {}).items()]
+        asks += [(f"role {name} variant {v}", gutter_face(typ, name, v) or row[0], w, False)
+                 for v, w in row[6].get("weights", {}).items()]
     asks += [(f"italic {k}", v["face"], v["weight"], True) for k, v in typ["ITALIC"].items() if isinstance(v, dict)]
     asks += [(what, typ[key]["face"], typ[key]["weight"], False)
              for what, key in (("avatar initials", "INITIALS"), ("title fallback", "TITLE_FALLBACK"))]
     return [f"{ident}_type: {what} asks for {face} {'italic ' if it else ''}{w}, which that face doesn't bundle"
             for what, face, w, it in asks if (w, it) not in styles.get(face, set())]
+
+
+def gutter_face(typ, role, variant):
+    """The face a variant is set in when it isn't its role's: the gutter time takes caption's face."""
+    if (role, variant) == (GUTTER_TIME["role"], GUTTER_TIME["variant"]):
+        return typ["RAMP"][GUTTER_TIME["face_from"]][0]
+    return None
 
 
 def reserved_name_problems(typ, ident):

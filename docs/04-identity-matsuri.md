@@ -38,7 +38,7 @@ Where the page and docs/04 differ, the shared rule holds and the page's way is k
 | Compact message padding 3 | A 4-px grid | 4 (§6) |
 | Body 14.5 / 22.5, the day label 12 / 21.6 | Whole-pixel line heights | 14.5 / 22 and 12 / 22 (§3) |
 | Weight 600 asked for in about sixteen places (selected row, counts, buttons) but never loaded, so drawn at 700 | Each part's weights are bundled styles | 700, as the owner saw it (§3) |
-| `caption` set at 800 in the type ramp; timestamps drawn at 400 in the channel | One weight per role, variants named by docs/04 §3.2 | 700, the weight the page's counts drew at; 800 for category and day labels is a wish (§3) |
+| `caption` set at 800 in the type ramp; timestamps and file details drawn at 400 in the channel, counts at 700, category and day labels at 800 | One weight per role, variants named by docs/04 §3.2 | 400, as the channel draws it (owner, 2026-12-09), with the shared variants `count` 700, `category` 800 and `day-divider` 800 (§3) |
 | Hover 80 ms, press 60 ms | Hover, press and switches are instant (owner) | Instant |
 | Fluent Emoji 3D | One emoji set, Noto (owner) | Noto |
 | Code on a dark card in both themes, with its own `code-text` | Code sits on `code-bg` in `text-primary` | Code blocks on a dark plum card in both themes, in `code-text`; inline code a light chip (§2; the extension P1) |
@@ -57,7 +57,6 @@ Where the page and docs/04 differ, the shared rule holds and the page's way is k
 **Wishes** (each needs the owner's approval to become a shared rule, docs/04 §0):
 
 - Tracking: `display` −4 % and `title` −2.5 % (in the ramp, §3); category and day labels and avatar initials +2 %; rail tile monograms +1 %. A tightened cut of Bricolage is the only way while GPUI has no letter spacing.
-- Category and day labels at 800, a weight heavier than `caption`'s 700.
 - Rail tile monograms in Bricolage Grotesque 800.
 - The selected nav row's inset 2-px `accent-border` ring.
 - Your own reaction chip edged in `accent-solid`, as on the page (it would need an edge token for things "on" an `accent-subtle` fill, which Washi would alias to `accent-border`).
@@ -262,15 +261,15 @@ Sizes and line heights are px at 100 %, comfortable density (docs/04 §3.2 gives
 | `body-strong` | text | 14.5 / 22 | 800 | 0 % | proportional |
 | `label` | text | 14.5 / 20 | 400 (selected 700; unread 700; name 800) | 0 % | proportional |
 | `small` | text | 13 / 20 | 500 | 0 % | proportional |
-| `caption` | text | 12 / 16 (day-divider 22) | 700 | 0 % | tabular |
+| `caption` | text | 12 / 16 (day-divider 22) | 400 (count 700; category 800; day-divider 800) | 0 % | tabular |
 | `micro` | text | 11 / 14 | 800 (gutter-time 400) | 0 % | tabular |
 | `code` | code | 12.5 / 20 | 400 | 0 % | fixed width |
 | `body-compact` | text | 14 / 20 | 400 (mention 800) | 0 % | proportional |
 
-- **Variants** (docs/04 §3.2): buttons, tabs, segmented options and the jump pill set `body` at 700; a mention pill sets its role at 800; selected nav rows are `label` at 700 and unread ones at 700; your name in the account strip and every name in the message list are `label` at 800; the day divider's label is `caption` on a 22-px line; the gutter time is `micro` at 400.
+- **Variants** (docs/04 §3.2): buttons, tabs, segmented options and the jump pill set `body` at 700; a mention pill sets its role at 800; selected nav rows are `label` at 700 and unread ones at 700; your name in the account strip and every name in the message list are `label` at 800; counts are `caption` at 700, category labels at 800, and the day divider's label at 800 on a 22-px line; the gutter time is `micro` at 400.
 - **No 600.** The page asked for weight 600 in about sixteen places but never loaded it, so the browser drew them at 700; Matsuri uses 700 there, as the owner saw it, and bundles no SemiBold.
 - **Line heights.** The page set body at 14.5 / 22.5 (1.55) and the day label at 12 / 21.6; GPUI lays text on whole pixels, so they are 22 and 22. The page's own name row was 14.5 / 22.
-- **`caption`** is 700. The page's type ramp showed it at 800 ("09:14 · 12 members · TODAY"), but its channel drew timestamps at 400 and counts at 700, and `caption` is every timestamp, count and file detail in the app; 800 stays for category and day labels as a wish. So every message timestamp, file detail and member count is heavier than the page's channel drew it (700 against 400); counts match the page.
+- **`caption`** is 400, as the page's channel draws timestamps and file details (owner, 2026-12-09). The page's type ramp showed it at 800 ("09:14 · 12 members · TODAY"); the channel drew counts at 700 (asked as 600) and category and day labels at 800, and those keep their weight through the shared variants: `count` 700, `category` 800, `day-divider` 800.
 - **Tracking wished.** The page tightened `display` by −0.04em and `title` by −0.025em, and loosened category and day labels and avatar initials by +0.02em and tile monograms by +0.01em. GPUI draws tracking 0 (docs/04 §3.2); if it gains letter spacing, these are Matsuri's values. Until then Bricolage titles sit a little looser than on the page; a tightened, renamed cut of Bricolage ExtraBold (OFL 1.1 allows it) is the other way, and needs the owner's approval.
 - **Italic:** `body` italic uses Plus Jakarta Sans Italic and `body-strong` italic uses Plus Jakarta Sans Bold Italic. No ExtraBold Italic is bundled, so `body-strong` (800) drops to 700 in italic. Other weights in italic resolve to the nearest bundled italic (400 or 700). Bricolage Grotesque and Space Mono are never italic or bold: a bold or italic mark over inline code keeps Space Mono 400.
 - **Avatar initials** use Plus Jakarta Sans 700 at 0.38 × the avatar size, in `text-on-avatar` (dark initials on pastel). The rail tile's monogram takes the same face (the page drew it in Bricolage 800: a wish).

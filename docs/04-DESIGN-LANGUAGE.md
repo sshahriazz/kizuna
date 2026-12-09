@@ -227,8 +227,8 @@ Eleven roles; each part gives every role's face, size and line height (px at 100
 | `code` | Code blocks; inline code takes this role's size inside the line height of the role around it |
 | `body-compact` | Message text in compact density |
 
-- **Variants.** A few roles have a named weight or line height that components ask for by name, never by number; every part's §3 gives each one: `body` button and mention weights, `body-compact` mention weight, `label` selected, unread and name weights, `caption` day-divider line height, `micro` gutter-time weight.
-- **Code** uses the code face, always; inline code takes the `code` role's size inside the line height of the role around it. Besides code, a part may set `caption` (measured text: times, counts, category labels, the day divider) in its code face, at a weight that face bundles; no other role. Its part says so.
+- **Variants.** A few roles have a named weight or line height that components ask for by name, never by number; every part's §3 gives each one: `body` button and mention weights, `body-compact` mention weight, `label` selected, unread and name weights, `caption` count, category and day-divider weights, `caption` day-divider line height, `micro` gutter-time weight.
+- **Code** uses the code face, always; inline code takes the `code` role's size inside the line height of the role around it. Besides code, a part may set `caption` (measured text: times, counts, category labels, the day divider) in its code face, at weights that face bundles; no other role. Its part says so. The gutter time is a time too, so it takes `caption`'s face, at `micro`'s size and its gutter-time weight (checked: that face bundles the weight).
 - **Density.** §6 owns which parts change in compact density. The only type size compact density may use is `body-compact`; every other role stays the same.
 - **Tracking is 0 everywhere,** because GPUI's `TextStyle` has no letter-spacing (checked in 0.3.15 and 0.3.16). Each part states the tracking it wishes per role; if GPUI gains letter-spacing, those apply.
 - **Italic** is a style of a role, not a role: each part says which bundled italic each weight resolves to. The title and code faces are never italic or bold: a bold or italic mark over inline code keeps the code face's regular.
@@ -1340,7 +1340,7 @@ The chip's anatomy, colours and states are in §9.6 (reactions bar and reaction 
 
 **From the keyboard.** On the keyboard's message, → moves into its reactions bar, a toolbar with roving focus (§11.2): ← → move between the chips and the add chip, Home and End jump to the first and last, Enter or Space toggles a chip (adds you, or removes your reaction) or opens the picker from the add chip, and Esc, or ← on the first chip, goes back to the message. A chip reached this way shows its tooltip at once and plays its emoji once (§8.8.3).
 
-**Counts.** `caption`, tabular. Exact up to 999, then "1k", "1.2k", "12k" (one decimal under 10k). Screen readers hear the exact number ("party popper, 1,204, you reacted").
+**Counts.** `caption` at its count weight, tabular. Exact up to 999, then "1k", "1.2k", "12k" (one decimal under 10k). Screen readers hear the exact number ("party popper, 1,204, you reacted").
 
 **Who reacted: the tooltip** (§9.9 tooltip timing: after `delay-tooltip` on hover, at once on keyboard focus).
 - The first time a chip's tooltip opens, the app asks `messaging.fetch_reactions` for that message and emoji (the first page, 25 people) and keeps the answer until that emoji's count changes.
@@ -1526,7 +1526,7 @@ Hover on an unchosen option: the `bg-hover` layer. It is a radio group to assist
 | Part | Tokens |
 |---|---|
 | Bar | Height `size-tab`, a `line-divider` rule in `border-subtle` along its bottom across the whole width |
-| Tab | Padding `space-3`, tabs `space-1` apart. Label `body` at its button weight: `text-secondary`, `text-primary` when selected. Optional icon `size-icon-md` or count (`caption`, tabular) |
+| Tab | Padding `space-3`, tabs `space-1` apart. Label `body` at its button weight: `text-secondary`, `text-primary` when selected. Optional icon `size-icon-md` or count (`caption` at its count weight, tabular) |
 | Selected bar | A `line-selected` bar in `accent-solid` along the selected tab's bottom edge, as wide as the tab less its padding |
 
 Every tab has the same weight, so selecting one never shifts the others; colour and the bar carry the choice. Hover: label `text-primary` and the `bg-hover` layer (`radius-sm`). One Tab stop; ← → move and select (§11.2). Elevation: none. Density: none (`size-tab` is fixed). Motion: row 44. Icons: per tab.
@@ -1712,7 +1712,7 @@ Row states (§10): hover `bg-hover` (nav text turns `text-primary`); pressed `bg
 |---|---|
 | Row | 24 tall: `caption`'s line, centred, with at least `space-1` above and below (every part's `caption` line height fits; checked), padding `space-row-x`, `space-section` above it, `space-0-5` below |
 | Chevron | `chevron` at `size-icon-xs`, turned to `icon-turn` while collapsed (§8.6); `space-1` before the label |
-| Label | `caption`, `text-muted`; on hover the label and chevron turn `text-secondary` |
+| Label | `caption` at its category weight, `text-muted`; on hover the label and chevron turn `text-secondary` |
 | Add (optional) | A `plus` icon button at `size-icon-sm` with a 24 × 24 hit area at the end, shown on hover and focus ("Create a channel in Product") |
 
 The header is a button with an expanded state; collapsed categories are saved (and synced). A **group label** (the member list's "Admins, 3") is the same row with no chevron and no button. Elevation: none. Density: `space-row-x` and `space-section` are **D**. Motion: row 45; §8.6 `chevron`. Icons: `chevron`, `plus`.
@@ -1788,7 +1788,7 @@ Hover: the `bg-hover` layer on the tile, and a tooltip to its right with the wor
 | Column | `layout-sidebar` wide (220–360), `bg-sidebar`; its right edge is the splitter |
 | Header | `layout-header` tall, padding `space-4`, a `line-divider` rule in `border-subtle` under it. The workspace's name in `title` (the title face, or the title fallback when the name has characters it lacks, §3.1), truncated; `chevron` at `size-icon-md` in `text-muted` after it. The whole header is a menu button for the workspace menu (9.9) |
 | Search | A field trigger at `size-row-nav`, inset `space-sidebar-inset`, `space-2` above the shortcuts |
-| Shortcuts | Nav rows: `inbox` Inbox, with its count at the end (`caption`, `text-muted`, tabular); `threads` Threads; `bookmark` Saved |
+| Shortcuts | Nav rows: `inbox` Inbox, with its count at the end (`caption` at its count weight, `text-muted`, tabular); `threads` Threads; `bookmark` Saved |
 | Sections | A section header (9.4) per category, then "Direct messages" |
 | Channel rows | Nav rows with the channel's **kind glyph**: `hash` (a text channel), `forum` (a forum channel) or `lock` (a private text channel); a private forum keeps `forum` and adds `lock` at `size-icon-xs` in `text-muted` after the name. The same glyphs mark a channel everywhere: the sidebar, the channel header, the quick switcher and search results (an owner question: the icon weights page shows this and a trailing `lock` for every private channel); states below |
 | DM rows | Nav rows with the person's avatar at `size-avatar-row` and presence (its ring takes the row's current fill); a group DM shows a stack of two faces |
@@ -1822,7 +1822,7 @@ Inset: rows sit `space-sidebar-inset` from the column's edges. Elevation: none (
 | Actions | Icon buttons at the end, `space-0-5` apart; in the right panel, `x` (close) is last |
 
 **The channel header** is a pane header with: the channel's kind glyph before the name (`title`; a private forum's `lock` after it, as in the sidebar); the topic as its subtitle; then the actions:
-- **Members:** a ghost button holding three faces (`size-avatar-20`, a stack, 9.7) and the count in `caption` (`text-secondary`, tabular), named "Members, 12".
+- **Members:** a ghost button holding three faces (`size-avatar-20`, a stack, 9.7) and the count in `caption` at its count weight (`text-secondary`, tabular), named "Members, 12".
 - **Pins:** `pin`, a toggle for the pins pane.
 - **Notifications:** `bell` (`bell-off` while muted), opening the level menu; it swings on unmute (§8.6).
 - **Call:** `phone`, disabled, "Coming soon" in its tooltip.
@@ -1899,7 +1899,7 @@ Elevation: none. Density: through its rows. Motion: rows 22–23, 30–35. Icons
 | Reply quote (optional) | Above the body (below) |
 | Body | `body` (`body-compact` in compact density), `text-primary`; rich text as 9.3. `space-0-5` under the name line. A body of only emoji (1 to 10, with spaces) is **jumbo**: each at `size-emoji-jumbo`, `space-1` apart, wrapping, drawn by the kit (§8.8.2) |
 | After the body | Attachments, link cards, the reactions bar, then the thread summary, each `space-1-5` under what is above it |
-| Continuation | A later message in a run: no avatar and no name line. Its avatar column holds the time on hover or at the keyboard's place only: `micro` at its gutter-time weight, `text-muted`, tabular, right-aligned on the first line |
+| Continuation | A later message in a run: no avatar and no name line. Its avatar column holds the time on hover or at the keyboard's place only: `micro` at its gutter-time weight in `caption`'s face (§3.2), `text-muted`, tabular, right-aligned on the first line |
 
 **Comfortable and compact.** The parts and their order are the same; the **D** tokens change (§6): the avatar, the plate's inset and padding, the space round a message, the run gap and the avatar gap get their compact values, and the text `body` becomes `body-compact`. The compact row keeps its avatar column (§6).
 
@@ -1930,7 +1930,7 @@ Elevation: none (no blurred shadow on anything repeated in a list, §4.1). Densi
 | Part | Tokens |
 |---|---|
 | Rules | `border-subtle` at `line-edge` on either side of the label |
-| Label | A `corner-pill` chip: `bg-raised`, `border-edge` at `line-edge`, padding `space-3` at the sides. Text `caption`, `text-muted`, at its day-divider line height (§3.2) |
+| Label | A `corner-pill` chip: `bg-raised`, `border-edge` at `line-edge`, padding `space-3` at the sides. Text `caption` at its day-divider weight and line height (§3.2), `text-muted` |
 | Space | `space-day` above and below; the rules line up with the plate's content (`space-message-plate` + `space-message-x` from the list's edges) |
 | New messages | The same shape: label "New messages" in `text-primary`, rules `border-strong`. Unread is ink, not the accent (§2.3), so no colour is added |
 
@@ -1969,7 +1969,7 @@ Opens the thread pane (T, too). Motion: rows 1, 39–41. Icons: `threads`.
 | Bar | Chips in a wrapping row, `space-1-5` apart, `space-1-5` under the body |
 | Chip | `size-reaction` tall, `corner-pill`, padding `space-2` at the sides, a `line-edge` edge |
 | Emoji | `size-emoji-reaction`, in a fixed box of that size, so the pop (row 52) moves nothing around it. Noto's art drawn by the kit; animated per §8.8.3 |
-| Count | `caption`, tabular, `space-1` after the emoji. Exact up to 999, then "1k", "1.2k" (§8.8.5) |
+| Count | `caption` at its count weight, tabular, `space-1` after the emoji. Exact up to 999, then "1k", "1.2k" (§8.8.5) |
 | Others' reaction | Fill `bg-raised`, edge `border-edge`, count `text-secondary` |
 | Yours | Fill `accent-subtle`, edge `accent-border`, count `accent-text` |
 | Add chip | The same chip holding `add-reaction` at `size-icon-md` in `text-muted`, last in the bar when the message has reactions (otherwise the hover toolbar has it) |
@@ -2055,7 +2055,7 @@ Drawn by the kit, not icons (§8.1). Never colour alone: the shape differs, and 
 
 #### Avatar stack
 
-Faces at `size-avatar-20` (or `size-avatar-row`), each overlapping the one before by a quarter of its size, each with a `line-stack` ring in the surface colour. Up to three faces; more are counted beside the stack in `caption`, `text-secondary`. Decorative: the control holding it is named instead ("Members, 12").
+Faces at `size-avatar-20` (or `size-avatar-row`), each overlapping the one before by a quarter of its size, each with a `line-stack` ring in the surface colour. Up to three faces; more are counted beside the stack in `caption` at its count weight, `text-secondary`. Decorative: the control holding it is named instead ("Members, 12").
 
 #### Avatar button
 
@@ -2068,7 +2068,7 @@ A button the shape of its avatar, its corner the avatar's plus the gutter (conce
 | Count badge | Height and minimum width `size-badge`, padding `space-1-5` at the sides, `corner-pill`. `micro` (tabular) in `badge-text` on `badge-bg`. "99+" above 99; screen readers hear the exact count. Over a tile or avatar, a `line-badge-ring` ring in the surface colour |
 | Unread dot | `size-dot`, `radius-full`, `unread-dot` (a badge without a count) |
 | Rail unread pill | §5: a `line-rail-pill` × 8 `unread-dot` bar on the rail's edge |
-| Plain count | Where a number is information, not a call (the Inbox shortcut, a tab's total): `caption`, `text-muted`, tabular, no pill |
+| Plain count | Where a number is information, not a call (the Inbox shortcut, a tab's total): `caption` at its count weight, `text-muted`, tabular, no pill |
 
 One badge tone: counts of mentions, DMs and things waiting on you (agent approvals) are all `badge-bg` (§2.3). Motion: rows 47–49. Icons: none.
 

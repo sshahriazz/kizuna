@@ -198,12 +198,13 @@ Sizes and line heights are px at 100 %, comfortable density (docs/04 §3.2 gives
 | `body-strong` | text | 15 / 22 | 700 | 0 % | proportional |
 | `label` | text | 14.5 / 20 | 400 (selected 600; unread 700; name 600) | 0 % | proportional |
 | `small` | text | 13.5 / 20 | 500 | 0 % | proportional |
-| `caption` | text | 12.5 / 16 (day-divider 20) | 600 | 0 % | tabular |
+| `caption` | text | 12.5 / 16 (day-divider 20) | 400 (count 600; category 600; day-divider 600) | 0 % | tabular |
 | `micro` | text | 11 / 14 | 700 (gutter-time 400) | 0 % | tabular |
 | `code` | code | 13 / 21 | 400 | 0 % | fixed width |
 | `body-compact` | text | 14 / 20 | 400 (mention 600) | 0 % | proportional |
 
-- **Variants** (docs/04 §3.2): buttons, tabs, segmented options and the jump pill set `body` at 600; a mention pill sets its role at 600; selected nav rows and your name in the account strip are `label` at 600, unread nav rows at 700; the day divider's label is `caption` on a 20-px line; the gutter time is `micro` at 400. These are the v2.0 values, moved unchanged.
+- **Variants** (docs/04 §3.2): buttons, tabs, segmented options and the jump pill set `body` at 600; a mention pill sets its role at 600; selected nav rows and your name in the account strip are `label` at 600, unread nav rows at 700; counts, category labels and the day divider's label are `caption` at 600, the day divider's on a 20-px line; the gutter time is `micro` at 400.
+- **`caption`** is 400, as the page's channel draws timestamps and file details; the page's type ramp showed it at 600 ("09:14 · 12 members · Yesterday"), the same split the owner settled for Matsuri on 2026-12-09 in the channel's favour. Counts, category labels and the day divider keep the page's 600 through the shared variants.
 - **Tracking wished.** The identity page tightened `title` by −0.01em (−0.2 px at 20 px). GPUI draws tracking 0 (docs/04 §3.2); if it gains letter-spacing, `title` and `display` take −1 %.
 - **Italic:** `body` italic uses Figtree Italic and `body-strong` italic uses Figtree Bold Italic. Other weights in italic resolve to the nearest bundled italic (400 or 700). Fraunces and DM Mono are never italic or bold: a bold or italic mark over inline code keeps DM Mono 400.
 - **Avatar initials** use Figtree 700 at 0.38 × the avatar size.

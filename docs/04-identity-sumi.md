@@ -25,7 +25,7 @@ The D0 page was drawn before the shared rules existed. This part keeps its look 
 - **Count badges.** D0's badges were ink: `neutral.12` with `neutral.1` numbers, black and white in high contrast. They take the shared `badge-bg` and `badge-text` (the extension S2, approved by the owner on 2026-12-09), so the only orange on a busy sidebar stays the unread marks and the mention bar.
 - **Jumped-to messages.** D0 had no `bg-highlight`; Sumi's is steel blue from its `info` scale, kept apart from the orange accent, from `warning-bg` and from the neutral hover layer (§2, Values).
 - **Labels and meta.** D0 set times, counts, category labels and the day divider in Plex Mono (its "Meta" and "Label" styles). docs/04 §3.2 lets a part set `caption` in its code face (the promotion S1, approved by the owner on 2026-12-09), so `caption` is Plex Mono 11.5 / 16 at 400, D0's Meta exactly. Category labels and the day divider take Meta's size and weight, not D0's Label (Plex Mono 500 at 10.5 / 14 in capitals): a variant holds only a weight or a line height, and capitals are a wish. Badges and key caps stay `micro`, Plex Sans 600, as D0 drew its badges. Mono times and counts are what makes a busy Sumi channel read as a log, the look the owner chose; the costs are small (§3, Coverage).
-- **Gutter time.** D0 drew the time beside a continued message in Plex Mono (`--gutter-font`), like the header time. Here it is `micro` at 400 in Plex Sans: a variant holds only a weight or a line height, and S1 lets only `caption` take the code face. So the header time is Plex Mono and the gutter time Plex Sans, two faces for times on neighbouring lines; letting the gutter time follow `caption`'s face would need S1 to name it too (an owner question).
+- **Gutter time.** D0 drew the time beside a continued message in Plex Mono 11 px at 400 (`--gutter-font`), like the header time. docs/04 §3.2 now sets the gutter time in `caption`'s face, at `micro`'s size and its gutter-time weight (2026-12-09, following the page; Washi's and Matsuri's `caption` is their text face, so nothing changes for them), so Sumi's is Plex Mono 11 px at 400, as on D0.
 - **Plain counts.** D0's counts were Plex Sans 600; the shared plain count is `caption`, which has one weight, 400 here.
 - **Tabular figures everywhere.** IBM Plex Sans has only tabular figures (no `pnum`; every digit is 600 units), so numbers in running text are tabular too. docs/04 §3.3 allows that for a text face with no proportional figures (the promotion S4, approved by the owner on 2026-12-09).
 - **Workspace name.** D0 set it at 14 px; it is the shared `title` role, 15 px here (§3).
@@ -63,7 +63,6 @@ Things the D0 page showed that the shared rules don't allow and no proposal cove
 - Cards with `border-strong` at rest. Since the owner approved `border-edge` (2026-12-09) this needs no shared change, only Sumi's `border-edge` set to `border-strong`, which would also darken the edges of chips, reactions, menus and dialogs.
 - A sent message marked by a 3-px orange edge that fades to the border colour, instead of the fresh tint.
 - New messages appearing in the same frame, with no fade.
-- The gutter time in Plex Mono, like the header time.
 - Toasts and the pill moving 4 px, and a 60-ms reduced fade.
 - Icons that tint to `accent-text` for a moment under reduce motion instead of standing still.
 - A pane's contents shown with its panel, with no `delay-content`.
@@ -277,13 +276,13 @@ Sizes and line heights are px at 100 %, comfortable density (docs/04 §3.2 gives
 | `body-strong` | text | 14 / 20 | 600 | 0 % | tabular |
 | `label` | text | 13 / 18 | 400 (selected 600; unread 600; name 600) | 0 % | tabular |
 | `small` | text | 12.5 / 18 | 400 | 0 % | tabular |
-| `caption` | code | 11.5 / 16 (day-divider 16) | 400 | 0 % | fixed width |
+| `caption` | code | 11.5 / 16 (day-divider 16) | 400 (count 400; category 400; day-divider 400) | 0 % | fixed width |
 | `micro` | text | 11 / 14 | 600 (gutter-time 400) | 0 % | tabular |
 | `code` | code | 12.5 / 19 | 400 | 0 % | fixed width |
 | `body-compact` | text | 14 / 20 | 400 (mention 600) | 0 % | tabular |
 
 - **Bold is 600.** The D0 page loaded Plex Sans 400, 500 and 600 only, so every bold the owner saw (unread rows, badges, initials, `<b>`) drew at SemiBold 600. Sumi bundles no Bold: `heading`, `body-strong` and every bold variant are 600. D0's CSS asked for 700 on unread rows, but the page drew 600. Unread and selected rows therefore share a weight, and the selected fill alone tells them apart (§2, Values, gives how far). Bundling Plex Sans Bold, about 210 KB as it ships, would let unread rows take 700; that is the owner's call.
-- **Variants** (docs/04 §3.2): buttons, tabs, segmented options and the jump pill set `body` at 600; a mention pill sets its role at 600; selected nav rows, unread nav rows and your name in the account strip are `label` at 600; the day divider's label is `caption` on its own 16-px line; the gutter time is `micro` at 400.
+- **Variants** (docs/04 §3.2): buttons, tabs, segmented options and the jump pill set `body` at 600; a mention pill sets its role at 600; selected nav rows, unread nav rows and your name in the account strip are `label` at 600; counts, category labels and the day divider's label are `caption` at 400 (Plex Mono bundles only 400), the day divider's on its own 16-px line; the gutter time is `micro` at 400, in `caption`'s face, Plex Mono, as on D0 (docs/04 §3.2).
 - **`body-compact` equals `body`.** D0's 14 / 20 is already its compact text; compact density changes only spacing.
 - **Tracking wished.** The D0 ramp tightens `display` by −2 %; the channel title was drawn at 0 (`--title-tracking: 0`). GPUI draws tracking 0 (docs/04 §3.2); if it gains letter-spacing, `display` takes −2 %.
 - **Italic:** `body` italic uses Plex Sans Italic and `body-strong` italic uses Plex Sans SemiBold Italic. Other weights in italic resolve to the nearest bundled italic (400 or 600). The D0 page never showed italics; docs/04 §3.2 needs them for messages. Plex Mono is never italic or bold: a bold or italic mark over inline code keeps Plex Mono 400.

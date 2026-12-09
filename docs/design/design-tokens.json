@@ -653,6 +653,11 @@
      ]
     },
     "caption": {
+     "weights": [
+      "count",
+      "category",
+      "day-divider"
+     ],
      "line_heights": [
       "day-divider"
      ]
@@ -662,6 +667,11 @@
       "gutter-time"
      ]
     }
+   },
+   "gutter_time": {
+    "role": "micro",
+    "variant": "gutter-time",
+    "face_from": "caption"
    },
    "density": {
     "compact_roles": {
@@ -5558,7 +5568,7 @@
       "family": "Plus Jakarta Sans",
       "size": 12,
       "line_height": 16,
-      "weight": 700,
+      "weight": 400,
       "tracking": 0,
       "tracking_wish": 0,
       "figures": "tabular",
@@ -5568,6 +5578,11 @@
         1
        ]
       ],
+      "weights": {
+       "count": 700,
+       "category": 800,
+       "day-divider": 800
+      },
       "line_heights": {
        "day-divider": 22
       }
@@ -5590,6 +5605,12 @@
       ],
       "weights": {
        "gutter-time": 400
+      },
+      "variant_faces": {
+       "gutter-time": {
+        "face": "text",
+        "family": "Plus Jakarta Sans"
+       }
       }
      },
      {
@@ -8757,7 +8778,7 @@
       "family": "Figtree",
       "size": 12.5,
       "line_height": 16,
-      "weight": 600,
+      "weight": 400,
       "tracking": 0,
       "tracking_wish": 0,
       "figures": "tabular",
@@ -8767,6 +8788,11 @@
         1
        ]
       ],
+      "weights": {
+       "count": 600,
+       "category": 600,
+       "day-divider": 600
+      },
       "line_heights": {
        "day-divider": 20
       }
@@ -8789,6 +8815,12 @@
       ],
       "weights": {
        "gutter-time": 400
+      },
+      "variant_faces": {
+       "gutter-time": {
+        "face": "text",
+        "family": "Figtree"
+       }
       }
      },
      {
@@ -12011,6 +12043,11 @@
       "tracking": 0,
       "tracking_wish": 0,
       "figures": "fixed",
+      "weights": {
+       "count": 400,
+       "category": 400,
+       "day-divider": 400
+      },
       "line_heights": {
        "day-divider": 16
       }
@@ -12027,6 +12064,12 @@
       "figures": "tabular",
       "weights": {
        "gutter-time": 400
+      },
+      "variant_faces": {
+       "gutter-time": {
+        "face": "code",
+        "family": "IBM Plex Mono"
+       }
       }
      },
      {
