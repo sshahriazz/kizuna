@@ -24,7 +24,7 @@ TOKENS = [
     ("bg-sunken", "Text inputs and code blocks: set into the surface."),
     ("bg-sidebar", "Channel sidebar: one step back from bg-app."),
     ("bg-app", "Main pane and message list (surface 0)."),
-    ("bg-raised", "Cards, attachments, the composer (surface 1); with border-subtle and its level's shadow (§4.1)."),
+    ("bg-raised", "Cards, attachments, the composer (surface 1); with border-edge and its level's shadow (§4.1)."),
     ("bg-overlay", "Menus, popovers, dialogs, toasts (surface 2)."),
     ("scrim", "Backdrop behind modals."),
     ("rim-light", "Top-edge highlight on raised surfaces where the identity has a rim (none in high contrast, §4.1)."),
@@ -37,8 +37,10 @@ TOKENS = [
     ("bg-highlight", "A message you jumped to (link, search, pin, reply): a marker tint, apart from the accent, "
                      "that fades out."),
     ("text-selection", "Selected text in messages and inputs."),
-    ("border-subtle", "Dividers and card edges."),
-    ("border-strong", "Emphasised dividers; edges of menus and floating toolbars."),
+    ("border-subtle", "Dividers, pane edges and the edges of sunken things (wells, fields, code blocks)."),
+    ("border-edge", "Edges of raised and interactive things at rest: cards, panels, files and link cards, reaction and "
+                    "filter chips, menus, popovers, toasts and dialogs (decorative; the fill marks the control)."),
+    ("border-strong", "Emphasised dividers; edges of floating toolbars."),
     ("border-control", "Outlines of inputs, checkboxes, radios and switches (3:1)."),
     ("text-primary", "Body text and names on every surface."),
     ("text-secondary", "Secondary labels, channel names in the sidebar."),

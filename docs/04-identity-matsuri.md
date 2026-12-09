@@ -19,7 +19,7 @@ The D0 page listed a sixth thing, its delight moments: a send plane that flies o
 
 ### How the D0 page meets the shared rules
 
-Where the page and docs/04 differ, the shared rule holds and the page's way is kept as a wish (below) or, where only a shared change could keep it, prepared for the owner as a proposal (the last list in this section). A row that says "see proposal" shows the shared rule while the owner decides; a row that names "the extension" shows the proposal taken here.
+Where the page and docs/04 differ, the shared rule holds and the page's way is kept as a wish (below) or, where only a shared change could keep it, was proposed to the owner (the last list in this section). A row that names "the extension" shows a proposal the owner approved, now a shared rule, with Matsuri's value.
 
 | The D0 page | The shared rule | Matsuri |
 |---|---|---|
@@ -33,7 +33,7 @@ Where the page and docs/04 differ, the shared rule holds and the page's way is k
 | Buttons at radius 14, small buttons 10, count badges 8, reaction chips 12 | Buttons are `radius-sm`; count badges, chips and reactions `radius-full` | Buttons 12; round count badges, chips and reactions (§4) |
 | Toasts and code blocks at radius 14, the mention pill 8; the workspace name in the sidebar head 21 px | Each thing takes its shared role: toasts `radius-lg`, code blocks `radius-md`, the mention pill `radius-xs`; the workspace name is `title` (docs/04 §3.2, §9) | 20, 16 and 6 (§4); the workspace name 23 px, the page's channel-title size (§3). No wish: the roles keep corners concentric and titles one size |
 | 2-px outlines on everything interactive | Lines have tokens (docs/04 §4) | `line-edge`, `line-strong` and `line-control` at 2 (§4) |
-| Pane dividers and day rules at 1 and 2, card edges at 2 | `line-edge` is every raised edge and every divider | Dividers become 2 too (§4); see proposal P4 |
+| Pane dividers at 1, day rules and card edges at 2 | `line-edge` was every raised edge and every divider | Dividers and pane edges at 1 (`line-divider`), raised edges and the day rules at 2 (§4; the extension P4) |
 | Message avatars 40 (compact 32) | Avatars come in nine sizes, with presence sized per size (docs/04 §4) | 38 (compact 32) (§6) |
 | Compact message padding 3 | A 4-px grid | 4 (§6) |
 | Body 14.5 / 22.5, the day label 12 / 21.6 | Whole-pixel line heights | 14.5 / 22 and 12 / 22 (§3) |
@@ -52,7 +52,7 @@ Where the page and docs/04 differ, the shared rule holds and the page's way is k
 | A round 36-px send button with its own 2-px shadow | Send is a square primary button at `size-control-sm`, `radius-sm`, `shadow-button` (docs/04 §9.3) | As the shared rule; a wish |
 | Hard 2- and 3-px shadows on reaction chips, chips and rail tiles | No shadow on anything repeated in a list (docs/04 §4.1) | `shadow-sticker`, one 2-px zero-blur layer, on reaction chips and rail tiles (§5; the extension P3), so a tile's ledge is 2 px where the page drew 3; filter chips stay flat |
 | Headings tracked tighter (−4 %, −2.5 %), category and day labels and avatar initials looser (+2 %), tile monograms +1 % | GPUI draws tracking 0 (docs/04 §3.2) | Wishes (§3) |
-| Card, file, reaction and message outlines in `border-strong`; dividers 1 px in `border-subtle` | Raised edges and dividers are both `line-edge` in `border-subtle` | Card edges are `border-subtle` (1.5:1 on `bg-raised` in light, against the page's 2.4:1); see proposal P4 |
+| Card, file, reaction and message outlines in `border-strong`; dividers 1 px in `border-subtle` | Raised edges and dividers were both `border-subtle` | `border-edge` is `border-strong` (2.4:1 on `bg-raised` in light, as on the page); dividers stay `border-subtle` (§2; the extension P4) |
 
 **Wishes** (each needs the owner's approval to become a shared rule, docs/04 §0):
 
@@ -66,7 +66,7 @@ Where the page and docs/04 differ, the shared rule holds and the page's way is k
 - Code blocks with no edge: the page drew the dark card borderless, where the shared block has a `line-edge` edge.
 - Delight beyond the reaction: the toast and the unread pill spring up with one overshoot; the send plane flies off and a new one springs in; the bell grows while it swings; the add-reaction smile wiggles; the reaction emoji springs past 125 %; the typing dots hop in a wave in three person colours.
 
-**Proposed to the owner** (each is a separate change after this part's own, prepared as docs/04 §0 asks: what changes, why, the checks, and Washi's no-op. A proposal whose bullet says "taken here" is in this part's values; otherwise the shared rule above holds. If the owner refuses one that is taken, its commit is reverted and the generated files rebuilt, and the shared rule holds again):
+**Approved by the owner on 2026-12-09** (each was proposed as a separate change after this part's own, prepared as docs/04 §0 asks: what changes, why, the checks, and Washi's no-op. All four are now shared rules in docs/04, and every filled identity gives their tokens a value; Washi's and Sumi's change nothing they draw):
 
 - **P1, code on a dark card:** the extensions `code-text` and `code-muted` (docs/04 §2.2), proposed with D12 and approved by the owner on 2026-12-09, now shared tokens: code blocks sit on a dark plum card in both themes, as on the page. The owner decided at the same time that inline code stays light, so docs/04 gained the pair `code-inline-bg` and `code-inline-text` (§2).
 
@@ -74,7 +74,7 @@ Where the page and docs/04 differ, the shared rule holds and the page's way is k
 
 - **P3, sticker shadows:** the extension `shadow-sticker` (docs/04 §4.1), proposed with D12 and approved by the owner on 2026-12-09, now a shared token: one zero-blur layer under reaction chips and rail tiles; "no shadow in lists" became "no blurred shadow in lists".
 
-- **P4, sticker edges:** an edge colour for raised and interactive things at rest and a divider line apart from it, so cards and chips keep the page's dark 2-px outline while dividers stay at 1 px.
+- **P4, sticker edges:** the extensions `border-edge` (docs/04 §2.2) and `line-divider` (docs/04 §4), proposed with D12 and approved by the owner on 2026-12-09, now shared tokens: cards and chips keep the page's dark 2-px outline while dividers stay at 1 px.
 
 ## 2. Colour
 
@@ -147,6 +147,7 @@ State layers are plum ink in the light themes and plum-white in the dark ones. `
 | `bg-highlight` | `#fdf1c3` | `#37290a` | `#fcebae` | `#302100` |
 | `text-selection` | `#cc118238` | `#f978b652` | `#cc11824c` | `#f978b666` |
 | `border-subtle` | `#d9d0df` | `#3b3440` | `#6e6574` | `#79717e` |
+| `border-edge` | `#ada3b3` | `#4a424f` | `#473f4c` | `#a9a1ae` |
 | `border-strong` | `#ada3b3` | `#4a424f` | `#473f4c` | `#a9a1ae` |
 | `border-control` | `#857c8c` | `#8b8292` | `#473f4c` | `#b2abb7` |
 | `text-primary` | `#221927` | `#f7ebff` | `#0f0813` | `#ffffff` |
@@ -210,6 +211,8 @@ State layers are plum ink in the light themes and plum-white in the dark ones. `
 | `name-6` | `#6a45a6` | `#ccb6ff` | `#492d76` | `#dccfff` |
 | `name-self` | `#982f66` | `#fca6cc` | `#6c1c46` | `#ffc4dd` |
 
+`border-edge` is `border-strong`: cards, files, chips, reactions, menus and dialogs wear the page's dark sticker outline, while dividers stay `border-subtle` (the extension P4). So the shared hover edge (`border-strong`, docs/04 §9.6, §10) changes nothing in Matsuri: others' reaction chips, filter chips and clickable cards show hover by their `bg-hover` layer (a card also lifts to `shadow-2`), as on the page, which drew no edge hover.
+
 ### Steps
 
 Which of Matsuri's tokens sit on which step (docs/04 §2.1 gives each step's role):
@@ -222,8 +225,8 @@ Which of Matsuri's tokens sit on which step (docs/04 §2.1 gives each step's rol
 | 4 | `bg-selected`, `mention-pill-bg`, `bg-overlay` (dark) |
 | 5 | none (the page's pressed fill, now a state layer) |
 | 6 | `border-subtle` |
-| 7 | `border-strong` (dark), `accent-border`, status `-border` |
-| 8 | `border-strong` (light), `text-disabled` |
+| 7 | `border-strong` and `border-edge` (dark), `accent-border`, status `-border` |
+| 8 | `border-strong` and `border-edge` (light), `text-disabled` |
 | 9 | `accent-solid`, `focus-ring`, `unread-dot`, `border-control`, `presence-offline`, status `-solid` |
 | 10 | `accent-solid-hover`, `danger-solid-hover` |
 | 11 | `text-muted` (light), `text-secondary` (dark), `accent-text`, status `-text` |
@@ -348,6 +351,7 @@ Outlines, edges and control borders are 2, as on the page; the focus ring and it
 | Token | px |
 |---|---|
 | `line-edge` | 2 |
+| `line-divider` | 1 |
 | `line-strong` | 2 |
 | `line-control` | 2 |
 | `line-focus` | 2 |
@@ -364,7 +368,7 @@ Outlines, edges and control borders are 2, as on the page; the focus ring and it
 | `line-avatar` | 2 |
 
 - From the page: the 2-px outline, the 4-px mention bar, the 5-px rail pill and the 3-px cut ring round a badge. `line-selected` (3) and `line-stack` (2) are chosen: the page drew no tab bar, and it drew stacked avatars with no ring.
-- Because `line-edge` is also every divider and pane edge (docs/04 §4), dividers are 2 too, where the page drew them at 1 (proposal P4 would keep them at 1).
+- Dividers, pane edges and table rules are `line-divider`, 1 as on the page (the extension P4); the day divider's rules stay `line-edge`, 2 as on the page.
 - `line-edge` is also the line of text decorations and small edges (docs/04 §4, §9): link underlines, strikethroughs, the input method's composition underline, an image's hairline and the key cap's edge are 2 px in Matsuri, where the page drew none of them at 2. This follows the shared rule; if the owner wants them thinner, that needs its own extension (for example a `line-text` that Washi aliases to `line-edge`).
 
 ## 5. Depth

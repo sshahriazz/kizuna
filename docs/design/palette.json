@@ -68,7 +68,7 @@
    {
     "name": "bg-raised",
     "group": "surface",
-    "usage": "Cards, attachments, the composer (surface 1); with border-subtle and its level's shadow (§4.1)."
+    "usage": "Cards, attachments, the composer (surface 1); with border-edge and its level's shadow (§4.1)."
    },
    {
     "name": "bg-overlay",
@@ -128,12 +128,17 @@
    {
     "name": "border-subtle",
     "group": "border",
-    "usage": "Dividers and card edges."
+    "usage": "Dividers, pane edges and the edges of sunken things (wells, fields, code blocks)."
+   },
+   {
+    "name": "border-edge",
+    "group": "border",
+    "usage": "Edges of raised and interactive things at rest: cards, panels, files and link cards, reaction and filter chips, menus, popovers, toasts and dialogs (decorative; the fill marks the control)."
    },
    {
     "name": "border-strong",
     "group": "border",
-    "usage": "Emphasised dividers; edges of menus and floating toolbars."
+    "usage": "Emphasised dividers; edges of floating toolbars."
    },
    {
     "name": "border-control",
@@ -1406,6 +1411,21 @@
       "dark": "oklch(0.338 0.022 312)",
       "high-contrast-light": "oklch(0.520 0.025 312)",
       "high-contrast-dark": "oklch(0.560 0.022 312)"
+     }
+    },
+    {
+     "name": "border-edge",
+     "value": {
+      "light": "#ada3b3",
+      "dark": "#4a424f",
+      "high-contrast-light": "#473f4c",
+      "high-contrast-dark": "#a9a1ae"
+     },
+     "oklch": {
+      "light": "oklch(0.730 0.025 312)",
+      "dark": "oklch(0.392 0.024 312)",
+      "high-contrast-light": "oklch(0.380 0.025 312)",
+      "high-contrast-dark": "oklch(0.720 0.020 312)"
      }
     },
     {
@@ -3291,6 +3311,21 @@
      }
     },
     {
+     "name": "border-edge",
+     "value": {
+      "light": "#dbd4cc",
+      "dark": "#3a342e",
+      "high-contrast-light": "#787068",
+      "high-contrast-dark": "#777069"
+     },
+     "oklch": {
+      "light": "oklch(0.874 0.014 72)",
+      "dark": "oklch(0.330 0.014 72)",
+      "high-contrast-light": "oklch(0.550 0.016 72)",
+      "high-contrast-dark": "oklch(0.550 0.014 72)"
+     }
+    },
+    {
      "name": "border-strong",
      "value": {
       "light": "#cdc5bb",
@@ -5159,6 +5194,21 @@
     },
     {
      "name": "border-subtle",
+     "value": {
+      "light": "#d7d9db",
+      "dark": "#2b2d2e",
+      "high-contrast-light": "#6f7274",
+      "high-contrast-dark": "#7e8082"
+     },
+     "oklch": {
+      "light": "oklch(0.885 0.004 240)",
+      "dark": "oklch(0.295 0.004 240)",
+      "high-contrast-light": "oklch(0.550 0.005 240)",
+      "high-contrast-dark": "oklch(0.600 0.004 240)"
+     }
+    },
+    {
+     "name": "border-edge",
      "value": {
       "light": "#d7d9db",
       "dark": "#2b2d2e",

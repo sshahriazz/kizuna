@@ -80,7 +80,7 @@ def ring_focus(lines, colours):
 
 
 def shared(themes):
-    edges = {t["id"]: ("border-strong" if t["high_contrast"] else "border-subtle") for t in themes}
+    edges = {t["id"]: ("border-strong" if t["high_contrast"] else "border-edge") for t in themes}
     return {
         "note": "GPUI BoxShadow fields (offset_x/offset_y, blur_radius = Gaussian sigma = half a CSS blur, "
                 "spread_radius, inset); color is a colour token, opacity multiplies its alpha, rgba is the result. "

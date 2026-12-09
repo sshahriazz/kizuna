@@ -60,7 +60,7 @@ Things the D0 page showed that the shared rules don't allow and no proposal cove
 - Times leading each message line, in a 34-px column before the name (docs/04 §9.6 puts the time after the name).
 - A left-aligned day label with no chip around it.
 - Square presence marks.
-- Cards with `border-strong` at rest.
+- Cards with `border-strong` at rest. Since the owner approved `border-edge` (2026-12-09) this needs no shared change, only Sumi's `border-edge` set to `border-strong`, which would also darken the edges of chips, reactions, menus and dialogs.
 - A sent message marked by a 3-px orange edge that fades to the border colour, instead of the fresh tint.
 - New messages appearing in the same frame, with no fade.
 - Toasts and the pill moving 4 px, and a 60-ms reduced fade.
@@ -127,7 +127,7 @@ Each theme uses one lightness and chroma for all avatar fills and one for all na
 The D0 names map to the shared ones: `bg.mention` is `mention-bg`, `mention.bg` and `mention.text` are `mention-pill-bg` and `mention-pill-text`; D0's `badge.bg` and `badge.text` have no shared token (§1). `bg-control`, `text-selection`, `shimmer`, `scrim`, `rim-light` (none) and `bg-highlight` are v2 tokens the D0 page didn't show.
 
 - **State layers** are graphite ink (L 0.20) in the light themes and chalk (L 0.98) in the dark ones. Laid over the surfaces they land close to D0's opaque steps: light hover on the sidebar `#e9ebed` (D0 `#e8ebed`) and pressed `#dddfe1` (D0 `#e1e3e5`); dark hover on the page `#1e1f20` (D0 `#1c1e1f`) and pressed `#2c2d2e` (D0 `#222426`). In high contrast they are a little stronger than D0's: light hover on white `#e7e7e7` (D0 `#eff1f3`) and pressed `#d9dada` (D0 `#e8ebed`); dark hover on black `#232323` (D0 `#252728`) and pressed `#2d2d2d` (D0 `#313335`). In every theme a hovered row is the faintest of the three and the selected fill stands further from the surface than hover does, as on D0.
-- **Surfaces.** In light, `bg-raised` is `#fefeff` and `bg-overlay` pure white over the `#fcfeff` page, and `bg-sunken` is `#f3f5f6`, a step below the sidebar. The page and a card differ by 2/255, so in practice the hairline (`border-subtle`) carries a card's edge, as on D0, rather than its tone. In dark, `bg-sunken` is `#08090a`, just under the sidebar.
+- **Surfaces.** In light, `bg-raised` is `#fefeff` and `bg-overlay` pure white over the `#fcfeff` page, and `bg-sunken` is `#f3f5f6`, a step below the sidebar. The page and a card differ by 2/255, so in practice the hairline carries a card's edge, as on D0, rather than its tone: `border-edge` is `border-subtle`, so raised edges and dividers are the same hairline. In dark, `bg-sunken` is `#08090a`, just under the sidebar.
 - **The selected row** is graphite (`neutral.5` light, `neutral.6` dark), as on D0: orange is kept for what needs you. In high-contrast light it is `neutral.6` (`#d7d9db`), a step darker than D0's, because the stronger hover layer there would otherwise be darker than it. Sumi has one bold (600, §3), so an unread row and the selected row share a weight and the fill alone tells them apart: 1.21:1 against the sidebar in light, 1.42 in dark, 1.40 in high-contrast light and 1.66 in high-contrast dark. In light the selected fill sits 1.08:1 from a hovered row (the keyboard's current row), as close as D0's 1.07; the selected row's 600 label tells them apart there.
 - **Selected text** (`text-selection`) is the accent, kept faint: `accent.9` at 15 % in light, 25 % in dark, 20 % in high-contrast light and 30 % in high-contrast dark. Selected text is yours, one of the things orange marks (docs/04 §1.3). Each alpha is about the strongest at which `accent-text`, `text-muted` and every code colour still pass over the selection on the page, a raised or sunken surface and a code block (4.5:1; 7:1 in high contrast). The closest are light `accent-text` over a selection on `bg-sunken`, 4.50:1, and high-contrast light `code-keyword`, 7.16:1. The shared checks test only `text-primary` there, and `code-text` over a selection in a code block. The cost is a faint selection: 1.19:1 against the page in light, 1.46 in dark.
 - **Jumped-to messages** (`bg-highlight`) are steel blue from Sumi's `info` scale: `info.3` in light and high-contrast light (`#e3f4ff`), `info.5` in dark (`#00283b`) and `info.4` in high-contrast dark (`#012031`). The hover layer is neutral and about as light, so a jumped-to message differs from a hovered one by hue, not lightness: 1.02:1 in contrast in light and 1.07 in dark, but a clear blue against grey (OKLab ΔE about 0.02 in light, 0.06 in dark). It is apart from the orange accent and from `warning-bg` (`#f8f1d8`, `#1d1702`), so it never reads as a warning. In the light themes it is the same colour as `info-bg`, which marks banners, never messages.
@@ -154,6 +154,7 @@ The D0 names map to the shared ones: `bg.mention` is `mention-bg`, `mention.bg` 
 | `bg-highlight` | `#e3f4ff` | `#00283b` | `#e3f4ff` | `#012031` |
 | `text-selection` | `#de610026` | `#f7721a40` | `#de610033` | `#f7721a4c` |
 | `border-subtle` | `#d7d9db` | `#2b2d2e` | `#6f7274` | `#7e8082` |
+| `border-edge` | `#d7d9db` | `#2b2d2e` | `#6f7274` | `#7e8082` |
 | `border-strong` | `#c6c9cc` | `#373a3c` | `#45484a` | `#a2a5a7` |
 | `border-control` | `#838789` | `#838789` | `#45484a` | `#a9abad` |
 | `text-primary` | `#141618` | `#eceff1` | `#000000` | `#ffffff` |
@@ -228,7 +229,7 @@ Which of Sumi's tokens sit on which step (docs/04 §2.1 gives each step's role):
 | 3 | `bg-rail` (light), `bg-raised` (dark), `accent-subtle`, status `-bg` |
 | 4 | `bg-overlay` (dark), `mention-pill-bg` |
 | 5 | `bg-selected` (light) |
-| 6 | `border-subtle`, `bg-selected` (dark) |
+| 6 | `border-subtle` and `border-edge`, `bg-selected` (dark) |
 | 7 | `border-strong`, `accent-border`, status `-border` |
 | 8 | `text-disabled` |
 | 9 | `accent-solid`, `border-control`, `presence-offline`, status `-solid`; `focus-ring` and `unread-dot` (dark) |
@@ -350,6 +351,7 @@ Hairlines everywhere. The focus ring is 2 px over a 1-px halo, the crisp ring D0
 | Token | px |
 |---|---|
 | `line-edge` | 1 |
+| `line-divider` | 1 |
 | `line-strong` | 1 |
 | `line-control` | 1 |
 | `line-focus` | 2 |
@@ -367,7 +369,7 @@ Hairlines everywhere. The focus ring is 2 px over a 1-px halo, the crisp ring D0
 
 ## 5. Depth
 
-Sumi is flat: **levels are steps of tone separated by hairlines, and only things that float cast a shadow.** Levels 1 and 2 (cards, the composer, a hovered card, the pill, the floating toolbar) have no shadow, as on D0; their edge is `border-subtle`. Levels 3 and 4 (menus, popovers, toasts, dialogs) cast D0's single overlay shadow, the cheapest that still separates a menu from the page. A modal adds nothing more: it also sits over the scrim. Reaction chips and rail tiles take no sticker shadow (`shadow-sticker` is none): they keep their hairline. Light theme: white on white, the overlay pure white. Dark theme: each level is a step lighter, as on D0.
+Sumi is flat: **levels are steps of tone separated by hairlines, and only things that float cast a shadow.** Levels 1 and 2 (cards, the composer, a hovered card, the pill, the floating toolbar) have no shadow, as on D0; their edge is `border-edge`, the `border-subtle` hairline. Levels 3 and 4 (menus, popovers, toasts, dialogs) cast D0's single overlay shadow, the cheapest that still separates a menu from the page. A modal adds nothing more: it also sits over the scrim. Reaction chips and rail tiles take no sticker shadow (`shadow-sticker` is none): they keep their hairline. Light theme: white on white, the overlay pure white. Dark theme: each level is a step lighter, as on D0.
 
 The layers are listed in paint order, bottom first (docs/04 §4.1); the colour is `shadow-ink` at the opacity shown.
 

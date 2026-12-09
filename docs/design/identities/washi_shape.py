@@ -21,6 +21,7 @@ CORNERS = {
 }
 
 LINES = {
+    "line-divider": 1,
     "line-edge": 1,
     "line-strong": 1,
     "line-control": 1,

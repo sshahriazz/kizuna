@@ -131,7 +131,8 @@ CORNERS = [
 # Lines (§4): (token, colour token, use). "a tone" is a status's -solid; "the surface" is the
 # colour of the surface underneath. Widths are each identity's (§4 of its part).
 LINES = [
-    ("line-edge", "border-subtle", "Every edge of a raised surface, dividers, pane edges, splitters at rest, table rules"),
+    ("line-edge", "border-edge", "Every edge of a raised surface, and of chips and reactions at rest"),
+    ("line-divider", "border-subtle", "Dividers, pane edges, splitters at rest, table and header rules"),
     ("line-strong", "border-strong", "Hovered cards and chips, the floating toolbar's edge, every raised edge in high contrast, the splitter on hover"),
     ("line-control", "border-control", "Inputs, checkboxes, radios, switch tracks, the composer (≥ 3:1 against their surface)"),
     ("line-focus", "focus-ring", "The keyboard focus ring, drawn inside the control; the splitter while focused or dragged"),

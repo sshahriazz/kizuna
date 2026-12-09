@@ -85,6 +85,7 @@ State layers are warm ink in the light themes and warm white in the dark ones. `
 | `bg-highlight` | `#feefcb` | `#31240e` | `#fdeab6` | `#2e1e01` |
 | `text-selection` | `#007c7938` | `#48c7c352` | `#007c794c` | `#48c7c366` |
 | `border-subtle` | `#dbd4cc` | `#3a342e` | `#787068` | `#777069` |
+| `border-edge` | `#dbd4cc` | `#3a342e` | `#787068` | `#777069` |
 | `border-strong` | `#cdc5bb` | `#49423b` | `#534c44` | `#a49d95` |
 | `border-control` | `#877f75` | `#877f75` | `#4d463e` | `#b0aaa1` |
 | `text-primary` | `#24201a` | `#f2ece4` | `#0e0b07` | `#ffffff` |
@@ -313,6 +314,7 @@ Hairlines everywhere; the focus ring and its halo are two each; bars that carry 
 | Token | px |
 |---|---|
 | `line-edge` | 1 |
+| `line-divider` | 1 |
 | `line-strong` | 1 |
 | `line-control` | 1 |
 | `line-focus` | 2 |

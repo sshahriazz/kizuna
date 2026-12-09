@@ -75,6 +75,7 @@ VALUES = {
     "bg-highlight": ([0.955, 0.060, 95], [0.290, 0.050, 85]),
     "text-selection": ("accent.9/0.22", "accent.9/0.32"),
     "border-subtle": ("neutral.6", "neutral.6"),
+    "border-edge": ("@border-strong", "@border-strong"),  # the page's dark sticker outline
     "border-strong": ("neutral.8", "neutral.7"),
     "border-control": ("neutral.9", "neutral.9"),
     "text-primary": ("neutral.12", "neutral.12"),

@@ -86,7 +86,7 @@ UI code uses **only** these names; switching theme or identity swaps the values.
 | `bg-sunken` | Text inputs and code blocks: set into the surface. |
 | `bg-sidebar` | Channel sidebar: one step back from bg-app. |
 | `bg-app` | Main pane and message list (surface 0). |
-| `bg-raised` | Cards, attachments, the composer (surface 1); with border-subtle and its level's shadow (§4.1). |
+| `bg-raised` | Cards, attachments, the composer (surface 1); with border-edge and its level's shadow (§4.1). |
 | `bg-overlay` | Menus, popovers, dialogs, toasts (surface 2). |
 | `scrim` | Backdrop behind modals. |
 | `rim-light` | Top-edge highlight on raised surfaces where the identity has a rim (none in high contrast, §4.1). |
@@ -98,8 +98,9 @@ UI code uses **only** these names; switching theme or identity swaps the values.
 | `bg-selected` | Selected channel or row (opaque); text-primary sits on it. |
 | `bg-highlight` | A message you jumped to (link, search, pin, reply): a marker tint, apart from the accent, that fades out. |
 | `text-selection` | Selected text in messages and inputs. |
-| `border-subtle` | Dividers and card edges. |
-| `border-strong` | Emphasised dividers; edges of menus and floating toolbars. |
+| `border-subtle` | Dividers, pane edges and the edges of sunken things (wells, fields, code blocks). |
+| `border-edge` | Edges of raised and interactive things at rest: cards, panels, files and link cards, reaction and filter chips, menus, popovers, toasts and dialogs (decorative; the fill marks the control). |
+| `border-strong` | Emphasised dividers; edges of floating toolbars. |
 | `border-control` | Outlines of inputs, checkboxes, radios and switches (3:1). |
 | `text-primary` | Body text and names on every surface. |
 | `text-secondary` | Secondary labels, channel names in the sidebar. |
@@ -409,7 +410,8 @@ Every line has a token: its colour is the shared token named here, its width is 
 
 | Token | Colour | Used for |
 |---|---|---|
-| `line-edge` | `border-subtle` | Every edge of a raised surface, dividers, pane edges, splitters at rest, table rules |
+| `line-edge` | `border-edge` | Every edge of a raised surface, and of chips and reactions at rest |
+| `line-divider` | `border-subtle` | Dividers, pane edges, splitters at rest, table and header rules |
 | `line-strong` | `border-strong` | Hovered cards and chips, the floating toolbar's edge, every raised edge in high contrast, the splitter on hover |
 | `line-control` | `border-control` | Inputs, checkboxes, radios, switch tracks, the composer (≥ 3:1 against their surface) |
 | `line-focus` | `focus-ring` | The keyboard focus ring, drawn inside the control; the splitter while focused or dragged |
@@ -428,7 +430,7 @@ Every line has a token: its colour is the shared token named here, its width is 
 - Lines are drawn **inside** an element's bounds in GPUI, so adding or thickening one never moves anything; a state change never changes a line's width (hover changes its colour only).
 - Widths are logical pixels: on Retina one logical pixel is two device pixels.
 - Dashed lines (GPUI `border_dashed`) are only for "add" places: the add-workspace tile, a drop zone.
-- A labelled divider ("Today", "New messages") centres its label between two `line-edge` rules; the label sits on a `radius-full` chip (`bg-raised`, `border-subtle`).
+- A labelled divider ("Today", "New messages") centres its label between two `line-edge` rules in `border-subtle`; the label sits on a `radius-full` chip (`bg-raised`, `border-edge`).
 - Text decorations take the line of their use: a link's or the composition's underline is `line-edge` in the text's colour, as is a strikethrough.
 
 ### 4.1 Depth: layers and one light source
@@ -437,7 +439,7 @@ Depth tells you what sits above what and what you can touch. Each level is a sur
 
 - **One light source, straight above the screen.** Every drop shadow falls downwards: x offset 0, y offset > 0. Nothing is lit from the side or from below.
 - **At most two drop layers per level,** plus the identity's rim. Layers are listed in **paint order, bottom first**: GPUI paints a box's shadows in slice order, so the first layer is the one underneath (CSS lists the top layer first, so the reference page reverses them).
-- **An edge** (`line-edge` in `border-subtle`) on every raised surface, so depth survives low-contrast displays and high contrast.
+- **An edge** (`line-edge` in `border-edge`) on every raised surface, so depth survives low-contrast displays and high contrast.
 - **Tone climbs with the level.** Raised sheets are lighter than the page in light themes; in dark themes each level is a step lighter: `bg-rail` < `bg-sidebar` < `bg-app` < `bg-raised` < `bg-overlay`.
 
 **Levels**
@@ -487,7 +489,7 @@ The window, left to right: the workspace rail, the sidebar, the main pane, and t
 | Workspace rail | `layout-rail` | **D** | fixed | Workspace tiles (`size-rail-tile` **D**), `space-rail-gap` **D** apart, 12 from the top. Active: a `line-rail-pill` pill in `accent-solid` on the rail's left edge, 62 % of the tile tall, right corners rounded. Unread: the same pill 8 px tall in `unread-dot` |
 | Title bar | `layout-titlebar` | 40 | fixed | Native traffic lights on macOS; the search field centred |
 | Sidebar | `layout-sidebar` | **D** | 220–360, collapsible | Head as tall as the pane header, with the workspace name. Rows inset `space-sidebar-inset` **D**. Section headings in sentence case |
-| Pane header | `layout-header` | **D** | fixed | `title` (§3), topic in `small` `text-muted` after a `line-edge` divider, actions on the right; padding 20 left, 12 right |
+| Pane header | `layout-header` | **D** | fixed | `title` (§3), topic in `small` `text-muted` after a `line-divider` divider, actions on the right; padding 20 left, 12 right |
 | Main pane | `layout-main-min` | flexible | min 480 | The message list is capped at `layout-reading-max` 860 and centred in wide windows |
 | Right panel | `layout-panel` | 360 | 320–520, closable | Threads, members, details, search results |
 | Composer | n/a | one text line + its tool row | grows to 40 % of the pane | `space-composer-edge` **D** from the pane's sides and bottom; field padding `space-composer-field` **D** |
@@ -498,7 +500,7 @@ The window, left to right: the workspace rail, the sidebar, the main pane, and t
 
 Behaviour (as built in v1; kept for v2):
 - **Who gives up width.** The main pane keeps 480 px whenever it can: the right panel narrows first (to 320), then the sidebar (to 220); if the panel still doesn't fit beside them, it overlays the main pane instead. The saved sizes never change by themselves: widen the window and the panes come back.
-- **Splitters.** The edge between the sidebar or the right panel and the main pane is a `line-edge` line in `border-subtle` with an 8-px grab area (resize cursor; `border-strong` on hover, `focus-ring` while focused or dragged). It is a focusable separator: ← → move it 8 px, Home and End take the pane to its narrowest and widest, Enter collapses the sidebar and brings it back at its old width; dragging the sidebar below half its minimum collapses it, and a double click restores the default width. A collapsed sidebar keeps its splitter beside the rail.
+- **Splitters.** The edge between the sidebar or the right panel and the main pane is a `line-divider` line in `border-subtle` with an 8-px grab area (resize cursor; `border-strong` on hover, `focus-ring` while focused or dragged). It is a focusable separator: ← → move it 8 px, Home and End take the pane to its narrowest and widest, Enter collapses the sidebar and brings it back at its old width; dragging the sidebar below half its minimum collapses it, and a double click restores the default width. A collapsed sidebar keeps its splitter beside the rail.
 - **Show and hide.** ⌘⇧D shows or hides the sidebar (compact windows: over the main pane); ⌘. the right panel (focus goes into it). Esc closes whichever is over the main pane. Panes over the main pane are level 3 (§4.1).
 - **Saved.** Sizes, the collapsed sidebar and the open right panel are saved shortly after a change and restored at the next start. A saved width wins over the density's default; changing density never moves a pane the person has sized.
 
@@ -1467,7 +1469,7 @@ Elevation: level 2. Density: none (`size-tool` is fixed). Motion: rows 39–41. 
 
 #### Action bar
 
-The foot of a pane, page or sheet: a `line-edge` rule in `border-subtle` above, padding `space-3` × `space-4`, optional text on the left (`small`, `text-muted`), then buttons right-aligned `space-2` apart. It wraps when narrow. Elevation: none. Motion: none.
+The foot of a pane, page or sheet: a `line-divider` rule in `border-subtle` above, padding `space-3` × `space-4`, optional text on the left (`small`, `text-muted`), then buttons right-aligned `space-2` apart. It wraps when narrow. Elevation: none. Motion: none.
 
 ### 9.2 Choices (K13; select K15; slider and colour picker K21)
 
@@ -1520,7 +1522,7 @@ Hover on an unchosen option: the `bg-hover` layer. It is a radio group to assist
 
 | Part | Tokens |
 |---|---|
-| Bar | Height `size-tab`, a `line-edge` rule in `border-subtle` along its bottom across the whole width |
+| Bar | Height `size-tab`, a `line-divider` rule in `border-subtle` along its bottom across the whole width |
 | Tab | Padding `space-3`, tabs `space-1` apart. Label `body` at its button weight: `text-secondary`, `text-primary` when selected. Optional icon `size-icon-md` or count (`caption`, tabular) |
 | Selected bar | A `line-selected` bar in `accent-solid` along the selected tab's bottom edge, as wide as the tab less its padding |
 
@@ -1597,10 +1599,10 @@ Hover: edge `border-strong`. Elevation: none. Density: the heights are **D**. Mo
 | Part | Tokens |
 |---|---|
 | Frame | `bg-raised`, `border-control` at `line-control`, `radius-lg`, `shadow-2`. `space-composer-edge` from the pane's sides and bottom. Grows with its text to 40 % of the pane (30 % in short windows, §5.1), then scrolls inside |
-| Context bar (reply and edit modes) | At the frame's top: `reply` or `pencil` at `size-icon-sm` in `text-muted`; "Replying to **Aiko Tanaka**" or "Editing message" in `small`, `text-secondary` (the name `text-primary`); an `x` icon button (`size-tool`) at the end. Padding `space-1-5` × `space-3`; a `line-edge` rule in `border-subtle` under it |
+| Context bar (reply and edit modes) | At the frame's top: `reply` or `pencil` at `size-icon-sm` in `text-muted`; "Replying to **Aiko Tanaka**" or "Editing message" in `small`, `text-secondary` (the name `text-primary`); an `x` icon button (`size-tool`) at the end. Padding `space-1-5` × `space-3`; a `line-divider` rule in `border-subtle` under it |
 | Attachment tray | Upload tiles (below) in a wrapping row, `space-2` apart, padding `space-2` × `space-3`, between the context bar and the field |
 | Field | The rich editor (below). Padding `space-composer-field`. Text `body` in both densities (only message text in the list changes size, §6). Placeholder "Message #design" in `text-muted` |
-| Tool row | Padding `space-1` above, `space-1-5` at the sides and below. Icon buttons at `size-control-sm`, `space-0-5` apart: `plus`; a `line-edge` divider in `border-subtle` `size-icon-md` tall with `space-1` either side; `at`, `smile`, `paperclip`. Then status text, then send at the end |
+| Tool row | Padding `space-1` above, `space-1-5` at the sides and below. Icon buttons at `size-control-sm`, `space-0-5` apart: `plus`; a `line-divider` divider in `border-subtle` `size-icon-md` tall with `space-1` either side; `at`, `smile`, `paperclip`. Then status text, then send at the end |
 | Status text | `caption`, `text-muted`, with an icon at `size-icon-sm`. **Slow mode:** `hourglass` and the countdown ("12 s", tabular). **Offline:** `cloud-off` and "Will send when you're back online" |
 | Send | The send icon button (9.1). Disabled while the field is empty or slow mode counts down. In edit mode it becomes a Small primary button "Save" with `check`; Esc cancels |
 
@@ -1714,13 +1716,13 @@ The header is a button with an expanded state; collapsed categories are saved (a
 
 #### Side navigation (settings)
 
-A column `layout-sidebar` wide on `bg-sidebar`, with a `line-edge` edge in `border-subtle` on its right and padding `space-sidebar-inset`: a "Back" nav row first (`chevron-left`, Esc), then nav rows under group labels. The selected page is a selected nav row. Elevation: none. Density: as nav rows. Icons: `chevron-left`, and an icon per page (`user`, `device-desktop`, `bell`, `sun`, `accessible`, `keyboard`, `shield`; admin: `settings`, `shield`, `lock`, `users`, `mail`, `ban`, `history`, `clock`, `download`, `plug`, `robot`).
+A column `layout-sidebar` wide on `bg-sidebar`, with a `line-divider` edge in `border-subtle` on its right and padding `space-sidebar-inset`: a "Back" nav row first (`chevron-left`, Esc), then nav rows under group labels. The selected page is a selected nav row. Elevation: none. Density: as nav rows. Icons: `chevron-left`, and an icon per page (`user`, `device-desktop`, `bell`, `sun`, `accessible`, `keyboard`, `shield`; admin: `settings`, `shield`, `lock`, `users`, `mail`, `ban`, `history`, `clock`, `download`, `plug`, `robot`).
 
 #### Setting row
 
 | Part | Tokens |
 |---|---|
-| Row | Padding `space-3` × `space-4`, at least `size-control` tall inside; rows in a panel (9.8) are split by `line-edge` rules in `border-subtle` |
+| Row | Padding `space-3` × `space-4`, at least `size-control` tall inside; rows in a panel (9.8) are split by `line-divider` rules in `border-subtle` |
 | Text | The setting's name in `body`, `text-primary`; a line about it under it in `small`, `text-muted` |
 | Control | At the row's end (a switch, select, segmented control or button), top-aligned with the name's line. In the label-column layouts of §5 the text takes the label column; in compact windows the control drops under the text |
 | Locked | When a policy or a role decides it: the control disabled, then `lock` at `size-icon-sm` and "Set by your admin" in `small`, `text-muted` |
@@ -1736,9 +1738,9 @@ A tall row with `chevron` at its end, turned while collapsed (§8.6). Expanded, 
 | Part | Tokens |
 |---|---|
 | Container | A panel (9.8), or the full pane for long tables |
-| Header row | `size-row-line` tall, `caption` in `text-muted`, a `line-edge` rule in `border-subtle` under it; stays on top while the body scrolls |
+| Header row | `size-row-line` tall, `caption` in `text-muted`, a `line-divider` rule in `border-subtle` under it; stays on top while the body scrolls |
 | Sort | `sort` at `size-icon-sm` after a sortable column's name: `text-muted`, `text-primary` on the sorted column; the header says "sorted ascending" |
-| Body row | `size-row-table` tall, split by `line-edge` rules in `border-subtle`; cell padding `space-3` |
+| Body row | `size-row-table` tall, split by `line-divider` rules in `border-subtle`; cell padding `space-3` |
 | Cells | Text `small`, `text-primary`; numbers and dates `caption`, tabular, right-aligned; a person as an avatar at `size-avatar-row` and the name in `label` |
 | Row actions | A `dots` icon button in the last column |
 | Resize handle | Shows a `line-strong` line in `border-strong` on hover, `focus-ring` while dragged |
@@ -1757,7 +1759,7 @@ Rail tiles, sidebar channels and categories, pins and role hierarchy rows reorde
 
 #### Title bar
 
-A band `layout-titlebar` tall across the window on `bg-rail`, with a `line-edge` rule in `border-subtle` under it. On macOS the native traffic lights sit at its left. A field trigger (9.3) for search is centred in it. Elevation: none. Density: none.
+A band `layout-titlebar` tall across the window on `bg-rail`, with a `line-divider` rule in `border-subtle` under it. On macOS the native traffic lights sit at its left. A field trigger (9.3) for search is centred in it. Elevation: none. Density: none.
 
 #### Workspace rail
 
@@ -1781,13 +1783,13 @@ Hover: the `bg-hover` layer on the tile, and a tooltip to its right with the wor
 | Part | Tokens |
 |---|---|
 | Column | `layout-sidebar` wide (220–360), `bg-sidebar`; its right edge is the splitter |
-| Header | `layout-header` tall, padding `space-4`, a `line-edge` rule in `border-subtle` under it. The workspace's name in `title` (the title face, or the title fallback when the name has characters it lacks, §3.1), truncated; `chevron` at `size-icon-md` in `text-muted` after it. The whole header is a menu button for the workspace menu (9.9) |
+| Header | `layout-header` tall, padding `space-4`, a `line-divider` rule in `border-subtle` under it. The workspace's name in `title` (the title face, or the title fallback when the name has characters it lacks, §3.1), truncated; `chevron` at `size-icon-md` in `text-muted` after it. The whole header is a menu button for the workspace menu (9.9) |
 | Search | A field trigger at `size-row-nav`, inset `space-sidebar-inset`, `space-2` above the shortcuts |
 | Shortcuts | Nav rows: `inbox` Inbox, with its count at the end (`caption`, `text-muted`, tabular); `threads` Threads; `bookmark` Saved |
 | Sections | A section header (9.4) per category, then "Direct messages" |
 | Channel rows | Nav rows with the channel's **kind glyph**: `hash` (a text channel), `forum` (a forum channel) or `lock` (a private text channel); a private forum keeps `forum` and adds `lock` at `size-icon-xs` in `text-muted` after the name. The same glyphs mark a channel everywhere: the sidebar, the channel header, the quick switcher and search results (an owner question: the icon weights page shows this and a trailing `lock` for every private channel); states below |
 | DM rows | Nav rows with the person's avatar at `size-avatar-row` and presence (its ring takes the row's current fill); a group DM shows a stack of two faces |
-| Account strip | At the foot, a `line-edge` rule in `border-subtle` above it, padding `space-2-5` × `space-3-5`: your avatar (`size-avatar-32`, with presence) and, `space-2-5` later, your name in `label` at its name weight over your status in `small`, `text-muted`. It is an avatar button that opens the presence picker (9.9). When the sidebar is collapsed, your avatar moves to the foot of the rail |
+| Account strip | At the foot, a `line-divider` rule in `border-subtle` above it, padding `space-2-5` × `space-3-5`: your avatar (`size-avatar-32`, with presence) and, `space-2-5` later, your name in `label` at its name weight over your status in `small`, `text-muted`. It is an avatar button that opens the presence picker (9.9). When the sidebar is collapsed, your avatar moves to the foot of the rail |
 
 Inset: rows sit `space-sidebar-inset` from the column's edges. Elevation: none (level 3 with `bg-overlay` and `shadow-3` when it opens over the main pane in a compact window, §5.1). Density: `layout-sidebar`, `layout-header`, `space-sidebar-inset` and the row tokens are **D**. Motion: rows 3–4, 18, 45, 47–49, 64–67; §8.6 `inbox`, `chevron`. Icons: `inbox`, `threads`, `bookmark`, `hash`, `forum`, `lock`, `bell-off`, `chevron`, `search`, `plus`.
 
@@ -1809,11 +1811,11 @@ Inset: rows sit `space-sidebar-inset` from the column's edges. Elevation: none (
 
 | Part | Tokens |
 |---|---|
-| Bar | `layout-header` tall (always its compact value in short windows, §5.1), padding `space-5` on the left and `space-3` on the right, a `line-edge` rule in `border-subtle` under it |
+| Bar | `layout-header` tall (always its compact value in short windows, §5.1), padding `space-5` on the left and `space-3` on the right, a `line-divider` rule in `border-subtle` under it |
 | Leading (optional) | A back button (`chevron-left` icon button), or the pane's icon at `size-icon-control` in `text-muted`, `space-2` before the title |
 | Title | `title` when it names a place (a channel, a workspace, a settings page); `heading` when it names a pane ("Thread", "Members", "Pinned messages", "Files", "Details"). Truncates |
 | Count (optional) | `small`, `text-muted`, `space-2` after the title; heard with it ("Members, 14") |
-| Subtitle (optional) | `small`, `text-muted`, after a `line-edge` divider in `border-subtle` with `space-2-5` on its left: a channel's topic, or "#design" for a thread. Truncates; the full text is in its tooltip and the channel's details |
+| Subtitle (optional) | `small`, `text-muted`, after a `line-divider` divider in `border-subtle` with `space-2-5` on its left: a channel's topic, or "#design" for a thread. Truncates; the full text is in its tooltip and the channel's details |
 | Actions | Icon buttons at the end, `space-0-5` apart; in the right panel, `x` (close) is last |
 
 **The channel header** is a pane header with: the channel's kind glyph before the name (`title`; a private forum's `lock` after it, as in the sidebar); the topic as its subtitle; then the actions:
@@ -1831,7 +1833,7 @@ A toggle that is on is `bg-selected` with its icon in `accent-text`. Elevation: 
 
 #### Splitter
 
-A `line-edge` line in `border-subtle` with an 8-px grab area (`space-2`) and the resize cursor; `border-strong` on hover; `line-focus` in `focus-ring` while focused or dragged. It is a focusable separator with its value (keys in §5). Dragging follows the pointer with no animation (row 4). Motion: rows 1–4.
+A `line-divider` line in `border-subtle` with an 8-px grab area (`space-2`) and the resize cursor; `border-strong` on hover; `line-focus` in `focus-ring` while focused or dragged. It is a focusable separator with its value (keys in §5). Dragging follows the pointer with no animation (row 4). Motion: rows 1–4.
 
 #### Scrollbar
 
@@ -1846,7 +1848,7 @@ It shows only while the content overflows, and has no fade. Drag the thumb, pres
 
 | Part | Tokens |
 |---|---|
-| Bar | Along the window's bottom, `layout-statusbar` tall (`caption`'s line, centred, with at least `space-1` above and below; checked per part), `bg-rail`, a `line-edge` rule in `border-subtle` above, padding `space-3` at the sides; items `space-4` apart |
+| Bar | Along the window's bottom, `layout-statusbar` tall (`caption`'s line, centred, with at least `space-1` above and below; checked per part), `bg-rail`, a `line-divider` rule in `border-subtle` above, padding `space-3` at the sides; items `space-4` apart |
 | Item | An icon at `size-icon-sm` and words in `caption`, `text-muted`, `space-1` apart |
 | Connection | A status dot (9.7): `success-solid` "Connected", `warning-solid` "Reconnecting…", `danger-solid` with `wifi-off` "Offline" |
 | Round trip | `activity` and "42 ms" (tabular) |
@@ -1925,7 +1927,7 @@ Elevation: none (no blurred shadow on anything repeated in a list, §4.1). Densi
 | Part | Tokens |
 |---|---|
 | Rules | `border-subtle` at `line-edge` on either side of the label |
-| Label | A `radius-full` chip: `bg-raised`, `border-subtle` at `line-edge`, padding `space-3` at the sides. Text `caption`, `text-muted`, at its day-divider line height (§3.2) |
+| Label | A `radius-full` chip: `bg-raised`, `border-edge` at `line-edge`, padding `space-3` at the sides. Text `caption`, `text-muted`, at its day-divider line height (§3.2) |
 | Space | `space-day` above and below; the rules line up with the plate's content (`space-message-plate` + `space-message-x` from the list's edges) |
 | New messages | The same shape: label "New messages" in `text-primary`, rules `border-strong`. Unread is ink, not the accent (§2.3), so no colour is added |
 
@@ -1965,7 +1967,7 @@ Opens the thread pane (T, too). Motion: rows 1, 39–41. Icons: `threads`.
 | Chip | `size-reaction` tall, `radius-full`, padding `space-2` at the sides, a `line-edge` edge |
 | Emoji | `size-emoji-reaction`, in a fixed box of that size, so the pop (row 52) moves nothing around it. Noto's art drawn by the kit; animated per §8.8.3 |
 | Count | `caption`, tabular, `space-1` after the emoji. Exact up to 999, then "1k", "1.2k" (§8.8.5) |
-| Others' reaction | Fill `bg-raised`, edge `border-subtle`, count `text-secondary` |
+| Others' reaction | Fill `bg-raised`, edge `border-edge`, count `text-secondary` |
 | Yours | Fill `accent-subtle`, edge `accent-border`, count `accent-text` |
 | Add chip | The same chip holding `add-reaction` at `size-icon-md` in `text-muted`, last in the bar when the message has reactions (otherwise the hover toolbar has it) |
 | Burst | Eight `accent-solid` dots on a ring, drawn above the chip (row 54) |
@@ -1976,7 +1978,7 @@ Hover: the edge turns `border-strong` (yours: `accent-solid`), and a tooltip nam
 
 | Part | Tokens |
 |---|---|
-| File card | `bg-raised`, `border-subtle` at `line-edge`, `radius-md`, `shadow-1`, padding `space-2-5` (`space-3` on the left), parts `space-3` apart, at most `size-attachment-max` wide |
+| File card | `bg-raised`, `border-edge` at `line-edge`, `radius-md`, `shadow-1`, padding `space-2-5` (`space-3` on the left), parts `space-3` apart, at most `size-attachment-max` wide |
 | File icon | An icon tile (9.7) at `size-control`: `file` in `info-text` on `info-bg` |
 | File name and details | Name in `small`, `text-primary`, middle-truncated; "PDF · 2.4 MB" in `caption`, `text-muted`, tabular |
 | Download | A `download` icon button at the end |
@@ -1989,7 +1991,7 @@ Hover on a card or image: level 2 and `border-strong` (§4.1). The keyboard's ch
 
 | Part | Tokens |
 |---|---|
-| Card | `bg-raised`, `border-subtle` at `line-edge`, `radius-md`, `shadow-1`, padding `space-3`, at most `size-attachment-max` wide |
+| Card | `bg-raised`, `border-edge` at `line-edge`, `radius-md`, `shadow-1`, padding `space-3`, at most `size-attachment-max` wide |
 | Site | The site's icon at `size-icon-md` (or `link` at `size-icon-sm`) and its domain in `caption`, `text-muted` |
 | Title | `body-strong` in `accent-text`, a link that opens the browser, clamped to two lines |
 | Description | `small`, `text-secondary`, clamped to two lines |
@@ -2086,9 +2088,9 @@ Minimum width and height `size-badge`, padding `space-1` at the sides, `radius-x
 | Part | Tokens |
 |---|---|
 | Chip | Height `size-chip`, `radius-full`, padding `space-3` at the sides, a `line-edge` edge; text `small`; an icon or face `space-1-5` before the text |
-| Filter chip, off | `bg-control`, edge `border-subtle`, text `text-secondary` |
+| Filter chip, off | `bg-control`, edge `border-edge`, text `text-secondary` |
 | Filter chip, on | `accent-subtle`, edge `accent-border`, text `accent-text`, and `check` at `size-icon-xs` before the text (colour and shape) |
-| Removable chip (a chosen person, a chosen role) | `bg-control`, edge `border-subtle`, text `text-primary`, a face at `size-avatar-20` first; `x` at `size-icon-xs` at the end. The whole chip is the target that removes it; Backspace in the field before it removes the last |
+| Removable chip (a chosen person, a chosen role) | `bg-control`, edge `border-edge`, text `text-primary`, a face at `size-avatar-20` first; `x` at `size-icon-xs` at the end. The whole chip is the target that removes it; Backspace in the field before it removes the last |
 
 Hover: `bg-pressed` and edge `border-strong` (§2.2, §4). A filter chip is a toggle button. Used by the search overlay's filters, forum tag filters, the inbox's filters and the new-DM picker. Elevation: none. Density: `size-chip` is **D**. Motion: rows 39–41. Icons: `check`, `x`, `filter`, `paperclip`, `calendar`, `at`, `reply`, `add-reaction`.
 
@@ -2102,14 +2104,14 @@ An **icon tile** is an icon centred on a rounded square: a status's `-text` on i
 
 | Surface | Fill | Edge | Radius | Shadow | Padding | Use |
 |---|---|---|---|---|---|---|
-| **Card** | `bg-raised` | `border-subtle` | `radius-md` | `shadow-1` | `space-3`, parts `space-3` apart | One thing you can open or act on: a forum post, a pinned message, a thread in the threads inbox, an integration, an approval |
+| **Card** | `bg-raised` | `border-edge` | `radius-md` | `shadow-1` | `space-3`, parts `space-3` apart | One thing you can open or act on: a forum post, a pinned message, a thread in the threads inbox, an integration, an approval |
 | **Choice card** | As a card; chosen: `accent-subtle` | Chosen: `accent-solid` | `radius-md` | `shadow-1` | `space-3` | A radio option drawn as a card: first run's "Create" or "Join", a channel's kind, an identity |
-| **Panel** | `bg-raised` | `border-subtle` | `radius-md` | `shadow-1` | `space-3` × `space-4` | A block that only holds others: setting rows, a table, a profile section |
+| **Panel** | `bg-raised` | `border-edge` | `radius-md` | `shadow-1` | `space-3` × `space-4` | A block that only holds others: setting rows, a table, a profile section |
 | **Well** | `bg-sunken` | `border-subtle` | `radius-md` | none | `space-3` | Recessed: details under an expandable row, logs, read-only text |
 | **Toned panel** (callout) | A status's `-bg` | Its `-border`, and a `line-tone` left bar in its `-solid` | `radius-md` | none | `space-3` | The one block that warns or informs inside content: the kill switch, a legal hold, "Messages here are kept for 30 days" |
 
 - **Clickable cards:** hover lifts to `shadow-2` with a `border-strong` edge (§4.1); pressed adds the `bg-pressed` layer and drops back to `shadow-1`; focus draws `ring-focus` inside. An image at a card's top takes the card's top corners (§4).
-- **A card's header** (optional): `heading`, an optional line in `small` `text-muted`, and a `line-edge` rule in `border-subtle` under it.
+- **A card's header** (optional): `heading`, an optional line in `small` `text-muted`, and a `line-divider` rule in `border-subtle` under it.
 - **Toned panel parts:** an icon at `size-icon-md` in the `-text` colour (`info-circle`, `circle-check`, `alert-triangle`, `alert-circle`), the text in `small`, `text-primary`, and optional Small soft buttons.
 - **A forum post card:** the title in `body-strong`, an excerpt in `small` `text-secondary` clamped to two lines, its tags, and a meta line in `caption` `text-muted` ("👍 14 · 12 replies · 3 h ago": the votes, a 👍 on the first message, §8.8.5, then replies and time); `pin`, active, when pinned.
 
@@ -2123,7 +2125,7 @@ A **stat tile** is a card holding a label in `small` `text-muted`, the value in 
 
 | Part | Tokens |
 |---|---|
-| Bar | The full width of its pane or window, at least `size-control` tall, padding `space-1` × `space-4`. Fill a status's `-bg` (neutral: `bg-sunken`), a `line-edge` rule in its `-border` (neutral: `border-subtle`) under it, and above it when it isn't under the title bar |
+| Bar | The full width of its pane or window, at least `size-control` tall, padding `space-1` × `space-4`. Fill a status's `-bg` (neutral: `bg-sunken`), a `line-divider` rule in its `-border` (neutral: `border-subtle`) under it, and above it when it isn't under the title bar |
 | Icon | `size-icon-md`, the status's `-text` |
 | Message | `small`, `text-primary`, `space-2` after the icon; wraps. In short windows (§5.1) it keeps one line, and the full message is its accessible name and tooltip |
 | Action (optional) | A Small soft button at the end |
@@ -2186,7 +2188,7 @@ One line saying what just happened ("Changes saved."), in `small` in a status's 
 
 #### Divider
 
-A `line-edge` rule in `border-subtle` across its container. A labelled divider centres a chip label between two rules (as 9.6's day divider).
+A `line-divider` rule in `border-subtle` across its container. A labelled divider centres a chip label between two rules (as 9.6's day divider).
 
 #### Coming soon
 
@@ -2196,13 +2198,13 @@ The control is disabled (§10), a neutral tag "Coming soon" follows its label (`
 
 | Overlay | Surface | Edge | Radius | Shadow | Padding | Width (§5) | §7.3 |
 |---|---|---|---|---|---|---|---|
-| Menu | `bg-overlay` | `border-subtle` | `radius-lg` | `shadow-3` | `space-2` | 220–320 (lists 280), up to 320 tall | 10 |
-| Popover | `bg-overlay` | `border-subtle` | `radius-lg` | `shadow-3` | `space-3` | 220–360 | 9 |
-| Tooltip | `bg-overlay` | `border-subtle` | `radius-xs` | `shadow-3` | `space-2` × `space-1` | up to 280 | 11 |
-| Toast | `bg-overlay`, or a status's `-bg` | `border-subtle`, or its `-border` | `radius-lg` | `shadow-3` | `space-3` × `space-4` | 360 | 12–13 |
-| Dialog | `bg-overlay` over `scrim` | `border-subtle` | `radius-xl` | `shadow-4` | `space-6` | `size-dialog-sm`, `size-dialog-md`, `size-dialog-lg` | 6–7 |
-| Sheet | `bg-overlay` over `scrim` | `border-subtle` on its inner edge | `radius-xl` on its inner corners | `shadow-4` | `space-6` | `size-sheet` | 5 |
-| Quick switcher | `bg-overlay` over `scrim` | `border-subtle` | `radius-xl` | `shadow-4` | none (its parts pad themselves) | `size-dialog-lg` | 8 |
+| Menu | `bg-overlay` | `border-edge` | `radius-lg` | `shadow-3` | `space-2` | 220–320 (lists 280), up to 320 tall | 10 |
+| Popover | `bg-overlay` | `border-edge` | `radius-lg` | `shadow-3` | `space-3` | 220–360 | 9 |
+| Tooltip | `bg-overlay` | `border-edge` | `radius-xs` | `shadow-3` | `space-2` × `space-1` | up to 280 | 11 |
+| Toast | `bg-overlay`, or a status's `-bg` | `border-edge`, or its `-border` | `radius-lg` | `shadow-3` | `space-3` × `space-4` | 360 | 12–13 |
+| Dialog | `bg-overlay` over `scrim` | `border-edge` | `radius-xl` | `shadow-4` | `space-6` | `size-dialog-sm`, `size-dialog-md`, `size-dialog-lg` | 6–7 |
+| Sheet | `bg-overlay` over `scrim` | `border-edge` on its inner edge | `radius-xl` on its inner corners | `shadow-4` | `space-6` | `size-sheet` | 5 |
+| Quick switcher | `bg-overlay` over `scrim` | `border-edge` | `radius-xl` | `shadow-4` | none (its parts pad themselves) | `size-dialog-lg` | 8 |
 
 **Shared behaviour** (`ui-kit::overlay`, as built in v1 and moved onto `Presence`, K6): placed against their anchor and flipped when there is no room, staying 8 px inside the window (toasts `space-4`); focus moves in and returns to the trigger on close; Esc closes the topmost; nothing behind is hovered or scrolled while one is open; a closing overlay is closed at once (inert, out of the Tab order) while it fades (§11.2). In compact windows (§5.1) dialogs go full width less `space-4` each side and sheets come from the bottom.
 
@@ -2216,7 +2218,7 @@ The control is disabled (§10), a neutral tag "Coming soon" follows its label (`
 | Shortcut | At the row's end in `caption`, `text-muted` (plain text, not key caps) |
 | Submenu | `chevron-right` at `size-icon-sm` in `text-muted` at the end; it opens beside its row and fades without moving |
 | Destructive row | Label and icon `danger-text` |
-| Separator | A `line-edge` rule in `border-subtle` with `space-1` above and below, as wide as the rows |
+| Separator | A `line-divider` rule in `border-subtle` with `space-1` above and below, as wide as the rows |
 | Group heading | `caption`, `text-muted`, inset `space-row-x` |
 | Highlighted row | `bg-hover`; ↑ ↓ keep it in view while the menu scrolls itself |
 
@@ -2248,7 +2250,7 @@ On pointer hover it shows after `delay-tooltip`; on keyboard focus it shows at o
 | Part | Tokens |
 |---|---|
 | Header | Title in `title`; an `x` icon button (`size-icon-button`) at its end (not on alert dialogs) |
-| Body | `body`, `text-secondary`; fields per 9.3; sections `space-6` apart. It scrolls between a fixed header and footer, with a `line-edge` rule in `border-subtle` under the header and over the footer only while it scrolls |
+| Body | `body`, `text-secondary`; fields per 9.3; sections `space-6` apart. It scrolls between a fixed header and footer, with a `line-divider` rule in `border-subtle` under the header and over the footer only while it scrolls |
 | Footer | Buttons right-aligned, `space-2` apart, the primary last |
 | Width | `size-dialog-sm` (a question), `size-dialog-md` (a form or a setting), `size-dialog-lg` (pickers, invites); up to 85 % of the window tall |
 
@@ -2264,7 +2266,7 @@ Elevation: level 4. Density: none. Motion: rows 6–7. Icons: `x`, `hash`, `lock
 | Part | Tokens |
 |---|---|
 | Panel | `size-sheet` wide, full height, from the window's right edge; in compact windows from the bottom, full width and 85 % tall, its top corners `radius-xl` |
-| Header | The title in `title`, an `x` icon button, a `line-edge` rule in `border-subtle` under it |
+| Header | The title in `title`, an `x` icon button, a `line-divider` rule in `border-subtle` under it |
 | Content | Scrolls between the header and an optional action bar (9.1) |
 
 The **shortcut sheet** (⌘/) is a sheet: a filter field at the top, groups under `caption` `text-muted` headings, each row the action in `label` and its keys as key caps at the end (`space-1` apart; chords joined by "then" in `caption`); the foot links to Settings → Keybindings. Elevation: level 4. Motion: row 5. Icons: `x`, `search`, `keyboard`.
@@ -2286,9 +2288,9 @@ Timing (v1, as built): it leaves after `delay-toast`, paused while hovered or wh
 | Part | Tokens |
 |---|---|
 | Place | A fifth of the window's height from its top, centred |
-| Field | `search` at `size-icon-control` in `text-muted`, then the input in `body` with no box of its own (the surface is the field); padding `space-3` × `space-4`; a `line-edge` rule in `border-subtle` under it |
+| Field | `search` at `size-icon-control` in `text-muted`, then the input in `body` with no box of its own (the surface is the field); padding `space-3` × `space-4`; a `line-divider` rule in `border-subtle` under it |
 | Results | Line rows (9.4) with padding `space-2` round the list: a channel's kind glyph (§9.5, a private forum's `lock` after its name) or a face, the name in `label`, the workspace in `small` `text-muted`, an unread dot or count badge at the end. Groups ("Recent", "Channels", "People") under `caption` `text-muted` headings. The current row is `bg-hover` |
-| Footer | Hints in `caption` `text-muted` with key caps ("↑ ↓ to move · ↵ to open · esc to close"), padding `space-2` × `space-4`, a `line-edge` rule in `border-subtle` above |
+| Footer | Hints in `caption` `text-muted` with key caps ("↑ ↓ to move · ↵ to open · esc to close"), padding `space-2` × `space-4`, a `line-divider` rule in `border-subtle` above |
 
 Choosing a result closes it at once (row 8). Elevation: level 4. Density: `size-row-line` is **D**. Motion: row 8. Icons: `search`, `hash`, `forum`, `lock`.
 
@@ -2309,7 +2311,7 @@ A popover (row 9), `size-emoji-picker-width` wide and `size-emoji-picker-height`
 - **a search field** (no sway: it filters a local list), focused when the picker opens;
 - **category tabs:** icon tabs at `size-tool`, `space-0-5` apart (`clock`, `smile`, `user`, `paw`, `food`, `car`, `ball`, `bulb`, `heart`, `flag`, §8.8.4) with the selected bar of 9.2's tabs (row 44); each tab's tooltip and accessible name is its category;
 - **the grid:** 9 columns of `size-emoji-cell` cells, each emoji at `size-emoji-picker` (stills), under a heading per category (`caption`, `text-muted`, `space-2` above and `space-1` below). Hover and the keyboard's cell: `bg-hover`, `radius-sm`, at once (row 58); the keyboard's cell also shows `ring-focus`. It fills the height left and scrolls;
-- **a preview footer:** a `line-edge` rule in `border-subtle` above, padding `space-2`; the hovered or keyboard emoji at `size-emoji-preview` (looping while the pointer rests on its cell, or playing once when the keyboard reaches it, §8.8.3), its name in `small` and its shortcode in `caption` `text-muted`; with nothing hovered, the first emoji of the grid;
+- **a preview footer:** a `line-divider` rule in `border-subtle` above, padding `space-2`; the hovered or keyboard emoji at `size-emoji-preview` (looping while the pointer rests on its cell, or playing once when the keyboard reaches it, §8.8.3), its name in `small` and its shortcode in `caption` `text-muted`; with nothing hovered, the first emoji of the grid;
 - **the skin-tone button** at the footer's end: a `size-tool` button holding ✋ in your tone at `size-emoji-menu`, which opens a small popover of six `size-emoji-cell` choices (row 60); the chosen one is marked with a ring and a check, not by colour alone (§8.8.4).
 
 Openers, behaviour, search, frequently used, skin tones, the keyboard, focus after a pick and accessible names are in §8.8.4. Picking an emoji closes the picker at once; the reaction is the feedback (row 57). Elevation: level 3. Motion: rows 9, 44, 57–61. Icons: the tab glyphs above, `search`.

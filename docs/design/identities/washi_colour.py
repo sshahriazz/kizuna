@@ -73,6 +73,7 @@ VALUES = {
     "bg-highlight": ([0.955, 0.050, 88], [0.270, 0.040, 80]),
     "text-selection": ("accent.9/0.22", "accent.9/0.32"),
     "border-subtle": ("neutral.6", "neutral.6"),
+    "border-edge": ("@border-subtle", "@border-subtle"),
     "border-strong": ("neutral.7", "neutral.7"),
     "border-control": ("neutral.9", "neutral.9"),
     "text-primary": ("neutral.12", "neutral.12"),
