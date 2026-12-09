@@ -557,6 +557,7 @@ pub static TOKENS: IdentityTokens = IdentityTokens {
             toast_resume: Duration::from_millis(2000),
             copied: Duration::from_millis(1500),
             icon_quiet: Duration::from_millis(10000),
+            type_ahead: Duration::from_millis(1000),
             content: Duration::from_millis(40),
         },
         moves: MoveSet {

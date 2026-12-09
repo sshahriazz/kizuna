@@ -116,13 +116,15 @@ pub struct DelaySet<T> {
     pub copied: T,
     /// Inbox: at most one dip per this period
     pub icon_quiet: T,
+    /// Type-ahead: a pause longer than this starts a new search
+    pub type_ahead: T,
     /// A pane's content starts fading in this long after its surface starts to open (0: with it)
     pub content: T,
 }
 
 impl<T> DelaySet<T> {
     /// The tokens' names, in field order.
-    pub const NAMES: [&'static str; 8] = [
+    pub const NAMES: [&'static str; 9] = [
         "delay-tooltip",
         "delay-tooltip-swap",
         "delay-pending",
@@ -130,12 +132,13 @@ impl<T> DelaySet<T> {
         "delay-toast-resume",
         "delay-copied",
         "icon-quiet",
+        "delay-type-ahead",
         "delay-content",
     ];
 
     /// The fields, in [`Self::NAMES`]'s order.
     #[must_use]
-    pub const fn fields(&self) -> [&T; 8] {
+    pub const fn fields(&self) -> [&T; 9] {
         [
             &self.tooltip,
             &self.tooltip_swap,
@@ -144,6 +147,7 @@ impl<T> DelaySet<T> {
             &self.toast_resume,
             &self.copied,
             &self.icon_quiet,
+            &self.type_ahead,
             &self.content,
         ]
     }
@@ -166,6 +170,7 @@ impl<T> DelaySet<T> {
             toast_resume: f(&self.toast_resume),
             copied: f(&self.copied),
             icon_quiet: f(&self.icon_quiet),
+            type_ahead: f(&self.type_ahead),
             content: f(&self.content),
         }
     }

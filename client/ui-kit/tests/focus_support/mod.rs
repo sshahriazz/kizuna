@@ -38,6 +38,9 @@ pub struct Dialog {
 }
 
 pub struct Desk {
+    /// The window's own focus, as a real window's main view has: GPUI sends keys to the
+    /// window's root node alone while nothing has focus, so the desk's key handlers need it.
+    root: FocusHandle,
     pub regions: Regions,
     pub modes: RovingList,
     pub mode: usize,
@@ -59,7 +62,10 @@ impl Desk {
             // A pane vanished with focus inside: focus goes to the main pane (§11.2).
             desk.regions.focus(CONTENT, window, cx);
         });
+        let root = cx.focus_handle();
+        window.focus(&root, cx);
         Self {
+            root,
             regions: Regions::new(&[HEADER, INDEX, CONTENT], cx),
             modes: RovingList::new(labels(&MODES[..]), true, cx),
             mode: 0,
@@ -119,7 +125,7 @@ impl Desk {
         }
     }
 
-    fn header(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn header(&mut self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let items = MODES.iter().enumerate().map(|(i, mode)| {
             Item::new("radio", *mode, Role::RadioButton, self.modes.handle(i))
                 .selected(i == self.mode)
@@ -139,7 +145,7 @@ impl Desk {
             .child(focus::roving(group, Axis::Both, modes, choose_mode, cx))
     }
 
-    fn index(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn index(&mut self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let items = SECTIONS.iter().enumerate().map(|(i, section)| {
             Item::new("section", *section, Role::ListItem, self.sections.handle(i)).on_click(
                 cx.listener(move |desk, _, _, cx| {
@@ -164,7 +170,7 @@ impl Desk {
             ))
     }
 
-    fn content(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn content(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let button = |i: usize| {
             Item::new("button", BUTTONS[i], Role::Button, self.buttons[i].clone())
                 .disabled(BUTTONS[i] == "Locked")
@@ -185,17 +191,23 @@ impl Desk {
             })))
     }
 
-    fn dialog(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn close_clicked(&mut self, _: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_dialog(window, cx);
+    }
+
+    fn dialog(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let [ok, cancel] = self.dialog.buttons.clone();
-        let close = |cx: &mut Context<Self>| {
-            cx.listener(|desk: &mut Self, _: &ClickEvent, window, cx| desk.close_dialog(window, cx))
-        };
         focus::modal_keys(
             div().id("dialog").role(Role::Dialog).aria_label("Dialog"),
             &self.dialog.container,
         )
-        .child(Item::new("dialog", "OK", Role::Button, ok).on_click(close(cx)))
-        .child(Item::new("dialog", "Cancel", Role::Button, cancel).on_click(close(cx)))
+        .child(
+            Item::new("dialog", "OK", Role::Button, ok).on_click(cx.listener(Self::close_clicked)),
+        )
+        .child(
+            Item::new("dialog", "Cancel", Role::Button, cancel)
+                .on_click(cx.listener(Self::close_clicked)),
+        )
     }
 }
 
@@ -239,7 +251,10 @@ impl Render for Desk {
         // The index's main control is its active item: F6 lands there the first time.
         let entry = self.sections.handle(self.sections.active());
         self.regions.set_entry(INDEX, &entry);
-        let root = div().id("desk").on_action(cx.listener(Self::dismiss));
+        let root = div()
+            .id("desk")
+            .track_focus(&self.root)
+            .on_action(cx.listener(Self::dismiss));
         let root = focus::region_keys(root, regions, reveal, cx);
         let show_index = !self.compact || self.index_shown;
         let header = self.header(cx);

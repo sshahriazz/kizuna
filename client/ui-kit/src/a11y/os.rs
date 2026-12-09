@@ -77,7 +77,7 @@ pub fn platform_activate(_window: &Window) -> bool {
         };
         for window in NSApplication::sharedApplication(main_thread)
             .windows()
-            .iter()
+            .to_vec()
         {
             if let Some(view) = window.contentView() {
                 let _children = view.accessibilityChildren();
