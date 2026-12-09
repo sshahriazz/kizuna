@@ -1,9 +1,9 @@
 """Sumi shape (docs/04-identity-sumi.md §4 and §6): radii, line widths and density values.
 
-RADII: px per radius token. CORNERS: avatar and tile corners as a fraction of their size
-(0.5 is round). LINES: px per line token (docs/04 §4 names them and their
-colours). DENSITY: every density token (docs/04 §6), (comfortable, compact) in px; an
-object value has named parts.
+RADII: px per radius token. CORNERS: the corners of avatars, tiles and pills, (fraction of the
+size, at most px or None): min(fraction x size, at most); (0.5, None) is round.
+LINES: px per line token (docs/04 §4 names them and their colours). DENSITY: every density
+token (docs/04 §6), (comfortable, compact) in px; an object value has named parts.
 From the D0 page (docs/design/identity/sumi.html, Shape and Density; src/sumi.css). The D0
 page is compact by default: its values are Sumi's compact column. Its Density table gives
 the comfortable rows (30), avatar (32), rail tile (38 in a 60 rail), header (50) and composer
@@ -24,8 +24,9 @@ RADII = {
 
 # Round, as the part's §1 and §4 say while the owner decides Sumi's P3 (D0 drew them square, 4 px).
 CORNERS = {
-    "corner-avatar": 0.5,
-    "corner-tile": 0.5,
+    "corner-avatar": (0.5, None),
+    "corner-tile": (0.5, None),
+    "corner-pill": (0.5, None),
 }
 
 LINES = {

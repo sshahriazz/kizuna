@@ -18,7 +18,7 @@ Kizuna has three identities. Each is a whole look: a person picks one, and it ch
 
 Matsuri is the default identity. The app and the generators use the **effective default**: the default identity when its part is filled, otherwise the first filled identity in this order. Today they are the same (Matsuri). A slot is listed, never built or checked; `tokens.py --strict` fails while any identity is a slot, and Q2 and K1 need it to pass.
 
-**What an identity gives** (its part): colour values (scales, the six people hues, every token in four themes); its faces and every role's size, line height, weight and the tracking it wishes; radii, the avatar and tile corners and line widths; shadow layers, the rim and the high-contrast outline; both values of every **D** token; durations, curves, springs, the burst and the icon motion values; the icon weight and the mark weight (§8.2); the owner approved every identity's two weights on 2026-12-09 after seeing the icon weights page. Its personality and voice notes sit there too.
+**What an identity gives** (its part): colour values (scales, the six people hues, every token in four themes); its faces and every role's size, line height, weight and the tracking it wishes; radii, the corners of avatars, tiles and pills, and line widths; shadow layers, the rim and the high-contrast outline; both values of every **D** token; durations, curves, springs, the burst and the icon motion values; the icon weight and the mark weight (§8.2); the owner approved every identity's two weights on 2026-12-09 after seeing the icon weights page. Its personality and voice notes sit there too.
 
 **What an identity never changes** (this document): token names, uses and which tokens exist; step roles, contrast minimums and the pairs checked; type roles and their jobs; the space scale, fixed sizes, layout and breakpoints; elevation levels and what each means; which tokens change with density; the icon library, its mapping and the active set; the one emoji set (Noto); components (§9), states (§10), accessibility (§11) and the voice rules (§12). Shared in every identity, by the owner's decision: compact density, person-coloured names and the reaction burst; no window vibrancy; hover, press and switches are instant; no saturation setting.
 
@@ -369,7 +369,7 @@ Every fixed size is a token. Controls that sit side by side share a height, so a
 
 **Emoji** that the kit draws (reactions, jumbo messages, the picker, menus) have size tokens too: `size-emoji-reaction` … `size-emoji-picker-height`, in §8.8.2. Emoji inside text take their text role's size (§3.1).
 
-**Avatars and presence.** Avatars take the same shape at every size (`corner-avatar`, below): 16 · 20 · 24 · 28 · 32 · 38 · 44 · 64 · 96 (`size-avatar-16` … `size-avatar-96`). Two are density tokens: `size-avatar-message` **D** (the message column) and `size-avatar-row` **D** (DMs in the sidebar, avatar stacks).
+**Avatars and presence.** Avatars take their corner from `corner-avatar` at every size (below): 16 · 20 · 24 · 28 · 32 · 38 · 44 · 64 · 96 (`size-avatar-16` … `size-avatar-96`). Two are density tokens: `size-avatar-message` **D** (the message column) and `size-avatar-row` **D** (DMs in the sidebar, avatar stacks).
 
 | Avatar | Presence badge | Ring (in the surface colour) |
 |---|---|---|
@@ -391,14 +391,15 @@ The radius grows with the size of the thing. Each part's §4 gives the values.
 | `radius-md` | Cards, files and link previews, code blocks, message plates (hover, mention, keyboard place), images in messages, icon tiles from 40 px |
 | `radius-lg` | The composer, menus, popovers, toasts, the floating toolbar |
 | `radius-xl` | Dialogs, sheets (inner corners only), the quick switcher |
-| `radius-full` | Presence, chips, reactions, count badges, pills, switches, progress bars, the day-divider label |
+| `radius-full` | Presence, unread dots, radios, switches and their knobs, progress bars, scrollbar thumbs, the date picker's day cells |
 
-**Corners of avatars and tiles.** An avatar's or a workspace tile's corner is a fraction of its size, so every size has the same shape (0.5 is round, the default). Each part's §4 gives the fractions.
+**Corners of avatars, tiles and pills.** These are drawn at many sizes, so they take a corner rather than a radius: a fraction of the size (a pill's height), with an optional limit in px. The corner is the smaller of the two: min(fraction × size, at most). A fraction alone keeps one shape at every size; a limit under half the smallest size keeps one corner at every size; 0.5 with no limit is round, the default. Each part's §4 gives both numbers, and the kit works out the px radius GPUI takes once per size.
 
 | Token | Used by |
 |---|---|
 | `corner-avatar` | Avatars at every size, in stacks too, and the skeleton block that stands for one |
 | `corner-tile` | Workspace tiles on the rail, the DM tile and the add tile |
+| `corner-pill` | Chips, reactions, count badges, pills (the jump pill), the day-divider label |
 
 Rules:
 - **Concentric corners.** When a container holds a child close to its edge (8 px or less), the outer radius is the inner radius plus the gap: a menu (`radius-lg`, 8-px padding) around rows (`radius-sm`); the composer (`radius-lg`) around its send button (`radius-sm`).
@@ -432,7 +433,7 @@ Every line has a token: its colour is the shared token named here, its width is 
 - Lines are drawn **inside** an element's bounds in GPUI, so adding or thickening one never moves anything; a state change never changes a line's width (hover changes its colour only).
 - Widths are logical pixels: on Retina one logical pixel is two device pixels.
 - Dashed lines (GPUI `border_dashed`) are only for "add" places: the add-workspace tile, a drop zone.
-- A labelled divider ("Today", "New messages") centres its label between two `line-edge` rules in `border-subtle`; the label sits on a `radius-full` chip (`bg-raised`, `border-edge`).
+- A labelled divider ("Today", "New messages") centres its label between two `line-edge` rules in `border-subtle`; the label sits on a `corner-pill` chip (`bg-raised`, `border-edge`).
 - Text decorations take the line of their use: a link's or the composition's underline is `line-edge` in the text's colour, as is a strikethrough.
 
 ### 4.1 Depth: layers and one light source
@@ -1929,7 +1930,7 @@ Elevation: none (no blurred shadow on anything repeated in a list, §4.1). Densi
 | Part | Tokens |
 |---|---|
 | Rules | `border-subtle` at `line-edge` on either side of the label |
-| Label | A `radius-full` chip: `bg-raised`, `border-edge` at `line-edge`, padding `space-3` at the sides. Text `caption`, `text-muted`, at its day-divider line height (§3.2) |
+| Label | A `corner-pill` chip: `bg-raised`, `border-edge` at `line-edge`, padding `space-3` at the sides. Text `caption`, `text-muted`, at its day-divider line height (§3.2) |
 | Space | `space-day` above and below; the rules line up with the plate's content (`space-message-plate` + `space-message-x` from the list's edges) |
 | New messages | The same shape: label "New messages" in `text-primary`, rules `border-strong`. Unread is ink, not the accent (§2.3), so no colour is added |
 
@@ -1939,7 +1940,7 @@ Elevation: none. Density: `space-day`, `space-message-plate` and `space-message-
 
 | Part | Tokens |
 |---|---|
-| Pill | A Small button: `size-control-sm` tall, `radius-full`, `shadow-2` instead of `shadow-button`. Centred, `space-4` above the list's bottom edge |
+| Pill | A Small button: `size-control-sm` tall, `corner-pill`, `shadow-2` instead of `shadow-button`. Centred, `space-4` above the list's bottom edge |
 | Style | "12 new messages" is primary (it needs you); "Jump to present" (far up with nothing new) is secondary |
 | Content | `arrow-down` at `size-icon-md`, then the label in `body` at its button weight with tabular figures for the count (§3.3) |
 | Up | When the first unread is above the screen: `arrow-up` and "Jump to first unread", `space-4` under the list's top edge |
@@ -1966,7 +1967,7 @@ Opens the thread pane (T, too). Motion: rows 1, 39–41. Icons: `threads`.
 | Part | Tokens |
 |---|---|
 | Bar | Chips in a wrapping row, `space-1-5` apart, `space-1-5` under the body |
-| Chip | `size-reaction` tall, `radius-full`, padding `space-2` at the sides, a `line-edge` edge |
+| Chip | `size-reaction` tall, `corner-pill`, padding `space-2` at the sides, a `line-edge` edge |
 | Emoji | `size-emoji-reaction`, in a fixed box of that size, so the pop (row 52) moves nothing around it. Noto's art drawn by the kit; animated per §8.8.3 |
 | Count | `caption`, tabular, `space-1` after the emoji. Exact up to 999, then "1k", "1.2k" (§8.8.5) |
 | Others' reaction | Fill `bg-raised`, edge `border-edge`, count `text-secondary` |
@@ -2025,7 +2026,7 @@ A line `layout-typing-line` tall (§5) between the list and the composer, starti
 | Part | Tokens |
 |---|---|
 | Shape | `corner-avatar` at every size, `size-avatar-16` to `size-avatar-96`; a `line-avatar` outline in `border-strong`, inside the size, where the identity has one, from `size-avatar-24` up, never in a stack (there `line-stack` is the ring) |
-| Picture | Decoded and scaled off the main thread (K22). While it loads: a `bg-control` disc; if it fails: initials |
+| Picture | Decoded and scaled off the main thread (K22). While it loads: a `bg-control` block in the avatar's shape (`corner-avatar`); if it fails: initials |
 | Initials | One initial below 28 px, otherwise the first and last words' initials. the avatar initials of the part's §3 (face, weight and size factor), `text-on-avatar`, on `avatar-1` to `avatar-6` (a stable hash of the account ID) or `avatar-self` for you |
 
 | Size | Where |
@@ -2058,13 +2059,13 @@ Faces at `size-avatar-20` (or `size-avatar-row`), each overlapping the one befor
 
 #### Avatar button
 
-A round button with `space-1` of gutter round its avatar, so `ring-focus` (drawn inside) sits in the gutter, never on the picture (v1, as built). Hover: the `bg-hover` layer on the gutter disc.
+A button the shape of its avatar, its corner the avatar's plus the gutter (concentric corners, §4), with `space-1` of gutter round the avatar, so `ring-focus` (drawn inside) sits in the gutter, never on the picture (v1, as built). Hover: the `bg-hover` layer on the gutter.
 
 #### Count badge and unread marks
 
 | Mark | Tokens |
 |---|---|
-| Count badge | Height and minimum width `size-badge`, padding `space-1-5` at the sides, `radius-full`. `micro` (tabular) in `badge-text` on `badge-bg`. "99+" above 99; screen readers hear the exact count. Over a tile or avatar, a `line-badge-ring` ring in the surface colour |
+| Count badge | Height and minimum width `size-badge`, padding `space-1-5` at the sides, `corner-pill`. `micro` (tabular) in `badge-text` on `badge-bg`. "99+" above 99; screen readers hear the exact count. Over a tile or avatar, a `line-badge-ring` ring in the surface colour |
 | Unread dot | `size-dot`, `radius-full`, `unread-dot` (a badge without a count) |
 | Rail unread pill | §5: a `line-rail-pill` × 8 `unread-dot` bar on the rail's edge |
 | Plain count | Where a number is information, not a call (the Inbox shortcut, a tab's total): `caption`, `text-muted`, tabular, no pill |
@@ -2089,7 +2090,7 @@ Minimum width and height `size-badge`, padding `space-1` at the sides, `radius-x
 
 | Part | Tokens |
 |---|---|
-| Chip | Height `size-chip`, `radius-full`, padding `space-3` at the sides, a `line-edge` edge; text `small`; an icon or face `space-1-5` before the text |
+| Chip | Height `size-chip`, `corner-pill`, padding `space-3` at the sides, a `line-edge` edge; text `small`; an icon or face `space-1-5` before the text |
 | Filter chip, off | `bg-control`, edge `border-edge`, text `text-secondary` |
 | Filter chip, on | `accent-subtle`, edge `accent-border`, text `accent-text`, and `check` at `size-icon-xs` before the text (colour and shape) |
 | Removable chip (a chosen person, a chosen role) | `bg-control`, edge `border-edge`, text `text-primary`, a face at `size-avatar-20` first; `x` at `size-icon-xs` at the end. The whole chip is the target that removes it; Backspace in the field before it removes the last |
@@ -2165,7 +2166,7 @@ Every screen draws the same seven states (inventory): **loading** (skeletons sha
 | Part | Tokens |
 |---|---|
 | Block | A monochrome SVG rectangle sized by layout, `bg-control`, `radius-xs`; `corner-avatar` where it stands for an avatar |
-| Shape | Like what it stands for: a message is a disc at `size-avatar-message`, a name bar and two text bars at 60–90 % of the line; a bar is as tall as its role's font size, centred in the role's line height |
+| Shape | Like what it stands for: a message is an avatar block at `size-avatar-message`, a name bar and two text bars at 60–90 % of the line; a bar is as tall as its role's font size, centred in the role's line height |
 | Group | A container named for what is loading ("Loading messages"), marked busy |
 
 It appears only if loading takes longer than `delay-pending`, so fast loads go straight to content. The `shimmer` token is **not used**: skeletons pulse, they never sweep (§7.3 row 62). Elevation: none. Motion: row 62. Icons: none.

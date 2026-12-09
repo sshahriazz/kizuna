@@ -40,6 +40,9 @@ def variables(v):
     for g in ("space", "radius"):
         root += [f"--{t['name']}: {px(t['value'])}" for t in v[g]["tokens"] if isinstance(t["value"], (int, float))]
     root += [f"--{t['name']}: {px(t['width'])}" for t in v["line"]["tokens"]]
+    # corner = min(fraction x size, at most): the fraction and the limit (none: a size no pill reaches)
+    root += [f"--{t['name']}-f: {t['fraction']:g}; --{t['name']}-max: {px(9999 if t['max'] is None else t['max'])}"
+             for t in v["corner"]["tokens"]]
     out = [f"{sid} {{ " + "; ".join(root) + "; }"]
     shadows = {t["name"]: t["layers"] for t in v["elevation"]["tokens"]}
     for th in v["themes"]:

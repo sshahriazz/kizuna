@@ -92,7 +92,7 @@ p { max-width: 86ch; }
 .scale i { display: block; }
 .scale .bar { background: var(--accent-solid); margin: 0 auto 6px; border-radius: 1px; }
 .scale .box { background: var(--accent-subtle); border: 1px solid var(--accent-border); margin: 0 auto 6px; }
-.scale .av { background: var(--avatar-4); border-radius: 50%; margin: 0 auto 6px; }
+.scale .av { background: var(--avatar-4); border-radius: min(calc(var(--corner-avatar-f) * 100%), var(--corner-avatar-max)); margin: 0 auto 6px; }
 .levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr)); gap: 20px; }
 .stage { border-radius: var(--radius-lg); padding: 22px; background: var(--bg-app); color: var(--text-primary); border: 1px solid var(--border-subtle); }
 .stage h4 { margin: 0 0 14px; font: 600 13px var(--font-text); color: var(--text-muted); }
@@ -113,7 +113,7 @@ p { max-width: 86ch; }
   padding: var(--d-message-y) var(--d-message-x); border-radius: var(--radius-md); }
 .d-msg.hover { background: var(--bg-hover); }
 .d-msg.new { margin-top: var(--d-message-group); }
-.d-av { width: var(--d-avatar-message); height: var(--d-avatar-message); border-radius: 50%; background: var(--avatar-2); color: var(--text-on-avatar);
+.d-av { width: var(--d-avatar-message); height: var(--d-avatar-message); border-radius: min(calc(var(--corner-avatar-f) * 100%), var(--corner-avatar-max)); background: var(--avatar-2); color: var(--text-on-avatar);
   display: grid; place-items: center; font: 700 calc(var(--d-avatar-message) * 0.38) var(--font-text); }
 .d-name { font: 700 15px/22px var(--font-text); }
 .d-name time { font: 600 12.5px/16px var(--font-text); color: var(--text-muted); font-feature-settings: "tnum" 1; margin-left: 6px; }
@@ -121,8 +121,8 @@ p { max-width: 86ch; }
 .d-ctrls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 12px var(--d-message-plate) 16px calc(var(--d-message-plate) + var(--d-message-x)); }
 .d-btn { height: var(--d-control); padding: 0 var(--d-button-x); border-radius: var(--radius-sm); background: var(--accent-solid); color: var(--text-on-accent);
   display: inline-flex; align-items: center; font: 600 15px var(--font-text); }
-.d-chip { height: var(--d-chip); padding: 0 12px; border-radius: 999px; background: var(--bg-control); display: inline-flex; align-items: center; font-size: 13.5px; }
-.d-react { height: var(--d-reaction); padding: 0 8px; border-radius: 999px; border: 1px solid var(--accent-border); background: var(--accent-subtle);
+.d-chip { height: var(--d-chip); padding: 0 12px; border-radius: min(calc(var(--d-chip) * var(--corner-pill-f)), var(--corner-pill-max)); background: var(--bg-control); display: inline-flex; align-items: center; font-size: 13.5px; }
+.d-react { height: var(--d-reaction); padding: 0 8px; border-radius: min(calc(var(--d-reaction) * var(--corner-pill-f)), var(--corner-pill-max)); border: 1px solid var(--accent-border); background: var(--accent-subtle);
   display: inline-flex; gap: 4px; align-items: center; font: 600 12.5px var(--font-text); font-feature-settings: "tnum" 1; }
 .mo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 18px; }
 .mo-card { margin: 0; background: var(--bg-raised); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 14px; }
@@ -149,7 +149,7 @@ p { max-width: 86ch; }
 .mo-skel i:nth-child(2) { width: 70%; } .mo-skel i:nth-child(3) { width: 45%; }
 .mo-spin { position: absolute; left: 50%; top: 56%; width: 24px; height: 24px; margin: -12px 0 0 -12px; color: var(--text-secondary); }
 .mo-spinlabel { position: absolute; left: 0; right: 0; top: 76%; text-align: center; font-size: 12px; color: var(--text-muted); }
-.mo-react { position: absolute; left: 50%; top: 58%; height: 30px; margin: -15px 0 0 -34px; width: 68px; border-radius: 999px; border: 1px solid var(--accent-border);
+.mo-react { position: absolute; left: 50%; top: 58%; height: 30px; margin: -15px 0 0 -34px; width: 68px; border-radius: min(calc(30px * var(--corner-pill-f)), var(--corner-pill-max)); border: 1px solid var(--accent-border);
   background: var(--accent-subtle); display: flex; align-items: center; justify-content: center; gap: 6px; font: 700 13px var(--font-text); }
 .mo-ebox { position: relative; width: 20px; height: 20px; display: grid; place-items: center; }
 .mo-ebox span { display: block; font-size: 17px; line-height: 1; }

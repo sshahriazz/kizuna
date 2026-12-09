@@ -27,7 +27,8 @@ def view(data, ident):
 
     radius = [dict(t, value=r["value"]) for t, r in zip(sh["radius"]["tokens"], own["radius"]["tokens"])]
     lines = [dict(t, width=w["width"]) for t, w in zip(sh["line"]["tokens"], own["line"]["tokens"])]
-    corners = [dict(t, fraction=c["fraction"]) for t, c in zip(sh["corner"]["tokens"], own["corner"]["tokens"])]
+    corners = [dict(t, fraction=c["fraction"], max=c["max"])
+               for t, c in zip(sh["corner"]["tokens"], own["corner"]["tokens"])]
     elev = [dict(t, layers=o["layers"]) for t, o in zip(sh["elevation"]["tokens"], own["elevation"]["tokens"])]
     m_sh, m_own = sh["motion"], own["motion"]
     dur_own = _by_name(m_own["durations"])

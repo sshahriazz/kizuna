@@ -1195,12 +1195,12 @@
     },
     {
      "name": "radius-full",
-     "usage": "Presence, chips, reactions, count badges, pills, switches, progress bars, the day-divider label"
+     "usage": "Presence, unread dots, radios, switches and their knobs, progress bars, scrollbar thumbs, the date picker's day cells"
     }
    ]
   },
   "corner": {
-   "note": "The corner of an avatar or a workspace tile, as a fraction of its size (0.5 is round). Fractions are each identity's.",
+   "note": "The corner of an avatar, a workspace tile or a pill: min(fraction x size, max), the size being a pill's height; max null is no limit, and 0.5 with no limit is round. Both numbers are each identity's.",
    "tokens": [
     {
      "name": "corner-avatar",
@@ -1209,6 +1209,10 @@
     {
      "name": "corner-tile",
      "usage": "Workspace tiles on the rail, the DM tile and the add tile"
+    },
+    {
+     "name": "corner-pill",
+     "usage": "Chips, reactions, count badges, pills (the jump pill), the day-divider label"
     }
    ]
   },
@@ -3363,7 +3367,8 @@
   ],
   "corner": [
    "corner-avatar",
-   "corner-tile"
+   "corner-tile",
+   "corner-pill"
   ],
   "line": [
    "line-edge",
@@ -5702,11 +5707,18 @@
     "tokens": [
      {
       "name": "corner-avatar",
-      "fraction": 0.35
+      "fraction": 0.35,
+      "max": null
      },
      {
       "name": "corner-tile",
-      "fraction": 0.33
+      "fraction": 0.33,
+      "max": null
+     },
+     {
+      "name": "corner-pill",
+      "fraction": 0.5,
+      "max": 12
      }
     ]
    },
@@ -8905,11 +8917,18 @@
     "tokens": [
      {
       "name": "corner-avatar",
-      "fraction": 0.5
+      "fraction": 0.5,
+      "max": null
      },
      {
       "name": "corner-tile",
-      "fraction": 0.5
+      "fraction": 0.5,
+      "max": null
+     },
+     {
+      "name": "corner-pill",
+      "fraction": 0.5,
+      "max": null
      }
     ]
    },
@@ -12148,11 +12167,18 @@
     "tokens": [
      {
       "name": "corner-avatar",
-      "fraction": 0.5
+      "fraction": 0.5,
+      "max": null
      },
      {
       "name": "corner-tile",
-      "fraction": 0.5
+      "fraction": 0.5,
+      "max": null
+     },
+     {
+      "name": "corner-pill",
+      "fraction": 0.5,
+      "max": null
      }
     ]
    },

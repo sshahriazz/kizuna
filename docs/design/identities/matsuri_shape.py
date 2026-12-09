@@ -1,10 +1,11 @@
 """Matsuri shape (docs/04-identity-matsuri.md §4 and §6): radii, line widths and density values.
 
-RADII: px per radius token. CORNERS: avatar and tile corners as a fraction of their size
-(0.5 is round). LINES: px per line token (docs/04 §4 names them and their
-colours). DENSITY: every density token (docs/04 §6), (comfortable, compact) in px; an
-object value has named parts. Filled from the D0 page (docs/design/identity/matsuri.html,
-Shape and Density) in D12: chunky 2-px lines, big radii.
+RADII: px per radius token. CORNERS: the corners of avatars, tiles and pills, (fraction of the
+size, at most px or None): min(fraction x size, at most); (0.5, None) is round.
+LINES: px per line token (docs/04 §4 names them and their colours). DENSITY: every density
+token (docs/04 §6), (comfortable, compact) in px; an object value has named parts.
+Filled from the D0 page (docs/design/identity/matsuri.html, Shape and Density) in D12: chunky
+2-px lines, big radii.
 """
 
 RADII = {
@@ -16,10 +17,12 @@ RADII = {
     "radius-full": 9999,
 }
 
-# The page's rounded-square avatars (14 at 40, 8 at 24) and squircle tiles (16 at 48).
+# The page's rounded-square avatars (14 at 40, 8 at 24) and squircle tiles (16 at 48), the same
+# shape at every size; its chips and reactions at 12 (round up to a 24-px pill, softer above).
 CORNERS = {
-    "corner-avatar": 0.35,
-    "corner-tile": 0.33,
+    "corner-avatar": (0.35, None),
+    "corner-tile": (0.33, None),
+    "corner-pill": (0.5, 12),
 }
 
 LINES = {

@@ -151,7 +151,7 @@ def check_geometry(c, doc, data):
             c.eq(f"docs/04 §4 `{name}` defined", t is not None, True)
             if t:
                 c.eq(f"docs/04 §4 `{name}`", r[1], "**D**" if t.get("density") else doc_value(t["value"]))
-    m = re.search(r"Avatars take the same shape at every size \(`corner-avatar`, below\): ([\d ·]+)", s4)
+    m = re.search(r"Avatars take their corner from `corner-avatar` at every size \(below\): ([\d ·]+)", s4)
     sizes = [int(x) for x in re.findall(r"\d+", m.group(1))] if m else None
     c.eq("docs/04 §4 avatar sizes", sizes, [t["value"] for n, t in toks.items() if re.fullmatch(r"size-avatar-\d+", n)])
     want = [[(f"{p['avatars'][0]}–{p['avatars'][-1]}" if len(p["avatars"]) > 1 else str(p["avatars"][0])),
@@ -218,7 +218,7 @@ def valued(doc):
     out |= {tick(r[0]) for _, rows in table(s6, "Token") for r in rows}
     out |= set(re.findall(r"`((?:size|space|layout)-[a-z0-9-]+)` \d+\b", s45))
     out |= set(re.findall(r"\d+(?: px)?(?: wide)? \(`((?:size|space|layout)-[a-z0-9-]+)`\)", s45))
-    m = re.search(r"Avatars take the same shape at every size \(`corner-avatar`, below\): ([\d ·]+)", s4)
+    m = re.search(r"Avatars take their corner from `corner-avatar` at every size \(below\): ([\d ·]+)", s4)
     out |= {f"size-avatar-{x}" for x in re.findall(r"\d+", m.group(1))} if m else set()
     return out
 

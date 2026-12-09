@@ -118,14 +118,17 @@ RADIUS = [
     ("radius-md", "Cards, files and link previews, code blocks, message plates (hover, mention, keyboard place), images in messages, icon tiles from 40 px"),
     ("radius-lg", "The composer, menus, popovers, toasts, the floating toolbar"),
     ("radius-xl", "Dialogs, sheets (inner corners only), the quick switcher"),
-    ("radius-full", "Presence, chips, reactions, count badges, pills, switches, progress bars, the day-divider label"),
+    ("radius-full", "Presence, unread dots, radios, switches and their knobs, progress bars, scrollbar thumbs, "
+                    "the date picker's day cells"),
 ]
 
-# Corners (§4): (token, use). The corner of an avatar or a workspace tile as a fraction of its size, so
-# every size has the same shape; 0.5 is round. The fractions are each identity's (§4 of its part).
+# Corners (§4): (token, use). Things drawn at many sizes take a corner, not a radius: a fraction of
+# the size (a pill's height) with an optional limit in px, corner = min(fraction x size, at most).
+# 0.5 with no limit is round. The two numbers are each identity's (§4 of its part).
 CORNERS = [
     ("corner-avatar", "Avatars at every size, in stacks too, and the skeleton block that stands for one"),
     ("corner-tile", "Workspace tiles on the rail, the DM tile and the add tile"),
+    ("corner-pill", "Chips, reactions, count badges, pills (the jump pill), the day-divider label"),
 ]
 
 # Lines (§4): (token, colour token, use). "a tone" is a status's -solid; "the surface" is the
@@ -240,8 +243,9 @@ def shared():
         "radius": {"note": "The radius grows with the size of the thing. Concentric corners: outer = inner + gap "
                            "when a child sits 8 px or less from the edge. Values are each identity's.",
                    "tokens": [{"name": n, "usage": u} for n, u in RADIUS]},
-        "corner": {"note": "The corner of an avatar or a workspace tile, as a fraction of its size (0.5 is round). "
-                           "Fractions are each identity's.",
+        "corner": {"note": "The corner of an avatar, a workspace tile or a pill: min(fraction x size, max), the "
+                           "size being a pill's height; max null is no limit, and 0.5 with no limit is round. "
+                           "Both numbers are each identity's.",
                    "tokens": [{"name": n, "usage": u} for n, u in CORNERS]},
         "line": {"note": "Lines are drawn inside an element's bounds; a state change never changes a width. "
                          "Widths are each identity's.",
@@ -266,7 +270,8 @@ def owned(shape):
     u = uses()
     return {
         "radius": {"tokens": [{"name": n, "value": shape["RADII"][n]} for n, _ in RADIUS]},
-        "corner": {"tokens": [{"name": n, "fraction": shape["CORNERS"][n]} for n, _ in CORNERS]},
+        "corner": {"tokens": [{"name": n, "fraction": shape["CORNERS"][n][0], "max": shape["CORNERS"][n][1]}
+                              for n, _ in CORNERS]},
         "line": {"tokens": [{"name": n, "width": shape["LINES"][n]} for n, _, _ in LINES]},
         "density": {"tokens": [{"name": n, "comfortable": shape["DENSITY"][n][0], "compact": shape["DENSITY"][n][1],
                                 "usage": u[n]} for n in d_tokens()]},
@@ -333,9 +338,11 @@ def limit_problems(shape, typ, ident):
             out.append(f"{ident}_shape: {n} is {w:g}, below 0 (0 means none; docs/04 §4)")
         elif w < 1 and not (n in OPTIONAL_LINES and w == 0):
             out.append(f"{ident}_shape: {n} is {w:g}, under 1 px (docs/04 §4)")
-    for n, f in shape["CORNERS"].items():
+    for n, (f, most) in shape["CORNERS"].items():
         if not 0 < f <= 0.5:
             out.append(f"{ident}_shape: {n} is {f:g}; a corner is above 0 and at most 0.5 of the size (docs/04 §4)")
+        if most is not None and not 1 <= most < 999:
+            out.append(f"{ident}_shape: {n} at most {most:g}; a limit is at least 1 px, or none (docs/04 §4)")
     if shape["RADII"]["radius-full"] < 999:
         out.append(f"{ident}_shape: radius-full {shape['RADII']['radius-full']} is not a full round (≥ 999)")
     return out

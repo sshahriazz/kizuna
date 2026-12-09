@@ -30,7 +30,7 @@ Where the page and docs/04 differ, the shared rule holds and the page's way is k
 | Dark `danger` 9 and 10 at L 0.56 and 0.52; dark `text-muted` L 0.73 | Presence 3:1 on every surface it sits on; muted text 4.5:1 on pressed rows | 0.575 and 0.53; 0.75 |
 | High-contrast `accent-border` stays at the light and dark step 7 (about 1.9:1), though the page promises outlines at 4.5:1 | High-contrast outlines are strong | Deepened in high-contrast light (6.0:1 on white) and lightened in high-contrast dark (7.2:1 on `bg-app`), as the page promised |
 | High-contrast themes extend light and dark, so they keep the sticker shadows | High contrast has no drop shadows: a `border-strong` edge, and an outline from level 3 (docs/04 §4.1) | As the shared rule (§5) |
-| Buttons at radius 14, small buttons 10, count badges 8, reaction chips 12 | Buttons are `radius-sm`; count badges, chips and reactions `radius-full` | Buttons 12; round count badges, chips and reactions (§4) |
+| Buttons at radius 14, small buttons 10, count badges 8, reaction chips 12 | Buttons are `radius-sm`; count badges, chips and reactions `corner-pill` | Buttons 12; chips and reactions 12 and count badges round (`corner-pill` 0.5 at most 12, §4; the shared corner model, 2026-12-09) |
 | Toasts and code blocks at radius 14, the mention pill 8; the workspace name in the sidebar head 21 px | Each thing takes its shared role: toasts `radius-lg`, code blocks `radius-md`, the mention pill `radius-xs`; the workspace name is `title` (docs/04 §3.2, §9) | 20, 16 and 6 (§4); the workspace name 23 px, the page's channel-title size (§3). No wish: the roles keep corners concentric and titles one size |
 | 2-px outlines on everything interactive | Lines have tokens (docs/04 §4) | `line-edge`, `line-strong` and `line-control` at 2 (§4) |
 | Pane dividers at 1, day rules and card edges at 2 | `line-edge` was every raised edge and every divider | Dividers and pane edges at 1 (`line-divider`), raised edges and the day rules at 2 (§4; the extension P4) |
@@ -322,7 +322,7 @@ None. Every style the ramp uses exists upstream as a static TTF, and each matche
 
 ## 4. Shape
 
-Chunky: every interactive thing has a 2-px line and a big radius, like a sticker on a page. The page's rows are 12, cards and messages 16, the composer 20 and dialogs 22; the shared rules make its 14-px buttons `radius-sm` (12) and its 12-px reaction chips round (`radius-full`).
+Chunky: every interactive thing has a 2-px line and a big radius, like a sticker on a page. The page's rows are 12, cards and messages 16, the composer 20 and dialogs 22; the shared rules make its 14-px buttons `radius-sm` (12), and its chips and reactions keep their 12 (`corner-pill`).
 
 ### Radii
 
@@ -339,12 +339,15 @@ Concentric corners hold: a menu (`radius-lg`, 20) around rows (`radius-sm`, 12) 
 
 ### Corners
 
-The page's rounded-square avatars (a 14-px corner at 40, 8 at 24) and squircle rail tiles (16 at 48), at every size (the extension P2). Each wears a 2-px `border-strong` outline (`line-avatar`), drawn inside the size, the sticker's edge that keeps a pastel avatar apart from a pale surface; the page outlined only its 40- and 24-px avatars, so the 16- and 20-px ones have none (docs/04 §4), and avatars in a stack have no outline, only their `line-stack` ring.
+The page's rounded-square avatars (a 14-px corner at 40, 8 at 24) and squircle rail tiles (16 at 48), at every size (the extension P2): a fraction with no limit, so every size has the same shape. Each wears a 2-px `border-strong` outline (`line-avatar`), drawn inside the size, the sticker's edge that keeps a pastel avatar apart from a pale surface; the page outlined only its 40- and 24-px avatars, so the 16- and 20-px ones have none (docs/04 §4), and avatars in a stack have no outline, only their `line-stack` ring.
 
-| Token | Fraction of the size |
-|---|---|
-| `corner-avatar` | 0.35 |
-| `corner-tile` | 0.33 |
+Pills (chips, reactions, count badges, the jump pill and the day-divider label) are round up to 12, the page's chip and reaction corner: a 24-px pill is round, a 30-px reaction chip a soft rounded rectangle as on the page, and an 18-px count badge round (the page drew 8).
+
+| Token | Fraction of the size | At most (px) |
+|---|---|---|
+| `corner-avatar` | 0.35 | none |
+| `corner-tile` | 0.33 | none |
+| `corner-pill` | 0.5 | 12 |
 
 ### Lines
 

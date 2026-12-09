@@ -302,12 +302,13 @@ Round and soft, never bubbly: the radius grows with the size of the thing, and t
 
 ### Corners
 
-Avatars and workspace tiles are round at every size, with no outline (`line-avatar` 0).
+Avatars, workspace tiles and pills (chips, reactions, count badges, the jump pill, the day-divider label) are round at every size: half the size, with no limit. Avatars and tiles have no outline (`line-avatar` 0).
 
-| Token | Fraction of the size |
-|---|---|
-| `corner-avatar` | 0.5 |
-| `corner-tile` | 0.5 |
+| Token | Fraction of the size | At most (px) |
+|---|---|---|
+| `corner-avatar` | 0.5 | none |
+| `corner-tile` | 0.5 | none |
+| `corner-pill` | 0.5 | none |
 
 ### Lines
 
