@@ -60,14 +60,14 @@ pub enum ToggleState {
 }
 
 impl ToggleState {
-    /// A parent's state from its children: on if all are, off if none is, indeterminate
-    /// otherwise.
+    /// A parent's state from its children: on if all are, off if none is (or there are
+    /// none), indeterminate otherwise.
     #[must_use]
     pub const fn from_any_and_all(any: bool, all: bool) -> Self {
         match (any, all) {
-            (_, true) => Self::On,
+            (true, true) => Self::On,
             (true, false) => Self::Indeterminate,
-            (false, false) => Self::Off,
+            (false, _) => Self::Off,
         }
     }
 
@@ -140,8 +140,8 @@ mod tests {
             ToggleState::Indeterminate
         );
         assert_eq!(ToggleState::from_any_and_all(true, true), ToggleState::On);
-        // No children: "all" holds vacuously, as the parent's own box would say.
-        assert_eq!(ToggleState::from_any_and_all(false, true), ToggleState::On);
+        // No children: "all" holds vacuously but nothing is on, so the parent is off.
+        assert_eq!(ToggleState::from_any_and_all(false, true), ToggleState::Off);
     }
 
     #[test]
