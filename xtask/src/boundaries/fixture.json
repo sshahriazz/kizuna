@@ -1,0 +1,135 @@
+{
+  "workspace_root": "/w",
+  "workspace_members": [
+    "path+file:///w/client/core#kizuna-client-core@0.1.0",
+    "path+file:///w/client/store#kizuna-client-store@0.1.0",
+    "path+file:///w/client/rich-text#kizuna-rich-text@0.1.0",
+    "path+file:///w/client/host-native#kizuna-client-host-native@0.1.0",
+    "path+file:///w/client/session#kizuna-session@0.1.0"
+  ],
+  "packages": [
+    {
+      "name": "kizuna-client-core",
+      "id": "path+file:///w/client/core#kizuna-client-core@0.1.0",
+      "manifest_path": "/w/client/core/Cargo.toml",
+      "metadata": { "kizuna": { "portable": true } },
+      "features": {},
+      "dependencies": [
+        { "name": "tokio", "kind": null, "rename": null, "optional": false, "features": ["sync"], "target": null }
+      ]
+    },
+    {
+      "name": "kizuna-client-store",
+      "id": "path+file:///w/client/store#kizuna-client-store@0.1.0",
+      "manifest_path": "/w/client/store/Cargo.toml",
+      "metadata": { "kizuna": { "portable": true } },
+      "features": {},
+      "dependencies": [
+        { "name": "kizuna-client-core", "kind": null, "rename": null, "optional": false, "features": [], "target": null, "path": "/w/client/core" }
+      ]
+    },
+    {
+      "name": "kizuna-rich-text",
+      "id": "path+file:///w/client/rich-text#kizuna-rich-text@0.1.0",
+      "manifest_path": "/w/client/rich-text/Cargo.toml",
+      "metadata": { "kizuna": { "portable": true } },
+      "features": {},
+      "dependencies": []
+    },
+    {
+      "name": "kizuna-client-host-native",
+      "id": "path+file:///w/client/host-native#kizuna-client-host-native@0.1.0",
+      "manifest_path": "/w/client/host-native/Cargo.toml",
+      "metadata": null,
+      "features": {},
+      "dependencies": [
+        { "name": "kizuna-client-core", "kind": null, "rename": null, "optional": false, "features": [], "target": null, "path": "/w/client/core" },
+        { "name": "keyring", "kind": null, "rename": null, "optional": false, "features": [], "target": null },
+        { "name": "rustls", "kind": null, "rename": null, "optional": false, "features": [], "target": null },
+        { "name": "tokio", "kind": null, "rename": null, "optional": false, "features": ["rt", "net", "sync"], "target": null }
+      ]
+    },
+    {
+      "name": "kizuna-session",
+      "id": "path+file:///w/client/session#kizuna-session@0.1.0",
+      "manifest_path": "/w/client/session/Cargo.toml",
+      "metadata": null,
+      "features": {},
+      "dependencies": [
+        { "name": "gpui-pre", "kind": null, "rename": "gpui", "optional": false, "features": [], "target": null },
+        { "name": "kizuna-client-core", "kind": null, "rename": null, "optional": false, "features": [], "target": null, "path": "/w/client/core" },
+        { "name": "kizuna-client-host-native", "kind": null, "rename": null, "optional": false, "features": [], "target": null, "path": "/w/client/host-native" }
+      ]
+    },
+    {
+      "name": "tokio",
+      "id": "registry+https://github.com/rust-lang/crates.io-index#tokio@1.54.1",
+      "manifest_path": "/home/.cargo/registry/src/index/tokio-1.54.1/Cargo.toml",
+      "metadata": null,
+      "features": { "full": ["rt", "rt-multi-thread", "net", "sync"], "net": [], "rt": [], "rt-multi-thread": ["rt"], "sync": [] },
+      "dependencies": []
+    },
+    {
+      "name": "gpui-pre",
+      "id": "registry+https://github.com/rust-lang/crates.io-index#gpui-pre@0.3.16",
+      "manifest_path": "/home/.cargo/registry/src/index/gpui-pre-0.3.16/Cargo.toml",
+      "metadata": null,
+      "features": {},
+      "dependencies": []
+    },
+    {
+      "name": "keyring",
+      "id": "registry+https://github.com/rust-lang/crates.io-index#keyring@3.6.3",
+      "manifest_path": "/home/.cargo/registry/src/index/keyring-3.6.3/Cargo.toml",
+      "metadata": null,
+      "features": {},
+      "dependencies": []
+    },
+    {
+      "name": "rustls",
+      "id": "registry+https://github.com/rust-lang/crates.io-index#rustls@0.23.31",
+      "manifest_path": "/home/.cargo/registry/src/index/rustls-0.23.31/Cargo.toml",
+      "metadata": null,
+      "features": {},
+      "dependencies": []
+    }
+  ],
+  "resolve": {
+    "nodes": [
+      {
+        "id": "path+file:///w/client/core#kizuna-client-core@0.1.0",
+        "deps": [
+          { "name": "tokio", "pkg": "registry+https://github.com/rust-lang/crates.io-index#tokio@1.54.1", "dep_kinds": [{ "kind": null, "target": null }] }
+        ]
+      },
+      {
+        "id": "path+file:///w/client/store#kizuna-client-store@0.1.0",
+        "deps": [
+          { "name": "kizuna_client_core", "pkg": "path+file:///w/client/core#kizuna-client-core@0.1.0", "dep_kinds": [{ "kind": null, "target": null }] }
+        ]
+      },
+      { "id": "path+file:///w/client/rich-text#kizuna-rich-text@0.1.0", "deps": [] },
+      {
+        "id": "path+file:///w/client/host-native#kizuna-client-host-native@0.1.0",
+        "deps": [
+          { "name": "kizuna_client_core", "pkg": "path+file:///w/client/core#kizuna-client-core@0.1.0", "dep_kinds": [{ "kind": null, "target": null }] },
+          { "name": "keyring", "pkg": "registry+https://github.com/rust-lang/crates.io-index#keyring@3.6.3", "dep_kinds": [{ "kind": null, "target": null }] },
+          { "name": "rustls", "pkg": "registry+https://github.com/rust-lang/crates.io-index#rustls@0.23.31", "dep_kinds": [{ "kind": null, "target": null }] },
+          { "name": "tokio", "pkg": "registry+https://github.com/rust-lang/crates.io-index#tokio@1.54.1", "dep_kinds": [{ "kind": null, "target": null }] }
+        ]
+      },
+      {
+        "id": "path+file:///w/client/session#kizuna-session@0.1.0",
+        "deps": [
+          { "name": "gpui", "pkg": "registry+https://github.com/rust-lang/crates.io-index#gpui-pre@0.3.16", "dep_kinds": [{ "kind": null, "target": null }] },
+          { "name": "kizuna_client_core", "pkg": "path+file:///w/client/core#kizuna-client-core@0.1.0", "dep_kinds": [{ "kind": null, "target": null }] },
+          { "name": "kizuna_client_host_native", "pkg": "path+file:///w/client/host-native#kizuna-client-host-native@0.1.0", "dep_kinds": [{ "kind": null, "target": null }] }
+        ]
+      },
+      { "id": "registry+https://github.com/rust-lang/crates.io-index#tokio@1.54.1", "deps": [] },
+      { "id": "registry+https://github.com/rust-lang/crates.io-index#gpui-pre@0.3.16", "deps": [] },
+      { "id": "registry+https://github.com/rust-lang/crates.io-index#keyring@3.6.3", "deps": [] },
+      { "id": "registry+https://github.com/rust-lang/crates.io-index#rustls@0.23.31", "deps": [] }
+    ]
+  }
+}

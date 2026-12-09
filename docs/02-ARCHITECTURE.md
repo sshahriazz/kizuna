@@ -205,6 +205,8 @@ Licences were checked on crates.io and GitHub on 2026-12-02. The register is re-
 
 **Ports are owned by the consumer.** If Messaging must check permissions, *Messaging* defines `trait PermissionCheck` in its own crate. The `kizuna` app implements it by calling Access through its contract. Neither module knows the other exists, and there is no shared `domain` crate.
 
+**Portable crates are marked.** A client crate that must build for every host (ADR 038, §17: `client-core`, `store` and `rich-text` today; `protocol`, `engine` and `view` when they exist) carries `[package.metadata.kizuna] portable = true`. `check-boundaries` then refuses it GPUI, sockets (tungstenite, ureq, reqwest, rustls, Tokio's `rt`/`net`), the keychain and SQLite anywhere in its normal (shipped) dependency graph, workspace crates included, and clock reads (`Instant::now`, `SystemTime::now`) and `std::thread` in its non-test code. A type such as `Instant` stays legal; reading the clock does not.
+
 ### 3.3 Tree
 
 ```

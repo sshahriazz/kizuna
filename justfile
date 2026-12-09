@@ -22,7 +22,7 @@ fmt:
 fmt-check:
     cargo fmt --all --check
 
-# Layer rules: modules never depend on modules, features never on features (docs/02-ARCHITECTURE.md §3).
+# Layer rules: modules never depend on modules, features never on features; portable crates get no GPUI, sockets, threads, clock reads or keychain (docs/02-ARCHITECTURE.md §3.2).
 boundaries:
     cargo xtask check-boundaries
 

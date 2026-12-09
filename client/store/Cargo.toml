@@ -6,6 +6,11 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[package.metadata.kizuna]
+# Portable (ADR 038): no GPUI, sockets, threads, clock reads or keychain;
+# `cargo xtask check-boundaries` refuses them.
+portable = true
+
 [dependencies]
 # The Backend's types: commands, replies, pushes, messages, profiles.
 kizuna-client-core.workspace = true

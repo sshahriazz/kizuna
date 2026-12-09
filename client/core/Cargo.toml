@@ -6,6 +6,11 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[package.metadata.kizuna]
+# Portable (ADR 038): no GPUI, sockets, threads, clock reads or keychain;
+# `cargo xtask check-boundaries` refuses them.
+portable = true
+
 [dependencies]
 # Ids and invite codes in the mock, from its own seeded generator. Not
 # inherited: without `std`, fastrand's global, clock-seeded functions do
