@@ -48,7 +48,9 @@ TOKENS = [
     ("accent-solid", "Primary buttons, active switches, the mention bar."),
     ("accent-solid-hover", "Primary hover and press: moves away from text-on-accent, so contrast only grows."),
     ("accent-subtle", "Accent-tinted fills: your reaction chip, a just-sent message."),
-    ("accent-border", "Edge of accent-subtle fills (your reaction chip)."),
+    ("accent-border", "Edge of accent-subtle fills: filter chips that are on, choice cards, the Today ring."),
+    ("accent-edge", "Edge of your own reaction chip at rest, on its accent-subtle fill (decorative: the fill and "
+                    "the count mark it)."),
     ("accent-text", "Links and accent labels."),
     ("text-on-accent", "Text and icons on accent-solid."),
     ("focus-ring", "Keyboard focus ring (line-focus), drawn inside the control over a bg-app halo (line-halo; "

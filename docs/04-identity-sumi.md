@@ -176,6 +176,7 @@ The D0 names map to the shared ones: `bg.mention` is `mention-bg`, `mention.bg` 
 | `accent-solid-hover` | `#f36e14` | `#ff894a` | `#6d2c00` | `#ffc1a3` |
 | `accent-subtle` | `#ffede4` | `#2b0d00` | `#ffede4` | `#2b0d00` |
 | `accent-border` | `#ffb591` | `#5f2500` | `#ffb591` | `#5f2500` |
+| `accent-edge` | `#ffb591` | `#5f2500` | `#ffb591` | `#5f2500` |
 | `accent-text` | `#a84800` | `#ff9a66` | `#6d2c00` | `#ffc6aa` |
 | `text-on-accent` | `#141618` | `#0a0b0c` | `#ffffff` | `#000000` |
 | `focus-ring` | `#a84800` | `#f7721a` | `#753000` | `#ffb895` |
@@ -243,7 +244,7 @@ Which of Sumi's tokens sit on which step (docs/04 §2.1 gives each step's role):
 | 4 | `bg-overlay` (dark), `mention-pill-bg` |
 | 5 | `bg-selected` (light) |
 | 6 | `border-subtle` and `border-edge`, `bg-selected` (dark) |
-| 7 | `border-strong`, `accent-border`, status `-border` |
+| 7 | `border-strong`, `accent-border`, `accent-edge`, status `-border` |
 | 8 | `text-disabled` |
 | 9 | `accent-solid`, `border-control`, `presence-offline`, status `-solid`; `focus-ring` and `unread-dot` (dark) |
 | 10 | `accent-solid-hover`, `danger-solid-hover` |

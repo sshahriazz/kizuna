@@ -178,7 +178,12 @@
    {
     "name": "accent-border",
     "group": "accent",
-    "usage": "Edge of accent-subtle fills (your reaction chip)."
+    "usage": "Edge of accent-subtle fills: filter chips that are on, choice cards, the Today ring."
+   },
+   {
+    "name": "accent-edge",
+    "group": "accent",
+    "usage": "Edge of your own reaction chip at rest, on its accent-subtle fill (decorative: the fill and the count mark it)."
    },
    {
     "name": "accent-text",
@@ -1566,6 +1571,21 @@
       "dark": "oklch(0.392 0.162 352)",
       "high-contrast-light": "oklch(0.520 0.160 352)",
       "high-contrast-dark": "oklch(0.700 0.110 352)"
+     }
+    },
+    {
+     "name": "accent-edge",
+     "value": {
+      "light": "#cc1182",
+      "dark": "#f978b6",
+      "high-contrast-light": "#8b0657",
+      "high-contrast-dark": "#ffafd1"
+     },
+     "oklch": {
+      "light": "oklch(0.560 0.225 352)",
+      "dark": "oklch(0.740 0.170 352)",
+      "high-contrast-light": "oklch(0.420 0.170 352)",
+      "high-contrast-dark": "oklch(0.840 0.102 352)"
      }
     },
     {
@@ -3481,6 +3501,21 @@
      }
     },
     {
+     "name": "accent-edge",
+     "value": {
+      "light": "#84d7d4",
+      "dark": "#004f4d",
+      "high-contrast-light": "#16716f",
+      "high-contrast-dark": "#51b0ad"
+     },
+     "oklch": {
+      "light": "oklch(0.826 0.081 192)",
+      "dark": "oklch(0.385 0.066 192)",
+      "high-contrast-light": "oklch(0.500 0.080 192)",
+      "high-contrast-dark": "oklch(0.700 0.090 192)"
+     }
+    },
+    {
      "name": "accent-text",
      "value": {
       "light": "#006966",
@@ -5379,6 +5414,21 @@
     },
     {
      "name": "accent-border",
+     "value": {
+      "light": "#ffb591",
+      "dark": "#5f2500",
+      "high-contrast-light": "#ffb591",
+      "high-contrast-dark": "#5f2500"
+     },
+     "oklch": {
+      "light": "oklch(0.835 0.099 47)",
+      "dark": "oklch(0.345 0.095 47)",
+      "high-contrast-light": "oklch(0.835 0.099 47)",
+      "high-contrast-dark": "oklch(0.345 0.095 47)"
+     }
+    },
+    {
+     "name": "accent-edge",
      "value": {
       "light": "#ffb591",
       "dark": "#5f2500",

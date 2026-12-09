@@ -45,7 +45,7 @@ Where the page and docs/04 differ, the shared rule holds and the page's way is k
 | Toasts and the pill bounce (`spring-bounce` 320/20); the plane flies off and a new one pops in; the bell grows to 1.12; the smile wiggles | Only the reaction you add overshoots; icon moments never grow past 1 (docs/04 §7, §8.6) | Wishes (§7) |
 | The reaction emoji's `spring-pop` (420/14, about 32 % overshoot: from 50 % to about 116 %, though the caption said past 125 %) | `spring-lift` overshoots "only a little" (docs/04 §7.1) | 420/18: about 21 %, from 50 % to about 111 % (§7) |
 | Typing dots hop in a wave in three person colours | The shared typing line | Shared; a wish |
-| Your own reaction chip keeps a dark fuchsia edge (`accent-solid`, 4.5:1 on its `accent-subtle` fill in light) | Yours is edged in `accent-border` (docs/04 §9.6) | Step 7, a pale pink (1.6:1 in light and dark), so the fill and the count's `accent-text` say which chip is yours; the page's edge is a wish. Raising `accent-border` itself is not the way: it is also the edge of filter chips, choice cards and the Today ring, and your chip's hover edge (`accent-solid`) would stop changing |
+| Your own reaction chip keeps a dark fuchsia edge (`accent-solid`, 4.5:1 on its `accent-subtle` fill in light) | Yours was edged in `accent-border`, which is also the edge of filter chips, choice cards and the Today ring | `accent-edge` is `accent-solid`, as on the page (the extension `accent-edge`, 2026-12-09, docs/04 §2.2); `accent-border` stays the pale step 7 for the others. A hovered chip of yours keeps its edge and shows hover by its layer, as others' chips do here |
 | Rail tile monograms in the title face | Tiles take the avatar initials' face | Plus Jakarta Sans 700; a wish |
 | Rounded-square avatars and squircle rail tiles, each with a 2-px `border-strong` outline | Avatars and tiles were round, with no outline | `corner-avatar` 0.35, `corner-tile` 0.33 and `line-avatar` 2 (§4; the extension P2) |
 | The selected nav row has an inset 2-px `accent-border` ring | No line token draws it | A wish |
@@ -59,7 +59,6 @@ Where the page and docs/04 differ, the shared rule holds and the page's way is k
 - Tracking: `display` −4 % and `title` −2.5 % (in the ramp, §3); category and day labels and avatar initials +2 %; rail tile monograms +1 %. A tightened cut of Bricolage is the only way while GPUI has no letter spacing.
 - Rail tile monograms in Bricolage Grotesque 800.
 - The selected nav row's inset 2-px `accent-border` ring.
-- Your own reaction chip edged in `accent-solid`, as on the page (it would need an edge token for things "on" an `accent-subtle` fill, which Washi would alias to `accent-border`).
 - A round 36-px send button with a 2-px sticker shadow.
 - Message avatars at 40 px.
 - Code blocks with no edge: the page drew the dark card borderless, where the shared block has a `line-edge` edge.
@@ -156,6 +155,7 @@ State layers are plum ink in the light themes and plum-white in the dark ones. `
 | `accent-solid-hover` | `#b60372` | `#ff92c4` | `#710045` | `#ffcee2` |
 | `accent-subtle` | `#ffe7f0` | `#3d0324` | `#ffe7f0` | `#3d0324` |
 | `accent-border` | `#ffa1cb` | `#7f004e` | `#a93772` | `#d381a6` |
+| `accent-edge` | `#cc1182` | `#f978b6` | `#8b0657` | `#ffafd1` |
 | `accent-text` | `#af0f6f` | `#ff9ec9` | `#810850` | `#ffbfda` |
 | `text-on-accent` | `#ffffff` | `#131114` | `#ffffff` | `#000000` |
 | `focus-ring` | `#cc1182` | `#f978b6` | `#810850` | `#ffbfda` |
@@ -227,7 +227,7 @@ Which of Matsuri's tokens sit on which step (docs/04 §2.1 gives each step's rol
 | 6 | `border-subtle` |
 | 7 | `border-strong` and `border-edge` (dark), `accent-border`, status `-border` |
 | 8 | `border-strong` and `border-edge` (light), `text-disabled` |
-| 9 | `accent-solid`, `focus-ring`, `unread-dot`, `border-control`, `presence-offline`, status `-solid` |
+| 9 | `accent-solid`, `accent-edge`, `focus-ring`, `unread-dot`, `border-control`, `presence-offline`, status `-solid` |
 | 10 | `accent-solid-hover`, `danger-solid-hover` |
 | 11 | `text-muted` (light), `text-secondary` (dark), `accent-text`, status `-text` |
 | 12 | `text-primary`, `mention-pill-text` |

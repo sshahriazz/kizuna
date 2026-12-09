@@ -1146,7 +1146,7 @@ High contrast light    282 of 282 pass
  PASS presence-offline     bg-overlay                         #b5aebb #1c1521   8.26  4.5
 High contrast dark     282 of 282 pass
 
-matsuri: 1128 of 1128 pairs pass; 81 tokens, 4 themes; 0 fail.
+matsuri: 1128 of 1128 pairs pass; 82 tokens, 4 themes; 0 fail.
 
 ######## washi
 
@@ -2290,7 +2290,7 @@ High contrast light    282 of 282 pass
  PASS presence-offline     bg-overlay                         #b5b0aa #181512   8.45  4.5
 High contrast dark     282 of 282 pass
 
-washi: 1128 of 1128 pairs pass; 81 tokens, 4 themes; 0 fail.
+washi: 1128 of 1128 pairs pass; 82 tokens, 4 themes; 0 fail.
 
 ######## sumi
 
@@ -3434,4 +3434,4 @@ High contrast light    282 of 282 pass
  PASS presence-offline     bg-overlay                         #afb1b3 #151617   8.42  4.5
 High contrast dark     282 of 282 pass
 
-sumi: 1128 of 1128 pairs pass; 81 tokens, 4 themes; 0 fail.
+sumi: 1128 of 1128 pairs pass; 82 tokens, 4 themes; 0 fail.

@@ -83,6 +83,7 @@ VALUES = {
     "accent-solid-hover": ("accent.10", "accent.10"),
     "accent-subtle": ("accent.3", "accent.3"),
     "accent-border": ("accent.7", "accent.7"),
+    "accent-edge": ("@accent-border", "@accent-border"),
     "accent-text": ("accent.11", "accent.11"),
     "text-on-accent": ("#ffffff", "neutral.1"),
     "focus-ring": ("accent.9", "accent.9"),

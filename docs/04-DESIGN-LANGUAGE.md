@@ -108,7 +108,8 @@ UI code uses **only** these names; switching theme or identity swaps the values.
 | `accent-solid` | Primary buttons, active switches, the mention bar. |
 | `accent-solid-hover` | Primary hover and press: moves away from text-on-accent, so contrast only grows. |
 | `accent-subtle` | Accent-tinted fills: your reaction chip, a just-sent message. |
-| `accent-border` | Edge of accent-subtle fills (your reaction chip). |
+| `accent-border` | Edge of accent-subtle fills: filter chips that are on, choice cards, the Today ring. |
+| `accent-edge` | Edge of your own reaction chip at rest, on its accent-subtle fill (decorative: the fill and the count mark it). |
 | `accent-text` | Links and accent labels. |
 | `text-on-accent` | Text and icons on accent-solid. |
 | `focus-ring` | Keyboard focus ring (line-focus), drawn inside the control over a bg-app halo (line-halo; ring-focus, §4.1) (3:1). |
@@ -175,7 +176,7 @@ UI code uses **only** these names; switching theme or identity swaps the values.
 | theme `high-contrast` | `high-contrast-light`, `high-contrast-dark` | High contrast exists in both appearances, as macOS's "Increase contrast" does |
 | scales `neutral-50` … `-950`, `indigo-*`, `green-*`, `amber-*`, `red-*`, `ink-0` … `-7` | `neutral`, `accent`, `success`, `warning`, `danger`, `info`, steps 1–12 | 12 steps with one role each; dark surfaces come from the dark ladder instead of a separate ink run |
 
-New in v2: `bg-highlight`, `text-selection`, `accent-border`, `mention-pill-bg`, the `-bg` and `-border` of every status, the whole `info` set, `code-bg`, `code-text`, `code-muted`, `code-inline-bg`, `code-inline-text`, `code-keyword`, `code-string`, `code-comment`, `shadow-ink`, `unread-dot`, `badge-bg`, `badge-text`, `avatar-self` and `name-1` … `name-self`.
+New in v2: `bg-highlight`, `text-selection`, `accent-border`, `accent-edge`, `mention-pill-bg`, the `-bg` and `-border` of every status, the whole `info` set, `code-bg`, `code-text`, `code-muted`, `code-inline-bg`, `code-inline-text`, `code-keyword`, `code-string`, `code-comment`, `shadow-ink`, `unread-dot`, `badge-bg`, `badge-text`, `avatar-self` and `name-1` … `name-self`.
 
 ### 2.3 Rules
 
@@ -1971,7 +1972,7 @@ Opens the thread pane (T, too). Motion: rows 1, 39–41. Icons: `threads`.
 | Emoji | `size-emoji-reaction`, in a fixed box of that size, so the pop (row 52) moves nothing around it. Noto's art drawn by the kit; animated per §8.8.3 |
 | Count | `caption` at its count weight, tabular, `space-1` after the emoji. Exact up to 999, then "1k", "1.2k" (§8.8.5) |
 | Others' reaction | Fill `bg-raised`, edge `border-edge`, count `text-secondary` |
-| Yours | Fill `accent-subtle`, edge `accent-border`, count `accent-text` |
+| Yours | Fill `accent-subtle`, edge `accent-edge`, count `accent-text` |
 | Add chip | The same chip holding `add-reaction` at `size-icon-md` in `text-muted`, last in the bar when the message has reactions (otherwise the hover toolbar has it) |
 | Burst | Eight `accent-solid` dots on a ring, drawn above the chip (row 54) |
 
@@ -2425,7 +2426,7 @@ Rules that hold for every state:
 | **Pressed** | The pointer is down on it, or Space or Enter is held | `bg-pressed` layer; `shadow-pressed` on buttons with a shadow; filled buttons keep their `-hover` fill | Row 40: instant |
 | **Focus-visible** | Focus came from the keyboard | `ring-focus`: a `line-focus` ring in `focus-ring` over a `line-halo` halo in `bg-app`, inside the control; a bordered control's edge turns `focus-ring` too. Never shown for a pointer click | Row 41: instant |
 | **Selected** | The current item of a set (the open channel, a chosen row) | `bg-selected` with `text-primary`; nav rows at `label`'s selected weight | Instant (row 18) |
-| **On, chosen, checked** | A toggle's or choice's value | Checkbox, radio, switch: `accent-solid` with `text-on-accent`. Toggle buttons: `bg-selected` with `accent-text`. Filter chips, your reaction, choice cards: `accent-subtle` with `accent-border` (choice cards `accent-solid`) and `accent-text`. Segmented: the raised plate. Tabs: the bar | Rows 42–44, 51 |
+| **On, chosen, checked** | A toggle's or choice's value | Checkbox, radio, switch: `accent-solid` with `text-on-accent`. Toggle buttons: `bg-selected` with `accent-text`. Filter chips, your reaction, choice cards: `accent-subtle` with `accent-border` (your reaction `accent-edge`, choice cards `accent-solid`) and `accent-text`. Segmented: the raised plate. Tabs: the bar | Rows 42–44, 51 |
 | **Current** | The keyboard's row in a list whose focus stays in a field | `bg-hover`, never `bg-selected` | Instant |
 | **Disabled** | It can't be used now | Text and icons `text-disabled`; edges `border-subtle`; primary and danger fills fall back to `bg-control` (the other styles keep their fill); no shadow, no hover, no ring; the not-allowed cursor | Instant |
 | **Loading** | Its action or content is on its way | Controls: busy, the label hidden (width kept), `loader` after `delay-pending`, presses ignored, focus kept. Content: skeletons after `delay-pending`. Search fields: the sway | Rows 62–63; §8.6 `search`, `loader` |
@@ -2452,7 +2453,7 @@ What each state looks like in each family. "Layer" means the `bg-hover` or `bg-p
 | Rows (nav, menu, line, tall, table) | Layer; nav text `text-primary` | Layer | Ring inside the row | `bg-selected`, `text-primary`; current `bg-hover` | `text-disabled`; in menus still reachable by arrows | Skeleton rows | Toned text in the row | n/a |
 | Message plate | `bg-hover`; hover toolbar | n/a (the plate isn't a button) | `bg-hover` and the ring (keyboard place) | n/a | n/a | "Sending…" | `danger-bg` tint | The tombstone |
 | Cards | `shadow-2`, edge `border-strong` | Layer; `shadow-1` | Ring | Choice card: `accent-subtle`, edge `accent-solid` | `text-disabled` content, no shadow change, "Coming soon" tag | Skeleton card | Toned panel inside | n/a |
-| Chips and reaction chips | `bg-pressed` (filter chips) / layer (reactions); edge `border-strong` | `bg-pressed` with the layer | Ring | `accent-subtle`, `accent-border`, `accent-text` | `text-disabled` | n/a | n/a | n/a |
+| Chips and reaction chips | `bg-pressed` (filter chips) / layer (reactions); edge `border-strong` | `bg-pressed` with the layer | Ring | `accent-subtle`, `accent-border` (your reaction `accent-edge`), `accent-text` | `text-disabled` | n/a | n/a | n/a |
 | Rail tiles | Layer on the tile | `bg-pressed` layer | Ring inside the tile | `accent-solid` (initials) and the active pill | n/a | n/a | n/a | n/a |
 
 - **Disabled controls** are skipped by Tab and ignore the pointer, but screen readers list them as unavailable, and a tooltip on hover says why when permissions or a missing server part are the reason (v1, as built). Inside menus, list boxes and tabs, a disabled item stays reachable by the arrow keys so it can be read, but does nothing.

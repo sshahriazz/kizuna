@@ -122,7 +122,7 @@ p { max-width: 86ch; }
 .d-btn { height: var(--d-control); padding: 0 var(--d-button-x); border-radius: var(--radius-sm); background: var(--accent-solid); color: var(--text-on-accent);
   display: inline-flex; align-items: center; font: 600 15px var(--font-text); }
 .d-chip { height: var(--d-chip); padding: 0 12px; border-radius: min(calc(var(--d-chip) * var(--corner-pill-f)), var(--corner-pill-max)); background: var(--bg-control); display: inline-flex; align-items: center; font-size: 13.5px; }
-.d-react { height: var(--d-reaction); padding: 0 8px; border-radius: min(calc(var(--d-reaction) * var(--corner-pill-f)), var(--corner-pill-max)); border: 1px solid var(--accent-border); background: var(--accent-subtle);
+.d-react { height: var(--d-reaction); padding: 0 8px; border-radius: min(calc(var(--d-reaction) * var(--corner-pill-f)), var(--corner-pill-max)); border: 1px solid var(--accent-edge); background: var(--accent-subtle);
   display: inline-flex; gap: 4px; align-items: center; font: 600 12.5px var(--font-text); font-feature-settings: "tnum" 1; }
 .mo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 18px; }
 .mo-card { margin: 0; background: var(--bg-raised); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 14px; }

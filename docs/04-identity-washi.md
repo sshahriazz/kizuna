@@ -95,6 +95,7 @@ State layers are warm ink in the light themes and warm white in the dark ones. `
 | `accent-solid-hover` | `#006c6a` | `#6dd9d5` | `#004140` | `#aef4f0` |
 | `accent-subtle` | `#dcf5f4` | `#002322` | `#dcf5f4` | `#002322` |
 | `accent-border` | `#84d7d4` | `#004f4d` | `#16716f` | `#51b0ad` |
+| `accent-edge` | `#84d7d4` | `#004f4d` | `#16716f` | `#51b0ad` |
 | `accent-text` | `#006966` | `#73d8d4` | `#004745` | `#97e9e5` |
 | `text-on-accent` | `#ffffff` | `#12100e` | `#ffffff` | `#000000` |
 | `focus-ring` | `#007c79` | `#48c7c3` | `#005351` | `#81ede8` |
@@ -162,7 +163,7 @@ Which of Washi's tokens sit on which step (docs/04 §2.1 gives each step's role)
 | 4 | `bg-selected`, `bg-overlay` (dark), `mention-pill-bg` (light) |
 | 5 | `mention-pill-bg` (dark) |
 | 6 | `border-subtle` |
-| 7 | `border-strong`, `accent-border`, status `-border` |
+| 7 | `border-strong`, `accent-border`, `accent-edge`, status `-border` |
 | 8 | `text-disabled` |
 | 9 | `accent-solid`, `focus-ring`, `border-control`, status `-solid` |
 | 10 | `accent-solid-hover`, `danger-solid-hover` |
