@@ -1189,7 +1189,7 @@ Every identity's emoji are Google's **Noto** emoji: one set, round and friendly.
 |---|---|---|---|---|
 | **Animations** | Noto Animated Emoji: `fonts.gstatic.com/s/e/notoemoji/latest/<codepoint>/lottie.json` for every emoji in `noto-emoji-animation/data/api.json` (881 files, skin-tone variants included). The path is `latest`, which moves, so the asset build fetches once and commits the gzipped files with a manifest (each file's URL, fetch date and SHA-256) and a copy of the licence statement from Google's FAQ page | **CC BY 4.0** (content, with attribution; see Attribution below) | About 5.3 MB as gzipped Lottie (computed in R1 from 0.60 MB per 100) | Reactions, jumbo messages, the picker's preview, and their stills (the rest frame) |
 | **Stills** | Noto Color Emoji, `googlefonts/noto-emoji` `2D/fonts/Noto-COLRv1.ttf` and `2D/fonts/LICENSE` | SIL OFL 1.1 (fonts); Apache-2.0 (the repository's tools and images) | 5.0 MB upstream (K20 records the deflated size) | The still of every emoji that can't animate where it is shown (§8.8.3). Read as data and rasterised by the kit (below); never put in the font fallback list |
-| **Picker data** | `googlefonts/emoji-metadata` `emoji_16_0_ordering.json` (Emoji 16.0, owner, 2026-12-09) | Apache-2.0 | 0.65 MB upstream; the build keeps only the fields below | Categories and order (1,749 emoji in 9 groups), shortcodes, emoticons, skin-tone variants, which emoji animate |
+| **Picker data** | `googlefonts/emoji-metadata` `emoji_16_0_ordering.json` (Emoji 16.0, owner, 2026-12-09) | Apache-2.0 | 0.65 MB upstream; the build keeps only the fields below | Categories and order (1,749 emoji in 9 groups), shortcodes, emoticons, skin-tone variants. Its `animated` flags aren't read (§8.8.3) |
 | **Names and keywords** | Unicode CLDR annotations, English (`annotations/en.xml` and `annotationsDerived/en.xml`) | Unicode License v3 | Estimated 0.2–0.3 MB | Accessible names, the preview's name, search |
 | **Emoji in text** | The OS: Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji (Linux) | Not bundled | 0 | Every emoji inside text (§3.4) |
 
@@ -1236,7 +1236,7 @@ Every emoji the kit draws has a size token. The kit rasterises each emoji at the
 
 #### 8.8.3 Still and animated
 
-**Which emoji animate:** only those Noto animates (`animated` in the picker data and a Lottie file in the build): 472 of the 1,749, mostly smileys (226 of 249), animals (95) and activities (47), and their skin-tone variants. The 16.0 file's `animated` flags are older than some of Noto's animations: the 17.0 file flags 150 more of the same emoji, and the rule keeps the pinned file's flag. The rest are always stills. These counts follow the picker data's groups; R1's 881 files are counted by `api.json`'s own categories (502 smileys, 118 animals and nature, skin-tone variants included), which group differently. The asset build prints the counts per group, and this table and §8.8.4's are corrected from it.
+**Which emoji animate:** every emoji for which Noto ships an animation (a Lottie file listed in `api.json`, so one in the build), and no other (decided 2026-12-09). The picker data's `animated` flags are not read: the 16.0 file's flags are older than many of Noto's animations, a data artefact (the 17.0 file already flags 150 more of the same emoji). Counted from `api.json` as fetched on 2026-12-09 (881 files) against the pinned 16.0 picker data: 643 of the 1,749 picker entries animate (604 emoji, since 39 sit in two groups), mostly smileys (235 of 249), animals and nature (134), food and drink (69) and activities (60), and so do 270 skin-tone variants. That uses 874 of the 881 files; the other 7 are Emoji 17.0 emoji the 16.0 picker doesn't list. One emoji the 16.0 file flags, `:jack-o-lantern:`, has no animation, so it stays a still. The rest are always stills. The asset build counts per group from the files it bundles; if its counts differ, this paragraph and §8.8.4's table are corrected from it.
 
 **Where:** only where an emoji stands on its own: reaction chips, jumbo messages and the picker's preview. Never inside text, in the picker's grid, in menus, in the sidebar or in notifications.
 
@@ -1279,14 +1279,14 @@ The picker's frame (surface, tabs, grid, preview, skin-tone button) is in §9.9.
 | # | Tab (§8.4) | Heading | Emoji | Animated |
 |---|---|---|---|---|
 | 1 | `clock` | Frequently used | Up to 16 | As theirs |
-| 2 | `smile` | Smileys and emotion | 249 | 226 |
-| 3 | `user` | People | 110 | 1 |
-| 4 | `paw` | Animals and nature | 223 | 95 |
-| 5 | `food` | Food and drink | 132 | 15 |
-| 6 | `car` | Travel and places | 122 | 16 |
-| 7 | `ball` | Activities | 117 | 47 |
-| 8 | `bulb` | Objects | 266 | 22 |
-| 9 | `heart` | Symbols | 260 | 46 |
+| 2 | `smile` | Smileys and emotion | 249 | 235 |
+| 3 | `user` | People | 110 | 2 |
+| 4 | `paw` | Animals and nature | 223 | 134 |
+| 5 | `food` | Food and drink | 132 | 69 |
+| 6 | `car` | Travel and places | 122 | 31 |
+| 7 | `ball` | Activities | 117 | 60 |
+| 8 | `bulb` | Objects | 266 | 51 |
+| 9 | `heart` | Symbols | 260 | 57 |
 | 10 | `flag` | Flags | 270 | 4 |
 
 **Which Emoji version.** The build pins Emoji 16.0 (owner, 2026-12-09), a version the pinned Noto font and animations cover, and fails if any sequence in its table has no glyph in the pinned `Noto-COLRv1.ttf`. Emoji newer than the reader's OS font still show as Noto wherever the kit draws them (reactions, jumbo messages, the picker), but inside text they may draw as a box until the OS catches up. The build moves to a newer ordering file only when the owner decides to, and only to a version Noto's font and animations cover.
