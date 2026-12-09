@@ -208,7 +208,7 @@ Every identity has three faces, each with one job: a **text** face for everythin
 
 **The title face is never used for running text, numbers that change, or anything a person types.** If a workspace or channel name has a character the title face doesn't cover, that whole title is drawn in the **title fallback** (the text face's bold, at the same size and line height; the part names it), rather than mixing faces with fallback glyphs inside one name. Check once per title string with the font's character map, and cache the result with the string (K11).
 
-**Emoji in text.** An emoji in a line of text takes the size of the role around it, sits on the same baseline, and never makes the line taller: the role's line height holds. Emoji in text come from the OS emoji font through the fallback chain (§3.4). Kizuna bundles no emoji font for text, because GPUI can't draw Noto's font formats on macOS and Windows (§8.8.1). An emoji that stands on its own (a reaction, a message that is only emoji, the picker, the composer's emoji menu) is drawn by the kit from Noto's art, at the sizes in §8.8.2.
+**Emoji in text.** An emoji in a line of text takes the size of the role around it, sits on the same baseline, and never makes the line taller: the role's line height holds. Emoji in text come from the OS emoji font through the fallback chain (§3.4). Kizuna bundles no emoji font for text for now, because GPUI can't draw Noto's font formats on macOS and Windows; text emoji move to Noto as soon as it can (§8.8.1). An emoji that stands on its own (a reaction, a message that is only emoji, the picker, the composer's emoji menu) is drawn by the kit from Noto's art, at the sizes in §8.8.2.
 
 ### 3.2 The ramp
 
@@ -258,7 +258,7 @@ Each identity's faces cover Latin; its part says how far (Coverage). User names,
 | Korean | Apple SD Gothic Neo | Malgun Gothic | Noto Sans CJK KR |
 | Arabic, Hebrew, Thai, Devanagari and others | The system font for that script (for example Geeza Pro, Thonburi, Kohinoor Devanagari) | Segoe UI, Leelawadee UI, Nirmala UI and others | Noto Sans Arabic, Noto Sans Hebrew, Noto Sans Thai, Noto Sans Devanagari, … |
 | Symbols the fonts lack (⌘ ⌥ ⇧ ✓, thin and narrow no-break spaces) | SF Pro, Apple Symbols | Segoe UI Symbol | Noto Sans Symbols, Noto Sans Symbols2 |
-| Emoji in text (§8.8.1: none bundled) | Apple Color Emoji | Segoe UI Emoji | Noto Color Emoji |
+| Emoji in text (§8.8.1: none bundled until GPUI draws Noto's COLRv1 font) | Apple Color Emoji | Segoe UI Emoji | Noto Color Emoji |
 
 - **Han characters follow the reader's language,** not the writer's. A name in kanji is drawn with Japanese glyph shapes on a Japanese system and Chinese shapes on a Chinese one. That is what every native app does, and we can't know a name's language. macOS and Windows already work this way.
 - **Linux needs one fix (K1).** cosmic-text picks the CJK font only when the locale is exactly `ja`, `ko`, `zh-TW` or `zh-HK`, but real locales are `ja-JP`, `ko-KR` and so on. Without a fix, kanji fall to Noto Sans CJK SC, while kana always go to JP. So on Linux the kit puts one family at the head of `FontFallbacks`, chosen from the locale's language: `ja*` → Noto Sans CJK JP, `ko*` → Noto Sans CJK KR, `zh-TW` or `zh-Hant*` → Noto Sans CJK TC, `zh-HK` → Noto Sans CJK HK, anything else → none.
@@ -1185,18 +1185,18 @@ Every identity's emoji are Google's **Noto** emoji: one set, round and friendly.
 |---|---|---|---|---|
 | **Animations** | Noto Animated Emoji: `fonts.gstatic.com/s/e/notoemoji/latest/<codepoint>/lottie.json` for every emoji in `noto-emoji-animation/data/api.json` (881 files, skin-tone variants included). The path is `latest`, which moves, so the asset build fetches once and commits the gzipped files with a manifest (each file's URL, fetch date and SHA-256) and a copy of the licence statement from Google's FAQ page | **CC BY 4.0** (content, with attribution; see Attribution below) | About 5.3 MB as gzipped Lottie (computed in R1 from 0.60 MB per 100) | Reactions, jumbo messages, the picker's preview, and their stills (the rest frame) |
 | **Stills** | Noto Color Emoji, `googlefonts/noto-emoji` `2D/fonts/Noto-COLRv1.ttf` and `2D/fonts/LICENSE` | SIL OFL 1.1 (fonts); Apache-2.0 (the repository's tools and images) | 5.0 MB upstream (K20 records the deflated size) | The still of every emoji that can't animate where it is shown (§8.8.3). Read as data and rasterised by the kit (below); never put in the font fallback list |
-| **Picker data** | `googlefonts/emoji-metadata` `emoji_17_0_ordering.json` | Apache-2.0 | 0.72 MB upstream; the build keeps only the fields below | Categories and order (1,760 emoji in 9 groups), shortcodes, emoticons, skin-tone variants, which emoji animate |
+| **Picker data** | `googlefonts/emoji-metadata` `emoji_16_0_ordering.json` (Emoji 16.0, owner, 2026-12-09) | Apache-2.0 | 0.65 MB upstream; the build keeps only the fields below | Categories and order (1,749 emoji in 9 groups), shortcodes, emoticons, skin-tone variants, which emoji animate |
 | **Names and keywords** | Unicode CLDR annotations, English (`annotations/en.xml` and `annotationsDerived/en.xml`) | Unicode License v3 | Estimated 0.2–0.3 MB | Accessible names, the preview's name, search |
 | **Emoji in text** | The OS: Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji (Linux) | Not bundled | 0 | Every emoji inside text (§3.4) |
 
-**Why the text emoji are the OS's, not a bundled Noto font.** The look would be most even with Noto everywhere, but GPUI 0.3.16 can't draw a bundled Noto font on two of the three OSes (read in its source):
+**Why the text emoji are the OS's for now, not a bundled Noto font.** The owner wants Noto everywhere, later (2026-12-09): the look is most even that way, but GPUI 0.3.16 can't draw a bundled Noto font on two of the three OSes (read in its source), so text emoji stay the OS's until it can:
 - `NotoColorEmoji.ttf` (10.7 MB) is CBDT colour bitmaps. CoreText doesn't draw CBDT (Noto's README: "On macOS, only Chrome supports it"), and GPUI's DirectWrite path asks only for COLR layers (`gpui-pre-windows` `direct_write.rs`: "todo: support formats other than COLR"). Only Linux (cosmic-text and swash) would draw it.
 - `Noto-COLRv1.ttf` (5.0 MB) is COLR version 1 (paint graphs with gradients). swash reads only version 0 layers, and GPUI's DirectWrite path translates only COLR layers, not paint graphs. CoreText wasn't checked.
 - So a bundled font would give Noto on Linux and boxes or plain outlines elsewhere. The OS fonts are complete, hinted for text, and cost nothing. The trade-offs:
   - On macOS and Windows an emoji in text (Apple's or Microsoft's art) looks different from the same emoji in a reaction (Noto's). Where an emoji is large or animated, every identity gets Noto.
   - **Windows has no flags in text:** Segoe UI Emoji has no regional-indicator flags, so a flag inside text (a message, the composer) shows as its two letters (🇯🇵 as "JP"). A flag in a reaction, a jumbo message or the picker is Noto's.
   - On Linux, text emoji need the distribution's Noto Color Emoji package, a recommended dependency of the Linux packages (§3.4). Bundling `NotoColorEmoji.ttf` for Linux alone would add 10.7 MB for a case the package already covers, so it isn't bundled.
-- **Revisit** when GPUI's three text systems draw COLRv1: then `Noto-COLRv1.ttf` goes first in `FontFallbacks` on every OS and text emoji become Noto too. K20's Gallery page shows the test line of §3.4 (it includes a flag) so the gaps stay visible.
+- **Text emoji move to Noto** as soon as GPUI can draw a bundled COLRv1 font on macOS and Windows (Linux follows the same change): then `Noto-COLRv1.ttf` goes first in `FontFallbacks` on every OS and text emoji become Noto too, the owner's "Noto everywhere, later" (tracked as the client work list's follow-up F-D6). K20's Gallery page shows the test line of §3.4 (it includes a flag) so the gaps stay visible until then.
 
 **How the kit draws a still.** The same `vello_cpu` 0.5 that draws the Lottie animations (R1) has a `text` feature whose glyph painter (`glifo` 0.6, Apache-2.0 OR MIT) draws COLR version 1 glyphs through `skrifa`. The kit rasterises Noto stills with it on the background executor, at the exact device size. This was read in the source, not run: K20 checks every still against Noto's PNGs in the Gallery. If it falls short, the fallback is still sheets made at build time from Noto's own PNGs (Apache-2.0; 4.95 MB for all 3,750 at 32 px, 11.7 MB at 72 px), which K20 then measures; the stills' notice then becomes Apache-2.0 plus the notice of the flag images Noto takes from `third_party/region-flags`.
 
@@ -1232,7 +1232,7 @@ Every emoji the kit draws has a size token. The kit rasterises each emoji at the
 
 #### 8.8.3 Still and animated
 
-**Which emoji animate:** only those Noto animates (`animated` in the picker data and a Lottie file in the build): 634 of the 1,760, mostly smileys (237 of 250), animals (125) and activities (60), and their skin-tone variants. The rest are always stills. These counts follow the picker data's groups; R1's 881 files are counted by `api.json`'s own categories (502 smileys, 118 animals and nature, skin-tone variants included), which group differently. The asset build prints the counts per group, and this table and §8.8.4's are corrected from it.
+**Which emoji animate:** only those Noto animates (`animated` in the picker data and a Lottie file in the build): 472 of the 1,749, mostly smileys (226 of 249), animals (95) and activities (47), and their skin-tone variants. The 16.0 file's `animated` flags are older than some of Noto's animations: the 17.0 file flags 150 more of the same emoji, and the rule keeps the pinned file's flag. The rest are always stills. These counts follow the picker data's groups; R1's 881 files are counted by `api.json`'s own categories (502 smileys, 118 animals and nature, skin-tone variants included), which group differently. The asset build prints the counts per group, and this table and §8.8.4's are corrected from it.
 
 **Where:** only where an emoji stands on its own: reaction chips, jumbo messages and the picker's preview. Never inside text, in the picker's grid, in menus, in the sidebar or in notifications.
 
@@ -1256,7 +1256,7 @@ Every emoji the kit draws has a size token. The kit rasterises each emoji at the
 - **Stopping always shows the rest frame.** Whenever the clock pauses, a play is cut off (scrolled away, or its place taken at the cap), or reduce motion or the Animate emoji switch turns on, every affected emoji is painted at its rest frame at once, never left on a frame from the middle. A play-once that was cut off is dropped: nothing catches up later (§8.7). A hover loop paused while the pointer stays starts again from its rest frame when the clock resumes, with `emoji-hover-max` counted afresh.
 - **Played once per message.** Playback state is owned by the caller and keyed by message and emoji (§7.1 rule 9), so a virtualised row that scrolls back doesn't replay.
 - **Reduce motion** (§7.2.5): nothing plays and the clock never starts. Each animated emoji shows its rest frame, never a frame from the middle. The pop and burst don't play either (rows 52, 54).
-- **The Animate emoji switch** (Settings → Accessibility, on by default) stops emoji animation only: off, nothing plays and the clock never starts, as under reduce motion, but the pop and burst still play unless reduce motion is on. Accessibility settings sync to every device, so it is a synced preference beside `reduce_motion`. That needs a new field of `Preferences` in `contracts/catalog.toml` and its server slice first (contract-first); until both exist the switch isn't shown. Whether v2 has the switch at all is the owner's decision (Q2).
+- **The Animate emoji switch** (Settings → Accessibility, on by default) stops emoji animation only: off, nothing plays and the clock never starts, as under reduce motion, but the pop and burst still play unless reduce motion is on. Accessibility settings sync to every device, so it is a synced preference beside `reduce_motion`. That needs a new field of `Preferences` in `contracts/catalog.toml` and its server slice first (contract-first); until both exist the switch isn't shown. The owner confirmed the switch, in Settings → Accessibility, on 2026-12-09.
 
 **Emoji motion values** (theme tokens beside §7's and §8.6's; tests zero `emoji-fps`, which stops every play):
 
@@ -1270,22 +1270,22 @@ Every emoji the kit draws has a size token. The kit rasterises each emoji at the
 
 The picker's frame (surface, tabs, grid, preview, skin-tone button) is in §9.9. It opens from the composer's `smile` button, from `add-reaction` (the hover toolbar, the add chip, the message's More menu), with + on the keyboard's message (§11.2), and from the custom status editor's emoji button. It anchors to its trigger like any popover and flips when there is no room. For a reaction it is named "Add a reaction"; from the composer, "Choose an emoji"; from the status editor, "Choose a status emoji", where picking sets the button's emoji and closes the picker (it counts in Frequently used like any pick).
 
-**Categories and their order.** The grid shows every category in one scrolling list, in this order, each under its heading; a tab jumps the grid to its heading at once (row 59) and the underline follows the heading in view (row 44). The groups and the order inside each come from the picker data (Emoji 17.0), unchanged.
+**Categories and their order.** The grid shows every category in one scrolling list, in this order, each under its heading; a tab jumps the grid to its heading at once (row 59) and the underline follows the heading in view (row 44). The groups and the order inside each come from the picker data (Emoji 16.0), unchanged.
 
 | # | Tab (§8.4) | Heading | Emoji | Animated |
 |---|---|---|---|---|
 | 1 | `clock` | Frequently used | Up to 16 | As theirs |
-| 2 | `smile` | Smileys and emotion | 250 | 237 |
-| 3 | `user` | People | 116 | 3 |
-| 4 | `paw` | Animals and nature | 225 | 125 |
-| 5 | `food` | Food and drink | 132 | 68 |
-| 6 | `car` | Travel and places | 122 | 31 |
-| 7 | `ball` | Activities | 118 | 60 |
-| 8 | `bulb` | Objects | 267 | 51 |
-| 9 | `heart` | Symbols | 260 | 55 |
+| 2 | `smile` | Smileys and emotion | 249 | 226 |
+| 3 | `user` | People | 110 | 1 |
+| 4 | `paw` | Animals and nature | 223 | 95 |
+| 5 | `food` | Food and drink | 132 | 15 |
+| 6 | `car` | Travel and places | 122 | 16 |
+| 7 | `ball` | Activities | 117 | 47 |
+| 8 | `bulb` | Objects | 266 | 22 |
+| 9 | `heart` | Symbols | 260 | 46 |
 | 10 | `flag` | Flags | 270 | 4 |
 
-**Which Emoji version.** The build pins Emoji 17.0, the version the pinned Noto font and animations cover, and fails if any sequence in its table has no glyph in the pinned `Noto-COLRv1.ttf`. Emoji newer than the reader's OS font still show as Noto wherever the kit draws them (reactions, jumbo messages, the picker), but inside text they may draw as a box until the OS catches up. The build moves to a newer ordering file only when Noto's font and animations cover that version.
+**Which Emoji version.** The build pins Emoji 16.0 (owner, 2026-12-09), a version the pinned Noto font and animations cover, and fails if any sequence in its table has no glyph in the pinned `Noto-COLRv1.ttf`. Emoji newer than the reader's OS font still show as Noto wherever the kit draws them (reactions, jumbo messages, the picker), but inside text they may draw as a box until the OS catches up. The build moves to a newer ordering file only when the owner decides to, and only to a version Noto's font and animations cover.
 
 **Search** filters the local list as you type, with no delay and no sway (§9.3). It matches the start of any word of an emoji's CLDR name and keywords, any of its shortcodes (with or without colons) and its emoticons (`:)` finds 🙂); every word typed must match, ignoring case. Results are ranked: an exact shortcode, then a name that starts with the query, then a word of the name, then a keyword or shortcode; within a rank, frequently used first, then the picker's order. They replace the grid under one heading, "Results", and no tab is selected. None: "No emoji match "xyz"." in `small`, `text-muted`, centred in the grid. The result count goes to the live region politely ("12 emoji").
 
@@ -1295,7 +1295,7 @@ The picker's frame (surface, tabs, grid, preview, skin-tone button) is in §9.9.
 
 **Skin tones.**
 - Six choices: the default (yellow), then light, medium-light, medium, medium-dark and dark (CLDR's names). The skin-tone button at the footer's end shows ✋ in your tone; it opens a popover of the six (row 60), a radio group. The chosen one has `accent-subtle`, a `line-swatch` ring in `text-primary` inside the cell's edge and a `check` at `size-icon-xs` in its lower corner, as a chosen swatch has (§9.2), so it never relies on colour; `ring-focus` when focused. The choices are named "Default skin tone", "Light skin tone" and so on, the chosen one checked.
-- The tone you choose applies to all 160 emoji that take one, in the grid, search results and autocomplete. It is stored in `EmojiPrefs` on this device. Emoji showing two people take the same tone for both.
+- The tone you choose applies to all 155 emoji that take one, in the grid, search results and autocomplete. It is stored in `EmojiPrefs` on this device. Emoji showing two people take the same tone for both.
 - **One emoji, another variant:** right-click a cell, or press ⌥Enter or Shift+F10 on it. A popover lists every variant the picker data gives (6; 18 with genders; 26 for two people; 36 with directions), in its order. Picking one inserts that variant and counts it in Frequently used; the default tone stays.
 
 **Keyboard** (§11.2's composite widgets):
