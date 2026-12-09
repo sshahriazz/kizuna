@@ -316,6 +316,21 @@ impl Sizes {
             _ => None,
         }
     }
+
+    /// A part of a token with parts, by the token's and the part's names.
+    #[must_use]
+    pub fn part(&self, name: &str, part: &str) -> Option<Pixels> {
+        match (name, part) {
+            ("size-switch", "height") => Some(self.switch.height),
+            ("size-switch", "inset") => Some(self.switch.inset),
+            ("size-switch", "knob") => Some(self.switch.knob),
+            ("size-switch", "width") => Some(self.switch.width),
+            ("size-scrollbar", "thumb") => Some(self.scrollbar.thumb),
+            ("size-scrollbar", "thumb_hovered") => Some(self.scrollbar.thumb_hovered),
+            ("size-scrollbar", "track") => Some(self.scrollbar.track),
+            _ => None,
+        }
+    }
 }
 
 /// Regions, limits and breakpoints (docs/04 §5).

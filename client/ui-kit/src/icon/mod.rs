@@ -1,6 +1,6 @@
 //! The `Icon` enum (docs/04 §8.4): every icon a screen may ask for, by Kizuna's name, with the
 //! Phosphor icon that draws it. The list is generated from the design tokens; which weight an
-//! identity draws is on the theme (`Theme::icon_weight`). Drawing the icons (the bundled SVGs,
+//! identity draws is on the theme (`Theme::icons`, read through [`Icon::weight`]). Drawing the icons (the bundled SVGs,
 //! sizes, micro-animations) is K10.
 
 use crate::tokens::IconWeight;

@@ -13,11 +13,17 @@ flate2.workspace = true
 # GPUI reports through the `log` facade; the kit does too (a font that fails to register).
 log.workspace = true
 
+[features]
+# The kit's own integration tests read an identity's raw token data; nothing else may.
+test-support = []
+
 [build-dependencies]
 flate2.workspace = true
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
+# Itself, with the raw token data visible to its integration tests.
+kizuna-ui-kit = { path = ".", features = ["test-support"] }
 # The token generator and its drift test read docs/design/design-tokens.json.
 serde_json.workspace = true
 

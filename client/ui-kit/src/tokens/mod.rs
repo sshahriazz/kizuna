@@ -3,12 +3,30 @@
 //! `generated/` is written by the token generator (`tests/tokens_generated.rs`) from the JSON
 //! and checked against it on every test run; this module holds the hand-written types it fills.
 //! Views never read this module: they read the resolved [`crate::theme::Theme`].
+//!
+//! An identity's raw data (`IdentityTokens` and the types only it uses) is the kit's own:
+//! screens can't reach it, so nothing outside the token layer can branch on the active identity.
+//! The kit's integration tests see it through the `test-support` feature.
 
 mod generated;
 mod types;
 
 pub use generated::*;
-pub use types::*;
+pub use types::{
+    Burst, Corner, DurationPair, EasingToken, FaceRole, IconStyle, IconWeight, PresenceSize,
+    SpringEpsilon,
+};
+
+#[cfg(feature = "test-support")]
+pub use types::{
+    Face, FaceStyle, FaceWeight, Faces, IdentityMeta, IdentityTokens, MotionTokens, RoleTokens,
+    ShadowLayer, ShadowRole, TypeTokens,
+};
+#[cfg(not(feature = "test-support"))]
+pub(crate) use types::{
+    Face, FaceStyle, FaceWeight, Faces, IdentityMeta, IdentityTokens, MotionTokens, RoleTokens,
+    ShadowLayer, ShadowRole, TypeTokens,
+};
 
 /// A colour as `0xRRGGBBAA` (8-bit sRGB, straight alpha), as the JSON writes it.
 pub type Hex = u32;

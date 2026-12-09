@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use gpui::{Pixels, px};
+use gpui::{Easing, Pixels, px};
 
 use crate::tokens::SpringEpsilon;
 
@@ -36,7 +36,7 @@ pub struct IconMotion {
 }
 
 impl IconMotion {
-    /// The same values with every time zeroed.
+    /// The same values with every time zeroed (tests).
     #[must_use]
     pub const fn without_time(self) -> Self {
         Self {
@@ -48,7 +48,7 @@ impl IconMotion {
     }
 }
 
-/// Animated emoji (docs/04 §8.8).
+/// Animated emoji (docs/04 §8.8). Zeroed, `fps` is 0: the clock stops every play.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EmojiMotion {
     /// The emoji clock: frames a second for every playing animated emoji (Noto's Lottie is 60 fps, drawn at 30)
@@ -60,21 +60,172 @@ pub struct EmojiMotion {
 }
 
 impl EmojiMotion {
-    /// The same values with every time zeroed.
+    /// The same values with every time zeroed (tests).
     #[must_use]
     pub const fn without_time(self) -> Self {
         Self {
+            fps: 0.0,
             hover_max: Duration::ZERO,
             ..self
         }
     }
 }
 
-/// Animated emoji, the same in every identity.
+/// The same in every identity.
 pub const EMOJI: EmojiMotion = EmojiMotion {
     fps: 30.0,
     max_playing: 8,
     hover_max: Duration::from_millis(5000),
+};
+
+/// Fixed entrance distances of the movement table (docs/04 §7.2.4); the other rows use `move-*` tokens and springs.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Movement {
+    /// `menu-popover-picker`: offset, away from the anchor.
+    pub menu_popover_picker: Pixels,
+    /// `quick-switcher`: offset, up.
+    pub quick_switcher: Pixels,
+    /// `dialog`: offset, up.
+    pub dialog: Pixels,
+    /// `connection-banner`: size, at most this far.
+    pub connection_banner_max: Pixels,
+}
+
+/// The same in every identity.
+pub const MOVEMENT: Movement = Movement {
+    menu_popover_picker: px(4.0),
+    quick_switcher: px(4.0),
+    dialog: px(8.0),
+    connection_banner_max: px(40.0),
+};
+
+/// One loop's values. Its period and curve are the duration and easing tokens it names.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LoopMotion {
+    /// The opacity it swings between, if it fades.
+    pub opacity: Option<[f32; 2]>,
+    /// The delay between neighbours (typing dots).
+    pub stagger: Duration,
+    /// Its frame-rate cap.
+    pub max_fps: u32,
+    /// Its SVG easing, where it runs as an SVG transformation.
+    pub svg_easing: Option<Easing>,
+    /// Under reduce motion it holds still at this opacity; `None`: a still icon with its text label.
+    pub reduced_opacity: Option<f32>,
+}
+
+impl LoopMotion {
+    /// The same values with every time zeroed (tests).
+    #[must_use]
+    pub const fn without_time(self) -> Self {
+        Self {
+            stagger: Duration::ZERO,
+            ..self
+        }
+    }
+}
+
+/// The loops (docs/04 §7.2.6).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Loops {
+    /// typing-dots: period `duration-loop`, curve `ease-settle`.
+    pub typing_dots: LoopMotion,
+    /// skeleton: period `duration-pulse`, curve `ease-settle`.
+    pub skeleton: LoopMotion,
+    /// spinner: period `duration-spin`, curve `ease-linear`.
+    pub spinner: LoopMotion,
+}
+
+impl Loops {
+    /// The same values with every time zeroed (tests).
+    #[must_use]
+    pub const fn without_time(self) -> Self {
+        Self {
+            typing_dots: self.typing_dots.without_time(),
+            skeleton: self.skeleton.without_time(),
+            spinner: self.spinner.without_time(),
+        }
+    }
+}
+
+/// The same in every identity.
+pub const LOOPS: Loops = Loops {
+    typing_dots: LoopMotion {
+        opacity: Some([0.35, 1.0]),
+        stagger: Duration::from_millis(180),
+        max_fps: 30,
+        svg_easing: None,
+        reduced_opacity: Some(0.7),
+    },
+    skeleton: LoopMotion {
+        opacity: Some([1.0, 0.55]),
+        stagger: Duration::ZERO,
+        max_fps: 30,
+        svg_easing: Some(Easing::EaseInOut),
+        reduced_opacity: Some(1.0),
+    },
+    spinner: LoopMotion {
+        opacity: None,
+        stagger: Duration::ZERO,
+        max_fps: 60,
+        svg_easing: None,
+        reduced_opacity: None,
+    },
+};
+
+/// Reduce motion's own values (docs/04 §7.2.5); the reduced fade is `duration-reduced` with `ease-linear`, and springs snap.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ReduceMotion {
+    /// a tint that carries meaning (a jumped-to message): held this long, then gone.
+    pub tint_hold: Duration,
+}
+
+impl ReduceMotion {
+    /// The same values with every time zeroed (tests).
+    #[must_use]
+    pub const fn without_time(self) -> Self {
+        Self {
+            tint_hold: Duration::ZERO,
+        }
+    }
+}
+
+/// The same in every identity.
+pub const REDUCE_MOTION: ReduceMotion = ReduceMotion {
+    tint_hold: Duration::from_millis(1000),
+};
+
+/// Motion rules with values (docs/04 §7.2): the movement caps, the badge debounce and the quiet before an arrival tints.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MotionRules {
+    /// `arrival_tint_quiet_ms`.
+    pub arrival_tint_quiet: Duration,
+    /// `badge_debounce_ms`.
+    pub badge_debounce: Duration,
+    /// `icon_max_move_px`.
+    pub icon_max_move: Pixels,
+    /// `max_move_px`.
+    pub max_move: Pixels,
+}
+
+impl MotionRules {
+    /// The same values with every time zeroed (tests).
+    #[must_use]
+    pub const fn without_time(self) -> Self {
+        Self {
+            arrival_tint_quiet: Duration::ZERO,
+            badge_debounce: Duration::ZERO,
+            ..self
+        }
+    }
+}
+
+/// The same in every identity.
+pub const MOTION_RULES: MotionRules = MotionRules {
+    arrival_tint_quiet: Duration::from_millis(1000),
+    badge_debounce: Duration::from_millis(500),
+    icon_max_move: px(4.0),
+    max_move: px(16.0),
 };
 
 /// The font-size setting's range (docs/04 §3.2, user scaling).

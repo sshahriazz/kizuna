@@ -3,9 +3,11 @@
 //! every window once (docs/04 §0: changing any of these is one redraw); a change that leaves
 //! the theme as it was redraws nothing.
 
+use std::sync::Arc;
+
 use gpui::{App, Global, Subscription, Window, WindowAppearance};
 
-use super::{OsAppearance, Preferences, Theme};
+use super::{OsAppearance, Preferences, Theme, clamp_text_scale};
 use crate::fonts;
 
 struct ThemeState {
@@ -13,7 +15,8 @@ struct ThemeState {
     os: OsAppearance,
     text_scale: f32,
     motion_zeroed: bool,
-    theme: Theme,
+    /// Shared, so a builder holding the theme clones a refcount, not the theme.
+    theme: Arc<Theme>,
 }
 
 impl Global for ThemeState {}
@@ -46,26 +49,27 @@ pub fn init(preferences: Preferences, cx: &mut App) {
         os,
         text_scale: 1.0,
         motion_zeroed: false,
-        theme: Theme::new(
+        theme: Arc::new(Theme::new(
             preferences.shown_identity(),
             preferences.variant(os),
             preferences.density,
             1.0,
-        ),
+        )),
     };
     cx.set_global(state);
     register_fonts(cx);
 }
 
-/// Reads the active theme: `cx.theme()`.
+/// Reads the active theme: `cx.theme()`. Keep it with `Arc::clone` (a refcount), never by
+/// cloning the theme.
 pub trait ActiveTheme {
-    fn theme(&self) -> &Theme;
+    fn theme(&self) -> &Arc<Theme>;
 }
 
 impl ActiveTheme for App {
     /// # Panics
     /// If [`init`] has not run.
-    fn theme(&self) -> &Theme {
+    fn theme(&self) -> &Arc<Theme> {
         &self.global::<ThemeState>().theme
     }
 }
@@ -101,10 +105,9 @@ pub fn set_increase_contrast(on: bool, cx: &mut App) {
     update(cx, |state| state.os.increase_contrast = on);
 }
 
-/// The font-size setting changed; clamped to 90–130 %.
+/// The font-size setting changed; clamped to 90–130 % (a value that isn't a number is 100 %).
 pub fn set_text_scale(scale: f32, cx: &mut App) {
-    let [min, max] = crate::tokens::TEXT_SCALE;
-    update(cx, |state| state.text_scale = scale.clamp(min, max));
+    update(cx, |state| state.text_scale = clamp_text_scale(scale));
 }
 
 /// Zeroes every duration and delay and snaps springs (tests), or restores them.
@@ -121,8 +124,8 @@ fn update(cx: &mut App, change: impl FnOnce(&mut ThemeState)) {
     let state = cx.global_mut::<ThemeState>();
     change(state);
     let theme = state.build();
-    if theme != state.theme {
-        state.theme = theme;
+    if theme != *state.theme {
+        state.theme = Arc::new(theme);
         cx.refresh_windows();
     }
 }

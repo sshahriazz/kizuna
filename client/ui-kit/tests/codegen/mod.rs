@@ -5,8 +5,10 @@
 //! JSON too, so a token added or renamed there changes the generated structs, and code that
 //! used an old name stops compiling.
 
+mod coverage;
 mod icons;
 mod identity;
+mod motion;
 mod scales;
 mod sets;
 mod text;
@@ -19,6 +21,7 @@ pub use text::rustfmt;
 /// Every generated file: `(path under src/tokens/generated, source before rustfmt)`.
 #[must_use]
 pub fn generate(json: &Value) -> Vec<(String, String)> {
+    coverage::check(json);
     let ids = identity_ids(json);
     let mut files = vec![
         ("mod.rs".to_owned(), module(&ids)),
@@ -30,6 +33,7 @@ pub fn generate(json: &Value) -> Vec<(String, String)> {
     for (name, source) in sets::sets_files(json)
         .into_iter()
         .chain(scales::scales_files(json))
+        .chain([("motion_values.rs", motion::motion_file(json))])
     {
         files.push((name.to_owned(), source));
     }

@@ -67,12 +67,12 @@ pub struct Theme {
 }
 
 impl Theme {
-    /// Builds a theme. `text_scale` is the font-size setting (clamped to 90–130 %).
+    /// Builds a theme (Settings previews may build one for any identity). `text_scale` is the
+    /// font-size setting (clamped to 90–130 %; not a number: 100 %).
     #[must_use]
     pub fn new(identity: Identity, variant: Variant, density: Density, text_scale: f32) -> Self {
         let tokens = identity.tokens();
-        let [min, max] = crate::tokens::TEXT_SCALE;
-        let text_scale = text_scale.clamp(min, max);
+        let text_scale = clamp_text_scale(text_scale);
         let colors = tokens.colors.map(|values| hsla(values[variant.index()]));
         let scales = &tokens.density[density.index()];
         let ramp = RampSource {
@@ -197,5 +197,15 @@ impl Theme {
             .label
             .in_font(&self.tile_monogram)
             .sized(tile * self.tile_monogram_size_factor)
+    }
+}
+
+/// The font-size setting within 90–130 %; a value that isn't a number is 100 %.
+pub(crate) fn clamp_text_scale(scale: f32) -> f32 {
+    let [min, max] = crate::tokens::TEXT_SCALE;
+    if scale.is_finite() {
+        scale.clamp(min, max)
+    } else {
+        1.0
     }
 }

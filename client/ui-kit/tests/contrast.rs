@@ -58,9 +58,7 @@ fn every_reported_pair_measures_the_same_and_passes() {
     let mut totals = 0;
     for line in report.lines() {
         if let Some(id) = line.strip_prefix("######## ") {
-            identity = Identity::ALL
-                .into_iter()
-                .find(|i| i.tokens().meta.id == id.trim());
+            identity = Identity::ALL.into_iter().find(|i| i.id() == id.trim());
             assert!(
                 identity.is_some(),
                 "the report names an unknown identity {id}"
@@ -87,6 +85,10 @@ fn every_reported_pair_measures_the_same_and_passes() {
                 "{identity:?} {}: pairs read vs the report's total",
                 variant.id()
             );
+            assert_eq!(
+                json["shared"]["color"]["contrast"]["pairs_per_theme"],
+                total
+            );
             totals += 1;
             continue;
         }
@@ -94,7 +96,7 @@ fn every_reported_pair_measures_the_same_and_passes() {
         let (Some(identity), Some(variant)) = (identity, variant) else {
             panic!("a pair before its identity and theme: {line}");
         };
-        let colors = &identity.tokens().colors;
+        let colors = &identity.tokens_for_tests().colors;
         let at = format!("{identity:?} {}: {} on {}", variant.id(), pair.fg, pair.bg);
         let bg = layered(pair.bg, colors, variant).unwrap_or_else(|| panic!("{at}: unknown token"));
         // A foreground is one token, laid over the background as it is drawn.
@@ -128,6 +130,26 @@ fn every_reported_pair_measures_the_same_and_passes() {
         "every theme's total was checked"
     );
     assert!(counts.iter().flatten().all(|count| *count > 0));
+}
+
+#[test]
+fn the_minimums_are_the_designs() {
+    let json = design();
+    let minimums = &json["shared"]["color"]["contrast"]["minimums"];
+    for variant in Variant::ALL {
+        let (text, ui) = if variant.is_high_contrast() {
+            ("high_contrast_text", "high_contrast_ui")
+        } else {
+            ("text", "ui")
+        };
+        assert_eq!(
+            minimums[text],
+            Kind::Text.minimum(variant),
+            "{}",
+            variant.id()
+        );
+        assert_eq!(minimums[ui], Kind::Ui.minimum(variant), "{}", variant.id());
+    }
 }
 
 /// A theme's total line (`Light   283 of 283 pass`): the number of pairs.

@@ -1,42 +1,19 @@
-//! The theme snapshot: every theme the kit can show (3 identities × 4 themes × 2 densities) is
-//! built through `Theme::new` and checked, value by value, against
-//! `docs/design/design-tokens.json` read directly, not through the generator. So a mistake in
-//! the generator, in the generated data or in how the theme resolves it fails here.
+//! The theme snapshot, part 1 (colour, shape, space, size, layout, depth, structure): every
+//! theme the kit can show (3 identities × 4 themes × 2 densities) is built through
+//! `Theme::new` and checked, value by value, against `docs/design/design-tokens.json` read
+//! directly, not through the generator. So a mistake in the generator, in the generated data or
+//! in how the theme resolves it fails here. Type and motion are in `type_matches_tokens.rs` and
+//! `motion_matches_tokens.rs`.
 
 mod support;
 
-use std::time::Duration;
-
-use gpui::{FontWeight, Pixels, point, px};
-use kizuna_ui_kit::theme::{Elevation, Theme, hsla};
-use kizuna_ui_kit::tokens::{ColorSet, Density, Identity, TypeSet, Variant};
+use gpui::{Pixels, point, px};
+use kizuna_ui_kit::responsive::{SizeClass, WindowClass};
+use kizuna_ui_kit::theme::{Contrast, Elevation, Mode, OsAppearance, Preferences, Tone, hsla};
+use kizuna_ui_kit::tokens::{ColorSet, Density, Variant};
 use serde_json::Value;
 
-use support::{arr, design, hex, named, num, str_of};
-
-/// Every theme, with its identity's JSON block and its theme id.
-fn each_theme(mut check: impl FnMut(&Value, &str, Density, &Theme)) {
-    let json = design();
-    let themes = arr(&json["themes"]);
-    assert_eq!(themes.len(), Variant::ALL.len());
-    for identity in Identity::ALL {
-        let block = &json["identities"][identity.tokens().meta.id];
-        assert!(block.is_object(), "{identity:?} is in the JSON");
-        for (variant, theme) in Variant::ALL.into_iter().zip(themes) {
-            assert_eq!(str_of(&theme["id"]), variant.id());
-            for density in Density::ALL {
-                let built = Theme::new(identity, variant, density, 1.0);
-                assert_eq!(built.variant(), variant);
-                assert_eq!(built.density(), density);
-                check(block, variant.id(), density, &built);
-            }
-        }
-    }
-}
-
-fn label(block: &Value, theme: &str, density: Density) -> String {
-    format!("{} {theme} {}", str_of(&block["meta"]["id"]), density.id())
-}
+use support::{arr, design, each_theme, hex, label, named, named_by, num, pixels, str_of};
 
 #[test]
 fn colours_match() {
@@ -50,12 +27,41 @@ fn colours_match() {
         for token in tokens {
             let name = str_of(&token["name"]);
             let want = hsla(hex(&token["value"][theme]));
-            assert_eq!(
-                built.colors.get(name),
-                Some(&want),
-                "{name} in {}",
-                label(block, theme, density)
-            );
+            let at = label(block, theme, density);
+            assert_eq!(built.colors.get(name), Some(&want), "{name} in {at}");
+        }
+    });
+}
+
+#[test]
+fn tones_are_their_tokens() {
+    each_theme(|block, theme, _, built| {
+        let colour =
+            |name: &str| hsla(hex(&named(&block["color"]["tokens"], name)["value"][theme]));
+        let neutral = built.tone(Tone::Neutral);
+        assert_eq!(neutral.bg, colour("bg-control"));
+        assert_eq!(neutral.border, colour("border-edge"), "docs/04 §9.7");
+        assert_eq!(neutral.text, colour("text-secondary"));
+        assert_eq!(neutral.solid, colour("text-muted"));
+        let accent = built.tone(Tone::Accent);
+        let want = [
+            "accent-subtle",
+            "accent-border",
+            "accent-text",
+            "accent-solid",
+        ]
+        .map(colour);
+        assert_eq!([accent.bg, accent.border, accent.text, accent.solid], want);
+        for (tone, name) in [
+            (Tone::Success, "success"),
+            (Tone::Warning, "warning"),
+            (Tone::Danger, "danger"),
+            (Tone::Info, "info"),
+        ] {
+            let t = built.tone(tone);
+            let want =
+                ["bg", "border", "text", "solid"].map(|part| colour(&format!("{name}-{part}")));
+            assert_eq!([t.bg, t.border, t.text, t.solid], want, "{name}");
         }
     });
 }
@@ -68,7 +74,7 @@ fn shapes_match() {
             let name = str_of(&token["name"]);
             assert_eq!(
                 built.radius.get(name),
-                Some(&px(num(&token["value"]))),
+                Some(&pixels(&token["value"])),
                 "{name} in {at}"
             );
         }
@@ -76,37 +82,41 @@ fn shapes_match() {
             let name = str_of(&token["name"]);
             let corner = built.corner.get(name).unwrap_or_else(|| panic!("{name}"));
             assert_eq!(corner.fraction, num(&token["fraction"]), "{name} in {at}");
-            assert_eq!(
-                corner.max,
-                token["max"].as_f64().map(|max| px(max as f32)),
-                "{name} in {at}"
-            );
+            let max = token["max"].as_f64().map(|max| px(max as f32));
+            assert_eq!(corner.max, max, "{name} in {at}");
         }
         for token in arr(&block["line"]["tokens"]) {
             let name = str_of(&token["name"]);
             assert_eq!(
                 built.line.get(name),
-                Some(&px(num(&token["width"]))),
+                Some(&pixels(&token["width"])),
                 "{name} in {at}"
             );
         }
     });
 }
 
-/// A scale's `length(name)`.
-type Lookup<'a> = dyn Fn(&str) -> Option<Pixels> + 'a;
+/// A scale's `length(name)` and `part(name, part)`.
+type Length<'a> = dyn Fn(&str) -> Option<Pixels> + 'a;
+type Part<'a> = dyn Fn(&str, &str) -> Option<Pixels> + 'a;
 
 #[test]
 fn space_sizes_and_layout_match_in_both_densities() {
     let json = design();
+    let mut parts_seen = 0;
     each_theme(|block, theme, density, built| {
         let at = label(block, theme, density);
-        let groups: [(&str, &Lookup); 3] = [
-            ("space", &|name| built.space.length(name)),
-            ("size", &|name| built.size.length(name)),
-            ("layout", &|name| built.layout.length(name)),
+        let no_parts = |_: &str, _: &str| None;
+        let groups: [(&str, &Length, &Part); 3] = [
+            ("space", &|name| built.space.length(name), &|n, p| {
+                built.space.part(n, p)
+            }),
+            ("size", &|name| built.size.length(name), &|n, p| {
+                built.size.part(n, p)
+            }),
+            ("layout", &|name| built.layout.length(name), &no_parts),
         ];
-        for (group, length) in groups {
+        for (group, length, part) in groups {
             for token in arr(&json["shared"][group]["tokens"]) {
                 let name = str_of(&token["name"]);
                 let value = if token["density"] == true {
@@ -114,10 +124,90 @@ fn space_sizes_and_layout_match_in_both_densities() {
                 } else {
                     &token["value"]
                 };
-                if let Some(value) = value.as_f64() {
-                    assert_eq!(length(name), Some(px(value as f32)), "{name} in {at}");
+                match value {
+                    Value::Object(parts) => {
+                        for (key, value) in parts {
+                            assert_eq!(
+                                part(name, key),
+                                Some(pixels(value)),
+                                "{name}.{key} in {at}"
+                            );
+                            parts_seen += 1;
+                        }
+                    }
+                    _ => assert_eq!(length(name), Some(pixels(value)), "{name} in {at}"),
                 }
             }
+        }
+    });
+    assert!(parts_seen > 0, "the tokens with parts were checked");
+}
+
+#[test]
+fn presence_badges_and_the_smallest_target_match() {
+    let json = design();
+    let size = &json["shared"]["size"];
+    each_theme(|block, theme, density, built| {
+        let at = label(block, theme, density);
+        let rows = arr(&size["presence"]);
+        assert_eq!(built.size.presence.len(), rows.len(), "{at}");
+        let length = |value: &Value| match value.as_str() {
+            Some(token) => pixels(&named(&block["density"]["tokens"], token)[density.id()]),
+            None => pixels(value),
+        };
+        for (badge, row) in built.size.presence.iter().zip(rows) {
+            let up_to = arr(&row["avatars"]).iter().map(num).fold(0.0, f32::max);
+            assert_eq!(badge.up_to, px(up_to), "{at}");
+            assert_eq!(badge.badge, length(&row["badge"]), "{at}: up to {up_to}");
+            assert_eq!(badge.ring, length(&row["ring"]), "{at}: up to {up_to}");
+        }
+        assert_eq!(built.size.min_target, pixels(&size["min_target"]), "{at}");
+    });
+}
+
+#[test]
+fn layout_rules_match() {
+    let json = design();
+    let rules = &json["shared"]["layout"]["rules"];
+    each_theme(|_, _, _, built| {
+        let layout = &built.layout;
+        let lengths = [
+            (
+                layout.overlay_window_margin,
+                &rules["overlay_window_margin"],
+            ),
+            (layout.toast_window_margin, &rules["toast_window_margin"]),
+            (
+                layout.compact_dialog_margin,
+                &rules["compact_dialog_margin"],
+            ),
+            (layout.splitter_grab, &rules["splitter_grab"]),
+            (layout.splitter_key_step, &rules["splitter_key_step"]),
+            (layout.rail_top, &rules["rail_top"]),
+            (
+                layout.rail_unread_pill_height,
+                &rules["rail_unread_pill"]["height"],
+            ),
+        ];
+        for (built, want) in lengths {
+            assert_eq!(built, pixels(want));
+        }
+        let fractions = [
+            (
+                layout.composer_max_fraction,
+                &rules["composer_max_fraction"],
+            ),
+            (
+                layout.compact_sheet_height_fraction,
+                &rules["compact_sheet_height_fraction"],
+            ),
+            (
+                layout.rail_active_pill_height_fraction,
+                &rules["rail_active_pill"]["height_fraction"],
+            ),
+        ];
+        for (built, want) in fractions {
+            assert_eq!(built, num(want));
         }
     });
 }
@@ -129,25 +219,26 @@ fn size_classes_and_short_windows_match() {
     let class = |id: &str| named_by(classes, "id", id);
     each_theme(|block, _, density, built| {
         let layout = &built.layout;
-        assert_eq!(layout.window_min_width, px(num(&class("compact")["min"])));
-        assert_eq!(layout.breakpoint_medium, px(num(&class("medium")["from"])));
-        assert_eq!(layout.breakpoint_wide, px(num(&class("wide")["from"])));
-        assert_eq!(layout.breakpoint_short, px(num(&class("short")["below"])));
+        assert_eq!(layout.window_min_width, pixels(&class("compact")["min"]));
+        assert_eq!(layout.breakpoint_medium, pixels(&class("medium")["from"]));
+        assert_eq!(layout.breakpoint_wide, pixels(&class("wide")["from"]));
+        assert_eq!(layout.breakpoint_short, pixels(&class("short")["below"]));
         let short = &class("short")["rules"];
+        let class = |short| WindowClass {
+            width: SizeClass::Wide,
+            short,
+        };
         assert_eq!(
-            layout.short_composer_max_fraction,
+            built.composer_max_fraction(class(true)),
             num(&short["composer_max_fraction"])
         );
-        let short_class = kizuna_ui_kit::responsive::WindowClass {
-            width: kizuna_ui_kit::responsive::SizeClass::Wide,
-            short: true,
-        };
         let header = named(
             &block["density"]["tokens"],
             str_of(&short["header"]["token"]),
         );
-        let want = px(num(&header[str_of(&short["header"]["density"])]));
-        assert_eq!(built.pane_header(short_class), want, "{}", density.id());
+        let want = pixels(&header[str_of(&short["header"]["density"])]);
+        assert_eq!(built.pane_header(class(true)), want, "{}", density.id());
+        assert_eq!(built.pane_header(class(false)), built.layout.header);
     });
 }
 
@@ -161,16 +252,16 @@ fn shadows_match_and_are_built_once() {
             let shadows = built.shadow.get(name).unwrap_or_else(|| panic!("{name}"));
             assert_eq!(shadows.len(), layers.len(), "{name} in {at}");
             for (shadow, layer) in shadows.iter().zip(layers) {
-                let offset = point(px(num(&layer["offset_x"])), px(num(&layer["offset_y"])));
+                let offset = point(pixels(&layer["offset_x"]), pixels(&layer["offset_y"]));
                 assert_eq!(shadow.offset, offset, "{name} in {at}");
                 assert_eq!(
                     shadow.blur_radius,
-                    px(num(&layer["blur_radius"])),
+                    pixels(&layer["blur_radius"]),
                     "{name} in {at}"
                 );
                 assert_eq!(
                     shadow.spread_radius,
-                    px(num(&layer["spread_radius"])),
+                    pixels(&layer["spread_radius"]),
                     "{name} in {at}"
                 );
                 assert_eq!(shadow.inset, layer["inset"] == true, "{name} in {at}");
@@ -184,10 +275,9 @@ fn shadows_match_and_are_built_once() {
 fn elevation_levels_and_edges_match() {
     let json = design();
     each_theme(|block, theme, _, built| {
-        for (elevation, level) in Elevation::ALL
-            .into_iter()
-            .zip(arr(&json["shared"]["elevation"]["levels"]))
-        {
+        let levels = arr(&json["shared"]["elevation"]["levels"]);
+        assert_eq!(levels.len(), Elevation::ALL.len());
+        for (elevation, level) in Elevation::ALL.into_iter().zip(levels) {
             assert_eq!(elevation.level() as f32, num(&level["level"]));
             let shadow = built
                 .shadow
@@ -199,174 +289,6 @@ fn elevation_levels_and_edges_match() {
                 hsla(hex(&token["value"][theme]))
             });
             assert_eq!(built.edge(elevation), edge, "{elevation:?} in {theme}");
-        }
-    });
-}
-
-/// `(token name, size, line height, weight, face, tabular)` for each role and variant.
-fn ramp(block: &Value) -> Vec<(String, f32, f32, f32, String, bool)> {
-    let mut out = Vec::new();
-    for role in arr(&block["type"]["tokens"]) {
-        let name = str_of(&role["name"]);
-        let face = str_of(&role["face"]).to_owned();
-        let tnum = role
-            .get("features")
-            .is_some_and(|f| arr(f).iter().any(|f| f[0] == "tnum"));
-        let base = (
-            num(&role["size"]),
-            num(&role["line_height"]),
-            num(&role["weight"]),
-        );
-        out.push((name.to_owned(), base.0, base.1, base.2, face.clone(), tnum));
-        let mut variants: Vec<&String> = ["sizes", "line_heights", "weights", "variant_faces"]
-            .iter()
-            .filter_map(|kind| role.get(*kind)?.as_object())
-            .flat_map(|map| map.keys())
-            .collect();
-        variants.sort();
-        variants.dedup();
-        for variant in variants {
-            let pick =
-                |kind: &str, or: f32| role.get(kind).and_then(|m| m.get(variant)).map_or(or, num);
-            let vface = role.get("variant_faces").and_then(|m| m.get(variant));
-            let vface = vface.map_or(face.clone(), |f| str_of(&f["face"]).to_owned());
-            let tabular = tnum && vface == face;
-            out.push((
-                format!("{name}/{variant}"),
-                pick("sizes", base.0),
-                pick("line_heights", base.1),
-                pick("weights", base.2),
-                vface,
-                tabular,
-            ));
-        }
-    }
-    out
-}
-
-#[test]
-fn the_type_ramp_matches_at_every_font_size() {
-    let json = design();
-    for identity in Identity::ALL {
-        let block = &json["identities"][identity.tokens().meta.id];
-        let family = |face: &str| {
-            str_of(&named_by(&block["type"]["faces"], "id", face)["family"]).to_owned()
-        };
-        let roles = ramp(block);
-        assert_eq!(
-            roles.len(),
-            TypeSet::<()>::NAMES.len(),
-            "{identity:?}: every role and variant"
-        );
-        for scale in [0.9, 1.0, 1.15, 1.3] {
-            let theme = Theme::new(identity, Variant::Light, Density::Comfortable, scale);
-            for (name, size, line_height, weight, face, tabular) in &roles {
-                let style = theme.text.get(name).unwrap_or_else(|| panic!("{name}"));
-                let at = format!("{identity:?} {name} at {scale}");
-                assert_eq!(style.size, px(size * scale), "{at}");
-                assert_eq!(style.line_height, px((line_height * scale).round()), "{at}");
-                assert_eq!(style.weight, FontWeight(*weight), "{at}");
-                assert_eq!(style.family.as_ref(), family(face), "{at}");
-                assert_eq!(
-                    !style.features.tag_value_list().is_empty(),
-                    *tabular,
-                    "{at}: tnum"
-                );
-            }
-        }
-        // The setting's range holds.
-        let [min, max] = kizuna_ui_kit::tokens::TEXT_SCALE;
-        assert_eq!(
-            Theme::new(identity, Variant::Light, Density::Compact, 2.0).text_scale(),
-            max
-        );
-        assert_eq!(
-            Theme::new(identity, Variant::Light, Density::Compact, 0.5).text_scale(),
-            min
-        );
-    }
-}
-
-#[test]
-fn density_picks_the_message_text() {
-    let json = design();
-    let message = named_by(&json["shared"]["density"]["type"], "what", "message-text");
-    each_theme(|_, _, density, built| {
-        let role = str_of(&message[density.id()]);
-        assert_eq!(
-            Some(built.message_text()),
-            built.text.get(role),
-            "{}",
-            density.id()
-        );
-    });
-}
-
-#[test]
-fn motion_matches() {
-    let json = design();
-    let shared = &json["shared"]["motion"];
-    each_theme(|block, theme, density, built| {
-        let at = label(block, theme, density);
-        let own = &block["motion"];
-        for token in arr(&shared["durations"]) {
-            let name = str_of(&token["name"]);
-            let source = if token.get("in").is_some() {
-                token
-            } else {
-                named(&own["durations"], name)
-            };
-            let pair = built
-                .motion
-                .duration
-                .get(name)
-                .unwrap_or_else(|| panic!("{name}"));
-            assert_eq!(
-                pair.enter,
-                Duration::from_millis(num(&source["in"]) as u64),
-                "{name} in {at}"
-            );
-            assert_eq!(
-                pair.exit,
-                Duration::from_millis(num(&source["exit"]) as u64),
-                "{name} in {at}"
-            );
-        }
-        for token in arr(&shared["delays"]) {
-            let name = str_of(&token["name"]);
-            let source = if token.get("value").is_some() {
-                token
-            } else {
-                named(&own["delays"], name)
-            };
-            let want = Duration::from_millis(num(&source["value"]) as u64);
-            assert_eq!(built.motion.delay.get(name), Some(&want), "{name} in {at}");
-        }
-        for token in arr(&shared["moves"]) {
-            let name = str_of(&token["name"]);
-            let source = if token.get("value").is_some() {
-                token
-            } else {
-                named(&own["moves"], name)
-            };
-            assert_eq!(
-                built.motion.moves.get(name),
-                Some(&px(num(&source["value"]))),
-                "{name} in {at}"
-            );
-        }
-        for token in arr(&own["easings"]) {
-            let name = str_of(&token["name"]);
-            let easing = built
-                .motion
-                .easing
-                .get(name)
-                .unwrap_or_else(|| panic!("{name}"));
-            let want = token["cubic_bezier"].as_array().map(|c| {
-                let v: Vec<f32> = c.iter().map(num).collect();
-                [v[0], v[1], v[2], v[3]]
-            });
-            assert_eq!(easing.cubic_bezier, want, "{name} in {at}");
         }
     });
 }
@@ -384,38 +306,76 @@ fn structure_variants_and_icon_weights_match() {
             ("typing-dots", format!("{:?}", variants.typing_dots)),
             ("bell", format!("{:?}", variants.bell)),
         ];
-        let tokens = arr(&block["variants"]["tokens"]);
+        let tokens = &block["variants"]["tokens"];
         assert_eq!(
-            tokens.len(),
+            arr(tokens).len(),
             chosen.len(),
             "every structure variant is on the theme"
         );
         for (name, value) in chosen {
-            let choice =
-                str_of(&named(&block["variants"]["tokens"], name)["choice"]).replace('-', "");
+            let choice = str_of(&named(tokens, name)["choice"]).replace('-', "");
             assert_eq!(value.to_lowercase(), choice, "{name} in {at}");
         }
-        assert_eq!(
-            built.icons.weight.id(),
-            str_of(&block["icons"]["weight"]),
-            "{at}"
-        );
+        let icons = &block["icons"];
+        assert_eq!(built.icons.weight.id(), str_of(&icons["weight"]), "{at}");
         assert_eq!(
             built.icons.mark_weight.id(),
-            str_of(&block["icons"]["mark_weight"]),
+            str_of(&icons["mark_weight"]),
             "{at}"
         );
         assert_eq!(
             built.icons.active_weight.id(),
-            str_of(&block["icons"]["active_weight"]),
+            str_of(&icons["active_weight"]),
             "{at}"
         );
     });
 }
 
-fn named_by<'a>(list: &'a Value, key: &str, id: &str) -> &'a Value {
-    arr(list)
+#[test]
+fn preferences_find_the_documented_theme() {
+    let json = design();
+    let prefs = &json["preferences"];
+    for row in arr(&prefs["theme_of"]) {
+        let mode = match str_of(&row["mode"]) {
+            "light" => Mode::Light,
+            "dark" => Mode::Dark,
+            other => panic!("mode {other}"),
+        };
+        let contrast = match str_of(&row["contrast"]) {
+            "standard" => Contrast::Standard,
+            "high" => Contrast::High,
+            other => panic!("contrast {other}"),
+        };
+        let chosen = Preferences {
+            mode,
+            contrast,
+            ..Preferences::default()
+        };
+        for os in [
+            OsAppearance::default(),
+            OsAppearance {
+                dark: true,
+                increase_contrast: true,
+            },
+        ] {
+            assert_eq!(
+                chosen.variant(os).id(),
+                str_of(&row["theme"]),
+                "{row}: the choice wins"
+            );
+        }
+    }
+    let defaults = Preferences::default();
+    assert_eq!(defaults.identity, None, "unset until a person picks one");
+    assert_eq!(prefs["mode"]["default"], "system");
+    assert_eq!(defaults.mode, Mode::System);
+    assert_eq!(prefs["contrast"]["default"], "system");
+    assert_eq!(defaults.contrast, Contrast::System);
+    let modes: Vec<&str> = arr(&json["shared"]["density"]["modes"])
         .iter()
-        .find(|item| item[key] == id)
-        .unwrap_or_else(|| panic!("no {key} {id}"))
+        .map(|m| str_of(&m["id"]))
+        .collect();
+    assert_eq!(modes, Density::ALL.map(Density::id));
+    assert_eq!(defaults.density.id(), str_of(&prefs["density"]["default"]));
+    assert_eq!(arr(&json["themes"]).len(), Variant::ALL.len());
 }

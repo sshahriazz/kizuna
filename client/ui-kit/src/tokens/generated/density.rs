@@ -242,4 +242,15 @@ impl Space {
             _ => None,
         }
     }
+
+    /// A part of a token with parts, by the token's and the part's names.
+    #[must_use]
+    pub fn part(&self, name: &str, part: &str) -> Option<Pixels> {
+        match (name, part) {
+            ("space-composer-field", "bottom") => Some(self.composer_field.bottom),
+            ("space-composer-field", "top") => Some(self.composer_field.top),
+            ("space-composer-field", "x") => Some(self.composer_field.x),
+            _ => None,
+        }
+    }
 }

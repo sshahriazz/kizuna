@@ -2,7 +2,7 @@
 //! `docs/design/design-tokens.json`; do not edit. Regenerate with
 //! `KIZUNA_UPDATE_TOKENS=1 cargo nextest run -p kizuna-ui-kit -E 'test(tokens)'`.
 
-use crate::tokens::IdentityTokens;
+use crate::tokens::{IdentityMeta, IdentityTokens};
 
 /// The built-in identities (docs/04 §0), in the order people are offered them.
 /// The default is the effective default.
@@ -20,13 +20,55 @@ pub enum Identity {
 impl Identity {
     pub const ALL: [Self; 3] = [Self::Matsuri, Self::Washi, Self::Sumi];
 
-    /// Everything this identity gives.
+    /// Its stable id (stored in the person's preferences).
     #[must_use]
-    pub const fn tokens(self) -> &'static IdentityTokens {
+    pub const fn id(self) -> &'static str {
+        self.meta().id
+    }
+
+    /// The identity with this id.
+    #[must_use]
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|identity| identity.id() == id)
+    }
+
+    /// Its name, for Settings → Appearance.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        self.meta().name
+    }
+
+    /// Its name in kanji.
+    #[must_use]
+    pub const fn kanji(self) -> &'static str {
+        self.meta().kanji
+    }
+
+    /// What its name means.
+    #[must_use]
+    pub const fn meaning(self) -> &'static str {
+        self.meta().meaning
+    }
+
+    const fn meta(self) -> &'static IdentityMeta {
+        &self.tokens().meta
+    }
+
+    /// Everything this identity gives. Only the kit reads it: screens get tokens through `cx.theme()`, never from an identity.
+    #[must_use]
+    pub(crate) const fn tokens(self) -> &'static IdentityTokens {
         match self {
             Self::Matsuri => &super::matsuri::TOKENS,
             Self::Washi => &super::washi::TOKENS,
             Self::Sumi => &super::sumi::TOKENS,
         }
+    }
+
+    /// [`Self::tokens`] for the kit's own integration tests (the `test-support` feature).
+    #[cfg(feature = "test-support")]
+    #[doc(hidden)]
+    #[must_use]
+    pub const fn tokens_for_tests(self) -> &'static IdentityTokens {
+        self.tokens()
     }
 }

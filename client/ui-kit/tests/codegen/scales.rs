@@ -1,13 +1,12 @@
-//! Space, sizes and layout (fixed values and the density ones), and the shared motion values.
+//! Space, sizes and layout: the fixed values and the density ones.
 
 use serde_json::Value;
 
-use super::text::{doc, field, float, header, millis, pascal, px, snake};
+use super::text::{doc, field, float, header, pascal, px, snake};
 use super::{arr, keys, named, num, str_of};
 
-/// `density.rs` (the density set and space), `sizes.rs` (sizes and layout) and
-/// `motion_values.rs` (icon and emoji motion, the shared constants).
-pub fn scales_files(json: &Value) -> [(&'static str, String); 3] {
+/// `density.rs` (the density set and space) and `sizes.rs` (sizes and layout).
+pub fn scales_files(json: &Value) -> [(&'static str, String); 2] {
     let shared = &json["shared"];
     let mut density = header();
     density.push_str("use gpui::{Pixels, px};\n\n");
@@ -25,11 +24,11 @@ pub fn scales_files(json: &Value) -> [(&'static str, String); 3] {
     );
     lengths(
         &mut density,
+        json,
         "Space",
         &shared["space"]["tokens"],
         "space-",
         "s",
-        &parted,
     );
     let mut sizes = header();
     sizes.push_str("use gpui::{Pixels, px};\n\nuse crate::tokens::{DensitySet, PresenceSize};\n\n");
@@ -44,11 +43,11 @@ pub fn scales_files(json: &Value) -> [(&'static str, String); 3] {
     );
     lengths(
         &mut sizes,
+        json,
         "Sizes",
         &shared["size"]["tokens"],
         "size-",
         "s",
-        &parted,
     );
     emit_scale(
         &mut sizes,
@@ -59,21 +58,13 @@ pub fn scales_files(json: &Value) -> [(&'static str, String); 3] {
     );
     lengths(
         &mut sizes,
+        json,
         "Layout",
         &shared["layout"]["tokens"],
         "layout-",
         "l",
-        &parted,
     );
-    let mut motion = header();
-    motion.push_str("use std::time::Duration;\n\nuse gpui::{Pixels, px};\n\nuse crate::tokens::SpringEpsilon;\n\n");
-    icon_motion(&mut motion, json);
-    shared_motion(&mut motion, json);
-    [
-        ("density.rs", density),
-        ("sizes.rs", sizes),
-        ("motion_values.rs", motion),
-    ]
+    [("density.rs", density), ("sizes.rs", sizes)]
 }
 
 /// `(field, type, value expression, doc)`.
@@ -118,31 +109,50 @@ fn density_set(out: &mut String, json: &Value) -> Vec<String> {
 /// `length(name)`: every plain length of a scale by its token name, for tools and tests.
 fn lengths(
     out: &mut String,
+    json: &Value,
     ty: &str,
     list: &Value,
     prefix: &str,
     digit_prefix: &str,
-    parted: &[String],
 ) {
-    out.push_str(&format!(
-        "impl {ty} {{\n/// A length by its token name (`{prefix}…`); `None` for a name it doesn't have or a \
-         token with parts.\n#[must_use]\npub fn length(&self, name: &str) -> Option<Pixels> {{\nmatch name {{\n"
-    ));
+    let first = str_of(&json["preferences"]["identity"]["choices"][0]);
+    let density = &json["identities"][first]["density"]["tokens"];
+    let mut plain = Vec::new();
+    let mut parted = Vec::new();
     for token in arr(list) {
         let name = str_of(&token["name"]);
-        let plain = if token["density"] == true {
-            !parted.iter().any(|p| p == name)
+        let field = field(name, prefix, digit_prefix);
+        let value = if token["density"] == true {
+            &named(density, name)["comfortable"]
         } else {
-            !token["value"].is_object()
+            &token["value"]
         };
-        if plain {
-            out.push_str(&format!(
-                "{name:?} => Some(self.{}),\n",
-                field(name, prefix, digit_prefix)
-            ));
+        if value.is_object() {
+            for part in keys(value) {
+                parted.push(format!(
+                    "({name:?}, {part:?}) => Some(self.{field}.{}),\n",
+                    snake(part)
+                ));
+            }
+        } else {
+            plain.push(format!("{name:?} => Some(self.{field}),\n"));
         }
     }
-    out.push_str("_ => None,\n}\n}\n}\n\n");
+    out.push_str(&format!(
+        "impl {ty} {{\n/// A length by its token name (`{prefix}…`); `None` for a name it doesn't have or a \
+         token with parts.\n#[must_use]\npub fn length(&self, name: &str) -> Option<Pixels> {{\nmatch name {{\n{}\
+         _ => None,\n}}\n}}\n",
+        plain.concat()
+    ));
+    if !parted.is_empty() {
+        out.push_str(&format!(
+            "\n/// A part of a token with parts, by the token's and the part's names.\n\
+             #[must_use]\npub fn part(&self, name: &str, part: &str) -> Option<Pixels> {{\n\
+             match (name, part) {{\n{}_ => None,\n}}\n}}\n",
+            parted.concat()
+        ));
+    }
+    out.push_str("}\n\n");
 }
 
 /// The part structs of the fixed tokens in `list` whose value has named parts.
@@ -313,116 +323,4 @@ fn emit_scale(out: &mut String, name: &str, about: &str, entries: &[Entry], extr
         out.push_str(&format!("{field}: {expr},\n"));
     }
     out.push_str("}\n}\n}\n\n");
-}
-
-/// Rust type and expression for a value with a unit.
-fn typed(unit: &str, value: &Value) -> (&'static str, String) {
-    match unit {
-        "px" => ("Pixels", px(value)),
-        "deg" | "scale" | "fps" => ("f32", float(value)),
-        "ms" => ("Duration", millis(value)),
-        "count" => ("u32", format!("{}", num(value) as u32)),
-        other => panic!("unknown unit {other}"),
-    }
-}
-
-/// The icon motion values: shared names, each identity's values (docs/04 §8.6).
-fn icon_motion(out: &mut String, json: &Value) {
-    let first = str_of(&json["preferences"]["identity"]["choices"][0]);
-    let own = &json["identities"][first]["motion"]["icon"];
-    out.push_str(&doc("The icons' micro-animation values (docs/04 §8.6)."));
-    out.push_str("#[derive(Debug, Clone, Copy, PartialEq)]\npub struct IconMotion {\n");
-    let mut times = Vec::new();
-    for token in arr(&json["shared"]["motion"]["icon"]) {
-        let name = str_of(&token["name"]);
-        let unit = token
-            .get("unit")
-            .unwrap_or_else(|| &named(own, name)["unit"]);
-        let (ty, _) = typed(str_of(unit), &Value::from(0));
-        out.push_str(&doc(&format!(
-            "{} ({})",
-            str_of(&token["usage"]),
-            str_of(unit)
-        )));
-        out.push_str(&format!("pub {}: {ty},\n", field(name, "icon-", "i")));
-        if ty == "Duration" {
-            times.push(field(name, "icon-", "i"));
-        }
-    }
-    out.push_str("}\n\n");
-    without_time(out, "IconMotion", &times);
-}
-
-/// `without_time()`: the same values with every `Duration` zeroed (tests zero motion).
-fn without_time(out: &mut String, name: &str, times: &[String]) {
-    let body = if times.is_empty() {
-        "self".to_owned()
-    } else {
-        let zeroed: Vec<String> = times
-            .iter()
-            .map(|t| format!("{t}: Duration::ZERO"))
-            .collect();
-        format!("Self {{ {}, ..self }}", zeroed.join(", "))
-    };
-    out.push_str(&format!(
-        "impl {name} {{\n/// The same values with every time zeroed.\n#[must_use]\n\
-         pub const fn without_time(self) -> Self {{ {body} }}\n}}\n\n"
-    ));
-}
-
-pub fn icon_motion_value(json: &Value, id: &str) -> String {
-    let own = &json["identities"][id]["motion"]["icon"];
-    let fields: Vec<String> = arr(&json["shared"]["motion"]["icon"])
-        .iter()
-        .map(|token| {
-            let name = str_of(&token["name"]);
-            let source = if token.get("value").is_some() {
-                token
-            } else {
-                named(own, name)
-            };
-            let (_, expr) = typed(str_of(&source["unit"]), &source["value"]);
-            format!("{}: {expr}", field(name, "icon-", "i"))
-        })
-        .collect();
-    format!("IconMotion {{ {} }}", fields.join(", "))
-}
-
-fn shared_motion(out: &mut String, json: &Value) {
-    let motion = &json["shared"]["motion"];
-    out.push_str(&doc("Animated emoji (docs/04 §8.8)."));
-    out.push_str("#[derive(Debug, Clone, Copy, PartialEq)]\npub struct EmojiMotion {\n");
-    let mut values = Vec::new();
-    let mut times = Vec::new();
-    for token in arr(&motion["emoji"]) {
-        let name = field(str_of(&token["name"]), "emoji-", "e");
-        let (ty, expr) = typed(str_of(&token["unit"]), &token["value"]);
-        out.push_str(&doc(str_of(&token["usage"])));
-        out.push_str(&format!("pub {name}: {ty},\n"));
-        values.push(format!("{name}: {expr}"));
-        if ty == "Duration" {
-            times.push(name);
-        }
-    }
-    out.push_str("}\n\n");
-    without_time(out, "EmojiMotion", &times);
-    out.push_str("/// Animated emoji, the same in every identity.\n");
-    out.push_str(&format!(
-        "pub const EMOJI: EmojiMotion = EmojiMotion {{ {} }};\n\n",
-        values.join(", ")
-    ));
-    let scaling = &json["shared"]["type"]["scaling"];
-    out.push_str(&format!(
-        "/// The font-size setting's range (docs/04 §3.2, user scaling).\npub const TEXT_SCALE: [f32; 2] = [{}, {}];\n\n",
-        float(&scaling["min"]),
-        float(&scaling["max"])
-    ));
-    let e = &motion["spring_epsilon"];
-    out.push_str("/// When a spring counts as settled, in every identity.\n");
-    out.push_str(&format!(
-        "pub const SPRING_EPSILON: SpringEpsilon = SpringEpsilon {{ size: {}, offset: {}, opacity: {} }};\n",
-        px(&e["size_px"]),
-        px(&e["offset_px"]),
-        float(&e["opacity"])
-    ));
 }

@@ -394,3 +394,29 @@ impl<T> ShadowSet<T> {
         }
     }
 }
+
+impl<T> super::ColorSet<T> {
+    /// The edge colour of elevation level `level`'s surfaces in theme `theme` (a `Variant` index), if it has one (docs/04 §4.1).
+    #[must_use]
+    pub const fn level_edge(&self, level: usize, theme: usize) -> Option<&T> {
+        match (level, theme) {
+            (1, 0) => Some(&self.border_edge),
+            (1, 1) => Some(&self.border_edge),
+            (1, 2) => Some(&self.border_strong),
+            (1, 3) => Some(&self.border_strong),
+            (2, 0) => Some(&self.border_edge),
+            (2, 1) => Some(&self.border_edge),
+            (2, 2) => Some(&self.border_strong),
+            (2, 3) => Some(&self.border_strong),
+            (3, 0) => Some(&self.border_edge),
+            (3, 1) => Some(&self.border_edge),
+            (3, 2) => Some(&self.border_strong),
+            (3, 3) => Some(&self.border_strong),
+            (4, 0) => Some(&self.border_edge),
+            (4, 1) => Some(&self.border_edge),
+            (4, 2) => Some(&self.border_strong),
+            (4, 3) => Some(&self.border_strong),
+            _ => None,
+        }
+    }
+}

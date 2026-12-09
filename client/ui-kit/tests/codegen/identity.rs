@@ -2,15 +2,19 @@
 
 use serde_json::Value;
 
-use super::scales::icon_motion_value;
+use super::motion::icon_motion_value;
 use super::sets::type_entries;
 use super::text::{doc, field, float, header, hex, pascal, px, snake, string};
 use super::{arr, keys, named, num, str_of};
 
 pub fn enum_file(json: &Value, ids: &[String]) -> String {
     let default = str_of(&json["effective_default"]);
+    assert_eq!(
+        json["default_identity"], default,
+        "default_identity is a slot: decide what the kit defaults to"
+    );
     let mut out = header();
-    out.push_str("use crate::tokens::IdentityTokens;\n\n");
+    out.push_str("use crate::tokens::{IdentityMeta, IdentityTokens};\n\n");
     out.push_str(&doc(
         "The built-in identities (docs/04 §0), in the order people are offered them.\n\
          The default is the effective default.",
@@ -41,11 +45,31 @@ pub fn enum_file(json: &Value, ids: &[String]) -> String {
         ids.len(),
         all.join(", ")
     ));
-    out.push_str("/// Everything this identity gives.\n#[must_use]\npub const fn tokens(self) -> &'static IdentityTokens {\nmatch self {\n");
+    out.push_str(
+        "/// Its stable id (stored in the person's preferences).\n#[must_use]\n\
+         pub const fn id(self) -> &'static str {\nself.meta().id\n}\n\n\
+         /// The identity with this id.\n#[must_use]\npub fn from_id(id: &str) -> Option<Self> {\n\
+         Self::ALL.into_iter().find(|identity| identity.id() == id)\n}\n\n\
+         /// Its name, for Settings → Appearance.\n#[must_use]\n\
+         pub const fn name(self) -> &'static str {\nself.meta().name\n}\n\n\
+         /// Its name in kanji.\n#[must_use]\npub const fn kanji(self) -> &'static str {\nself.meta().kanji\n}\n\n\
+         /// What its name means.\n#[must_use]\n\
+         pub const fn meaning(self) -> &'static str {\nself.meta().meaning\n}\n\n\
+         const fn meta(self) -> &'static IdentityMeta {\n&self.tokens().meta\n}\n\n",
+    );
+    out.push_str(
+        "/// Everything this identity gives. Only the kit reads it: screens get tokens through \
+         `cx.theme()`, never from an identity.\n#[must_use]\npub(crate) const fn tokens(self) -> &'static IdentityTokens {\nmatch self {\n",
+    );
     for id in ids {
         out.push_str(&format!("Self::{} => &super::{id}::TOKENS,\n", pascal(id)));
     }
-    out.push_str("}\n}\n}\n");
+    out.push_str("}\n}\n\n");
+    out.push_str(
+        "/// [`Self::tokens`] for the kit's own integration tests (the `test-support` feature).\n\
+         #[cfg(feature = \"test-support\")]\n#[doc(hidden)]\n#[must_use]\n\
+         pub const fn tokens_for_tests(self) -> &'static IdentityTokens {\nself.tokens()\n}\n}\n",
+    );
     out
 }
 

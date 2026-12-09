@@ -53,13 +53,9 @@ pub(crate) fn tones(c: &ColorSet<Hsla>) -> [ToneColors; 6] {
         solid,
     };
     [
-        // Neutral: the control fill and the quiet text; its solid is the muted text.
-        set(
-            c.bg_control,
-            c.border_subtle,
-            c.text_secondary,
-            c.text_muted,
-        ),
+        // Neutral: the control fill with the edge every bg-control element draws (docs/04
+        // §9.7; the key cap is the one exception), the quiet text, and the muted text as solid.
+        set(c.bg_control, c.border_edge, c.text_secondary, c.text_muted),
         set(
             c.accent_subtle,
             c.accent_border,

@@ -140,6 +140,10 @@ fn zeroed_motion_reaches_the_theme(cx: &mut TestAppContext) {
         theme::set_motion_zeroed(true, cx);
         let motion = &cx.theme().motion;
         assert!(motion.snap_springs);
+        assert_eq!(motion.emoji.fps, 0.0, "the emoji clock stops every play");
+        assert!(motion.loops.typing_dots.stagger.is_zero());
+        assert!(motion.reduce.tint_hold.is_zero());
+        assert!(motion.rules.badge_debounce.is_zero());
         assert!(
             motion
                 .duration
@@ -149,5 +153,30 @@ fn zeroed_motion_reaches_the_theme(cx: &mut TestAppContext) {
         );
         theme::set_text_scale(9.0, cx);
         assert_eq!(theme::text_scale(cx), kizuna_ui_kit::tokens::TEXT_SCALE[1]);
+        theme::set_text_scale(f32::NAN, cx);
+        assert_eq!(theme::text_scale(cx), 1.0, "not a number: 100 %");
+        assert_eq!(cx.theme().text_scale(), 1.0);
+    });
+}
+
+#[gpui::test]
+fn the_theme_is_shared_not_copied(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        kizuna_ui_kit::init(Preferences::default(), cx);
+        let held = std::sync::Arc::clone(cx.theme());
+        theme::set_preferences(Preferences::default(), cx);
+        assert!(
+            std::sync::Arc::ptr_eq(&held, cx.theme()),
+            "no change keeps the same theme"
+        );
+        let washi = Preferences {
+            identity: Some(Identity::Washi),
+            ..Preferences::default()
+        };
+        theme::set_preferences(washi, cx);
+        assert!(
+            !std::sync::Arc::ptr_eq(&held, cx.theme()),
+            "a change is a new theme"
+        );
     });
 }

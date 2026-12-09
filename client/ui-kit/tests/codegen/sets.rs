@@ -94,7 +94,7 @@ pub fn sets_files(json: &Value) -> [(&'static str, String); 3] {
         type_fields(json),
     )];
     [
-        ("shape_sets.rs", file(&shape)),
+        ("shape_sets.rs", file(&shape) + &level_edges(json)),
         ("motion_sets.rs", file(&timing)),
         ("type_set.rs", file(&type_set)),
     ]
@@ -216,4 +216,36 @@ pub fn emit(out: &mut String, name: &str, about: &str, fields: &[Field]) {
         out.push_str(&format!("{field}: f(&self.{field}),\n"));
     }
     out.push_str("}\n}\n}\n\n");
+}
+
+/// `ColorSet::level_edge`: the edge colour of each elevation level's surfaces, per theme
+/// (`shared.elevation.levels[].edge`; docs/04 §4.1).
+fn level_edges(json: &Value) -> String {
+    let themes: Vec<&str> = arr(&json["themes"])
+        .iter()
+        .map(|t| str_of(&t["id"]))
+        .collect();
+    let mut arms = Vec::new();
+    for (index, level) in arr(&json["shared"]["elevation"]["levels"])
+        .iter()
+        .enumerate()
+    {
+        assert_eq!(level["level"], index, "levels are in order");
+        let edge = &level["edge"];
+        if edge.is_null() {
+            continue;
+        }
+        for (theme, id) in themes.iter().enumerate() {
+            arms.push(format!(
+                "({index}, {theme}) => Some(&self.{}),",
+                snake(str_of(&edge[*id]))
+            ));
+        }
+    }
+    format!(
+        "impl<T> super::ColorSet<T> {{\n/// The edge colour of elevation level `level`'s surfaces in theme `theme` (a \
+         `Variant` index), if it has one (docs/04 §4.1).\n#[must_use]\n\
+         pub const fn level_edge(&self, level: usize, theme: usize) -> Option<&T> {{\nmatch (level, theme) {{\n{}\n_ => None,\n}}\n}}\n}}\n",
+        arms.join("\n")
+    )
 }

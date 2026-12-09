@@ -70,13 +70,8 @@ impl<T> ShadowSet<T> {
     }
 }
 
-/// The edge colour of a level's surfaces: none on the page, `border-edge`, or `border-strong`
-/// in high contrast (`shared.elevation.levels`).
+/// The edge colour of each level's surfaces in a theme, as the design gives it
+/// (`shared.elevation.levels[].edge`, generated as [`ColorSet::level_edge`]).
 pub(crate) fn edges(colors: &ColorSet<Hsla>, variant: Variant) -> [Option<Hsla>; 5] {
-    let edge = if variant.is_high_contrast() {
-        colors.border_strong
-    } else {
-        colors.border_edge
-    };
-    [None, Some(edge), Some(edge), Some(edge), Some(edge)]
+    Elevation::ALL.map(|e| colors.level_edge(e.level(), variant.index()).copied())
 }

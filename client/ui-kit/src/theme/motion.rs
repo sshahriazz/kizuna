@@ -1,5 +1,9 @@
-//! Motion tokens on the theme (docs/04 §7.2): every time, curve and spring a transition reads.
-//! Tests zero them ([`Motion::zeroed`], `theme::set_motion_zeroed`), so nothing waits.
+//! Motion tokens on the theme (docs/04 §7.2): every time, curve, spring, distance and loop value
+//! a transition reads. Tests zero them ([`Motion::zeroed`], `theme::set_motion_zeroed`), so
+//! nothing waits.
+//!
+//! Zeroed, a loop's period (`duration-loop`, `-pulse`, `-spin`) or `delay-toast` is 0: the
+//! motion module (K4) treats a zero period as "static" and never divides by it.
 
 use std::time::Duration;
 
@@ -7,47 +11,60 @@ use gpui::{Pixels, SpringConfig};
 
 use crate::tokens::{
     Burst, DelaySet, DurationPair, DurationSet, EMOJI, EasingSet, EasingToken, EmojiMotion,
-    IconMotion, MotionTokens, MoveSet, SPRING_EPSILON, STEP, SpringEpsilon, SpringSet, StepLoop,
+    IconMotion, LOOPS, Loops, MOTION_RULES, MOVEMENT, MotionRules, MotionTokens, MoveSet, Movement,
+    REDUCE_MOTION, ReduceMotion, SPRING_EPSILON, STEP, SpringEpsilon, SpringSet, StepLoop,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Motion {
     pub duration: DurationSet<DurationPair>,
     pub delay: DelaySet<Duration>,
-    /// How far things travel as they enter.
+    /// How far things travel as they enter (`move-*`).
     pub moves: MoveSet<Pixels>,
+    /// The fixed entrance distances and limits of the movement table.
+    pub movement: Movement,
     pub easing: EasingSet<EasingToken>,
     pub spring: SpringSet<SpringConfig>,
     pub spring_epsilon: SpringEpsilon,
     pub icon: IconMotion,
     pub burst: Burst,
     pub emoji: EmojiMotion,
+    pub loops: Loops,
     /// The stepping loop's values (typing dots that step).
     pub step: StepLoop,
+    /// Reduce motion's own values (the meaningful tint's hold).
+    pub reduce: ReduceMotion,
+    /// The movement caps, the badge debounce and the arrival tint's quiet time.
+    pub rules: MotionRules,
     /// Springs jump straight to their target (motion zeroed for tests).
     pub snap_springs: bool,
 }
 
 impl Motion {
     #[must_use]
-    pub const fn of(tokens: &MotionTokens) -> Self {
+    pub(crate) const fn of(tokens: &MotionTokens) -> Self {
         Self {
             duration: tokens.durations,
             delay: tokens.delays,
             moves: tokens.moves,
+            movement: MOVEMENT,
             easing: tokens.easings,
             spring: tokens.springs,
             spring_epsilon: SPRING_EPSILON,
             icon: tokens.icon,
             burst: tokens.burst,
             emoji: EMOJI,
+            loops: LOOPS,
             step: STEP,
+            reduce: REDUCE_MOTION,
+            rules: MOTION_RULES,
             snap_springs: false,
         }
     }
 
-    /// The same motion with every duration and delay zero and springs that snap: a test sees
-    /// each transition's end state at once. Distances and curves stay.
+    /// The same motion with every duration, delay and hold zero, the emoji clock stopped
+    /// (`fps` 0, docs/04 §8.8.3) and springs that snap: a test sees each transition's end
+    /// state at once. Distances and curves stay.
     #[must_use]
     pub fn zeroed(self) -> Self {
         Self {
@@ -55,6 +72,9 @@ impl Motion {
             delay: self.delay.map(|_| Duration::ZERO),
             icon: self.icon.without_time(),
             emoji: self.emoji.without_time(),
+            loops: self.loops.without_time(),
+            reduce: self.reduce.without_time(),
+            rules: self.rules.without_time(),
             snap_springs: true,
             ..self
         }
@@ -70,15 +90,19 @@ mod tests {
     fn zeroed_motion_has_no_time_left() {
         for identity in Identity::ALL {
             let motion = Motion::of(&identity.tokens().motion).zeroed();
-            assert!(
-                motion
-                    .duration
-                    .fields()
-                    .iter()
-                    .all(|d| **d == DurationPair::ZERO)
-            );
+            let durations = motion.duration.fields();
+            assert!(durations.iter().all(|d| **d == DurationPair::ZERO));
             assert!(motion.delay.fields().iter().all(|d| d.is_zero()));
             assert_eq!(motion.icon, motion.icon.without_time());
+            assert_eq!(motion.emoji.fps, 0.0, "the emoji clock stops every play");
+            assert!(motion.emoji.hover_max.is_zero());
+            let loops = &motion.loops;
+            for item in [loops.typing_dots, loops.skeleton, loops.spinner] {
+                assert!(item.stagger.is_zero());
+            }
+            assert!(motion.reduce.tint_hold.is_zero());
+            assert!(motion.rules.badge_debounce.is_zero());
+            assert!(motion.rules.arrival_tint_quiet.is_zero());
             assert!(motion.snap_springs);
         }
     }
