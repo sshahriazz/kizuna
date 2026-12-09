@@ -10,9 +10,10 @@ use std::time::Duration;
 use gpui::{Pixels, SpringConfig};
 
 use crate::tokens::{
-    Burst, DelaySet, DurationPair, DurationSet, EMOJI, EasingSet, EasingToken, EmojiMotion,
-    IconMotion, LOOPS, Loops, MOTION_RULES, MOVEMENT, MotionRules, MotionTokens, MoveSet, Movement,
-    REDUCE_MOTION, ReduceMotion, SPRING_EPSILON, STEP, SpringEpsilon, SpringSet, StepLoop,
+    BUDGET, Burst, DelaySet, DurationPair, DurationSet, EMOJI, EasingSet, EasingToken, EmojiMotion,
+    IconMotion, LOOPS, Loops, MOTION_RULES, MOVEMENT, MotionBudget, MotionRules, MotionTokens,
+    MoveSet, Movement, REDUCE_MOTION, ReduceMotion, SPRING_EPSILON, STEP, SpringEpsilon, SpringSet,
+    StepLoop,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -36,6 +37,8 @@ pub struct Motion {
     pub reduce: ReduceMotion,
     /// The movement caps, the badge debounce and the arrival tint's quiet time.
     pub rules: MotionRules,
+    /// Each cost class's frame budget (docs/04 §7.4); zeroing motion leaves it.
+    pub budget: MotionBudget,
     /// Springs jump straight to their target (motion zeroed for tests).
     pub snap_springs: bool,
 }
@@ -58,6 +61,7 @@ impl Motion {
             step: STEP,
             reduce: REDUCE_MOTION,
             rules: MOTION_RULES,
+            budget: BUDGET,
             snap_springs: false,
         }
     }

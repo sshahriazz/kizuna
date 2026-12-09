@@ -1,0 +1,21 @@
+Kizuna UI kit: code copied from other projects
+==============================================
+
+The files under client/ui-kit/src/vendored/ are adapted from third-party
+source under the Apache License, Version 2.0 (LICENSE-APACHE beside this
+file). Each file's header names the crate and version it came from and says
+what was changed. The upstream crates ship no NOTICE file of their own.
+
+gpui-base 0.13.0 (https://crates.io/crates/gpui-base)
+  Repository: https://github.com/longbridge/gpui-kit
+  Copyright 2024 - 2026 Longbridge <https://longbridge.com>
+  Licensed under the Apache License, Version 2.0.
+
+  Copied and modified (docs/04-DESIGN-LANGUAGE.md §7, work-list task K4):
+    vendored/motion/curve.rs       from src/animation.rs (cubic Bézier solver)
+                                   and src/motion/easing.rs
+    vendored/motion/transition.rs  from src/motion.rs and src/motion/timing.rs
+    vendored/motion/spring.rs      from src/motion.rs (spring)
+    vendored/motion/presence.rs    from src/motion/presence.rs
+
+  The modifications are Kizuna's and are offered under the same licence.

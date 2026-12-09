@@ -5,6 +5,7 @@
 //! JSON too, so a token added or renamed there changes the generated structs, and code that
 //! used an old name stops compiling.
 
+mod budget;
 mod coverage;
 mod icons;
 mod identity;
@@ -33,7 +34,10 @@ pub fn generate(json: &Value) -> Vec<(String, String)> {
     for (name, source) in sets::sets_files(json)
         .into_iter()
         .chain(scales::scales_files(json))
-        .chain([("motion_values.rs", motion::motion_file(json))])
+        .chain([
+            ("motion_values.rs", motion::motion_file(json)),
+            ("budget.rs", budget::budget_file(json)),
+        ])
     {
         files.push((name.to_owned(), source));
     }
@@ -60,7 +64,8 @@ fn identity_ids(json: &Value) -> Vec<String> {
 }
 
 /// The generated modules besides the identities' data, each re-exported.
-const MODULES: [&str; 10] = [
+const MODULES: [&str; 11] = [
+    "budget",
     "colors",
     "density",
     "icons",

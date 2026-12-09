@@ -43,6 +43,7 @@ const READ: &[&str] = &[
     "shared.motion.loops",
     "shared.motion.reduce_motion",
     "shared.motion.rules",
+    "shared.motion.budget",
     "shared.variants.variants",
     "shared.variants.step",
     "shared.icons.active",
@@ -156,10 +157,6 @@ const SKIPPED: &[(&str, &str)] = &[
     (
         "shared.elevation.limits",
         "design-time limits, held by tokens.py --check",
-    ),
-    (
-        "shared.motion.budget",
-        "K4's cost classes: rules for the motion module's tests, not values a screen reads",
     ),
     ("shared.icons.ships", "which SVG folders ship: K10"),
     (

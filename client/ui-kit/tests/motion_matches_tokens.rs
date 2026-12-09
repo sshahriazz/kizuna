@@ -220,3 +220,32 @@ fn movement_loops_reduce_motion_and_rules_match() {
         assert!(!motion.snap_springs);
     });
 }
+
+#[test]
+fn the_budget_matches_and_zeroing_leaves_it() {
+    let json = design();
+    let budget = &json["shared"]["motion"]["budget"];
+    each_theme(|_, _, _, built| {
+        let b = &built.motion.budget;
+        let classes = [
+            ("gpu", b.gpu),
+            ("leaf", b.leaf),
+            ("row", b.row),
+            ("region", b.region),
+            ("frame", b.frame),
+        ];
+        assert_eq!(classes.len(), arr(budget).len(), "every class is checked");
+        for (class, built) in classes {
+            let want = support::named_by(budget, "class", class);
+            assert_eq!(built.cpu, ms(&want["cpu_ms"]), "{class}");
+            let at_once = want.get("at_once").and_then(Value::as_u64);
+            assert_eq!(built.at_once.map(u64::from), at_once, "{class}");
+        }
+        let caps = &support::named_by(budget, "class", "gpu")["max_fps"];
+        assert_eq!(b.gpu_pulse_max_fps as f32, num(&caps["pulse"]));
+        assert_eq!(b.gpu_spin_max_fps as f32, num(&caps["spin"]));
+        assert_eq!(b.gpu_pulse_max_fps, built.motion.loops.skeleton.max_fps);
+        assert_eq!(b.gpu_spin_max_fps, built.motion.loops.spinner.max_fps);
+        assert_eq!(built.motion.zeroed().budget, *b, "a budget is not a wait");
+    });
+}

@@ -1,17 +1,18 @@
 //! Kizuna's GPUI UI kit, v2 (docs/04): the theme generated from the design tokens for the three
 //! identities (Matsuri, Washi, Sumi) × four themes × two densities, the bundled fonts, the type
-//! ramp, window size classes, icons and tones; the press core and the traits every component
-//! shares ([`press`], [`traits`], [`prelude`]); the component [`registry`] that drives the
-//! Gallery (`client/ui-gallery`); keyboard focus and F6 regions ([`focus`]), the accessibility
-//! settings and tree ([`a11y`]) and the shortcut registry with the kit's actions
-//! ([`shortcuts`]). Screens read tokens only, through `cx.theme()`; nothing outside [`tokens`]
-//! knows which identity is active.
+//! ramp, window size classes, icons and tones; motion ([`motion`]); the press core and the
+//! traits every component shares ([`press`], [`traits`], [`prelude`]); the component
+//! [`registry`] that drives the Gallery (`client/ui-gallery`); keyboard focus and F6 regions
+//! ([`focus`]), the accessibility settings and tree ([`a11y`]) and the shortcut registry with
+//! the kit's actions ([`shortcuts`]). Screens read tokens only, through `cx.theme()`; nothing
+//! outside [`tokens`] knows which identity is active.
 
 pub mod a11y;
 pub mod contrast;
 pub mod focus;
 pub mod fonts;
 pub mod icon;
+pub mod motion;
 pub mod prelude;
 pub mod press;
 pub mod registry;
@@ -21,6 +22,7 @@ pub mod theme;
 pub mod tokens;
 pub mod traits;
 pub mod typography;
+mod vendored;
 
 pub use shortcuts::Shortcut;
 pub use shortcuts::actions::{

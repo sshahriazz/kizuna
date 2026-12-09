@@ -2,6 +2,7 @@
 //! `docs/design/design-tokens.json`; do not edit. Regenerate with
 //! `KIZUNA_UPDATE_TOKENS=1 cargo nextest run -p kizuna-ui-kit -E 'test(tokens)'`.
 
+mod budget;
 mod colors;
 mod density;
 mod icons;
@@ -16,6 +17,7 @@ mod type_set;
 mod variants;
 mod washi;
 
+pub use budget::*;
 pub use colors::*;
 pub use density::*;
 pub use icons::*;
