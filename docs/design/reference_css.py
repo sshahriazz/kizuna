@@ -9,8 +9,13 @@ GOOGLE = {
     "Figtree": ("Figtree", "Figtree:ital,wght@0,400;0,500;0,600;0,700;1,400;1,700"),
     "Fraunces 14pt": ("Fraunces", "Fraunces:wght@600"),
     "DM Mono": ("DM Mono", "DM+Mono:wght@400"),
+    "Plus Jakarta Sans": ("Plus Jakarta Sans", "Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,700;0,800;1,400;1,700"),
+    "Bricolage Grotesque": ("Bricolage Grotesque", "Bricolage+Grotesque:wght@800"),
+    "Space Mono": ("Space Mono", "Space+Mono:wght@400"),
 }
 FALLBACK = {"text": "system-ui, sans-serif", "title": "Georgia, serif", "code": "ui-monospace, monospace"}
+# A family far from its job's fallback above gets its own (a sans title face falls back to a sans).
+FAMILY_FALLBACK = {"Bricolage Grotesque": "system-ui, sans-serif"}
 
 
 def fonts_url(families):

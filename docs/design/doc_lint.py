@@ -49,6 +49,8 @@ ALLOW = [
     "at 72 px",                # §8.8.1: a measured sheet size
 ]
 UNIT = r"(?:px|ms|%|°)"
+# Words of a family name that are ordinary words or type terms, never linted alone (the whole name still is).
+GENERIC = {"plus", "space", "sans", "serif", "mono", "grotesque", "text", "display"}
 
 
 def owned_tokens():
@@ -62,8 +64,8 @@ def face_families():
     out = []
     for i in identity.built():
         out += [f["family"] for f in identity.module(i, "type")["FACES"]]
-        out += [f["family"].split()[0] for f in identity.module(i, "type")["FACES"]
-                if len(f["family"].split()[0]) > 3]  # "Fraunces" alone, but never "DM" (DM rows)
+        out += [w for f in identity.module(i, "type")["FACES"] for w in f["family"].split()
+                if len(w) > 3 and w.isalpha() and w.lower() not in GENERIC]  # "Fraunces", "Jakarta"; never "DM"
     return sorted(set(out), key=len, reverse=True)
 
 

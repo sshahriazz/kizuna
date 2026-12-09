@@ -1,8 +1,8 @@
 """Matsuri (祭り, festival): identity meta. Generator input for docs/04-identity-matsuri.md.
 
 The meta names the identity and its files; the values live in matsuri_colour.py,
-matsuri_type.py, matsuri_shape.py, matsuri_depth.py and matsuri_motion.py (see README.md).
-They are slots for D12: every value is None until D12 fills them from the D0 page.
+matsuri_type.py, matsuri_shape.py, matsuri_depth.py and matsuri_motion.py (see README.md),
+filled from the D0 page in D12. Matsuri is the default identity.
 """
 
 ID = "matsuri"

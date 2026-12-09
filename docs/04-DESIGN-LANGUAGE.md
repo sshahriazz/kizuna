@@ -2,7 +2,7 @@
 
 > **What this is:** the shared design language of the desktop app: every token's name and use, every rule, component, state and word. Three **identities** (§0) give the values: each is a whole look a person picks, written in its own part (`docs/04-identity-<id>.md`). This document never states an identity's look; its lint (`docs/design/doc_lint.py`) holds it to that.
 > **Implementation:** `client/ui-kit` v2 design tokens, generated from `docs/design/design-tokens.json` v2, which `docs/design/tokens.py` builds per identity from `docs/design/palette.json` (colour, §2), the shared modules in `docs/design/` (this document) and `docs/design/identities/` (each part's values). `tokens.py --check` fails if this document, a part and the generated values differ; the contrast report and the reference page `design-language.html` come from the same run. v1's generator and outputs are archived, unbuilt, in `archive/ui-v1/docs-design/` (task P5). No view ever uses a raw colour, size or duration; it uses a token from this document.
-> **Status:** v2.1 draft, 2026-12-09: split into a shared document and identity parts (D11); one filled part, two slots (§0); owner sign-off (Q2) pending. (v2.0 described one identity in one document; v1.9, the calm indigo language that desktop v1 was built with, is in git history.)
+> **Status:** v2.1 draft, 2026-12-09: split into a shared document and identity parts (D11); the parts are filled by D11–D13 (§0 gives each one's status); owner sign-off (Q2) pending. (v2.0 described one identity in one document; v1.9, the calm indigo language that desktop v1 was built with, is in git history.)
 
 ---
 
@@ -12,13 +12,13 @@ Kizuna has three identities. Each is a whole look: a person picks one, and it ch
 
 | Identity | Part | Status | Icon weight | Mark weight | D0 page |
 |---|---|---|---|---|---|
-| **Matsuri** (祭り, festival) | [`docs/04-identity-matsuri.md`](04-identity-matsuri.md) | slot (D12) | duotone | regular | [`matsuri.html`](design/identity/matsuri.html) |
+| **Matsuri** (祭り, festival) | [`docs/04-identity-matsuri.md`](04-identity-matsuri.md) | filled (D12) | duotone | regular | [`matsuri.html`](design/identity/matsuri.html) |
 | **Washi** (和紙, hand-made paper) | [`docs/04-identity-washi.md`](04-identity-washi.md) | filled (D11) | regular | regular | [`washi.html`](design/identity/washi.html) |
 | **Sumi** (墨, ink) | [`docs/04-identity-sumi.md`](04-identity-sumi.md) | slot (D13) | light | light | [`sumi.html`](design/identity/sumi.html) |
 
-Matsuri is the default identity. Until its part is filled, the app and the generators use the **effective default**, the first filled identity in this order (Washi). A slot is listed, never built or checked; `tokens.py --strict` fails while any identity is a slot, and Q2 and K1 need it to pass.
+Matsuri is the default identity. The app and the generators use the **effective default**: the default identity when its part is filled, otherwise the first filled identity in this order. Today they are the same (Matsuri). A slot is listed, never built or checked; `tokens.py --strict` fails while any identity is a slot, and Q2 and K1 need it to pass.
 
-**What an identity gives** (its part): colour values (scales, the six people hues, every token in four themes); its faces and every role's size, line height, weight and the tracking it wishes; radii and line widths; shadow layers, the rim and the high-contrast outline; both values of every **D** token; durations, curves, springs, the burst and the icon motion values; the icon weight and the mark weight (§8.2). Both weights stay proposed until the owner has seen the icon weights page. Its personality and voice notes sit there too.
+**What an identity gives** (its part): colour values (scales, the six people hues, every token in four themes); its faces and every role's size, line height, weight and the tracking it wishes; radii and line widths; shadow layers, the rim and the high-contrast outline; both values of every **D** token; durations, curves, springs, the burst and the icon motion values; the icon weight and the mark weight (§8.2), all three approved by the owner on 2026-12-09 after seeing the icon weights page. Its personality and voice notes sit there too.
 
 **What an identity never changes** (this document): token names, uses and which tokens exist; step roles, contrast minimums and the pairs checked; type roles and their jobs; the space scale, fixed sizes, layout and breakpoints; elevation levels and what each means; which tokens change with density; the icon library, its mapping and the active set; the one emoji set (Noto); components (§9), states (§10), accessibility (§11) and the voice rules (§12). Shared in every identity, by the owner's decision: compact density, person-coloured names and the reaction burst; no window vibrancy; hover, press and switches are instant; no saturation setting.
 

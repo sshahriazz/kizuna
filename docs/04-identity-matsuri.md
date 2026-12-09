@@ -1,47 +1,511 @@
 # Kizuna design language v2 · identity part: Matsuri (祭り)
 
-> **Matsuri** (祭り, festival). **A part of** [docs/04-DESIGN-LANGUAGE.md](04-DESIGN-LANGUAGE.md): the shared rules, names and uses are there (§0 says what a part holds and how a slot is filled).
-> **Status:** a slot. D12 fills it from the D0 page and its data, with the generator inputs `docs/design/identities/matsuri_*.py` (every variable is None until then). Until it is filled, Matsuri is not built, not checked and not offered in the identity picker (it is the default identity, so the app opens on the effective default meanwhile).
+> **Matsuri** (祭り, festival): bright, bouncy, bold, together; the place your communities gather, where every person has a colour and a reaction feels like a cheer. **Accent:** fuchsia (OKLCH hue 352) on plum-tinted neutrals (hue 312).
+> **A part of** [docs/04-DESIGN-LANGUAGE.md](04-DESIGN-LANGUAGE.md): the shared rules, names and uses are there (§0 says what a part holds); this part gives Matsuri's values and its own wishes. Generator inputs: `docs/design/identities/matsuri.py` and `matsuri_*.py`. D0 page: [`docs/design/identity/matsuri.html`](design/identity/matsuri.html) and its data `identity/matsuri.json`, the page the owner chose from (Q1, 2026-12-08).
+> **Status:** filled (D12) from the D0 page; every number is checked by `tokens.py --check`. Matsuri is the default identity, and now that its part is filled it is also the effective default (docs/04 §0): the app and the reference page open on it. The icon weight (§8), Phosphor duotone, was approved by the owner on 2026-12-09.
 
 ## 1. Personality and principles
 
-_Slot: D12 writes this from [matsuri.html](design/identity/matsuri.html) and `identity/matsuri.json`._
+Matsuri is a festival: lanterns, colour and people together. It is for communities first (lots of people, lots of reactions, lots of joy), loud where people are (names, avatars, reactions) and calm where you read.
 
-**Known D0 conflicts with shared rules** (to resolve when the slot is filled; each needs the lead's or the owner's answer):
+- **Celebrate people.** Everyone gets one of six colours. Names and avatars carry it, so a busy channel reads as faces, not text (§2, People).
+- **Chunky and pressable.** 2-px lines, big radii and hard shadows with no blur make controls look like stickers; pressing one flattens its shadow (§4, §5).
+- **Bounce with meaning.** Springs overshoot only for delight, and in the shared rules that is only the reaction you add (docs/04 §7). Navigation never bounces.
+- **Loud accent, small doses.** Fuchsia is you and your actions. The canvas stays a soft plum-white, so the colour has somewhere to land.
+- **Play stops at the message.** Text is calm and readable at 14.5 px with a generous line height; decoration lives around it, never inside it (§3).
+- **Voice.** The shared voice (docs/04 §12); the page gave Matsuri none of its own.
 
-- People hues 22 and 310 sit 30° and 42° from the accent (352); docs/04 §2 asks for 50°.
-- In light, `bg-raised` equals `bg-overlay` and `bg-sunken` equals `bg-sidebar`; docs/04 §2.2 needs every surface distinct in light and dark.
-- The page colours code with its own `code-text`, which is not a shared token: adding it follows the extension rule (docs/04 §0).
-- Hard, unblurred shadows on rail tiles, the send button and the pill, where docs/04 §9 gives those none.
-- Headings want tracking; GPUI draws 0, so the part records it as a wish (docs/04 §3.2).
-- 2-px tile and avatar borders: these become line tokens (`line-stack` and others, docs/04 §4), never raw widths.
+The D0 page listed a sixth thing, its delight moments: a send plane that flies off, toasts and the unread pill that bounce, typing dots that hop. The shared rules keep one delight moment for every identity (the reaction burst, docs/04 §7), so those are Matsuri's wishes below.
+
+### How the D0 page meets the shared rules
+
+Where the page and docs/04 differ, the shared rule holds and the page's way is kept as a wish (below) or, where only a shared change could keep it, prepared for the owner as a proposal (the last list in this section).
+
+| The D0 page | The shared rule | Matsuri |
+|---|---|---|
+| People hues 22, 75, 150, 205, 262 and 310; 22 and 310 sit 30° and 42° from the accent | No person's hue within 50° of yours (docs/04 §2.1) | 42, 80, 150, 205, 258 and 298 (§2, People): the smallest move that keeps the page's spread, with 298 clear of the 50° line |
+| In light, `bg-raised` equals `bg-overlay` (white); `bg-sunken` equals `bg-sidebar` in both themes | Every surface distinct in light and dark (docs/04 §2.2) | `bg-raised` a hair off white, `bg-sunken` a hair below the sidebar (light) and above the rail (dark); the difference is invisible |
+| Hover and pressed are opaque steps (neutral 4 and 5) | State layers are translucent (docs/04 §2.2) | Plum ink at 7.5 % and 13 % in light, plum-white at 7 % and 12 % in dark. Light hover lands a shade paler than the page's (`#efeaf2` against `#ebe4f0` on `bg-app`), because names are checked on every hovered tint |
+| Names checked on three surfaces; names L 0.50 (light) and 0.38 (high-contrast light) | Names are checked on all twelve message surfaces (docs/04 §2.3) | Names L 0.48 and 0.37 |
+| Dark `danger` 9 and 10 at L 0.56 and 0.52; dark `text-muted` L 0.73 | Presence 3:1 on every surface it sits on; muted text 4.5:1 on pressed rows | 0.575 and 0.53; 0.75 |
+| High-contrast `accent-border` stays at the light and dark step 7 (about 1.9:1), though the page promises outlines at 4.5:1 | High-contrast outlines are strong | Deepened in high-contrast light (6.0:1 on white) and lightened in high-contrast dark (7.2:1 on `bg-app`), as the page promised |
+| High-contrast themes extend light and dark, so they keep the sticker shadows | High contrast has no drop shadows: a `border-strong` edge, and an outline from level 3 (docs/04 §4.1) | As the shared rule (§5) |
+| Buttons at radius 14, small buttons 10, count badges 8, reaction chips 12 | Buttons are `radius-sm`; count badges, chips and reactions `radius-full` | Buttons 12; round count badges, chips and reactions (§4) |
+| 2-px outlines on everything interactive | Lines have tokens (docs/04 §4) | `line-edge`, `line-strong` and `line-control` at 2 (§4) |
+| Pane dividers and day rules at 1 and 2, card edges at 2 | `line-edge` is every raised edge and every divider | Dividers become 2 too (§4); see proposal P4 |
+| Message avatars 40 (compact 32) | Avatars come in nine sizes, with presence sized per size (docs/04 §4) | 38 (compact 32) (§6) |
+| Compact message padding 3 | A 4-px grid | 4 (§6) |
+| Body 14.5 / 22.5, the day label 12 / 21.6 | Whole-pixel line heights | 14.5 / 22 and 12 / 22 (§3) |
+| Weight 600 asked for in about sixteen places (selected row, counts, buttons) but never loaded, so drawn at 700 | Each part's weights are bundled styles | 700, as the owner saw it (§3) |
+| `caption` set at 800 in the type ramp; timestamps drawn at 400 in the channel | One weight per role, variants named by docs/04 §3.2 | 700, the weight the page's counts drew at; 800 for category and day labels is a wish (§3) |
+| Hover 80 ms, press 60 ms | Hover, press and switches are instant (owner) | Instant |
+| Fluent Emoji 3D | One emoji set, Noto (owner) | Noto |
+| Code on a dark card in both themes, with its own `code-text` | Code sits on `code-bg` in `text-primary`; no `code-text` token | Light code sits on `bg-sunken` (§2); see proposal P1 |
+| Toasts and the pill bounce (`spring-bounce` 320/20); the plane flies off and a new one pops in; the bell grows to 1.12; the smile wiggles | Only the reaction you add overshoots; icon moments never grow past 1 (docs/04 §7, §8.6) | Wishes (§7) |
+| The reaction emoji's `spring-pop` (420/14, about 32 % overshoot: from 50 % to about 116 %, though the caption said past 125 %) | `spring-lift` overshoots "only a little" (docs/04 §7.1) | 420/18: about 21 %, from 50 % to about 111 % (§7) |
+| Typing dots hop in a wave in three person colours | The shared typing line | Shared; a wish |
+| Rail tile monograms in the title face | Tiles take the avatar initials' face | Plus Jakarta Sans 700; a wish |
+| Rounded-square avatars and squircle rail tiles, each with a 2-px `border-strong` outline | Avatars and tiles are round, with no outline | Round, no outline; see proposal P2 |
+| The selected nav row has an inset 2-px `accent-border` ring | No line token draws it | A wish |
+| A round 36-px send button with its own 2-px shadow | Send is a square primary button at `size-control-sm`, `radius-sm`, `shadow-button` (docs/04 §9.3) | As the shared rule; a wish |
+| Hard 2- and 3-px shadows on reaction chips, chips and rail tiles | No shadow on anything repeated in a list (docs/04 §4.1) | None; see proposal P3 |
+| Headings tracked tighter (−4 %, −2.5 %), category and day labels and avatar initials looser (+2 %), tile monograms +1 % | GPUI draws tracking 0 (docs/04 §3.2) | Wishes (§3) |
+| Card, file, reaction and message outlines in `border-strong`; dividers 1 px in `border-subtle` | Raised edges and dividers are both `line-edge` in `border-subtle` | Card edges are `border-subtle` (1.5:1 on `bg-raised` in light, against the page's 2.4:1); see proposal P4 |
+
+**Wishes** (each needs the owner's approval to become a shared rule, docs/04 §0):
+
+- Tracking: `display` −4 % and `title` −2.5 % (in the ramp, §3); category and day labels and avatar initials +2 %; rail tile monograms +1 %. A tightened cut of Bricolage is the only way while GPUI has no letter spacing.
+- Category and day labels at 800, a weight heavier than `caption`'s 700.
+- Rail tile monograms in Bricolage Grotesque 800.
+- The selected nav row's inset 2-px `accent-border` ring.
+- A round 36-px send button with a 2-px sticker shadow.
+- Message avatars at 40 px.
+- Delight beyond the reaction: the toast and the unread pill spring up with one overshoot; the send plane flies off and a new one springs in; the bell grows while it swings; the add-reaction smile wiggles; the reaction emoji springs past 125 %; the typing dots hop in a wave in three person colours.
+
+**Proposed to the owner** (each is a separate change after this part's own, prepared as docs/04 §0 asks: what changes, why, the checks, and Washi's no-op; until the owner answers, the shared rule above holds):
+
+- **P1, code on a dark card:** an extension `code-text`, so code can sit on a dark plum card in light too, as on the page.
+
+- **P2, sticker avatars and tiles:** avatar and tile corners as a fraction of their size, and an avatar outline line, so Matsuri can have the page's rounded squares and squircles with their 2-px outline.
+
+- **P3, sticker shadows:** a `shadow-sticker` level for reaction chips and rail tiles, one zero-blur layer, relaxing "no shadow in lists" to "no blurred shadow in lists".
+
+- **P4, sticker edges:** an edge colour for raised and interactive things at rest and a divider line apart from it, so cards and chips keep the page's dark 2-px outline while dividers stay at 1 px.
 
 ## 2. Colour
 
-_Slot: D12 writes this from [matsuri.html](design/identity/matsuri.html) and `identity/matsuri.json`._
+Values come from `docs/design/identities/matsuri_colour.py` through `palette.py`; the tables below are `python3 docs/design/palette.py --markdown matsuri`. docs/04 §2 gives the names, the step roles, the uses and the contrast rules.
+
+### Scales
+
+Every scale uses the D0 page's lightness ladder per base theme, so step *n* has the same job and about the same lightness in every hue; chroma tapers towards both ends, and a few of steps 9–12 are tuned where a contrast pair needs it (the page's values, except dark `danger` 9 and 10, a little lighter so presence holds 3:1 on `bg-overlay`). Chroma is reduced where a colour would fall outside sRGB, keeping hue and lightness. The high-contrast themes start from the light or dark scales and replace the values that need to be stronger (listed in `matsuri_colour.py`, `HC`): white or near-black surfaces, a wine-coloured fuchsia in light and a pale pink in dark.
+
+| Scale | Hue | Character |
+|---|---|---|
+| `neutral` | 312 | Plum-tinted (chroma up to 0.030), so greys feel festive rather than corporate; a deep night plum in dark |
+| `accent` | 352 | Fuchsia: loud in small doses, far from indigo, blurple and aubergine |
+| `success` | 162 | Mint green |
+| `warning` | 72 | Marigold |
+| `danger` | 32 | Vermilion |
+| `info` | 236 | Sky blue |
+
+| Scale | Theme | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `neutral` | light | `#fdfbff` | `#f8f4fc` | `#f2ecf6` | `#ebe4f0` | `#e4dce9` | `#d9d0df` | `#c8bece` | `#ada3b3` | `#857c8c` | `#766e7c` | `#5f5765` | `#221927` |
+| `neutral` | dark | `#131114` | `#1a161c` | `#221d25` | `#29242d` | `#312b35` | `#3b3440` | `#4a424f` | `#625968` | `#8b8292` | `#9a91a1` | `#c6bdcc` | `#f7ebff` |
+| `accent` | light | `#fffafc` | `#fff2f7` | `#ffe7f0` | `#ffdcea` | `#ffd0e3` | `#ffbfda` | `#ffa1cb` | `#fd6db4` | `#cc1182` | `#b60372` | `#af0f6f` | `#590737` |
+| `accent` | dark | `#250215` | `#2f041b` | `#3d0324` | `#4a012c` | `#570034` | `#67003f` | `#7f004e` | `#a31368` | `#f978b6` | `#ff92c4` | `#ff9ec9` | `#ffe7f0` |
+| `success` | light | `#f4fff9` | `#e6fcf0` | `#d7f8e6` | `#c7f4dc` | `#b6eed1` | `#a2e6c3` | `#83d7af` | `#56bf90` | `#009163` | `#00875b` | `#006f4b` | `#002415` |
+| `success` | dark | `#00170c` | `#001e11` | `#002717` | `#002f1d` | `#003823` | `#00432b` | `#005337` | `#006f4a` | `#3ed196` | `#2eae7c` | `#7be3b3` | `#d8fae8` |
+| `warning` | light | `#fffbf6` | `#fff4e7` | `#ffebd3` | `#ffe2bf` | `#ffd8a9` | `#f9cb92` | `#eeb771` | `#d99940` | `#be7c00` | `#9b6400` | `#885700` | `#2b1800` |
+| `warning` | dark | `#1c0e00` | `#241400` | `#2e1a00` | `#372100` | `#412700` | `#4e3000` | `#613d00` | `#805200` | `#ffb346` | `#ca8405` | `#ffc57b` | `#ffedd8` |
+| `danger` | light | `#fffbfa` | `#fff3f0` | `#ffe9e4` | `#ffdfd8` | `#ffd4cb` | `#ffc4b8` | `#ffa998` | `#fd7b63` | `#c8331a` | `#b3260e` | `#b62a12` | `#3c0400` |
+| `danger` | dark | `#260502` | `#2f0904` | `#3d0b04` | `#4b0b03` | `#590c02` | `#681204` | `#801907` | `#a42a16` | `#cd422a` | `#ba3822` | `#fca391` | `#ffebe7` |
+| `info` | light | `#f8fcff` | `#ecf8ff` | `#def2ff` | `#cfecff` | `#bee6ff` | `#a5ddff` | `#85ccf7` | `#5ab2e4` | `#0084ba` | `#007bad` | `#006894` | `#002031` |
+| `info` | dark | `#001420` | `#001a29` | `#002234` | `#002a3f` | `#00324a` | `#003c58` | `#004b6c` | `#00658f` | `#5cbcf3` | `#37a0d7` | `#90d4fe` | `#e1f3ff` |
+
+### People
+
+The page's people hues were 22, 75, 150, 205, 262 and 310. 22 sat 30° from the accent and 310 sat 42°, so they moved to 42 and 298, the nearest hues outside the 50° line (298 with a little room). 75 and 262 moved 5° and 4° (to 80 and 258) to keep the spread between neighbours. Slot 1 is now a tangerine rather than the page's coral-red, because no red stays 50° from a fuchsia.
+
+| Slot | Hue | Colour | Avatar fill | Name |
+|---|---|---|---|---|
+| 1 | 42 | Tangerine | `avatar-1` | `name-1` |
+| 2 | 80 | Amber | `avatar-2` | `name-2` |
+| 3 | 150 | Mint | `avatar-3` | `name-3` |
+| 4 | 205 | Lagoon | `avatar-4` | `name-4` |
+| 5 | 258 | Periwinkle | `avatar-5` | `name-5` |
+| 6 | 298 | Grape | `avatar-6` | `name-6` |
+| you | 352 | Fuchsia (the accent) | `avatar-self` | `name-self` |
+
+Avatars are pastel stickers with dark initials (`text-on-avatar`), names are strong. Each theme uses one lightness and chroma for all avatar fills and one for all names, so every person is equally readable: avatars L 0.87 / C 0.09 (light), 0.76 / 0.11 (dark), 0.90 / 0.07 (high-contrast light), 0.85 / 0.09 (high-contrast dark); names L 0.48 / C 0.15 (light), 0.82 / 0.11 (dark), 0.37 / 0.12 (high-contrast light), 0.88 / 0.09 (high-contrast dark). The light names are 0.02 darker than the page's and the high-contrast light names 0.01, because the shared rules check names on all twelve message surfaces, hovered tints included.
+
+### Values
+
+State layers are plum ink in the light themes and plum-white in the dark ones. `shadow-ink` is a deep plum in light (the page's `rgb(70 20 90)`) and black in dark. `bg-highlight` is a warm marker yellow. There is no rim. Code sits on `bg-sunken` in light and on a darker plum than the rail in dark (proposal P1 would make light code a dark card too).
+
+| Token | Light | Dark | HC light | HC dark |
+|---|---|---|---|---|
+| `bg-rail` | `#f2ecf6` | `#110a15` | `#f8f4fc` | `#000000` |
+| `bg-sunken` | `#f6f0f9` | `#100d12` | `#fdfbff` | `#000000` |
+| `bg-sidebar` | `#f8f4fc` | `#131114` | `#fdfbff` | `#000000` |
+| `bg-app` | `#fdfbff` | `#1a161c` | `#ffffff` | `#0a050d` |
+| `bg-raised` | `#fefdff` | `#221d25` | `#ffffff` | `#150e19` |
+| `bg-overlay` | `#ffffff` | `#29242d` | `#ffffff` | `#1c1521` |
+| `scrim` | `#22132b66` | `#00000099` | `#22132b99` | `#000000cc` |
+| `rim-light` | `#ffffff00` | `#ffffff00` | `#ffffff00` | `#ffffff00` |
+| `shadow-ink` | `#46145a` | `#000000` | `#46145a` | `#000000` |
+| `shimmer` | `#ffffff99` | `#ffffff14` | `#ffffff99` | `#ffffff1a` |
+| `bg-hover` | `#3e1a5113` | `#f8f3fb12` | `#3e1a5117` | `#f8f3fb1f` |
+| `bg-control` | `#3e1a511a` | `#f8f3fb17` | `#3e1a5114` | `#f8f3fb1a` |
+| `bg-pressed` | `#3e1a5121` | `#f8f3fb1f` | `#3e1a5129` | `#f8f3fb2e` |
+| `bg-selected` | `#ffdcea` | `#4a012c` | `#ffe7f0` | `#501f37` |
+| `bg-highlight` | `#fdf1c3` | `#37290a` | `#fcebae` | `#302100` |
+| `text-selection` | `#cc118238` | `#f978b652` | `#cc11824c` | `#f978b666` |
+| `border-subtle` | `#d9d0df` | `#3b3440` | `#6e6574` | `#79717e` |
+| `border-strong` | `#ada3b3` | `#4a424f` | `#473f4c` | `#a9a1ae` |
+| `border-control` | `#857c8c` | `#8b8292` | `#473f4c` | `#b2abb7` |
+| `text-primary` | `#221927` | `#f7ebff` | `#0f0813` | `#ffffff` |
+| `text-secondary` | `#443c4a` | `#c6bdcc` | `#28212d` | `#eae6ee` |
+| `text-muted` | `#5f5765` | `#b3aab8` | `#3a323f` | `#dbd5de` |
+| `text-disabled` | `#ada3b3` | `#625968` | `#ada3b3` | `#625968` |
+| `accent-solid` | `#cc1182` | `#f978b6` | `#8b0657` | `#ffafd1` |
+| `accent-solid-hover` | `#b60372` | `#ff92c4` | `#710045` | `#ffcee2` |
+| `accent-subtle` | `#ffe7f0` | `#3d0324` | `#ffe7f0` | `#3d0324` |
+| `accent-border` | `#ffa1cb` | `#7f004e` | `#a93772` | `#d381a6` |
+| `accent-text` | `#af0f6f` | `#ff9ec9` | `#810850` | `#ffbfda` |
+| `text-on-accent` | `#ffffff` | `#131114` | `#ffffff` | `#000000` |
+| `focus-ring` | `#cc1182` | `#f978b6` | `#810850` | `#ffbfda` |
+| `mention-bg` | `#fff2f7` | `#2f041b` | `#fff2f7` | `#310f20` |
+| `mention-pill-bg` | `#ffdcea` | `#4a012c` | `#ffdcea` | `#651e43` |
+| `mention-pill-text` | `#590737` | `#ffe7f0` | `#560334` | `#ffffff` |
+| `unread-dot` | `#cc1182` | `#f978b6` | `#810850` | `#ffbfda` |
+| `code-bg` | `#f6f0f9` | `#0d0611` | `#fdfbff` | `#000000` |
+| `code-keyword` | `#af0f6f` | `#f99dc6` | `#78094b` | `#ffbfda` |
+| `code-string` | `#006f4b` | `#7be3b3` | `#004d32` | `#91eec1` |
+| `code-comment` | `#685f6e` | `#afa7b5` | `#3a323f` | `#d1cbd5` |
+| `success-bg` | `#d7f8e6` | `#002717` | `#d7f8e6` | `#002717` |
+| `success-border` | `#83d7af` | `#005337` | `#83d7af` | `#005337` |
+| `success-text` | `#006f4b` | `#7be3b3` | `#004d32` | `#91eec1` |
+| `success-solid` | `#009163` | `#3ed196` | `#006644` | `#5cdda5` |
+| `warning-bg` | `#ffebd3` | `#2e1a00` | `#ffebd3` | `#2e1a00` |
+| `warning-border` | `#eeb771` | `#613d00` | `#eeb771` | `#613d00` |
+| `warning-text` | `#885700` | `#ffc57b` | `#5d3a00` | `#ffce91` |
+| `warning-solid` | `#be7c00` | `#ffb346` | `#7d5002` | `#ffbc63` |
+| `danger-bg` | `#ffe9e4` | `#3d0b04` | `#ffe9e4` | `#3d0b04` |
+| `danger-border` | `#ffa998` | `#801907` | `#ffa998` | `#801907` |
+| `danger-text` | `#b62a12` | `#fca391` | `#861501` | `#ffbfb2` |
+| `danger-solid` | `#c8331a` | `#cd422a` | `#971d08` | `#ff9782` |
+| `danger-solid-hover` | `#b3260e` | `#ba3822` | `#7c1403` | `#ffbfb2` |
+| `text-on-danger` | `#ffffff` | `#ffffff` | `#ffffff` | `#000000` |
+| `info-bg` | `#def2ff` | `#002234` | `#def2ff` | `#002234` |
+| `info-border` | `#85ccf7` | `#004b6c` | `#85ccf7` | `#004b6c` |
+| `info-text` | `#006894` | `#90d4fe` | `#004868` | `#a5ddff` |
+| `info-solid` | `#0084ba` | `#5cbcf3` | `#005c83` | `#73c9fb` |
+| `presence-online` | `#009163` | `#3ed196` | `#006644` | `#5cdda5` |
+| `presence-idle` | `#be7c00` | `#ffb346` | `#7d5002` | `#ffbc63` |
+| `presence-dnd` | `#c8331a` | `#cd422a` | `#971d08` | `#ff9782` |
+| `presence-offline` | `#857c8c` | `#8b8292` | `#56505b` | `#b5aebb` |
+| `text-on-avatar` | `#241b2a` | `#1b1220` | `#0f0813` | `#000000` |
+| `avatar-1` | `#ffc5af` | `#ec9979` | `#ffd3c2` | `#ffbca2` |
+| `avatar-2` | `#f4ce90` | `#d6a95b` | `#f7daaa` | `#edc889` |
+| `avatar-3` | `#aae5b5` | `#7cc58c` | `#beecc6` | `#a4dfaf` |
+| `avatar-4` | `#88e6f0` | `#47c5d2` | `#a6ecf4` | `#82dfea` |
+| `avatar-5` | `#bbd6ff` | `#85b3f7` | `#cae0ff` | `#b0d0ff` |
+| `avatar-6` | `#dacbff` | `#b9a2ee` | `#e2d7ff` | `#d4c2ff` |
+| `avatar-self` | `#ffbfda` | `#e793b8` | `#ffcee2` | `#fdb6d4` |
+| `name-1` | `#9d3900` | `#ffad8d` | `#6e2500` | `#ffcab5` |
+| `name-2` | `#7b5600` | `#eabc6e` | `#553a00` | `#f7d293` |
+| `name-3` | `#007131` | `#8fd89e` | `#004e20` | `#ade9b8` |
+| `name-4` | `#006b74` | `#5ed9e6` | `#004950` | `#8ce9f4` |
+| `name-5` | `#1d5ab0` | `#a0c6ff` | `#0e3d7d` | `#c0d9ff` |
+| `name-6` | `#6a45a6` | `#ccb6ff` | `#492d76` | `#dccfff` |
+| `name-self` | `#982f66` | `#fca6cc` | `#6c1c46` | `#ffc4dd` |
+
+### Steps
+
+Which of Matsuri's tokens sit on which step (docs/04 §2.1 gives each step's role):
+
+| Step | Typical tokens |
+|---|---|
+| 1 | `bg-app` (light), `bg-sidebar` and `text-on-accent` (dark) |
+| 2 | `bg-sidebar` (light), `bg-app` (dark), `mention-bg` |
+| 3 | `bg-rail` (light), `bg-raised` (dark), `accent-subtle`, status `-bg` |
+| 4 | `bg-selected`, `mention-pill-bg`, `bg-overlay` (dark) |
+| 5 | none (the page's pressed fill, now a state layer) |
+| 6 | `border-subtle` |
+| 7 | `border-strong` (dark), `accent-border`, status `-border` |
+| 8 | `border-strong` (light), `text-disabled` |
+| 9 | `accent-solid`, `focus-ring`, `unread-dot`, `border-control`, `presence-offline`, status `-solid` |
+| 10 | `accent-solid-hover`, `danger-solid-hover` |
+| 11 | `text-muted` (light), `text-secondary` (dark), `accent-text`, status `-text`, `code-keyword` and `code-string` (light) |
+| 12 | `text-primary`, `mention-pill-text` |
 
 ## 3. Type
 
-_Slot: D12 writes this from [matsuri.html](design/identity/matsuri.html) and `identity/matsuri.json`._
+Matsuri's type: **Plus Jakarta Sans** for everything people read and type, **Bricolage Grotesque** only for the names of places (workspace and channel titles, onboarding and empty-state headlines), **Space Mono** for code. Weight carries the energy: names are ExtraBold, body stays Regular. The values match the Matsuri identity page (*Typography*) that the owner chose.
+
+### Faces
+
+| Face | Family | Designer | Styles | Files | Licence |
+|---|---|---|---|---|---|
+| text | **Plus Jakarta Sans** | Tokotype (Gumpita Rahayu) | 400, 500, 700, 800, italic 400, italic 700 | `PlusJakartaSans-Regular.ttf`, `PlusJakartaSans-Medium.ttf`, `PlusJakartaSans-Bold.ttf`, `PlusJakartaSans-ExtraBold.ttf`, `PlusJakartaSans-Italic.ttf`, `PlusJakartaSans-BoldItalic.ttf` | `PlusJakartaSans-OFL.txt` |
+| title | **Bricolage Grotesque** | Mathieu Triay | 800 | `BricolageGrotesque-ExtraBold.ttf` | `BricolageGrotesque-OFL.txt` |
+| code | **Space Mono** | Colophon Foundry | 400 | `SpaceMono-Regular.ttf` | `SpaceMono-OFL.txt` |
+
+- **Plus Jakarta Sans** (text): a modern, open geometric sans with real personality in its bold weights; reads well at 13–15 px; has tabular figures.
+- **Bricolage Grotesque** (title): a characterful grotesque with ink traps, drawn here at its 14-pt optical size in ExtraBold. The page's font card said "ExtraBold at a display optical size", but the face it drew was the 14-pt one (checked against the file Google Fonts served the page), so that is the approved look.
+- **Space Mono** (code): a quirky, retro monospace that suits code shared in a community; 0/O and 1/l/I are distinct.
+
+### Ramp values
+
+Sizes and line heights are px at 100 %, comfortable density (docs/04 §3.2 gives each role's job).
+
+| Role | Face | Size / line height | Weight | Tracking wished | Figures |
+|---|---|---|---|---|---|
+| `display` | title | 34 / 38 | 800 | −4 % | proportional |
+| `title` | title | 23 / 28 | 800 | −2.5 % | proportional |
+| `heading` | text | 16 / 22 | 800 | 0 % | proportional |
+| `body` | text | 14.5 / 22 | 400 (button 700; mention 800) | 0 % | proportional |
+| `body-strong` | text | 14.5 / 22 | 800 | 0 % | proportional |
+| `label` | text | 14.5 / 20 | 400 (selected 700; unread 700; name 800) | 0 % | proportional |
+| `small` | text | 13 / 20 | 500 | 0 % | proportional |
+| `caption` | text | 12 / 16 (day-divider 22) | 700 | 0 % | tabular |
+| `micro` | text | 11 / 14 | 800 (gutter-time 400) | 0 % | tabular |
+| `code` | code | 12.5 / 20 | 400 | 0 % | fixed width |
+| `body-compact` | text | 14 / 20 | 400 (mention 800) | 0 % | proportional |
+
+- **Variants** (docs/04 §3.2): buttons, tabs, segmented options and the jump pill set `body` at 700; a mention pill sets its role at 800; selected nav rows are `label` at 700 and unread ones at 700; your name in the account strip and every name in the message list are `label` at 800; the day divider's label is `caption` on a 22-px line; the gutter time is `micro` at 400.
+- **No 600.** The page asked for weight 600 in about sixteen places but never loaded it, so the browser drew them at 700; Matsuri uses 700 there, as the owner saw it, and bundles no SemiBold.
+- **Line heights.** The page set body at 14.5 / 22.5 (1.55) and the day label at 12 / 21.6; GPUI lays text on whole pixels, so they are 22 and 22. The page's own name row was 14.5 / 22.
+- **`caption`** is 700. The page's type ramp showed it at 800 ("09:14 · 12 members · TODAY"), but its channel drew timestamps at 400 and counts at 700, and `caption` is every timestamp, count and file detail in the app; 800 stays for category and day labels as a wish.
+- **Tracking wished.** The page tightened `display` by −0.04em and `title` by −0.025em, and loosened category and day labels and avatar initials by +0.02em and tile monograms by +0.01em. GPUI draws tracking 0 (docs/04 §3.2); if it gains letter spacing, these are Matsuri's values. Until then Bricolage titles sit a little looser than on the page; a tightened, renamed cut of Bricolage ExtraBold (OFL 1.1 allows it) is the other way, and needs the owner's approval.
+- **Italic:** `body` italic uses Plus Jakarta Sans Italic and `body-strong` italic uses Plus Jakarta Sans Bold Italic. No ExtraBold Italic is bundled, so `body-strong` (800) drops to 700 in italic. Other weights in italic resolve to the nearest bundled italic (400 or 700). Bricolage Grotesque and Space Mono are never italic or bold: a bold or italic mark over inline code keeps Space Mono 400.
+- **Avatar initials** use Plus Jakarta Sans 700 at 0.38 × the avatar size, in `text-on-avatar` (dark initials on pastel). The rail tile's monogram takes the same face (the page drew it in Bricolage 800: a wish).
+
+### Numerals
+
+| Face | Tabular figures |
+|---|---|
+| text | `tnum` feature |
+| title | none (never for numbers that change) |
+| code | fixed width |
+
+- **Plus Jakarta Sans:** `tnum` is in the font's GSUB (checked in the 2.071 statics); the default figures are proportional (zero 732 units, one 371), the tabular ones are all 600 units wide. It has no tabular colon, so "12:05" keeps a proportional colon between tabular digits.
+- **Bricolage Grotesque** has `tnum` too (629 units in ExtraBold), but the title face never sets numbers that change or need to line up, so none is turned on.
+- **Space Mono:** every glyph is the same width.
+
+### Coverage
+
+Google Fonts lists Latin, Latin Extended and Vietnamese for Plus Jakarta Sans; the per-file coverage of the three bundled faces is not enumerated yet, and K1 lists it from the files. If a workspace or channel name has a character Bricolage doesn't cover, that whole title is drawn in Plus Jakarta Sans 800 at the same size and line height (docs/04 §3.1's title fallback). Some OS time formats put a narrow no-break space (U+202F) before "AM"/"PM"; the formatter's replacement (docs/04 §3.4) covers it whether or not the face has it.
+
+### Font files
+
+All files are TrueType (`glyf` outlines) under the **SIL Open Font License 1.1**, and none declares a Reserved Font Name (checked in each OFL.txt and in name IDs 0 and 13). Sizes are upstream bytes (KB = 1,000 bytes); "deflated" is about what `build.rs` stores in the binary (measured with gzip -9, the same deflate stream with an 18-byte wrapper, so rounded here).
+
+| File to bundle | Upstream source (pin this commit) | Font version | Size | Deflated |
+|---|---|---|---|---|
+| `PlusJakartaSans-Regular.ttf` | `github.com/tokotype/PlusJakartaSans`, `fonts/ttf/PlusJakartaSans-Regular.ttf`, commit `18d1cd2f7ea10481919d2f05c1f7064b7307fc26` (2024-01-18; the latest release is 2.7.1); the Regular is byte-identical to the one at the commit `google/fonts` pins | 2.071 | 129.0 KB | ≈ 57 KB |
+| `PlusJakartaSans-Medium.ttf` | same, `fonts/ttf/PlusJakartaSans-Medium.ttf` | 2.071 | 129.2 KB | ≈ 58 KB |
+| `PlusJakartaSans-Bold.ttf` | same, `fonts/ttf/PlusJakartaSans-Bold.ttf` | 2.071 | 129.0 KB | ≈ 58 KB |
+| `PlusJakartaSans-ExtraBold.ttf` | same, `fonts/ttf/PlusJakartaSans-ExtraBold.ttf` | 2.071 | 128.9 KB | ≈ 57 KB |
+| `PlusJakartaSans-Italic.ttf` | same, `fonts/ttf/PlusJakartaSans-Italic.ttf` | 2.071 | 132.5 KB | ≈ 60 KB |
+| `PlusJakartaSans-BoldItalic.ttf` | same, `fonts/ttf/PlusJakartaSans-BoldItalic.ttf` | 2.071 | 132.8 KB | ≈ 61 KB |
+| `PlusJakartaSans-OFL.txt` | same, `OFL.txt` | — | 4.4 KB | — |
+| `BricolageGrotesque-ExtraBold.ttf` | `github.com/ateliertriay/bricolage`, `fonts/ttf/BricolageGrotesque-ExtraBold.ttf` (the unprefixed static: opsz 14, wdth 100), commit `84745e5b96261ae5f8c6c856e262fe78d1d6efdd` (2023-07-19; the repository has no tags or releases) | 1.001 | 118.0 KB | ≈ 60 KB |
+| `BricolageGrotesque-OFL.txt` | same, `OFL.txt` | — | 4.4 KB | — |
+| `SpaceMono-Regular.ttf` | `github.com/googlefonts/spacemono`, `fonts/ttf/SpaceMono-Regular.ttf`, commit `329858c2c4dbd3476f972a4ae00624b018cf4b81` (2025-01-17); byte-identical to `google/fonts` `ofl/spacemono/SpaceMono-Regular.ttf` (not the processed file the Google Fonts CSS API serves) | 1.003 | 99.4 KB | ≈ 46 KB |
+| `SpaceMono-OFL.txt` | same, `OFL.txt` (not the older `LICENSE.txt`) | — | 4.4 KB | — |
+
+**Total:** about 1.0 MB of font files, about 460 KB deflated in the binary (Washi's set is about 470 KB and 260 KB). If K1 subsets, it uses v1's `pyftsubset` command (`client/ui-kit/assets/fonts/README.md`) and must keep `tnum`.
+
+Not bundled: Plus Jakarta Sans SemiBold (the page drew 600 as 700) and its other weights; Bricolage Grotesque Bold (page chrome only), the 12-pt and 96-pt statics and the variable file (its default is the 96-pt master, about 10 % tighter); Space Mono Bold and the italics.
+
+K1 checks three things in these files: how GPUI resolves name ID 1 against name ID 16 for the Medium and ExtraBold files (they share a typographic family with the Regular), that `tnum` works on Linux, and the coverage above. It also takes the designer credits from name ID 9.
+
+### Cuts
+
+None. Every style the ramp uses exists upstream as a static TTF, and each matches what the page drew glyph for glyph (Plus Jakarta Sans 400, 500, 700, 800 and italic 400 on all 194 glyphs Google served; Bricolage ExtraBold at opsz 14 on all 193). A tracking cut of Bricolage (§3, tracking wished) would be the first, and only with the owner's approval.
 
 ## 4. Shape
 
-_Slot: D12 writes this from [matsuri.html](design/identity/matsuri.html) and `identity/matsuri.json`._
+Chunky: every interactive thing has a 2-px line and a big radius, like a sticker on a page. The page's rows are 12, cards and messages 16, the composer 20 and dialogs 22; the shared rules make its 14-px buttons `radius-sm` (12) and its 12-px reaction chips round (`radius-full`).
+
+### Radii
+
+| Token | px |
+|---|---|
+| `radius-xs` | 6 |
+| `radius-sm` | 12 |
+| `radius-md` | 16 |
+| `radius-lg` | 20 |
+| `radius-xl` | 22 |
+| `radius-full` | 9999 |
+
+Concentric corners hold: a menu (`radius-lg`, 20) around rows (`radius-sm`, 12) with 8 px between, and the composer (20) around its send button (12).
+
+### Lines
+
+Outlines, edges and control borders are 2, as on the page; the focus ring and its halo are 2 each; the bars that carry meaning are 4, the rail's pill 5.
+
+| Token | px |
+|---|---|
+| `line-edge` | 2 |
+| `line-strong` | 2 |
+| `line-control` | 2 |
+| `line-focus` | 2 |
+| `line-halo` | 2 |
+| `line-selected` | 3 |
+| `line-mention` | 4 |
+| `line-tone` | 4 |
+| `line-quote` | 4 |
+| `line-rail-pill` | 5 |
+| `line-badge-ring` | 3 |
+| `line-stack` | 2 |
+| `line-swatch` | 2 |
+| `line-caret` | 2 |
+
+- From the page: the 2-px outline, the 4-px mention bar, the 5-px rail pill and the 3-px cut ring round a badge. `line-selected` (3) and `line-stack` (2) are chosen: the page drew no tab bar, and it drew stacked avatars with no ring.
+- Because `line-edge` is also every divider and pane edge (docs/04 §4), dividers are 2 too, where the page drew them at 1 (proposal P4 would keep them at 1).
 
 ## 5. Depth
 
-_Slot: D12 writes this from [matsuri.html](design/identity/matsuri.html) and `identity/matsuri.json`._
+Matsuri's depth is the D0 page's sticker: **each raised thing sits on a hard shadow straight down, with no blur**, so it looks like a sticker on a page; overlays add one soft shadow under the hard one. Pressing a button removes its shadow (`shadow-pressed`) instead of moving it. In light the page is a plum-white and raised things are a touch whiter; in dark each level is a step lighter, and the black shadows still show as a hard ledge.
+
+The layers are listed in paint order, bottom first (docs/04 §4.1); the colour is `shadow-ink` at the opacity shown.
+
+| Token | Light: (x, y) · blur · spread · opacity, bottom first | Dark: the same, bottom first |
+|---|---|---|
+| `shadow-0` | none | none |
+| `shadow-1` | (0, 3) · 0 · 0 · 26 % | (0, 3) · 0 · 0 · 100 % |
+| `shadow-2` | (0, 4) · 0 · 0 · 26 % | (0, 4) · 0 · 0 · 100 % |
+| `shadow-3` | (0, 14) · 11 · −10 · 24 % + (0, 5) · 0 · 0 · 26 % | (0, 14) · 11 · −10 · 100 % + (0, 5) · 0 · 0 · 100 % |
+| `shadow-4` | (0, 18) · 12 · −10 · 24 % + (0, 6) · 0 · 0 · 26 % | (0, 18) · 12 · −10 · 100 % + (0, 6) · 0 · 0 · 100 % |
+| `shadow-button` | (0, 3) · 0 · 0 · 26 % | (0, 3) · 0 · 0 · 100 % |
+| `shadow-pressed` | none | none |
+| high-contrast outline | from level 3 | (0, 0) · 0 · 2, `border-strong` |
+
+- **From the page.** The hard layer is the page's shadow colour at 2.2 times its alpha: 26 % of a deep plum in light, and in dark 2.2 × 55 %, which clamps to 100 % black. Cards are 3 px (level 1), the composer 4 (level 2), menus and toasts 5 plus the soft layer (level 3); the page had no modal level, so dialogs (level 4) take 6 plus a deeper soft layer. The soft layer is the page's 22-px CSS blur, which is sigma 11 in GPUI; its −10 spread keeps it under the surface, and in GPUI a drop shadow's spread keeps the element's own corner radii.
+- **Cheap and crisp.** A zero-blur layer takes GPUI's exact crisp path in every shader (Metal, wgpu): one quad, no blur pass. Keep sticker elements on whole pixels so the ledge stays sharp. A drop shadow is not cut out under a see-through element, so every surface that casts one is opaque.
+- **`shadow-pressed` is empty**, not the page's `0 0 0`: a zero-offset layer can still leave a hairline of one device pixel where GPUI covers the bounds.
+- **High contrast** has no drop shadows (docs/04 §4.1): levels 1 and 2 turn their edge `border-strong`, levels 3 and 4 add a 2-px outline in the same colour.
+- **No rim** in any theme. The page drew hard shadows on reaction chips and rail tiles as well; the shared rules give things in lists none (proposal P3).
 
 ## 6. Density values
 
-_Slot: D12 writes this from [matsuri.html](design/identity/matsuri.html) and `identity/matsuri.json`._
+Comfortable is the page's medium density; compact is the page's compact column.
+
+| Token | Comfortable | Compact | Use |
+|---|---|---|---|
+| `size-control` | 40 | 32 | Buttons, inputs, selects, segmented controls, field triggers |
+| `size-control-sm` | 32 | 28 | Compact buttons (banners, toasts, the "N new messages" pill), composer tool buttons |
+| `size-icon-button` | 36 | 28 | Icon buttons in headers and toolbars |
+| `size-row-nav` | 34 | 30 | Sidebar and side-navigation rows |
+| `size-row-menu` | 34 | 28 | Menu, list-box and mention-picker rows |
+| `size-row-line` | 44 | 36 | One-line list rows with an avatar (members, people, search results) |
+| `size-chip` | 32 | 28 | Filter and removable chips |
+| `size-reaction` | 30 | 24 | Reaction chips |
+| `size-check` | 20 | 18 | Checkbox box and radio circle |
+| `size-icon-control` | 18 | 16 | Icon buttons, header actions, composer tools |
+| `size-emoji-reaction` | 18 | 16 | Emoji in a reaction chip, in a fixed box of this size |
+| `size-emoji-jumbo` | 48 | 40 | Emoji in a message that is only emoji (jumbo) |
+| `size-avatar-message` | 38 | 32 | Avatar in the message column |
+| `size-avatar-row` | 24 | 20 | DMs in the sidebar, avatar stacks |
+| `size-rail-tile` | 48 | 40 | Round workspace tiles on the rail |
+| `layout-rail` | 76 | 64 | Workspace rail |
+| `layout-sidebar` | 256 | 240 | Sidebar default width; collapsible |
+| `layout-header` | 62 | 52 | Pane header height (also the sidebar head) |
+| `space-rail-gap` | 12 | 8 | Between workspace tiles on the rail |
+| `space-sidebar-inset` | 10 | 8 | Sidebar rows inset from the sidebar's edges |
+| `space-row-x` | 10 | 8 | Padding in nav and menu rows |
+| `space-row-icon` | 10 | 8 | Icon to label in rows |
+| `space-row-gap` | 2 | 0 | Between nav rows |
+| `space-section` | 16 | 12 | Above a sidebar section heading |
+| `space-message-plate` | 8 | 4 | Message plate from the pane edge |
+| `space-message-x` | 12 | 10 | Padding inside the message plate |
+| `space-message-y` | 6 | 4 | Above and below each message |
+| `space-message-group` | 10 | 6 | More above a new author's run |
+| `space-avatar-gap` | 14 | 10 | Avatar to text |
+| `space-day` | 14 | 10 | Above and below a day divider |
+| `space-composer-edge` | 14 | 10 | Composer from the pane's sides and bottom |
+| `space-composer-field` | 12 × 14 | 8 × 12 | Composer field padding, vertical × horizontal |
+| `space-button-x` | 16 | 12 | Button side padding |
+
+- **From the page:** rows 34 / 30, the rail tile 48 in a 76-px rail (compact 40 in 64), the header 62 / 52, the composer 14 / 10 from the edges, message padding 6 and 10 px between people. Two values moved: the message avatar is 38, a shared avatar size, where the page drew 40 (compact 32 is the page's); and compact message padding is 4, on the grid, where the page had 3.
+- Gaps between people: 6 + 10 + 6 = 22 px in comfortable, 4 + 6 + 4 = 14 px in compact.
+- Compact density never goes below the 24-px target: reactions are 24.
 
 ## 7. Motion values
 
-_Slot: D12 writes this from [matsuri.html](design/identity/matsuri.html) and `identity/matsuri.json`._
+Matsuri's motion is springier than Washi's, in the same shared catalogue (docs/04 §7): things arrive quickly and land firmly, exits are shorter than entrances, and the one bounce is the reaction you add. Hover, press and channel or workspace switches are instant in every identity, so the page's 80-ms hover and 60-ms press are gone.
+
+**Durations** (in and exit):
+
+| Token | In | Exit |
+|---|---|---|
+| `duration-micro` | 80 ms | 60 ms |
+| `duration-small` | 120 ms | 80 ms |
+| `duration-medium` | 160 ms | 140 ms |
+| `duration-large` | 240 ms | 160 ms |
+| `duration-page` | 320 ms | 220 ms |
+
+**Special durations:**
+
+| Token | Value |
+|---|---|
+| `duration-settle` | 520 ms |
+| `duration-burst` | 390 ms |
+| `duration-loop` | 1100 ms |
+| `duration-pulse` | 1400 ms |
+| `duration-spin` | 800 ms |
+
+**Easing curves:**
+
+| Token | Value | Character | SVG `Easing` |
+|---|---|---|---|
+| `ease-enter` | `cubic-bezier(0.2, 0.9, 0.3, 1)` | Snappy start, firm landing | `EaseOutQuint` |
+| `ease-exit` | `cubic-bezier(0.4, 0, 1, 1)` | Leaves quickly | `Quadratic` |
+| `ease-move` | `cubic-bezier(0.3, 0, 0.2, 1)` | Quick and decisive | `EaseInOut` |
+| `ease-settle` | `cubic-bezier(0.42, 0, 0.58, 1)` | Even | `EaseInOut` |
+| `ease-linear` | `linear` | Constant | `Linear` |
+
+**Springs:**
+
+| Token | Stiffness, damping, mass | Damping ratio ζ | Overshoot | Time to 95 % / 99 % |
+|---|---|---|---|---|
+| `spring-settle` | 300, 34, 1 | 0.98 | none visible | about 270 / 370 ms |
+| `spring-snug` | 520, 46, 1 | 1.01 | none (critically damped) | about 210 / 300 ms |
+| `spring-lift` | 420, 18, 1 | 0.44 | about 21 % of the travel (from 50 %: peaks near 111 %) | about 105 ms to 95 %, settled by about 430 ms |
+
+**The burst and the emoji you add:**
+
+| Burst | Value |
+|---|---|
+| Dots on the ring | 8 |
+| Ring radius | 15 → 35 px |
+| Ring scale | 50 % → 115 % |
+| Alpha | 1 → 0 |
+| The emoji you add grows from | 50 % |
+| The emoji's growth, at most | 11 px |
+
+**Icon motion values** (docs/04 §8.6 says what each is for):
+
+| Token | Value |
+|---|---|
+| `icon-nudge` | 4 px |
+| `icon-dip` | 3 px |
+| `icon-swing` | 18° |
+| `duration-swing` | 690 ms |
+| `icon-grow-from` | 0.5 |
+| `icon-press-from` | 0.7 |
+| `icon-press-turn` | −20° |
+| `icon-sway` | 12° |
+
+At 60 Hz the icon moments (docs/04 §8.6) and the burst run about this many frames: copy 5, chevron 7, inbox 12, send 17, bell 41, the burst 23. The bell's peaks are about +14.8°, −9.0°, +4.7°, −1.8°.
+
+- **From the page:** a message fades in over 160 ms and a toast fades out over 140 (`duration-medium`); panels open in 240 and close in 160 (`duration-large`); the fresh wash settles in 520 (`duration-settle`); the burst is 390 ms; the typing loop is 1100 ms. `ease-enter` is the page's panel curve and `ease-exit` its quick ease-out.
+- **Springs:** `spring-settle` is the page's `spring-firm` (300/34) and `spring-snug` a stiffer critically damped one. `spring-lift` is the page's `spring-pop` (420/14) with more damping: the page's own numbers overshoot about 32 % (from 50 % to about 116 %; the caption's "past 125 %" came from the CSS curve, not the spring), and docs/04 §7.1 allows "only a little". At 18 it overshoots about 21 %, still the springiest of the identities. The page's `spring-bounce` (320/20, toasts and the pill) has no use in the shared catalogue.
+- **The bell** keeps the page's 18° swing over 690 ms; its grow to 1.12 is dropped (icon moments never grow past 1). The page's send plane that flies off and springs back became the shared 4-px nudge, and the smile's wiggle is dropped, because add-reaction doesn't move (docs/04 §8.6). These are wishes (§1).
+- **Reduce motion** follows docs/04 §7: the page's 100-ms fades are the shared reduced fade.
 
 ## 8. Icons
 
-_Slot: D12 writes this from [matsuri.html](design/identity/matsuri.html) and `identity/matsuri.json`._
+Matsuri draws Phosphor's **duotone** weight (owner, 2026-12-09, after seeing [the icon weights page](design/identity/icon-weights.html)), with marks (`check`, `x`, `plus`, `minus`, `dots`) in regular wherever they appear, and the active set (pin, bookmark when on) in fill, in `accent-text`. A private forum keeps the forum glyph with a trailing lock.
 
-Weight: **duotone** (approved by the owner on 2026-12-09, after seeing [the icon weights page](design/identity/icon-weights.html)), marks in regular wherever they appear, the active set in fill.
+| Weight | Status | Marks | Active (on) | Line units |
+|---|---|---|---|---|
+| **duotone** | approved | regular | fill | 16 / 256 |
+
+| Size token | px | Line (px) |
+|---|---|---|
+| `size-icon-xs` | 12 | 0.75 |
+| `size-icon-sm` | 14 | 0.88 |
+| `size-icon-md` | 16 | 1.00 |
+| `size-icon-control` | 18 / 16 | 1.13 / 1.00 |
+| `size-icon-lg` | 20 | 1.25 |
+| `size-icon-xl` | 24 | 1.50 |
+| `size-icon-empty` | 32 | 2.00 |
+
+- **The tone** is the icon's own colour token at Phosphor's 20 % (`second_tone` None, docs/04 §8.2): icons in `text-muted` at rest get a faint plum body; `text-on-accent` on `accent-solid` (send, a selected tile) gets a white 20 % body over fuchsia. The 20 % is exact on macOS; on Linux and Windows the mask's contrast lifts it to about 33 % with dark icon colours (K10 verifies).
+- **Chevrons are carets**, closed triangles in duotone (docs/04 §8.4).
+- **The page's icon moments** became the shared ones (docs/04 §8.6) with Matsuri's values (§7): the bell keeps its swing; the plane's fly-off and the smile's wiggle are wishes (§1).

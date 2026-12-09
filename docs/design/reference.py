@@ -13,7 +13,7 @@ import re
 import reference_icons
 import reference_motion
 import reference_sections as S
-from reference_css import CSS, FALLBACK, GOOGLE, fonts_url
+from reference_css import CSS, FALLBACK, FAMILY_FALLBACK, GOOGLE, fonts_url
 from reference_js import JS
 from tokens_view import view
 
@@ -35,7 +35,8 @@ def px(v):
 def variables(v):
     sid = f".id-{v['identity']}"
     fams = {f["id"]: f["family"] for f in v["type"]["faces"]}
-    root = [f"--font-{k}: \"{GOOGLE.get(fam, (fam,))[0]}\", {FALLBACK[k]}" for k, fam in fams.items()]
+    root = [f"--font-{k}: \"{GOOGLE.get(fam, (fam,))[0]}\", {FAMILY_FALLBACK.get(fam, FALLBACK[k])}"
+            for k, fam in fams.items()]
     for g in ("space", "radius"):
         root += [f"--{t['name']}: {px(t['value'])}" for t in v[g]["tokens"] if isinstance(t["value"], (int, float))]
     root += [f"--{t['name']}: {px(t['width'])}" for t in v["line"]["tokens"]]
