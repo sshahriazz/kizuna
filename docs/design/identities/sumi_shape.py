@@ -21,6 +21,17 @@ RADII = {
     "radius-lg": 6,
     "radius-xl": 6,
     "radius-full": 9999,
+    # D0's own corners (2026-12-09): rows 3, the composer and toasts 4; buttons, icon buttons, send, file
+    # tiles and code blocks keep the ladder's 4, mention pills its 2.
+    "radius-button": 4,
+    "radius-icon-button": 4,
+    "radius-send": 4,
+    "radius-row": 3,
+    "radius-file-tile": 4,
+    "radius-composer": 4,
+    "radius-toast": 4,
+    "radius-code": 4,
+    "radius-mention": 2,
 }
 
 # D0's square avatars: 3 px on its 18- and 22-px avatars, 4 px from 28 up; 0.15 of the size, at most 4,
@@ -30,6 +41,7 @@ CORNERS = {
     "corner-avatar": (0.15, 4),
     "corner-tile": (0.5, 4),
     "corner-pill": (0.5, 3),
+    "corner-badge": (0.5, 3),
 }
 
 LINES = {

@@ -391,12 +391,26 @@ The radius grows with the size of the thing. Each part's §4 gives the values.
 
 | Token | Used by |
 |---|---|
-| `radius-xs` | Badges with square ends (labels, tags), inline code, mention chips in text, key caps, tooltips, checkboxes, skeleton blocks |
-| `radius-sm` | Buttons, inputs, selects, icon buttons, nav and menu rows, segmented options, toolbar tools, file and icon tiles under 40 px |
-| `radius-md` | Cards, files and link previews, code blocks, message plates (hover, mention, keyboard place), images in messages, icon tiles from 40 px |
-| `radius-lg` | The composer, menus, popovers, toasts, the floating toolbar |
+| `radius-xs` | Badges with square ends (labels, tags), inline code, key caps, tooltips, checkboxes, skeleton blocks |
+| `radius-sm` | Inputs, selects, segmented options, icon tiles under 40 px, images in link cards and upload tiles |
+| `radius-md` | Cards, files and link previews, message plates (hover, mention, keyboard place), images in messages, icon tiles from 40 px |
+| `radius-lg` | Menus, popovers, the floating and selection toolbars |
 | `radius-xl` | Dialogs, sheets (inner corners only), the quick switcher |
 | `radius-full` | Presence, unread dots, radios, switches and their knobs, progress bars, scrollbar thumbs, the date picker's day cells |
+
+**Component radii.** Each D0 page gives a few components a corner of their own, off its ladder, and every detail a page shows is settled (owner, 2026-12-09). So these components have a radius token each. A part that draws one at a ladder radius sets the same value, so nothing it draws changes; a value of `radius-full` or more draws the component round, or a pill.
+
+| Token | Used by |
+|---|---|
+| `radius-button` | Buttons with a label, in every style, and the select trigger; joined buttons' outer corners |
+| `radius-icon-button` | Icon buttons: headers, panes, toasts, toolbars and the composer's tools |
+| `radius-send` | The send button (`radius-full` or more: round) |
+| `radius-row` | Nav, menu and line rows |
+| `radius-file-tile` | The file tile in an attachment card |
+| `radius-composer` | The composer and its read-only strip |
+| `radius-toast` | Toasts (`radius-full` or more: a pill) |
+| `radius-code` | Code blocks |
+| `radius-mention` | Mention chips in text |
 
 **Corners of avatars, tiles and pills.** These are drawn at many sizes, so they take a corner rather than a radius: a fraction of the size (a pill's height), with an optional limit in px. The corner is the smaller of the two: min(fraction × size, at most). A fraction alone keeps one shape at every size; a limit under half the smallest size keeps one corner at every size; 0.5 with no limit is round, the default. Each part's §4 gives both numbers, and the kit works out the px radius GPUI takes once per size.
 
@@ -404,10 +418,11 @@ The radius grows with the size of the thing. Each part's §4 gives the values.
 |---|---|
 | `corner-avatar` | Avatars at every size, in stacks too, and the skeleton block that stands for one |
 | `corner-tile` | Workspace tiles on the rail, the DM tile and the add tile |
-| `corner-pill` | Chips, reactions, count badges, pills (the jump pill), the day-divider label |
+| `corner-pill` | Chips, reactions, pills (the jump pill), the day-divider label |
+| `corner-badge` | Count badges |
 
 Rules:
-- **Concentric corners.** When a container holds a child close to its edge (8 px or less), the outer radius is the inner radius plus the gap: a menu (`radius-lg`, 8-px padding) around rows (`radius-sm`); the composer (`radius-lg`) around its send button (`radius-sm`). A part whose corners are sharp (its `radius-lg` under `radius-sm` plus the gap) may keep them instead; its §4 says so.
+- **Concentric corners.** When a container holds a child close to its edge (8 px or less), the outer radius is the inner radius plus the gap: a menu (`radius-lg`, 8-px padding) around rows (`radius-row`); the composer (`radius-composer`) around its send button (`radius-send`). A part whose corners are sharp (its `radius-lg` under `radius-row` plus the gap) may keep them instead, and a part may keep the corners its D0 page draws; its §4 says so.
 - **Per corner.** GPUI sets each corner on its own; use it rather than drawing tricks: the rail's active pill (right corners rounded, left square), a sheet (inner corners `radius-xl`, the edge it slides from square), the mention bar (right corners rounded), joined buttons in a group (outer corners only).
 - **GPUI clips to rectangles, not to rounded corners.** A child that touches a rounded edge gets the matching corners itself: an image in a card, a header band in a dialog, a selected row at the top of a menu.
 - **Window corners are the OS's.** Kizuna never draws its own window frame radius.
@@ -485,7 +500,7 @@ Depth tells you what sits above what and what you can touch. Each level is a sur
 | **Buttons** | Primary and secondary rest at `shadow-button`. **Pressed:** the shadow flattens to `shadow-pressed` and the fill deepens, at once (§7) |
 | **Stickers** | Reaction chips and rail tiles rest at `shadow-sticker` (empty in an identity without stickers). **Pressed:** `shadow-pressed`, at once |
 | **Keyboard focus** | `ring-focus`: a `line-focus` ring in `focus-ring` over a `line-halo` halo in `bg-app`, drawn **inside** the control as inset shadows, so a neighbour can't cover it, a clip or scroll area can't cut it off, and no control needs spare padding round it. A bordered control's border takes `focus-ring` too. The composer uses the same ring (no glow) |
-| **Composer** | `bg-raised`, `border-control`, `radius-lg`, `shadow-2` at rest and while focused (focus adds the ring) |
+| **Composer** | `bg-raised`, `border-control`, `radius-composer`, `shadow-2` at rest and while focused (focus adds the ring) |
 | **Cards and attachments** | Rest at level 1; hovered, level 2 and `border-strong` |
 | **Modals** | Level 4 over `scrim` |
 | **Dragged items** | Level 4. No scale: GPUI divs have no transform, and resizing a box would reflow it |
@@ -1424,7 +1439,7 @@ Every component of the v2 kit, by family. Each entry gives its parts and the tok
 
 | Part | Tokens |
 |---|---|
-| Box | Height `size-control` (Default) or `size-control-sm` (Small). Side padding `space-button-x` (Default) or `space-3` (Small). `radius-sm`. A `line-edge` edge in every style, so a style change never changes the size |
+| Box | Height `size-control` (Default) or `size-control-sm` (Small). Side padding `space-button-x` (Default) or `space-3` (Small). `radius-button`. A `line-edge` edge in every style, so a style change never changes the size |
 | Label | `body` at its button weight (§3.2). Never truncates or wraps: the button sizes to its label |
 | Icon (optional, before or after the label) | `size-icon-md`, `space-2` from the label, in the label's colour |
 | Spinner (loading) | `loader` at `size-icon-md`, centred where the label was |
@@ -1448,12 +1463,12 @@ Elevation: primary, secondary and danger rest at `shadow-button`; soft and ghost
 
 | Part | Tokens |
 |---|---|
-| Box | Square: `size-icon-button` (headers, panes, toasts, dialogs), `size-control-sm` (composer tools), `size-tool` (floating and selection toolbars). `radius-sm`. No fill or edge at rest |
+| Box | Square: `size-icon-button` (headers, panes, toasts, dialogs), `size-control-sm` (composer tools), `size-tool` (floating and selection toolbars). `radius-icon-button`. No fill or edge at rest |
 | Icon | `size-icon-control` in `size-icon-button` and `size-control-sm` boxes; `size-icon-md` in `size-tool` boxes. `text-secondary` at rest, `text-primary` on hover (§8.3) |
 | Tooltip | Always: the button's name and its shortcut (9.9) |
 
 - **Toggle on** (the open pane's button, pinned, saved): fill `bg-selected`, icon `accent-text`, in the fill weight where §8.1 allows (`pin` and `bookmark`, the active set).
-- **Send** is the one filled icon button: a primary button (fill `accent-solid`, icon `text-on-accent`, `shadow-button`), square at `size-control-sm`, `radius-sm`, `send` at `size-icon-control`.
+- **Send** is the one filled icon button: a primary button (fill `accent-solid`, icon `text-on-accent`, `shadow-button`), at `size-control-sm`, `radius-send` (square, or round where the part's `radius-send` is `radius-full`), `send` at `size-icon-control`.
 
 Elevation: none (send: `shadow-button`). Density: the box and `size-icon-control` are **D**. Motion: rows 39–41; §8.6 `send`, `bell`, `copy`, `pin` and `bookmark`. Icons: per use.
 
@@ -1473,7 +1488,7 @@ Pressed: a `bg-pressed` layer behind the text, `radius-xs`. No visited colour. E
 | Part | Tokens |
 |---|---|
 | Surface | `bg-raised`, `border-strong` at `line-strong`, `radius-lg`, `shadow-2`, padding `space-0-5` |
-| Tools | Icon buttons at `size-tool`, `space-0-5` apart, `radius-sm`, icons `size-icon-md` in `text-muted` |
+| Tools | Icon buttons at `size-tool`, `space-0-5` apart, `radius-icon-button`, icons `size-icon-md` in `text-muted` |
 | Place (hover toolbar) | Over the message plate's top edge, centred on it, its right edge `space-4` in from the plate's right edge |
 
 - **Hover toolbar tools,** in order: `add-reaction`, `reply`, `threads`, `pencil` (your own messages), `dots` (more).
@@ -1547,7 +1562,7 @@ Every tab has the same weight, so selecting one never shifts the others; colour 
 
 | Part | Tokens |
 |---|---|
-| Trigger | A secondary button (9.1): height `size-control`, `bg-raised`, `border-strong` at `line-strong`, `shadow-button`, `radius-sm`, padding `space-3` |
+| Trigger | A secondary button (9.1): height `size-control`, `bg-raised`, `border-strong` at `line-strong`, `shadow-button`, `radius-button`, padding `space-3` |
 | Value | `body` (its plain weight: it is data, not an action), `text-primary`, left-aligned, truncates; placeholder `text-muted` |
 | Chevron | `chevron` at `size-icon-md`, `text-muted`, at the end, `space-2` from the value |
 | List | A menu (9.9) under the trigger, at least as wide as it, the current choice marked with `check` |
@@ -1613,7 +1628,7 @@ Hover: edge `border-strong`. Elevation: none. Density: the heights are **D**. Mo
 
 | Part | Tokens |
 |---|---|
-| Frame | `bg-raised`, `border-control` at `line-control`, `radius-lg`, `shadow-2`. `space-composer-edge` from the pane's sides and bottom. Grows with its text to 40 % of the pane (30 % in short windows, §5.1), then scrolls inside |
+| Frame | `bg-raised`, `border-control` at `line-control`, `radius-composer`, `shadow-2`. `space-composer-edge` from the pane's sides and bottom. Grows with its text to 40 % of the pane (30 % in short windows, §5.1), then scrolls inside |
 | Context bar (reply and edit modes) | At the frame's top: `reply` or `pencil` at `size-icon-sm` in `text-muted`; "Replying to **Aiko Tanaka**" or "Editing message" in `small`, `text-secondary` (the name `text-primary`); an `x` icon button (`size-tool`) at the end. Padding `space-1-5` × `space-3`; a `line-divider` rule in `border-subtle` under it |
 | Attachment tray | Upload tiles (below) in a wrapping row, `space-2` apart, padding `space-2` × `space-3`, between the context bar and the field |
 | Field | The rich editor (below). Padding `space-composer-field`. Text `body` in both densities (only message text in the list changes size, §6). Placeholder "Message #design" in `text-muted` |
@@ -1649,7 +1664,7 @@ The same rendering in the composer, an edited message and message bodies in the 
 | Strikethrough | A `line-text` line through the text, in the text's colour |
 | Inline code | The code face at the `code` role's size (§3.2), `code-inline-text` on `code-inline-bg`, `radius-xs`, padding `space-1` at the sides. Inline code has its own pair, apart from the block's `code-text` on `code-bg` (9.6), so an identity can put blocks on a dark card and keep inline code a light chip in running text |
 | Link | `accent-text`, always underlined |
-| Mention | A pill: `mention-pill-text` on `mention-pill-bg`, `radius-xs`, padding `space-1` at the sides, the surrounding role at its mention weight (§3.2). It is one atomic piece while editing. Channel links (`#design`) use the same pill |
+| Mention | A pill: `mention-pill-text` on `mention-pill-bg`, `radius-mention`, padding `space-1` at the sides, the surrounding role at its mention weight (§3.2). It is one atomic piece while editing. Channel links (`#design`) use the same pill |
 | Spoiler | Hidden text on a `bg-pressed` fill, `radius-xs`, until clicked; the author always reads it |
 | Lists | Markers in `text-secondary` in a `space-6` gutter per level (• ◦ ▪; numbers count per level, tabular) |
 | Quote | A `line-quote` bar in `border-strong`, text inset `space-3-5`, in `text-secondary` |
@@ -1666,7 +1681,7 @@ The `/` menu, the mention picker and emoji autocomplete are menus (9.9) anchored
 | Part | Tokens |
 |---|---|
 | Surface | `bg-overlay`, `border-strong` at `line-strong`, `radius-lg`, `shadow-3`, padding `space-1` |
-| Tools | `size-tool` buttons, `space-0-5` apart, `radius-sm`; glyphs drawn in their own style (**B**, *I*, ~~S~~, `mono`) and `link` for a link. A format that is on: `bg-selected` and `accent-text` |
+| Tools | `size-tool` buttons, `space-0-5` apart, `radius-icon-button`; glyphs drawn in their own style (**B**, *I*, ~~S~~, `mono`) and `link` for a link. A format that is on: `bg-selected` and `accent-text` |
 | Place | `space-1` above the selection, below it when there is no room |
 
 Reachable by keyboard as v1 built it (K8b). Elevation: level 3. Motion: row 10, fade only (it doesn't move). Icons: `link`.
@@ -1703,9 +1718,9 @@ One component for every row of a list, list box, tree or navigation (v1's `list_
 
 | Kind | Height | Padding at the sides | Leading | Text | Radius | Used by |
 |---|---|---|---|---|---|---|
-| **Nav** | `size-row-nav` | `space-row-x` | Icon `size-icon-md`, or avatar `size-avatar-row`; `space-row-icon` to the text | `label` | `radius-sm` | The sidebar, settings navigation, the sidebar's shortcuts |
-| **Menu** | `size-row-menu` | `space-row-x` | Icon `size-icon-md`; `space-row-icon` to the text | `label` | `radius-sm` | Menus, list boxes, pickers |
-| **Line** | `size-row-line` | `space-row-x` | Avatar `size-avatar-row` or icon `size-icon-md`; `space-row-icon` to the text | `label`, then optional detail in `small` `text-muted` on the same line | `radius-sm` | Members, people, the DM list, search's people results, the quick switcher, the server picker |
+| **Nav** | `size-row-nav` | `space-row-x` | Icon `size-icon-md`, or avatar `size-avatar-row`; `space-row-icon` to the text | `label` | `radius-row` | The sidebar, settings navigation, the sidebar's shortcuts |
+| **Menu** | `size-row-menu` | `space-row-x` | Icon `size-icon-md`; `space-row-icon` to the text | `label` | `radius-row` | Menus, list boxes, pickers |
+| **Line** | `size-row-line` | `space-row-x` | Avatar `size-avatar-row` or icon `size-icon-md`; `space-row-icon` to the text | `label`, then optional detail in `small` `text-muted` on the same line | `radius-row` | Members, people, the DM list, search's people results, the quick switcher, the server picker |
 | **Tall** | Its content, with `space-2` above and below | `space-3` | Avatar `size-avatar-32` or an icon tile (9.7) | `label` over `small` `text-muted`, at most two lines | `radius-md` | The inbox, the threads inbox, sessions, agent activity, approvals |
 
 | Part | Tokens |
@@ -1994,7 +2009,7 @@ Hover: the edge turns `border-strong` (yours: `accent-solid`), and a tooltip nam
 | Part | Tokens |
 |---|---|
 | File card | `bg-raised`, `border-edge` at `line-edge`, `radius-md`, `shadow-1`, padding `space-2-5` (`space-3` on the left), parts `space-3` apart, at most `size-attachment-max` wide |
-| File icon | An icon tile (9.7) at `size-control`: `file` in `info-text` on `info-bg` |
+| File icon | An icon tile (9.7) at `size-control`, its corners `radius-file-tile`: `file` in `info-text` on `info-bg` |
 | File name and details | Name in `small`, `text-primary`, middle-truncated; "PDF · 2.4 MB" in `caption`, `text-muted`, tabular |
 | Download | A `download` icon button at the end |
 | Image | Its own aspect ratio, within `size-attachment-max` × `size-attachment-max`, `radius-md`, a `line-edge` hairline in `border-subtle`. While it loads: a skeleton block (9.8) at its final size; if it fails: a well with `photo`, "Couldn't load the image." and "Try again" |
@@ -2019,7 +2034,7 @@ Hover: level 2 and `border-strong`. Elevation: level 1. Motion: rows 39–41. Ic
 
 | Part | Tokens |
 |---|---|
-| Block | `code-bg`, `border-subtle` at `line-code` where the identity has an edge, `radius-md`, padding `space-2-5` × `space-3` |
+| Block | `code-bg`, `border-subtle` at `line-code` where the identity has an edge, `radius-code`, padding `space-2-5` × `space-3` |
 | Text | `code`, `code-text`; `code-keyword`, `code-string` and `code-comment` for syntax. No wrapping: the block scrolls sideways with its own scrollbar (9.5) |
 | Language | `caption`, `code-muted`, at the top right, shown with the copy button |
 | Copy | A `copy` icon button (`size-tool`) at the top right, shown on hover and focus; swaps to `check` (§8.6 `copy`). It sits on `code-bg`, so its icon is `code-muted` at rest and `code-text` on hover and press (over `bg-hover` and `bg-pressed`); its focus is `ring-focus`, whose `bg-app` halo carries it on any card |
@@ -2077,7 +2092,7 @@ A button the shape of its avatar, its corner the avatar's plus the gutter (conce
 
 | Mark | Tokens |
 |---|---|
-| Count badge | Height and minimum width `size-badge`, padding `space-1-5` at the sides, `corner-pill`. `micro` (tabular) in `badge-text` on `badge-bg`. "99+" above 99; screen readers hear the exact count. Over a tile or avatar, a `line-badge-ring` ring in the surface colour |
+| Count badge | Height and minimum width `size-badge`, padding `space-1-5` at the sides, `corner-badge`. `micro` (tabular) in `badge-text` on `badge-bg`. "99+" above 99; screen readers hear the exact count. Over a tile or avatar, a `line-badge-ring` ring in the surface colour |
 | Unread dot | `size-dot`, `radius-full`, `unread-dot` (a badge without a count) |
 | Rail unread pill | §5: a `line-rail-pill` × 8 `unread-dot` bar on the rail's edge |
 | Plain count | Where a number is information, not a call (the Inbox shortcut, a tab's total): `caption` at its count weight, `text-muted`, tabular, no pill |
@@ -2216,7 +2231,7 @@ The control is disabled (§10), a neutral tag "Coming soon" follows its label (`
 | Menu | `bg-overlay` | `border-edge` | `radius-lg` | `shadow-3` | `space-2` | 220–320 (lists 280), up to 320 tall | 10 |
 | Popover | `bg-overlay` | `border-edge` | `radius-lg` | `shadow-3` | `space-3` | 220–360 | 9 |
 | Tooltip | `bg-overlay` | `border-edge` | `radius-xs` | `shadow-3` | `space-2` × `space-1` | up to 280 | 11 |
-| Toast | `bg-overlay`, or a status's `-bg` | `border-edge`, or its `-border` | `radius-lg` | `shadow-3` | `space-3` × `space-4` | 360 | 12–13 |
+| Toast | `bg-overlay`, or a status's `-bg` | `border-edge`, or its `-border` | `radius-toast` | `shadow-3` | `space-3` × `space-4` | 360 | 12–13 |
 | Dialog | `bg-overlay` over `scrim` | `border-edge` | `radius-xl` | `shadow-4` | `space-6` | `size-dialog-sm`, `size-dialog-md`, `size-dialog-lg` | 6–7 |
 | Sheet | `bg-overlay` over `scrim` | `border-edge` on its inner edge | `radius-xl` on its inner corners | `shadow-4` | `space-6` | `size-sheet` | 5 |
 | Quick switcher | `bg-overlay` over `scrim` | `border-edge` | `radius-xl` | `shadow-4` | none (its parts pad themselves) | `size-dialog-lg` | 8 |

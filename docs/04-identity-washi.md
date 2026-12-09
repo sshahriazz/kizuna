@@ -30,6 +30,7 @@ Washi's values came from docs/04 v2.0, which was drawn from this page. On 2026-1
 - **The typing line** is set at `caption`'s size, 12.5 px, at 400 with the names at 600, through `small`'s typing variants (§3); its dots are 5 px, 3 apart (§6).
 - **Presence marks** on the 24-px DM avatars are 11 px, the page's (`size-presence-row`; 9 compact, as Sumi's compact, §6).
 - **Section rows** are 22 tall and **the pane header** starts 18 px from its leading edge, as every D0 page draws them (docs/04 §4, §9.4, §9.5).
+- **Corners** are the page's, through the component radii (§4): buttons and the file tile 12, the send button 12, rows 11, menus and popovers 20 (`radius-lg`), the composer 18, and toasts a pill.
 
 **Kept, for a hard reason:**
 
@@ -319,7 +320,9 @@ Figtree and DM Mono need no cut: every weight the ramp uses exists upstream as a
 
 ## 4. Shape
 
-Round and soft, never bubbly: the radius grows with the size of the thing, and the half steps of docs/04 §4 exist where Washi's round shapes need them.
+Round and soft, never bubbly: the radius grows with the size of the thing, and the half steps of docs/04 §4 exist where Washi's round shapes need them. Menus are as round as dialogs (20), and a toast is a pill, as on the page.
+
+The corners are the page's, which docs/04 §4 lets a part keep: a menu (`radius-lg`, 20) around rows (`radius-row`, 11) with 8 px between is a pixel rounder than concentric, as on the page.
 
 ### Radii
 
@@ -328,9 +331,18 @@ Round and soft, never bubbly: the radius grows with the size of the thing, and t
 | `radius-xs` | 6 |
 | `radius-sm` | 10 |
 | `radius-md` | 14 |
-| `radius-lg` | 18 |
+| `radius-lg` | 20 |
 | `radius-xl` | 20 |
 | `radius-full` | 9999 |
+| `radius-button` | 12 |
+| `radius-icon-button` | 10 |
+| `radius-send` | 12 |
+| `radius-row` | 11 |
+| `radius-file-tile` | 12 |
+| `radius-composer` | 18 |
+| `radius-toast` | 9999 |
+| `radius-code` | 14 |
+| `radius-mention` | 6 |
 
 ### Corners
 
@@ -341,6 +353,7 @@ Avatars, workspace tiles and pills (chips, reactions, count badges, the jump pil
 | `corner-avatar` | 0.5 | none |
 | `corner-tile` | 0.5 | none |
 | `corner-pill` | 0.5 | none |
+| `corner-badge` | 0.5 | none |
 
 ### Lines
 

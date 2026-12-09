@@ -15,6 +15,17 @@ RADII = {
     "radius-lg": 20,
     "radius-xl": 22,
     "radius-full": 9999,
+    # The page's own corners (2026-12-09): buttons 14, icon buttons 10 (its --r-sm), a round send button,
+    # rows and file tiles 12, the composer 20, toasts and code blocks 14, the mention pill 8.
+    "radius-button": 14,
+    "radius-icon-button": 10,
+    "radius-send": 9999,
+    "radius-row": 12,
+    "radius-file-tile": 12,
+    "radius-composer": 20,
+    "radius-toast": 14,
+    "radius-code": 14,
+    "radius-mention": 8,
 }
 
 # The page's rounded-square avatars (14 at 40, 8 at 24) and squircle tiles (16 at 48), the same
@@ -23,6 +34,7 @@ CORNERS = {
     "corner-avatar": (0.35, None),
     "corner-tile": (0.33, None),
     "corner-pill": (0.5, 12),
+    "corner-badge": (0.5, 8),  # the page's count badges: 8 px, a soft square at 18
 }
 
 LINES = {

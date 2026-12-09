@@ -37,8 +37,8 @@ The D0 page was drawn before the shared rules existed, and it is the spec (owner
 - **High-contrast hairlines.** D0's high-contrast dark `border-subtle` (L 0.55) came to 4.34:1 on black and 3.74:1 on `bg-overlay`, under the 4.5:1 its own page promised for borders; it is L 0.60 here (§2, Values).
 - **Rail pill.** D0's 2-px orange edge is the part's `line-rail-pill` width (§4), not a raw number.
 - **Rail edge.** D0's hairline between the rail and the sidebar is `line-rail-edge`, 1 px (docs/04 §4, 2026-12-09; Washi and Matsuri set it to 0).
-- **Sharp shapes.** D0 had square avatars (3 px on small ones, 4 px from 28) and tiles (4 px), 3-px chips, reactions and badges, and 6-px menus and dialogs. They are kept (S3, approved by the owner on 2026-12-09): avatars take `corner-avatar` (0.15 of the size, at most 4) and tiles `corner-tile` at most 4, pills `corner-pill` at most 3 (§4, Corners), and docs/04 §4 lets a part with sharp corners keep them rather than make them concentric, so `radius-lg` and `radius-xl` are D0's 6. The composer and toasts take `radius-lg`, 6 here, where D0 drew them at 4.
-- **Row corners.** D0's rows were 3 px and its buttons 4 px; both are `radius-sm` (docs/04 §4), 4 here.
+- **Sharp shapes.** D0 had square avatars (3 px on small ones, 4 px from 28) and tiles (4 px), 3-px chips, reactions and badges, and 6-px menus and dialogs. They are kept (S3, approved by the owner on 2026-12-09): avatars take `corner-avatar` (0.15 of the size, at most 4) and tiles `corner-tile` at most 4, pills `corner-pill` at most 3 (§4, Corners), and docs/04 §4 lets a part with sharp corners keep them rather than make them concentric, so `radius-lg` and `radius-xl` are D0's 6. The composer and toasts are D0's 4, through `radius-composer` and `radius-toast` (§4, 2026-12-09).
+- **Row corners.** D0's rows are 3 px and its buttons 4 px: `radius-row` 3 and `radius-button` 4 (§4, 2026-12-09).
 - **Reaction chips.** D0's 22-px chips are under the 24-px target (docs/04 §4); compact `size-reaction` is 24.
 - **Small avatars.** 18 px is not an avatar size (docs/04 §4); compact `size-avatar-row` is 20, comfortable 24.
 - **Message spacing.** D0's 3-px and 5-px message padding are off the 4-px grid; `space-message-y` is 2 and 4, and `space-message-group` 8 and 12, so the gap between people is D0's 12 and 20 px (§6).
@@ -346,9 +346,18 @@ Sharp but not hostile: small radii take the edge off without softening, and line
 | `radius-lg` | 6 |
 | `radius-xl` | 6 |
 | `radius-full` | 9999 |
+| `radius-button` | 4 |
+| `radius-icon-button` | 4 |
+| `radius-send` | 4 |
+| `radius-row` | 3 |
+| `radius-file-tile` | 4 |
+| `radius-composer` | 4 |
+| `radius-toast` | 4 |
+| `radius-code` | 4 |
+| `radius-mention` | 2 |
 
-- `radius-sm` is 4 for buttons and rows alike (D0's rows were 3). `radius-md` is 4 too: cards, code blocks and message plates stay sharp.
-- `radius-lg` and `radius-xl` are D0's 6. A menu's 8-px padding round 4-px rows would ask for 12 (concentric corners); Sumi keeps its sharp corners instead, as docs/04 §4 allows a sharp part (S3). The composer and toasts take `radius-lg` too: 6 here, where D0 drew them at 4.
+- `radius-sm` is 4 and rows are D0's 3 (`radius-row`). `radius-md` is 4 too: cards and message plates stay sharp, and buttons, the file tile, the send button and code blocks take 4 through their own component radii.
+- `radius-lg` and `radius-xl` are D0's 6. A menu's 8-px padding round 4-px rows would ask for 12 (concentric corners); Sumi keeps its sharp corners instead, as docs/04 §4 allows a sharp part (S3). The composer and toasts are D0's 4 (`radius-composer`, `radius-toast`).
 - `radius-full` stays a full round for presence, unread dots, radios, switches and their knobs, progress bars and scrollbar thumbs (D0: "round · switches only"; square presence marks are a wish, §1).
 
 ### Corners
@@ -360,6 +369,7 @@ D0's square shapes (S3). D0 drew its small avatars (18 and 22 px) with a 3-px co
 | `corner-avatar` | 0.15 | 4 |
 | `corner-tile` | 0.5 | 4 |
 | `corner-pill` | 0.5 | 3 |
+| `corner-badge` | 0.5 | 3 |
 
 ### Lines
 

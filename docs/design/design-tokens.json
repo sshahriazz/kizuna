@@ -1233,19 +1233,19 @@
    "tokens": [
     {
      "name": "radius-xs",
-     "usage": "Badges with square ends (labels, tags), inline code, mention chips in text, key caps, tooltips, checkboxes, skeleton blocks"
+     "usage": "Badges with square ends (labels, tags), inline code, key caps, tooltips, checkboxes, skeleton blocks"
     },
     {
      "name": "radius-sm",
-     "usage": "Buttons, inputs, selects, icon buttons, nav and menu rows, segmented options, toolbar tools, file and icon tiles under 40 px"
+     "usage": "Inputs, selects, segmented options, icon tiles under 40 px, images in link cards and upload tiles"
     },
     {
      "name": "radius-md",
-     "usage": "Cards, files and link previews, code blocks, message plates (hover, mention, keyboard place), images in messages, icon tiles from 40 px"
+     "usage": "Cards, files and link previews, message plates (hover, mention, keyboard place), images in messages, icon tiles from 40 px"
     },
     {
      "name": "radius-lg",
-     "usage": "The composer, menus, popovers, toasts, the floating toolbar"
+     "usage": "Menus, popovers, the floating and selection toolbars"
     },
     {
      "name": "radius-xl",
@@ -1254,6 +1254,42 @@
     {
      "name": "radius-full",
      "usage": "Presence, unread dots, radios, switches and their knobs, progress bars, scrollbar thumbs, the date picker's day cells"
+    },
+    {
+     "name": "radius-button",
+     "usage": "Buttons with a label, in every style, and the select trigger; joined buttons' outer corners"
+    },
+    {
+     "name": "radius-icon-button",
+     "usage": "Icon buttons: headers, panes, toasts, toolbars and the composer's tools"
+    },
+    {
+     "name": "radius-send",
+     "usage": "The send button (`radius-full` or more: round)"
+    },
+    {
+     "name": "radius-row",
+     "usage": "Nav, menu and line rows"
+    },
+    {
+     "name": "radius-file-tile",
+     "usage": "The file tile in an attachment card"
+    },
+    {
+     "name": "radius-composer",
+     "usage": "The composer and its read-only strip"
+    },
+    {
+     "name": "radius-toast",
+     "usage": "Toasts (`radius-full` or more: a pill)"
+    },
+    {
+     "name": "radius-code",
+     "usage": "Code blocks"
+    },
+    {
+     "name": "radius-mention",
+     "usage": "Mention chips in text"
     }
    ]
   },
@@ -1270,7 +1306,11 @@
     },
     {
      "name": "corner-pill",
-     "usage": "Chips, reactions, count badges, pills (the jump pill), the day-divider label"
+     "usage": "Chips, reactions, pills (the jump pill), the day-divider label"
+    },
+    {
+     "name": "corner-badge",
+     "usage": "Count badges"
     }
    ]
   },
@@ -3444,12 +3484,22 @@
    "radius-md",
    "radius-lg",
    "radius-xl",
-   "radius-full"
+   "radius-full",
+   "radius-button",
+   "radius-icon-button",
+   "radius-send",
+   "radius-row",
+   "radius-file-tile",
+   "radius-composer",
+   "radius-toast",
+   "radius-code",
+   "radius-mention"
   ],
   "corner": [
    "corner-avatar",
    "corner-tile",
-   "corner-pill"
+   "corner-pill",
+   "corner-badge"
   ],
   "line": [
    "line-edge",
@@ -5813,6 +5863,42 @@
      {
       "name": "radius-full",
       "value": 9999
+     },
+     {
+      "name": "radius-button",
+      "value": 14
+     },
+     {
+      "name": "radius-icon-button",
+      "value": 10
+     },
+     {
+      "name": "radius-send",
+      "value": 9999
+     },
+     {
+      "name": "radius-row",
+      "value": 12
+     },
+     {
+      "name": "radius-file-tile",
+      "value": 12
+     },
+     {
+      "name": "radius-composer",
+      "value": 20
+     },
+     {
+      "name": "radius-toast",
+      "value": 14
+     },
+     {
+      "name": "radius-code",
+      "value": 14
+     },
+     {
+      "name": "radius-mention",
+      "value": 8
      }
     ]
    },
@@ -5832,6 +5918,11 @@
       "name": "corner-pill",
       "fraction": 0.5,
       "max": 12
+     },
+     {
+      "name": "corner-badge",
+      "fraction": 0.5,
+      "max": 8
      }
     ]
    },
@@ -9073,7 +9164,7 @@
      },
      {
       "name": "radius-lg",
-      "value": 18
+      "value": 20
      },
      {
       "name": "radius-xl",
@@ -9082,6 +9173,42 @@
      {
       "name": "radius-full",
       "value": 9999
+     },
+     {
+      "name": "radius-button",
+      "value": 12
+     },
+     {
+      "name": "radius-icon-button",
+      "value": 10
+     },
+     {
+      "name": "radius-send",
+      "value": 12
+     },
+     {
+      "name": "radius-row",
+      "value": 11
+     },
+     {
+      "name": "radius-file-tile",
+      "value": 12
+     },
+     {
+      "name": "radius-composer",
+      "value": 18
+     },
+     {
+      "name": "radius-toast",
+      "value": 9999
+     },
+     {
+      "name": "radius-code",
+      "value": 14
+     },
+     {
+      "name": "radius-mention",
+      "value": 6
      }
     ]
    },
@@ -9099,6 +9226,11 @@
      },
      {
       "name": "corner-pill",
+      "fraction": 0.5,
+      "max": null
+     },
+     {
+      "name": "corner-badge",
       "fraction": 0.5,
       "max": null
      }
@@ -12349,6 +12481,42 @@
      {
       "name": "radius-full",
       "value": 9999
+     },
+     {
+      "name": "radius-button",
+      "value": 4
+     },
+     {
+      "name": "radius-icon-button",
+      "value": 4
+     },
+     {
+      "name": "radius-send",
+      "value": 4
+     },
+     {
+      "name": "radius-row",
+      "value": 3
+     },
+     {
+      "name": "radius-file-tile",
+      "value": 4
+     },
+     {
+      "name": "radius-composer",
+      "value": 4
+     },
+     {
+      "name": "radius-toast",
+      "value": 4
+     },
+     {
+      "name": "radius-code",
+      "value": 4
+     },
+     {
+      "name": "radius-mention",
+      "value": 2
      }
     ]
    },
@@ -12366,6 +12534,11 @@
      },
      {
       "name": "corner-pill",
+      "fraction": 0.5,
+      "max": 3
+     },
+     {
+      "name": "corner-badge",
       "fraction": 0.5,
       "max": 3
      }

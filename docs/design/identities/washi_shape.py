@@ -11,15 +11,27 @@ RADII = {
     "radius-xs": 6,
     "radius-sm": 10,
     "radius-md": 14,
-    "radius-lg": 18,
+    "radius-lg": 20,  # the page's menus and popovers (its composer is radius-composer, 18)
     "radius-xl": 20,
     "radius-full": 9999,
+    # The page's own corners (2026-12-09): buttons and the send button 12, rows 11, file tiles 12, the
+    # composer 18, toasts a pill; icon buttons, code blocks and mention pills keep the ladder's 10, 14 and 6.
+    "radius-button": 12,
+    "radius-icon-button": 10,
+    "radius-send": 12,
+    "radius-row": 11,
+    "radius-file-tile": 12,
+    "radius-composer": 18,
+    "radius-toast": 9999,
+    "radius-code": 14,
+    "radius-mention": 6,
 }
 
 CORNERS = {
     "corner-avatar": (0.5, None),
     "corner-tile": (0.5, None),
     "corner-pill": (0.5, None),
+    "corner-badge": (0.5, None),
 }
 
 LINES = {

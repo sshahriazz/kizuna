@@ -119,13 +119,24 @@ PRESENCE = [
 MIN_TARGET = 24  # every pointer target, both densities, every size class (WCAG 2.5.8)
 
 RADIUS = [
-    ("radius-xs", "Badges with square ends (labels, tags), inline code, mention chips in text, key caps, tooltips, checkboxes, skeleton blocks"),
-    ("radius-sm", "Buttons, inputs, selects, icon buttons, nav and menu rows, segmented options, toolbar tools, file and icon tiles under 40 px"),
-    ("radius-md", "Cards, files and link previews, code blocks, message plates (hover, mention, keyboard place), images in messages, icon tiles from 40 px"),
-    ("radius-lg", "The composer, menus, popovers, toasts, the floating toolbar"),
+    ("radius-xs", "Badges with square ends (labels, tags), inline code, key caps, tooltips, checkboxes, skeleton blocks"),
+    ("radius-sm", "Inputs, selects, segmented options, icon tiles under 40 px, images in link cards and upload tiles"),
+    ("radius-md", "Cards, files and link previews, message plates (hover, mention, keyboard place), images in messages, icon tiles from 40 px"),
+    ("radius-lg", "Menus, popovers, the floating and selection toolbars"),
     ("radius-xl", "Dialogs, sheets (inner corners only), the quick switcher"),
     ("radius-full", "Presence, unread dots, radios, switches and their knobs, progress bars, scrollbar thumbs, "
                     "the date picker's day cells"),
+    # Component radii (2026-12-09): each D0 page gives some components a corner of their own. A part that draws
+    # them at its ladder's radius sets the same value (a no-op); a value of radius-full or more draws it round.
+    ("radius-button", "Buttons with a label, in every style, and the select trigger; joined buttons' outer corners"),
+    ("radius-icon-button", "Icon buttons: headers, panes, toasts, toolbars and the composer's tools"),
+    ("radius-send", "The send button (`radius-full` or more: round)"),
+    ("radius-row", "Nav, menu and line rows"),
+    ("radius-file-tile", "The file tile in an attachment card"),
+    ("radius-composer", "The composer and its read-only strip"),
+    ("radius-toast", "Toasts (`radius-full` or more: a pill)"),
+    ("radius-code", "Code blocks"),
+    ("radius-mention", "Mention chips in text"),
 ]
 
 # Corners (§4): (token, use). Things drawn at many sizes take a corner, not a radius: a fraction of
@@ -134,7 +145,8 @@ RADIUS = [
 CORNERS = [
     ("corner-avatar", "Avatars at every size, in stacks too, and the skeleton block that stands for one"),
     ("corner-tile", "Workspace tiles on the rail, the DM tile and the add tile"),
-    ("corner-pill", "Chips, reactions, count badges, pills (the jump pill), the day-divider label"),
+    ("corner-pill", "Chips, reactions, pills (the jump pill), the day-divider label"),
+    ("corner-badge", "Count badges"),
 ]
 
 # Lines (§4): (token, colour token, use). "a tone" is a status's -solid; "the surface" is the

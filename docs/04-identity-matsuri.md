@@ -30,8 +30,8 @@ The page is the spec (owner, 2026-12-09). Where it and docs/04 differed, the par
 | Dark `danger` 9 and 10 at L 0.56 and 0.52; dark `text-muted` L 0.73 | Presence 3:1 on every surface it sits on; muted text 4.5:1 on pressed rows | 0.575 and 0.53; 0.75 |
 | High-contrast `accent-border` stays at the light and dark step 7 (about 1.9:1), though the page promises outlines at 4.5:1 | High-contrast outlines are strong | Deepened in high-contrast light (6.0:1 on white) and lightened in high-contrast dark (7.2:1 on `bg-app`), as the page promised |
 | High-contrast themes extend light and dark, so they keep the sticker shadows | High contrast has no drop shadows: a `border-strong` edge, and an outline from level 3 (docs/04 §4.1) | As the shared rule (§5) |
-| Buttons at radius 14, small buttons 10, count badges 8, reaction chips 12 | Buttons are `radius-sm`; count badges, chips and reactions `corner-pill` | Buttons 12; chips and reactions 12 and count badges round (`corner-pill` 0.5 at most 12, §4; the shared corner model, 2026-12-09) |
-| Toasts and code blocks at radius 14, the mention pill 8; the workspace name in the sidebar head 21 px | Each thing takes its shared role: toasts `radius-lg`, code blocks `radius-md`, the mention pill `radius-xs` (docs/04 §4, §9) | 20, 16 and 6 (§4); the workspace name 21 px, as on the page, through `title`'s workspace size (docs/04 §3.2, 2026-12-09: every D0 page drew the workspace name smaller than the channel title) |
+| Buttons at radius 14, small buttons 10, count badges 8, reaction chips 12 | Each component has its own radius token (docs/04 §4, component radii) | As on the page: `radius-button` 14, `radius-icon-button` 10, `corner-badge` at most 8, chips and reactions `corner-pill` at most 12 (§4) |
+| Toasts and code blocks at radius 14, the mention pill 8; the workspace name in the sidebar head 21 px | Each component has its own radius token (docs/04 §4, component radii) | As on the page: `radius-toast` 14, `radius-code` 14, `radius-mention` 8 (§4); the workspace name 21 px, as on the page, through `title`'s workspace size (docs/04 §3.2, 2026-12-09: every D0 page drew the workspace name smaller than the channel title) |
 | 2-px outlines on everything interactive | Lines have tokens (docs/04 §4) | `line-edge`, `line-strong` and `line-control` at 2 (§4) |
 | Pane dividers at 1, day rules and card edges at 2 | `line-edge` was every raised edge and every divider | Dividers and pane edges at 1 (`line-divider`), raised edges and the day rules at 2 (§4; the extension P4) |
 | Message avatars 40 (compact 32) | Avatars come in nine sizes, with presence sized per size (docs/04 §4) | 38 (compact 32), the shared size: a deliberate difference, kept by the owner on 2026-12-09 (§6) |
@@ -323,7 +323,7 @@ None. Every style the ramp uses exists upstream as a static TTF, and each matche
 
 ## 4. Shape
 
-Chunky: every interactive thing has a 2-px line and a big radius, like a sticker on a page. The page's rows are 12, cards and messages 16, the composer 20 and dialogs 22; the shared rules make its 14-px buttons `radius-sm` (12), and its chips and reactions keep their 12 (`corner-pill`).
+Chunky: every interactive thing has a 2-px line and a big radius, like a sticker on a page. The page's rows are 12, cards and messages 16, the composer 20 and dialogs 22; its buttons, toasts and code blocks are 14, its small buttons 10 and its mention pill 8, each through its own component radius, and its chips and reactions keep their 12 (`corner-pill`).
 
 ### Radii
 
@@ -335,20 +335,30 @@ Chunky: every interactive thing has a 2-px line and a big radius, like a sticker
 | `radius-lg` | 20 |
 | `radius-xl` | 22 |
 | `radius-full` | 9999 |
+| `radius-button` | 14 |
+| `radius-icon-button` | 10 |
+| `radius-send` | 9999 |
+| `radius-row` | 12 |
+| `radius-file-tile` | 12 |
+| `radius-composer` | 20 |
+| `radius-toast` | 14 |
+| `radius-code` | 14 |
+| `radius-mention` | 8 |
 
-Concentric corners hold: a menu (`radius-lg`, 20) around rows (`radius-sm`, 12) with 8 px between, and the composer (20) around its send button (12).
+Concentric corners hold: a menu (`radius-lg`, 20) around rows (`radius-row`, 12) with 8 px between, and the composer (`radius-composer`, 20) around its round send button.
 
 ### Corners
 
 The page's rounded-square avatars (a 14-px corner at 40, 8 at 24) and squircle rail tiles (16 at 48), at every size (the extension P2): a fraction with no limit, so every size has the same shape. Each wears a 2-px `border-strong` outline (`line-avatar`), drawn inside the size, the sticker's edge that keeps a pastel avatar apart from a pale surface; the page outlined only its 40- and 24-px avatars, so the 16- and 20-px ones have none (docs/04 §4), and avatars in a stack have no outline, only their `line-stack` ring.
 
-Pills (chips, reactions, count badges, the jump pill and the day-divider label) are round up to 12, the page's chip and reaction corner: a 24-px pill is round, a 30-px reaction chip a soft rounded rectangle as on the page, and an 18-px count badge round (the page drew 8).
+Pills (chips, reactions, the jump pill and the day-divider label) are round up to 12, the page's chip and reaction corner: a 24-px pill is round and a 30-px reaction chip a soft rounded rectangle, as on the page. Count badges have the page's 8 (`corner-badge`): an 18-px badge is a rounded square with a soft corner, as on the page.
 
 | Token | Fraction of the size | At most (px) |
 |---|---|---|
 | `corner-avatar` | 0.35 | none |
 | `corner-tile` | 0.33 | none |
 | `corner-pill` | 0.5 | 12 |
+| `corner-badge` | 0.5 | 8 |
 
 ### Lines
 
