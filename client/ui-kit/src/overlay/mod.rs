@@ -1,0 +1,106 @@
+//! The overlay stack (docs/04 §9.9 "Shared behaviour", §11.2 *Overlays*): one system for
+//! everything drawn over the window (menus, popovers, tooltips, dialogs, sheets and toasts).
+//! The visual overlays are K15 and K16; this is what they sit on. Ported from v1's
+//! `overlay.rs`, with v1's `Exit` rebuilt on K4's [`Presence`](crate::motion::Presence).
+//!
+//! - **Stacking** ([`next_z`], [`priority`]): menus, popovers, dialogs and sheets stack in the
+//!   order they opened (a menu opened from a dialog sits over it); toasts sit over all of those
+//!   and tooltips over everything.
+//! - **Placement** ([`attach`], [`Side`], [`TriggerBounds`]): next to the control that opened
+//!   it, `space-1` off, flipping to the other side when there is no room, and
+//!   `overlay-window-margin` inside the window.
+//! - **The layer** ([`Layer`]): an overlay that takes focus covers the window: nothing behind
+//!   it is hovered, clicked or scrolled; a click outside its panel closes it (not an alert);
+//!   modal kinds dim the window with the scrim and trap Tab and F6. Esc closes it.
+//! - **Entering and leaving** ([`Shown`], [`Stage`]): an overlay fades in (and moves its
+//!   catalogue distance, §7.3 rows 6–12) and fades out where it is. A closing overlay is closed
+//!   at once: focus is already back, the window behind takes the pointer and the wheel again,
+//!   and Tab never lands in it. Under reduce motion it keeps the fade, at `duration-reduced`,
+//!   and drops only the movement (v1 jumped straight to gone). Frames are asked for only while
+//!   it moves, and only by the overlay's own small view.
+//! - **Focus** ([`Slot`]): focus moves into the overlay when it opens and goes back to its
+//!   trigger when it closes, or to the owner's fallback if the trigger is gone: never to
+//!   nowhere. Esc closes the topmost overlay only (the one holding focus).
+//! - **The scrim** ([`scrim`]) for a pane over the main pane, and inside modal layers.
+
+mod fixture;
+mod layer;
+mod place;
+mod shown;
+mod slot;
+mod stack;
+
+pub use fixture::OverlayFixture;
+pub use layer::{Layer, OnDismiss, Place, dismisser, lock_scroll, scrim};
+pub use place::{Side, TriggerBounds, attach};
+pub use shown::{Shown, Stage, tab_stop_unless};
+pub use slot::{Overlay, Slot};
+pub use stack::{TOASTS, TOOLTIPS, next_z, priority};
+
+use crate::theme::Elevation;
+
+/// What an overlay is: its elevation, whether it is modal, whether it takes focus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Kind {
+    /// The name (and shortcut) of a control, on hover or keyboard focus.
+    Tooltip,
+    /// A list of actions (context menu, dropdown menu, block menu).
+    Menu,
+    /// Small, non-modal content next to its trigger (link dialog, pickers).
+    Popover,
+    /// A modal question or task in the middle of the window (and the quick switcher).
+    Dialog,
+    /// A modal panel from the window's side (bottom on compact windows).
+    Sheet,
+    /// A short message in the bottom-right corner.
+    Toast,
+}
+
+impl Kind {
+    pub const ALL: [Self; 6] = [
+        Self::Tooltip,
+        Self::Menu,
+        Self::Popover,
+        Self::Dialog,
+        Self::Sheet,
+        Self::Toast,
+    ];
+
+    /// Its level of depth (docs/04 §4.1): modals are level 4, the rest level 3.
+    #[must_use]
+    pub const fn elevation(self) -> Elevation {
+        match self {
+            Self::Dialog | Self::Sheet => Elevation::Modal,
+            _ => Elevation::Overlay,
+        }
+    }
+
+    /// Dims the window behind it and keeps Tab and F6 inside.
+    #[must_use]
+    pub const fn is_modal(self) -> bool {
+        matches!(self, Self::Dialog | Self::Sheet)
+    }
+
+    /// Moves focus into itself when it opens, and covers the window with its layer.
+    #[must_use]
+    pub const fn takes_focus(self) -> bool {
+        !matches!(self, Self::Tooltip | Self::Toast)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn modals_are_level_four_and_tooltips_and_toasts_never_take_focus() {
+        for kind in Kind::ALL {
+            assert_eq!(kind.is_modal(), kind.elevation() == Elevation::Modal);
+            assert!(!kind.is_modal() || kind.takes_focus(), "{kind:?}");
+        }
+        assert!(Kind::Dialog.is_modal() && Kind::Sheet.is_modal());
+        assert!(!Kind::Popover.is_modal() && !Kind::Menu.is_modal());
+        assert!(!Kind::Toast.takes_focus() && !Kind::Tooltip.takes_focus());
+        assert_eq!(Kind::Popover.elevation(), Elevation::Overlay);
+    }
+}

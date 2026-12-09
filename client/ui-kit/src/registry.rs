@@ -9,6 +9,7 @@
 
 use gpui::{AnyElement, App, Window};
 
+use crate::overlay::OverlayFixture;
 use crate::press::Specimen;
 use crate::text_editor::TextEditor;
 
@@ -158,7 +159,11 @@ impl std::fmt::Debug for Entry {
 }
 
 /// Every kit component, by scope, then in the order the Gallery lists them.
-pub const COMPONENTS: &[Entry] = &[Entry::of::<Specimen>(), Entry::of::<TextEditor>()];
+pub const COMPONENTS: &[Entry] = &[
+    Entry::of::<Specimen>(),
+    Entry::of::<TextEditor>(),
+    Entry::of::<OverlayFixture>(),
+];
 
 /// The entry called `name`.
 #[must_use]

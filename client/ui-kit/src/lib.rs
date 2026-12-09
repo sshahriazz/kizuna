@@ -5,8 +5,9 @@
 //! [`registry`] that drives the Gallery (`client/ui-gallery`); keyboard focus and F6 regions
 //! ([`focus`]), the accessibility settings and tree ([`a11y`]) and the shortcut registry with
 //! the kit's actions ([`shortcuts`]); the text editor behind every field and the composer
-//! ([`text_editor`]) and the clipboard it reads and writes ([`clipboard`]). Screens read tokens
-//! only, through `cx.theme()`; nothing outside [`tokens`] knows which identity is active.
+//! ([`text_editor`]) and the clipboard it reads and writes ([`clipboard`]); and the overlay stack
+//! that menus, popovers, dialogs, sheets, toasts and tooltips sit on ([`overlay`]). Screens read
+//! tokens only, through `cx.theme()`; nothing outside [`tokens`] knows which identity is active.
 
 pub mod a11y;
 pub mod clipboard;
@@ -15,6 +16,7 @@ pub mod focus;
 pub mod fonts;
 pub mod icon;
 pub mod motion;
+pub mod overlay;
 pub mod prelude;
 pub mod press;
 pub mod registry;

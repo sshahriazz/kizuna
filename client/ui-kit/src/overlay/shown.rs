@@ -1,0 +1,201 @@
+//! An overlay entering, shown and leaving: v1's `Exit` rebuilt on K4's [`Presence`], with an
+//! entrance (docs/04 §7.3 rows 6–12).
+//!
+//! v1 drew an open overlay at once and, on closing, faded it out, or under reduce motion
+//! dropped it at once, so nothing faded. Here the catalogue row says how it enters and leaves,
+//! and reduce motion keeps the fade at `duration-reduced` and drops only the movement
+//! (§7.2.5), or closes at once where the row says so (a menu, a tooltip).
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use gpui::{
+    App, Div, FocusHandle, InteractiveElement as _, Pixels, Point, Styled as _, Window, div,
+};
+
+use super::Kind;
+use crate::ActiveTheme as _;
+use crate::motion::choreography::{self, Entrance};
+use crate::motion::{Presence, PresenceSample};
+
+/// An overlay's presence, owned by the overlay and shared with its [`super::Slot`] (clones
+/// share it). It is open from the start, so its first render enters.
+///
+/// Closing ([`Self::close`]) is at once for everything that asks: the overlay takes no
+/// clicks, its controls leave the Tab order ([`Self::handle`]) and focus has gone back. It
+/// stays on screen only while its exit fades, then it is gone ([`Self::is_gone`]).
+#[derive(Clone)]
+pub struct Shown(Rc<Inner>);
+
+struct Inner {
+    panel: Presence,
+    /// A modal's scrim: it fades in on its own (slower) time, and out with its panel.
+    scrim: Presence,
+    open: Cell<bool>,
+    gone: Cell<bool>,
+    /// What had focus outside the overlay while it faded.
+    outside: RefCell<Option<FocusHandle>>,
+}
+
+impl std::fmt::Debug for Shown {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Shown")
+            .field("open", &self.0.open.get())
+            .field("gone", &self.0.gone.get())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Default for Shown {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Where an overlay is this frame: sampled once per render by [`Shown::stage`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Stage {
+    /// Open: it takes clicks and focus. Closed while it fades out.
+    pub open: bool,
+    pub panel: PresenceSample,
+    /// The scrim of a modal kind.
+    pub scrim: Option<PresenceSample>,
+    /// How much of the entrance's distance is still to go (zero once shown, while leaving and
+    /// under reduce motion): an attached overlay sits this much closer to its trigger.
+    pub closer: Pixels,
+    /// The same as an offset, for an overlay that isn't attached (a dialog rises).
+    pub offset: Point<Pixels>,
+}
+
+impl Stage {
+    /// Nothing left to draw.
+    #[must_use]
+    pub fn is_gone(&self) -> bool {
+        !self.panel.should_render() && self.scrim.is_none_or(|s| !s.should_render())
+    }
+
+    /// The panel's opacity.
+    #[must_use]
+    pub fn opacity(&self) -> f32 {
+        self.panel.opacity()
+    }
+}
+
+impl Shown {
+    #[must_use]
+    pub fn new() -> Self {
+        Self(Rc::new(Inner {
+            panel: Presence::new(),
+            scrim: Presence::new(),
+            open: Cell::new(true),
+            gone: Cell::new(false),
+            outside: RefCell::new(None),
+        }))
+    }
+
+    /// Open: not closing or gone.
+    #[must_use]
+    pub fn is_open(&self) -> bool {
+        self.0.open.get()
+    }
+
+    /// Finished leaving: draw nothing.
+    #[must_use]
+    pub fn is_gone(&self) -> bool {
+        self.0.gone.get()
+    }
+
+    /// Closes it; it fades out over its row's exit (Esc, a click outside).
+    pub fn close(&self) {
+        self.0.open.set(false);
+    }
+
+    /// Closes it with no exit (choosing a menu item: the result is the feedback, §7.3 row 10).
+    pub fn close_now(&self) {
+        self.close();
+        self.0.panel.hide_now();
+        self.0.scrim.hide_now();
+        self.0.gone.set(true);
+    }
+
+    /// `handle` for one of the overlay's own controls: out of the Tab order once it closes.
+    #[must_use]
+    pub fn handle(&self, handle: &FocusHandle) -> FocusHandle {
+        tab_stop_unless(handle, !self.is_open())
+    }
+
+    /// Samples the overlay for this render, `kind` entering and leaving by `entrance` (its
+    /// catalogue row). Asks for the next frame, in the view rendering it, only while it moves.
+    /// Call it in the overlay's own view, so only that small view redraws (cost: Leaf).
+    pub fn stage(
+        &self,
+        kind: Kind,
+        entrance: &Entrance,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Stage {
+        let open = self.is_open();
+        let panel = self.0.panel.sample(open, &entrance.presence, window, cx);
+        let scrim = kind.is_modal().then(|| {
+            // Rows 6–7 and 5: the scrim fades in on its own time and out with its panel.
+            let mut policy = choreography::scrim(&cx.theme().motion).presence;
+            policy.exit = entrance.presence.exit;
+            policy.reduced_exit = entrance.presence.reduced_exit;
+            self.0.scrim.sample(open, &policy, window, cx)
+        });
+        let (closer, offset) = match entrance.travel {
+            Some(travel) => (
+                panel.entering_offset(travel.distance),
+                travel.offset(&panel),
+            ),
+            None => (Pixels::ZERO, Point::default()),
+        };
+        let stage = Stage {
+            open,
+            panel,
+            scrim,
+            closer,
+            offset,
+        };
+        if !open && stage.is_gone() {
+            self.0.gone.set(true);
+        }
+        stage
+    }
+
+    /// For an overlay whose controls are not its own (a popover's content: they can't take
+    /// [`Self::handle`]): if Tab reaches them while it fades, it is gone at once and focus
+    /// goes back to where it was. [`super::Layer`] calls it for its container.
+    pub fn keep_focus_out(&self, inside: &FocusHandle, window: &mut Window, cx: &mut App) {
+        if self.is_open() || self.is_gone() {
+            return;
+        }
+        if inside.contains_focused(window, cx) {
+            self.close_now();
+            if let Some(back) = self.0.outside.borrow_mut().take() {
+                window.focus(&back, cx);
+            }
+        } else {
+            *self.0.outside.borrow_mut() = window.focused(cx);
+        }
+    }
+
+    /// Laid over a leaving overlay's panel: the pointer can't press anything in it while it
+    /// fades. The panel needs `relative()`.
+    #[must_use]
+    pub fn cover() -> Div {
+        div().absolute().top_0().left_0().size_full().occlude()
+    }
+}
+
+/// `handle` as drawn on a control: while `leaving`, out of the Tab order (the same focus id,
+/// so nothing else about the control changes).
+#[must_use]
+pub fn tab_stop_unless(handle: &FocusHandle, leaving: bool) -> FocusHandle {
+    let handle = handle.clone();
+    if leaving {
+        handle.tab_stop(false)
+    } else {
+        handle
+    }
+}
