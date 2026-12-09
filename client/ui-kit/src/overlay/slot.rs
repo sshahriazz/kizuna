@@ -1,7 +1,8 @@
 //! Where a view keeps one overlay (docs/04 §11.2 *Overlays*): open or closed, where it
 //! stacks, focus in when it opens and back to its trigger when it closes. Ported from v1's
 //! `Slot`; the overlay's [`Shown`] replaces v1's `Exit`, and a fallback keeps focus from
-//! going nowhere when the trigger is gone.
+//! going nowhere when the trigger is gone, or still there but no longer drawn (a row scrolled
+//! out of a virtual list).
 
 use gpui::{
     AnyElement, App, AppContext as _, Context, DismissEvent, Entity, EventEmitter, FocusHandle,
@@ -40,6 +41,10 @@ pub struct Slot<T> {
     focus_return: FocusReturn,
     /// Where focus goes if the trigger is gone by the time the overlay closes.
     fallback: WeakFocusHandle,
+    /// What the last close gave focus back to, in case it isn't drawn in the next frame.
+    returned: Option<WeakFocusHandle>,
+    /// Watches for focus lost with nothing drawn to hold it ([`Self::focus_lost`]).
+    focus_lost: Option<Subscription>,
 }
 
 impl<T: Overlay> Slot<T> {
@@ -52,6 +57,8 @@ impl<T: Overlay> Slot<T> {
             leaving: None,
             focus_return: FocusReturn::default(),
             fallback: fallback.downgrade(),
+            returned: None,
+            focus_lost: None,
         }
     }
 
@@ -85,8 +92,14 @@ impl<T: Overlay> Slot<T> {
             None if kind.takes_focus() => self.focus_return.capture(window, cx),
             None => {}
         }
+        if self.focus_lost.is_none() {
+            self.focus_lost = Some(cx.on_focus_lost(window, move |owner, window, cx| {
+                slot(owner).focus_lost(window, cx);
+            }));
+        }
         let view = cx.new(|cx| build(window, cx));
         let shown = view.read(cx).shown().clone();
+        shown.set_fallback(&self.fallback);
         if kind.takes_focus() {
             let first = view.read(cx).first_focus(cx);
             window.focus(&first, cx);
@@ -117,22 +130,47 @@ impl<T: Overlay> Slot<T> {
         }
     }
 
-    /// Closes the overlay: focus goes back to what had it before (or to the fallback, never
-    /// nowhere), and it fades out over a moment, taking no input.
+    /// Closes the overlay, and it fades out over a moment, taking no input. If focus is in it
+    /// (or nowhere), focus goes back to what had it before it opened, or to the fallback if
+    /// that is gone or not drawn: never nowhere. If something else has focus (a menu item
+    /// that moved it on purpose), focus stays there.
     pub fn close(&mut self, window: &mut Window, cx: &mut App) {
         let Some(mut open) = self.open.take() else {
             return;
         };
         open.shown.close();
         open.subscriptions.clear();
-        if open.kind.takes_focus()
-            && !self.focus_return.restore(window, cx)
+        if open.kind.takes_focus() {
+            let container = open.view.read(cx).focus_handle(cx);
+            let give_back = window
+                .focused(cx)
+                .is_none_or(|f| !f.is_rendered(window) || container.contains_focused(window, cx));
+            if give_back {
+                let back = self
+                    .focus_return
+                    .restore_to(window, cx)
+                    .or_else(|| self.fallback.upgrade().inspect(|f| window.focus(f, cx)));
+                self.returned = back.map(|h| h.downgrade());
+            } else {
+                self.focus_return.forget();
+            }
+        }
+        open.view.update(cx, |_, cx| cx.notify());
+        self.leaving = Some(open);
+    }
+
+    /// Focus was lost with nothing drawn to hold it: if it is what the last close gave focus
+    /// back to (a trigger drawn last frame but not this one, as its row scrolled away while
+    /// the overlay closed), focus goes to the fallback.
+    fn focus_lost(&mut self, window: &mut Window, cx: &mut App) {
+        let Some(returned) = self.returned.take().and_then(|h| h.upgrade()) else {
+            return;
+        };
+        if window.focused(cx).as_ref() == Some(&returned)
             && let Some(fallback) = self.fallback.upgrade()
         {
             window.focus(&fallback, cx);
         }
-        open.view.update(cx, |_, cx| cx.notify());
-        self.leaving = Some(open);
     }
 
     /// The overlay at its place in the stack, while it is open or fading out.

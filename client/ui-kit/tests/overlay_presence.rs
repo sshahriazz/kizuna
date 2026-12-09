@@ -3,14 +3,19 @@
 //! it fades out where it is, closed at once (Tab never lands in it); under reduce motion it
 //! keeps the fade at `duration-reduced` and drops only the movement (v1 dropped it at once);
 //! a modal's scrim fades in on its own time and out with it; only the overlay's own view asks
-//! for frames; zeroed motion is instant. v1's two `Exit` tests are rewritten here.
+//! for frames; zeroed motion is instant; while it fades nothing in it takes a press, but the
+//! window beside and under it takes presses and the wheel; closed mid-entrance it fades from
+//! its end; opened again while fading, it starts afresh. v1's two `Exit` tests are rewritten
+//! here.
 
 mod overlay_support;
 
-use gpui::{TestAppContext, VisualTestContext};
+use gpui::{Modifiers, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point, px};
 use kizuna_ui_kit::ActiveTheme as _;
 use kizuna_ui_kit::motion::Phase;
-use overlay_support::{Host, bounds, focused, frame, open, open_by_keyboard, press, settle};
+use overlay_support::{
+    Host, activate, bounds, focused, frame, open, open_by_keyboard, press, settle,
+};
 
 fn open_popover(host: &gpui::Entity<Host>, cx: &mut VisualTestContext) {
     host.update_in(cx, |h, window, cx| h.open("Popover", window, cx));
@@ -209,4 +214,83 @@ fn tab_into_a_fading_overlays_foreign_controls_ends_it_at_once(cx: &mut TestAppC
         bounds(cx, "foreign").is_none(),
         "gone, with the clock still"
     );
+}
+
+#[gpui::test]
+fn a_fading_popover_takes_no_press_but_the_window_takes_presses_and_the_wheel(
+    cx: &mut TestAppContext,
+) {
+    let (host, cx) = open(cx, false);
+    open_by_keyboard(cx, "Popover");
+    settle(cx);
+    assert_eq!(press(cx, "escape"), "trigger:Popover");
+    let panel = bounds(cx, "popover").expect("fading");
+
+    // A press on the fading panel reaches neither its controls nor what is under it.
+    let pick = cx.debug_bounds("popover:Pick").expect("its button");
+    cx.simulate_click(pick.center(), Modifiers::none());
+    assert!(bounds(cx, "popover").is_some(), "Pick didn't answer");
+    assert!(!host.read_with(cx, |h, _| h.dialog.is_open() || h.popover.is_open()));
+
+    // A press beside it reaches the page.
+    let behind = host.read_with(cx, |h, _| h.trigger("Behind").bounds.get());
+    assert!(!panel.contains(&behind.center()), "beside the panel");
+    cx.simulate_click(behind.center(), Modifiers::none());
+    assert_eq!(host.read_with(cx, |h, _| h.behind), 1, "the page took it");
+
+    // The wheel over the fading panel scrolls the page under it.
+    cx.simulate_event(ScrollEvent {
+        position: panel.center(),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-200.))),
+        ..Default::default()
+    });
+    cx.run_until_parked();
+    let offset = host.read_with(cx, |h, _| h.page.offset());
+    assert!(offset.y < px(0.), "the page scrolled: {offset:?}");
+}
+
+#[gpui::test]
+fn closed_mid_entrance_it_fades_out_from_its_end(cx: &mut TestAppContext) {
+    let (host, cx) = open(cx, false);
+    open_by_keyboard(cx, "Popover");
+    frame(cx, 16);
+    let seen = host.read_with(cx, |h, _| h.seen.clone());
+    let entering = seen.last();
+    assert_eq!(entering.panel.phase, Phase::Entering);
+    assert!(entering.opacity() < 1.0);
+
+    assert_eq!(press(cx, "escape"), "trigger:Popover");
+    let leaving = seen.last();
+    assert_eq!((leaving.open, leaving.panel.phase), (false, Phase::Exiting));
+    assert!(
+        leaving.opacity() > entering.opacity(),
+        "the entrance jumped to its end: {} then {}",
+        entering.opacity(),
+        leaving.opacity()
+    );
+    assert_eq!(leaving.closer, gpui::Pixels::ZERO, "at its place");
+    settle(cx);
+    assert!(bounds(cx, "popover").is_none(), "then gone");
+    assert_eq!(focused(cx), "trigger:Popover");
+}
+
+#[gpui::test]
+fn opened_again_while_it_fades_it_starts_afresh(cx: &mut TestAppContext) {
+    let (host, cx) = open(cx, false);
+    open_by_keyboard(cx, "Popover");
+    settle(cx);
+    assert_eq!(press(cx, "escape"), "trigger:Popover");
+    assert!(bounds(cx, "popover").is_some(), "fading");
+
+    activate(cx, "enter");
+    assert!(host.read_with(cx, |h, _| h.popover.is_open()));
+    assert_eq!(focused(cx), "popover:One", "focus in the new one");
+    let seen = host.read_with(cx, |h, _| h.seen.clone());
+    let first = seen.last();
+    assert_eq!((first.open, first.panel.phase), (true, Phase::Entering));
+    settle(cx);
+    assert_eq!(seen.last().panel.phase, Phase::Present);
+    assert_eq!(press(cx, "escape"), "trigger:Popover");
+    settle(cx);
+    assert!(bounds(cx, "popover").is_none());
 }

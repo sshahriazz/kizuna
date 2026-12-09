@@ -8,7 +8,7 @@ use std::sync::Arc;
 use gpui::{
     AnyElement, App, ClickEvent, Context, DismissEvent, Empty, Entity, EventEmitter, FocusHandle,
     Focusable, InteractiveElement as _, IntoElement, ParentElement as _, Render, Role,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
+    SharedString, Styled as _, Window, div,
 };
 
 use super::{Kind, Layer, Overlay, Place, Shown, Side, Slot, TriggerBounds, dismisser};
@@ -102,9 +102,6 @@ impl Render for OverlayFixture {
                     .on_click(cx.listener(Self::close)),
             );
         let panel = div()
-            .id("overlay-fixture")
-            .role(Role::Dialog)
-            .aria_label(self.label.clone())
             .flex()
             .flex_col()
             .gap(theme.space.s3)
@@ -129,6 +126,7 @@ impl Render for OverlayFixture {
             dismisser(cx),
         )
         .place(self.place)
+        .role(Role::Dialog, self.label.clone())
         .child(panel)
         .render(&stage, window, cx)
     }

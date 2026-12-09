@@ -1,8 +1,9 @@
 //! The overlay stack in a headless window (moved from v1's Gallery onto a small fixture):
 //! placement and flipping, focus in and back to the trigger, Esc closing the topmost only,
-//! modals trapping Tab and F6, the layer holding the pointer and the wheel, toasts over a
-//! modal, and focus never lost when the trigger is gone (docs/04 §9.9, §11.2). Motion is zeroed
-//! here; `overlay_presence.rs` covers the entrance and exit.
+//! modals trapping Tab and F6 (and F6 going on from a popover), the layer holding the pointer
+//! and the wheel while a list inside still scrolls, toasts over a modal, and focus never lost
+//! when the trigger is gone (docs/04 §9.9, §11.2). Motion is zeroed here; `overlay_presence.rs`
+//! covers the entrance and exit, `overlay_focus.rs` the rest of focus out.
 
 mod overlay_support;
 
@@ -83,10 +84,12 @@ fn every_overlay_opens_and_closes_by_keyboard_and_focus_returns(cx: &mut TestApp
         "and past the start"
     );
 
-    // Only modals trap F6: in a popover it closes it.
+    // Only modals trap F6: in a popover it closes it, and the same press goes on to the next
+    // pane; Shift-F6 comes back to the trigger, where the page's focus last was.
     activate(cx, "enter");
-    assert_eq!(press(cx, "f6"), "trigger:Popover");
+    assert_eq!(press(cx, "f6"), "side:Button", "closed, and on to the next pane");
     assert!(!is_open(&host, cx, "popover"));
+    assert_eq!(press(cx, "shift-f6"), "trigger:Popover");
 
     // Choosing an item closes it at once; focus is back.
     activate(cx, "enter");
@@ -193,22 +196,40 @@ fn scroll(cx: &mut gpui::VisualTestContext, at: gpui::Point<gpui::Pixels>) {
 fn an_open_overlay_holds_the_pointer_and_the_wheel_and_toasts_stay_on_top(cx: &mut TestAppContext) {
     let (host, cx) = open(cx, true);
     let offset = |cx: &mut gpui::VisualTestContext| host.read_with(cx, |h, _| h.page.offset());
+    let raw = |cx: &mut gpui::VisualTestContext| host.read_with(cx, |h, _| h.raw_scrolls.get());
     let page = bounds(cx, "page").expect("the page");
     let over_page = point(page.center().x, page.bottom() - px(40.));
 
-    // The page scrolls with nothing open…
+    // The page scrolls with nothing open, and a raw listener behind it hears the wheel…
     scroll(cx, over_page);
     let scrolled = offset(cx);
     assert!(scrolled.y < px(0.), "the page scrolls: {scrolled:?}");
+    assert!(raw(cx) > 0, "the wheel reached the listener behind");
 
-    // …and not while a dialog is open, over it or over the dialog.
+    // …and not while a dialog is open, over it or over the dialog: no wheel event gets past
+    // the layer, even to a listener that doesn't check what is hovered.
     host.update_in(cx, |h, window, cx| h.open("Dialog", window, cx));
     cx.run_until_parked();
+    let heard = raw(cx);
     let dialog = bounds(cx, "dialog").expect("the dialog");
     for at in [over_page, dialog.center()] {
         scroll(cx, at);
         assert_eq!(offset(cx), scrolled, "the page stays still");
     }
+    assert_eq!(raw(cx), heard, "nothing behind the layer heard the wheel");
+
+    // A list inside the dialog still scrolls.
+    let list = cx.debug_bounds("dialog-list").expect("the dialog's list");
+    scroll(cx, list.center());
+    let list_offset = host.read_with(cx, |h, cx| {
+        h.dialog.view().map(|v| v.read(cx).list_offset())
+    });
+    assert!(
+        list_offset.is_some_and(|o| o.y < px(0.)),
+        "the dialog's list scrolls: {list_offset:?}"
+    );
+    assert_eq!(offset(cx), scrolled, "and the page still doesn't");
+    assert_eq!(raw(cx), heard);
 
     // Nothing behind it takes a press.
     let behind = host.read_with(cx, |h, _| h.trigger("Behind").bounds.get());

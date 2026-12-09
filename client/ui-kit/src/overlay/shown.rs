@@ -10,7 +10,8 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gpui::{
-    App, Div, FocusHandle, InteractiveElement as _, Pixels, Point, Styled as _, Window, div,
+    App, Div, FocusHandle, InteractiveElement as _, Pixels, Point, Styled as _, WeakFocusHandle,
+    Window, div,
 };
 
 use super::Kind;
@@ -35,6 +36,9 @@ struct Inner {
     gone: Cell<bool>,
     /// What had focus outside the overlay while it faded.
     outside: RefCell<Option<FocusHandle>>,
+    /// Where focus goes if Tab reaches a fading overlay while nothing outside had focus (its
+    /// slot's fallback).
+    fallback: RefCell<Option<WeakFocusHandle>>,
 }
 
 impl std::fmt::Debug for Shown {
@@ -90,6 +94,7 @@ impl Shown {
             open: Cell::new(true),
             gone: Cell::new(false),
             outside: RefCell::new(None),
+            fallback: RefCell::new(None),
         }))
     }
 
@@ -105,12 +110,14 @@ impl Shown {
         self.0.gone.get()
     }
 
-    /// Closes it; it fades out over its row's exit (Esc, a click outside).
-    pub fn close(&self) {
+    /// Closes it; it fades out over its row's exit. Its [`super::Slot`] calls this as the
+    /// overlay emits `DismissEvent` (Esc, a click outside), and gives focus back.
+    pub(crate) fn close(&self) {
         self.0.open.set(false);
     }
 
-    /// Closes it with no exit (choosing a menu item: the result is the feedback, §7.3 row 10).
+    /// Ends it with no exit (choosing a menu item: the result is the feedback, §7.3 row 10).
+    /// Then emit `DismissEvent`, as for any close: its [`super::Slot`] gives focus back.
     pub fn close_now(&self) {
         self.close();
         self.0.panel.hide_now();
@@ -122,6 +129,11 @@ impl Shown {
     #[must_use]
     pub fn handle(&self, handle: &FocusHandle) -> FocusHandle {
         tab_stop_unless(handle, !self.is_open())
+    }
+
+    /// Where focus goes if Tab reaches it while it fades and nothing outside had focus.
+    pub(crate) fn set_fallback(&self, fallback: &WeakFocusHandle) {
+        *self.0.fallback.borrow_mut() = Some(fallback.clone());
     }
 
     /// Samples the overlay for this render, `kind` entering and leaving by `entrance` (its
@@ -137,11 +149,8 @@ impl Shown {
         let open = self.is_open();
         let panel = self.0.panel.sample(open, &entrance.presence, window, cx);
         let scrim = kind.is_modal().then(|| {
-            // Rows 6–7 and 5: the scrim fades in on its own time and out with its panel.
-            let mut policy = choreography::scrim(&cx.theme().motion).presence;
-            policy.exit = entrance.presence.exit;
-            policy.reduced_exit = entrance.presence.reduced_exit;
-            self.0.scrim.sample(open, &policy, window, cx)
+            let scrim = choreography::modal_scrim(&cx.theme().motion, entrance);
+            self.0.scrim.sample(open, &scrim.presence, window, cx)
         });
         let (closer, offset) = match entrance.travel {
             Some(travel) => (
@@ -165,14 +174,19 @@ impl Shown {
 
     /// For an overlay whose controls are not its own (a popover's content: they can't take
     /// [`Self::handle`]): if Tab reaches them while it fades, it is gone at once and focus
-    /// goes back to where it was. [`super::Layer`] calls it for its container.
+    /// goes back to where it was (or to its slot's fallback if nothing had focus).
+    /// [`super::Layer`] calls it for its container.
     pub fn keep_focus_out(&self, inside: &FocusHandle, window: &mut Window, cx: &mut App) {
         if self.is_open() || self.is_gone() {
             return;
         }
         if inside.contains_focused(window, cx) {
             self.close_now();
-            if let Some(back) = self.0.outside.borrow_mut().take() {
+            let back = self.0.outside.borrow_mut().take().or_else(|| {
+                let fallback = self.0.fallback.borrow();
+                fallback.as_ref().and_then(WeakFocusHandle::upgrade)
+            });
+            if let Some(back) = back {
                 window.focus(&back, cx);
             }
         } else {
@@ -180,11 +194,17 @@ impl Shown {
         }
     }
 
-    /// Laid over a leaving overlay's panel: the pointer can't press anything in it while it
-    /// fades. The panel needs `relative()`.
+    /// Laid over a leaving overlay's panel: the pointer can't press anything in it, or behind
+    /// it, while it fades, but the wheel scrolls what is behind (§11.2). The panel needs
+    /// `relative()`.
     #[must_use]
     pub fn cover() -> Div {
-        div().absolute().top_0().left_0().size_full().occlude()
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .block_mouse_except_scroll()
     }
 }
 

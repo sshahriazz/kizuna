@@ -2,25 +2,27 @@
 //!
 //! An overlay that takes focus covers the window: nothing behind it is hovered, clicked or
 //! scrolled; a press outside its panel closes it (unless it is an alert); modal kinds dim the
-//! window with the scrim and keep Tab and F6 inside; Esc closes it. A non-modal one closes when
-//! Tab or Shift-Tab goes past its ends, and on F6 (only modals trap, §11.2), and focus goes back
-//! to its trigger. Leaving, the layer lets the pointer and the wheel through to the window and
-//! covers the panel, which fades where it is. Ported from v1's `layer` and `lock_scroll`; the
-//! panel wrapper, the keys and the placement moved in here so K15 and K16 draw only panels.
+//! window with the scrim, keep Tab and F6 inside and are announced as modal; Esc closes it. A
+//! non-modal one closes when Tab or Shift-Tab goes past its ends, and on F6, which goes on to
+//! the next pane (only modals trap, §11.2); focus goes back to its trigger. Leaving, the layer
+//! lets the pointer and the wheel through to the window, and the panel, fading where it is,
+//! takes no presses but lets the wheel through. Ported from v1's `layer` and `lock_scroll`; the
+//! panel wrapper, the keys, the role and the placement moved in here so K15 and K16 draw only
+//! panels.
 
 use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Bounds, Context, DismissEvent, DispatchPhase, Empty, EventEmitter,
     FocusHandle, HitboxBehavior, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
-    ScrollEvent, SharedString, Stateful, Styled as _, Window, anchored, canvas, div, point,
-    prelude::FluentBuilder as _,
+    Role, ScrollEvent, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _,
+    Window, anchored, canvas, div, point, prelude::FluentBuilder as _,
 };
 
 use super::{Kind, Shown, Side, Stage, attach};
 use crate::ActiveTheme as _;
-use crate::focus;
-use crate::shortcuts::actions::{Dismiss, FocusNext, FocusPrev, NextRegion, PrevRegion};
+use crate::shortcuts::actions::Dismiss;
+use crate::{focus, press};
 
 /// Closes the overlay: Esc, a press outside, Tab past its ends.
 pub type OnDismiss = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -54,6 +56,7 @@ pub struct Layer {
     on_dismiss: OnDismiss,
     outside_closes: bool,
     place: Place,
+    role: Option<(Role, SharedString)>,
     panel: Option<AnyElement>,
 }
 
@@ -76,6 +79,7 @@ impl Layer {
             on_dismiss,
             outside_closes: true,
             place: Place::Centred,
+            role: None,
             panel: None,
         }
     }
@@ -91,6 +95,14 @@ impl Layer {
     #[must_use]
     pub const fn keep_on_outside_press(mut self) -> Self {
         self.outside_closes = false;
+        self
+    }
+
+    /// What screen readers call the panel: its role (a dialog's, a menu's) and its name. A
+    /// modal kind needs one, and is announced as modal.
+    #[must_use]
+    pub fn role(mut self, role: Role, label: impl Into<SharedString>) -> Self {
+        self.role = Some((role, label.into()));
         self
     }
 
@@ -160,50 +172,44 @@ impl Layer {
             .into_any_element()
     }
 
-    /// The panel's wrapper: its opacity, its keys and focus, the pointer held off what is
-    /// behind it, and the cover while it leaves.
+    /// The panel's wrapper: its role, opacity, keys and focus; the pointer held off what is
+    /// behind it, and while it leaves, presses held off it but the wheel let through.
     fn wrapper(&self, panel: Option<AnyElement>, stage: &Stage) -> Stateful<gpui::Div> {
+        debug_assert!(
+            !self.kind.is_modal() || self.role.is_some(),
+            "a modal overlay needs a role and a label (Layer::role)"
+        );
         let selector = self.id.clone();
-        let wrapper = div()
+        let mut wrapper = div()
             .id(self.id.clone())
             .debug_selector(move || selector.to_string())
             .relative()
             .flex_none()
-            .occlude()
             .opacity(stage.opacity())
             .children(panel)
-            .when(!stage.open, |d| d.child(Shown::cover()));
+            .map(|d| {
+                if stage.open {
+                    d.occlude()
+                } else {
+                    d.block_mouse_except_scroll().child(Shown::cover())
+                }
+            });
+        if let Some((role, label)) = &self.role {
+            wrapper = wrapper.role(*role).aria_label(label.clone());
+            if self.kind.is_modal() {
+                wrapper = press::modal(wrapper);
+            }
+        }
         if !self.kind.takes_focus() {
             return wrapper;
         }
         let dismiss = Rc::clone(&self.on_dismiss);
         let wrapper = wrapper.on_action(move |_: &Dismiss, window, cx| dismiss(window, cx));
         if self.kind.is_modal() {
-            return focus::modal_keys(wrapper, &self.container);
+            focus::modal_keys(wrapper, &self.container)
+        } else {
+            focus::leave_keys(wrapper, &self.container, &self.on_dismiss)
         }
-        // Tab moves inside; past either end it closes the overlay.
-        let tab = |forward: bool| {
-            let (dismiss, container) = (Rc::clone(&self.on_dismiss), self.container.clone());
-            move |window: &mut Window, cx: &mut App| {
-                if forward {
-                    window.focus_next(cx);
-                } else {
-                    window.focus_prev(cx);
-                }
-                if !container.contains_focused(window, cx) {
-                    dismiss(window, cx);
-                }
-            }
-        };
-        let (next, prev) = (tab(true), tab(false));
-        // F6 leaves (only modals trap it): it closes the overlay, focus back on its trigger.
-        let (f6, shift_f6) = (Rc::clone(&self.on_dismiss), Rc::clone(&self.on_dismiss));
-        wrapper
-            .track_focus(&self.container)
-            .on_action(move |_: &FocusNext, window, cx| next(window, cx))
-            .on_action(move |_: &FocusPrev, window, cx| prev(window, cx))
-            .on_action(move |_: &NextRegion, window, cx| f6(window, cx))
-            .on_action(move |_: &PrevRegion, window, cx| shift_f6(window, cx))
     }
 }
 

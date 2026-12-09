@@ -1,5 +1,8 @@
 //! Focus in and out of overlays (docs/04 §11.2, *Overlays*): an overlay gives focus back to
-//! what had it when it closes, and a modal keeps Tab, Shift-Tab and F6 inside itself.
+//! what had it when it closes; a modal keeps Tab, Shift-Tab and F6 inside itself; a non-modal
+//! overlay closes when Tab, Shift-Tab or F6 leave it.
+
+use std::rc::Rc;
 
 use gpui::{App, FocusHandle, InteractiveElement, WeakFocusHandle, Window};
 
@@ -21,17 +24,92 @@ impl FocusReturn {
         self.0.is_some()
     }
 
-    /// Focuses what was captured, once. Returns `false` if it no longer exists (or nothing was
-    /// captured): the caller then picks a sensible place, never nowhere (§11.2, *Lost focus*).
+    /// Focuses what was captured, once. Returns `false` if it no longer exists, wasn't drawn
+    /// in the last frame (a row scrolled out of a virtual list) or nothing was captured: the
+    /// caller then picks a sensible place, never nowhere (§11.2, *Lost focus*).
     pub fn restore(&mut self, window: &mut Window, cx: &mut App) -> bool {
-        match self.0.take().and_then(|h| h.upgrade()) {
-            Some(handle) => {
-                window.focus(&handle, cx);
-                true
-            }
-            None => false,
-        }
+        self.restore_to(window, cx).is_some()
     }
+
+    /// [`Self::restore`], returning what got focus.
+    pub fn restore_to(&mut self, window: &mut Window, cx: &mut App) -> Option<FocusHandle> {
+        let handle = self
+            .0
+            .take()
+            .and_then(|h| h.upgrade())
+            .filter(|h| h.is_rendered(window))?;
+        window.focus(&handle, cx);
+        Some(handle)
+    }
+
+    /// Forgets what was captured: focus went somewhere else on purpose.
+    pub fn forget(&mut self) {
+        self.0 = None;
+    }
+}
+
+/// Runs when focus leaves a non-modal overlay by the keyboard ([`leave_keys`]).
+pub type OnLeave = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// Makes `element` a non-modal overlay's container (a menu, a popover): it tracks
+/// `container`; Tab and Shift-Tab move inside it, and past either end focus comes back to the
+/// container and `on_leave` runs (it closes the overlay, whose owner gives focus back to its
+/// trigger). F6 and Shift-F6 run `on_leave` and carry on to the window's panes in the same
+/// keypress (only modals trap, §11.2): the overlay closes by an event, so its owner gives focus
+/// back once this handler is done, and the pane move goes out from there, right after.
+#[must_use]
+pub fn leave_keys<E: InteractiveElement>(
+    element: E,
+    container: &FocusHandle,
+    on_leave: &OnLeave,
+) -> E {
+    let tab = |forward: bool| {
+        let (on_leave, container) = (Rc::clone(on_leave), container.clone());
+        move |window: &mut Window, cx: &mut App| {
+            if forward {
+                window.focus_next(cx);
+            } else {
+                window.focus_prev(cx);
+            }
+            if !container.contains_focused(window, cx) {
+                window.focus(&container, cx);
+                on_leave(window, cx);
+            }
+        }
+    };
+    let region = |forward: bool| {
+        let (on_leave, container) = (Rc::clone(on_leave), container.clone());
+        move |window: &mut Window, cx: &mut App| {
+            on_leave(window, cx);
+            let (handle, container) = (window.window_handle(), container.clone());
+            cx.defer(move |cx| {
+                handle
+                    .update(cx, |_, window, cx| {
+                        // Still inside (nothing gave focus back): stop, or it would come
+                        // straight back here.
+                        let Some(focused) = window
+                            .focused(cx)
+                            .filter(|_| !container.contains_focused(window, cx))
+                        else {
+                            return;
+                        };
+                        if forward {
+                            focused.dispatch_action(&NextRegion, window, cx);
+                        } else {
+                            focused.dispatch_action(&PrevRegion, window, cx);
+                        }
+                    })
+                    .ok();
+            });
+        }
+    };
+    let (next, prev, f6, shift_f6) = (tab(true), tab(false), region(true), region(false));
+    element
+        .track_focus(container)
+        .on_action(move |_: &FocusNext, window, cx| next(window, cx))
+        .on_action(move |_: &FocusPrev, window, cx| prev(window, cx))
+        .on_action(move |_: &NextRegion, window, cx| f6(window, cx))
+        .on_action(move |_: &PrevRegion, window, cx| shift_f6(window, cx))
 }
 
 /// Makes `element` a modal's container: it tracks `container`, Tab and Shift-Tab wrap inside

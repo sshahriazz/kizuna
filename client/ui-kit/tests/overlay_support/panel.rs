@@ -1,10 +1,11 @@
 //! A fixture overlay: a small panel of named buttons on the kit's layer, the way K15 and K16
-//! will build theirs. Its renders and samples are recorded for the tests.
+//! will build theirs; a modal one has a short scrolling list too. Its renders and samples are
+//! recorded for the tests.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use gpui::{DismissEvent, Empty, EventEmitter, Focusable};
+use gpui::{DismissEvent, Empty, EventEmitter, Focusable, Point, ScrollHandle};
 use kizuna_ui_kit::motion::choreography;
 use kizuna_ui_kit::overlay::{
     Kind, Layer, Overlay, Place, Shown, Side, Slot, Stage, TriggerBounds, dismisser,
@@ -46,6 +47,7 @@ pub struct Panel {
     buttons: Vec<(&'static str, FocusHandle)>,
     nested: Slot<Panel>,
     nested_trigger: TriggerBounds,
+    list: ScrollHandle,
     seen: Seen,
 }
 
@@ -84,12 +86,18 @@ impl Panel {
                 .map(|label| (*label, cx.focus_handle().tab_stop(true)))
                 .collect(),
             nested_trigger: TriggerBounds::new(),
+            list: ScrollHandle::new(),
             seen,
         }
     }
 
     pub fn nested(&self) -> &Slot<Panel> {
         &self.nested
+    }
+
+    /// How far a modal panel's list has scrolled.
+    pub fn list_offset(&self) -> Point<Pixels> {
+        self.list.offset()
     }
 
     fn pressed(&mut self, label: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -158,10 +166,25 @@ impl Render for Panel {
                 .child(item)
                 .children(tracked)
         });
+        // A list one line tall, of six lines: it scrolls inside the modal while nothing
+        // behind does.
+        let list = self.spec.kind.is_modal().then(|| {
+            let selector = format!("{}-list", self.spec.name);
+            div()
+                .id("list")
+                .debug_selector(move || selector)
+                .flex_none()
+                .h(theme.size.control)
+                .overflow_y_scroll()
+                .track_scroll(&self.list)
+                .children((0..6).map(|i| {
+                    div()
+                        .h(theme.size.control)
+                        .flex_none()
+                        .child(SharedString::from(format!("Entry {i}")))
+                }))
+        });
         let panel = div()
-            .id("panel")
-            .role(Role::Dialog)
-            .aria_label(self.spec.name)
             .flex()
             .flex_col()
             .gap(theme.space.s2)
@@ -169,6 +192,7 @@ impl Render for Panel {
             .w(theme.size.dialog_sm)
             .bg(theme.colors.bg_overlay)
             .children(buttons)
+            .children(list)
             .children(self.nested.render());
         let mut layer = Layer::new(
             self.spec.name,
@@ -178,6 +202,9 @@ impl Render for Panel {
             dismisser(cx),
         )
         .place(self.spec.place);
+        if self.spec.kind != Kind::Toast {
+            layer = layer.role(Role::Dialog, self.spec.name);
+        }
         if self.spec.alert {
             layer = layer.keep_on_outside_press();
         }

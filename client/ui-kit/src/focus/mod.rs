@@ -10,7 +10,8 @@
 //!   still reachable: F6 lands in it and asks the view to show it (§5.1).
 //! - [`FocusReturn`]: an overlay remembers what had focus and gives it back when it closes.
 //! - [`modal_keys`] ([`trap_next`], [`trap_prev`]): Tab, Shift-Tab and F6 stay inside a modal.
-//!   Only modals trap focus; everywhere else Tab, F6 or Esc always leave.
+//!   Only modals trap focus; everywhere else Tab, F6 or Esc always leave ([`leave_keys`]: a
+//!   non-modal overlay closes as Tab or F6 leave it).
 //! - [`name`] and [`focused_name`]: what each focusable control is called, for tests (debug
 //!   builds only).
 //!
@@ -25,7 +26,7 @@ mod type_ahead;
 
 use gpui::InteractiveElement;
 
-pub use modal::{FocusReturn, modal_keys, trap_next, trap_prev};
+pub use modal::{FocusReturn, OnLeave, leave_keys, modal_keys, trap_next, trap_prev};
 pub use names::{focused_name, name, name_unless_named, name_with};
 pub use regions::{Landed, OnReveal, Regions, region_keys};
 pub use roving::{Axis, OnMove, Roving, RovingList, Step, roving, typed_letter};

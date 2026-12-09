@@ -1,5 +1,6 @@
 //! A small fixture window for the overlay tests (moved from v1's Gallery): a scrolling page
-//! with the triggers, a button behind the overlays, a cached region beside the page, and a slot
+//! with the triggers, a button behind the overlays, a side pane (the page and it are F6
+//! regions), a cached region beside them, a raw wheel listener behind everything, and a slot
 //! per overlay. Everything is the kit's overlay stack used the way a screen would.
 
 #![allow(dead_code)]
@@ -13,9 +14,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    Entity, KeyUpEvent, Keystroke, ScrollHandle, StyleRefinement, TestAppContext, VisualTestContext,
+    DispatchPhase, Entity, KeyUpEvent, Keystroke, ScrollEvent, ScrollHandle, StyleRefinement,
+    TestAppContext, VisualTestContext, canvas,
 };
-use kizuna_ui_kit::focus;
+use kizuna_ui_kit::focus::{self, Regions};
 use kizuna_ui_kit::overlay::{Kind, Place, Side, Slot, TriggerBounds};
 use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::theme::{self, Mode, Preferences};
@@ -30,6 +32,8 @@ pub struct Trigger {
     pub label: &'static str,
     /// `None` once it is gone (the row it was on scrolled away).
     pub focus: Option<FocusHandle>,
+    /// Still there but not drawn (its row is out of a virtual list's window).
+    pub drawn: bool,
     pub bounds: TriggerBounds,
 }
 
@@ -58,9 +62,21 @@ pub struct Host {
     pub toast: Slot<Panel>,
     pub region: Entity<Region>,
     pub region_renders: Rc<Cell<usize>>,
+    /// The page and the side pane, cycled with F6.
+    pub regions: Regions,
+    /// The side pane's one control, `"side:Button"`.
+    pub side: FocusHandle,
+    /// Wheel events that reached a raw listener behind everything (bubbling).
+    pub raw_scrolls: Rc<Cell<usize>>,
     /// The last panel opened: its records.
     pub seen: Seen,
 }
+
+fn regions(host: &mut Host) -> &mut Regions {
+    &mut host.regions
+}
+
+fn no_reveal(_: &mut Host, _: &'static str, _: &mut Window, _: &mut Context<Host>) {}
 
 impl Host {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -74,6 +90,7 @@ impl Host {
                 .map(|label| Trigger {
                     label,
                     focus: Some(cx.focus_handle().tab_stop(true)),
+                    drawn: true,
                     bounds: TriggerBounds::new(),
                 })
                 .collect(),
@@ -84,6 +101,9 @@ impl Host {
             toast: Slot::new(&root),
             region: cx.new(|_| Region { renders }),
             region_renders,
+            regions: Regions::new(&["page", "side"], cx),
+            side: cx.focus_handle().tab_stop(true),
+            raw_scrolls: Rc::new(Cell::new(0)),
             seen: Seen::default(),
             root,
         }
@@ -150,7 +170,7 @@ impl Host {
 
     fn page(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let theme = std::sync::Arc::clone(cx.theme());
-        let triggers = self.triggers.iter().filter_map(|t| {
+        let triggers = self.triggers.iter().filter(|t| t.drawn).filter_map(|t| {
             let focus = t.focus.clone()?;
             let label = t.label;
             let item = Item::new("trigger", label, Role::Button, focus)
@@ -165,6 +185,7 @@ impl Host {
         div()
             .id("page")
             .debug_selector(|| "page".into())
+            .track_focus(self.regions.container("page"))
             .flex()
             .flex_col()
             .gap(theme.space.s2)
@@ -181,13 +202,48 @@ impl Render for Host {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         focus::name(&self.root, "host:root", cx);
         let page = self.page(cx);
+        let side = div()
+            .track_focus(self.regions.container("side"))
+            .flex_none()
+            .p(cx.theme().space.s3)
+            .child(Item::new(
+                "side",
+                "Button",
+                Role::Button,
+                self.side.clone(),
+            ));
         let region = self
             .region
             .clone()
             .cached(StyleRefinement::default().size_full());
-        let root = div().id("host").track_focus(&self.root).flex().size_full();
+        // Painted first, so its listener is the last to hear a wheel event bubble: one that
+        // gets here wasn't stopped by anything in front.
+        let raw = Rc::clone(&self.raw_scrolls);
+        let raw_listener = canvas(
+            |_, _, _| (),
+            move |_, (), window, _| {
+                window.on_mouse_event(move |_: &ScrollEvent, phase, _, _| {
+                    if phase == DispatchPhase::Bubble {
+                        raw.set(raw.get() + 1);
+                    }
+                });
+            },
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full();
+        let root = div()
+            .id("host")
+            .relative()
+            .track_focus(&self.root)
+            .flex()
+            .size_full();
+        let root = focus::region_keys(root, regions, no_reveal, cx);
         focus::window_keys(root)
+            .child(raw_listener)
             .child(page)
+            .child(side)
             .child(region)
             .children(self.popover.render())
             .children(self.dialog.render())

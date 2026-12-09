@@ -61,6 +61,17 @@ pub fn scrim(m: &Motion) -> Entrance {
     entrance(fade(m, m.duration.large, Cost::Leaf), None)
 }
 
+/// Rows 5–7: a modal's scrim, under `panel` (the dialog's or sheet's row). It fades in on its
+/// own time (`duration-large`, row 6) and out with its panel, on the panel's exit and reduced
+/// exit (row 7: "both fade out where they are"; row 5: the sheet "fades out with its scrim").
+#[must_use]
+pub fn modal_scrim(m: &Motion, panel: &Entrance) -> Entrance {
+    let mut presence = scrim(m).presence;
+    presence.exit = panel.presence.exit;
+    presence.reduced_exit = panel.presence.reduced_exit;
+    entrance(presence, None)
+}
+
 /// Row 8: the quick switcher rises 4 px. Choosing a result closes it at once
 /// (`Presence::hide_now`); Esc fades it out in `duration-micro`. Reduced: fade in, close at once.
 #[must_use]
@@ -359,6 +370,29 @@ mod tests {
                 "row 14: going is instant"
             );
             assert_eq!(sprung(m, Sprung::PaneOpen).cost, Cost::Region);
+        });
+    }
+
+    #[test]
+    fn a_modals_scrim_fades_in_on_its_own_time_and_out_with_its_panel() {
+        each_motion(|m| {
+            let panel = dialog(m);
+            let scrim = modal_scrim(m, &panel);
+            assert_eq!(scrim.travel, None, "a scrim never moves");
+            assert_eq!(scrim.presence.enter, super::scrim(m).presence.enter);
+            assert_eq!(
+                scrim.presence.reduced_enter,
+                super::scrim(m).presence.reduced_enter
+            );
+            assert_eq!(scrim.presence.exit, panel.presence.exit, "row 7");
+            assert_eq!(scrim.presence.reduced_exit, panel.presence.reduced_exit);
+            assert_eq!(scrim.presence.cost, Cost::Leaf);
+            let quick = quick_switcher(m);
+            assert_eq!(
+                modal_scrim(m, &quick).presence.reduced_exit,
+                Reduced::Instant,
+                "it goes when its panel goes"
+            );
         });
     }
 

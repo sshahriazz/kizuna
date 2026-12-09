@@ -10,17 +10,22 @@
 //!   it, `space-1` off, flipping to the other side when there is no room, and
 //!   `overlay-window-margin` inside the window.
 //! - **The layer** ([`Layer`]): an overlay that takes focus covers the window: nothing behind
-//!   it is hovered, clicked or scrolled; a click outside its panel closes it (not an alert);
-//!   modal kinds dim the window with the scrim and trap Tab and F6. Esc closes it.
+//!   it is hovered, clicked or scrolled (a list inside the panel still scrolls); a click
+//!   outside its panel closes it (not an alert); modal kinds dim the window with the scrim,
+//!   trap Tab and F6 and are announced as modal ([`Layer::role`]). A non-modal one closes as Tab
+//!   or F6 leave it, and F6 goes on to the next pane. Esc closes it.
 //! - **Entering and leaving** ([`Shown`], [`Stage`]): an overlay fades in (and moves its
 //!   catalogue distance, §7.3 rows 6–12) and fades out where it is. A closing overlay is closed
-//!   at once: focus is already back, the window behind takes the pointer and the wheel again,
-//!   and Tab never lands in it. Under reduce motion it keeps the fade, at `duration-reduced`,
+//!   at once: focus is already back, the window beside it takes the pointer and the wheel again
+//!   (the fading panel takes no press, but the wheel scrolls what is under it), and Tab never
+//!   lands in it. Closed mid-entrance, it fades from its end; opened again while it fades, a
+//!   fresh one enters. Under reduce motion it keeps the fade, at `duration-reduced`,
 //!   and drops only the movement (v1 jumped straight to gone). Frames are asked for only while
 //!   it moves, and only by the overlay's own small view.
-//! - **Focus** ([`Slot`]): focus moves into the overlay when it opens and goes back to its
-//!   trigger when it closes, or to the owner's fallback if the trigger is gone: never to
-//!   nowhere. Esc closes the topmost overlay only (the one holding focus).
+//! - **Focus** ([`Slot`]): focus moves into the overlay when it opens. When it closes with focus
+//!   inside (or nowhere), focus goes back to its trigger, or to the owner's fallback if the
+//!   trigger is gone or not drawn: never to nowhere. If an action moved focus elsewhere first,
+//!   it stays there. Esc closes the topmost overlay only (the one holding focus).
 //! - **The scrim** ([`scrim`]) for a pane over the main pane, and inside modal layers.
 
 mod fixture;
