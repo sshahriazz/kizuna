@@ -7,6 +7,7 @@
 pub mod contrast;
 pub mod fonts;
 pub mod icon;
+pub mod prelude;
 pub mod press;
 pub mod responsive;
 pub mod theme;
