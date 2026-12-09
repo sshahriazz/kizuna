@@ -1022,47 +1022,47 @@
     {
      "name": "size-avatar-16",
      "value": 16,
-     "usage": "Avatar, round"
+     "usage": "Avatar"
     },
     {
      "name": "size-avatar-20",
      "value": 20,
-     "usage": "Avatar, round"
+     "usage": "Avatar"
     },
     {
      "name": "size-avatar-24",
      "value": 24,
-     "usage": "Avatar, round"
+     "usage": "Avatar"
     },
     {
      "name": "size-avatar-28",
      "value": 28,
-     "usage": "Avatar, round"
+     "usage": "Avatar"
     },
     {
      "name": "size-avatar-32",
      "value": 32,
-     "usage": "Avatar, round"
+     "usage": "Avatar"
     },
     {
      "name": "size-avatar-38",
      "value": 38,
-     "usage": "Avatar, round"
+     "usage": "Avatar"
     },
     {
      "name": "size-avatar-44",
      "value": 44,
-     "usage": "Avatar, round"
+     "usage": "Avatar"
     },
     {
      "name": "size-avatar-64",
      "value": 64,
-     "usage": "Avatar, round"
+     "usage": "Avatar"
     },
     {
      "name": "size-avatar-96",
      "value": 96,
-     "usage": "Avatar, round"
+     "usage": "Avatar"
     },
     {
      "name": "size-avatar-message",
@@ -1079,7 +1079,7 @@
     {
      "name": "size-rail-tile",
      "value": null,
-     "usage": "Round workspace tiles on the rail",
+     "usage": "Workspace tiles on the rail",
      "density": true
     },
     {
@@ -1180,7 +1180,20 @@
     },
     {
      "name": "radius-full",
-     "usage": "Avatars, presence, workspace tiles, chips, reactions, count badges, pills, switches, progress bars, the day-divider label"
+     "usage": "Presence, chips, reactions, count badges, pills, switches, progress bars, the day-divider label"
+    }
+   ]
+  },
+  "corner": {
+   "note": "The corner of an avatar or a workspace tile, as a fraction of its size (0.5 is round). Fractions are each identity's.",
+   "tokens": [
+    {
+     "name": "corner-avatar",
+     "usage": "Avatars at every size, in stacks too, and the skeleton block that stands for one"
+    },
+    {
+     "name": "corner-tile",
+     "usage": "Workspace tiles on the rail, the DM tile and the add tile"
     }
    ]
   },
@@ -1256,6 +1269,11 @@
      "name": "line-caret",
      "color": "text-primary",
      "usage": "The text caret"
+    },
+    {
+     "name": "line-avatar",
+     "color": "border-strong",
+     "usage": "The outline around avatars of size-avatar-24 and up and workspace tiles, drawn inside the size, where the identity has one (0: none); never on smaller avatars or in a stack, where line-stack is the ring"
     }
    ]
   },
@@ -3315,6 +3333,10 @@
    "radius-xl",
    "radius-full"
   ],
+  "corner": [
+   "corner-avatar",
+   "corner-tile"
+  ],
   "line": [
    "line-edge",
    "line-strong",
@@ -3329,7 +3351,8 @@
    "line-badge-ring",
    "line-stack",
    "line-swatch",
-   "line-caret"
+   "line-caret",
+   "line-avatar"
   ],
   "density": [
    "size-control",
@@ -5600,6 +5623,18 @@
      }
     ]
    },
+   "corner": {
+    "tokens": [
+     {
+      "name": "corner-avatar",
+      "fraction": 0.35
+     },
+     {
+      "name": "corner-tile",
+      "fraction": 0.33
+     }
+    ]
+   },
    "line": {
     "tokens": [
      {
@@ -5656,6 +5691,10 @@
      },
      {
       "name": "line-caret",
+      "width": 2
+     },
+     {
+      "name": "line-avatar",
       "width": 2
      }
     ]
@@ -5750,7 +5789,7 @@
       "name": "size-rail-tile",
       "comfortable": 48,
       "compact": 40,
-      "usage": "Round workspace tiles on the rail"
+      "usage": "Workspace tiles on the rail"
      },
      {
       "name": "layout-rail",
@@ -8705,6 +8744,18 @@
      }
     ]
    },
+   "corner": {
+    "tokens": [
+     {
+      "name": "corner-avatar",
+      "fraction": 0.5
+     },
+     {
+      "name": "corner-tile",
+      "fraction": 0.5
+     }
+    ]
+   },
    "line": {
     "tokens": [
      {
@@ -8762,6 +8813,10 @@
      {
       "name": "line-caret",
       "width": 2
+     },
+     {
+      "name": "line-avatar",
+      "width": 0
      }
     ]
    },
@@ -8855,7 +8910,7 @@
       "name": "size-rail-tile",
       "comfortable": 44,
       "compact": 34,
-      "usage": "Round workspace tiles on the rail"
+      "usage": "Workspace tiles on the rail"
      },
      {
       "name": "layout-rail",
@@ -11869,6 +11924,18 @@
      }
     ]
    },
+   "corner": {
+    "tokens": [
+     {
+      "name": "corner-avatar",
+      "fraction": 0.5
+     },
+     {
+      "name": "corner-tile",
+      "fraction": 0.5
+     }
+    ]
+   },
    "line": {
     "tokens": [
      {
@@ -11926,6 +11993,10 @@
      {
       "name": "line-caret",
       "width": 2
+     },
+     {
+      "name": "line-avatar",
+      "width": 0
      }
     ]
    },
@@ -12019,7 +12090,7 @@
       "name": "size-rail-tile",
       "comfortable": 38,
       "compact": 34,
-      "usage": "Round workspace tiles on the rail"
+      "usage": "Workspace tiles on the rail"
      },
      {
       "name": "layout-rail",

@@ -83,8 +83,10 @@ def type_tables(typ):
 
 def shape_tables(shape):
     radii = _table(["Token", "px"], [[f"`{n}`", f"{shape['RADII'][n]:g}"] for n, _ in geometry.RADIUS])
+    corners = _table(["Token", "Fraction of the size"],
+                     [[f"`{n}`", f"{shape['CORNERS'][n]:g}"] for n, _ in geometry.CORNERS])
     lines = _table(["Token", "px"], [[f"`{n}`", f"{shape['LINES'][n]:g}"] for n, _, _ in geometry.LINES])
-    return [radii, lines]
+    return [radii, corners, lines]
 
 
 def depth_tables(dep):

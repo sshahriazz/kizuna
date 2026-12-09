@@ -1,6 +1,7 @@
 """Matsuri shape (docs/04-identity-matsuri.md §4 and §6): radii, line widths and density values.
 
-RADII: px per radius token. LINES: px per line token (docs/04 §4 names them and their
+RADII: px per radius token. CORNERS: avatar and tile corners as a fraction of their size
+(0.5 is round). LINES: px per line token (docs/04 §4 names them and their
 colours). DENSITY: every density token (docs/04 §6), (comfortable, compact) in px; an
 object value has named parts. Filled from the D0 page (docs/design/identity/matsuri.html,
 Shape and Density) in D12: chunky 2-px lines, big radii.
@@ -13,6 +14,12 @@ RADII = {
     "radius-lg": 20,
     "radius-xl": 22,
     "radius-full": 9999,
+}
+
+# The page's rounded-square avatars (14 at 40, 8 at 24) and squircle tiles (16 at 48).
+CORNERS = {
+    "corner-avatar": 0.35,
+    "corner-tile": 0.33,
 }
 
 LINES = {
@@ -30,6 +37,7 @@ LINES = {
     "line-stack": 2,
     "line-swatch": 2,
     "line-caret": 2,
+    "line-avatar": 2,
 }
 
 DENSITY = {

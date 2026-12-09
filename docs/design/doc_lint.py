@@ -54,7 +54,8 @@ GENERIC = {"plus", "space", "sans", "serif", "mono", "grotesque", "text", "displ
 
 
 def owned_tokens():
-    names = [n for n, _ in geometry.RADIUS] + [n for n, _, _ in geometry.LINES] + geometry.d_tokens()
+    names = [n for n, _ in geometry.RADIUS] + [n for n, _ in geometry.CORNERS] + [n for n, _, _ in geometry.LINES]
+    names += geometry.d_tokens()
     names += [n for n, _, _ in motion.DURATIONS] + [n for n, _ in motion.SPECIAL] + list(motion.EASING_USES)
     names += list(motion.SPRING_USES) + list(motion.ICON_USES)
     return names

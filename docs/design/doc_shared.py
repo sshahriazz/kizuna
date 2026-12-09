@@ -32,7 +32,7 @@ COLOUR_PREFIXES = ("bg-", "text-", "border-", "accent-", "mention-", "code-", "p
                    "success-", "warning-", "danger-", "info-", "focus-", "scrim", "rim-", "shadow-ink", "shimmer",
                    "unread-")
 OTHER_PREFIXES = ("space-", "size-", "layout-", "radius-", "shadow-", "ring-", "duration-", "delay-", "ease-",
-                  "spring-", "emoji-", "line-")
+                  "spring-", "emoji-", "line-", "corner-")
 
 
 def geo_tokens(sh):
@@ -98,7 +98,7 @@ def check_names(c, doc, data):
     text = re.sub(r"\*\*Renamed from v1\*\*.*?\nNew in v2", "New in v2", text, flags=re.S)  # v1 names on purpose
     sh = data["shared"]
     colours = {t["name"] for t in sh["color"]["tokens"]}
-    others = set(geo_tokens(sh)) | {t["name"] for g in ("radius", "line", "elevation") for t in sh[g]["tokens"]}
+    others = set(geo_tokens(sh)) | {t["name"] for g in ("radius", "corner", "line", "elevation") for t in sh[g]["tokens"]}
     m = sh["motion"]
     others |= {t["name"] for k in ("durations", "delays", "easings", "springs", "icon", "emoji") for t in m[k]}
     for name in sorted(set(re.findall(r"`([a-z][a-z0-9-]*[a-z0-9])`", text)) - icon_names(doc)):
@@ -151,7 +151,7 @@ def check_geometry(c, doc, data):
             c.eq(f"docs/04 §4 `{name}` defined", t is not None, True)
             if t:
                 c.eq(f"docs/04 §4 `{name}`", r[1], "**D**" if t.get("density") else doc_value(t["value"]))
-    m = re.search(r"Avatars are round at every size: ([\d ·]+)", s4)
+    m = re.search(r"Avatars take the same shape at every size \(`corner-avatar`, below\): ([\d ·]+)", s4)
     sizes = [int(x) for x in re.findall(r"\d+", m.group(1))] if m else None
     c.eq("docs/04 §4 avatar sizes", sizes, [t["value"] for n, t in toks.items() if re.fullmatch(r"size-avatar-\d+", n)])
     want = [[(f"{p['avatars'][0]}–{p['avatars'][-1]}" if len(p["avatars"]) > 1 else str(p["avatars"][0])),
@@ -174,6 +174,10 @@ def check_geometry(c, doc, data):
     radii = [(tick(r[0]), r[1]) for _, rows in table(s4, "Token") for r in rows if (tick(r[0]) or "").startswith("radius-")]
     c.eq("docs/04 §4 radii", radii, [(n, u) for n, u in geometry.RADIUS])
     c.compared += len(radii)
+    corners = [(tick(r[0]), r[1]) for _, rows in table(s4, "Token") for r in rows
+               if (tick(r[0]) or "").startswith("corner-")]
+    c.eq("docs/04 §4 corners", corners, [(n, u) for n, u in geometry.CORNERS])
+    c.compared += len(corners)
     lines = [(tick(r[0]), r[1].strip("`"), r[2]) for _, rows in table(s4, "Token") for r in rows
              if (tick(r[0]) or "").startswith("line-")]
     c.eq("docs/04 §4 lines", lines, [(n, col, u) for n, col, u in geometry.LINES])
@@ -214,7 +218,7 @@ def valued(doc):
     out |= {tick(r[0]) for _, rows in table(s6, "Token") for r in rows}
     out |= set(re.findall(r"`((?:size|space|layout)-[a-z0-9-]+)` \d+\b", s45))
     out |= set(re.findall(r"\d+(?: px)?(?: wide)? \(`((?:size|space|layout)-[a-z0-9-]+)`\)", s45))
-    m = re.search(r"Avatars are round at every size: ([\d ·]+)", s4)
+    m = re.search(r"Avatars take the same shape at every size \(`corner-avatar`, below\): ([\d ·]+)", s4)
     out |= {f"size-avatar-{x}" for x in re.findall(r"\d+", m.group(1))} if m else set()
     return out
 

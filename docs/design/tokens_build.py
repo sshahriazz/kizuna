@@ -82,6 +82,7 @@ def identity_block(ident, pal, themes):
         "color": colour.owned(pal, ident),
         "type": type_ramp.owned(typ),
         "radius": geo["radius"],
+        "corner": geo["corner"],
         "line": geo["line"],
         "density": geo["density"],
         "elevation": depth.owned(dep, shape["LINES"], themes, colour.by_theme(pal, ident)),
@@ -96,6 +97,7 @@ def owned_keys():
         "color": [t["name"] for t in colour.palette()["shared"]["tokens"]],
         "type": [n for n, _ in type_ramp.ROLES],
         "radius": [n for n, _ in geometry.RADIUS],
+        "corner": [n for n, _ in geometry.CORNERS],
         "line": [n for n, _, _ in geometry.LINES],
         "density": geometry.d_tokens(),
         "elevation": depth.SHADOWS + ["ring-focus"],
@@ -121,7 +123,8 @@ def contract(sh):
     mo = [d["name"] for k in ("durations", "delays", "icon", "emoji") for d in m[k]] \
         + [e["name"] for e in m["easings"]] + [s["name"] for s in m["springs"]] + ["burst"]
     return {"color": [t["name"] for t in sh["color"]["tokens"]], "type": [r["name"] for r in sh["type"]["roles"]],
-            "radius": [t["name"] for t in sh["radius"]["tokens"]], "line": [t["name"] for t in sh["line"]["tokens"]],
+            "radius": [t["name"] for t in sh["radius"]["tokens"]],
+            "corner": [t["name"] for t in sh["corner"]["tokens"]], "line": [t["name"] for t in sh["line"]["tokens"]],
             "geometry": geo, "elevation": [t["name"] for t in sh["elevation"]["tokens"]], "motion": mo,
             "icons": ["library", "mapping", "active", "marks", "pivots", "weight", "mark_weight", "second_tone"]}
 
@@ -181,7 +184,7 @@ def counts(data):
     return {
         "color": len(sh["color"]["tokens"]), "type": len(sh["type"]["roles"]),
         "space": len(sh["space"]["tokens"]), "size": len(sh["size"]["tokens"]),
-        "radius": len(sh["radius"]["tokens"]), "line": len(sh["line"]["tokens"]),
+        "radius": len(sh["radius"]["tokens"]), "corner": len(sh["corner"]["tokens"]), "line": len(sh["line"]["tokens"]),
         "layout": len(sh["layout"]["tokens"]), "density": len(sh["density"]["tokens"]),
         "elevation": len(sh["elevation"]["tokens"]),
         "motion": sum(len(m[k]) for k in ("durations", "delays", "easings", "springs", "icon", "emoji")),

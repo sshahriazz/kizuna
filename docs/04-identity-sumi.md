@@ -33,7 +33,7 @@ The D0 page was drawn before the shared rules existed. This part keeps its look 
 - **Selected rows.** D0's high-contrast light `bg-selected` was `neutral.4`, lighter than the v2 hover layer there; it is `neutral.6` here, so a selected row stays darker than a hovered one and apart from an unread one (§2, Values).
 - **High-contrast hairlines.** D0's high-contrast dark `border-subtle` (L 0.55) came to 4.34:1 on black and 3.74:1 on `bg-overlay`, under the 4.5:1 its own page promised for borders; it is L 0.60 here (§2, Values).
 - **Rail pill.** D0's 2-px orange edge is the part's `line-rail-pill` width (§4), not a raw number.
-- **Sharp shapes.** D0 had square avatars and tiles (4 px), 3-px chips, reactions and badges, and 6-px menus and dialogs. `radius-full` is a full round (docs/04 §4: avatars are round) and concentric corners ask a menu around 4-px rows with an 8-px gap for 12 px, so here avatars, tiles, chips, reactions and badges are round and `radius-lg` and `radius-xl` are 12 (D0's composer and toasts were 4, its menus and dialogs 6). P3 (proposed to the owner) would bring the sharp shapes back.
+- **Sharp shapes.** D0 had square avatars and tiles (4 px), 3-px chips, reactions and badges, and 6-px menus and dialogs. `radius-full` is a full round (chips, reactions and badges), avatars and tiles take the round corner (`corner-avatar` and `corner-tile` 0.5, §4), and concentric corners ask a menu around 4-px rows with an 8-px gap for 12 px, so here avatars, tiles, chips, reactions and badges are round and `radius-lg` and `radius-xl` are 12 (D0's composer and toasts were 4, its menus and dialogs 6). P3 (proposed to the owner) would bring the sharp shapes back; for avatars and tiles it now needs only Sumi's own corner values, since the corners became shared tokens (2026-12-09).
 - **Row corners.** D0's rows were 3 px and its buttons 4 px; both are `radius-sm` (docs/04 §4), 4 here.
 - **Reaction chips.** D0's 22-px chips are under the 24-px target (docs/04 §4); compact `size-reaction` is 24.
 - **Small avatars.** 18 px is not an avatar size (docs/04 §4); compact `size-avatar-row` is 20, comfortable 24.
@@ -332,7 +332,16 @@ Sharp but not hostile: small radii take the edge off without softening, and line
 
 - `radius-sm` is 4 for buttons and rows alike (D0's rows were 3). `radius-md` is 4 too: cards, code blocks and message plates stay sharp.
 - `radius-lg` and `radius-xl` are 12, not D0's 6, because docs/04 §4's concentric corners ask a menu with 8-px padding around 4-px rows for 4 + 8. The composer and toasts take `radius-lg` too (D0 drew them at 4). P3 (§1) proposes D0's sharp shapes.
-- `radius-full` is a full round: avatars, workspace tiles, chips, reactions and badges are round here (§1).
+- `radius-full` is a full round: chips, reactions and badges are round here (§1).
+
+### Corners
+
+Avatars and workspace tiles are round at every size, with no outline (`line-avatar` 0), while the owner decides P3 (§1); D0 drew them square with 4-px corners.
+
+| Token | Fraction of the size |
+|---|---|
+| `corner-avatar` | 0.5 |
+| `corner-tile` | 0.5 |
 
 ### Lines
 
@@ -354,6 +363,7 @@ Hairlines everywhere. The focus ring is 2 px over a 1-px halo, the crisp ring D0
 | `line-stack` | 2 |
 | `line-swatch` | 2 |
 | `line-caret` | 2 |
+| `line-avatar` | 0 |
 
 ## 5. Depth
 
@@ -394,7 +404,7 @@ Compact is the D0 page's own spacing (it was compact by default); comfortable is
 | `size-emoji-jumbo` | 40 | 32 | Emoji in a message that is only emoji (jumbo) |
 | `size-avatar-message` | 32 | 28 | Avatar in the message column |
 | `size-avatar-row` | 24 | 20 | DMs in the sidebar, avatar stacks |
-| `size-rail-tile` | 38 | 34 | Round workspace tiles on the rail |
+| `size-rail-tile` | 38 | 34 | Workspace tiles on the rail |
 | `layout-rail` | 60 | 56 | Workspace rail |
 | `layout-sidebar` | 236 | 236 | Sidebar default width; collapsible |
 | `layout-header` | 50 | 44 | Pane header height (also the sidebar head) |

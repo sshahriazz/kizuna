@@ -11,7 +11,7 @@ its **part**, `docs/04-identity-<id>.md`. This folder holds what the generators 
 | `<id>.py` | The meta: name, kanji, meaning, whether it is the default, the task that fills it, its part, its D0 page and data, and its icon weight | 8. Icons |
 | `<id>_colour.py` | Ladders, scales, people hues and names, every token's light and dark recipe, the high-contrast changes | 2. Colour |
 | `<id>_type.py` | The text, title and code faces, every role's values, italic, initials, the title fallback, numerals | 3. Type |
-| `<id>_shape.py` | Radii, line widths, both values of every density token | 4. Shape, 6. Density values |
+| `<id>_shape.py` | Radii, avatar and tile corners, line widths, both values of every density token | 4. Shape, 6. Density values |
 | `<id>_depth.py` | Drop layers in paint order (bottom first), the rim, the high-contrast outline | 5. Depth |
 | `<id>_motion.py` | Durations, special durations, curves, springs, the burst, icon motion values | 7. Motion values |
 
@@ -49,9 +49,10 @@ K1 need them to pass. The default identity is Matsuri; while it is a slot the ge
 - **Limits.** `tokens.py --check` holds every complete part to docs/04's shared rules: control and
   row heights even, targets at least 24 in both densities, compact never larger than comfortable,
   icons and text centred on whole pixels, `caption`'s line fitting the 24-px bars, every line at
-  least 1, the type variants of docs/04 §3.2, the code face for code only, icon movement at most
-  4 px, icon scales below 1, and every weight a part asks for a style its face bundles
-  (`geometry.limit_problems`, `type_ramp.key_problems`, `motion.key_problems`).
+  least 1 (`line-avatar` may be 0: none), every corner above 0 and at most 0.5, the type variants
+  of docs/04 §3.2, the code face for code only, icon movement at most 4 px, icon scales below 1,
+  and every weight a part asks for a style its face bundles (`geometry.limit_problems`,
+  `type_ramp.key_problems`, `motion.key_problems`).
 - Every number a part states comes from these files; `tokens.py --check` fails if a part's tables
   differ from them, and `doc_lint.py` fails if docs/04 states an identity's look.
 

@@ -18,7 +18,7 @@ Kizuna has three identities. Each is a whole look: a person picks one, and it ch
 
 Matsuri is the default identity. The app and the generators use the **effective default**: the default identity when its part is filled, otherwise the first filled identity in this order. Today they are the same (Matsuri). A slot is listed, never built or checked; `tokens.py --strict` fails while any identity is a slot, and Q2 and K1 need it to pass.
 
-**What an identity gives** (its part): colour values (scales, the six people hues, every token in four themes); its faces and every role's size, line height, weight and the tracking it wishes; radii and line widths; shadow layers, the rim and the high-contrast outline; both values of every **D** token; durations, curves, springs, the burst and the icon motion values; the icon weight and the mark weight (§8.2); the owner approved every identity's two weights on 2026-12-09 after seeing the icon weights page. Its personality and voice notes sit there too.
+**What an identity gives** (its part): colour values (scales, the six people hues, every token in four themes); its faces and every role's size, line height, weight and the tracking it wishes; radii, the avatar and tile corners and line widths; shadow layers, the rim and the high-contrast outline; both values of every **D** token; durations, curves, springs, the burst and the icon motion values; the icon weight and the mark weight (§8.2); the owner approved every identity's two weights on 2026-12-09 after seeing the icon weights page. Its personality and voice notes sit there too.
 
 **What an identity never changes** (this document): token names, uses and which tokens exist; step roles, contrast minimums and the pairs checked; type roles and their jobs; the space scale, fixed sizes, layout and breakpoints; elevation levels and what each means; which tokens change with density; the icon library, its mapping and the active set; the one emoji set (Noto); components (§9), states (§10), accessibility (§11) and the voice rules (§12). Shared in every identity, by the owner's decision: compact density, person-coloured names and the reaction burst; no window vibrancy; hover, press and switches are instant; no saturation setting.
 
@@ -366,7 +366,7 @@ Every fixed size is a token. Controls that sit side by side share a height, so a
 
 **Emoji** that the kit draws (reactions, jumbo messages, the picker, menus) have size tokens too: `size-emoji-reaction` … `size-emoji-picker-height`, in §8.8.2. Emoji inside text take their text role's size (§3.1).
 
-**Avatars and presence.** Avatars are round at every size: 16 · 20 · 24 · 28 · 32 · 38 · 44 · 64 · 96 (`size-avatar-16` … `size-avatar-96`). Two are density tokens: `size-avatar-message` **D** (the message column) and `size-avatar-row` **D** (DMs in the sidebar, avatar stacks).
+**Avatars and presence.** Avatars take the same shape at every size (`corner-avatar`, below): 16 · 20 · 24 · 28 · 32 · 38 · 44 · 64 · 96 (`size-avatar-16` … `size-avatar-96`). Two are density tokens: `size-avatar-message` **D** (the message column) and `size-avatar-row` **D** (DMs in the sidebar, avatar stacks).
 
 | Avatar | Presence badge | Ring (in the surface colour) |
 |---|---|---|
@@ -388,7 +388,14 @@ The radius grows with the size of the thing. Each part's §4 gives the values.
 | `radius-md` | Cards, files and link previews, code blocks, message plates (hover, mention, keyboard place), images in messages, icon tiles from 40 px |
 | `radius-lg` | The composer, menus, popovers, toasts, the floating toolbar |
 | `radius-xl` | Dialogs, sheets (inner corners only), the quick switcher |
-| `radius-full` | Avatars, presence, workspace tiles, chips, reactions, count badges, pills, switches, progress bars, the day-divider label |
+| `radius-full` | Presence, chips, reactions, count badges, pills, switches, progress bars, the day-divider label |
+
+**Corners of avatars and tiles.** An avatar's or a workspace tile's corner is a fraction of its size, so every size has the same shape (0.5 is round, the default). Each part's §4 gives the fractions.
+
+| Token | Used by |
+|---|---|
+| `corner-avatar` | Avatars at every size, in stacks too, and the skeleton block that stands for one |
+| `corner-tile` | Workspace tiles on the rail, the DM tile and the add tile |
 
 Rules:
 - **Concentric corners.** When a container holds a child close to its edge (8 px or less), the outer radius is the inner radius plus the gap: a menu (`radius-lg`, 8-px padding) around rows (`radius-sm`); the composer (`radius-lg`) around its send button (`radius-sm`).
@@ -416,6 +423,7 @@ Every line has a token: its colour is the shared token named here, its width is 
 | `line-stack` | the surface | The ring round each avatar in a stack |
 | `line-swatch` | `text-primary` | The ring round the chosen colour swatch |
 | `line-caret` | `text-primary` | The text caret |
+| `line-avatar` | `border-strong` | The outline around avatars of size-avatar-24 and up and workspace tiles, drawn inside the size, where the identity has one (0: none); never on smaller avatars or in a stack, where line-stack is the ring |
 
 - Lines are drawn **inside** an element's bounds in GPUI, so adding or thickening one never moves anything; a state change never changes a line's width (hover changes its colour only).
 - Widths are logical pixels: on Retina one logical pixel is two device pixels.
@@ -568,7 +576,7 @@ Every token that changes (each part's §6 gives both values):
 | `size-emoji-jumbo` | Emoji in a message that is only emoji (jumbo) |
 | `size-avatar-message` | Avatar in the message column |
 | `size-avatar-row` | DMs in the sidebar, avatar stacks |
-| `size-rail-tile` | Round workspace tiles on the rail |
+| `size-rail-tile` | Workspace tiles on the rail |
 | `layout-rail` | Workspace rail |
 | `layout-sidebar` | Sidebar default width; collapsible |
 | `layout-header` | Pane header height (also the sidebar head) |
@@ -1755,7 +1763,7 @@ A band `layout-titlebar` tall across the window on `bg-rail`, with a `line-edge`
 | Part | Tokens |
 |---|---|
 | Rail | `layout-rail` wide, `bg-rail`; tiles centred, `space-3` from the top, `space-rail-gap` apart |
-| Tile | `size-rail-tile`, `radius-full`: the workspace's picture, or two initials in the avatar-initials face and weight (§3.2) at a third of the tile in `text-on-avatar` on the workspace's colour (`avatar-1` to `avatar-6`, by a stable hash of its ID) |
+| Tile | `size-rail-tile`, shaped by `corner-tile`, with a `line-avatar` outline where the identity has one: the workspace's picture, or two initials in the avatar-initials face and weight (§3.2) at a third of the tile in `text-on-avatar` on the workspace's colour (`avatar-1` to `avatar-6`, by a stable hash of its ID) |
 | Selected | A tile of initials turns `accent-solid` with `text-on-accent` (§8.3); a picture stays as it is. In both, the active pill |
 | Active pill | A `line-rail-pill` bar in `accent-solid` on the rail's left edge, 62 % of the tile tall, right corners rounded (§5) |
 | Unread pill | The same bar, 8 px tall, in `unread-dot` |
@@ -2011,7 +2019,7 @@ A line `layout-typing-line` tall (§5) between the list and the composer, starti
 
 | Part | Tokens |
 |---|---|
-| Shape | `radius-full` at every size: `size-avatar-16` to `size-avatar-96` |
+| Shape | `corner-avatar` at every size, `size-avatar-16` to `size-avatar-96`; a `line-avatar` outline in `border-strong`, inside the size, where the identity has one, from `size-avatar-24` up, never in a stack (there `line-stack` is the ring) |
 | Picture | Decoded and scaled off the main thread (K22). While it loads: a `bg-control` disc; if it fails: initials |
 | Initials | One initial below 28 px, otherwise the first and last words' initials. the avatar initials of the part's §3 (face, weight and size factor), `text-on-avatar`, on `avatar-1` to `avatar-6` (a stable hash of the account ID) or `avatar-self` for you |
 
@@ -2151,7 +2159,7 @@ Every screen draws the same seven states (inventory): **loading** (skeletons sha
 
 | Part | Tokens |
 |---|---|
-| Block | A monochrome SVG rectangle sized by layout, `bg-control`, `radius-xs`; `radius-full` where it stands for an avatar |
+| Block | A monochrome SVG rectangle sized by layout, `bg-control`, `radius-xs`; `corner-avatar` where it stands for an avatar |
 | Shape | Like what it stands for: a message is a disc at `size-avatar-message`, a name bar and two text bars at 60–90 % of the line; a bar is as tall as its role's font size, centred in the role's line height |
 | Group | A container named for what is loading ("Loading messages"), marked busy |
 

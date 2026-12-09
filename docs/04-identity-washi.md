@@ -297,6 +297,15 @@ Round and soft, never bubbly: the radius grows with the size of the thing, and t
 | `radius-xl` | 20 |
 | `radius-full` | 9999 |
 
+### Corners
+
+Avatars and workspace tiles are round at every size, with no outline (`line-avatar` 0).
+
+| Token | Fraction of the size |
+|---|---|
+| `corner-avatar` | 0.5 |
+| `corner-tile` | 0.5 |
+
 ### Lines
 
 Hairlines everywhere; the focus ring and its halo are two each; bars that carry meaning are three.
@@ -317,6 +326,7 @@ Hairlines everywhere; the focus ring and its halo are two each; bars that carry 
 | `line-stack` | 2 |
 | `line-swatch` | 2 |
 | `line-caret` | 2 |
+| `line-avatar` | 0 |
 
 ## 5. Depth
 
@@ -360,7 +370,7 @@ Comfortable is Washi's own spacing; compact is Sumi's compact spacing worn by Wa
 | `size-emoji-jumbo` | 48 | 40 | Emoji in a message that is only emoji (jumbo) |
 | `size-avatar-message` | 38 | 28 | Avatar in the message column |
 | `size-avatar-row` | 24 | 20 | DMs in the sidebar, avatar stacks |
-| `size-rail-tile` | 44 | 34 | Round workspace tiles on the rail |
+| `size-rail-tile` | 44 | 34 | Workspace tiles on the rail |
 | `layout-rail` | 72 | 56 | Workspace rail |
 | `layout-sidebar` | 248 | 236 | Sidebar default width; collapsible |
 | `layout-header` | 58 | 44 | Pane header height (also the sidebar head) |

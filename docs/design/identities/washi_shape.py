@@ -1,6 +1,7 @@
 """Washi shape (docs/04-identity-washi.md §4 and §6): radii, line widths and density values.
 
-RADII: px per radius token. LINES: px per line token (docs/04 §4 names them and their
+RADII: px per radius token. CORNERS: avatar and tile corners as a fraction of their size
+(0.5 is round). LINES: px per line token (docs/04 §4 names them and their
 colours). DENSITY: every density token (docs/04 §6), (comfortable, compact) in px; an
 object value has named parts. Moved unchanged from geometry.py v2.0 (D2, D3).
 """
@@ -12,6 +13,11 @@ RADII = {
     "radius-lg": 18,
     "radius-xl": 20,
     "radius-full": 9999,
+}
+
+CORNERS = {
+    "corner-avatar": 0.5,
+    "corner-tile": 0.5,
 }
 
 LINES = {
@@ -29,6 +35,7 @@ LINES = {
     "line-stack": 2,
     "line-swatch": 2,
     "line-caret": 2,
+    "line-avatar": 0,
 }
 
 DENSITY = {

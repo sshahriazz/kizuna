@@ -47,7 +47,7 @@ Where the page and docs/04 differ, the shared rule holds and the page's way is k
 | Typing dots hop in a wave in three person colours | The shared typing line | Shared; a wish |
 | Your own reaction chip keeps a dark fuchsia edge (`accent-solid`, 4.5:1 on its `accent-subtle` fill in light) | Yours is edged in `accent-border` (docs/04 §9.6) | Step 7, a pale pink (1.6:1 in light and dark), so the fill and the count's `accent-text` say which chip is yours; the page's edge is a wish. Raising `accent-border` itself is not the way: it is also the edge of filter chips, choice cards and the Today ring, and your chip's hover edge (`accent-solid`) would stop changing |
 | Rail tile monograms in the title face | Tiles take the avatar initials' face | Plus Jakarta Sans 700; a wish |
-| Rounded-square avatars and squircle rail tiles, each with a 2-px `border-strong` outline | Avatars and tiles are round, with no outline | Round, no outline; see proposal P2 |
+| Rounded-square avatars and squircle rail tiles, each with a 2-px `border-strong` outline | Avatars and tiles were round, with no outline | `corner-avatar` 0.35, `corner-tile` 0.33 and `line-avatar` 2 (§4; the extension P2) |
 | The selected nav row has an inset 2-px `accent-border` ring | No line token draws it | A wish |
 | A round 36-px send button with its own 2-px shadow | Send is a square primary button at `size-control-sm`, `radius-sm`, `shadow-button` (docs/04 §9.3) | As the shared rule; a wish |
 | Hard 2- and 3-px shadows on reaction chips, chips and rail tiles | No shadow on anything repeated in a list (docs/04 §4.1) | None; see proposal P3 |
@@ -70,7 +70,7 @@ Where the page and docs/04 differ, the shared rule holds and the page's way is k
 
 - **P1, code on a dark card:** the extensions `code-text` and `code-muted` (docs/04 §2.2), proposed with D12 and approved by the owner on 2026-12-09, now shared tokens: code blocks sit on a dark plum card in both themes, as on the page. The owner decided at the same time that inline code stays light, so docs/04 gained the pair `code-inline-bg` and `code-inline-text` (§2).
 
-- **P2, sticker avatars and tiles:** avatar and tile corners as a fraction of their size, and an avatar outline line, so Matsuri can have the page's rounded squares and squircles with their 2-px outline.
+- **P2, sticker avatars and tiles:** the extensions `corner-avatar`, `corner-tile` and `line-avatar` (docs/04 §4), proposed with D12 and approved by the owner on 2026-12-09, now shared tokens: the page's rounded squares and squircles with their 2-px outline.
 
 - **P3, sticker shadows:** a `shadow-sticker` level for reaction chips and rail tiles, one zero-blur layer, relaxing "no shadow in lists" to "no blurred shadow in lists".
 
@@ -332,6 +332,15 @@ Chunky: every interactive thing has a 2-px line and a big radius, like a sticker
 
 Concentric corners hold: a menu (`radius-lg`, 20) around rows (`radius-sm`, 12) with 8 px between, and the composer (20) around its send button (12).
 
+### Corners
+
+The page's rounded-square avatars (a 14-px corner at 40, 8 at 24) and squircle rail tiles (16 at 48), at every size (the extension P2). Each wears a 2-px `border-strong` outline (`line-avatar`), drawn inside the size, the sticker's edge that keeps a pastel avatar apart from a pale surface; the page outlined only its 40- and 24-px avatars, so the 16- and 20-px ones have none (docs/04 §4), and avatars in a stack have no outline, only their `line-stack` ring.
+
+| Token | Fraction of the size |
+|---|---|
+| `corner-avatar` | 0.35 |
+| `corner-tile` | 0.33 |
+
 ### Lines
 
 Outlines, edges and control borders are 2, as on the page; the focus ring and its halo are 2 each; the bars that carry meaning are 4, the rail's pill 5.
@@ -352,6 +361,7 @@ Outlines, edges and control borders are 2, as on the page; the focus ring and it
 | `line-stack` | 2 |
 | `line-swatch` | 2 |
 | `line-caret` | 2 |
+| `line-avatar` | 2 |
 
 - From the page: the 2-px outline, the 4-px mention bar, the 5-px rail pill and the 3-px cut ring round a badge. `line-selected` (3) and `line-stack` (2) are chosen: the page drew no tab bar, and it drew stacked avatars with no ring.
 - Because `line-edge` is also every divider and pane edge (docs/04 §4), dividers are 2 too, where the page drew them at 1 (proposal P4 would keep them at 1).
@@ -400,7 +410,7 @@ Comfortable is the page's medium density; compact is the page's compact column.
 | `size-emoji-jumbo` | 48 | 40 | Emoji in a message that is only emoji (jumbo) |
 | `size-avatar-message` | 38 | 32 | Avatar in the message column |
 | `size-avatar-row` | 24 | 20 | DMs in the sidebar, avatar stacks |
-| `size-rail-tile` | 48 | 40 | Round workspace tiles on the rail |
+| `size-rail-tile` | 48 | 40 | Workspace tiles on the rail |
 | `layout-rail` | 76 | 64 | Workspace rail |
 | `layout-sidebar` | 256 | 240 | Sidebar default width; collapsible |
 | `layout-header` | 62 | 52 | Pane header height (also the sidebar head) |

@@ -89,10 +89,10 @@ SIZE = [
     ("size-emoji-picker-width", 348, "The emoji picker's width: 9 cells and 12 each side (the right side holds the scrollbar track)"),
     ("size-emoji-picker-height", 420, "The emoji picker's height; in short windows, the window's height less 16"),
     # avatars (§4) and the rail tile (§5)
-    *[(f"size-avatar-{n}", n, "Avatar, round") for n in (16, 20, 24, 28, 32, 38, 44, 64, 96)],
+    *[(f"size-avatar-{n}", n, "Avatar") for n in (16, 20, 24, 28, 32, 38, 44, 64, 96)],
     ("size-avatar-message", D, "Avatar in the message column"),
     ("size-avatar-row", D, "DMs in the sidebar, avatar stacks"),
-    ("size-rail-tile", D, "Round workspace tiles on the rail"),
+    ("size-rail-tile", D, "Workspace tiles on the rail"),
     # overlays and forms (§5)
     ("size-dialog-sm", 400, "Alert dialog (a question)"),
     ("size-dialog-md", 480, "Dialog (a form, a setting)"),
@@ -118,7 +118,14 @@ RADIUS = [
     ("radius-md", "Cards, files and link previews, code blocks, message plates (hover, mention, keyboard place), images in messages, icon tiles from 40 px"),
     ("radius-lg", "The composer, menus, popovers, toasts, the floating toolbar"),
     ("radius-xl", "Dialogs, sheets (inner corners only), the quick switcher"),
-    ("radius-full", "Avatars, presence, workspace tiles, chips, reactions, count badges, pills, switches, progress bars, the day-divider label"),
+    ("radius-full", "Presence, chips, reactions, count badges, pills, switches, progress bars, the day-divider label"),
+]
+
+# Corners (§4): (token, use). The corner of an avatar or a workspace tile as a fraction of its size, so
+# every size has the same shape; 0.5 is round. The fractions are each identity's (§4 of its part).
+CORNERS = [
+    ("corner-avatar", "Avatars at every size, in stacks too, and the skeleton block that stands for one"),
+    ("corner-tile", "Workspace tiles on the rail, the DM tile and the add tile"),
 ]
 
 # Lines (§4): (token, colour token, use). "a tone" is a status's -solid; "the surface" is the
@@ -138,7 +145,9 @@ LINES = [
     ("line-stack", "the surface", "The ring round each avatar in a stack"),
     ("line-swatch", "text-primary", "The ring round the chosen colour swatch"),
     ("line-caret", "text-primary", "The text caret"),
+    ("line-avatar", "border-strong", "The outline around avatars of size-avatar-24 and up and workspace tiles, drawn inside the size, where the identity has one (0: none); never on smaller avatars or in a stack, where line-stack is the ring"),
 ]
+OPTIONAL_LINES = ("line-avatar",)  # lines an identity may set to 0 (none)
 
 # (name, px or D, range or None, use)
 LAYOUT = [
@@ -230,6 +239,9 @@ def shared():
         "radius": {"note": "The radius grows with the size of the thing. Concentric corners: outer = inner + gap "
                            "when a child sits 8 px or less from the edge. Values are each identity's.",
                    "tokens": [{"name": n, "usage": u} for n, u in RADIUS]},
+        "corner": {"note": "The corner of an avatar or a workspace tile, as a fraction of its size (0.5 is round). "
+                           "Fractions are each identity's.",
+                   "tokens": [{"name": n, "usage": u} for n, u in CORNERS]},
         "line": {"note": "Lines are drawn inside an element's bounds; a state change never changes a width. "
                          "Widths are each identity's.",
                  "tokens": [{"name": n, "color": c, "usage": u} for n, c, u in LINES]},
@@ -253,6 +265,7 @@ def owned(shape):
     u = uses()
     return {
         "radius": {"tokens": [{"name": n, "value": shape["RADII"][n]} for n, _ in RADIUS]},
+        "corner": {"tokens": [{"name": n, "fraction": shape["CORNERS"][n]} for n, _ in CORNERS]},
         "line": {"tokens": [{"name": n, "width": shape["LINES"][n]} for n, _, _ in LINES]},
         "density": {"tokens": [{"name": n, "comfortable": shape["DENSITY"][n][0], "compact": shape["DENSITY"][n][1],
                                 "usage": u[n]} for n in d_tokens()]},
@@ -261,7 +274,8 @@ def owned(shape):
 
 def key_problems(shape, ident):
     out = []
-    for var, want in (("RADII", [n for n, _ in RADIUS]), ("LINES", [n for n, _, _ in LINES]), ("DENSITY", d_tokens())):
+    for var, want in (("RADII", [n for n, _ in RADIUS]), ("CORNERS", [n for n, _ in CORNERS]),
+                      ("LINES", [n for n, _, _ in LINES]), ("DENSITY", d_tokens())):
         got = set(shape[var])
         if got != set(want):
             out.append(f"{ident}_shape: {var} keys differ: missing {sorted(set(want) - got)}, extra {sorted(got - set(want))}")
@@ -314,8 +328,13 @@ def limit_problems(shape, typ, ident):
         out.append(f"{ident}_type: caption's {cap:g}-px line with space-1 above and below must fit {CAPTION_BARS} "
                    f"(docs/04 §9.4 section header, §9.5 status bar)")
     for n, w in shape["LINES"].items():
-        if w < 1:
+        if n in OPTIONAL_LINES and w < 0:
+            out.append(f"{ident}_shape: {n} is {w:g}, below 0 (0 means none; docs/04 §4)")
+        elif w < 1 and not (n in OPTIONAL_LINES and w == 0):
             out.append(f"{ident}_shape: {n} is {w:g}, under 1 px (docs/04 §4)")
+    for n, f in shape["CORNERS"].items():
+        if not 0 < f <= 0.5:
+            out.append(f"{ident}_shape: {n} is {f:g}; a corner is above 0 and at most 0.5 of the size (docs/04 §4)")
     if shape["RADII"]["radius-full"] < 999:
         out.append(f"{ident}_shape: radius-full {shape['RADII']['radius-full']} is not a full round (≥ 999)")
     return out
