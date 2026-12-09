@@ -29,7 +29,7 @@ The D0 page was drawn before the shared rules existed. This part keeps its look 
 - **Plain counts.** D0's counts were Plex Sans 600; the shared plain count is `caption`, which has one weight, 400 here.
 - **Tabular figures everywhere.** IBM Plex Sans has only tabular figures (no `pnum`; every digit is 600 units), so docs/04 §3.3's "numbers in running text stay proportional" cannot hold for Sumi. P4 (proposed to the owner) would allow it; refusing it means Sumi needs a different text face.
 - **Workspace name.** D0 set it at 14 px; it is the shared `title` role, 15 px here (§3).
-- **Reserved Font Name.** IBM Plex reserves the name "Plex", so its files ship byte for byte: never subset, cut or renamed (§3, Font files). docs/04 §3.6 says no bundled face has a Reserved Font Name. P5 (proposed to the owner) would allow it; refusing it means Sumi needs a different face.
+- **Reserved Font Name.** IBM Plex reserves the name "Plex", so its files ship byte for byte: never subset, cut or renamed (§3, Font files). docs/04 §3.6 allows a family that reserves its name if it ships unmodified (the promotion S5, approved by the owner on 2026-12-09).
 - **Selected rows.** D0's high-contrast light `bg-selected` was `neutral.4`, lighter than the v2 hover layer there; it is `neutral.6` here, so a selected row stays darker than a hovered one and apart from an unread one (§2, Values).
 - **High-contrast hairlines.** D0's high-contrast dark `border-subtle` (L 0.55) came to 4.34:1 on black and 3.74:1 on `bg-overlay`, under the 4.5:1 its own page promised for borders; it is L 0.60 here (§2, Values).
 - **Rail pill.** D0's 2-px orange edge is the part's `line-rail-pill` width (§4), not a raw number.
@@ -73,6 +73,10 @@ Things the D0 page showed that the shared rules don't allow and no proposal cove
 - The ⌘K hint beside the workspace name.
 - A hairline between the rail and the sidebar.
 - Rail tile letters in Plex Mono 600.
+
+**Approved by the owner on 2026-12-09** (each was proposed as a separate change after this part's own, prepared as docs/04 §0 asks: what changes, why, the checks, and Washi's no-op; they are named S1 to S5 so they don't collide with Matsuri's P1 to P4. Each is now a shared rule in docs/04, and every filled identity gives its tokens a value; Washi's and Matsuri's change nothing they draw unless the item says so):
+
+- **S5, a family that reserves its name ships byte for byte:** the promotion of docs/04 §3.6. A face with no Reserved Font Name may still be subset or cut; a family that reserves its name ships unmodified, and the kit's font step never subsets it. IBM Plex reserves "Plex", so Sumi's files ship as IBM made them (§3, Font files).
 
 ## 2. Colour
 

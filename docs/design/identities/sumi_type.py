@@ -10,19 +10,21 @@ owner saw was SemiBold 600, and 600 is Sumi's bold here too.
 """
 
 _DESIGNER = "Mike Abbink, Paul van der Laan and Pieter van Rosmalen (Bold Monday), for IBM"
+# reserved_name: the name the faces' licence reserves ("Plex"), so they ship unmodified (docs/04 §3.6).
 
 FACES = [
     {"id": "text", "family": "IBM Plex Sans", "designer": _DESIGNER,
      "styles": [{"weight": 400}, {"weight": 600}, {"weight": 400, "italic": True}, {"weight": 600, "italic": True}],
      "files": ["IBMPlexSans-Regular.ttf", "IBMPlexSans-SemiBold.ttf", "IBMPlexSans-Italic.ttf",
                "IBMPlexSans-SemiBoldItalic.ttf"],
-     "licence": "IBMPlex-OFL.txt", "tabular_figures": True,
+     "licence": "IBMPlex-OFL.txt", "reserved_name": "Plex", "tabular_figures": True,
      "usage": "All UI and message text"},
     {"id": "title", "family": "IBM Plex Sans", "designer": _DESIGNER,
      "styles": [{"weight": 600}], "files": ["IBMPlexSans-SemiBold.ttf"],
-     "licence": "IBMPlex-OFL.txt", "tabular_figures": True,
+     "licence": "IBMPlex-OFL.txt", "reserved_name": "Plex", "tabular_figures": True,
      "usage": "Names of places: the text face at 600 (the D0 page has no display face)"},
     {"id": "code", "family": "IBM Plex Mono", "designer": _DESIGNER,
+     "reserved_name": "Plex",
      "styles": [{"weight": 400}], "files": ["IBMPlexMono-Regular.ttf"], "licence": "IBMPlex-OFL.txt",
      "tabular_figures": None, "usage": "Code"},
 ]

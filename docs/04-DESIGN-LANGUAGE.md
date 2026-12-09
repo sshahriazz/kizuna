@@ -282,7 +282,7 @@ Each identity's faces cover Latin; its part says how far (Coverage). User names,
 
 ### 3.6 Font files
 
-Every bundled face is TrueType (`glyf` outlines). The kit's font test checks for the `00 01 00 00` header, so every file is TTF, never OTF/CFF. Every face is under the **SIL Open Font License 1.1** (or as free), with no Reserved Font Name that would stop subsetting or cutting instances under the original names. Each family's `OFL.txt` ships next to the files and in the app's notices, as v1 does today. Each part's §3 lists its files, their pinned sources, sizes and deflated sizes.
+Every bundled face is TrueType (`glyf` outlines). The kit's font test checks for the `00 01 00 00` header, so every file is TTF, never OTF/CFF. Every face is under the **SIL Open Font License 1.1** (or as free). A face with no Reserved Font Name may be subset or cut under its original names. A family that reserves its name ships its files unmodified: no subsetting, no cut, no rename (a modified file may not keep the reserved name). Its part says so (the face's `reserved_name` in its type module, and `tokens.py --check` fails a cut or a subset of such a face), and the kit's font step never subsets it. Each family's `OFL.txt` ships next to the files and in the app's notices, as v1 does today. Each part's §3 lists its files, their pinned sources, sizes and deflated sizes.
 
 **Outside the parts:** `Noto-COLRv1.ttf` (5.0 MB upstream) is in the binary too, but as image data for the emoji the kit draws, never as a text font or in `FontFallbacks`; it and the gzipped Lottie animations (about 5.3 MB) are listed in §8.8.1.
 

@@ -11791,6 +11791,7 @@
        "IBMPlexSans-SemiBoldItalic.ttf"
       ],
       "licence": "IBMPlex-OFL.txt",
+      "reserved_name": "Plex",
       "tabular_figures": true,
       "usage": "All UI and message text"
      },
@@ -11807,6 +11808,7 @@
        "IBMPlexSans-SemiBold.ttf"
       ],
       "licence": "IBMPlex-OFL.txt",
+      "reserved_name": "Plex",
       "tabular_figures": true,
       "usage": "Names of places: the text face at 600 (the D0 page has no display face)"
      },
@@ -11814,6 +11816,7 @@
       "id": "code",
       "family": "IBM Plex Mono",
       "designer": "Mike Abbink, Paul van der Laan and Pieter van Rosmalen (Bold Monday), for IBM",
+      "reserved_name": "Plex",
       "styles": [
        {
         "weight": 400

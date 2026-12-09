@@ -79,6 +79,7 @@ def key_problems(typ, ident):
     faces = {f["id"] for f in typ["FACES"]}
     if faces != {i for i, _ in FACE_JOBS}:
         out.append(f"{ident}_type: FACES ids {sorted(faces)} are not text, title and code")
+    out += reserved_name_problems(typ, ident)
     for name, row in typ["RAMP"].items():
         if row[0] not in faces:
             out.append(f"{ident}_type: role {name} uses unknown face {row[0]}")
@@ -109,3 +110,10 @@ def weight_problems(typ, ident):
              for what, key in (("avatar initials", "INITIALS"), ("title fallback", "TITLE_FALLBACK"))]
     return [f"{ident}_type: {what} asks for {face} {'italic ' if it else ''}{w}, which that face doesn't bundle"
             for what, face, w, it in asks if (w, it) not in styles.get(face, set())]
+
+
+def reserved_name_problems(typ, ident):
+    """A face whose licence reserves its name ships unmodified (docs/04 §3.6): no cut instance, no subset."""
+    return [f"{ident}_type: face {f['id']} reserves the name {f['reserved_name']!r}, so it ships unmodified; "
+            f"it may not carry {k!r}" for f in typ["FACES"] if f.get("reserved_name")
+            for k in ("instance", "subset") if k in f]
