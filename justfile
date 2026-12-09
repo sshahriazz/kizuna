@@ -25,7 +25,11 @@ fmt-check:
 # Layer rules: modules never depend on modules, features never on features (docs/02-ARCHITECTURE.md §3);
 # design tokens and kit components (docs/04 §9.4, §13); portable crates (ADR 038, docs/02 §17) reach no
 # GPUI, sockets, threads, clock reads or keychain, and take Tokio's `sync` only, in their dependencies or code;
-# their [lints] copy the workspace's and forbid unwrap, expect, unchecked indexing and panic (no drift, no lowering).
+# their [lints] copy the workspace's and forbid unwrap, expect, unchecked indexing and panic (no drift, no lowering);
+# v2 UI crates (kit, Gallery, desktop app, features; CLIENT-WORK V1.8) spell no raw sizes, colours or durations outside
+# the kit's token layer, animate only in the kit, keep files ≤ 500 lines, never name the active identity outside
+# Settings → Appearance and the Gallery, cache no theme values, leave a11y_synthetic_children to the press core and
+# name no kit state type outside the kit.
 boundaries:
     cargo xtask check-boundaries
 

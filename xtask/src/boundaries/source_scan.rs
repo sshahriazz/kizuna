@@ -19,7 +19,7 @@
 //! a `mod x;` whose file is missing, is a problem, never a skip.
 
 mod find;
-mod strip;
+pub(super) mod strip;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -28,12 +28,12 @@ use syn::ext::IdentExt;
 use syn::{File, Item, ItemMod, Lit};
 
 use super::workspace::{Member, Workspace};
-use find::Aliases;
+pub(super) use find::Aliases;
 
 /// One file of a crate's module tree, parsed and test-stripped.
-struct Parsed {
-    path: PathBuf,
-    file: File,
+pub(super) struct Parsed {
+    pub path: PathBuf,
+    pub file: File,
 }
 
 /// Scans the code each member in `shipped` (ids) ships; returns the
@@ -79,8 +79,9 @@ fn findings_in(source: &str) -> syn::Result<Vec<find::Finding>> {
     Ok(find::findings(&file, &Aliases::collect([&file])))
 }
 
-/// Every non-test file in `member`'s module tree, from its target roots.
-fn module_tree(
+/// Every non-test file in `member`'s module tree, from its target roots
+/// (the v2 UI bans scan the same tree).
+pub(super) fn module_tree(
     member: &Member,
     shown: &dyn Fn(&Path) -> String,
     problems: &mut Vec<String>,

@@ -13,11 +13,20 @@
 //! in the code they ship, workspace crates they depend on included
 //! (`source_scan`). Their `[lints]` copy the workspace's and forbid unwrap,
 //! expect, unchecked indexing and panic outside tests (`portable::lints`).
+//!
+//! The v2 UI crates (`v2::V2_CRATES`: the kit, the Gallery, the desktop app
+//! and every feature) spell no raw sizes, colours or durations outside the
+//! kit's token layer, animate only in the kit, keep files to 500 lines,
+//! never name the active identity (Settings → Appearance and the Gallery
+//! aside), cache no theme values in fields, leave the accessibility slot to
+//! the kit's press core and name no kit state type (`v2`, docs/CLIENT-WORK.md
+//! V1.8).
 
 mod kit;
 mod layers;
 mod portable;
 mod source_scan;
+mod v2;
 mod workspace;
 
 use std::path::{Path, PathBuf};
@@ -63,6 +72,8 @@ pub fn run() -> Result<bool> {
     problems.extend(portable::lint_problems(&ws)?);
     let (scan_problems, scanned) = source_scan::check(&ws, &portable.shipped_members);
     problems.extend(scan_problems);
+    let (v2_problems, v2) = v2::check(&ws, v2::ALLOWED)?;
+    problems.extend(v2_problems);
 
     if problems.is_empty() {
         println!(
@@ -89,6 +100,17 @@ pub fn run() -> Result<bool> {
             portable.crates.join(", "),
             portable.dependencies,
             portable.shipped_members.len(),
+        );
+        println!(
+            "v2 ok: {} v2 UI crates ({}): {} files ≤ {} lines; {} shipped files with no raw \
+             sizes, colours or durations, animation outside the kit, identity names, cached \
+             theme values, press-slot or kit-state names ({} allow-listed)",
+            v2.crates.len(),
+            v2.crates.join(", "),
+            v2.counted,
+            v2::MAX_LINES,
+            v2.scanned,
+            v2::ALLOWED.len(),
         );
         Ok(true)
     } else {

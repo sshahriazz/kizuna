@@ -46,9 +46,13 @@ pub struct Finding {
 /// Name → the full paths it stands for, from every `use` and `type` alias
 /// in a crate. Crate-wide and by name only (scopes are ignored), so one
 /// file's import also expands another file's `crate::x::Clock`: a
-/// superset, which can only add findings.
+/// superset, which can only add findings. Glob imports (`use gpui::*`)
+/// are kept apart: only [`Aliases::resolved`] (the v2 UI bans) reads them.
 #[derive(Debug, Default)]
-pub struct Aliases(BTreeMap<String, BTreeSet<Vec<String>>>);
+pub struct Aliases {
+    names: BTreeMap<String, BTreeSet<Vec<String>>>,
+    globs: BTreeSet<Vec<String>>,
+}
 
 impl Aliases {
     #[must_use]
@@ -62,7 +66,7 @@ impl Aliases {
 
     fn insert(&mut self, name: String, target: Vec<String>) {
         if name != "_" && !target.is_empty() {
-            self.0.entry(name).or_default().insert(target);
+            self.names.entry(name).or_default().insert(target);
         }
     }
 
@@ -83,7 +87,11 @@ impl Aliases {
                 }
             }
             UseTree::Rename(r) => self.insert(r.rename.unraw().to_string(), with(&r.ident)),
-            UseTree::Glob(_) => {}
+            UseTree::Glob(_) => {
+                if !prefix.is_empty() {
+                    self.globs.insert(prefix.to_vec());
+                }
+            }
             UseTree::Group(g) => g.items.iter().for_each(|t| self.tree(prefix, t)),
         }
     }
@@ -95,7 +103,12 @@ impl Aliases {
         let mut i = 0;
         while i < out.len() && out.len() < 64 {
             let at = out[i].clone();
-            for target in at.first().and_then(|f| self.0.get(f)).into_iter().flatten() {
+            for target in at
+                .first()
+                .and_then(|f| self.names.get(f))
+                .into_iter()
+                .flatten()
+            {
                 let mut expanded = target.clone();
                 expanded.extend_from_slice(&at[1..]);
                 if !out.contains(&expanded) {
@@ -103,6 +116,39 @@ impl Aliases {
                 }
             }
             i += 1;
+        }
+        out
+    }
+
+    /// The paths `path` may finally stand for: its [expansions](Self::expansions) whose
+    /// first segment is not itself an import or alias, each also under every glob import's
+    /// prefix when it does not start at a crate root (`use gpui::*; px(..)` → `gpui::px`).
+    /// A path no import explains stays as written (a local item, or a glob's).
+    #[must_use]
+    pub fn resolved(&self, path: &[String]) -> Vec<Vec<String>> {
+        const ROOTS: [&str; 3] = ["crate", "self", "super"];
+        let mut out = Vec::new();
+        for e in self.expansions(path) {
+            let Some(head) = e.first() else { continue };
+            let imported = self
+                .names
+                .get(head)
+                .is_some_and(|targets| targets.iter().any(|t| t.len() != 1 || &t[0] != head));
+            if imported {
+                continue;
+            }
+            if !ROOTS.contains(&head.as_str()) {
+                for glob in &self.globs {
+                    let mut globbed = glob.clone();
+                    globbed.extend_from_slice(&e);
+                    if !out.contains(&globbed) {
+                        out.push(globbed);
+                    }
+                }
+            }
+            if !out.contains(&e) {
+                out.push(e);
+            }
         }
         out
     }

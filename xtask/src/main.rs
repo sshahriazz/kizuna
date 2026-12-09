@@ -2,7 +2,11 @@
 //!
 //! check-boundaries         enforce the layer rules of docs/02-ARCHITECTURE.md §3.2, the kit and
 //!                          token rules, and the portable crates' rules (ADR 038): dependencies,
-//!                          shipped code, and [lints] (the workspace's, plus the strict four)
+//!                          shipped code, and [lints] (the workspace's, plus the strict four); and
+//!                          the v2 UI bans (docs/CLIENT-WORK.md V1.8): no raw sizes, colours or
+//!                          durations outside the kit's token layer, no animation outside the kit,
+//!                          files ≤ 500 lines, no naming the active identity, no cached theme values,
+//!                          the press core's a11y slot, no kit state types outside the kit
 //! check-catalog            contracts/catalog.toml is consistent (docs/design/client-contract.md)
 //! check-portable-targets   every portable crate lints clean (clippy) for wasm32 (ADR 038; `just portable`)
 //! licence-gate-selftest    prove cargo-deny rejects GPL/AGPL/BUSL/SSPL/LGPL crates
