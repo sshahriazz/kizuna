@@ -15,7 +15,8 @@ DOC = "docs/04-identity-matsuri.md"
 D0_PAGE = "docs/design/identity/matsuri.html"
 D0_DATA = "docs/design/identity/matsuri.json"
 
-# Icons (docs/04 §8; this identity's part, §8). The weight stays "proposed" until the owner has
-# seen docs/design/identity/icon-weights.html. second_tone: duotone only; None is upstream 0.2
-# (another value needs owner approval and a rewrite of the opacity attribute at copy time).
+# Icons (docs/04 §8; this identity's part, §8). The owner approved duotone with regular marks on
+# 2026-12-09, after seeing docs/design/identity/icon-weights.html. second_tone: None is upstream
+# 0.2, the 20 % docs/04 §8.2 fixes; identity.problems() refuses any other value until the owner
+# approves one (it would also need the opacity attribute rewritten at copy time).
 ICON = {"weight": "duotone", "status": "approved", "mark_weight": "regular", "second_tone": None}

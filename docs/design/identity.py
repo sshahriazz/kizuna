@@ -118,6 +118,9 @@ def problems(strict=False):
             out.append(f"{i}: ICON weight {ic.get('weight')!r} is not an outline weight {OUTLINE_WEIGHTS}")
         elif ic.get("mark_weight") != ("regular" if ic["weight"] == "duotone" else ic["weight"]):
             out.append(f"{i}: ICON mark_weight must be regular for duotone, else the weight itself")
+        if ic.get("second_tone") is not None:
+            out.append(f"{i}: ICON second_tone {ic.get('second_tone')!r}: docs/04 §8.2 fixes the duotone tone at "
+                       "Phosphor's 20 % (None); another value needs the owner's approval first")
         if ic.get("status") not in ("proposed", "approved"):
             out.append(f"{i}: ICON status {ic.get('status')!r} is not proposed or approved")
         for p in MODULES:

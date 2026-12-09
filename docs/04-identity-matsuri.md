@@ -19,7 +19,7 @@ The D0 page listed a sixth thing, its delight moments: a send plane that flies o
 
 ### How the D0 page meets the shared rules
 
-Where the page and docs/04 differ, the shared rule holds and the page's way is kept as a wish (below) or, where only a shared change could keep it, prepared for the owner as a proposal (the last list in this section).
+Where the page and docs/04 differ, the shared rule holds and the page's way is kept as a wish (below) or, where only a shared change could keep it, prepared for the owner as a proposal (the last list in this section). A row that says "see proposal" shows the shared rule while the owner decides; a row that names "the extension" shows the proposal taken here.
 
 | The D0 page | The shared rule | Matsuri |
 |---|---|---|
@@ -31,6 +31,7 @@ Where the page and docs/04 differ, the shared rule holds and the page's way is k
 | High-contrast `accent-border` stays at the light and dark step 7 (about 1.9:1), though the page promises outlines at 4.5:1 | High-contrast outlines are strong | Deepened in high-contrast light (6.0:1 on white) and lightened in high-contrast dark (7.2:1 on `bg-app`), as the page promised |
 | High-contrast themes extend light and dark, so they keep the sticker shadows | High contrast has no drop shadows: a `border-strong` edge, and an outline from level 3 (docs/04 §4.1) | As the shared rule (§5) |
 | Buttons at radius 14, small buttons 10, count badges 8, reaction chips 12 | Buttons are `radius-sm`; count badges, chips and reactions `radius-full` | Buttons 12; round count badges, chips and reactions (§4) |
+| Toasts and code blocks at radius 14, the mention pill 8; the workspace name in the sidebar head 21 px | Each thing takes its shared role: toasts `radius-lg`, code blocks `radius-md`, the mention pill `radius-xs`; the workspace name is `title` (docs/04 §3.2, §9) | 20, 16 and 6 (§4); the workspace name 23 px, the page's channel-title size (§3). No wish: the roles keep corners concentric and titles one size |
 | 2-px outlines on everything interactive | Lines have tokens (docs/04 §4) | `line-edge`, `line-strong` and `line-control` at 2 (§4) |
 | Pane dividers and day rules at 1 and 2, card edges at 2 | `line-edge` is every raised edge and every divider | Dividers become 2 too (§4); see proposal P4 |
 | Message avatars 40 (compact 32) | Avatars come in nine sizes, with presence sized per size (docs/04 §4) | 38 (compact 32) (§6) |
@@ -44,6 +45,7 @@ Where the page and docs/04 differ, the shared rule holds and the page's way is k
 | Toasts and the pill bounce (`spring-bounce` 320/20); the plane flies off and a new one pops in; the bell grows to 1.12; the smile wiggles | Only the reaction you add overshoots; icon moments never grow past 1 (docs/04 §7, §8.6) | Wishes (§7) |
 | The reaction emoji's `spring-pop` (420/14, about 32 % overshoot: from 50 % to about 116 %, though the caption said past 125 %) | `spring-lift` overshoots "only a little" (docs/04 §7.1) | 420/18: about 21 %, from 50 % to about 111 % (§7) |
 | Typing dots hop in a wave in three person colours | The shared typing line | Shared; a wish |
+| Your own reaction chip keeps a dark fuchsia edge (`accent-solid`, 4.5:1 on its `accent-subtle` fill in light) | Yours is edged in `accent-border` (docs/04 §9.6) | Step 7, a pale pink (1.6:1 in light and dark), so the fill and the count's `accent-text` say which chip is yours; the page's edge is a wish. Raising `accent-border` itself is not the way: it is also the edge of filter chips, choice cards and the Today ring, and your chip's hover edge (`accent-solid`) would stop changing |
 | Rail tile monograms in the title face | Tiles take the avatar initials' face | Plus Jakarta Sans 700; a wish |
 | Rounded-square avatars and squircle rail tiles, each with a 2-px `border-strong` outline | Avatars and tiles are round, with no outline | Round, no outline; see proposal P2 |
 | The selected nav row has an inset 2-px `accent-border` ring | No line token draws it | A wish |
@@ -58,11 +60,12 @@ Where the page and docs/04 differ, the shared rule holds and the page's way is k
 - Category and day labels at 800, a weight heavier than `caption`'s 700.
 - Rail tile monograms in Bricolage Grotesque 800.
 - The selected nav row's inset 2-px `accent-border` ring.
+- Your own reaction chip edged in `accent-solid`, as on the page (it would need an edge token for things "on" an `accent-subtle` fill, which Washi would alias to `accent-border`).
 - A round 36-px send button with a 2-px sticker shadow.
 - Message avatars at 40 px.
 - Delight beyond the reaction: the toast and the unread pill spring up with one overshoot; the send plane flies off and a new one springs in; the bell grows while it swings; the add-reaction smile wiggles; the reaction emoji springs past 125 %; the typing dots hop in a wave in three person colours.
 
-**Proposed to the owner** (each is a separate change after this part's own, prepared as docs/04 §0 asks: what changes, why, the checks, and Washi's no-op; until the owner answers, the shared rule above holds):
+**Proposed to the owner** (each is a separate change after this part's own, prepared as docs/04 §0 asks: what changes, why, the checks, and Washi's no-op. A proposal whose bullet says "taken here" is in this part's values; otherwise the shared rule above holds. If the owner refuses one that is taken, its commit is reverted and the generated files rebuilt, and the shared rule holds again):
 
 - **P1, code on a dark card:** an extension `code-text`, so code can sit on a dark plum card in light too, as on the page.
 
@@ -106,7 +109,7 @@ Every scale uses the D0 page's lightness ladder per base theme, so step *n* has 
 
 ### People
 
-The page's people hues were 22, 75, 150, 205, 262 and 310. 22 sat 30° from the accent and 310 sat 42°, so they moved to 42 and 298, the nearest hues outside the 50° line (298 with a little room). 75 and 262 moved 5° and 4° (to 80 and 258) to keep the spread between neighbours. Slot 1 is now a tangerine rather than the page's coral-red, because no red stays 50° from a fuchsia.
+The page's people hues were 22, 75, 150, 205, 262 and 310. 22 sat 30° from the accent and 310 sat 42°, so they moved to 42 and 298: 42 sits exactly on the 50° line (the check fails only nearer than 50°, so it passes with no room), and 298 sits 54° away. 75 and 262 moved 5° and 4° (to 80 and 258) to keep the spread between neighbours. Slot 1 is now a tangerine rather than the page's coral-red, because no red stays 50° from a fuchsia.
 
 | Slot | Hue | Colour | Avatar fill | Name |
 |---|---|---|---|---|
@@ -258,7 +261,7 @@ Sizes and line heights are px at 100 %, comfortable density (docs/04 §3.2 gives
 - **Variants** (docs/04 §3.2): buttons, tabs, segmented options and the jump pill set `body` at 700; a mention pill sets its role at 800; selected nav rows are `label` at 700 and unread ones at 700; your name in the account strip and every name in the message list are `label` at 800; the day divider's label is `caption` on a 22-px line; the gutter time is `micro` at 400.
 - **No 600.** The page asked for weight 600 in about sixteen places but never loaded it, so the browser drew them at 700; Matsuri uses 700 there, as the owner saw it, and bundles no SemiBold.
 - **Line heights.** The page set body at 14.5 / 22.5 (1.55) and the day label at 12 / 21.6; GPUI lays text on whole pixels, so they are 22 and 22. The page's own name row was 14.5 / 22.
-- **`caption`** is 700. The page's type ramp showed it at 800 ("09:14 · 12 members · TODAY"), but its channel drew timestamps at 400 and counts at 700, and `caption` is every timestamp, count and file detail in the app; 800 stays for category and day labels as a wish.
+- **`caption`** is 700. The page's type ramp showed it at 800 ("09:14 · 12 members · TODAY"), but its channel drew timestamps at 400 and counts at 700, and `caption` is every timestamp, count and file detail in the app; 800 stays for category and day labels as a wish. So every message timestamp, file detail and member count is heavier than the page's channel drew it (700 against 400); counts match the page.
 - **Tracking wished.** The page tightened `display` by −0.04em and `title` by −0.025em, and loosened category and day labels and avatar initials by +0.02em and tile monograms by +0.01em. GPUI draws tracking 0 (docs/04 §3.2); if it gains letter spacing, these are Matsuri's values. Until then Bricolage titles sit a little looser than on the page; a tightened, renamed cut of Bricolage ExtraBold (OFL 1.1 allows it) is the other way, and needs the owner's approval.
 - **Italic:** `body` italic uses Plus Jakarta Sans Italic and `body-strong` italic uses Plus Jakarta Sans Bold Italic. No ExtraBold Italic is bundled, so `body-strong` (800) drops to 700 in italic. Other weights in italic resolve to the nearest bundled italic (400 or 700). Bricolage Grotesque and Space Mono are never italic or bold: a bold or italic mark over inline code keeps Space Mono 400.
 - **Avatar initials** use Plus Jakarta Sans 700 at 0.38 × the avatar size, in `text-on-avatar` (dark initials on pastel). The rail tile's monogram takes the same face (the page drew it in Bricolage 800: a wish).
@@ -347,6 +350,7 @@ Outlines, edges and control borders are 2, as on the page; the focus ring and it
 
 - From the page: the 2-px outline, the 4-px mention bar, the 5-px rail pill and the 3-px cut ring round a badge. `line-selected` (3) and `line-stack` (2) are chosen: the page drew no tab bar, and it drew stacked avatars with no ring.
 - Because `line-edge` is also every divider and pane edge (docs/04 §4), dividers are 2 too, where the page drew them at 1 (proposal P4 would keep them at 1).
+- `line-edge` is also the line of text decorations and small edges (docs/04 §4, §9): link underlines, strikethroughs, the input method's composition underline, an image's hairline and the key cap's edge are 2 px in Matsuri, where the page drew none of them at 2. This follows the shared rule; if the owner wants them thinner, that needs its own extension (for example a `line-text` that Washi aliases to `line-edge`).
 
 ## 5. Depth
 
