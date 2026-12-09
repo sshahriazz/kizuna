@@ -27,7 +27,7 @@ The tasks of [CLIENT-WORK.md](CLIENT-WORK.md), cut small and ordered by what eac
    - CI workflows;
    - the kit's `lib.rs` and registry;
    - this file.
-4. **Capacity:** two compiling agents at a time (owner, 2026-12-09: use the CPU so it is not the bottleneck; the machine has 8 cores and 8 GB of memory, so memory caps it at two). Each builder has its own target directory (no lock waits), shares compiled dependencies through `RUSTC_WRAPPER=sccache`, and uses `CARGO_BUILD_JOBS=3` and `--test-threads 3` on all cores; a builder stops and reports if free disk falls under 15 GB. At most 5 agents in all; slots builders don't use take agents that don't compile (design, records, audits, reviews). Owner checkpoints take no agent.
+4. **Capacity:** two compiling agents at a time (owner, 2026-12-09: use the CPU so it is not the bottleneck; the machine has 8 cores and 8 GB of memory, so memory caps it at two). Each builder has its own target directory under `target/agents/<task>/` (git-ignored; no lock waits), shares compiled dependencies through `RUSTC_WRAPPER=sccache`, and uses `CARGO_BUILD_JOBS=3` and `--test-threads 3` on all cores; a builder stops and reports if free disk falls under 15 GB. At most 5 agents in all; slots builders don't use take agents that don't compile (design, records, audits, reviews). Owner checkpoints take no agent.
 5. **Before merging:**
    - the agent runs the scoped gate: check, clippy `-D warnings`, nextest and fmt for the crates it owns, plus the task's *Done when*;
    - the lead reads the whole diff;
