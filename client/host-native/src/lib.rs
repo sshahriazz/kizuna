@@ -16,6 +16,8 @@
 //!   port and PKCE; [`invite_preview`] (slice 4.2): an invite before
 //!   signing in.
 //! - [`keychain`]: core's `Vault` in the OS keychain (slice 3.1).
+//! - [`local_db`] (C5.3): the engine's `LocalStore` as SQLite with
+//!   SQLCipher, one encrypted file per account, its key in the keychain.
 //! - [`media`] (C24, slice 11.1): files streamed up to the upload endpoint
 //!   and down from a download link; [`compliance`] (C25, slice 14.1): a
 //!   data export streamed down into a file.
@@ -34,6 +36,7 @@ pub mod health;
 pub mod invite_preview;
 pub mod keychain;
 pub mod live_backend;
+pub mod local_db;
 pub mod media;
 pub mod network;
 pub mod prefs;

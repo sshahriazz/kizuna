@@ -195,6 +195,11 @@ lettre = { version = "0.11.25", default-features = false, features = ["builder",
 # The session token in the OS keychain (macOS Keychain, Windows Credential
 # Manager, Linux Secret Service); ADR 027.
 keyring = "4.2"
+# The desktop's local database (O3, docs/02 §15.3): SQLite with SQLCipher
+# compiled in; host-native picks the SQLCipher feature (and its crypto) per
+# OS. 0.43 for libsqlite3-sys 0.40: sqlx's unused sqlite side (sqlx-sqlite,
+# `>=0.30.1, <0.41`) is in the lock, and only one package may link sqlite3.
+rusqlite = { version = "0.43", default-features = false }
 
 # ── general
 anyhow = "1"

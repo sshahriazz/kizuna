@@ -48,6 +48,13 @@ allow = [
     "AGPL-3.0-or-later",
 ]
 
+# Owner-approved 2026-12-11: SQLCipher (BSD-3-Clause) for the local database (O3);
+# WTFPL covers only the bundled libtomcrypt, built for wasm32 only, never in our
+# binaries; blessing is SQLite's public-domain dedication.
+[[licenses.exceptions]]
+crate = "sqlcipher-src@420.0.0+sqlcipher-4.20.0-sqlite-3.54.1-libtomcrypt-1.18.2"
+allow = ["blessing", "WTFPL"]
+
 # Our own crates are unpublished (publish = false) and not licence-checked.
 [licenses.private]
 ignore = true

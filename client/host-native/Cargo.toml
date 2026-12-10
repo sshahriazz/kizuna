@@ -1,6 +1,6 @@
 [package]
 name = "kizuna-client-host-native"
-description = "The desktop client's I/O (ADR 038): the live connection on its socket thread, HTTP calls, the browser sign-in loopback, the OS keychain and state files. The portable logic is kizuna-client-core."
+description = "The desktop client's I/O (ADR 038): the live connection on its socket thread, HTTP calls, the browser sign-in loopback, the OS keychain, state files and the local database (SQLite + SQLCipher). The portable logic is kizuna-client-core."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -37,6 +37,16 @@ serde_json.workspace = true
 tungstenite.workspace = true
 ureq.workspace = true
 webpki-roots.workspace = true
+
+# The local database (O3): SQLite + SQLCipher, built from source into the
+# binary. macOS: Apple's CommonCrypto (the Security framework), no OpenSSL.
+# Windows and Linux: OpenSSL 3 (Apache-2.0) built from source and linked
+# in, never the system's.
+[target.'cfg(target_os = "macos")'.dependencies]
+rusqlite = { workspace = true, features = ["bundled-sqlcipher"] }
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+rusqlite = { workspace = true, features = ["bundled-sqlcipher-vendored-openssl"] }
 
 [dev-dependencies]
 # The sign-in tests make ID tokens.

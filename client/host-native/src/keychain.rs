@@ -10,8 +10,9 @@ pub struct Keychain {
     service: String,
 }
 
-/// The keychain's service name for release `channel`.
-fn service_for(channel: &str) -> String {
+/// The keychain's service name for release `channel` (the local
+/// databases' keys go under it too, `local_db`).
+pub(crate) fn service_for(channel: &str) -> String {
     match channel {
         "prod" | "" => "Kizuna".to_owned(),
         channel => format!("Kizuna {}{}", channel[..1].to_uppercase(), &channel[1..]),

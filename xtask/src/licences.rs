@@ -60,6 +60,28 @@ const BUNDLED: &[(&str, &str, &str, &str, &str, &str, &str)] = &[
         "https://github.com/phosphor-icons/core",
         "client/ui-kit/assets/icons/LICENSE",
     ),
+    // The local database's C, compiled in from build dependencies, which
+    // cargo-about skips (O3): SQLCipher on every OS (sqlcipher-src, pinned
+    // by libsqlite3-sys), OpenSSL 3 on Windows and Linux (openssl-src).
+    // Their versions follow Cargo.lock by hand.
+    (
+        "kizuna-desktop",
+        "SQLCipher (local database)",
+        "4.20.0",
+        "BSD-3-Clause",
+        "BSD 3-Clause \"New\" or \"Revised\" License",
+        "https://github.com/sqlcipher/sqlcipher",
+        "client/host-native/licences/SQLCipher-BSD-3-Clause.txt",
+    ),
+    (
+        "kizuna-desktop",
+        "OpenSSL (local database's crypto on Windows and Linux)",
+        "3.6.3",
+        "Apache-2.0",
+        "Apache License 2.0",
+        "https://github.com/openssl/openssl",
+        "client/host-native/licences/OpenSSL-Apache-2.0.txt",
+    ),
 ];
 
 /// Adds [`BUNDLED`] assets of `binary` to its notices, keeping everything sorted.

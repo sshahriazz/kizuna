@@ -67,7 +67,11 @@
 //! - the audit log and data requests (`compliance`, C25);
 //! - signing in and out, and the server ending a sign-in (`account`);
 //!   PKCE's secrets and the nonce check for the host's browser flow
-//!   ([`sign_in`]).
+//!   ([`sign_in`]);
+//! - what the app keeps between runs (C5.3): the [`local_store`] port,
+//!   which the host implements (the desktop's SQLCipher database) and the
+//!   kept outbox (O4) and the snapshots opened from (O5) use;
+//!   [`local_store::MemoryStore`] for tests and the simulation.
 //!
 //! The parts: [`Topic`] and [`Revision`] (`topic`), [`Intent`] and
 //! [`Outcome`] (`intent`), [`Update`], [`Effect`] and [`Notice`]
@@ -92,6 +96,7 @@ mod intent;
 mod intents;
 mod kinds;
 mod lifecycle;
+pub mod local_store;
 mod media;
 mod messages;
 mod messaging;
