@@ -20,10 +20,11 @@
 //!   [`VirtualList::reset`].
 //! - **Height estimates.** A row not laid out yet counts at the mean height of the rows drawn,
 //!   so the scrollbar is near right before rows are measured (GPUI's size hints), and settles as
-//!   they are. The hint is given in the frame that drew the rows, never in a render of its own;
-//!   what it costs (the overdraw's measured rows laid out once more) and when the list pays it
-//!   is in `hints.rs`. A row that changes height ([`VirtualList::remeasure`]) is laid out again
-//!   with nothing on screen moving.
+//!   they are. After a width change the hint is given in the frame that drew the rows; a page
+//!   of history (or any rows arriving in number) is hinted once the reader has left the list
+//!   still for `delay-list-settle`, never mid-scroll. What it costs (the overdraw's measured rows
+//!   laid out once more) and when the list pays it is in `hints.rs`. A row that changes height
+//!   ([`VirtualList::remeasure`]) is laid out again with nothing on screen moving.
 //! - **Motion** (§7.1, §7.3): a row added at the bottom ([`VirtualList::push`]: your own send,
 //!   row 25, or one that came in, row 30) makes its room at once and fades in
 //!   (`duration-arrive`; the reduced fade under reduce motion; its tint is the row's, a
@@ -183,9 +184,14 @@ impl VirtualList {
         let overdraw = cx.theme().layout.list_overdraw;
         let state = ListState::new(loaded, ListAlignment::Bottom, overdraw);
         let took_over = Rc::new(Cell::new(false));
+        let hints = Rc::<Hints>::default();
         state.set_scroll_handler({
             let took_over = Rc::clone(&took_over);
-            move |_, _, _| took_over.set(true)
+            let hints = Rc::clone(&hints);
+            move |_, _, _| {
+                took_over.set(true);
+                hints.moved();
+            }
         });
         Self {
             label: label.into(),
@@ -202,7 +208,7 @@ impl VirtualList {
             fades: Fades::default(),
             glide: None,
             took_over,
-            hints: Rc::default(),
+            hints,
             announced: None,
             render_row: Rc::new(render_row),
         }

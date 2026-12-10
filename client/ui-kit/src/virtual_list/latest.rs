@@ -47,6 +47,7 @@ impl VirtualList {
         if self.after > 0 {
             cx.emit(VirtualListEvent::NeedLatest);
             self.glide = None;
+            self.hints.moved();
             self.state.scroll_to_end();
         } else {
             self.go_to_newest(cx);
@@ -57,6 +58,8 @@ impl VirtualList {
 
     /// Scrolls to the newest loaded row: a glide when it is near, else a jump.
     pub(super) fn go_to_newest(&mut self, cx: &mut Context<Self>) {
+        // A jump or a glide moves the list: a waiting hint waits for it to be still (`hints.rs`).
+        self.hints.moved();
         let viewport = f32::from(self.state.viewport_bounds().size.height);
         let distance = self.max_scroll() - self.scrolled();
         let near = distance > 0.0 && distance <= viewport * GLIDE_SCREENS;

@@ -135,9 +135,10 @@ impl VirtualList {
         }
     }
 
-    /// After layout, in the same frame: rows without a height get the estimate the rows just
-    /// drawn give (`hints.rs`; the bar, painted after, counts them), and if the reader moved
-    /// away from (or back to) the newest rows with this frame's scroll, draw again.
+    /// After layout, in the same frame: after a width change, rows without a height get the
+    /// estimate the rows just drawn give (`hints.rs`; the bar, painted after, counts them), and
+    /// if the reader moved away from (or back to) the newest rows with this frame's scroll,
+    /// draw again.
     fn after_layout(&self, away: bool, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.state.clone();
         let drawn = Rc::clone(&self.drawn);
@@ -190,6 +191,17 @@ impl Render for VirtualList {
         let now = cx.background_executor().now();
         self.fades.expire(now, arrival_window(&arrival));
         self.step_glide(window, cx);
+        // A held thumb or a glide moves the list and draws every frame.
+        let busy = self.glide.is_some() || self.state.is_scrollbar_dragging();
+        if busy {
+            self.hints.moved();
+        }
+        // Rows that arrived in number get their estimate once the reader is still, before this
+        // frame lays out (`hints.rs`); until then a frame callback checks the time, no render.
+        self.hints.settle(&self.state, &self.drawn.borrow(), cx);
+        let list = cx.entity().downgrade();
+        self.hints
+            .count_frames(&self.drawn.borrow(), busy, list, window);
         if self.is_at_bottom() {
             self.unseen = 0;
         }
@@ -247,7 +259,11 @@ impl Render for VirtualList {
             .child(
                 scroll::list_scrollbar("virtual-list-scrollbar", &self.state).on_move({
                     let took_over = Rc::clone(&self.took_over);
-                    move || took_over.set(true)
+                    let hints = Rc::clone(&self.hints);
+                    move || {
+                        took_over.set(true);
+                        hints.moved();
+                    }
                 }),
             )
     }

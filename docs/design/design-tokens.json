@@ -1980,6 +1980,11 @@
      "usage": "Type-ahead: a pause longer than this starts a new search"
     },
     {
+     "name": "delay-list-settle",
+     "value": 67,
+     "usage": "Message list: still this long (no wheel, bar or glide) before rows loaded mid-scroll get their height estimate"
+    },
+    {
      "name": "delay-content",
      "usage": "A pane's content starts fading in this long after its surface starts to open (0: with it)"
     }

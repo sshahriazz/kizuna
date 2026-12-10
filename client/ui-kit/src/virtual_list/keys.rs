@@ -74,6 +74,8 @@ impl VirtualList {
             return;
         }
         self.stop_glide();
+        // The keys scroll the list too: a waiting hint waits for it to be still (`hints.rs`).
+        self.hints.moved();
         let view = self.state.viewport_bounds();
         let drawn = self.drawn.borrow().get(ix);
         let first_drawn = self.drawn.borrow().ends().map(|(first, _)| first);

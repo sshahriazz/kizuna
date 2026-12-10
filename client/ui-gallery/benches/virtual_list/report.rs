@@ -126,8 +126,13 @@ pub fn print(frames: &[Frame], loaded: usize, budget: Duration) -> ExitCode {
     );
     for phase in Phase::V1.into_iter().chain([Phase::Resync]) {
         let work = pick(frames, &[phase], |f| f.work);
+        let judged = if Phase::V1.contains(&phase) {
+            ""
+        } else {
+            " (not v1's: budget only)"
+        };
         println!(
-            "  {:<28} {:>4} frames · {}",
+            "  {:<28} {:>4} frames · {}{judged}",
             phase.name(),
             work.len(),
             line(stats(work))

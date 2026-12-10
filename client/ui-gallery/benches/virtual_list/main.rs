@@ -2,13 +2,15 @@
 //! messages, scrolled up through many pages of history (each loaded as the reader nears it),
 //! jumped back to the newest, read slowly with a trackpad, and fed new messages at the bottom.
 //! The script, the window and the rows are v1's, frame for frame, so the numbers compare with
-//! v1's floor (`floor.rs`). After it, a resync replaces the newest page on screen (a splice),
-//! reported on its own.
+//! v1's floor (`floor.rs`). The list hints the history it loaded once the reader is still
+//! (`delay-list-settle`, `hints.rs`), so that frame lands where it lands in v1's script (in the
+//! arrivals) and is judged there. After the script, a resync replaces the newest page on screen
+//! (a splice), reported on its own.
 //!
 //! Every frame is real work: the platform's own text shaping and its GPU renderer, headless (no
 //! window opens, so it is safe to run while you work). The kit runs as in the app: the Gallery's
 //! setup (the default identity's fonts), motion on (arrivals fade in), the clock stepping one
-//! display frame per frame.
+//! display frame per frame and each frame running the frame callbacks first.
 //!
 //! **Judged:** the frame's work on the UI thread (the input, layout, text shaping and paint),
 //! which is what the list's size could cost:
@@ -167,6 +169,9 @@ fn frame(
     let start = Instant::now();
     let work = cx
         .update_window(window, |_, window, cx| {
+            // The display's frame callbacks first, as a real frame runs them: motion, and the
+            // list checking whether the reader has been still long enough to hint.
+            window.simulate_next_frame(cx);
             match input {
                 Input::Redraw => window.refresh(),
                 Input::Wheel(dy) => {

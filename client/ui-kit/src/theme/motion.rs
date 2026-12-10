@@ -68,7 +68,8 @@ impl Motion {
 
     /// The same motion with every duration, delay and hold zero, the emoji clock stopped
     /// (`fps` 0, docs/04 §8.8.3) and springs that snap: a test sees each transition's end
-    /// state at once. Distances and curves stay, and so does `delay-type-ahead`.
+    /// state at once. Distances and curves stay, and so do `delay-type-ahead` and
+    /// `delay-list-settle` (input timing).
     #[must_use]
     pub fn zeroed(self) -> Self {
         Self {
@@ -78,6 +79,10 @@ impl Motion {
                 // search (§11.2). Zeroed, every letter would start a new search, so a keyboard
                 // test with motion zeroed would type differently from a person.
                 type_ahead: self.delay.type_ahead,
+                // Input timing too: how long the reader leaves the message list still before
+                // rows loaded mid-scroll get their height estimate (§9.6). Zeroed, a hint would
+                // land mid-flick, which is what it exists to avoid.
+                list_settle: self.delay.list_settle,
                 ..self.delay.map(|_| Duration::ZERO)
             },
             icon: self.icon.without_time(),
@@ -105,7 +110,8 @@ mod tests {
             let delays = DelaySet::<Duration>::NAMES
                 .iter()
                 .zip(motion.delay.fields());
-            for (name, d) in delays.filter(|(name, _)| **name != "delay-type-ahead") {
+            let input_timing = ["delay-type-ahead", "delay-list-settle"];
+            for (name, d) in delays.filter(|(name, _)| !input_timing.contains(*name)) {
                 assert!(d.is_zero(), "{identity:?} {name}");
             }
             assert_eq!(motion.icon, motion.icon.without_time());
@@ -133,6 +139,19 @@ mod tests {
             assert_eq!(
                 motion.zeroed().delay.type_ahead,
                 motion.delay.type_ahead,
+                "{identity:?}: input timing, not motion"
+            );
+        }
+    }
+
+    #[test]
+    fn zeroed_motion_keeps_the_list_settle_time() {
+        for identity in Identity::ALL {
+            let motion = Motion::of(&identity.tokens().motion);
+            assert!(!motion.delay.list_settle.is_zero(), "{identity:?}");
+            assert_eq!(
+                motion.zeroed().delay.list_settle,
+                motion.delay.list_settle,
                 "{identity:?}: input timing, not motion"
             );
         }

@@ -716,6 +716,7 @@ Shared durations and delays, the same in every identity:
 | `delay-copied` | 1500 ms | Copy: how long the check stays (§8.6) |
 | `icon-quiet` | 10000 ms | Inbox: at most one dip per this period (§8.6) |
 | `delay-type-ahead` | 1000 ms | Type-ahead in a list, menu or radio group: a pause longer than this starts a new search (§11.2, *Roving focus*) |
+| `delay-list-settle` | 67 ms | The message list: once the reader has left it still this long (no wheel, bar, keys or glide), rows loaded mid-scroll get their height estimate, so the overdraw is laid out again in a frame nobody watches scroll (§9.6). Input timing, not motion: reduce motion and the tests' zeroed motion keep it |
 
 #### 7.2.2 Easing curves
 

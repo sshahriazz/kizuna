@@ -230,7 +230,8 @@ fn rows_not_yet_measured_count_at_the_mean_height(cx: &mut TestAppContext) {
         max > rows * 0.6 && max < rows * 1.4,
         "the bar counts the page: {max} for {PAGE} rows at {estimate:?}"
     );
-    // Older rows loaded off screen grow the bar before they are ever drawn.
+    // Older rows loaded off screen while the reader is still grow the bar at once, before they
+    // are ever drawn (loaded mid-scroll, they wait for it to settle: `virtual_list_hints.rs`).
     edit(&view, cx, |l, cx| l.prepend(PAGE, cx));
     let grown = f32::from(list(&view, cx, VirtualList::scroll_max)) - max;
     assert!(

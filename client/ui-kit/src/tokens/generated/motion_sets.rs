@@ -118,13 +118,15 @@ pub struct DelaySet<T> {
     pub icon_quiet: T,
     /// Type-ahead: a pause longer than this starts a new search
     pub type_ahead: T,
+    /// Message list: still this long (no wheel, bar or glide) before rows loaded mid-scroll get their height estimate
+    pub list_settle: T,
     /// A pane's content starts fading in this long after its surface starts to open (0: with it)
     pub content: T,
 }
 
 impl<T> DelaySet<T> {
     /// The tokens' names, in field order.
-    pub const NAMES: [&'static str; 9] = [
+    pub const NAMES: [&'static str; 10] = [
         "delay-tooltip",
         "delay-tooltip-swap",
         "delay-pending",
@@ -133,12 +135,13 @@ impl<T> DelaySet<T> {
         "delay-copied",
         "icon-quiet",
         "delay-type-ahead",
+        "delay-list-settle",
         "delay-content",
     ];
 
     /// The fields, in [`Self::NAMES`]'s order.
     #[must_use]
-    pub const fn fields(&self) -> [&T; 9] {
+    pub const fn fields(&self) -> [&T; 10] {
         [
             &self.tooltip,
             &self.tooltip_swap,
@@ -148,6 +151,7 @@ impl<T> DelaySet<T> {
             &self.copied,
             &self.icon_quiet,
             &self.type_ahead,
+            &self.list_settle,
             &self.content,
         ]
     }
@@ -171,6 +175,7 @@ impl<T> DelaySet<T> {
             copied: f(&self.copied),
             icon_quiet: f(&self.icon_quiet),
             type_ahead: f(&self.type_ahead),
+            list_settle: f(&self.list_settle),
             content: f(&self.content),
         }
     }

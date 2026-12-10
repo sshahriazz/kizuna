@@ -198,6 +198,15 @@ pub fn wait(cx: &mut VisualTestContext, ms: u64) {
     cx.run_until_parked();
 }
 
+/// Lets `ms` pass and delivers the next frame's callbacks only: nothing redraws unless a callback
+/// asks (as on a real display when nothing changed). Returns how many callbacks ran.
+pub fn frame_only(cx: &mut VisualTestContext, ms: u64) -> usize {
+    cx.executor().advance_clock(Duration::from_millis(ms));
+    let ran = cx.update(|window, cx| window.simulate_next_frame(cx));
+    cx.run_until_parked();
+    ran
+}
+
 /// Delivers frames 16 ms apart for `ms`.
 pub fn play(cx: &mut VisualTestContext, ms: u64) {
     for _ in 0..ms.div_ceil(16) {
