@@ -80,12 +80,13 @@ pub enum ConversationIntent {
     /// Follow `thread`, or stop.
     SetThreadFollowing { thread: ChannelId, following: bool },
     /// The threads inbox's first page, for `workspace` or every one; from
-    /// then on fetched again on every signed-in connection.
+    /// then on fetched again on every signed-in connection not resumed.
     FetchFollowedThreads { workspace: Option<WorkspaceId> },
     /// The threads inbox's next page; unchanged if there is no more.
     FetchMoreFollowedThreads,
     /// A forum's first page in `query`'s sort and filter (its `after` and
-    /// `limit` unused); fetched again on every signed-in connection.
+    /// `limit` unused); fetched again on every signed-in connection not
+    /// resumed.
     FetchForumPosts { query: ForumQuery },
     /// `forum`'s next page; unchanged if there is no more.
     FetchMoreForumPosts { forum: ChannelId },

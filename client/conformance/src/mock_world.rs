@@ -11,8 +11,8 @@ use kizuna_client_core::backend::compliance::ExportFailure;
 use kizuna_client_core::backend::media::{MediaError, MediaFile, TransferFailure, UploadTicket};
 use kizuna_client_core::backend::{
     AttachmentId, Backend, ChannelId, Command, CommandId, DataRequestId, Event, Id, Invite,
-    MOCK_EPOCH_MS, MessageId, MockBackend, Moment, PersonId, PersonalInvite, Simulation, Status,
-    Workspace, WorkspaceAbout, WorkspaceId, WorkspaceKind, WorkspaceVisibility,
+    Lifecycle, MOCK_EPOCH_MS, MessageId, MockBackend, Moment, PersonId, PersonalInvite, Simulation,
+    Status, Workspace, WorkspaceAbout, WorkspaceId, WorkspaceKind, WorkspaceVisibility,
 };
 use kizuna_client_core::mock::{ME_ID, person_id, person_with_id};
 use kizuna_contract_directory::invites::code_from;
@@ -50,7 +50,8 @@ impl MockWorld {
     /// # Errors
     /// It didn't connect.
     pub fn open() -> Result<Box<dyn World>, Failure> {
-        let mock = Rc::new(RefCell::new(MockBackend::new(Moment::ZERO)));
+        // Sessions kept for a resume, as the server keeps them (O1).
+        let mock = Rc::new(RefCell::new(MockBackend::new(Moment::ZERO).with_session()));
         let mut me = Conn::simulated("me", Box::new(Shared(mock.clone())));
         me.connect()?;
         Ok(Box::new(Self { mock, me, made: 0 }))
@@ -102,6 +103,10 @@ impl Backend for Shared {
 
     fn simulate(&mut self, simulation: Simulation, now: Moment) -> bool {
         self.0.borrow_mut().simulate(simulation, now)
+    }
+
+    fn lifecycle(&mut self, change: Lifecycle, now: Moment) {
+        self.0.borrow_mut().lifecycle(change, now);
     }
 }
 

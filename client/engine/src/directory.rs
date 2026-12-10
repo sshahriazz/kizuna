@@ -151,7 +151,7 @@ impl Engine {
     }
 
     /// Sends `directory.fetch_my_invites`; its id. From then on they are
-    /// fetched again on every signed-in connection.
+    /// fetched again on every signed-in connection not resumed.
     pub(crate) fn fetch_my_invites(&mut self, now: Moment) -> CommandId {
         let id = self.send(requests::my_invites(), now);
         if self.invitations.asked(id) {

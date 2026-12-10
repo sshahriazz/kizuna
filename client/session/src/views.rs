@@ -117,8 +117,8 @@ impl Session {
     }
 
     /// Asks for the person's sessions (Settings → Sessions, or Retry):
-    /// [`Session::sessions`], again on every signed-in connection from now
-    /// on.
+    /// [`Session::sessions`], again on every signed-in connection not
+    /// resumed from now on.
     pub fn fetch_sessions(&mut self, cx: &mut Context<Self>) -> Option<CommandId> {
         sent(&self.handle(Intent::FetchSessions, cx))
     }

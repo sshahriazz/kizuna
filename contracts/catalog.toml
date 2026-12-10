@@ -2533,7 +2533,7 @@ http = "/diagz"
 name = "infra.gateway"
 context = "infra"
 slice = "2.2"
-purpose = "wss:// realtime connection: Hello (version, device, resume token) / Welcome / Heartbeat (head seqs) / Control (Reconnect, Resync, RateLimited, UpdateRequired), carrying every command, reply and event. 2.2: the version handshake (Hello → Welcome or UpdateRequired). 2.3: kept open as the session (anonymous until 3.1): heartbeats both ways, gateway.ping, RATE_LIMITED per session and command class, HTTP 429 per IP before the upgrade, Control.Reconnect when draining; commands the server lacks answer UNAVAILABLE (the desktop's mock answers them meanwhile)"
+purpose = "wss:// realtime connection: Hello (version, device, resume token) / Welcome / Heartbeat (head seqs) / Control (Reconnect, Resync, RateLimited, UpdateRequired), carrying every command, reply and event. 2.2: the version handshake (Hello → Welcome or UpdateRequired). 2.3: kept open as the session (anonymous until 3.1): heartbeats both ways, gateway.ping, RATE_LIMITED per session and command class, HTTP 429 per IP before the upgrade, Control.Reconnect when draining; commands the server lacks answer UNAVAILABLE (the desktop's mock answers them meanwhile). O1: a resumed Welcome names the session_seq its replay ends at (replay_last_seq, 0 when nothing was missed), so the app knows when what follows is live"
 http = "/ws"
 protocol = true
 

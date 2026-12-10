@@ -1,8 +1,9 @@
 //! The messages store's tests: shared helpers (a channel as the server
 //! keeps it, and a stand-in for the caller that sends what the store
 //! wants), then by subject: `history` (pages and live messages),
-//! `sending` (your messages on their way), `subscribing`, and `changes`
-//! (edits, reactions, pins, threads, held sends, slow mode, resync).
+//! `sending` (your messages on their way), `subscribing`, `changes`
+//! (edits, reactions, pins, threads, held sends, slow mode, resync), and
+//! `gaps` (O1).
 
 use kizuna_client_core::backend::{History, HistoryAnchor, MessageKind, Push};
 
@@ -11,6 +12,7 @@ use crate::test_id as id;
 use super::*;
 
 mod changes;
+mod gaps;
 mod history;
 mod sending;
 mod subscribing;

@@ -34,11 +34,11 @@
 //!   and comes back, the outbox, "Slow down" after going too fast, an old
 //!   build, Developer → Network (`events`); the computer sleeping and
 //!   waking and a new network (`lifecycle`, C5.2);
-//! - every signed-in connection starts from the server's lists again
-//!   (workspaces, opened workspaces' channels, subscriptions, preferences,
-//!   the sessions list once asked for) and catches up on history. The
-//!   simulation (Sample mode) has no account, so it fetches neither the
-//!   sessions list nor the preferences: their screens show the defaults;
+//! - a connection the server resumed gets what it missed replayed and
+//!   fetches nothing (`resume` says when it catches up anyway); any other
+//!   signed-in one fetches the server's lists again (workspaces, channels,
+//!   subscriptions, preferences) and catches up on history. Sample mode
+//!   has no account: its sessions and preferences screens show defaults;
 //! - messages: subscribing to the open and recent channels, history pages,
 //!   optimistic sends with Retry and Discard (`messages`);
 //! - the one retry policy (C17, [`retry`]): by the server's error code,
@@ -105,6 +105,7 @@ mod reads;
 mod readstate;
 mod releasing;
 mod requests;
+mod resume;
 pub mod retry;
 mod retrying;
 mod settings;
@@ -135,6 +136,7 @@ pub use media::{MadePreview, MediaIntent};
 pub use messaging::MessagingIntent;
 pub use output::{Effect, Notice, Update};
 pub use readstate::ReadStateIntent;
+pub use resume::{GAP_GRACE, SyncKind};
 pub use topic::{Revision, Topic};
 
 use retrying::Retrying;
@@ -171,6 +173,8 @@ pub struct Engine {
     was_down: bool,
     /// Who the server said it is when the connection last opened.
     server: Option<ServerInfo>,
+    /// How it last caught up, and gaps waiting (O1).
+    sync: resume::Syncing,
     update_required: Option<UpdateRequired>,
     /// The network Developer → Network last picked.
     network: Network,
@@ -237,6 +241,7 @@ impl Engine {
             live,
             was_down: false,
             server: None,
+            sync: resume::Syncing::default(),
             update_required: None,
             network: Network::Normal,
             pending: BTreeSet::new(),
@@ -374,6 +379,7 @@ impl Engine {
         self.release(now);
         self.uploads_due(now);
         self.settle(now);
+        self.fill_gaps(now);
         Update {
             topics: self.topics.take(),
             effects: std::mem::take(&mut self.effects),
@@ -385,9 +391,9 @@ impl Engine {
     /// When to poll next if nothing else happens first: the backend's next
     /// event, the end of "Slow down", a failed command going again
     /// ([`retry`]), a send waiting for its channel's slow mode,
-    /// someone's typing signal ending, the read marks waiting to go, or an
-    /// upload going again. `None` while the app sleeps
-    /// ([`Intent::Lifecycle`]): waking polls.
+    /// someone's typing signal ending, the read marks waiting to go, an
+    /// upload going again, or a gap's grace ending. `None` while the app
+    /// sleeps ([`Intent::Lifecycle`]): waking polls.
     #[must_use]
     pub fn next_wake(&self) -> Option<Moment> {
         if self.suspended {
@@ -400,6 +406,7 @@ impl Engine {
             self.typing.next_expiry(),
             self.read_states.due(),
             self.media.next_wake(),
+            self.next_gap_check(),
         ]
         .into_iter()
         .flatten()

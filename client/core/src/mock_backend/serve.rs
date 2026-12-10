@@ -19,6 +19,7 @@ impl MockBackend {
     pub(super) fn dispatch(&mut self, id: CommandId, command: Command, now: Moment) {
         self.now_ms = self.clock.at(now);
         self.dispatched += 1;
+        *self.arrivals.entry(id).or_default() += 1;
         let fails = self.network == Network::Flaky && self.dispatched.is_multiple_of(FLAKY_EVERY);
         // Sending is rate-limited, as the server's is; nothing else is.
         let limited = match &command {
@@ -276,6 +277,9 @@ impl Backend for MockBackend {
                 self.connect(now);
             }
             Status::Reconnecting { attempt, retry_at } if retry_at <= now => {
+                // The wait is over: connecting, as the live connection
+                // says, then up or waiting again.
+                self.set_status(Status::Connecting);
                 if self.down_until.is_some_and(|until| until > now) {
                     let attempt = attempt + 1;
                     self.set_status(Status::Reconnecting {
@@ -294,22 +298,33 @@ impl Backend for MockBackend {
         for f in self.in_flight.drain(..arrived) {
             self.events.push(Event::Reply(f.id, f.result));
         }
-        // Then what they pushed, in order.
-        let (due, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pushes)
-            .into_iter()
-            .partition(|(at, _)| *at <= now);
-        self.pushes = later;
-        self.events
-            .extend(due.into_iter().map(|(_, push)| Event::Pushed(push)));
+        // Then what they pushed, in order (kept for a resume while the
+        // connection is down); a resume's replay ends right after the last
+        // push kept for it.
+        let delivers = self.delivers();
+        // Nothing kept: it ends before anything live.
+        self.replayed(0);
+        let kept = self.replay_left();
+        for (place, (at, push)) in std::mem::take(&mut self.pushes).into_iter().enumerate() {
+            if delivers && at <= now {
+                self.events.push(Event::Pushed(push));
+                if place < kept {
+                    self.replayed(1);
+                }
+            } else {
+                self.pushes.push((at, push));
+            }
+        }
         std::mem::take(&mut self.events)
     }
 
     fn next_wake(&self) -> Option<Moment> {
+        let held = !self.delivers();
         let mut next = self
             .in_flight
             .iter()
             .map(|f| f.due)
-            .chain(self.pushes.iter().map(|(at, _)| *at))
+            .chain(self.pushes.iter().filter(|_| !held).map(|(at, _)| *at))
             .min();
         let mut consider = |at: Moment| next = Some(next.map_or(at, |n: Moment| n.min(at)));
         match self.status {
@@ -334,7 +349,7 @@ impl Backend for MockBackend {
                 self.network = Network::Offline;
                 self.connect_at = None;
                 self.down_until = None;
-                self.drop_in_flight();
+                self.drop_in_flight(now);
                 self.set_status(Status::Offline);
             }
             Simulation::Network(network) => {
@@ -354,7 +369,9 @@ impl Backend for MockBackend {
                 }
                 self.down_until = Some(now + RESTART_DOWN);
                 self.connect_at = None;
-                self.drop_in_flight();
+                self.drop_in_flight(now);
+                // What it kept for a resume went with it.
+                self.lose_session();
                 self.set_status(Status::Reconnecting {
                     attempt: 1,
                     retry_at: now + Self::backoff(1),

@@ -25,15 +25,15 @@ use super::*;
 use crate::clock::at_now;
 
 /// Ada, as the server knows her.
-const ADA: [u8; 16] = [0xad; 16];
+pub(super) const ADA: [u8; 16] = [0xad; 16];
 
 /// `n`'s 16 bytes (from 1: never the nil id).
 fn id_bytes(n: usize) -> Vec<u8> {
     u128::try_from(n).unwrap().to_be_bytes().to_vec()
 }
 
-/// Session `n` revoked, pushed.
-fn revoked(n: usize) -> Body {
+/// Session `n` revoked, pushed (as event `n` of the session).
+pub(super) fn revoked(n: usize) -> Body {
     let payload = sessions::SessionRevoked {
         session_id: id_bytes(n),
     };
@@ -46,7 +46,7 @@ fn revoked(n: usize) -> Body {
 }
 
 /// [`revoked`] as the app gets it.
-fn pushed(n: usize) -> Event {
+pub(super) fn pushed(n: usize) -> Event {
     Event::Pushed(Push::SessionRevoked {
         id: Id::from_u128(u128::try_from(n).unwrap()),
     })

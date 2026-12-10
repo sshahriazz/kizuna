@@ -7,8 +7,8 @@ use kizuna_client_store::RECENT;
 use super::*;
 
 /// The open channel and the 20 most recently opened are subscribed; on
-/// every signed-in connection they are subscribed again, and authors the
-/// server didn't know are asked for again.
+/// every signed-in connection not resumed they are subscribed again, and
+/// authors the server didn't know are asked for again.
 #[test]
 fn subscriptions_follow_what_is_opened_and_come_back_on_welcome() {
     let (mut h, wire) = signed_in_live();

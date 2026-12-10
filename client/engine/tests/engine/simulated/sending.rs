@@ -265,7 +265,8 @@ fn a_lost_answer_is_sent_again_by_itself_with_the_same_key() {
 /// with the same idempotency key: the server (here the mock, which keeps
 /// each send by id) answers a send that did commit, its answer lost, with
 /// that same message: shown once, never posted twice. (Failed: its
-/// answer lost on the first try and on each of the policy's retries.)
+/// answer lost on the first try and on each of the policy's retries; the
+/// message itself comes meanwhile, by the gap its head shows.)
 #[test]
 fn retry_sends_again_with_the_same_key() {
     let (mut h, wire) = signed_in_live();
@@ -280,7 +281,12 @@ fn retry_sends_again_with_the_same_key() {
     h.wait(10_000);
     assert!(matches!(delivery(&h, local), Some(Delivery::Failed(_))));
     assert_eq!(wire.resent().len(), tries - 1, "the policy's retries");
-    assert!(texts(&h, general).is_empty(), "nothing heard back");
+    // Its answer never came, but the channel's head did: the gap it
+    // showed was filled (O1), so the message is there, from the server,
+    // and "Not sent" too until Retry. Known gap (F-O1): nothing on a
+    // message says which send it was (its idempotency key), so the
+    // outbox can't tell it landed.
+    assert_eq!(texts(&h, general), [(1, "once".to_owned())]);
     assert_eq!(h.said(), Some(NOT_SENT));
 
     // Retry: the same command id (the same key); the stored answer.

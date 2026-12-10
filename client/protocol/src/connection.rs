@@ -26,11 +26,16 @@
 //!   refused goes again under its own id, so with its own key: a send that
 //!   did commit (its answer lost) is answered with its first result.
 //! - **Too old:** `Control.UpdateRequired` brings [`Event::UpdateRequired`]
-//!   and it stops trying until [`Connection::retry_now`].
+//!   (then `Suspended`: no connection, no attempts) and it stops trying
+//!   until [`Connection::retry_now`].
 //! - **Signed in:** `Hello` carries the session token
-//!   ([`Connection::set_session`], which reconnects at once). A token the
-//!   server no longer takes (`Control.SignedOut`) brings
+//!   ([`Connection::set_session`], which reconnects at once; commands
+//!   typed as the person before are refused, never sent as the new one).
+//!   A token the server no longer takes (`Control.SignedOut`) brings
 //!   [`Event::SignedOut`], and it connects again signed out (ping only).
+//! - **Resume** (slice 2.4, O1): `Hello` asks to resume the last session,
+//!   so a blip replays what was missed, then [`Event::Replayed`]; the
+//!   heartbeat's heads go to the app as [`Event::Heads`] (see `resume.rs`).
 //! - **Resync:** the server's queue for this session overflowed and it
 //!   skipped events (`Control.Resync`): [`Event::Resync`], and the app
 //!   asks again for what it holds; the connection stays as it is.
@@ -54,12 +59,14 @@ use kizuna_contract_envelope::{Frame, encode};
 use self::jitter::Jitter;
 pub use self::jitter::{BACKOFF_BASE, BACKOFF_MAX, backoff_ceiling};
 pub use self::lifecycle::CHECK_TIMEOUT;
-use crate::wire::{self, ClientInfo};
+use crate::wire::ClientInfo;
 
 mod commands;
 mod jitter;
 mod lifecycle;
+mod resume;
 mod session;
+mod sign_in;
 
 /// Opening a connection (TCP, TLS, upgrade, `Welcome`) gives up after this.
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -182,6 +189,8 @@ pub struct Connection {
     in_flight: BTreeMap<CommandId, Command>,
     /// [`MAX_UNANSWERED`]; tests lift it.
     max_unanswered: usize,
+    /// The session the next `Hello` asks to resume. Secret.
+    resume: resume::Resume,
     key_prefix: [u8; 8],
     jitter: Jitter,
     /// The last socket asked for.
@@ -198,6 +207,7 @@ impl fmt::Debug for Connection {
             .field("signed_in", &self.session_token.is_some())
             .field("outbox", &self.outbox.len())
             .field("in_flight", &self.in_flight.len())
+            .field("resume", &self.resume)
             .finish_non_exhaustive()
     }
 }
@@ -220,6 +230,7 @@ impl Connection {
             outbox: BTreeMap::new(),
             in_flight: BTreeMap::new(),
             max_unanswered: MAX_UNANSWERED,
+            resume: resume::Resume::default(),
             key_prefix: entropy.key_prefix,
             jitter: Jitter::new(entropy.jitter_seed),
             last_socket: 0,
@@ -276,7 +287,7 @@ impl Connection {
                 self.let_go(Output::Abandon(socket));
                 self.end(End::Lost(None), now);
             }
-            Phase::Waiting { until } if now >= *until => self.connect(now),
+            Phase::Waiting { until } if now >= *until => self.reconnect(now),
             Phase::Open(session) if session.unchecked(now) => self.found_dead(now),
             Phase::Open(session) if now >= session.next_beat() => self.beat(now),
             _ => {}
@@ -297,7 +308,7 @@ impl Connection {
             return;
         }
         *hello_at = Some(now);
-        let hello = wire::hello(&self.client, self.session_token.as_deref());
+        let hello = self.hello();
         self.write(socket, &hello);
     }
 
@@ -348,34 +359,12 @@ impl Connection {
         self.end(End::Lost(after), now);
     }
 
-    /// Connect as `token` from now on (`None`: signed out): an open
-    /// connection, or one opening, starts again at once.
-    pub fn set_session(&mut self, token: Option<String>, now: Moment) {
-        self.session_token = token;
-        match &self.phase {
-            Phase::Opening { socket, .. } => {
-                let socket = *socket;
-                self.let_go(Output::Abandon(socket));
-                self.end(End::Restart, now);
-            }
-            Phase::Open(session) => {
-                let socket = session.socket();
-                self.let_go(Output::Close(socket));
-                self.end(End::Restart, now);
-            }
-            Phase::Waiting { .. } => self.connect(now),
-            Phase::Stopped => self.start_again(now),
-            // Asleep: it connects as `token` once awake.
-            Phase::Suspended | Phase::Done => {}
-        }
-    }
-
-    /// Retry: a wait ends now, and a build told it is too old (or asleep:
-    /// the person is there) tries again. Connected or connecting, nothing
-    /// changes.
+    /// Retry: a wait ends now (still counting attempts), and a build told
+    /// it is too old (or asleep: the person is there) tries again.
+    /// Connected or connecting, nothing changes.
     pub fn retry_now(&mut self, now: Moment) {
         match &self.phase {
-            Phase::Waiting { .. } => self.connect(now),
+            Phase::Waiting { .. } => self.reconnect(now),
             Phase::Stopped | Phase::Suspended => self.start_again(now),
             Phase::Opening { .. } | Phase::Open(_) | Phase::Done => {}
         }
@@ -413,6 +402,11 @@ impl Connection {
     /// From a stop: `Connecting`, and a first attempt.
     fn start_again(&mut self, now: Moment) {
         self.attempt = 0;
+        self.reconnect(now);
+    }
+
+    /// `Connecting`, and the next attempt (a wait over, or Retry).
+    fn reconnect(&mut self, now: Moment) {
         self.emit(Event::Status(Status::Connecting));
         self.connect(now);
     }
@@ -424,6 +418,7 @@ impl Connection {
             End::Restart => self.start_again(now),
             End::SignedOut(reason) => {
                 self.session_token = None;
+                self.forget_resume();
                 self.emit(Event::SignedOut(reason));
                 self.start_again(now);
             }
@@ -435,6 +430,8 @@ impl Connection {
                     min_client_version,
                     release_url,
                 });
+                // Not connected, and not trying (F-C9): Retry starts over.
+                self.emit(Event::Status(Status::Suspended));
                 self.phase = Phase::Stopped;
             }
             End::Lost(after) => {

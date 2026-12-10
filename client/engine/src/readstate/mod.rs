@@ -13,7 +13,7 @@ use kizuna_client_core::backend::{
 use kizuna_client_store::{Notifications, NotificationsChanged};
 
 use crate::requests::readstate as requests;
-use crate::{Engine, Notice, Outcome, Topic};
+use crate::{Engine, Outcome, Topic};
 
 /// What the person (or the app) wants of read state (C23). Marks show at
 /// once and go together a moment later; the rest goes now, and the stores
@@ -26,14 +26,14 @@ pub enum ReadStateIntent {
     /// ([`kizuna_client_store::MARK_AFTER`] later).
     MarkRead { channel: ChannelId, seq: u64 },
     /// Where every conversation is read up to; from then on fetched again
-    /// on every signed-in connection.
+    /// on every signed-in connection not resumed.
     FetchReadStates,
     /// The conversation open now (`None`: none): its "New messages"
     /// divider is placed where it was read up to, until it is left. Send
     /// it before marking the conversation read.
     Viewing { channel: Option<ChannelId> },
     /// The inbox's first page of `kind`'s tab (`None`: every kind); from
-    /// then on fetched again on every signed-in connection.
+    /// then on fetched again on every signed-in connection not resumed.
     FetchNotifications { kind: Option<NotificationKind> },
     /// The inbox's next page; unchanged if there is no more.
     FetchMoreNotifications,
@@ -169,7 +169,8 @@ impl Engine {
     }
 
     /// Something the server pushed, for the read state and notification
-    /// stores; an alert is a notice ([`Notice::Alerted`]).
+    /// stores; an alert is a notice ([`crate::Notice::Alerted`]; held
+    /// while a resume's replay is applied, `resume`).
     pub(crate) fn readstate_pushed(&mut self, push: &Push) {
         if self.read_states.pushed(push) {
             self.topics.mark(Topic::ReadStates);
@@ -177,7 +178,7 @@ impl Engine {
         let changed = self.notifications.pushed(push);
         self.notifications_changed(changed);
         if let Push::ReadState(ReadStatePush::Alert(alert)) = push {
-            self.notices.push(Notice::Alerted(alert.clone()));
+            self.alerted(alert);
         }
     }
 

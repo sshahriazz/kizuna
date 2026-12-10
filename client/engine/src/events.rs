@@ -38,10 +38,16 @@ impl Engine {
             Event::SignedOut(reason) => self.server_signed_out(reason),
             Event::Pushed(push) => self.pushed(push, now),
             Event::Resync => self.resynced(now),
+            Event::Heads(heads) => self.heads(&heads, now),
+            Event::Replayed => self.release_held_alerts(),
         }
     }
 
     fn status_changed(&mut self, status: Status) {
+        if !status.is_connected() {
+            // A replay cut short never ends: its alerts go now.
+            self.release_held_alerts();
+        }
         let (before, was_down) = (self.status, self.was_down);
         self.status = status;
         match status {
@@ -133,6 +139,8 @@ impl Engine {
         result: Result<Reply, BackendError>,
         now: Moment,
     ) {
+        // A fetch that failed is repaired by the next welcome (`resume`).
+        self.note_failed_fetch(id, &result);
         // The changes it carried, whose own failure came: answered so too.
         let carried = self.retrying.answered(id, &result);
         let was_pending = self.pending.remove(&id);
@@ -190,39 +198,28 @@ impl Engine {
         }
     }
 
-    /// A connection opened. Every signed-in one starts from the server's
-    /// lists, and is live again for what was open.
+    /// A connection opened. Every signed-in one catches up: from the
+    /// server's lists, live again for what was open; or, resumed, from
+    /// what the server replays (`resume`).
     fn welcomed(&mut self, info: ServerInfo, now: Moment) {
-        let signed_in = info.principal_id.is_some();
+        // The last connection's replay, if it never ended, is over.
+        self.release_held_alerts();
+        let (signed_in, start) = (info.principal_id.is_some(), info.start);
         self.server = Some(info.clone());
         // It took this build.
         self.update_required = None;
         self.topics.mark(Topic::Connection);
         self.notices.push(Notice::Welcomed(info));
         if signed_in {
-            self.catch_up(now);
-        }
-    }
-
-    /// Pushes were left out (C11: this app fell behind its connection, or
-    /// the server's queue for it overflowed): it starts from the server's
-    /// state again, as a new connection does. Only while signed in and
-    /// connected: signed out there is nothing to fetch, and while down the
-    /// next connection's welcome fetches it all anyway.
-    fn resynced(&mut self, now: Moment) {
-        let signed_in = self
-            .server
-            .as_ref()
-            .is_some_and(|s| s.principal_id.is_some());
-        if signed_in && self.status.is_connected() {
-            self.catch_up(now);
+            self.catch_up_after(start, now);
         }
     }
 
     /// From the server's state again, on a signed-in connection (each new
-    /// one, and a resync): the lists this device holds are asked for
-    /// again, it is live again for what is open, and its channels catch up.
-    fn catch_up(&mut self, now: Moment) {
+    /// one not resumed, and a resync): the lists this device holds are
+    /// asked for again, it is live again for what is open, and its
+    /// channels catch up.
+    pub(crate) fn catch_up(&mut self, now: Moment) {
         self.fetch_workspaces(now);
         self.fetch_preferences(now);
         if self.sessions.wanted() {

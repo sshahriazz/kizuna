@@ -1,7 +1,7 @@
 //! Held messages (slice 10.4): each workspace's messages waiting for a
 //! moderator, oldest first, a page at a time
 //! (`messaging.fetch_held_messages`), with how many wait in all; fetched
-//! once asked for and again on every signed-in connection.
+//! once asked for and again on every signed-in connection not resumed.
 //!
 //! - A decision (yours answered, or `messaging.held_message_updated`
 //!   from another moderator) takes the message off the queue at once; a

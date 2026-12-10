@@ -28,8 +28,8 @@ pub enum IdentityIntent {
     /// invisible.
     SetPresence { change: PresenceChange },
     /// Show `people`'s presence: watch exactly them from now on (the whole
-    /// set goes at once, again on every signed-in connection; past the
-    /// server's most, the rest are left out).
+    /// set goes at once, again on every signed-in connection not resumed;
+    /// past the server's most, the rest are left out).
     WatchPresence { people: Vec<PersonId> },
     /// Find people by name or @username (inviting, starting a message),
     /// saying whether each is in `workspace` or invited to it. The answer

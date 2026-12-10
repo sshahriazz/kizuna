@@ -170,6 +170,25 @@ pub struct ServerInfo {
     pub session_id: String,
     /// The person signed in on it; `None` while signed out.
     pub principal_id: Option<PersonId>,
+    /// How the session began: new, resumed, or new because resuming
+    /// failed (slice 2.4).
+    pub start: SessionStart,
+}
+
+/// How a connection's session began (`Welcome.resumed` / `Welcome.resync`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionStart {
+    /// A new session, nothing asked to resume (the first connection, a
+    /// new sign-in, or signed out).
+    New,
+    /// The detached session came back: the events missed while away are
+    /// replayed right after the welcome and subscriptions stand, so
+    /// nothing needs fetching again.
+    Resumed,
+    /// Resuming was asked but couldn't be (the token was too old, unknown
+    /// or not this person's, or the events missed were no longer kept): a
+    /// new session, and what the app holds must be asked again.
+    Resync,
 }
 
 /// Why the server ended the sign-in (`Control.SignedOut`, slice 3.1).
@@ -197,7 +216,9 @@ pub enum Status {
     /// No network: commands wait in the outbox.
     Offline,
     /// The app sleeps ([`Lifecycle::Suspend`]): no connection and no
-    /// attempts; commands wait in the outbox until it wakes.
+    /// attempts; commands wait in the outbox until it wakes. Also after
+    /// [`Event::UpdateRequired`]: stopped until Retry (the update screen
+    /// comes from that event, not from this status).
     Suspended,
 }
 
@@ -209,9 +230,10 @@ pub enum Lifecycle {
     /// the connection is let go of cleanly and nothing tries to reconnect
     /// until [`Lifecycle::Resume`]; commands wait in the outbox.
     Suspend,
-    /// Awake again: connect at once, the backoff starting over, and catch
-    /// up as every new connection does. A connection still open (no
-    /// `Suspend` came first) is checked, as on a network change.
+    /// Awake again: connect at once, the backoff starting over; the
+    /// session resumes (what was missed is replayed) or, if the server let
+    /// it go, catches up as a new connection does. A connection still open
+    /// (no `Suspend` came first) is checked, as on a network change.
     Resume,
     /// The network changed (another Wi-Fi, a cable, a VPN, gone or back):
     /// an open connection is checked with a ping and replaced at once if it
@@ -256,4 +278,14 @@ pub enum Event {
     /// on a new connection (C11). Answers are never left out; it comes
     /// last in its poll, once however many pushes were.
     Resync,
+    /// The heartbeat's heads: the newest seq published in each subscribed
+    /// channel the server knows of. Events can arrive out of order, so a
+    /// head ahead of what was heard is a gap that may still fill; only a
+    /// gap still open a while later is lost (docs/02 §9.2).
+    Heads(Vec<(ChannelId, u64)>),
+    /// A resumed session's replay has all arrived (O1): every event the
+    /// server replayed after its welcome came before this, and what
+    /// follows is live. Only after a resumed welcome, once; at once when
+    /// nothing was missed. A connection that ends first never says it.
+    Replayed,
 }

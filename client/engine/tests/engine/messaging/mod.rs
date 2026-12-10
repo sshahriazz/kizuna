@@ -17,6 +17,7 @@ use crate::support::*;
 mod bodies;
 mod kept;
 mod reconnect;
+mod resume;
 mod slow_mode;
 
 fn messaging(intent: MessagingIntent) -> Intent {

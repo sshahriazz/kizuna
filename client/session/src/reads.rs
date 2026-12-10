@@ -58,7 +58,8 @@ impl Session {
         self.engine.sessions()
     }
 
-    /// The person's preferences (fetched on every signed-in connection).
+    /// The person's preferences (fetched on every signed-in connection not
+    /// resumed).
     #[must_use]
     pub fn settings(&self) -> &Settings {
         self.engine.settings()

@@ -12,13 +12,20 @@
 //!   take ends with one resync.
 //! - **A round trip takes the place of the one before it:** a `Connected`
 //!   right after a `Connected` only carries a newer round trip.
+//! - **The heartbeat's heads are dropped** ([`Event::Heads`]): they only
+//!   say what may be missing, and the next heartbeat says it again; the
+//!   pushes left out bring a resync anyway.
+//! - **Typing is dropped** ([`Push::TypingStarted`]), without a resync:
+//!   it is live-only (the server never replays it either) and ends on its
+//!   own in seconds.
 //! - **Everything else still goes in.** Answers ([`Event::Reply`], and
 //!   [`Event::Queued`] before one): the engine waits for each, and there
 //!   is one per command it sent (the connection holds at most
 //!   `MAX_UNANSWERED` unanswered). The connection's own changes (welcome,
-//!   reconnecting, update required, signed out): a few per reconnect, and
-//!   the engine acts on each one (an announcement, the outbox going out, an
-//!   account forgotten), so none may be merged away.
+//!   the replay's end, reconnecting, update required, signed out): a few
+//!   per reconnect, and the engine acts on each one (an announcement, the
+//!   outbox going out, held alerts let go, an account forgotten), so none
+//!   may be merged away.
 //!
 //! The server's `Control.Resync` (the connection's [`Event::Resync`]) is
 //! the same news as falling behind: it marks the take and is never queued,
@@ -28,7 +35,7 @@
 use std::collections::VecDeque;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use kizuna_client_core::backend::{Event, Status};
+use kizuna_client_core::backend::{Event, Push, Status};
 
 use super::{FromConn, HANDOVER_LIMIT};
 
@@ -71,6 +78,9 @@ impl Handover {
 impl Queue {
     fn put(&mut self, from: FromConn) {
         let full = self.events.len() >= HANDOVER_LIMIT;
+        if full && (is_heads(&from) || is_typing(&from)) {
+            return;
+        }
         if is_resync(&from) || (full && is_push(&from)) {
             self.resync = true;
             return;
@@ -96,6 +106,15 @@ fn is_resync(from: &FromConn) -> bool {
 
 fn is_push(from: &FromConn) -> bool {
     event(from).is_some_and(|e| matches!(e, Event::Pushed(_)))
+}
+
+fn is_heads(from: &FromConn) -> bool {
+    event(from).is_some_and(|e| matches!(e, Event::Heads(_)))
+}
+
+/// Someone typing: live-only, over in seconds.
+fn is_typing(from: &FromConn) -> bool {
+    event(from).is_some_and(|e| matches!(e, Event::Pushed(Push::TypingStarted(_))))
 }
 
 /// A round trip measured: connected, as before or newly.

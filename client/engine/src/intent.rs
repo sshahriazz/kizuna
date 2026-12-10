@@ -99,8 +99,8 @@ pub enum Intent {
     AcceptInvite { code: String },
 
     // ── The person's sessions and preferences ───────────────────────────
-    /// Ask for the person's sessions (Settings → Sessions opens, or
-    /// Retry); from then on asked again on every signed-in connection.
+    /// Ask for the person's sessions (Settings → Sessions opens, or Retry);
+    /// from then on asked again on every signed-in connection not resumed.
     FetchSessions,
     /// Sign out `target` (never this device): off the list at once; a
     /// refusal fetches the list again.
@@ -146,10 +146,10 @@ pub enum Intent {
     /// The computer sleeps or wakes, or the network changed (C5.2, the host
     /// hears it from the OS): asleep, the connection goes, nothing is timed
     /// ([`crate::Engine::next_wake`] is `None`) and commands wait; awake,
-    /// it connects at once and catches up as every connection does; a new
-    /// network checks the connection. [`Outcome::Unchanged`] for a
-    /// `Suspend` while asleep, and a `NetworkChanged` (waking connects
-    /// anyway).
+    /// it connects at once and resumes (what was missed is replayed) or,
+    /// past the server's minute, resyncs; a new network checks the
+    /// connection. [`Outcome::Unchanged`] for a `Suspend` while asleep,
+    /// and a `NetworkChanged` (waking connects anyway).
     Lifecycle(Lifecycle),
     /// Developer → Network: a simulated fault (unchanged on a live
     /// backend, which can't).

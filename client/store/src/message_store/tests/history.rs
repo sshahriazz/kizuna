@@ -176,16 +176,19 @@ fn live_messages_append_at_the_newest_and_are_counted_away_from_it() {
 }
 
 #[test]
-fn a_gap_or_a_reconnect_catches_up_until_the_newest() {
+fn a_reconnect_catches_up_until_the_newest() {
     let mut c = Channel {
         name: "general",
         last: 300,
     };
     let (mut s, mut next) = opened(&c);
-    // Missed 301..=310 (say, while the connection was down).
+    // Missed 301..=310: a gap waits (O1: it may still come), and a resync
+    // too far behind for deltas fills it by pages.
     c.last = 311;
     s.pushed(&Push::MessagePosted(Box::new(c.message(311)), None));
     assert_eq!(*seqs(&s, "general").last().unwrap(), 311, "kept meanwhile");
+    assert!(s.take_pages().is_empty(), "a gap waits");
+    reconnect(&mut s, &c, 9_999, true);
     assert_eq!(serve(&mut s, &c, &mut next), [HistoryAnchor::After(300)]);
     assert_eq!(span(&s, "general"), (181, 311, PAGE + 11));
     assert!(s.take_pages().is_empty());
@@ -209,12 +212,6 @@ fn a_gap_or_a_reconnect_catches_up_until_the_newest() {
     // Nothing new: the resync says so, and no page goes.
     reconnect(&mut s, &c, 10_001, false);
     assert!(serve(&mut s, &c, &mut next).is_empty());
-    // Heard of a message the server doesn't have (yet): asked once, then
-    // the server's word stands; catching up never loops.
-    s.pushed(&Push::MessagePosted(Box::new(c.message(702)), None));
-    assert_eq!(serve(&mut s, &c, &mut next), [HistoryAnchor::After(700)]);
-    assert!(s.take_pages().is_empty());
-    assert_eq!(window(&s, "general").last_seq(), 702);
 }
 
 #[test]

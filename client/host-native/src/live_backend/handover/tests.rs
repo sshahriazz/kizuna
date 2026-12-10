@@ -6,7 +6,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use kizuna_client_core::backend::{
-    Backend, CommandId, Event, Id, Push, Reply, ServerInfo, SignedOutReason, Status,
+    Backend, CommandId, Event, Id, Push, Reply, ServerInfo, SessionStart, SignedOutReason, Status,
+    Typing,
 };
 use kizuna_client_core::time::Moment;
 
@@ -70,6 +71,7 @@ fn welcome() -> Event {
         heartbeat_interval: Duration::from_secs(25),
         session_id: "ab01".to_owned(),
         principal_id: None,
+        start: SessionStart::New,
     })
 }
 
@@ -178,4 +180,46 @@ fn the_servers_resync_and_falling_behind_make_one_resync() {
     expected.push(Event::Resync);
     assert_eq!(backend.poll(NOW), expected);
     assert_eq!(backend.poll(NOW), []);
+}
+
+/// O1: past the bound the heartbeat's heads are dropped (the next
+/// heartbeat says them again), with no resync of their own; within it
+/// they come in order.
+#[test]
+fn past_the_bound_the_heads_are_dropped() {
+    let (mut backend, handover) = rig();
+    let heads = Event::Heads(vec![(Id::from_u128(0xc1), 7)]);
+    handover.put(from(heads.clone()));
+    handover.put(push(1));
+    assert_eq!(backend.poll(NOW), [heads.clone(), pushed(1)]);
+
+    let mut expected = fill(&handover);
+    handover.put(from(heads));
+    handover.put(from(answered(1)));
+    expected.push(answered(1));
+    assert_eq!(backend.poll(NOW), expected, "nothing left out: no resync");
+}
+
+/// Typing is live-only (the server never replays it), over in seconds:
+/// past the bound it is dropped, and makes no resync.
+#[test]
+fn past_the_bound_typing_is_dropped_without_a_resync() {
+    let (mut backend, handover) = rig();
+    let typing = Event::Pushed(Push::TypingStarted(Typing {
+        channel: Id::from_u128(0xc1),
+        person: Id::from_u128(0xa1),
+        expires_in: Duration::from_secs(6),
+    }));
+    handover.put(from(typing.clone()));
+    assert_eq!(backend.poll(NOW), std::slice::from_ref(&typing));
+
+    let mut expected = fill(&handover);
+    handover.put(from(typing));
+    handover.put(from(answered(1)));
+    expected.push(answered(1));
+    assert_eq!(
+        backend.poll(NOW),
+        expected,
+        "nothing else left out: no resync"
+    );
 }

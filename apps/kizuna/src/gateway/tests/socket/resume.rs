@@ -135,6 +135,7 @@ async fn a_dropped_connection_resumes_with_what_it_missed() {
         back.resume_token, first.resume_token,
         "a token is good once"
     );
+    assert_eq!(back.replay_last_seq, 3, "where the replay ends (O1)");
     for (session_seq, channel_seq) in [(2, 2), (3, 3)] {
         let missed = next_event(&mut phone).await;
         assert_eq!(
@@ -157,6 +158,7 @@ async fn a_dropped_connection_resumes_with_what_it_missed() {
     // The first token again: gone, so resync (a new session).
     let (_stale, again) = reopen(&node, &ada.token, &first.resume_token, 1).await;
     assert!(again.resync && !again.resumed);
+    assert_eq!(again.replay_last_seq, 0, "nothing replayed");
     assert_ne!(again.session_id, first.session_id);
     assert_eq!(node.gateway.sessions().len(), 3);
 
@@ -164,6 +166,7 @@ async fn a_dropped_connection_resumes_with_what_it_missed() {
     // it die first): the old one is cut off, the session goes on.
     let (_phone, replaced) = reopen(&node, &ada.token, &back.resume_token, 4).await;
     assert!(replaced.resumed, "{replaced:?}");
+    assert_eq!(replaced.replay_last_seq, 0, "nothing missed");
     assert_eq!(replaced.session_id, first.session_id);
     let (bodies, code) = rest(&mut phone).await;
     assert!(

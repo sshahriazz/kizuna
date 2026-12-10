@@ -55,15 +55,19 @@ mod socket;
 /// are left out and the next poll resyncs (C11).
 ///
 /// The app takes them all at each poll, so this is what arrives while the
-/// main thread is busy elsewhere: a very busy account hears tens of events
-/// a second, so 1,024 is many seconds of a stalled window, and a
-/// reconnect's answers come to a few dozen. A push is a few hundred bytes
-/// held (a message with its ids and words): ~0.5 MB when full, typically;
-/// the worst case, every one a message of the longest body quoting
-/// another, is ~64 MB. Past it, one resync costs the fetches of a
-/// reconnect, so erring small is cheap. (O1's resume replays up to 2,000
-/// events at once; revisit the number with it.)
-pub const HANDOVER_LIMIT: usize = 1_024;
+/// main thread is busy elsewhere. A resumed session (O1) replays what it
+/// missed at once, right after the welcome: at most the 2,000 events the
+/// server keeps per session (`REPLAY_MAX`, apps/kizuna's
+/// `gateway/replay.rs`). On top of that, 1,024 (C11's bound): a very busy
+/// account hears tens of events a second, so many seconds of a stalled
+/// window, and a reconnect's answers come to a few dozen. So a whole
+/// replay never overflows by itself into a resync, which would throw away
+/// what resuming saved. A push is a few hundred bytes held (a message with
+/// its ids and words): ~1.5 MB when full, typically; the worst case, every
+/// one a message of the longest body quoting another, is ~190 MB, which a
+/// real account doesn't reach. Past it, one resync costs the fetches of a
+/// reconnect, so erring small is cheap.
+pub const HANDOVER_LIMIT: usize = 3_072;
 
 /// From the app to the socket thread.
 enum ToConn {
@@ -331,3 +335,7 @@ mod lifecycle_tests;
 #[cfg(test)]
 #[path = "live_backend_body_tests.rs"]
 mod body_tests;
+
+#[cfg(test)]
+#[path = "live_backend_resume_tests.rs"]
+mod resume_tests;

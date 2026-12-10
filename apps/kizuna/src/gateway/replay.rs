@@ -10,9 +10,16 @@
 //! Payloads are shared (`Arc`), so the buffer holds pointers: 2,000 events
 //! cost about 100 KB per session at most, and only for sessions that hear
 //! that much in a minute.
+//!
+//! Live-only events ([`LIVE_ONLY`]: typing) are neither numbered nor kept:
+//! they go out with `session_seq` 0 to a session connected now, never in
+//! a replay (a 6-second "X is typing…" replayed up to a minute later would
+//! show it again after it ended).
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
+
+use kizuna_contract_messaging::typing::TYPING_STARTED;
 
 use super::registry::Push;
 
@@ -22,11 +29,22 @@ pub const REPLAY_MAX: usize = 2_000;
 /// waits to be resumed.
 pub const REPLAY_AGE: Duration = Duration::from_secs(60);
 
-/// An event with its place in the session.
+/// The kinds of event that are only for whoever is connected now.
+pub const LIVE_ONLY: [&str; 1] = [TYPING_STARTED];
+
+/// An event with its place in the session (0: live-only, not numbered).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stamped {
     pub seq: u64,
     pub push: Push,
+}
+
+impl Stamped {
+    /// Whether it is live-only ([`LIVE_ONLY`]): not numbered nor kept.
+    #[must_use]
+    pub fn live_only(&self) -> bool {
+        self.seq == 0
+    }
 }
 
 /// One session's numbering and recent events.
@@ -38,8 +56,15 @@ pub struct Replay {
 }
 
 impl Replay {
-    /// Numbers `push` and keeps it; returns it stamped.
+    /// Numbers `push` and keeps it; returns it stamped. A live-only one
+    /// ([`LIVE_ONLY`]) is neither: `session_seq` 0.
     pub fn stamp(&mut self, push: &Push, now: Instant) -> Stamped {
+        if LIVE_ONLY.contains(&push.kind) {
+            return Stamped {
+                seq: 0,
+                push: push.clone(),
+            };
+        }
         self.last += 1;
         let stamped = Stamped {
             seq: self.last,
@@ -117,6 +142,26 @@ mod tests {
         );
         assert_eq!(seqs(r.after(0, now)), Some(vec![1, 2, 3, 4, 5]));
         assert_eq!(r.after(6, now), None, "ahead of the session: not ours");
+    }
+
+    #[test]
+    fn typing_is_neither_numbered_nor_replayed() {
+        let now = Instant::now();
+        let mut r = Replay::default();
+        r.stamp(&push(1), now);
+        let typing = Push {
+            kind: TYPING_STARTED,
+            payload: Arc::from(&[9][..]),
+            at: None,
+        };
+        let stamped = r.stamp(&typing, now);
+        assert!(stamped.live_only());
+        assert_eq!(stamped.seq, 0);
+        assert_eq!(r.stamp(&push(2), now).seq, 2, "numbering goes on");
+        let replayed = r
+            .after(0, now)
+            .map(|v| v.iter().map(|s| s.seq).collect::<Vec<_>>());
+        assert_eq!(replayed, Some(vec![1, 2]), "no typing in a replay");
     }
 
     #[test]

@@ -30,7 +30,8 @@
 //! Events (slice 2.4): a resumed session first sends what its app missed
 //! (from the replay buffer, [`super::replay`]), then events as they come,
 //! each with its `session_seq` (numbered by the registry, gap-free unless
-//! the session fell behind) and, for a channel's, its `scope` and
+//! the session fell behind; 0 for typing, which is live-only and never
+//! replayed) and, for a channel's, its `scope` and
 //! `channel_seq`. A session that fell behind sends what is queued, then
 //! `Control.Resync`. Each heartbeat carries the heads of its subscribed
 //! channels.

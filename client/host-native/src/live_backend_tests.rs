@@ -16,6 +16,7 @@ use super::*;
 use crate::clock::at_now;
 use kizuna_client_core::backend::{
     ApiError, BackendError, Id, MessagingCommand, MessagingReply, Reply, SendOptions, ServerInfo,
+    SessionStart,
 };
 use kizuna_client_protocol::connection::PING_BIT;
 
@@ -39,6 +40,7 @@ async fn it_says_hello_then_answers_pings() {
         heartbeat_interval: Duration::from_secs(25),
         session_id: "ab01".to_owned(),
         principal_id: None,
+        start: SessionStart::New,
     })));
     assert!(backend.status().is_connected());
     assert!(hello.session_token.is_empty(), "signed out");

@@ -46,7 +46,7 @@ pub struct Drafts {
     heads: BTreeMap<ChannelId, DraftHead>,
     loaded: bool,
     error: Option<String>,
-    /// Asked for: fetched again on every signed-in connection.
+    /// Asked for: fetched again on every signed-in connection not resumed.
     wanted: bool,
     drafts: BTreeMap<ChannelId, Kept>,
     asked: HashMap<CommandId, Asked>,

@@ -150,6 +150,7 @@ impl Engine {
         self.forget_compliance();
         // Nothing goes again for them.
         self.stop_retrying();
+        self.forget_sync();
     }
 
     /// The people store's idea of who is signed in follows the account.

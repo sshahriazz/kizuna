@@ -4,7 +4,7 @@
 //! them, and each export's download to this device.
 //!
 //! - Fetched (`compliance.fetch_data_requests`) when Privacy shows, and
-//!   again on every signed-in connection once it has been.
+//!   again on every signed-in connection not resumed once it has been.
 //! - A request's answer (asked for, undone) and a pushed change
 //!   (`compliance.data_request_updated`: an export ready, failed or
 //!   expired; a deletion asked for or undone on another device) replace

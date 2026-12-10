@@ -8,7 +8,7 @@ use kizuna_client_core::backend::{
     ThreadStart, ThreadSummary,
 };
 
-use super::{MessageKey, Messages, Page};
+use super::{MessageKey, Messages};
 
 impl Messages {
     /// Something the server pushed.
@@ -69,7 +69,9 @@ impl Messages {
 
     /// A message that just arrived (pushed, or the reply to a send): added
     /// while the window reaches the newest (or before its first page),
-    /// otherwise counted as unseen. A gap behind it wants what's missing.
+    /// otherwise counted as unseen. A gap behind it waits: events can
+    /// arrive out of order, so it is noted at once and asked for only if
+    /// still open a moment later (`gaps`; the engine's `GAP_GRACE`, O1).
     pub(super) fn live(&mut self, m: ChatMessage) {
         let channel = m.channel_id;
         let Some(w) = self.windows.get_mut(&channel) else {
@@ -88,15 +90,11 @@ impl Messages {
             return;
         }
         w.absorb();
-        let behind = w.behind();
         self.authors.insert(author);
         self.changed
             .entry(channel)
             .or_default()
             .push(MessageKey::Server(id));
-        if behind {
-            self.want(channel, Page::Newer);
-        }
     }
 
     pub(super) fn head_advanced(&mut self, head: &ChannelHead) {

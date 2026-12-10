@@ -3,8 +3,8 @@
 //!
 //! - Fetched (`conversation.fetch_forum_posts`) when a forum is opened;
 //!   another sort or filter starts over, and a fetch still on its way is
-//!   superseded. Every forum asked for is fetched again (its first page)
-//!   on every signed-in connection.
+//!   superseded. Every forum asked for is fetched again (its first page) on
+//!   every signed-in connection not resumed.
 //! - Tags set (the answer, or `conversation.forum_tags_updated`) replace
 //!   the forum's; a tag gone comes off its posts.
 //! - A post changed (the answer, or `conversation.forum_post_updated`)

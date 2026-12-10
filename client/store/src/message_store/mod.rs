@@ -17,13 +17,18 @@
 //!   pushed append to it. Scrolled away (not at the newest), they only move
 //!   the channel's head on ([`Window::unseen`]); jumping to the present
 //!   (when the caller asks) loads the newest page again.
-//! - **Catching up:** a pushed message past the next one expected (a gap),
-//!   and every signed-in connection (a reconnect), load what came after the
-//!   window until it reaches the newest again (resync is 2.4).
+//! - **Catching up:** a signed-in connection that wasn't resumed resyncs
+//!   (2.4: what changed in each channel, in one request), and pages load
+//!   what came after a window the server can't give as deltas, until it
+//!   reaches the newest again. A pushed message past the next one
+//!   expected (a gap) waits: events can arrive out of order, so only a gap
+//!   still open a while after it showed (an event past it, or the
+//!   heartbeat's heads) is asked for, just those channels (`gaps`, O1).
 //! - **Subscribing:** the open channel plus the [`RECENT`] most recently
 //!   opened (at most [`messages::SUBSCRIBE_MAX`]), sent whenever that set
-//!   changes and again on every signed-in connection (a reconnect, a
-//!   sign-in). The server's answer is kept ([`Messages::subscribed`]); an
+//!   changes and again at every catch-up (a connection the server didn't
+//!   resume, a resync, a sign-in; a resumed session's subscriptions
+//!   stand). The server's answer is kept ([`Messages::subscribed`]); an
 //!   answer to an older request is ignored.
 //! - **Sending, optimistic (slice 6.3):** what you send is kept here at
 //!   once ([`Messages::outgoing`], in the order written, by a local id),
@@ -69,6 +74,7 @@ pub use self::outbox::{Delivery, LOCAL_PREFIX, LocalId, MessageKey, NOT_SENT, Ou
 pub use self::window::Window;
 
 mod changes;
+mod gaps;
 mod live;
 mod outbox;
 mod paging;
@@ -119,6 +125,13 @@ pub struct Messages {
     subscribing: Option<CommandId>,
     /// The resync on its way (2.4).
     resyncing: Option<CommandId>,
+    /// Gaps being filled (O1): each request with its channels and the
+    /// head each was asked for.
+    filling: HashMap<CommandId, Vec<(ChannelId, u64)>>,
+    /// The head each channel's last fill was for (`u64::MAX`: refused):
+    /// not asked again until a head passes it; a full resync, the window
+    /// forgotten, or the channel opened again forgets.
+    filled_to: HashMap<ChannelId, u64>,
     /// Heads asked for (C23: where each conversation is, for unread),
     /// with the channels each asks about.
     heading: HashMap<CommandId, Vec<ChannelId>>,
@@ -256,6 +269,10 @@ impl Messages {
         self.opened.truncate(RECENT + 1);
         let after: BTreeSet<ChannelId> = self.opened.iter().copied().collect();
         self.windows.retain(|c, _| after.contains(c));
+        // What a fill brought goes with the window, and opening it again
+        // counts its gaps again.
+        self.filled_to
+            .retain(|c, _| *c != channel && after.contains(c));
         self.windows.entry(channel).or_default();
         self.want_latest(channel);
         before != after
@@ -320,11 +337,12 @@ impl Messages {
         self.want(channel, Page::Latest)
     }
 
-    /// On every signed-in connection: the newest page for windows without
-    /// one. The rest catch up by a resync ([`Messages::resync_cursors`]:
-    /// edits, deletes and threads come back too), or by pages where the
-    /// server can't give the gap as deltas. Pages still on their way are
-    /// sent again by the backend.
+    /// At every catch-up, and on a resumed connection: the newest page for
+    /// windows without one. At a catch-up the rest catch up by a resync
+    /// ([`Messages::resync_cursors`]: edits, deletes and threads come back
+    /// too), or by pages where the server can't give the gap as deltas;
+    /// resumed, by the replay. Pages still on their way are sent again by
+    /// the backend.
     pub fn reconnected(&mut self) {
         let mut unloaded: Vec<ChannelId> = self
             .windows
@@ -371,6 +389,10 @@ impl Messages {
         if self.resyncing == Some(id) {
             self.resyncing = None;
             self.resync_answered(result);
+            return false;
+        }
+        if let Some(asked) = self.filling.remove(&id) {
+            self.filled(&asked, result);
             return false;
         }
         if self.heading.remove(&id).is_some() {

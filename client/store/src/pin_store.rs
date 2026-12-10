@@ -1,6 +1,6 @@
 //! Pinned messages (slice 7.5): each channel's pins panel, newest pin
 //! first, fetched when it opens (`messaging.fetch_pins`, one page) and
-//! again on every signed-in connection.
+//! again on every signed-in connection not resumed.
 //!
 //! - A pin pushed (or yours) makes the panel stale: the pinned message
 //!   isn't in the push, so the caller fetches it again

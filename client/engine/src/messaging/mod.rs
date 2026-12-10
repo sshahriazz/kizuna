@@ -65,13 +65,15 @@ pub enum MessagingIntent {
         pinned: bool,
     },
     /// `channel`'s pins (the pins panel); from then on fetched again on
-    /// every signed-in connection, and when a pin comes it hasn't got.
+    /// every signed-in connection not resumed, and when a pin comes it
+    /// hasn't got.
     FetchPins { channel: ChannelId },
     /// Save, unsave, remind or mark done, checked at `now_ms` (the host's
     /// wall clock).
     SetSaved { change: SavedChange, now_ms: i64 },
     /// The saved list's first page: the open ones, or the done ones
-    /// (`done`); from then on fetched again on every signed-in connection.
+    /// (`done`); from then on fetched again on every signed-in connection
+    /// not resumed.
     FetchSaved { done: bool },
     /// The saved list's next page; unchanged if there is no more.
     FetchMoreSaved,
@@ -93,8 +95,8 @@ pub enum MessagingIntent {
     /// Your scheduled messages; from then on fetched again on every
     /// signed-in connection.
     FetchScheduled,
-    /// `workspace`'s held messages, first page (its moderators); from
-    /// then on fetched again on every signed-in connection.
+    /// `workspace`'s held messages, first page (its moderators); from then
+    /// on fetched again on every signed-in connection not resumed.
     FetchHeld { workspace: WorkspaceId },
     /// `workspace`'s next page of held messages; unchanged if no more.
     FetchMoreHeld { workspace: WorkspaceId },

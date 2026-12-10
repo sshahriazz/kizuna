@@ -2,7 +2,7 @@
 //! rebound shortcuts, synced to every device they use.
 //!
 //! - Fetched (`identity.fetch_preferences`) on every signed-in connection
-//!   (its answer carries the layout too: the layout store's).
+//!   not resumed (its answer carries the layout too: the layout store's).
 //! - A change made here shows at once ([`Settings::update`], by the
 //!   contract's rules) and goes to the server; its answer (all of them,
 //!   now) is kept. A refused change goes back to what the server last

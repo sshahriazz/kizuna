@@ -77,7 +77,7 @@ pub enum MediaIntent {
     /// again once.
     DownloadFailed { file: AttachmentId },
     /// `channel`'s files of `kind` (the details panel's Files), newest
-    /// first; fetched again on every signed-in connection.
+    /// first; fetched again on every signed-in connection not resumed.
     FetchChannelFiles { channel: ChannelId, kind: FileKind },
     /// `channel`'s next page of files; unchanged if there is no more.
     FetchMoreChannelFiles { channel: ChannelId },

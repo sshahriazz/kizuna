@@ -65,4 +65,19 @@ impl Connection {
     fn refuse(&mut self, id: CommandId) {
         self.emit(Event::Reply(id, Err(Refusal::NotConnected.into())));
     }
+
+    /// The person changed (F-C17): every command waiting or on its way
+    /// was typed as the one before, so each is answered with a refusal,
+    /// in id order, and none goes as the new one. One on its way may
+    /// already have run (its answer is lost with the connection), so
+    /// `NotConnected` isn't strictly "nothing went"; nobody retries it:
+    /// the person's stores and screens went with the token change.
+    pub(super) fn refuse_unanswered(&mut self) {
+        let mut ids: Vec<CommandId> = std::mem::take(&mut self.in_flight).into_keys().collect();
+        ids.extend(std::mem::take(&mut self.outbox).into_keys());
+        ids.sort_unstable();
+        for id in ids {
+            self.refuse(id);
+        }
+    }
 }

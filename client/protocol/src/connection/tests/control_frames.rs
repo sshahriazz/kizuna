@@ -46,7 +46,13 @@ fn a_draining_server_is_left_and_come_back_to_within_after_ms() {
         let (attempt, retry_at) = reconnecting(&told);
         assert_eq!(attempt, 1);
         assert!(retry_at <= at(6_000), "within after_ms");
-        assert_eq!(rig.at(retry_at.as_millis()), [Output::Open(rig.socket)]);
+        assert_eq!(
+            rig.at(retry_at.as_millis()),
+            [
+                Output::Event(Box::new(Event::Status(Status::Connecting))),
+                Output::Open(rig.socket)
+            ]
+        );
         rig.admit();
         retry_at
     };
@@ -81,6 +87,8 @@ fn a_build_too_old_stops_until_retry() {
                 min_client_version: "9.0.0".to_owned(),
                 release_url: "https://example.test/r".to_owned(),
             })),
+            // F-C9: not connected, and not trying.
+            Output::Event(Box::new(Event::Status(Status::Suspended))),
         ]
     );
     assert_eq!(rig.conn.next_wake(), None, "no new attempt by itself");
@@ -103,11 +111,21 @@ fn a_build_too_old_stops_until_retry() {
     let socket = rig.socket;
     let told = rig.say(update_required());
     assert_eq!(told.first(), Some(&Output::Close(socket)));
+    assert_eq!(
+        events(&told).last(),
+        Some(&Event::Status(Status::Suspended)),
+        "no stale Connected (F-C9)"
+    );
     assert_eq!(rig.conn.next_wake(), None);
     rig.conn.set_session(Some("kzs".to_owned()), rig.now);
     assert_eq!(
         rig.take(),
         [
+            // Typed signed out, never sent signed in (F-C17).
+            Output::Event(Box::new(Event::Reply(
+                1,
+                Err(kizuna_client_core::backend::Refusal::NotConnected.into())
+            ))),
             Output::Event(Box::new(Event::Status(Status::Connecting))),
             Output::Open(rig.socket),
         ]
@@ -175,12 +193,19 @@ fn a_new_session_reconnects_at_once() {
     assert_eq!(rig.take().first(), Some(&Output::Abandon(opening)));
     assert!(hello_token(&mut rig).is_empty());
 
-    // Waiting: the wait ends, still reconnecting (the attempts go on).
+    // Waiting: the wait ends and the backoff starts over (F-C9: another
+    // person's attempts aren't this one's).
     assert_eq!(reconnecting(&rig.lose()).0, 1);
     rig.conn.set_session(Some("kzs_third".to_owned()), rig.now);
-    assert_eq!(rig.take(), [Output::Open(rig.socket)]);
+    assert_eq!(
+        rig.take(),
+        [
+            Output::Event(Box::new(Event::Status(Status::Connecting))),
+            Output::Open(rig.socket)
+        ]
+    );
     assert_eq!(hello_token(&mut rig), b"kzs_third");
-    assert_eq!(reconnecting(&rig.lose()).0, 2);
+    assert_eq!(reconnecting(&rig.lose()).0, 1);
 }
 
 /// C11: the server skipped events for this session (its queue was full);

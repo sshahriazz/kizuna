@@ -36,6 +36,7 @@ mod notify_prefs;
 mod pictures;
 mod pins;
 mod readstate;
+mod resume;
 mod role_grants;
 mod roles;
 mod sanctions;
@@ -55,6 +56,7 @@ pub(crate) fn all() -> Vec<Scenario> {
         joining::SCENARIOS,
         dms::SCENARIOS,
         messaging::SCENARIOS,
+        resume::SCENARIOS,
         message_changes::SCENARIOS,
         pins::SCENARIOS,
         keeping::SCENARIOS,

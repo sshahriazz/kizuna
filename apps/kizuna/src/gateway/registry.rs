@@ -10,7 +10,8 @@
 //! through NATS later.
 //!
 //! **Resume (slice 2.4; ADR 035).** Every event pushed to a session is
-//! numbered (`session_seq`) and kept in its replay buffer ([`replay`]).
+//! numbered (`session_seq`) and kept in its replay buffer ([`replay`]),
+//! but typing: live-only, never replayed.
 //! When a signed-in session's connection goes (broken, idle, closed by an
 //! operator), its entry stays here *detached* for [`REPLAY_AGE`], still
 //! hearing and buffering; the app comes back with the resume token from
@@ -32,15 +33,14 @@
 //! [`replay`]: super::replay
 //! [`REPLAY_AGE`]: super::replay::REPLAY_AGE
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::Instant;
 
 use aws_lc_rs::rand::{SecureRandom as _, SystemRandom};
 use kizuna_contract_envelope::SignedOutReason;
-use kizuna_contract_identity::sessions::{self, Message as _};
-use kizuna_module_identity::{Ended, SessionEnd, SessionListener};
+use kizuna_module_identity::SessionEnd;
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::{Notify, mpsc, oneshot};
@@ -216,13 +216,18 @@ struct Entry {
 
 impl Entry {
     /// Numbers and keeps `push`; queues it unless detached or behind. A
-    /// full queue makes it behind (its session is told at once).
+    /// full queue makes it behind (its session is told at once). A
+    /// live-only one (typing) isn't kept, and a full queue drops it: it
+    /// ends on its own.
     fn push(&mut self, push: &Push) {
         let stamped = self.replay.stamp(push, Instant::now());
+        let live_only = stamped.live_only();
         if self.detached.is_some() || self.behind {
             return;
         }
-        if let Err(TrySendError::Full(_)) = self.wires.events.try_send(stamped) {
+        if let Err(TrySendError::Full(_)) = self.wires.events.try_send(stamped)
+            && !live_only
+        {
             self.behind = true;
             self.wires.behind.notify_one();
             metrics::rate_limited("event_queue");
@@ -315,59 +320,6 @@ pub struct Registered {
     done: bool,
 }
 
-impl Registered {
-    #[must_use]
-    pub fn id(&self) -> Uuid {
-        self.id
-    }
-
-    /// The token that resumes this session (empty: it can't be resumed,
-    /// signed out or no randomness).
-    #[must_use]
-    pub fn resume_token(&self) -> Vec<u8> {
-        self.token.map(|t| t.to_vec()).unwrap_or_default()
-    }
-
-    /// The connection went but the session may come back: kept (still
-    /// hearing and buffering) for `REPLAY_AGE`. A session that can't be
-    /// resumed (no token) is removed.
-    pub fn detach(mut self) {
-        self.done = true;
-        let mut table = self.sessions.table();
-        let Some(entry) = table.sessions.get_mut(&self.id) else {
-            return;
-        };
-        if entry.generation != self.generation {
-            return;
-        }
-        if entry.token.is_none() {
-            table.remove(self.id);
-            return;
-        }
-        entry.detached = Some(Instant::now());
-        entry.wires.close = None;
-        entry.wires.signed_out = None;
-        let ip = entry.ip;
-        table.disconnect(ip);
-    }
-}
-
-impl Drop for Registered {
-    fn drop(&mut self) {
-        if self.done {
-            return;
-        }
-        let mut table = self.sessions.table();
-        if table
-            .sessions
-            .get(&self.id)
-            .is_some_and(|e| e.generation == self.generation)
-        {
-            table.remove(self.id);
-        }
-    }
-}
-
 impl Sessions {
     fn table(&self) -> MutexGuard<'_, Table> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
@@ -390,346 +342,19 @@ impl Sessions {
     pub fn sweep(&self) {
         self.table().sweep(Instant::now());
     }
-
-    /// Adds a session, signed in as `caller` (or not).
-    pub fn register(
-        &self,
-        ip: IpAddr,
-        client_version: &str,
-        platform: &str,
-        caller: Option<Caller>,
-    ) -> (Registered, Signals) {
-        let id = Uuid::now_v7();
-        let (wires, signals) = wires(Vec::new());
-        let token = caller.and_then(|_| new_token());
-        let opened_unix_ms = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
-        let mut table = self.table();
-        let now = Instant::now();
-        table.sweep(now);
-        table.sessions.insert(
-            id,
-            Entry {
-                ip,
-                client_version: client_version.to_owned(),
-                platform: platform.to_owned(),
-                caller,
-                opened_unix_ms,
-                opened: now,
-                wires,
-                channels: Vec::new(),
-                audit_log: None,
-                replay: Replay::default(),
-                token,
-                generation: 0,
-                detached: None,
-                behind: false,
-            },
-        );
-        if let Some(token) = token {
-            table.tokens.insert(token, id);
-        }
-        table.connect(ip);
-        drop(table);
-        (
-            Registered {
-                sessions: self.clone(),
-                id,
-                generation: 0,
-                token,
-                done: false,
-            },
-            signals,
-        )
-    }
-
-    /// Resumes the session `token` was given for, on a new connection, if
-    /// it is `caller`'s and its buffer still holds everything after `seen`
-    /// (the last `session_seq` the app got): its id, and its missed events
-    /// in the signals. `None` otherwise (the app resyncs); a session that
-    /// can't be resumed any more is let go.
-    pub fn resume(
-        &self,
-        token: &[u8],
-        seen: u64,
-        caller: Caller,
-        ip: IpAddr,
-        client_version: &str,
-        platform: &str,
-    ) -> Option<(Registered, Signals)> {
-        let token: [u8; RESUME_TOKEN_LEN] = token.try_into().ok()?;
-        let now = Instant::now();
-        let mut table = self.table();
-        table.sweep(now);
-        let id = *table.tokens.get(&token)?;
-        let entry = table.sessions.get(&id)?;
-        if entry.caller != Some(caller) {
-            return None;
-        }
-        let Some(missed) = entry.replay.after(seen, now) else {
-            table.remove(id);
-            return None;
-        };
-        let fresh = new_token();
-        let (wires, signals) = wires(missed);
-        let entry = table.sessions.get_mut(&id)?;
-        let old_ip = entry.ip;
-        let was_connected = entry.detached.is_none();
-        // Still connected (the app saw it die first): that one goes.
-        if let Some(close) = entry.wires.close.take() {
-            let _ = close.send(Ending::Replaced);
-        }
-        entry.wires = wires;
-        entry.generation += 1;
-        entry.detached = None;
-        entry.behind = false;
-        entry.ip = ip;
-        client_version.clone_into(&mut entry.client_version);
-        platform.clone_into(&mut entry.platform);
-        entry.token = fresh;
-        let generation = entry.generation;
-        table.tokens.remove(&token);
-        if let Some(fresh) = fresh {
-            table.tokens.insert(fresh, id);
-        }
-        if was_connected {
-            table.disconnect(old_ip);
-        }
-        table.connect(ip);
-        drop(table);
-        Some((
-            Registered {
-                sessions: self.clone(),
-                id,
-                generation,
-                token: fresh,
-                done: false,
-            },
-            signals,
-        ))
-    }
-
-    /// Session `connection` sent what was queued after falling behind: it
-    /// hears live again (and tells its app to resync).
-    pub fn caught_up(&self, connection: Uuid) {
-        if let Some(entry) = self.table().sessions.get_mut(&connection) {
-            entry.behind = false;
-        }
-    }
-
-    /// The kizuna sessions of `principal` with a connection open here.
-    #[must_use]
-    pub fn connected(&self, principal: Uuid) -> HashSet<Uuid> {
-        self.table()
-            .sessions
-            .values()
-            .filter(|e| e.detached.is_none())
-            .filter_map(|e| e.caller)
-            .filter(|c| c.principal == principal)
-            .map(|c| c.session)
-            .collect()
-    }
-
-    /// Sends `push` to `principal`'s connections here, except those of
-    /// kizuna session `except` (the one that caused it already knows).
-    pub fn push_to(&self, principal: Uuid, except: Uuid, push: &Push) {
-        for entry in self.table().sessions.values_mut() {
-            if entry
-                .caller
-                .is_some_and(|c| c.principal == principal && c.session != except)
-            {
-                entry.push(push);
-            }
-        }
-    }
-
-    /// Sends `push` to the connections here of every one of `principals`
-    /// (a workspace's members, say), except those of kizuna session
-    /// `except` (the one that caused it already has the reply). One node
-    /// for now; across nodes this goes through NATS later.
-    pub fn push_to_each(&self, principals: &[Uuid], except: Uuid, push: &Push) {
-        if principals.is_empty() {
-            return;
-        }
-        let who: HashSet<Uuid> = principals.iter().copied().collect();
-        for entry in self.table().sessions.values_mut() {
-            if entry
-                .caller
-                .is_some_and(|c| c.session != except && who.contains(&c.principal))
-            {
-                entry.push(push);
-            }
-        }
-    }
-
-    /// Connection `connection` hears messages of exactly `channels` from
-    /// now on (checked by the caller).
-    pub fn subscribe(&self, connection: Uuid, channels: &[Uuid]) {
-        if let Some(entry) = self.table().sessions.get_mut(&connection) {
-            entry.channels = channels.to_vec();
-        }
-    }
-
-    /// The channels connection `connection` hears.
-    #[cfg(test)]
-    #[must_use]
-    pub fn subscribed(&self, connection: Uuid) -> Vec<Uuid> {
-        self.table()
-            .sessions
-            .get(&connection)
-            .map(|e| e.channels.clone())
-            .unwrap_or_default()
-    }
-
-    /// The heads of `connection`'s channels that this node knows (those
-    /// published here since it started), for its heartbeat.
-    #[must_use]
-    pub fn heads_of(&self, connection: Uuid) -> Vec<(Uuid, u64)> {
-        let table = self.table();
-        table
-            .sessions
-            .get(&connection)
-            .map(|e| {
-                e.channels
-                    .iter()
-                    .filter_map(|c| table.heads.get(c).map(|seq| (*c, *seq)))
-                    .collect()
-            })
-            .unwrap_or_default()
-    }
-
-    /// The people signed in here (connected or waiting to be resumed),
-    /// each once.
-    #[must_use]
-    pub fn principals(&self) -> Vec<Uuid> {
-        let set: HashSet<Uuid> = self
-            .table()
-            .sessions
-            .values()
-            .filter_map(|e| e.caller.map(|c| c.principal))
-            .collect();
-        set.into_iter().collect()
-    }
-
-    /// A new message in `channel` (slice 6.1), in one pass over the
-    /// sessions here: to those of `listeners` (the people who may see
-    /// it) `message` if they subscribed to the channel, then `head`
-    /// either way. A session subscribed whose person isn't a listener
-    /// (since lost `see`: banned, a role removed, the channel made
-    /// private) gets nothing. The channel's head (from `head.at`) is noted
-    /// for heartbeats.
-    pub fn publish(&self, channel: Uuid, listeners: &[Uuid], message: &Push, head: &Push) {
-        let mut table = self.table();
-        if let Some(at) = head.at {
-            let known = table.heads.entry(at.channel).or_default();
-            *known = (*known).max(at.seq);
-        }
-        if listeners.is_empty() {
-            return;
-        }
-        let who: HashSet<Uuid> = listeners.iter().copied().collect();
-        for entry in table.sessions.values_mut() {
-            if entry.caller.is_some_and(|c| who.contains(&c.principal)) {
-                if entry.channels.contains(&channel) {
-                    entry.push(message);
-                }
-                entry.push(head);
-            }
-        }
-    }
-
-    /// Every connected session, oldest first.
-    #[must_use]
-    pub fn list(&self) -> Vec<SessionInfo> {
-        let table = self.table();
-        let mut out: Vec<SessionInfo> = table
-            .sessions
-            .iter()
-            .filter(|(_, e)| e.detached.is_none())
-            .map(|(id, e)| e.info(*id))
-            .collect();
-        out.sort_by(|a, b| a.id.cmp(&b.id)); // UUIDv7: by opening time
-        out
-    }
-
-    /// Asks session `id` to close (the client reconnects and resumes);
-    /// false if there is no such connected session or it is already
-    /// closing.
-    pub fn close(&self, id: Uuid) -> bool {
-        self.end(id, Ending::Close)
-    }
-
-    /// Drops session `id`'s connection without closing it (chaos tooling):
-    /// the app sees the connection vanish, as if it had broken.
-    pub fn kill(&self, id: Uuid) -> bool {
-        self.end(id, Ending::Drop)
-    }
-
-    fn end(&self, id: Uuid, how: Ending) -> bool {
-        let close = self
-            .table()
-            .sessions
-            .get_mut(&id)
-            .and_then(|e| e.wires.close.take());
-        close.is_some_and(|c| c.send(how).is_ok())
-    }
 }
 
-impl SessionListener for Sessions {
-    fn opened(&self, principal: Uuid, session: &sessions::Session, _new_device: bool) {
-        let push = Push::new(
-            sessions::SESSION_OPENED,
-            sessions::SessionOpened {
-                session: Some(session.clone()),
-            }
-            .encode_to_vec(),
-        );
-        let new = Uuid::from_slice(&session.id).ok();
-        for entry in self.table().sessions.values_mut() {
-            if entry
-                .caller
-                .is_some_and(|c| c.principal == principal && Some(c.session) != new)
-            {
-                entry.push(&push);
-            }
-        }
-    }
+#[path = "registry_attach.rs"]
+mod attach;
 
-    fn ended(&self, ended: &[Ended], why: SessionEnd) {
-        let reason = reason_of(why);
-        let mut table = self.table();
-        let mut gone = Vec::new();
-        for end in ended {
-            let push = Push::new(
-                sessions::SESSION_REVOKED,
-                sessions::SessionRevoked {
-                    session_id: end.session_id.as_bytes().to_vec(),
-                }
-                .encode_to_vec(),
-            );
-            for (id, entry) in &mut table.sessions {
-                let Some(caller) = entry.caller else { continue };
-                if caller.session == end.session_id {
-                    // A detached one can't be resumed any more.
-                    if entry.detached.is_some() {
-                        gone.push(*id);
-                    } else if let Some(tell) = entry.wires.signed_out.take() {
-                        let _ = tell.send(reason);
-                    }
-                } else if caller.principal == end.principal_id {
-                    entry.push(&push);
-                }
-            }
-        }
-        for id in gone {
-            table.remove(id);
-        }
-    }
-}
+#[path = "registry_fanout.rs"]
+mod fanout;
 
 #[path = "registry_live.rs"]
 mod live;
+
+#[path = "registry_operators.rs"]
+mod operators;
 
 #[cfg(test)]
 #[path = "registry_tests.rs"]

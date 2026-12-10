@@ -1,5 +1,10 @@
 //! The registry's tests (split from `registry.rs`).
 
+use std::collections::HashSet;
+
+use kizuna_contract_identity::sessions::{self, Message as _};
+use kizuna_module_identity::{Ended, SessionListener as _};
+
 use super::*;
 
 #[test]
@@ -418,4 +423,62 @@ fn heads_of_a_sessions_channels_come_from_what_was_published() {
     let mut expected = vec![(a, 3), (b, 9)];
     expected.sort_unstable();
     assert_eq!(heads, expected, "no head for the quiet channel");
+}
+
+/// Typing is live-only (O1): a connected session hears it unnumbered, a
+/// resumed one never has it replayed (it would show "X is typing…" again
+/// long after it ended), and a full queue drops it rather than fall
+/// behind.
+#[test]
+fn typing_is_never_replayed_nor_makes_a_session_fall_behind() {
+    use kizuna_contract_messaging::typing::TYPING_STARTED;
+
+    let sessions = Sessions::default();
+    let ip: IpAddr = "127.0.0.1".parse().unwrap();
+    let (ana, mac) = (Uuid::now_v7(), Uuid::now_v7());
+    let who = Caller {
+        principal: ana,
+        session: mac,
+    };
+    let (reg, mut first) = sessions.register(ip, "0.1.0", "macos", Some(who));
+    let (id, token, channel) = (reg.id(), reg.resume_token(), Uuid::now_v7());
+    sessions.subscribe(id, &[channel]);
+    let typing = Push::new(TYPING_STARTED, vec![1]);
+    let message = Push::new("messaging.message_posted", Vec::new());
+    sessions.publish_to_subscribed(channel, &[ana], &message);
+    sessions.publish_to_subscribed(channel, &[ana], &typing);
+    let heard: Vec<(u64, &str)> = std::iter::from_fn(|| first.events.try_recv().ok())
+        .map(|s| (s.seq, s.push.kind))
+        .collect();
+    assert_eq!(
+        heard,
+        [(1, "messaging.message_posted"), (0, TYPING_STARTED)]
+    );
+
+    // Detached: typing isn't kept for the replay; the message is.
+    reg.detach();
+    sessions.publish_to_subscribed(channel, &[ana], &typing);
+    sessions.publish_to_subscribed(channel, &[ana], &message);
+    let (back, mut second) = sessions
+        .resume(&token, 1, who, ip, "0.1.0", "macos")
+        .unwrap();
+    let replayed: Vec<(u64, &str)> = second.replay.iter().map(|s| (s.seq, s.push.kind)).collect();
+    assert_eq!(replayed, [(2, "messaging.message_posted")], "no typing");
+
+    // A full queue drops typing; the session isn't behind.
+    for _ in 0..EVENT_QUEUE {
+        sessions.publish_to_subscribed(channel, &[ana], &message);
+    }
+    sessions.publish_to_subscribed(channel, &[ana], &typing);
+    let told = second.behind.notified();
+    tokio::pin!(told);
+    assert!(
+        futures_util::FutureExt::now_or_never(told.as_mut()).is_none(),
+        "not behind"
+    );
+    let queued: Vec<u64> = std::iter::from_fn(|| second.events.try_recv().ok())
+        .map(|s| s.seq)
+        .collect();
+    assert_eq!(queued, (3..3 + EVENT_QUEUE as u64).collect::<Vec<_>>());
+    drop(back);
 }

@@ -2,7 +2,7 @@
 //! devices): the list as the server last said, this device first.
 //!
 //! - Fetched (`identity.fetch_sessions`) when a screen asks, and again on
-//!   every signed-in connection once it has been asked for.
+//!   every signed-in connection not resumed once it has been asked for.
 //! - Signing others out takes them off at once; if the server refuses,
 //!   the list is fetched again (what is still signed in comes back). A
 //!   fetch answered meanwhile (asked before the server signed them out)

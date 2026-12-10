@@ -13,8 +13,8 @@
 //!   workspace's entry doesn't say which workspace: the server pushes
 //!   those of the log this connection last read, so until the first page
 //!   of a log is in, its pushes are left to that page.
-//! - Shown again on every signed-in connection: its first page is fetched
-//!   again (which also has the server watch it again).
+//! - Shown again on every signed-in connection not resumed: its first page
+//!   is fetched again (which also has the server watch it again).
 //! - Closed, or signing out or in, forgets it.
 
 use std::collections::BTreeSet;

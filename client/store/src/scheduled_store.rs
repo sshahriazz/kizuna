@@ -1,6 +1,6 @@
 //! Scheduled messages (slice 7.5): the person's messages waiting to be
 //! sent, soonest first (`messaging.fetch_scheduled`), fetched once asked
-//! for and again on every signed-in connection.
+//! for and again on every signed-in connection not resumed.
 //!
 //! - Scheduling, moving or cancelling one (yours answered, or
 //!   `messaging.scheduled_updated` from another device or the server's
@@ -21,7 +21,7 @@ pub struct Scheduled {
     loaded: bool,
     fetching: Option<CommandId>,
     error: Option<String>,
-    /// Asked for: fetched again on every signed-in connection.
+    /// Asked for: fetched again on every signed-in connection not resumed.
     wanted: bool,
 }
 

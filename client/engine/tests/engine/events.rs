@@ -292,9 +292,13 @@ fn a_resync_fetches_again_what_a_signed_in_welcome_does() {
     assert_eq!(script.take_sent(), after_welcome, "the same commands");
     assert_eq!(welcomed.notices, [Notice::Welcomed(welcome(true))]);
     assert!(resynced.notices.is_empty(), "no new connection");
-    let mut topics = welcomed.topics;
-    topics.retain(|t| *t != Topic::Connection);
-    assert_eq!(resynced.topics, topics);
+    // The same topics: the connection's too, as how it last caught up
+    // changed (O1).
+    assert_eq!(resynced.topics, welcomed.topics);
+    assert_eq!(
+        e.last_sync(),
+        Some(kizuna_client_engine::SyncKind::Resynced)
+    );
 }
 
 /// Down, the next connection's welcome fetches it all; signed out, there

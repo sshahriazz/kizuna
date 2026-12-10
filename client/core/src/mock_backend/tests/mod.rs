@@ -29,6 +29,7 @@ mod messaging;
 mod people;
 mod readstate;
 mod sending;
+mod sessions;
 mod talk;
 
 /// The id of someone else's workspace (made by the test, not the mock):
@@ -153,18 +154,25 @@ fn a_restart_backs_off_then_reconnects_and_resends() {
             retry_at: t + ms(1000)
         })]
     );
-    // 1 s: still down; try again 2 s later.
+    // 1 s: still down (connecting, as live says when a wait ends); try
+    // again 2 s later.
     assert_eq!(
         b.poll(t + ms(1000)),
-        [Event::Status(Status::Reconnecting {
-            attempt: 2,
-            retry_at: t + ms(3000)
-        })]
+        [
+            Event::Status(Status::Connecting),
+            Event::Status(Status::Reconnecting {
+                attempt: 2,
+                retry_at: t + ms(3000)
+            })
+        ]
     );
     // 3 s: up (it was down 2.5 s); what was in flight is sent again.
     assert_eq!(
         b.poll(t + ms(3000)),
-        [Event::Status(Status::Connected { rtt: BASE_RTT })]
+        [
+            Event::Status(Status::Connecting),
+            Event::Status(Status::Connected { rtt: BASE_RTT })
+        ]
     );
     assert_eq!(
         b.poll(t + ms(3000) + BASE_RTT),

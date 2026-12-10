@@ -32,8 +32,8 @@ use crate::{Effect, Engine, Outcome, Topic, requests};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ComplianceIntent {
     /// The person's own security activity of `kinds` (none: every kind)
-    /// from the last 90 days, newest first; shown until closed, and
-    /// fetched again on every signed-in connection meanwhile.
+    /// from the last 90 days, newest first; shown until closed, and fetched
+    /// again on every signed-in connection not resumed meanwhile.
     FetchSecurityActivity { kinds: Vec<SecurityKind> },
     /// A workspace's audit log by who, what and when (needs View audit
     /// log there): the filters checked as the server checks them first
@@ -44,7 +44,7 @@ pub enum ComplianceIntent {
     /// The log no longer shows: forgotten.
     CloseAuditLog,
     /// The person's requests (Privacy), newest first; from then on fetched
-    /// again on every signed-in connection.
+    /// again on every signed-in connection not resumed.
     FetchDataRequests,
     /// Ask for an export of their data (the one being prepared, if any):
     /// the requests have it once answered.

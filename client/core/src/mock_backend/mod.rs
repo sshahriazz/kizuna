@@ -21,6 +21,11 @@
 //!   and nothing tries to come back; awake, it connects at once, the
 //!   backoff starting over; a network change makes a reconnect try at
 //!   once.
+//! - **Resume** (O1, opt-in: [`MockBackend::with_session`], `sessions`):
+//!   each connection is welcomed, and a dropped one's session is kept
+//!   with what is pushed meanwhile, then resumed (replayed) or, as the
+//!   server would, resynced. Without it, no welcome, and pushes on their
+//!   way are lost with the connection.
 //! - **Rate limits:** like the server's `send` class (slice 2.3), posts
 //!   past [`SEND_BURST`] at once, then [`SEND_PER_SECOND`], are refused
 //!   with `RATE_LIMITED` and the wait. *Hit the rate limit* uses up the
@@ -104,6 +109,7 @@ use crate::time::Moment;
 
 use kizuna_contract_conversation::Posters;
 
+use self::bucket::Bucket;
 use self::clock::WallClock;
 use crate::backend::{
     BackendError, Category, Channel, ChannelId, ChatMessage, Command, CommandId, DeviceSessionId,
@@ -113,6 +119,7 @@ use crate::backend::{
 
 mod access;
 mod answers;
+mod bucket;
 mod changes;
 mod channels;
 mod clock;
@@ -132,6 +139,7 @@ mod people;
 mod readstate;
 mod sending;
 mod serve;
+mod sessions;
 #[cfg(test)]
 mod tests;
 mod threads;
@@ -210,37 +218,6 @@ pub enum Simulation {
     RestartServer,
     /// Use up the posting allowance (posts are refused for a while).
     RateLimit,
-}
-
-/// A token bucket on the mock's clock (GCRA: the theoretical arrival time),
-/// so it stays deterministic.
-#[derive(Debug, Default)]
-struct Bucket {
-    tat: Option<Moment>,
-}
-
-impl Bucket {
-    const EVERY: Duration = Duration::from_millis(1000 / SEND_PER_SECOND as u64);
-
-    fn tolerance() -> Duration {
-        Self::EVERY * (SEND_BURST - 1)
-    }
-
-    /// Takes one at `now`; `Err(wait)` when over the limit.
-    fn take(&mut self, now: Moment) -> Result<(), Duration> {
-        let tat = self.tat.map_or(now, |t| t.max(now));
-        let ahead = tat.saturating_duration_since(now);
-        if ahead > Self::tolerance() {
-            return Err(ahead - Self::tolerance());
-        }
-        self.tat = Some(tat + Self::EVERY);
-        Ok(())
-    }
-
-    /// Full: nothing passes for `for_`.
-    fn exhaust(&mut self, now: Moment, for_: Duration) {
-        self.tat = Some(now + Self::tolerance() + for_);
-    }
 }
 
 /// A command on its way: its answer arrives at `due`.
@@ -322,6 +299,11 @@ pub struct MockBackend {
     now_ms: i64,
     /// Where ids and invite codes come from.
     rng: fastrand::Rng,
+    /// The session kept for a resume (O1), if sessions are kept.
+    session: Option<sessions::Session>,
+    /// How many times each command reached it (tests: an answer lost with
+    /// the connection, so the command came again).
+    arrivals: HashMap<CommandId, u32>,
 }
 
 /// A workspace's channels and categories as the mock server keeps them.
@@ -394,6 +376,8 @@ impl MockBackend {
             },
             now_ms: MOCK_EPOCH_MS,
             rng: fastrand::Rng::with_seed(MOCK_SEED),
+            session: None,
+            arrivals: HashMap::new(),
         }
     }
 
@@ -445,10 +429,12 @@ impl MockBackend {
         }
     }
 
-    /// Up: everything in the outbox goes out, oldest first.
+    /// Up (welcomed, if sessions are kept): everything in the outbox goes
+    /// out, oldest first.
     fn connect(&mut self, now: Moment) {
         self.connect_at = None;
         self.down_until = None;
+        self.welcome(now);
         self.set_status(Status::Connected {
             rtt: self.network.rtt(),
         });
@@ -467,11 +453,14 @@ impl MockBackend {
         }
     }
 
-    /// The connection dropped: what was in flight goes back to the outbox
-    /// (in order), to be sent again.
-    fn drop_in_flight(&mut self) {
-        // What was being pushed is lost with the connection.
-        self.pushes.clear();
+    /// The connection dropped at `now`: what was in flight goes back to
+    /// the outbox (in order), to be sent again.
+    fn drop_in_flight(&mut self, now: Moment) {
+        // What was being pushed is lost with the connection, unless its
+        // session is kept for a resume.
+        if !self.detach(now) {
+            self.pushes.clear();
+        }
         self.in_flight.sort_by_key(|f| f.id);
         for f in self.in_flight.drain(..).rev() {
             self.outbox.push_front((f.id, f.command));

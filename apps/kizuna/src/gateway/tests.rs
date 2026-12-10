@@ -1,6 +1,8 @@
 //! The gateway's tests: the handshake's rules here, and the rest over a
 //! real socket ([`socket`]).
 
+use kizuna_contract_envelope::{Hello, PROTOCOL, SignedOutReason, UpdateRequired, Welcome};
+
 use super::*;
 
 fn policy(min: &str) -> Policy {

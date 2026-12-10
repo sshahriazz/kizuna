@@ -21,7 +21,8 @@ pub enum IdentityCommand {
     /// unknown ones.
     FetchProfiles { ids: Vec<PersonId> },
     /// The person's preferences and layout (`identity.fetch_preferences`,
-    /// slice 3.6; after sign-in and on every signed-in connection).
+    /// slice 3.6; after sign-in and on every signed-in connection not
+    /// resumed).
     FetchPreferences,
     /// Changes the preferences (`identity.update_preferences`); the
     /// answer is all of them, now.

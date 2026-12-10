@@ -1,13 +1,14 @@
 //! The simulated server (`MockBackend`) as a live one, with a tap on the
 //! wire: events a test slips in (a `Welcome`, a sign-out, a push), the
-//! commands it was sent, and answers lost on the way back.
+//! commands it was sent, answers lost on the way back, and what happens
+//! on the server meanwhile (someone else's doing, through its hooks).
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use kizuna_client_core::backend::{
-    ApiError, Backend, BackendError, Command, CommandId, ErrorCode, Event, MessagingReply,
-    MockBackend, Moment, Push, Reply, Simulation, Status,
+    ApiError, Backend, BackendError, Command, CommandId, ErrorCode, Event, Lifecycle,
+    MessagingReply, MockBackend, Moment, Push, Reply, Simulation, Status,
 };
 use kizuna_client_core::vault::StoredSession;
 use kizuna_client_engine::Mode;
@@ -27,7 +28,16 @@ struct Tap {
     lost: Vec<CommandId>,
     /// Commands sent again (Retry), by id.
     resent: Vec<CommandId>,
+    /// Done to the server before the next poll (O1: someone posts while
+    /// the connection is down).
+    meanwhile: Vec<Act>,
+    /// Every event handed to the engine, in order (O1: what arrived
+    /// once, counted where it enters, not after a store's dedupe).
+    heard: Vec<Event>,
 }
+
+/// Something done to the server (its hooks stand in for other people).
+type Act = Box<dyn FnOnce(&mut MockBackend)>;
 
 /// The test's end of the wire (shared with the backend).
 #[derive(Clone, Default)]
@@ -79,6 +89,17 @@ impl Wire {
     pub fn resent(&self) -> Vec<CommandId> {
         self.0.borrow().resent.clone()
     }
+
+    /// Every event handed to the engine so far, in order.
+    pub fn heard(&self) -> Vec<Event> {
+        self.0.borrow().heard.clone()
+    }
+
+    /// `act` happens on the server before the next poll (its hooks stand
+    /// in for other people).
+    pub fn meanwhile(&self, act: impl FnOnce(&mut MockBackend) + 'static) {
+        self.0.borrow_mut().meanwhile.push(Box::new(act));
+    }
 }
 
 /// The mock, tapped.
@@ -105,6 +126,9 @@ impl Backend for Tapped {
 
     fn poll(&mut self, now: Moment) -> Vec<Event> {
         let mut tap = self.tap.0.borrow_mut();
+        for act in std::mem::take(&mut tap.meanwhile) {
+            act(&mut self.mock);
+        }
         let mut events = std::mem::take(&mut tap.inject);
         let mut gone = Vec::new();
         for event in self.mock.poll(now) {
@@ -129,6 +153,7 @@ impl Backend for Tapped {
                 other => events.push(other),
             }
         }
+        tap.heard.extend(events.iter().cloned());
         events
     }
 
@@ -142,5 +167,13 @@ impl Backend for Tapped {
 
     fn simulate(&mut self, simulation: Simulation, now: Moment) -> bool {
         self.mock.simulate(simulation, now)
+    }
+
+    fn retry_now(&mut self, now: Moment) {
+        self.mock.retry_now(now);
+    }
+
+    fn lifecycle(&mut self, change: Lifecycle, now: Moment) {
+        self.mock.lifecycle(change, now);
     }
 }

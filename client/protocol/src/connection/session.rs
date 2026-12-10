@@ -96,13 +96,20 @@ impl Connection {
     pub(super) fn answered(&mut self, socket: Socket, hello_at: Moment, bytes: &[u8], now: Moment) {
         let body = decode(bytes).ok().and_then(|f| f.body);
         let end = match body {
-            Some(Body::Welcome(w)) => match wire::server_info(w) {
-                Ok(info) => return self.welcomed(socket, info, now - hello_at, now),
-                Err(e) => {
-                    self.warn(format!("a welcome with a bad principal id: {e}"));
-                    End::Lost(None)
+            Some(Body::Welcome(mut w)) => {
+                let token = std::mem::take(&mut w.resume_token);
+                let replay_last = w.replay_last_seq;
+                match wire::server_info(w) {
+                    Ok(info) => {
+                        self.keep_resume(token, info.start, replay_last);
+                        return self.welcomed(socket, info, now - hello_at, now);
+                    }
+                    Err(e) => {
+                        self.warn(format!("a welcome with a bad principal id: {e}"));
+                        End::Lost(None)
+                    }
                 }
-            },
+            }
             Some(Body::Control(c)) => {
                 control_end(c.action, &mut self.jitter).unwrap_or(End::Lost(None))
             }
@@ -113,12 +120,16 @@ impl Connection {
     }
 
     /// Welcomed: unanswered commands go again (same ids, same keys) with
-    /// the outbox's, all in id order, and the heartbeats start.
+    /// the outbox's, all in id order, and the heartbeats start. A resumed
+    /// session's missed events come next (the server replays them before
+    /// it reads a command), then [`Event::Replayed`] (at once if none); a
+    /// command that ran meanwhile is answered from its key, once.
     fn welcomed(&mut self, socket: Socket, info: ServerInfo, rtt: Duration, now: Moment) {
         self.attempt = 0;
         let heartbeat = info.heartbeat_interval;
         self.emit(Event::Welcome(info));
         self.emit(Event::Status(Status::Connected { rtt }));
+        self.replayed_to(0);
         self.in_flight.append(&mut self.outbox);
         let pending: Vec<_> = self
             .in_flight
@@ -174,10 +185,13 @@ impl Connection {
                 }
             }
             Some(Body::Event(e)) => {
+                self.heard_event(e.session_seq);
                 if let Some(push) = self.pushed(&e.r#type, &e.payload) {
                     self.emit(Event::Pushed(push));
                 }
+                self.replayed_to(e.session_seq);
             }
+            Some(Body::Heartbeat(beat)) => self.heads(beat),
             _ => {}
         }
     }

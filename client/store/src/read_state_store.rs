@@ -4,7 +4,7 @@
 //!
 //! - **Fetched** (`readstate.fetch_read_states`) when first asked for:
 //!   every conversation the sidebars list, the DMs and the threads
-//!   followed; again on every signed-in connection.
+//!   followed; again on every signed-in connection not resumed.
 //! - **Marking read** shows at once (forward only; the mentions read past
 //!   clear) and goes to the server within [`MARK_AFTER`], every mark made
 //!   meanwhile in one `readstate.mark_read` ([`ReadStates::take_due`]).
@@ -48,7 +48,7 @@ pub struct ReadStates {
     fetching: Option<CommandId>,
     loaded: bool,
     error: Option<String>,
-    /// Asked for: fetched again on every signed-in connection.
+    /// Asked for: fetched again on every signed-in connection not resumed.
     wanted: bool,
     /// The conversation open now, and where its divider sits (read up to
     /// there when it was opened; `None`: nothing was unread).

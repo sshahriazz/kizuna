@@ -18,10 +18,10 @@ use kizuna_client_store::Fetch;
 use crate::requests::access as requests;
 use crate::{Engine, Outcome};
 
-/// What the person (or the app) wants of access (C20). Fetches are kept
-/// by the access store and fetched again on every signed-in connection;
-/// a change's answer (and its event, on the person's other devices)
-/// changes what is loaded.
+/// What the person (or the app) wants of access (C20). Fetches are kept by
+/// the access store and fetched again on every signed-in connection not
+/// resumed; a change's answer (and its event, on the person's other
+/// devices) changes what is loaded.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AccessIntent {
     // ── Roles (10.1) ────────────────────────────────────────────────────

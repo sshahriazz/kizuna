@@ -53,7 +53,8 @@ fn invites_to_the_person_are_fetched_then_kept_fresh() {
     ));
     assert_eq!(e.poll(at(5)).topics, [Topic::Outbox, Topic::Invitations]);
 
-    // Asked for once: fetched again on every signed-in connection.
+    // Asked for once: fetched again on every signed-in connection not
+    // resumed (this welcome is a new one).
     script.say(Event::Welcome(welcome(true)));
     e.poll(at(6));
     let sent: Vec<Command> = script.take_sent().into_iter().map(|(_, c)| c).collect();

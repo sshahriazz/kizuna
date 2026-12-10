@@ -28,7 +28,7 @@ pub struct Dms {
     fetching: Option<(CommandId, bool)>,
     /// The last fetch failed (the list is as it was before).
     error: Option<String>,
-    /// Asked for: fetched again on every signed-in connection.
+    /// Asked for: fetched again on every signed-in connection not resumed.
     wanted: bool,
     /// The list misses a DM with a new message: fetch its first page again.
     stale: bool,

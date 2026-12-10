@@ -3,8 +3,8 @@
 //! root message (to open the one under a message).
 //!
 //! - The inbox is fetched (`conversation.fetch_followed_threads`) when
-//!   first asked for, for every workspace or one, a page at a time, and
-//!   its first page again on every signed-in connection.
+//!   first asked for, for every workspace or one, a page at a time, and its
+//!   first page again on every signed-in connection not resumed.
 //! - Unfollowing (the answer, or `conversation.channel_member_updated`
 //!   from another device) takes a thread off the inbox at once. Following
 //!   one the inbox hasn't got, or starting one, makes the inbox stale: its
@@ -35,7 +35,7 @@ pub struct Threads {
     fetching: Option<(CommandId, bool)>,
     /// The last fetch failed (the inbox is as it was before).
     error: Option<String>,
-    /// Asked for: fetched again on every signed-in connection.
+    /// Asked for: fetched again on every signed-in connection not resumed.
     wanted: bool,
     /// The inbox misses a thread now followed: fetch its first page again.
     stale: bool,

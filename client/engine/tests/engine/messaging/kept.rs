@@ -1,7 +1,8 @@
 //! The lists messaging keeps (C22), scripted: pins panels, saved and
 //! scheduled messages, drafts and held messages fetched once asked for,
-//! again when something new comes and on every signed-in connection,
-//! forgotten on signing out; who is typing, until their signal ends.
+//! again when something new comes and on every signed-in connection not
+//! resumed, forgotten on signing out; who is typing, until their signal
+//! ends.
 
 use kizuna_client_core::backend::{
     DraftChange, DraftPushed, HeldQuery, Pin, PinChange, SavedQuery, Typing,

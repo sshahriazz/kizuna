@@ -3,7 +3,7 @@
 //! use (the catalog's `LayoutState`).
 //!
 //! - It comes with the preferences (`identity.fetch_preferences` answers
-//!   both) on every signed-in connection.
+//!   both) on every signed-in connection not resumed.
 //! - A change made here shows at once ([`Layout::update`], by the
 //!   contract's rules) and goes to the server; its answer (the layout now)
 //!   is kept. A refused change goes back to what the server last said

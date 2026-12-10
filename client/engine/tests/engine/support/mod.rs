@@ -16,7 +16,7 @@ pub use std::time::Duration;
 
 pub use kizuna_client_core::backend::{
     Backend, ChannelHead, ChannelId, ChatMessage, Command, CommandId, Event, Id, Lifecycle,
-    MessageKind, Moment, PersonId, ServerInfo, Status,
+    MessageKind, Moment, PersonId, ServerInfo, SessionStart, Status,
 };
 use kizuna_client_core::sign_in::Principal;
 pub use kizuna_client_core::vault::StoredSession;
@@ -194,6 +194,7 @@ pub fn welcome(signed_in: bool) -> ServerInfo {
         heartbeat_interval: Duration::from_secs(30),
         session_id: "s1".into(),
         principal_id: signed_in.then(ada),
+        start: SessionStart::New,
     }
 }
 

@@ -201,6 +201,8 @@ impl Messages {
     /// Resync `id` was answered with `result`: what changed, or, failed,
     /// pages for every window instead.
     pub(super) fn resync_answered(&mut self, result: &Result<Reply, BackendError>) {
+        // Every channel caught up: gaps may be asked for again.
+        self.filled_to.clear();
         match result {
             Ok(Reply::Messaging(MessagingReply::Deltas(deltas))) => self.resynced(deltas),
             Ok(_) => {}
@@ -237,7 +239,7 @@ impl Messages {
     /// (as if pushed), its changed ones (replaced in place), the originals
     /// they quote and their threads; one the server can't give as deltas
     /// (too far behind) catches up by pages.
-    fn resynced(&mut self, deltas: &ChannelDeltas) {
+    pub(super) fn resynced(&mut self, deltas: &ChannelDeltas) {
         for delta in &deltas.channels {
             let channel = delta.head.channel_id;
             self.head_advanced(&delta.head);

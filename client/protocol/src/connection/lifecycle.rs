@@ -3,10 +3,11 @@
 //! from the OS.
 //!
 //! - **Asleep** ([`Lifecycle::Suspend`]): the socket is let go of (a
-//!   goodbye to an open one, so the server lets the session go at once),
-//!   any wait is dropped, and nothing is timed: no attempts while asleep,
-//!   however long. Commands wait in the outbox, and those unanswered go
-//!   again once a connection opens, as after any drop.
+//!   goodbye to an open one; the server keeps the session a minute, so a
+//!   short sleep resumes it), any wait is dropped, and nothing is timed:
+//!   no attempts while asleep, however long. Commands wait in the outbox,
+//!   and those unanswered go again once a connection opens, as after any
+//!   drop.
 //! - **Awake** ([`Lifecycle::Resume`]): connect at once, the backoff
 //!   starting over. Monotonic clocks stop while the computer sleeps, so a
 //!   socket left open would look alive for 2½ heartbeats after waking;

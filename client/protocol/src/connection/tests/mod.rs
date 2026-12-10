@@ -19,6 +19,7 @@ mod control_frames;
 mod lifecycle;
 mod opening;
 mod outbox;
+mod resume;
 mod session;
 
 /// The heartbeat most tests run with.

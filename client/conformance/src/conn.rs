@@ -12,11 +12,13 @@ use std::time::{Duration, Instant};
 use kizuna_client_core::backend::{
     AccessCommand, AccessReply, ApiError, Backend, BackendError, Command, CommandId,
     ConversationCommand, ConversationReply, DirectoryCommand, DirectoryReply, ErrorCode, Event,
-    IdentityCommand, IdentityReply, MessagingCommand, MessagingReply, Moment, Push, Reply,
-    SignedOutReason,
+    IdentityCommand, IdentityReply, Lifecycle, MessagingCommand, MessagingReply, Moment, Push,
+    Reply, SessionStart, SignedOutReason,
 };
 
 use crate::check::{Failure, is_refusal};
+
+mod heard;
 
 /// The longest a command's answer, a push or a connection is waited for.
 pub const WAIT: Duration = Duration::from_secs(10);
@@ -50,6 +52,14 @@ pub struct Conn {
     replies: Vec<(CommandId, Result<Reply, BackendError>)>,
     /// Pushes not taken yet, oldest first.
     heard: Vec<Push>,
+    /// How each connection's session started (O1), not taken yet.
+    welcomes: Vec<SessionStart>,
+    /// A resumed session's replay so far, until its end is told.
+    replaying: Option<Vec<Push>>,
+    /// Replays whose end was told, not taken yet.
+    replays: Vec<Vec<Push>>,
+    /// Told a replay ended with none on its way.
+    stray_replayed: bool,
     /// Run before each command: a live server's permissions written to
     /// SpiceDB (its relay), so what was done is what is checked next.
     settle: Option<Box<dyn FnMut()>>,
@@ -79,6 +89,10 @@ impl Conn {
             clock,
             replies: Vec::new(),
             heard: Vec::new(),
+            welcomes: Vec::new(),
+            replaying: None,
+            replays: Vec::new(),
+            stray_replayed: false,
             settle: None,
             signed_out: None,
             update_required: false,
@@ -149,12 +163,15 @@ impl Conn {
         for event in self.backend.poll(now) {
             match event {
                 Event::Reply(id, result) => self.replies.push((id, result)),
-                Event::Pushed(push) => self.heard.push(push),
+                Event::Pushed(push) => self.heard_push(push),
                 Event::SignedOut(reason) => self.signed_out = Some(reason),
                 Event::UpdateRequired { .. } => self.update_required = true,
+                Event::Welcome(info) => self.welcomed(info.start),
+                Event::Replayed => self.replayed(),
                 // `Resync`: pushes left out (C11). The harness polls far
-                // more often than the live backend's bound fills.
-                Event::Status(_) | Event::Queued(_) | Event::Welcome(_) | Event::Resync => {}
+                // more often than the live backend's bound fills. Heads:
+                // the app's to act on (O1).
+                Event::Status(_) | Event::Queued(_) | Event::Resync | Event::Heads(_) => {}
             }
         }
     }
@@ -164,6 +181,12 @@ impl Conn {
         if let Some(reason) = self.signed_out {
             return Some(Failure::new(format!(
                 "{}: signed out ({reason:?})",
+                self.who
+            )));
+        }
+        if self.stray_replayed {
+            return Some(Failure::new(format!(
+                "{}: told a replay ended with none on its way",
                 self.who
             )));
         }
@@ -400,67 +423,10 @@ impl Conn {
             .map_err(|f| Failure::new(format!("{}: {command:?}: {f}", self.who)))
     }
 
-    /// Waits for a push `pick` takes (one heard already, or one to come),
-    /// and takes it; the rest stay.
-    ///
-    /// # Errors
-    /// None within [`WAIT`].
-    pub fn expect_push<T>(
-        &mut self,
-        what: &str,
-        mut pick: impl FnMut(&Push) -> Option<T>,
-    ) -> Result<T, Failure> {
-        let until = self.deadline(WAIT);
-        loop {
-            self.pump();
-            let found = self
-                .heard
-                .iter()
-                .enumerate()
-                .find_map(|(at, push)| pick(push).map(|t| (at, t)));
-            if let Some((at, t)) = found {
-                self.heard.remove(at);
-                return Ok(t);
-            }
-            if self.now() >= until {
-                return Err(Failure::new(format!(
-                    "{}: never heard {what} (heard {:?})",
-                    self.who, self.heard
-                )));
-            }
-            self.step(until);
-        }
-    }
-
-    /// Listens for [`QUIET`]: no push `unwanted` matches may arrive (or
-    /// have arrived and not been taken).
-    ///
-    /// # Errors
-    /// One did.
-    pub fn expect_quiet(
-        &mut self,
-        what: &str,
-        unwanted: impl Fn(&Push) -> bool,
-    ) -> Result<(), Failure> {
-        let until = self.deadline(QUIET);
-        loop {
-            self.pump();
-            if let Some(push) = self.heard.iter().find(|p| unwanted(p)) {
-                return Err(Failure::new(format!(
-                    "{}: heard {what}, expected none: {push:?}",
-                    self.who
-                )));
-            }
-            if self.now() >= until {
-                return Ok(());
-            }
-            self.step(until);
-        }
-    }
-
-    /// Forgets every push heard so far.
-    pub fn forget_pushes(&mut self) {
+    /// The app sleeps or wakes, or the network changed (C5.2), now.
+    pub fn lifecycle(&mut self, change: Lifecycle) {
+        let now = self.now();
+        self.backend.lifecycle(change, now);
         self.pump();
-        self.heard.clear();
     }
 }

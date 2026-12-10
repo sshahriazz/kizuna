@@ -2,7 +2,7 @@
 //! them, newest first (the catalog's `Invite`, as the invitee sees it).
 //!
 //! - Fetched (`directory.fetch_my_invites`) when first asked for, and from
-//!   then on on every signed-in connection.
+//!   then on every signed-in connection not resumed.
 //! - One sent while connected arrives (`directory.invite_received`) and
 //!   shows at once.
 //! - Declining one answers with what is left (`directory.decline_invite`).
@@ -22,7 +22,7 @@ pub struct Invitations {
     fetching: Option<CommandId>,
     /// The last fetch failed (the list is as it was before).
     error: Option<String>,
-    /// Asked for: fetched again on every signed-in connection.
+    /// Asked for: fetched again on every signed-in connection not resumed.
     wanted: bool,
 }
 

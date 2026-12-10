@@ -82,6 +82,10 @@ message Welcome {
   // The Hello resumed its session: what the app missed follows this
   // Welcome as Events, from last_session_seq + 1 (slice 2.4).
   bool resumed = 9;
+  // Resumed: the session_seq of the last Event replayed; once it has
+  // arrived, what follows is live (O1). 0: nothing was missed (or not
+  // resumed).
+  uint64 replay_last_seq = 10;
 }
 
 // A request from the client.
@@ -114,7 +118,8 @@ message Reply {
 
 // Something that happened, pushed to the client.
 message Event {
-  // Per session, gap-free: used to resume.
+  // Per session, gap-free: used to resume. 0: live-only (typing), never
+  // replayed.
   uint64 session_seq = 1;
   Scope scope = 2;
   // Per channel, gap-free: used for history sync.

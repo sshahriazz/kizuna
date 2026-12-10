@@ -1,7 +1,7 @@
 //! Connecting: `Hello`, `Welcome`, the connect timeout, and the backoff
 //! between attempts.
 
-use kizuna_client_core::backend::{ServerInfo, Status};
+use kizuna_client_core::backend::{ServerInfo, SessionStart, Status};
 
 use super::super::jitter::Jitter;
 use super::super::{BACKOFF_MAX, CONNECT_TIMEOUT, backoff_ceiling};
@@ -20,6 +20,8 @@ fn it_opens_says_hello_and_is_welcomed() {
     };
     assert_eq!(hello.client_version, "1.2.3");
     assert_eq!(hello.session_token, b"kzs_me");
+    assert!(hello.resume_token.is_empty(), "nothing to resume yet");
+    assert_eq!(hello.last_session_seq, 0);
     let device = hello.device.clone().unwrap();
     assert_eq!(
         (device.platform.as_str(), device.channel.as_str()),
@@ -38,6 +40,7 @@ fn it_opens_says_hello_and_is_welcomed() {
                 heartbeat_interval: Duration::from_secs(25),
                 session_id: "ab01".to_owned(),
                 principal_id: None,
+                start: SessionStart::New,
             }),
             // The first round trip is Hello → Welcome.
             Event::Status(Status::Connected { rtt: ms(30) }),
@@ -83,10 +86,13 @@ fn eight_failures(seed: u64) -> Vec<Duration> {
             assert!(rig.at(retry_at.as_millis() - 1).is_empty(), "not yet");
         }
         let again = rig.at(retry_at.as_millis());
+        // F-C9: the wait is over, the next attempt is under way.
         assert_eq!(
             again,
-            [Output::Open(rig.socket)],
-            "no status: still reconnecting"
+            [
+                Output::Event(Box::new(Event::Status(Status::Connecting))),
+                Output::Open(rig.socket)
+            ]
         );
     }
     waits
@@ -127,7 +133,14 @@ fn retry_skips_the_wait_and_keeps_counting() {
     rig.conn.retry_now(rig.now);
     let now = rig.take();
     assert_ne!(rig.socket, first);
-    assert_eq!(now, [Output::Open(rig.socket)]);
+    // F-C9: Retry says it connects.
+    assert_eq!(
+        now,
+        [
+            Output::Event(Box::new(Event::Status(Status::Connecting))),
+            Output::Open(rig.socket)
+        ]
+    );
     assert_eq!(reconnecting(&rig.lose()).0, 2);
 
     // Connecting or connected, Retry changes nothing.
@@ -158,7 +171,13 @@ fn a_busy_server_is_believed_about_when_to_come_back() {
 
     // Retry doesn't wait.
     rig.conn.retry_now(rig.now);
-    assert_eq!(rig.take(), [Output::Open(rig.socket)]);
+    assert_eq!(
+        rig.take(),
+        [
+            Output::Event(Box::new(Event::Status(Status::Connecting))),
+            Output::Open(rig.socket)
+        ]
+    );
 
     // No header: a second, give or take.
     let socket = rig.socket;

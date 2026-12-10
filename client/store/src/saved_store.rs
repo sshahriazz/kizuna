@@ -26,7 +26,7 @@ pub struct Saved {
     /// The fetch on its way, and whether it asks for the next page.
     fetching: Option<(CommandId, bool)>,
     error: Option<String>,
-    /// Asked for: fetched again on every signed-in connection.
+    /// Asked for: fetched again on every signed-in connection not resumed.
     wanted: bool,
     stale: bool,
 }

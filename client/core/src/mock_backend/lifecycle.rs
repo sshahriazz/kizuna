@@ -16,7 +16,7 @@ impl MockBackend {
             (Lifecycle::Suspend, _) => {
                 self.connect_at = None;
                 // What was on its way goes again once awake.
-                self.drop_in_flight();
+                self.drop_in_flight(now);
                 self.set_status(Status::Suspended);
             }
             (Lifecycle::Resume, Status::Suspended | Status::Reconnecting { .. })

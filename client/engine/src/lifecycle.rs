@@ -5,9 +5,11 @@
 //! lets the socket go and makes no attempts, and says
 //! [`kizuna_client_core::backend::Status::Suspended`], which is quiet (no
 //! announcement, no banner); awake, it connects at once, the backoff
-//! starting over, and the `Welcome` catches up as every connection does
-//! (subscriptions, lists, one resync from where each channel is); a new
-//! network checks an open connection. Here the engine stops its own
+//! starting over, and the `Welcome` says how it catches up (`resume`):
+//! within the server's minute the session resumes (what was missed is
+//! replayed, nothing fetched again); past it, it resyncs (subscriptions,
+//! lists, one round trip from where each channel is); a new network
+//! checks an open connection. Here the engine stops its own
 //! timers while asleep ([`crate::Engine::next_wake`] is `None`), so a
 //! sleeping app never wakes itself; waking polls, and what came due
 //! meanwhile happens then.

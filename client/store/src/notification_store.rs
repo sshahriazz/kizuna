@@ -4,17 +4,17 @@
 //!
 //! - **The inbox** is fetched (`readstate.fetch_notifications`) when first
 //!   asked for, one tab (kind) or every kind, a page at a time; its first
-//!   page again on every signed-in connection. A new notification
-//!   (`readstate.notification_created`) goes on top of the tab it belongs
-//!   to and counts; read, unread or taken away
+//!   page again on every signed-in connection not resumed. A new
+//!   notification (`readstate.notification_created`) goes on top of the tab
+//!   it belongs to and counts; read, unread or taken away
 //!   (`readstate.set_notifications_read`'s answer,
 //!   `readstate.notification_updated`) it changes in place, with the
 //!   server's counts when it says them.
 //! - **The preferences** are fetched (`readstate.fetch_notification_prefs`)
-//!   when first asked for, and again on every signed-in connection; what
-//!   was set (`readstate.set_notification_prefs`'s answer) is applied, and
-//!   another device's change (`readstate.notification_prefs_updated`)
-//!   replaces them whole.
+//!   when first asked for, and again on every signed-in connection not
+//!   resumed; what was set (`readstate.set_notification_prefs`'s answer) is
+//!   applied, and another device's change
+//!   (`readstate.notification_prefs_updated`) replaces them whole.
 //! - The derived values over them (`channel_muted`, `dnd_active`,
 //!   `should_notify`) take the device's own say (focus, its desktop
 //!   notifications, the clock) from their caller.
@@ -40,7 +40,7 @@ pub struct Notifications {
     /// The fetch on its way, if any, and whether it asks for the next page.
     fetching: Option<(CommandId, bool)>,
     error: Option<String>,
-    /// Asked for: fetched again on every signed-in connection.
+    /// Asked for: fetched again on every signed-in connection not resumed.
     wanted: bool,
     prefs: NotificationPrefs,
     prefs_loaded: bool,
