@@ -1,0 +1,164 @@
+//! What a picture is drawn from ([`MediaSource`]) and the size it is decoded at ([`Want`]).
+//!
+//! A source is a stable **key** (a media id, a content hash, a path) and where its bytes come
+//! from. Two sources with the same key are the same picture: the key is what the cache files
+//! it under, so the caller picks one that changes when the picture does. The kit never
+//! fetches: the bytes are already in memory, in a file, or produced by the caller's own
+//! loader, which runs on the background executor beside the decode (a read from the
+//! encrypted cache, a download the host already started).
+
+use std::fmt;
+use std::path::Path;
+use std::sync::Arc;
+
+use gpui::{Pixels, SharedString, Size, px, size};
+
+/// What a caller's loader ([`MediaSource::fetch`]) hands back, on the background executor.
+pub enum Fetched {
+    /// Encoded bytes (PNG, JPEG, GIF's first frame, WebP, BMP, TIFF, ICO, PNM, …).
+    Encoded(Vec<u8>),
+    /// Pixels already decoded: `width` × `height`, 8-bit RGBA, straight (not premultiplied)
+    /// alpha, row by row.
+    Pixels {
+        width: u32,
+        height: u32,
+        pixels: Vec<u8>,
+    },
+}
+
+/// A caller's loader: runs on the background executor; `Err` says why it failed (logged).
+pub type Fetch = dyn Fn() -> Result<Fetched, String> + Send + Sync;
+
+/// Where a source's bytes are.
+#[derive(Clone)]
+pub(crate) enum Origin {
+    Bytes(Arc<[u8]>),
+    File(Arc<Path>),
+    Fetch(Arc<Fetch>),
+}
+
+/// A picture to draw: a stable key and where its bytes are. Cheap to clone (shared parts);
+/// build it once, when the picture is known, and keep it with the data.
+#[derive(Clone)]
+pub struct MediaSource {
+    key: SharedString,
+    pub(crate) origin: Origin,
+}
+
+impl MediaSource {
+    /// Encoded bytes already in memory (a finished download, a pasted image), filed under
+    /// `key`.
+    #[must_use]
+    pub fn bytes(key: impl Into<SharedString>, bytes: impl Into<Arc<[u8]>>) -> Self {
+        Self {
+            key: key.into(),
+            origin: Origin::Bytes(bytes.into()),
+        }
+    }
+
+    /// A file on disk, read on the background executor; filed under its path.
+    #[must_use]
+    pub fn file(path: impl Into<Arc<Path>>) -> Self {
+        let path = path.into();
+        Self {
+            key: format!("file:{}", path.to_string_lossy()).into(),
+            origin: Origin::File(path),
+        }
+    }
+
+    /// Bytes or pixels the caller's `fetch` produces on the background executor (a read from
+    /// an encrypted cache, a picture drawn by code), filed under `key`. It runs once per size
+    /// the picture is drawn at, and again only after [`super::retry`].
+    #[must_use]
+    pub fn fetch(
+        key: impl Into<SharedString>,
+        fetch: impl Fn() -> Result<Fetched, String> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            key: key.into(),
+            origin: Origin::Fetch(Arc::new(fetch)),
+        }
+    }
+
+    /// The key the cache files it under.
+    #[must_use]
+    pub const fn key(&self) -> &SharedString {
+        &self.key
+    }
+}
+
+impl fmt::Debug for MediaSource {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let origin = match &self.origin {
+            Origin::Bytes(bytes) => format!("{} bytes", bytes.len()),
+            Origin::File(path) => path.to_string_lossy().into_owned(),
+            Origin::Fetch(_) => "the caller's loader".to_owned(),
+        };
+        f.debug_struct("MediaSource")
+            .field("key", &self.key)
+            .field("origin", &origin)
+            .finish()
+    }
+}
+
+/// How a picture fills its box.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum Fit {
+    /// Fills the box, its middle cropped to the box's shape: avatars, tiles in a grid, an
+    /// attachment whose box already has its shape.
+    #[default]
+    Cover,
+    /// Whole, as large as fits, its shape kept (letterboxed where the box's shape differs).
+    Contain,
+}
+
+/// The biggest side a picture is decoded at, in device pixels: a box asking for more is drawn
+/// from a picture this size (GPUI scales it up), so a mistaken size can't take the memory.
+pub(crate) const MAX_SIDE: u32 = 4096;
+
+/// A size a picture is decoded at: its box in device pixels, and how it fills it. Part of the
+/// cache key: the same source drawn at two sizes is two pictures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct Want {
+    pub width: u32,
+    pub height: u32,
+    pub fit: Fit,
+}
+
+impl Want {
+    #[cfg(test)]
+    pub(crate) const fn new(width: u32, height: u32, fit: Fit) -> Self {
+        Self { width, height, fit }
+    }
+}
+
+/// The size a box `size` (logical pixels) is decoded at on a display `scale` device pixels to
+/// the pixel: rounded up, at least 1 and at most [`MAX_SIDE`] each way.
+pub(crate) fn want(size: Size<Pixels>, scale: f32, fit: Fit) -> Want {
+    let device = |length: Pixels| {
+        let v = (f32::from(length) * scale).ceil();
+        if v.is_finite() && v >= 1.0 {
+            // In range: at least 1, and capped below u32's limit before the cast.
+            v.min(MAX_SIDE as f32) as u32
+        } else {
+            1
+        }
+    };
+    Want {
+        width: device(size.width),
+        height: device(size.height),
+        fit,
+    }
+}
+
+/// The box a picture `source` pixels across takes within `max` (an attachment within
+/// `size-attachment-max`): its own shape, a logical pixel per picture pixel, scaled down to fit
+/// and never up.
+#[must_use]
+pub fn fit_within(source: (u32, u32), max: Size<Pixels>) -> Size<Pixels> {
+    let (w, h) = (source.0.max(1) as f32, source.1.max(1) as f32);
+    let k = (f32::from(max.width) / w)
+        .min(f32::from(max.height) / h)
+        .min(1.0);
+    size(px(w * k), px(h * k))
+}

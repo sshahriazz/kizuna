@@ -4,9 +4,10 @@
 //! into each avatar (every part is shared), so drawing an avatar in a long list works out
 //! nothing and allocates no text.
 
-use gpui::{Hsla, ImageSource, SharedString};
+use gpui::{Hsla, SharedString};
 
 use crate::Theme;
+use crate::media::MediaSource;
 
 /// A person hue (docs/04 §2.2): one of six slots, or yours. The same slot colours an avatar's
 /// fallback fill (`avatar-1` … `avatar-6`, `avatar-self`) and, where names are coloured by
@@ -103,7 +104,7 @@ pub struct Person {
     /// The first word's initial (avatars below 28 px).
     initial: SharedString,
     hue: Hue,
-    picture: Option<ImageSource>,
+    picture: Option<MediaSource>,
 }
 
 impl Person {
@@ -128,12 +129,12 @@ impl Person {
         self
     }
 
-    /// Their picture. Give a decoded, scaled-down image ([`ImageSource::Render`], K22) or a
-    /// local resource: the kit never fetches. While it loads, the avatar shows a `bg-control`
-    /// block in its shape; if it fails, their initials.
+    /// Their picture: drawn through the app's picture cache ([`crate::media`]), so each
+    /// avatar size decodes it at its own side, off the main thread. While it loads, the avatar
+    /// shows the pulsing block in its shape; if it fails, their initials.
     #[must_use]
-    pub fn picture(mut self, picture: impl Into<ImageSource>) -> Self {
-        self.picture = Some(picture.into());
+    pub fn picture(mut self, picture: MediaSource) -> Self {
+        self.picture = Some(picture);
         self
     }
 
@@ -155,7 +156,7 @@ impl Person {
     }
 
     #[must_use]
-    pub const fn picture_source(&self) -> Option<&ImageSource> {
+    pub const fn picture_source(&self) -> Option<&MediaSource> {
         self.picture.as_ref()
     }
 

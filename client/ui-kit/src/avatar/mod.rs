@@ -7,13 +7,14 @@
 //! px up; never in a stack). It shows the person's picture, or their initials (one below 28 px,
 //! otherwise the first and last words') in the identity's initials face, `text-on-avatar`, on
 //! their person hue ([`Hue`]: `avatar-1` … `avatar-6` by a stable hash of the account ID, or
-//! `avatar-self` for you). While a picture loads, a `bg-control` block in the avatar's shape;
-//! if it fails, the initials.
+//! `avatar-self` for you). While a picture loads, the pulsing `bg-control` block in the
+//! avatar's shape, from the first frame; if it fails, the initials.
 //!
 //! **Cheap in long lists.** A [`Person`] is worked out once, when the caller learns of them
 //! (initials, hue); an avatar clones its shared parts and allocates no text, except the
-//! accessible name of a named avatar with a presence. Pictures are GPUI's `img`: the caller
-//! gives an image already decoded and scaled (K22) or a local resource, never a URL to fetch.
+//! accessible name of a named avatar with a presence. Pictures go through the app's picture
+//! cache ([`crate::media`]): each avatar size decodes its own, off the main thread, at its side
+//! in device pixels; the kit never fetches a URL.
 //!
 //! **Screen readers** hear "name, presence" (an image), unless the name is already beside the
 //! avatar: then [`Avatar::decorative`] hides it.
@@ -35,9 +36,9 @@ mod tile;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, Div, ElementId, InteractiveElement as _, IntoElement, ObjectFit,
-    ParentElement as _, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    Styled as _, StyledImage as _, Window, div, img,
+    AnyElement, App, Div, ElementId, InteractiveElement as _, IntoElement, ParentElement as _,
+    Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
+    div,
 };
 
 pub use button::{AvatarButton, avatar_button};
@@ -158,14 +159,11 @@ fn face(
             .when_some(edge, |d, w| d.border(w).border_color(strong))
             .into_any_element();
     };
-    let block = theme.colors.bg_control;
-    let picture = img(source.clone())
-        .id("picture")
-        .size(side)
+    // Decoded at this avatar's side; its block shows at once (§9.7), the initials if it fails.
+    let picture = crate::media::picture("picture", source, gpui::size(side, side))
         .rounded(radius)
-        .object_fit(ObjectFit::Cover)
-        .with_loading(move || shape(side, radius).bg(block).into_any_element())
-        .with_fallback(move || initials().into_any_element());
+        .block_at_once()
+        .fallback(move |_, _| initials().into_any_element());
     // The outline lies over the picture (or what stands for it), inside its size.
     div()
         .relative()

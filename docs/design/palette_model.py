@@ -199,10 +199,10 @@ def checks():
     # Buttons, icon buttons and links (§9.1, §10.3): a ghost or icon button pressed on the page
     # (text-primary), a link pressed on it (its accent behind bg-pressed); a soft button hovered
     # (bg-pressed where its bg-control was) and pressed (bg-hover over that), on the page and on
-    # raised surfaces; a toggle button that is on, hovered and pressed (text-primary over the
-    # selected fill).
+    # raised surfaces, and in a well (a picture that couldn't load, its "Try again", K22); a
+    # toggle button that is on, hovered and pressed (text-primary over the selected fill).
     c += [("text-primary", "bg-pressed@bg-app", TEXT), ("accent-text", "bg-pressed@bg-app", TEXT)]
-    c += [("text-primary", f"bg-hover@bg-pressed@{s}", TEXT) for s in ("bg-app", "bg-raised")]
+    c += [("text-primary", f"bg-hover@bg-pressed@{s}", TEXT) for s in ("bg-app", "bg-raised", "bg-sunken")]
     c += [("text-primary", f"{layer}@bg-selected", TEXT) for layer in ("bg-hover", "bg-pressed")]
     # A text field's clear button or show toggle (§9.3), hovered and pressed on the field.
     c += [("text-primary", f"{layer}@bg-sunken", TEXT) for layer in ("bg-hover", "bg-pressed")]

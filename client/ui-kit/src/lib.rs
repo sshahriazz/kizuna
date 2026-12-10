@@ -14,8 +14,10 @@
 //! setting rows and field triggers ([`form`]); menus, list boxes and selects ([`menu`]); rows,
 //! section headers, unread marks and the jump pill ([`list_item`]); avatars, presence, avatar
 //! stacks and buttons and the rail's tiles ([`avatar`]), tags, status words, icon tiles and
-//! monograms ([`badge`]), and filter, removable and reaction chips ([`chip`]). Screens read
-//! tokens only, through `cx.theme()`; nothing outside [`tokens`] knows which identity is active.
+//! monograms ([`badge`]), and filter, removable and reaction chips ([`chip`]); pictures, decoded
+//! and scaled down off the main thread and freed from the atlas when they leave view
+//! ([`media`]). Screens read tokens only, through `cx.theme()`; nothing outside [`tokens`]
+//! knows which identity is active.
 
 pub mod a11y;
 pub mod avatar;
@@ -34,6 +36,7 @@ pub mod icon;
 pub mod layout;
 pub mod link;
 pub mod list_item;
+pub mod media;
 pub mod menu;
 pub mod motion;
 pub mod overlay;

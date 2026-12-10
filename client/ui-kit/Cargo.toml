@@ -17,6 +17,10 @@ log.workspace = true
 # `a11y::Snapshot` reads GPUI's accessibility dump, which is JSON (MIT/Apache-2.0; already in
 # the build through GPUI and the kit's own tests).
 serde_json.workspace = true
+# Pictures decoded and scaled down to the size drawn, off the main thread (`media`): the crate
+# GPUI itself decodes with (MIT/Apache-2.0; already in the lockfile through GPUI), with the
+# formats chat pictures come in.
+image = { workspace = true, features = ["jpeg", "gif", "webp"] }
 
 # Reduce motion and increase contrast, which GPUI doesn't read (`a11y::use_os_settings`), and
 # turning a window's accessibility tree on: AppKit's safe bindings, the versions GPUI's macOS

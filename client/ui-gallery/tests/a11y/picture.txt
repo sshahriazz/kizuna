@@ -1,0 +1,12 @@
+Group "Picture"
+  Image "Morning over green hills"
+  Image "Snow"
+  Image "Photo"
+  Image "Photo"
+  Image "Photo"
+  Image "Photo"
+  Image "Dusk over dark ridges"
+  Image "Morning over green hills"
+  Group "Couldn't load the image."
+    Button "Try again" · focusable
+  Image "Couldn't load the image."

@@ -195,6 +195,7 @@ pub const COMPONENTS: &[Entry] = &[
     Entry::of::<crate::scroll::ScrollArea>(),
     Entry::of::<VirtualList>(),
     Entry::of::<crate::list_item::JumpPill>(),
+    Entry::of::<crate::media::Picture>(),
     Entry::of::<crate::list_item::UnreadDot>(),
     Entry::of::<crate::list_item::CountBadge>(),
     Entry::of::<crate::list_item::RailPill>(),

@@ -75,6 +75,7 @@ mod choices;
 mod controls;
 mod join;
 mod lists;
+mod media;
 mod menus;
 mod overlays;
 mod people;
@@ -326,6 +327,7 @@ pub fn declared() -> impl Iterator<Item = &'static (&'static str, &'static [Pair
         .chain(people::PAIRS)
         .chain(status::PAIRS)
         .chain(overlays::PAIRS)
+        .chain(media::PAIRS)
 }
 
 /// The pairs `component` declares.

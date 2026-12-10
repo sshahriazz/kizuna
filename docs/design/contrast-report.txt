@@ -104,6 +104,7 @@ Columns: result, foreground, background, foreground hex, background hex, ratio, 
  PASS accent-text          bg-pressed@bg-app                  #af0f6f #e4dee8   5.10  4.5
  PASS text-primary         bg-hover@bg-pressed@bg-app         #221927 #d8cfdd  11.23  4.5
  PASS text-primary         bg-hover@bg-pressed@bg-raised      #221927 #d9d1dd  11.42  4.5
+ PASS text-primary         bg-hover@bg-pressed@bg-sunken      #221927 #d2c6d8  10.36  4.5
  PASS text-primary         bg-hover@bg-selected               #221927 #f1cedf  11.84  4.5
  PASS text-primary         bg-pressed@bg-selected             #221927 #e6c3d6  10.63  4.5
  PASS text-primary         bg-hover@bg-sunken                 #221927 #e8e0ec  13.19  4.5
@@ -396,7 +397,7 @@ Columns: result, foreground, background, foreground hex, background hex, ratio, 
  PASS presence-offline     bg-pressed@bg-raised               #786f7e #e5e0e8   3.69  3.0
  PASS presence-offline     bg-pressed@bg-overlay              #786f7e #e6e1e8   3.73  3.0
  PASS presence-offline     bg-pressed@bg-selected             #786f7e #e6c3d6   3.00  3.0
-Light                  389 of 389 pass
+Light                  390 of 390 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #f7ebff #110a15  16.96  4.5
@@ -496,6 +497,7 @@ Light                  389 of 389 pass
  PASS accent-text          bg-pressed@bg-app                  #ff9ec9 #353137   6.67  4.5
  PASS text-primary         bg-hover@bg-pressed@bg-app         #f7ebff #433f45   8.98  4.5
  PASS text-primary         bg-hover@bg-pressed@bg-raised      #f7ebff #49444c   8.26  4.5
+ PASS text-primary         bg-hover@bg-pressed@bg-sunken      #f7ebff #3a373c  10.20  4.5
  PASS text-primary         bg-hover@bg-selected               #f7ebff #56123b  11.83  4.5
  PASS text-primary         bg-pressed@bg-selected             #f7ebff #5f1e45  10.40  4.5
  PASS text-primary         bg-hover@bg-sunken                 #f7ebff #201d22  14.51  4.5
@@ -788,7 +790,7 @@ Light                  389 of 389 pass
  PASS presence-offline     bg-pressed@bg-raised               #908696 #3c373f   3.33  3.0
  PASS presence-offline     bg-pressed@bg-overlay              #908696 #423d46   3.04  3.0
  PASS presence-offline     bg-pressed@bg-selected             #908696 #5f1e45   3.43  3.0
-Dark                   389 of 389 pass
+Dark                   390 of 390 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #0f0813 #f8f4fc  18.17  7.0
@@ -888,6 +890,7 @@ Dark                   389 of 389 pass
  PASS accent-text          bg-pressed@bg-app                  #810850 #e0dae3   7.35  7.0
  PASS text-primary         bg-hover@bg-pressed@bg-app         #0f0813 #d1c9d6  12.25  7.0
  PASS text-primary         bg-hover@bg-pressed@bg-raised      #0f0813 #d1c9d6  12.25  7.0
+ PASS text-primary         bg-hover@bg-pressed@bg-sunken      #0f0813 #d0c6d6  11.96  7.0
  PASS text-primary         bg-hover@bg-selected               #0f0813 #eed5e2  14.33  7.0
  PASS text-primary         bg-pressed@bg-selected             #0f0813 #e0c6d6  12.42  7.0
  PASS text-primary         bg-hover@bg-sunken                 #0f0813 #ece7ef  16.20  7.0
@@ -1180,7 +1183,7 @@ Dark                   389 of 389 pass
  PASS presence-offline     bg-pressed@bg-raised               #56505b #e0dae3   5.68  4.5
  PASS presence-offline     bg-pressed@bg-overlay              #56505b #e0dae3   5.68  4.5
  PASS presence-offline     bg-pressed@bg-selected             #56505b #e0c6d6   4.91  4.5
-High contrast light    389 of 389 pass
+High contrast light    390 of 390 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -1280,6 +1283,7 @@ High contrast light    389 of 389 pass
  PASS accent-text          bg-pressed@bg-app                  #ffbfda #353038   8.41  7.0
  PASS text-primary         bg-hover@bg-pressed@bg-app         #ffffff #4d4850   8.90  7.0
  PASS text-primary         bg-hover@bg-pressed@bg-raised      #ffffff #554e58   8.02  7.0
+ PASS text-primary         bg-hover@bg-pressed@bg-sunken      #ffffff #464446   9.65  7.0
  PASS text-primary         bg-hover@bg-selected               #ffffff #64394f   9.37  7.0
  PASS text-primary         bg-pressed@bg-selected             #ffffff #6e455a   7.89  7.0
  PASS text-primary         bg-hover@bg-sunken                 #ffffff #1e1e1f  16.66  7.0
@@ -1572,9 +1576,9 @@ High contrast light    389 of 389 pass
  PASS presence-offline     bg-pressed@bg-raised               #cac2cf #3e3742   6.63  4.5
  PASS presence-offline     bg-pressed@bg-overlay              #cac2cf #443d48   6.04  4.5
  PASS presence-offline     bg-pressed@bg-selected             #cac2cf #6e455a   4.56  4.5
-High contrast dark     389 of 389 pass
+High contrast dark     390 of 390 pass
 
-matsuri: 1556 of 1556 pairs pass; 83 tokens, 4 themes; 0 fail.
+matsuri: 1560 of 1560 pairs pass; 83 tokens, 4 themes; 0 fail.
 
 ######## washi
 
@@ -1676,6 +1680,7 @@ matsuri: 1556 of 1556 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS accent-text          bg-pressed@bg-app                  #006966 #e8e3df   5.13  4.5
  PASS text-primary         bg-hover@bg-pressed@bg-app         #24201a #ded9d4  11.56  4.5
  PASS text-primary         bg-hover@bg-pressed@bg-raised      #24201a #dfdcd7  11.84  4.5
+ PASS text-primary         bg-hover@bg-pressed@bg-sunken      #24201a #d9d1ca  10.74  4.5
  PASS text-primary         bg-hover@bg-selected               #24201a #c7e5e3  12.14  4.5
  PASS text-primary         bg-pressed@bg-selected             #24201a #bedad7  10.95  4.5
  PASS text-primary         bg-hover@bg-sunken                 #24201a #ece6e0  13.08  4.5
@@ -1968,7 +1973,7 @@ matsuri: 1556 of 1556 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS presence-offline     bg-pressed@bg-raised               #7e766c #e9e6e2   3.60  3.0
  PASS presence-offline     bg-pressed@bg-overlay              #7e766c #e9e8e5   3.65  3.0
  PASS presence-offline     bg-pressed@bg-selected             #7e766c #bedad7   3.02  3.0
-Light                  389 of 389 pass
+Light                  390 of 390 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #f2ece4 #0e0c09  16.64  4.5
@@ -2068,6 +2073,7 @@ Light                  389 of 389 pass
  PASS accent-text          bg-pressed@bg-app                  #73d8d4 #34302d   7.78  4.5
  PASS text-primary         bg-hover@bg-pressed@bg-app         #f2ece4 #403c38   9.31  4.5
  PASS text-primary         bg-hover@bg-pressed@bg-raised      #f2ece4 #46423d   8.49  4.5
+ PASS text-primary         bg-hover@bg-pressed@bg-sunken      #f2ece4 #393633  10.23  4.5
  PASS text-primary         bg-hover@bg-selected               #f2ece4 #0f3736  11.05  4.5
  PASS text-primary         bg-pressed@bg-selected             #f2ece4 #1e4342   9.24  4.5
  PASS text-primary         bg-hover@bg-sunken                 #f2ece4 #1f1c18  14.46  4.5
@@ -2360,7 +2366,7 @@ Light                  389 of 389 pass
  PASS presence-offline     bg-pressed@bg-raised               #8f867c #3b3732   3.30  3.0
  PASS presence-offline     bg-pressed@bg-overlay              #8f867c #413d37   3.01  3.0
  PASS presence-offline     bg-pressed@bg-selected             #8f867c #1e4342   3.03  3.0
-Dark                   389 of 389 pass
+Dark                   390 of 390 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #0e0b07 #faf5ef  18.11  7.0
@@ -2460,6 +2466,7 @@ Dark                   389 of 389 pass
  PASS accent-text          bg-pressed@bg-app                  #004745 #dfdddb   7.80  7.0
  PASS text-primary         bg-hover@bg-pressed@bg-app         #0e0b07 #cecbc8  12.15  7.0
  PASS text-primary         bg-hover@bg-pressed@bg-raised      #0e0b07 #cecbc8  12.15  7.0
+ PASS text-primary         bg-hover@bg-pressed@bg-sunken      #0e0b07 #cdc7c1  11.72  7.0
  PASS text-primary         bg-hover@bg-selected               #0e0b07 #cbe0de  14.26  7.0
  PASS text-primary         bg-pressed@bg-selected             #0e0b07 #c1d5d1  12.81  7.0
  PASS text-primary         bg-hover@bg-sunken                 #0e0b07 #eae5e1  15.70  7.0
@@ -2752,7 +2759,7 @@ Dark                   389 of 389 pass
  PASS presence-offline     bg-pressed@bg-raised               #56524d #dfdddb   5.72  4.5
  PASS presence-offline     bg-pressed@bg-overlay              #56524d #dfdddb   5.72  4.5
  PASS presence-offline     bg-pressed@bg-selected             #56524d #c1d5d1   5.06  4.5
-High contrast light    389 of 389 pass
+High contrast light    390 of 390 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -2852,6 +2859,7 @@ High contrast light    389 of 389 pass
  PASS accent-text          bg-pressed@bg-app                  #97e9e5 #34322f   9.19  7.0
  PASS text-primary         bg-hover@bg-pressed@bg-app         #ffffff #4c4a46   8.84  7.0
  PASS text-primary         bg-hover@bg-pressed@bg-raised      #ffffff #54514c   7.90  7.0
+ PASS text-primary         bg-hover@bg-pressed@bg-sunken      #ffffff #464443   9.68  7.0
  PASS text-primary         bg-hover@bg-selected               #ffffff #204d4b   9.44  7.0
  PASS text-primary         bg-pressed@bg-selected             #ffffff #2f5856   7.92  7.0
  PASS text-primary         bg-hover@bg-sunken                 #ffffff #1e1e1d  16.68  7.0
@@ -3144,9 +3152,9 @@ High contrast light    389 of 389 pass
  PASS presence-offline     bg-pressed@bg-raised               #c8c3bd #3d3a36   6.46  4.5
  PASS presence-offline     bg-pressed@bg-overlay              #c8c3bd #413d3a   6.14  4.5
  PASS presence-offline     bg-pressed@bg-selected             #c8c3bd #2f5856   4.53  4.5
-High contrast dark     389 of 389 pass
+High contrast dark     390 of 390 pass
 
-washi: 1556 of 1556 pairs pass; 83 tokens, 4 themes; 0 fail.
+washi: 1560 of 1560 pairs pass; 83 tokens, 4 themes; 0 fail.
 
 ######## sumi
 
@@ -3248,6 +3256,7 @@ washi: 1556 of 1556 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS accent-text          bg-pressed@bg-app                  #a84800 #e3e5e6   4.63  4.5
  PASS text-primary         bg-hover@bg-pressed@bg-app         #141618 #d7d9da  12.81  4.5
  PASS text-primary         bg-hover@bg-pressed@bg-raised      #141618 #d8d9da  12.83  4.5
+ PASS text-primary         bg-hover@bg-pressed@bg-sunken      #141618 #cfd1d2  11.84  4.5
  PASS text-primary         bg-hover@bg-selected               #141618 #d5d7d9  12.57  4.5
  PASS text-primary         bg-pressed@bg-selected             #141618 #caccce  11.26  4.5
  PASS text-primary         bg-hover@bg-sunken                 #141618 #e6e8e9  14.76  4.5
@@ -3540,7 +3549,7 @@ washi: 1556 of 1556 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS presence-offline     bg-pressed@bg-raised               #6f7274 #e4e5e6   3.84  3.0
  PASS presence-offline     bg-pressed@bg-overlay              #6f7274 #e5e5e6   3.85  3.0
  PASS presence-offline     bg-pressed@bg-selected             #6f7274 #caccce   3.01  3.0
-Light                  389 of 389 pass
+Light                  390 of 390 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #eceff1 #070708  17.43  4.5
@@ -3640,6 +3649,7 @@ Light                  389 of 389 pass
  PASS accent-text          bg-pressed@bg-app                  #ff9a66 #2c2d2e   6.61  4.5
  PASS text-primary         bg-hover@bg-pressed@bg-app         #eceff1 #38393a  10.02  4.5
  PASS text-primary         bg-hover@bg-pressed@bg-raised      #eceff1 #3d3e3f   9.28  4.5
+ PASS text-primary         bg-hover@bg-pressed@bg-sunken      #eceff1 #313233  11.12  4.5
  PASS text-primary         bg-hover@bg-selected               #eceff1 #37393a  10.05  4.5
  PASS text-primary         bg-pressed@bg-selected             #eceff1 #444647   8.22  4.5
  PASS text-primary         bg-hover@bg-sunken                 #eceff1 #161718  15.54  4.5
@@ -3932,7 +3942,7 @@ Light                  389 of 389 pass
  PASS presence-offline     bg-pressed@bg-raised               #8f9395 #313233   4.14  3.0
  PASS presence-offline     bg-pressed@bg-overlay              #8f9395 #37393a   3.75  3.0
  PASS presence-offline     bg-pressed@bg-selected             #8f9395 #444647   3.06  3.0
-Dark                   389 of 389 pass
+Dark                   390 of 390 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #000000 #f6f8fa  19.73  7.0
@@ -4032,6 +4042,7 @@ Dark                   389 of 389 pass
  PASS accent-text          bg-pressed@bg-app                  #6d2c00 #d9dada   7.46  7.0
  PASS text-primary         bg-hover@bg-pressed@bg-app         #000000 #c5c6c6  12.27  7.0
  PASS text-primary         bg-hover@bg-pressed@bg-raised      #000000 #c5c6c6  12.27  7.0
+ PASS text-primary         bg-hover@bg-pressed@bg-sunken      #000000 #c3c5c6  12.12  7.0
  PASS text-primary         bg-hover@bg-selected               #000000 #c3c5c7  12.13  7.0
  PASS text-primary         bg-pressed@bg-selected             #000000 #b8babc  10.79  7.0
  PASS text-primary         bg-hover@bg-sunken                 #000000 #e4e6e7  16.77  7.0
@@ -4324,7 +4335,7 @@ Dark                   389 of 389 pass
  PASS presence-offline     bg-pressed@bg-raised               #484b4d #d9dada   6.27  4.5
  PASS presence-offline     bg-pressed@bg-overlay              #484b4d #d9dada   6.27  4.5
  PASS presence-offline     bg-pressed@bg-selected             #484b4d #b8babc   4.52  4.5
-High contrast light    389 of 389 pass
+High contrast light    390 of 390 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -4424,6 +4435,7 @@ High contrast light    389 of 389 pass
  PASS accent-text          bg-pressed@bg-app                  #ffc6aa #2d2d2d   9.12  7.0
  PASS text-primary         bg-hover@bg-pressed@bg-app         #ffffff #4a4a4a   8.86  7.0
  PASS text-primary         bg-hover@bg-pressed@bg-raised      #ffffff #535556   7.50  7.0
+ PASS text-primary         bg-hover@bg-pressed@bg-sunken      #ffffff #4a4a4a   8.86  7.0
  PASS text-primary         bg-hover@bg-selected               #ffffff #4d4f51   8.23  7.0
  PASS text-primary         bg-pressed@bg-selected             #ffffff #555759   7.26  7.0
  PASS text-primary         bg-hover@bg-sunken                 #ffffff #232323  15.72  7.0
@@ -4716,6 +4728,6 @@ High contrast light    389 of 389 pass
  PASS presence-offline     bg-pressed@bg-raised               #caccce #383a3b   7.10  4.5
  PASS presence-offline     bg-pressed@bg-overlay              #caccce #3e3f40   6.55  4.5
  PASS presence-offline     bg-pressed@bg-selected             #caccce #555759   4.51  4.5
-High contrast dark     389 of 389 pass
+High contrast dark     390 of 390 pass
 
-sumi: 1556 of 1556 pairs pass; 83 tokens, 4 themes; 0 fail.
+sumi: 1560 of 1560 pairs pass; 83 tokens, 4 themes; 0 fail.

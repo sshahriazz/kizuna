@@ -4,12 +4,11 @@
 //! people and pictures here are made up; [`people`] and the pictures are shared with the rail
 //! tile's page (`preview_tile.rs`) and the chips' and badges' pages.
 
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, Div, FocusHandle, ImageFormat, ImageSource, InteractiveElement as _,
-    IntoElement, ParentElement as _, Role, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Window, div,
+    AnyElement, App, Div, FocusHandle, InteractiveElement as _, IntoElement, ParentElement as _,
+    Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 
 use super::{
@@ -18,58 +17,77 @@ use super::{
 };
 use crate::button::Popup;
 use crate::button::preview::{row, stops};
+use crate::media::{Fetched, MediaSource};
 use crate::press::Held;
 use crate::registry::{Component, Scope, Status};
 use crate::traits::{Clickable as _, Disableable as _};
 use crate::{ActiveTheme as _, Theme};
 
-/// A made-up portrait (a person's shoulders on a plain ground), as an SVG the kit decodes.
-const PORTRAIT: &str = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'>\
-    <rect width='64' height='64' fill='#6f8fa8'/>\
-    <circle cx='32' cy='25' r='12' fill='#e9c9a8'/>\
-    <path d='M10 64c2-15 11-22 22-22s20 7 22 22z' fill='#36536b'/></svg>";
+/// An RGB colour of a made-up picture.
+type Rgb = [u8; 3];
 
-/// A made-up workspace logo.
-const LOGO: &str = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'>\
-    <rect width='64' height='64' fill='#2f3a56'/>\
-    <path d='M14 46 32 14l18 32z' fill='#f2b84b'/>\
-    <circle cx='32' cy='38' r='7' fill='#2f3a56'/></svg>";
+/// How many pixels across the made-up pictures are: the largest avatar on a 2× display, so
+/// every smaller one shows the decode scaled down to its own side.
+const DRAWN: u32 = 192;
 
-static PORTRAIT_IMAGE: LazyLock<Arc<gpui::Image>> = LazyLock::new(|| {
-    Arc::new(gpui::Image::from_bytes(
-        ImageFormat::Svg,
-        PORTRAIT.as_bytes().to_vec(),
-    ))
-});
+/// A made-up picture `DRAWN` pixels square, drawn by code on the background executor (the
+/// picture cache decodes no SVG), filed under `key`: `paint` colours each point of a square 64
+/// units across.
+fn drawn(key: &'static str, paint: fn(f32, f32) -> Rgb) -> MediaSource {
+    MediaSource::fetch(key, move || {
+        let unit = 64.0 / DRAWN as f32;
+        let mut pixels = Vec::with_capacity(DRAWN as usize * DRAWN as usize * 4);
+        for y in 0..DRAWN {
+            for x in 0..DRAWN {
+                let [r, g, b] = paint((x as f32 + 0.5) * unit, (y as f32 + 0.5) * unit);
+                pixels.extend_from_slice(&[r, g, b, 255]);
+            }
+        }
+        Ok(Fetched::Pixels {
+            width: DRAWN,
+            height: DRAWN,
+            pixels,
+        })
+    })
+}
 
-static LOGO_IMAGE: LazyLock<Arc<gpui::Image>> = LazyLock::new(|| {
-    Arc::new(gpui::Image::from_bytes(
-        ImageFormat::Svg,
-        LOGO.as_bytes().to_vec(),
-    ))
-});
+/// A person's head and shoulders on a plain ground.
+fn portrait_at(x: f32, y: f32) -> Rgb {
+    let (hx, hy) = (x - 32.0, y - 25.0);
+    let (sx, sy) = ((x - 32.0) / 22.0, (y - 64.0) / 22.0);
+    if hx * hx + hy * hy < 144.0 {
+        [233, 201, 168]
+    } else if sx * sx + sy * sy < 1.0 {
+        [54, 83, 107]
+    } else {
+        [111, 143, 168]
+    }
+}
 
-/// Bytes that are no picture at all: decoding fails, so the initials show.
-static BROKEN_IMAGE: LazyLock<Arc<gpui::Image>> = LazyLock::new(|| {
-    Arc::new(gpui::Image::from_bytes(
-        ImageFormat::Png,
-        b"not a picture".to_vec(),
-    ))
-});
+/// A peak with a round hollow on a dark ground.
+fn logo_at(x: f32, y: f32) -> Rgb {
+    let (hx, hy) = (x - 32.0, y - 38.0);
+    let peak = (14.0..=46.0).contains(&y) && hx.abs() <= (y - 14.0) * 18.0 / 32.0;
+    if peak && hx * hx + hy * hy >= 49.0 {
+        [242, 184, 75]
+    } else {
+        [47, 58, 86]
+    }
+}
 
 /// A portrait for a person.
-pub(crate) fn portrait() -> ImageSource {
-    ImageSource::from(Arc::clone(&PORTRAIT_IMAGE))
+pub(crate) fn portrait() -> MediaSource {
+    drawn("gallery:portrait", portrait_at)
 }
 
 /// A logo for a workspace.
-pub(crate) fn logo() -> ImageSource {
-    ImageSource::from(Arc::clone(&LOGO_IMAGE))
+pub(crate) fn logo() -> MediaSource {
+    drawn("gallery:logo", logo_at)
 }
 
-/// A picture that fails to load.
-pub(crate) fn broken() -> ImageSource {
-    ImageSource::from(Arc::clone(&BROKEN_IMAGE))
+/// Bytes that are no picture at all: decoding fails, so the initials show.
+pub(crate) fn broken() -> MediaSource {
+    MediaSource::bytes("gallery:broken-face", b"not a picture".as_slice())
 }
 
 /// Seven made-up people, one in each person hue, then you.

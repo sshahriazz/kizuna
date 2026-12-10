@@ -8,7 +8,9 @@
 //!   face lacks a character) at the tile size factor, `text-on-avatar` on its hue (a [`Person`]
 //!   holds a workspace's name, initials, hue and picture as it does a person's). Selected, a tile
 //!   of initials turns `accent-solid` with `text-on-accent`; a picture stays as it is. Its hue
-//!   lies under a picture, so a picture still loading shows the workspace's colour.
+//!   lies under a picture (drawn through [`crate::media`] at the size inside the outline), so a
+//!   picture still loading shows the workspace's colour, then past `delay-pending` the pulsing
+//!   block (§9.5 says nothing of loading, so a picture's own rule holds).
 //! - **Direct messages** and **Discover**: `dm` or `compass` at `size-icon-lg`, `text-secondary`
 //!   on no fill (the rail's own colour, so the sticker shadow doesn't show through), with a
 //!   `line-strong` edge in `border-strong`.
@@ -30,14 +32,15 @@ use std::sync::Arc;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, ClickEvent, Div, ElementId, FocusHandle, ImageSource, InteractiveElement as _,
-    IntoElement, ObjectFit, ParentElement as _, Pixels, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, StyledImage as _, Window, div, img,
+    AnyElement, App, ClickEvent, Div, ElementId, FocusHandle, InteractiveElement as _, IntoElement,
+    ParentElement as _, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Window, div, size,
 };
 
 use super::Person;
 use crate::icon::{Icon, IconSize, glyph};
 use crate::list_item::count_badge;
+use crate::media::{self, MediaSource};
 use crate::motion::icon::Pose;
 use crate::press::{self, Held, Layers, Looks, Paint, Press, Shadow, follow, picture};
 use crate::traits::{Clickable, Selectable};
@@ -237,10 +240,10 @@ fn monogram(workspace: &Person, side: Pixels, theme: &Theme) -> Div {
 }
 
 /// A workspace's picture filling the tile inside its outline, over its hue; its initials if it
-/// fails. Nothing while it loads: the hue shows.
+/// fails. While it loads the hue shows, then past `delay-pending` the pulsing block.
 fn picture_face(
     workspace: &Person,
-    source: &ImageSource,
+    source: &MediaSource,
     side: Pixels,
     radius: Pixels,
     theme: &Theme,
@@ -250,7 +253,7 @@ fn picture_face(
         .tile_monogram_style(side)
         .for_title(&text, &theme.title_fallback)
         .into_owned();
-    let fallback = move || {
+    let fallback = move |_: &mut Window, _: &mut App| {
         div()
             .size_full()
             .flex()
@@ -258,17 +261,15 @@ fn picture_face(
             .justify_center()
             .type_style(&style)
             .whitespace_nowrap()
-            .child(text.clone())
+            .child(text)
             .into_any_element()
     };
-    // Inside the outline, whose width the box's border takes.
-    let inner = (radius - theme.line.avatar).max(Pixels::ZERO);
-    img(source.clone())
-        .id("picture")
-        .size_full()
-        .rounded(inner)
-        .object_fit(ObjectFit::Cover)
-        .with_fallback(fallback)
+    // Inside the outline, whose width the box's border takes: decoded at that size.
+    let line = theme.line.avatar;
+    let inner = (side - line * 2.).max(Pixels::ZERO);
+    media::picture("picture", source, size(inner, inner))
+        .rounded((radius - line).max(Pixels::ZERO))
+        .fallback(fallback)
         .into_any_element()
 }
 
@@ -411,7 +412,9 @@ mod tests {
     #[test]
     fn a_selected_picture_stays_as_it_is() {
         let theme = Theme::new(Identity::Washi, Variant::Dark, Density::Compact, 1.0);
-        let pictured = TileKind::Workspace(Person::new("ws", "Kizuna Core").picture("a.png"));
+        let pictured = TileKind::Workspace(
+            Person::new("ws", "Kizuna Core").picture(MediaSource::bytes("a.png", [0_u8; 0])),
+        );
         let looks = layers(&pictured, true, &theme).resolve(Status::Ready, &theme);
         let TileKind::Workspace(ws) = &pictured else {
             unreachable!("a workspace")

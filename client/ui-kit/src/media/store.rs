@@ -1,0 +1,270 @@
+//! The picture cache as app state: what a picture shows this frame, the decodes it starts on
+//! the background executor, the views told when one ends, and the sweep after each frame that
+//! frees what left view from GPUI's atlas and keeps the cache within its budget.
+//!
+//! Everything here runs on the main thread; only [`decode::run`] runs on the background
+//! executor, and it touches nothing but its own source and the pixels it returns. Running
+//! decodes are never kept: a result is matched to its load by id when it comes back, so a load
+//! dropped meanwhile (evicted, retried, replaced) just has its result thrown away.
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use gpui::{
+    App, BorrowAppContext as _, EntityId, Global, Pixels, RenderImage, SharedString, Size, Window,
+};
+
+use super::cache::{Cache, Counts, Limits, Lookup, Outcome};
+use super::decode::{self, Decoded};
+use super::source::{Fit, MediaSource, Origin, Want, want};
+use crate::ActiveTheme as _;
+
+/// A load in progress.
+pub(crate) struct Load {
+    /// Which load this is: a result for a load that was dropped and filed again is ignored.
+    id: u64,
+    origin: Origin,
+    /// When it was first asked for: the loading block shows from `delay-pending` after it.
+    since: Instant,
+    /// The views that drew it while it loaded: told when it ends, or is dropped.
+    waiting: Vec<EntityId>,
+}
+
+/// What a picture shows this frame.
+#[derive(Clone)]
+pub(crate) enum Shown {
+    /// Decoded at the size asked for, or at another size of the same picture while that one
+    /// decodes.
+    Ready(Arc<RenderImage>),
+    /// Still loading. `block`: `delay-pending` has passed, so the skeleton block shows.
+    Loading { block: bool },
+    /// Couldn't be loaded; stays so until [`retry`].
+    Failed,
+}
+
+/// The app's picture cache.
+#[derive(Default)]
+pub(crate) struct Media {
+    cache: Cache<Arc<RenderImage>, Load>,
+    /// Decodes running on the background executor.
+    running: usize,
+    /// The next load's id.
+    next: u64,
+    /// A sweep is deferred to the end of this frame.
+    sweep_due: bool,
+}
+
+impl Global for Media {}
+
+/// What `source` shows this frame in a box `size` (logical pixels) filled by `fit`, in the
+/// view being drawn. A picture not decoded yet at this size starts loading, and the view is
+/// drawn again when it is ready (or when its skeleton block is due).
+pub(crate) fn request(
+    source: &MediaSource,
+    size: Size<Pixels>,
+    fit: Fit,
+    window: &mut Window,
+    cx: &mut App,
+) -> Shown {
+    let want = want(size, window.scale_factor(), fit);
+    let view = window.current_view();
+    let now = cx.background_executor().now();
+    let delay = cx.theme().motion.delay.pending;
+    cx.update_default_global::<Media, _>(|media, cx| {
+        media.request(source, want, view, now, delay, cx)
+    })
+}
+
+/// Forgets `source`'s failures, so it loads again the next time it is drawn. Whether it had
+/// any.
+pub(crate) fn retry(source: &MediaSource, cx: &mut App) -> bool {
+    cx.update_default_global::<Media, _>(|media, _| media.cache.forget_failed(source.key()) > 0)
+}
+
+/// New limits; the cache comes within them after the next frame.
+pub(crate) fn set_limits(limits: Limits, cx: &mut App) {
+    cx.update_default_global::<Media, _>(|media, cx| {
+        media.cache.set_limits(limits);
+        media.pump(cx);
+    });
+}
+
+/// The limits in force.
+pub(crate) fn limits(cx: &App) -> Limits {
+    cx.try_global::<Media>()
+        .map_or_else(Limits::default, |media| media.cache.limits())
+}
+
+/// How many pictures of each kind the cache holds.
+pub(crate) fn counts(cx: &App) -> Counts {
+    cx.try_global::<Media>()
+        .map_or_else(Counts::default, |media| media.cache.counts())
+}
+
+/// Every decoded picture.
+pub(crate) fn decoded(cx: &App) -> Vec<Arc<RenderImage>> {
+    cx.try_global::<Media>()
+        .map(|media| media.cache.ready().cloned().collect())
+        .unwrap_or_default()
+}
+
+/// The size `source` has at its source, once any size of it has decoded.
+pub(crate) fn source_size(source: &MediaSource, cx: &App) -> Option<(u32, u32)> {
+    cx.try_global::<Media>()?.cache.source_size(source.key())
+}
+
+impl Media {
+    fn request(
+        &mut self,
+        source: &MediaSource,
+        want: Want,
+        view: EntityId,
+        now: Instant,
+        delay: Duration,
+        cx: &mut App,
+    ) -> Shown {
+        let key = source.key();
+        let shown = match self.cache.lookup(key, want) {
+            Lookup::Ready(image) => Shown::Ready(image),
+            Lookup::Failed => Shown::Failed,
+            Lookup::Pending(load) => {
+                if !load.waiting.contains(&view) {
+                    load.waiting.push(view);
+                }
+                let block = now.saturating_duration_since(load.since) >= delay;
+                self.stand_in(key, want, block)
+            }
+            Lookup::Missing => {
+                let id = self.next;
+                self.next += 1;
+                let load = Load {
+                    id,
+                    origin: source.origin.clone(),
+                    since: now,
+                    waiting: vec![view],
+                };
+                self.cache.insert(key.clone(), want, load);
+                if !delay.is_zero() {
+                    wake_after(key.clone(), want, id, delay, cx);
+                }
+                self.pump(cx);
+                self.stand_in(key, want, delay.is_zero())
+            }
+        };
+        self.schedule_sweep(cx);
+        shown
+    }
+
+    /// What shows while `key` at `want` loads: another decoded size of it, else nothing yet
+    /// or the skeleton block.
+    fn stand_in(&mut self, key: &SharedString, want: Want, block: bool) -> Shown {
+        self.cache
+            .nearest(key, want)
+            .map_or(Shown::Loading { block }, Shown::Ready)
+    }
+
+    /// Starts waiting loads, most recently drawn first, while fewer than the limit decode.
+    fn pump(&mut self, cx: &mut App) {
+        while self.running < self.cache.limits().decodes {
+            let Some((key, want, load)) = self.cache.start_next() else {
+                break;
+            };
+            let (id, origin) = (load.id, load.origin.clone());
+            self.running += 1;
+            let decoding = cx
+                .background_executor()
+                .spawn(async move { decode::run(&origin, want) });
+            cx.spawn(async move |cx| {
+                let result = decoding.await;
+                cx.update(|cx| {
+                    cx.update_default_global::<Media, _>(|media, cx| {
+                        media.finish(&key, want, id, result, cx);
+                    });
+                });
+            })
+            .detach();
+        }
+    }
+
+    /// A decode came back: files it (if its load is still wanted), tells the views that drew
+    /// the load, and starts the next one.
+    fn finish(
+        &mut self,
+        key: &SharedString,
+        want: Want,
+        id: u64,
+        result: Result<Decoded, String>,
+        cx: &mut App,
+    ) {
+        self.running = self.running.saturating_sub(1);
+        let outcome = match result {
+            Ok(decoded) => Outcome::Ready {
+                value: decoded.image,
+                bytes: decoded.bytes,
+                source: decoded.source,
+            },
+            Err(error) => {
+                log::warn!("couldn't load the picture {key}: {error}");
+                Outcome::Failed
+            }
+        };
+        // `None`: the load was dropped meanwhile, and the picture (never drawn, so never on
+        // the atlas) goes with the outcome.
+        if let Some(load) = self.cache.resolve(key, want, |load| load.id == id, outcome) {
+            for view in load.waiting {
+                cx.notify(view);
+            }
+        }
+        self.pump(cx);
+    }
+
+    /// `delay-pending` has passed for a load: its views draw again, to show the skeleton
+    /// block if it still loads.
+    fn wake(&mut self, key: &SharedString, want: Want, id: u64, cx: &mut App) {
+        if let Some(load) = self.cache.pending_mut(key, want)
+            && load.id == id
+        {
+            for &view in &load.waiting {
+                cx.notify(view);
+            }
+        }
+    }
+
+    /// Sweeps once at the end of this frame, after every picture in it has been drawn.
+    fn schedule_sweep(&mut self, cx: &mut App) {
+        if std::mem::replace(&mut self.sweep_due, true) {
+            return;
+        }
+        cx.defer(|cx| {
+            cx.update_default_global::<Media, _>(|media, cx| media.sweep(cx));
+        });
+    }
+
+    /// Ends the frame: frees from every window's atlas the pictures that weren't drawn in it
+    /// (GPUI keeps a tile a window still paints, from a reused view, until it stops), evicts
+    /// past the budget, and tells the views of loads dropped from the queue (they ask again
+    /// if they still show them).
+    fn sweep(&mut self, cx: &mut App) {
+        self.sweep_due = false;
+        let swept = self.cache.sweep();
+        for image in swept.left.into_iter().chain(swept.evicted) {
+            cx.drop_image(image, None);
+        }
+        for load in swept.cancelled {
+            for view in load.waiting {
+                cx.notify(view);
+            }
+        }
+    }
+}
+
+/// Redraws `key` at `want`'s views once `delay` has passed, if load `id` still runs.
+fn wake_after(key: SharedString, want: Want, id: u64, delay: Duration, cx: &mut App) {
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(delay).await;
+        cx.update(|cx| {
+            cx.update_default_global::<Media, _>(|media, cx| media.wake(&key, want, id, cx));
+        });
+    })
+    .detach();
+}

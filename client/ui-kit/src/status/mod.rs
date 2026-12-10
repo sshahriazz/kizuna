@@ -51,7 +51,7 @@ mod preview_frame;
 mod preview_loading;
 mod progress;
 mod skeleton;
-mod skeleton_block;
+pub(crate) mod skeleton_block;
 mod spinner;
 
 use std::sync::Arc;
