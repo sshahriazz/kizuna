@@ -231,7 +231,7 @@ kizuna/
 ├─ client/
 │  ├─ core/                   # (Phase 1) portable (ADR 038): Backend trait and types, MockBackend, rules, sign-in link and codec, Vault trait
 │  ├─ engine/                 # (C13, C14) portable (ADR 038): intents in, poll(now), effects and changed topics out; the app's logic since C14
-│  ├─ host-native/            # (C1) the I/O: LiveBackend, HybridBackend, gateway, health, sign-in HTTP and loopback, keychain, prefs
+│  ├─ host-native/            # (C1) the I/O: LiveBackend, gateway, health, sign-in HTTP and loopback, keychain, prefs
 │  ├─ protocol/               # (C12) portable (ADR 038): commands and replies to and from the wire, one file per context (src/wire/*)
 │  ├─ store/                  # (C2) the stores (workspaces, channels, messages, people), plain Rust, no GPUI
 │  ├─ view/                   # (C30) portable view models: plain Send data for a visible window, rebuilt when a topic's revision moves
@@ -551,7 +551,7 @@ On one node, every deploy reconnects every client, and replay buffers are in mem
 
 Full-jitter exponential backoff (base 250 ms, cap 30 s). An immediate retry happens on network-change events. On `Control.Reconnect{after_ms}` (drain), the client waits a random time in `[0, after_ms]` so thousands of clients do not reconnect at the same moment.
 
-**Built in slice 2.3** (`client/host-native/src/live_backend.rs`): the backoff and `Control.Reconnect` as above; HTTP 429 waits `Retry-After` plus up to a second; Retry (the launch screen's) skips the wait; `Control.UpdateRequired` stops it until Retry. Commands sent while not connected wait in an outbox; commands unanswered when a connection drops are sent again with the same idempotency key. The round trip is `Hello` → `Welcome`, then a ping with every heartbeat. The connection runs on its own thread (a current-thread Tokio runtime) behind the sans-IO `Backend` trait. Until the server has a command, the desktop's `HybridBackend` lets the on-device mock answer it while the real connection is up, so nothing the mock showed goes missing (owner decision 2026-12-04); a build with no server configured keeps the mock alone (Developer → Network). This is v1's arrangement: desktop v2 is built live first, with the mock as a test fixture only, and C18 deletes `HybridBackend` (ADR 039). Network-change events are not wired yet.
+**Built in slice 2.3** (`client/host-native/src/live_backend.rs`): the backoff and `Control.Reconnect` as above; HTTP 429 waits `Retry-After` plus up to a second; Retry (the launch screen's) skips the wait; `Control.UpdateRequired` stops it until Retry. Commands sent while not connected wait in an outbox; commands unanswered when a connection drops are sent again with the same idempotency key. The round trip is `Hello` → `Welcome`, then a ping with every heartbeat. The connection runs on its own thread (a current-thread Tokio runtime) behind the sans-IO `Backend` trait. With a server configured the desktop talks to it alone: v1's `HybridBackend`, which let the on-device mock answer what the server lacked (owner decision 2026-12-04), was deleted in C18 (ADR 039: v2 is built live first, the mock a test fixture only). A build with no server configured runs the mock alone (Developer → Network). Network-change events are not wired yet.
 
 ### 9.4 Read state and unread (ADR 036)
 
@@ -1570,9 +1570,8 @@ flowchart TB
     S -- "intents, poll(now)" --> EN["Engine, portable (client/engine): topics, effects, notices"]
     EN --> ST["Stores, plain Rust (client/store): Workspaces, Channels, Messages, People, Sessions, Settings"]
     EN --> BE{"Backend: send, poll(now), next_wake"}
-    BE --> HY["HybridBackend: live, with the mock for what the server lacks"]
-    BE --> MOCK["MockBackend: scripted data + fault injection"]
-    HY --> LH["LiveBackend handle"]
+    BE --> LH["LiveBackend handle"]
+    BE --> MOCK["MockBackend (tests, Sample): scripted data + fault injection"]
   end
   subgraph Net["Connection thread (kizuna-live, current-thread Tokio runtime)"]
     LIVE["Connection: WebSocket, version handshake, heartbeats, backoff, in-memory outbox"]

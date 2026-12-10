@@ -34,7 +34,7 @@
 //!
 //! 1. **Core:** a variant in `IdentityCommand` and its answer in
 //!    `IdentityReply` (`client/core/src/backend/command/identity.rs`).
-//! 2. **The wire:** its arms in `request`, `on_server` and `reply` in
+//! 2. **The wire:** its arms in `request` and `reply` in
 //!    `wire/identity.rs`, with a test in `wire/tests/identity.rs`: out as
 //!    the gateway expects, back as the app keeps it, a wrong type or bad
 //!    id not understood.
@@ -48,10 +48,10 @@
 //! 5. **The store,** if the command is a retried send
 //!    (`client/store/src/message_store/outbox.rs`, `retry`).
 //!
-//! The routing in `wire/mod.rs`, the live backend and `HybridBackend`
-//! match contexts, not commands; the matches above are exhaustive, so the
-//! compiler points at each one the new variant must join. A new *context*
-//! adds a file here, an enum pair in core and one arm in each router.
+//! The routing in `wire/mod.rs` and the live backend match contexts, not
+//! commands; the matches above are exhaustive, so the compiler points at
+//! each one the new variant must join. A new *context* adds a file here,
+//! an enum pair in core and one arm in each router.
 //!
 //! [`Command`]: kizuna_client_core::backend::Command
 

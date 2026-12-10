@@ -29,9 +29,8 @@
 //!   state folder and the identity host.
 //!
 //! The backend is the simulated [`MockBackend`] ([`init_mock`]), or, when a
-//! server is configured, the real connection with the mock answering what
-//! the server can't yet ([`init_live`], `live`, slice 2.3), restoring the
-//! session kept in the keychain before it connects.
+//! server is configured, the real connection ([`init_live`], `live`, slice
+//! 2.3), restoring the session kept in the keychain before it connects.
 //!
 //! **Render counts** ([`RenderCounts`], [`rendered`], plan step C2.4): the
 //! harness v2's screen tests use to prove a change redraws only the views
@@ -74,10 +73,10 @@ pub use kizuna_client_core::vault::{MemoryVault, StoredSession, Vault};
 pub use kizuna_client_engine::{
     Engine, Intent, Mode, Notice, Outcome, Revision, Topic, UpdateRequired, seconds,
 };
+pub use kizuna_client_host_native::LiveBackend;
 use kizuna_client_host_native::clock::HostClock;
 pub use kizuna_client_host_native::keychain::Keychain;
 pub use kizuna_client_host_native::prefs::Prefs;
-pub use kizuna_client_host_native::{HybridBackend, LiveBackend};
 pub use live::init_live;
 #[cfg(feature = "test-support")]
 pub use live::{init_as_server, init_as_server_at};

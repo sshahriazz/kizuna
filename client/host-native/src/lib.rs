@@ -2,10 +2,11 @@
 //! leaves to the host, for native builds (macOS, Windows, Linux).
 //!
 //! - [`live_backend`]: the real connection (slice 2.3), on its own Tokio
-//!   thread, behind core's `Backend` trait; [`HybridBackend`] puts the
-//!   mock behind it for what the server can't answer yet. What goes in
-//!   the frames (commands, replies, pushes, error frames) is
-//!   `kizuna-client-protocol`'s (C12); this crate moves the bytes.
+//!   thread, behind core's `Backend` trait: the app always talks to the
+//!   server (C18 deleted the hybrid that put the mock behind it; the mock
+//!   is a test fixture). What goes in the frames (commands, replies,
+//!   pushes, error frames) is `kizuna-client-protocol`'s (C12); this
+//!   crate moves the bytes.
 //! - [`clock`] (C6): this computer's monotonic clock as core's `Moment`,
 //!   the time the portable crates take (the conversion is here, at the
 //!   edge).
@@ -23,12 +24,10 @@
 pub mod clock;
 pub mod gateway;
 pub mod health;
-mod hybrid_backend;
 pub mod invite_preview;
 pub mod keychain;
 pub mod live_backend;
 pub mod prefs;
 pub mod sign_in;
 
-pub use hybrid_backend::{HybridBackend, Side};
 pub use live_backend::LiveBackend;

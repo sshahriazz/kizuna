@@ -71,80 +71,17 @@ fn a_bad_id_names_the_answer() {
     );
 }
 
-/// The simulation's post stays off the server; every other command is
-/// the server's.
+/// The simulation's post (the sample workspaces') has no command at the
+/// server: it goes as a type the server refuses (`UNAVAILABLE`), and is
+/// never a yes.
 #[test]
-fn only_the_simulations_post_is_off_the_server() {
-    use kizuna_client_core::backend::{
-        ChannelKind, ConversationCommand, DirectoryCommand, HistoryAnchor, IdentityCommand,
-        MessagingCommand, RevokeTarget, WorkspaceKind,
-    };
+fn the_simulations_post_is_never_a_yes() {
+    use kizuna_client_core::backend::MessagingCommand;
 
-    let (workspace, channel) = (id(&[1; 16]), id(&[2; 16]));
     let post = Command::Messaging(MessagingCommand::Post {
         conversation: "c".into(),
         text: "hi".into(),
     });
-    let servers: Vec<Command> = vec![
-        Command::Ping,
-        IdentityCommand::FetchSessions.into(),
-        IdentityCommand::RevokeSessions(RevokeTarget::AllOthers).into(),
-        IdentityCommand::FetchProfiles { ids: Vec::new() }.into(),
-        DirectoryCommand::FetchMyWorkspaces.into(),
-        DirectoryCommand::CreateWorkspace {
-            name: "w".into(),
-            kind: WorkspaceKind::Team,
-        }
-        .into(),
-        DirectoryCommand::CreateInvite {
-            workspace,
-            expires_in_s: 0,
-            max_uses: 0,
-        }
-        .into(),
-        DirectoryCommand::FetchInvites { workspace }.into(),
-        DirectoryCommand::RevokeInvite {
-            workspace,
-            code: "x".into(),
-        }
-        .into(),
-        DirectoryCommand::AcceptInvite { code: "x".into() }.into(),
-        ConversationCommand::FetchChannels { workspace }.into(),
-        ConversationCommand::CreateChannel {
-            workspace,
-            name: "c".into(),
-            kind: ChannelKind::Text,
-            category: None,
-            private: false,
-            topic: String::new(),
-        }
-        .into(),
-        ConversationCommand::CreateCategory {
-            workspace,
-            name: "c".into(),
-        }
-        .into(),
-        MessagingCommand::SubscribeChannels {
-            channels: vec![channel],
-        }
-        .into(),
-        MessagingCommand::SendMessage {
-            channel,
-            text: "hi".into(),
-        }
-        .into(),
-        MessagingCommand::FetchHistory {
-            channel,
-            anchor: HistoryAnchor::Latest,
-            limit: 0,
-        }
-        .into(),
-    ];
-    for command in &servers {
-        assert!(super::on_server(command), "{command:?} is the server's");
-    }
-    assert!(!super::on_server(&post));
-    // It still goes as a type the server refuses (`UNAVAILABLE`).
     assert_eq!(super::request(&post).r#type, "messaging.send");
     assert_eq!(
         result(

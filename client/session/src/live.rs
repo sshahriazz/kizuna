@@ -11,15 +11,14 @@ use kizuna_client_core::invite_preview::PreviewFailure;
 use kizuna_client_core::sign_in::Principal;
 use kizuna_client_core::vault::{StoredSession, Vault};
 use kizuna_client_engine::{Intent, Mode};
+use kizuna_client_host_native::LiveBackend;
 use kizuna_client_host_native::prefs::Prefs;
-use kizuna_client_host_native::{HybridBackend, LiveBackend};
 
 use crate::{Host, Session, log_warn, start};
 
 /// Starts the app's session on the server at `base_url` (`http(s)://…`),
-/// connecting now; the mock answers what the server can't yet. `prefs`
-/// holds what this device keeps of the person ([`Prefs::account`]), wiped
-/// when the session ends.
+/// connecting now. `prefs` holds what this device keeps of the person
+/// ([`Prefs::account`]), wiped when the session ends.
 ///
 /// # Errors
 /// `base_url` is not a server address, or the connection can't start.
@@ -45,12 +44,7 @@ pub fn init_live(
         prefs,
         identity_host: None,
     };
-    let session = start(
-        Box::new(HybridBackend::new(live)),
-        Mode::Live { account },
-        host,
-        cx,
-    );
+    let session = start(Box::new(live), Mode::Live { account }, host, cx);
     find_identity_host(&session, base_url.clone(), cx);
     if let Some(token) = token {
         refresh_principal(&session, base_url, token, cx);

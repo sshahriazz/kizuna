@@ -1,7 +1,7 @@
 //! The seam between the app and the server (software design §6.1, slice
 //! 1.11): the app sends [`Command`]s and applies the [`Event`]s that come
-//! back. Every screen is built against [`MockBackend`] first; the live
-//! backend (WebSocket, resume, backoff) implements the same trait later.
+//! back. The app talks to the live backend (WebSocket, resume, backoff);
+//! [`MockBackend`] implements the same trait as a test fixture.
 //!
 //! The trait is *sans-IO*: the caller says what time it is and asks for
 //! what happened ([`Backend::poll`]), and [`Backend::next_wake`] says when
@@ -11,9 +11,7 @@
 //! (`kizuna-session`). The live backend (`kizuna_client_host_native::LiveBackend`,
 //! slice 2.3) runs the connection on its own Tokio thread behind the same
 //! calls, and says when it has news ([`Backend::news`]) instead of a wake
-//! time. Until the server has every command, the app runs the
-//! `HybridBackend` (host-native too): the live connection, with the mock
-//! answering what the server can't yet.
+//! time.
 //!
 //! Time is a [`Moment`] (C6): the host's monotonic clock in milliseconds,
 //! read by the host, never here.

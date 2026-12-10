@@ -59,18 +59,6 @@ pub(super) fn request(command: &DirectoryCommand) -> Request {
     }
 }
 
-/// Every directory command is the server's.
-pub(super) fn on_server(command: &DirectoryCommand) -> bool {
-    match command {
-        DirectoryCommand::FetchMyWorkspaces
-        | DirectoryCommand::CreateWorkspace { .. }
-        | DirectoryCommand::CreateInvite { .. }
-        | DirectoryCommand::FetchInvites { .. }
-        | DirectoryCommand::RevokeInvite { .. }
-        | DirectoryCommand::AcceptInvite { .. } => true,
-    }
-}
-
 pub(super) fn reply(command: &DirectoryCommand, any: &Any) -> Result<DirectoryReply, Fault> {
     Ok(match command {
         DirectoryCommand::FetchMyWorkspaces => {

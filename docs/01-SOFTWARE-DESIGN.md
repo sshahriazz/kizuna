@@ -353,8 +353,8 @@ The layers as built today (2026-12-09). What is marked **planned** is not built 
 │ (portable)     └─ MockBackend   (scripted data, latency, failures)    │
 │                Vault trait, sign-in link and codec, rules             │
 ├───────────────────────────────────────────────────────────────────────┤
-│ host-native    ├─ LiveBackend   (socket thread, backoff, outbox)      │
-│ (the I/O)      └─ HybridBackend (live; the mock for the rest)         │
+│ host-native    └─ LiveBackend   (socket thread, backoff, outbox)      │
+│ (the I/O)                                                             │
 │                sign-in HTTP + loopback, keychain, prefs, health       │
 └───────────────────────────────────────────────────────────────────────┘
 ```
@@ -368,7 +368,7 @@ The layers as built today (2026-12-09). What is marked **planned** is not built 
 - **The `Backend` trait is the seam that makes UI-first work possible.** Every v1 screen was built against `MockBackend` first. (Desktop v2 builds every screen live first, and the mock is a test fixture only: ADR 039.) `MockBackend` has a developer menu that can simulate *offline, high latency, error rate and server restart* (slice 1.11); *slow consumer* comes later. The trait is sans-IO: the caller passes the time, polls for events and asks when to poll next, so backends need no runtime and the mock is deterministic under test clocks. The desktop drives it from GPUI timers (`kizuna-session`); the live backend keeps the same calls and runs only its socket on its own thread.
 - **Keeping the mock honest.** The mock encodes guesses about ordering, permission errors, resync and paging, and the real server will contradict some of them. So:
   - **Planned** (work list C32): **one conformance test suite runs against both `MockBackend` and the real server**. Today only `LiveBackend`'s real-socket tests exist (`client/host-native/src/live_backend_tests.rs` and `live_backend_signed_in_tests.rs`, against the scripted gateway in `live_backend_test_gateway.rs`). Once the suite exists, where they disagree, the server's behaviour is the spec and the mock is fixed.
-  - **With a server configured, the app runs `HybridBackend`** (slice 2.3, owner's decision): the real connection, with the mock answering only the commands the server doesn't have yet (today the sample workspaces' `Post`). Without one it runs on the mock alone. `HybridBackend` is deleted in C18; from then on the app always talks to the server.
+  - **With a server configured, the app talks to it alone** (`LiveBackend`). v1's `HybridBackend` (slice 2.3, owner's decision), which let the mock answer the commands the server didn't have yet, was deleted in C18. Without a server the app runs on the mock alone (Sample).
   - The mock screens for Phases 10–19 are **sketches, not specs**; each is redesigned against the contract when its slice starts. (In v2 every mock screen is archived with v1 and no screen is built against the mock: ADR 039.)
 
 ### 6.2 Design system (`client/ui-kit`)
@@ -560,7 +560,7 @@ Data residency is not part of v1. It comes with a second region (cells, ADR 014)
  ⑤ Verify: unit + integration + e2e + demo script  ──►  merge
 ```
 
-Each slice is small (about 1–5 days), **visible** (something new on screen), **testable** (at least one automated end-to-end check) and **demoable**. v1 ran this loop UI-first, drawing the screen against `MockBackend` before the contract existed; desktop v2 builds every screen live, and the mock stays a test fixture for engine and screen tests, the Gallery and `just shots` (ADR 039). The server answers a command it doesn't implement with `UNAVAILABLE`. Today, with a server configured, the desktop's `HybridBackend` lets the mock answer the commands the server lacks; C18 deletes it, and from then on the app always talks to the server (§6.1).
+Each slice is small (about 1–5 days), **visible** (something new on screen), **testable** (at least one automated end-to-end check) and **demoable**. v1 ran this loop UI-first, drawing the screen against `MockBackend` before the contract existed; desktop v2 builds every screen live, and the mock stays a test fixture for engine and screen tests, the Gallery and `just shots` (ADR 039). The server answers a command it doesn't implement with `UNAVAILABLE`. Since C18 deleted `HybridBackend`, the desktop with a server configured talks to it alone (§6.1).
 
 ### 9.2 Phases and slices
 
@@ -603,7 +603,7 @@ flowchart LR
 | Supporting-services host | OpenSearch (JVM), OpenObserve, ZITADEL and SpiceDB need RAM the 2 GB app node doesn't have | They run on the Dokploy server (12 GB / 2 vCPU, ADR 016), off the hot path. If it is down, signed-in users keep chatting on cached decisions and keys; new sign-ins and search wait for it (§1.4; Architecture §10) |
 | Identity provider (ZITADEL) | Its domain can never change (passkeys are bound to it); open sign-up invites abuse (spam accounts); AGPL-3.0 | Sign-up abuse: email verification, rate limits, and ZITADEL's lockout policy before real users (slice 16.1). AGPL: run unmodified as a separate service. Hostnames fixed before the first sign-up (`idm-dev.bitbound.app`, `idm.bitbound.app`). Everything references our own `principal_id`; `external_identities` maps `(issuer, subject)`, and the `TokenVerifier` port keeps the IdP swappable (ADR 027) |
 | Authorization service (SpiceDB) | A second system to run; it can't share a transaction with Postgres | Postgres stays the authority; SpiceDB is fed by an authz outbox, reconciled nightly and rebuildable, so it needs no backup. Decisions are cached per (principal, channel); unreachable → uncached checks are denied (ADR 028) |
-| Mock drift | `MockBackend` encodes guesses that the server will contradict | In v2 the mock is a test fixture only and no screen is built against it, so its guesses never become the UX (ADR 039); where it and the server disagree, the server is the spec. Conformance tests on both backends are planned with the catalog work (C17, C19–C25). Until C18 deletes `HybridBackend`, the mock still answers what the server lacks (§6.1) |
+| Mock drift | `MockBackend` encodes guesses that the server will contradict | In v2 the mock is a test fixture only and no screen is built against it, so its guesses never become the UX (ADR 039); where it and the server disagree, the server is the spec. Conformance tests on both backends are planned with the catalog work (C17, C19–C25). Since C18 deleted `HybridBackend`, the mock answers nothing for a live app (§6.1) |
 | OpenObserve licence | AGPL-3.0 | Approved by policy (principle 9); Kizuna is open source, so AGPL terms cost nothing. Telemetry is plain OTLP, so swapping to Quickwit (Apache-2.0) stays a configuration change |
 | Local-first sync engines (ElectricSQL etc.) | Could they replace our sync layer? | Evaluated in Architecture §15.2: **not adopted**. They conflict with server-held encryption keys and the permission model, they are TypeScript-first, and they add a service. We borrow their ideas instead. Revisit if collaborative documents or a web client arrive |
 | Open-source licence drift | Upstream projects can relicense (Vault, Redis, Elasticsearch, ScyllaDB all did) | Licence register reviewed quarterly; every infra piece sits behind a port with a named fallback (Architecture §2.2) |

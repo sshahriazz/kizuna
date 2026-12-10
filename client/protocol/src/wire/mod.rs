@@ -72,20 +72,6 @@ pub fn request(command: &Command) -> Request {
     }
 }
 
-/// The server answers `command`; false for one the simulation alone
-/// answers (until the server has it, `HybridBackend` sends it to the
-/// mock).
-#[must_use]
-pub fn on_server(command: &Command) -> bool {
-    match command {
-        Command::Ping => true,
-        Command::Identity(c) => identity::on_server(c),
-        Command::Directory(c) => directory::on_server(c),
-        Command::Conversation(c) => conversation::on_server(c),
-        Command::Messaging(c) => messaging::on_server(c),
-    }
-}
-
 /// Why the server's answer is not the app's [`Reply`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unread {

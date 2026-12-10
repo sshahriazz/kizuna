@@ -53,17 +53,6 @@ pub(super) fn request(command: &MessagingCommand) -> Request {
     }
 }
 
-/// [`MessagingCommand::Post`] is the simulation's (the sample
-/// workspaces' messages); the rest are the server's.
-pub(super) fn on_server(command: &MessagingCommand) -> bool {
-    match command {
-        MessagingCommand::Post { .. } => false,
-        MessagingCommand::SubscribeChannels { .. }
-        | MessagingCommand::SendMessage { .. }
-        | MessagingCommand::FetchHistory { .. } => true,
-    }
-}
-
 pub(super) fn reply(command: &MessagingCommand, any: &Any) -> Result<MessagingReply, Fault> {
     Ok(match command {
         // Posting arrives with its slice (6.x); until then the server

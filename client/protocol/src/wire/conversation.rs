@@ -49,15 +49,6 @@ pub(super) fn request(command: &ConversationCommand) -> Request {
     }
 }
 
-/// Every conversation command is the server's.
-pub(super) fn on_server(command: &ConversationCommand) -> bool {
-    match command {
-        ConversationCommand::FetchChannels { .. }
-        | ConversationCommand::CreateChannel { .. }
-        | ConversationCommand::CreateCategory { .. } => true,
-    }
-}
-
 pub(super) fn reply(command: &ConversationCommand, any: &Any) -> Result<ConversationReply, Fault> {
     Ok(match command {
         ConversationCommand::FetchChannels { .. } => {

@@ -41,17 +41,6 @@ pub(super) fn request(command: &IdentityCommand) -> Request {
     }
 }
 
-/// Every identity command is the server's.
-pub(super) fn on_server(command: &IdentityCommand) -> bool {
-    match command {
-        IdentityCommand::FetchSessions
-        | IdentityCommand::RevokeSessions(_)
-        | IdentityCommand::FetchProfiles { .. }
-        | IdentityCommand::FetchPreferences
-        | IdentityCommand::UpdatePreferences(_) => true,
-    }
-}
-
 pub(super) fn reply(command: &IdentityCommand, any: &Any) -> Result<IdentityReply, Fault> {
     Ok(match command {
         IdentityCommand::FetchSessions => {
