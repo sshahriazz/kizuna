@@ -1164,7 +1164,7 @@ One row per icon. **Our name** is the kit's name (kebab-case here, `Icon::Pascal
   2. Every upstream file matches its SHA-256 in `manifest.json`; our own drawings (`add-reaction`) match `draw_icons.py`'s output, recorded in the same manifest with their own hash.
   3. Every `Icon` has a file in every weight a filled identity uses (its weight and its mark weight), and the README's list matches `Icon::ALL`.
 - **Licence.** Phosphor's MIT text ships in the app's notices (About → Open-source licences) as a bundled asset in `xtask/src/licences.rs`'s `BUNDLED` list: name "Phosphor Icons (icons)", version 2.1.1, MIT, `https://github.com/phosphor-icons/core`, `client/ui-kit/assets/icons/LICENSE`. `cargo xtask licences` regenerates `apps/kizuna-desktop/licenses.json`, and `just licences` checks it.
-- **Adding an icon:** check that Phosphor 2.1.1 has it, add a row to `icons.py` and §8.4, fetch it in every weight (`docs/design/identity/fetch_icons.py` records the hashes), add a line to `icons!` (kept sorted), and run the tests.
+- **Adding an icon:** check that Phosphor 2.1.1 has it, add a row to `icons.py` and §8.4, fetch it in every weight (`docs/design/identity/fetch_icons.py` records the hashes), regenerate the tokens (`KIZUNA_UPDATE_TOKENS=1`, which adds it to `Icon`), run the kit's icon generator (`python3 -I docs/design/kit_icons.py`) and the kit's tests (`client/ui-kit/assets/icons/README.md`).
 
 ### 8.6 Micro-animations
 
