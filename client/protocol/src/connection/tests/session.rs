@@ -5,6 +5,7 @@ use kizuna_client_core::backend::{BackendError, Id, Push, Reply};
 use kizuna_contract_envelope::{Error, ErrorCode, Event as WireEvent, Heartbeat};
 use kizuna_contract_identity::sessions::{self, Message as _};
 
+use super::super::{CONNECT_TIMEOUT, GOODBYE_TIMEOUT};
 use super::*;
 
 /// The pings among `outputs`: (id, key).
@@ -220,4 +221,21 @@ fn an_unreadable_frame_closes_the_connection() {
     let lost = rig.raw(&[0xff, 0xff, 0xff]);
     assert_eq!(lost.first(), Some(&Output::Close(socket)), "with a goodbye");
     assert_eq!(reconnecting(&lost).0, 1);
+}
+
+/// C10 review: the host's writes are bounded. While opening, by the
+/// connect deadline (the `Hello` is part of opening); open, by one
+/// heartbeat; a socket let go of (its goodbye), by `GOODBYE_TIMEOUT`.
+#[test]
+fn writes_are_bounded_by_the_opening_deadline_then_a_heartbeat() {
+    let mut rig = Rig::new();
+    let first = rig.socket;
+    assert_eq!(rig.conn.write_limit(first, at(0)), CONNECT_TIMEOUT);
+    rig.set(4_000);
+    assert_eq!(rig.conn.write_limit(first, rig.now), ms(6_000));
+    assert_eq!(rig.conn.write_limit(first, at(20_000)), Duration::ZERO);
+    rig.admit();
+    assert_eq!(rig.conn.write_limit(first, rig.now), ms(u64::from(HB)));
+    rig.lose();
+    assert_eq!(rig.conn.write_limit(first, rig.now), GOODBYE_TIMEOUT);
 }

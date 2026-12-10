@@ -21,7 +21,8 @@ use futures_util::{SinkExt as _, StreamExt as _};
 use kizuna_client_core::backend::{Backend as _, Event, Status};
 use kizuna_client_host_native::LiveBackend;
 use kizuna_client_host_native::clock::HostClock;
-use kizuna_contract_envelope::{Body, Device, Heartbeat, Hello, decode, encode, frame};
+use kizuna_client_protocol::wire::{self, ClientInfo};
+use kizuna_contract_envelope::{Body, Heartbeat, decode, encode, frame};
 use tokio_tungstenite::tungstenite::Message;
 
 const USAGE: &str =
@@ -149,14 +150,13 @@ async fn session(url: &str, addr: &str, hold: Duration, counts: &Counts) {
         counts.refused.fetch_add(1, Ordering::Relaxed);
         return;
     };
-    let hello = frame(Body::Hello(Hello {
+    // The one Hello (protocol's), as a "soak" device on no channel.
+    let soak = ClientInfo {
         client_version: kizuna_build_info::RELEASE.to_owned(),
-        device: Some(Device {
-            platform: "soak".to_owned(),
-            ..Device::default()
-        }),
-        ..Hello::default()
-    }));
+        platform: "soak".to_owned(),
+        channel: String::new(),
+    };
+    let hello = wire::hello(&soak, None);
     if ws
         .send(Message::Binary(encode(&hello).into()))
         .await

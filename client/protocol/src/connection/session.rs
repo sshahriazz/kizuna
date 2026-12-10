@@ -35,6 +35,10 @@ impl Session {
         self.socket
     }
 
+    pub(super) const fn heartbeat(&self) -> Duration {
+        self.heartbeat
+    }
+
     pub(super) const fn next_beat(&self) -> Moment {
         self.next_beat
     }

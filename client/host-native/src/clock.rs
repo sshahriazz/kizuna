@@ -39,6 +39,17 @@ impl HostClock {
     pub fn now(&self) -> Moment {
         self.moment(Instant::now())
     }
+
+    /// The `Instant` that `moment` is (the other way from
+    /// [`HostClock::moment`]; reads no clock).
+    ///
+    /// # Panics
+    /// Past what `Instant` holds (centuries from the origin): never for a
+    /// moment this clock or a wait from it gave.
+    #[must_use]
+    pub fn instant(&self, moment: Moment) -> Instant {
+        self.origin + moment.as_duration()
+    }
 }
 
 impl Default for HostClock {
@@ -70,6 +81,14 @@ mod tests {
         assert_eq!(clock.moment(later), Moment::from_millis(2));
         assert_eq!(
             clock.moment(origin + Duration::from_secs(90)),
+            Moment::from_millis(90_000)
+        );
+        assert_eq!(
+            clock.instant(Moment::from_millis(2)),
+            origin + Duration::from_millis(2)
+        );
+        assert_eq!(
+            clock.moment(clock.instant(Moment::from_millis(90_000))),
             Moment::from_millis(90_000)
         );
     }

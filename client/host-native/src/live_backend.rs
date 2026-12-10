@@ -2,74 +2,45 @@
 //! server's gateway, kept open, behind the same [`Backend`] calls as the
 //! mock.
 //!
-//! The socket lives on its own thread with a small Tokio runtime; the app
-//! talks to it through channels and is woken by [`Backend::news`]. What it
-//! does:
+//! `LiveBackend` is a driver and a [`Connection`] (ADR 038, plan step
+//! C3.3). What the connection does (connect and `Hello`, heartbeats and
+//! pings, full-jitter backoff, the outbox, sending again with the same
+//! idempotency key, `UpdateRequired`, `SignedOut`) is protocol's sans-IO
+//! [`Connection`], with its rules in its docs. Here:
 //!
-//! - **Connect:** `Hello` with this build's version; `Welcome` brings
-//!   [`Event::Welcome`] and `Connected` (the first round trip is the
-//!   `Hello` → `Welcome` time).
-//! - **Heartbeats:** every interval the server named it sends a
-//!   `Heartbeat` and a ping (the round trip shown in the status bar). A
-//!   server silent for 2½ intervals is gone: reconnect.
-//! - **Reconnect:** full-jitter backoff ([`BACKOFF_BASE`] doubling, up to
-//!   [`BACKOFF_MAX`]); a server that says when (`Control.Reconnect`, HTTP
-//!   429 `Retry-After`) is believed. Retry (`retry_now`) skips the wait.
-//! - **Outbox:** commands sent while not connected are `Queued` and go out
-//!   once it is; commands without an answer when the connection dropped go
-//!   again, with the same idempotency key.
-//! - **Retry** ([`Backend::resend`], slice 6.3): a command the server
-//!   refused goes again under its own id, so with its own key (the key is
-//!   the run's prefix ‖ the id): a send that did commit (its answer lost)
-//!   is answered with its first result, never posted twice.
-//! - **Too old:** `Control.UpdateRequired` brings
-//!   [`Event::UpdateRequired`] and it stops trying until Retry.
-//! - **Signed in:** `Hello` carries the session token ([`Backend::set_session`],
-//!   which reconnects at once); `Welcome` names the person. A token the
-//!   server no longer takes (`Control.SignedOut`) brings
-//!   [`Event::SignedOut`], and it connects again signed out (ping only).
+//! - **The socket thread** (`driver`) runs a small Tokio runtime of its
+//!   own: it opens, reads, writes and closes the socket (`socket`) when
+//!   the connection says, passes in what happened and this computer's
+//!   time, and wakes it when it asks.
+//! - **The app's side** ([`LiveBackend`]) numbers the commands, hands them
+//!   over through a channel, and takes the events back at
+//!   [`Backend::poll`]; [`Backend::news`] wakes it when there are some. A
+//!   retried command with an id never sent is refused here.
 //!
-//! **Time:** the thread keeps this computer's `Instant`s; the app's
+//! **Time:** the thread keeps this computer's clock; the app's
 //! [`Moment`]s are its own. A reconnect's time crosses over at
 //! [`Backend::poll`], as the wait left after the caller's `now`.
+//!
+//! [`Connection`]: kizuna_client_protocol::connection::Connection
 
 use std::sync::{Arc, mpsc as std_mpsc};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use kizuna_client_protocol::wire::{self, Unread};
-use kizuna_contract_envelope::v1::reply;
-use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{Notify, mpsc};
-use tokio_tungstenite::WebSocketStream;
-use tokio_tungstenite::tungstenite;
 
-use self::conn::Conn;
-use crate::gateway::{endpoint, ws_url};
-use kizuna_client_core::backend::{
-    Backend, BackendError, Command, CommandId, Event, Push, Refusal, Reply, SignedOutReason, Status,
-};
+use self::driver::Driver;
+use crate::gateway::{client_info, endpoint, ws_url};
+use kizuna_client_core::backend::{Backend, Command, CommandId, Event, Refusal, Status};
 use kizuna_client_core::time::Moment;
 
-mod conn;
+mod driver;
+mod socket;
 
-/// Opening a connection (TCP, TLS, upgrade, `Welcome`) gives up after this.
-pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-/// The first reconnect waits up to twice this; each attempt doubles it…
-pub const BACKOFF_BASE: Duration = Duration::from_millis(250);
-/// …up to this.
-pub const BACKOFF_MAX: Duration = Duration::from_secs(30);
-/// The connection's own pings (round trip) have this bit in their id, so
-/// they never meet the app's commands.
-const PING_BIT: u64 = 1 << 63;
-
-/// The bytes under the socket: plain TCP or TLS.
-trait Io: AsyncRead + AsyncWrite + Unpin + Send {}
-impl<T: AsyncRead + AsyncWrite + Unpin + Send> Io for T {}
-type Ws = WebSocketStream<Box<dyn Io>>;
-
-/// From the app to the connection thread.
+/// From the app to the socket thread.
 enum ToConn {
     Send(CommandId, Command),
+    /// Retry (slice 6.3): a command sent before, under its own id.
+    Resend(CommandId, Command),
     RetryNow,
     /// Connect as this session from now on (`None`: signed out).
     Session(Option<String>),
@@ -124,14 +95,14 @@ impl LiveBackend {
             tx,
             news: news.clone(),
         };
-        let conn = Conn::new(url, client_version.to_owned(), session_token, rx, out);
+        let driver = Driver::new(url, client_info(client_version), session_token, rx, out);
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
             .map_err(|e| format!("can't start the connection ({e})"))?;
         std::thread::Builder::new()
             .name("kizuna-live".to_owned())
-            .spawn(move || runtime.block_on(conn.run()))
+            .spawn(move || runtime.block_on(driver.run()))
             .map_err(|e| format!("can't start the connection ({e})"))?;
         Ok(Self {
             to_conn,
@@ -158,7 +129,7 @@ impl Backend for LiveBackend {
     fn resend(&mut self, id: CommandId, command: Command, _now: Moment) {
         let why = if id == 0 || id >= self.next_id {
             Refusal::NotResent
-        } else if self.to_conn.send(ToConn::Send(id, command)).is_err() {
+        } else if self.to_conn.send(ToConn::Resend(id, command)).is_err() {
             Refusal::NotConnected
         } else {
             return;
@@ -199,8 +170,8 @@ impl Backend for LiveBackend {
     }
 }
 
-/// What the connection thread hands the app: an event, or the reconnect
-/// it waits for, timed on this computer's clock.
+/// What the socket thread hands the app: an event, or the reconnect it
+/// waits for, timed on this computer's clock.
 enum FromConn {
     Event(Event),
     Reconnecting { attempt: u32, retry_at: Instant },
@@ -240,81 +211,6 @@ impl Out {
         let _ = self.tx.send(from);
         self.news.notify_one();
     }
-}
-
-/// How a connection (or an attempt at one) ended.
-#[derive(Debug)]
-enum End {
-    /// Gone; try again after this long (else back off).
-    Lost(Option<Duration>),
-    UpdateRequired {
-        min_client_version: String,
-        release_url: String,
-    },
-    /// The server no longer takes the session: go on signed out.
-    SignedOut(SignedOutReason),
-    /// Connect again now (the session changed).
-    Restart,
-    /// The app dropped the backend.
-    Stop,
-}
-
-/// The app's answer to `command` from the server's (the protocol's
-/// reading). One that carries a bad id isn't understood, whole: an id is
-/// never guessed or left out; the log says which answer, and why.
-fn result(command: &Command, answer: Option<reply::Result>) -> Result<Reply, BackendError> {
-    wire::reply(command, answer).map_err(|unread| {
-        if let Unread::BadId { type_url, error } = &unread {
-            warn(&format!("an answer ({type_url}) with a bad id: {error}"));
-        }
-        unread.into()
-    })
-}
-
-/// A pushed event the app knows; others (from a newer server) are
-/// skipped, and so is one this build can't read (undecodable, or with a
-/// bad id, which the log names): nothing waits on a push, so there is
-/// nobody to tell.
-fn pushed(kind: &str, payload: &[u8]) -> Option<Push> {
-    wire::push(kind, payload).unwrap_or_else(|e| {
-        warn(&format!("a pushed {kind} with a bad id, skipped: {e}"));
-        None
-    })
-}
-
-/// Says what this build couldn't read: which answer or event, and why;
-/// never its contents.
-fn warn(message: &str) {
-    eprintln!("kizuna: {message}");
-}
-
-/// Full jitter: a random wait up to [`BACKOFF_BASE`] × 2^attempt, capped.
-fn backoff(attempt: u32) -> Duration {
-    let ceiling = BACKOFF_BASE
-        .saturating_mul(1 << attempt.min(16))
-        .min(BACKOFF_MAX);
-    Duration::from_millis(fastrand::u64(0..=millis(ceiling)))
-}
-
-/// A random part of `after_ms`, so clients told together don't return
-/// together.
-fn spread(after_ms: u32) -> Duration {
-    Duration::from_millis(fastrand::u64(0..=u64::from(after_ms)))
-}
-
-/// HTTP 429's `Retry-After` (seconds), plus up to a second of jitter.
-fn retry_after(headers: &tungstenite::http::HeaderMap) -> Duration {
-    let seconds = headers
-        .get("retry-after")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.trim().parse::<u64>().ok())
-        .unwrap_or(1)
-        .min(millis(BACKOFF_MAX) / 1000);
-    Duration::from_secs(seconds) + Duration::from_millis(fastrand::u64(0..1000))
-}
-
-fn millis(d: Duration) -> u64 {
-    u64::try_from(d.as_millis()).unwrap_or(u64::MAX)
 }
 
 #[cfg(test)]

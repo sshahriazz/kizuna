@@ -12,7 +12,9 @@ use super::test_gateway::{
 };
 use super::*;
 use crate::clock::at_now;
-use kizuna_client_core::backend::{Id, IdentityCommand, IdentityReply};
+use kizuna_client_core::backend::{
+    BackendError, Id, IdentityCommand, IdentityReply, Reply, SignedOutReason,
+};
 
 async fn hello_token(ws: &mut Server) -> Vec<u8> {
     let Body::Hello(hello) = read(ws).await else {

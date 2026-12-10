@@ -16,10 +16,9 @@ use std::net::{TcpStream, ToSocketAddrs as _};
 use std::sync::Arc;
 use std::time::Duration;
 
+use kizuna_client_protocol::wire::{self, ClientInfo};
 use kizuna_contract_envelope::v1::control;
-use kizuna_contract_envelope::{
-    Body, Device, Hello, MAX_FRAME_BYTES, PROTOCOL, WS_PATH, decode, encode, frame,
-};
+use kizuna_contract_envelope::{Body, MAX_FRAME_BYTES, PROTOCOL, WS_PATH, decode, encode};
 use tungstenite::Message;
 use tungstenite::protocol::WebSocketConfig;
 
@@ -116,7 +115,8 @@ fn try_handshake(
     let (mut ws, _) = tungstenite::client::client_with_config(url.as_str(), stream, Some(config))
         .map_err(|e| Handshake::Failed(handshake_error(&e)))?;
 
-    ws.send(Message::Binary(encode(&hello(client_version, None)).into()))
+    let hello = wire::hello(&client_info(client_version), None);
+    ws.send(Message::Binary(encode(&hello).into()))
         .map_err(|e| Handshake::Failed(short(&e.to_string())))?;
 
     let answer = loop {
@@ -231,21 +231,15 @@ pub(crate) fn endpoint(url: &str) -> Result<(String, u16, bool), String> {
     Ok((host, port, secure))
 }
 
-/// What this build tells the server about itself, and who is signed in.
-pub(crate) fn hello(
-    client_version: &str,
-    session_token: Option<&str>,
-) -> kizuna_contract_envelope::Frame {
-    frame(Body::Hello(Hello {
+/// What this build tells the server about itself in `Hello`, claiming to
+/// be `client_version`: the OS and the release channel are this build's.
+/// Both the probe here and the live connection say it.
+pub(crate) fn client_info(client_version: &str) -> ClientInfo {
+    ClientInfo {
         client_version: client_version.to_owned(),
-        session_token: session_token.unwrap_or_default().as_bytes().to_vec(),
-        device: Some(Device {
-            platform: std::env::consts::OS.to_owned(),
-            os_version: String::new(),
-            channel: kizuna_build_info::CHANNEL.to_owned(),
-        }),
-        ..Hello::default()
-    }))
+        platform: std::env::consts::OS.to_owned(),
+        channel: kizuna_build_info::CHANNEL.to_owned(),
+    }
 }
 
 fn handshake_error<S: tungstenite::handshake::HandshakeRole>(
@@ -278,7 +272,7 @@ pub const CLIENT_PROTOCOL: u32 = PROTOCOL;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kizuna_contract_envelope::{Control, Frame, UpdateRequired, Welcome};
+    use kizuna_contract_envelope::{Control, Frame, Hello, UpdateRequired, Welcome, frame};
     use std::net::TcpListener;
     use std::sync::mpsc;
 

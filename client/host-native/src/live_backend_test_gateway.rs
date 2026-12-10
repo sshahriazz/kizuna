@@ -14,6 +14,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 use super::*;
 use crate::clock::at_now;
+use kizuna_client_protocol::connection::PING_BIT;
 
 pub(super) type Server = WebSocketStream<TcpStream>;
 

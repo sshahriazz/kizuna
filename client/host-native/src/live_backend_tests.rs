@@ -14,7 +14,10 @@ use super::test_gateway::{
 };
 use super::*;
 use crate::clock::at_now;
-use kizuna_client_core::backend::{ApiError, Id, MessagingCommand, MessagingReply, ServerInfo};
+use kizuna_client_core::backend::{
+    ApiError, BackendError, Id, MessagingCommand, MessagingReply, Reply, ServerInfo,
+};
+use kizuna_client_protocol::connection::PING_BIT;
 
 #[tokio::test]
 async fn it_says_hello_then_answers_pings() {
@@ -386,20 +389,53 @@ async fn a_busy_server_is_believed_about_when_to_come_back() {
     until(&mut backend, connected).await;
 }
 
+/// C10 review: a server that stops reading can't hold the socket thread.
+/// The server keeps talking (so the silence check never fires) but reads
+/// nothing; big sends fill the socket's buffers, the next write stalls
+/// past its limit (one heartbeat), and the connection is lost and comes
+/// back.
+#[tokio::test]
+async fn a_server_that_stops_reading_is_left_and_come_back_to() {
+    use futures_util::SinkExt as _;
+    use kizuna_contract_envelope::{encode, frame};
+    use tokio_tungstenite::tungstenite::Message;
+
+    let (base, mut conns) = gateway().await;
+    let mut backend = LiveBackend::start(&base).unwrap();
+    let mut ws = accept(&mut conns).await;
+    admit(&mut ws, 200).await;
+    until(&mut backend, connected).await;
+    let talking = tokio::spawn(async move {
+        let beat = encode(&frame(Body::Heartbeat(Heartbeat::default())));
+        while ws.send(Message::Binary(beat.clone().into())).await.is_ok() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    });
+
+    // 24 MiB: more than both ends' socket buffers hold.
+    let big = "x".repeat(1 << 20);
+    for _ in 0..24 {
+        let send = Command::Messaging(MessagingCommand::SendMessage {
+            channel: Id::from_bytes([4u8; 16]),
+            text: big.clone(),
+        });
+        backend.send(send, at_now());
+    }
+    let stalled = Instant::now();
+    until(&mut backend, |e| {
+        matches!(e, Event::Status(Status::Reconnecting { .. }))
+    })
+    .await;
+    assert!(stalled.elapsed() < Duration::from_secs(3));
+    talking.abort();
+
+    let mut ws = accept(&mut conns).await;
+    admit(&mut ws, 25_000).await;
+    until(&mut backend, connected).await;
+}
+
 #[test]
 fn only_server_addresses_start() {
     assert!(LiveBackend::start("ftp://example.test").is_err());
     assert!(LiveBackend::start("example.test").is_err());
-}
-
-#[test]
-fn backoff_is_jittered_and_capped() {
-    for attempt in [1, 2, 5, 30] {
-        let ceiling = (BACKOFF_BASE * (1 << attempt.min(16))).min(BACKOFF_MAX);
-        for _ in 0..50 {
-            assert!(backoff(attempt) <= ceiling);
-        }
-    }
-    let spread_out: std::collections::HashSet<_> = (0..20).map(|_| backoff(8)).collect();
-    assert!(spread_out.len() > 1, "clients don't all come back at once");
 }

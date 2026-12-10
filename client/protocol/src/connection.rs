@@ -51,6 +51,10 @@ mod session;
 /// Opening a connection (TCP, TLS, upgrade, `Welcome`) gives up after this.
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// A goodbye (close frame) to a socket already let go of is given up
+/// after this, and the socket let go of at once ([`Connection::write_limit`]).
+pub const GOODBYE_TIMEOUT: Duration = Duration::from_secs(1);
+
 /// The connection's own pings (round trip) have this bit in their id, so
 /// they never meet the app's commands.
 pub const PING_BIT: u64 = 1 << 63;
@@ -205,6 +209,26 @@ impl Connection {
             Phase::Open(session) => Some(session.next_beat()),
             Phase::Waiting { until } => Some(*until),
             Phase::Stopped | Phase::Done => None,
+        }
+    }
+
+    /// How long the host may spend writing to `socket` (or saying goodbye
+    /// on it) before giving up: a write given up on is
+    /// [`Connection::closed`] with [`Closed::Lost`], a goodbye an abandon.
+    /// While it opens: until the connect deadline (the `Hello` is part of
+    /// opening). Open: one heartbeat interval, so a server that stops
+    /// reading can't hold up the beats and their silence check. A socket
+    /// already let go of: [`GOODBYE_TIMEOUT`].
+    #[must_use]
+    pub fn write_limit(&self, socket: Socket, now: Moment) -> Duration {
+        match &self.phase {
+            Phase::Opening {
+                socket: opening,
+                deadline,
+                ..
+            } if *opening == socket => *deadline - now,
+            Phase::Open(session) if session.socket() == socket => session.heartbeat(),
+            _ => GOODBYE_TIMEOUT,
         }
     }
 
