@@ -12,7 +12,7 @@ Every screen of the desktop app was built against mock data first (ROADMAP slice
 
 ## The two files, and the check that holds them together
 
-> **Archived with v1 (task P5):** `ledger.toml`, `mock-reads.toml` and the ledger test below are in `archive/ui-v1/apps/kizuna-desktop/` and no longer run; `contracts/catalog.toml` stays, unchecked until v2 brings a check back, and `transition-ledger.md` is frozen at `ui-v1`.
+> **Archived with v1 (task P5):** `ledger.toml`, `mock-reads.toml` and the ledger test below are in `archive/ui-v1/apps/kizuna-desktop/` and no longer run, and `transition-ledger.md` is frozen at `ui-v1`. **In v2:** `cargo xtask check-catalog` keeps `contracts/catalog.toml` consistent (T0; and, since T4, what a done slice ships is spelled by a contract const: its commands, queries and events by name, an HTTP-only command, marked `http = "/path"`, and an endpoint by its path). `just ledger` (`cargo xtask ledger`, T4) reports coverage: which entries the shipped client code has a path for (a contract const it names; for entities, derived values and local state a doc comment saying ``the catalog's `X` ``), which derived values and local state nothing reads yet, and which screen-inventory items have no v2 phase ([`inventory-v2.toml`](inventory-v2.toml)). It lists those gaps (planned work) and fails only on broken data.
 
 | File | Holds |
 |---|---|

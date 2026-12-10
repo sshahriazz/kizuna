@@ -54,6 +54,51 @@ fn rust_files(dir: &Path) -> Result<Vec<PathBuf>> {
     Ok(files)
 }
 
+/// One shipped, test-stripped file of a workspace member.
+pub struct ShippedFile {
+    /// The member, as Rust spells its name (`kizuna_contract_identity`).
+    pub krate: String,
+    /// The member's directory, relative and `/`-separated (`client/core`).
+    pub dir: String,
+    /// The file, relative to the workspace root.
+    pub path: String,
+    pub file: syn::File,
+}
+
+/// The code each workspace member whose directory (relative,
+/// `/`-separated) `select` takes ships: its module tree, test code cut, as
+/// the portable scan reads it; from `cargo metadata`. Plus the files that
+/// could not be read or parsed.
+///
+/// # Errors
+/// `cargo metadata` fails.
+pub fn shipped_code(select: impl Fn(&str) -> bool) -> Result<(Vec<ShippedFile>, Vec<String>)> {
+    let ws = workspace::load()?;
+    let rel = |p: &Path| {
+        p.strip_prefix(&ws.root)
+            .unwrap_or(p)
+            .to_string_lossy()
+            .replace('\\', "/")
+    };
+    let mut problems = Vec::new();
+    let mut files = Vec::new();
+    for m in ws.members.values() {
+        let dir = rel(&m.dir);
+        if !select(&dir) {
+            continue;
+        }
+        for parsed in source_scan::module_tree(m, &rel, &mut problems) {
+            files.push(ShippedFile {
+                krate: m.name.replace('-', "_"),
+                dir: dir.clone(),
+                path: rel(&parsed.path),
+                file: parsed.file,
+            });
+        }
+    }
+    Ok((files, problems))
+}
+
 /// The portable crates' names, sorted, from `cargo metadata`; fails on a
 /// malformed `[package.metadata.kizuna]` marker.
 pub fn portable_crates() -> Result<Vec<String>> {

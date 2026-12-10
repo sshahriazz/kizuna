@@ -1,0 +1,304 @@
+# Where each screen of the frozen screen inventory (screen-inventory.md, v1's screen ids) lands in
+# v2: a step of docs/CLIENT-WORK.md. Every item and part of the inventory takes its screen's phase.
+#
+#   v1     the v1 screen id the inventory names (`Shown in`)
+#   phase  the CLIENT-WORK step that builds it in v2; left out while the plan has no step for it
+#   notes  why, where it isn't obvious
+#
+# An [[item]] (v1, name as the inventory writes it, phase, notes) gives one item or part a phase of
+# its own, where its screen's step doesn't cover it.
+#
+# `just ledger` (`cargo xtask ledger`) fails on a screen or item listed twice, one the inventory
+# doesn't have, or a phase that is not a step of the plan, and lists the inventory's items with no phase
+# (V0.3 reviews this list with the owner). The v2 app's own screen ids join each entry when the app
+# registers screens (S1).
+#
+# DRAFT, confirm at V0.3: drafted from CLIENT-WORK V2–V4 (task T4, 2026-12-10). Screens with no
+# step stay listed as gaps: nothing is dropped (owner decision), so the plan needs steps for them.
+
+# ── Onboarding ────────────────────────────────────────────────────────────
+
+[[screen]]
+v1 = "app.launch"
+phase = "V2.1"
+
+[[screen]]
+v1 = "app.update"
+phase = "V2.1"
+notes = "V2.1: updates"
+
+[[screen]]
+v1 = "onboarding.server-picker"
+phase = "V2.1"
+
+[[screen]]
+v1 = "onboarding.sign-in"
+phase = "V2.1"
+
+[[screen]]
+v1 = "onboarding.username"
+phase = "V4.12"
+notes = "V4.12: onboarding and first run (3.1); V2.1 signs in an existing account"
+
+[[screen]]
+v1 = "onboarding.join"
+phase = "V4.12"
+
+[[screen]]
+v1 = "onboarding.first-run"
+phase = "V4.12"
+
+# ── Shell ─────────────────────────────────────────────────────────────────
+
+[[screen]]
+v1 = "shell.rail"
+phase = "V2.2"
+
+[[screen]]
+v1 = "shell.sidebar"
+phase = "V2.2"
+
+[[screen]]
+v1 = "shell.main"
+phase = "V2.2"
+
+[[screen]]
+v1 = "shell.right-panel"
+phase = "V2.2"
+
+[[screen]]
+v1 = "shell.status-bar"
+phase = "V2.2"
+
+# ── Message pane ──────────────────────────────────────────────────────────
+
+[[screen]]
+v1 = "messaging.header"
+phase = "V2.2"
+notes = "V2.2's header region; its pins and details buttons open V4.7's panels"
+
+[[screen]]
+v1 = "messaging.list"
+phase = "V3.1"
+
+[[screen]]
+v1 = "messaging.typing"
+phase = "V3.1"
+
+[[screen]]
+v1 = "messaging.composer"
+phase = "V3.2"
+
+# ── Threads & DMs ─────────────────────────────────────────────────────────
+
+[[screen]]
+v1 = "messaging.thread-panel"
+phase = "V4.2"
+
+[[screen]]
+v1 = "messaging.threads"
+phase = "V4.2"
+
+[[screen]]
+v1 = "conversations.dm-list"
+phase = "V4.1"
+
+[[screen]]
+v1 = "conversations.new-dm"
+phase = "V4.1"
+
+[[screen]]
+v1 = "conversations.forum"
+phase = "V4.9"
+
+# ── People ────────────────────────────────────────────────────────────────
+
+[[screen]]
+v1 = "people.members"
+phase = "V4.4"
+
+[[screen]]
+v1 = "people.profile-card"
+phase = "V4.4"
+
+[[screen]]
+v1 = "people.profile"
+phase = "V4.4"
+
+[[screen]]
+v1 = "people.status"
+phase = "V4.4"
+
+[[screen]]
+v1 = "people.presence"
+phase = "V4.4"
+
+# ── Channel panels ────────────────────────────────────────────────────────
+
+[[screen]]
+v1 = "messaging.pins"
+phase = "V4.7"
+
+[[screen]]
+v1 = "messaging.files"
+phase = "V4.7"
+notes = "V4.7: channel details"
+
+# ── Overlays ──────────────────────────────────────────────────────────────
+
+[[screen]]
+v1 = "overlays.quick-switcher"
+phase = "V4.8"
+
+[[screen]]
+v1 = "overlays.search"
+phase = "V4.8"
+
+[[screen]]
+v1 = "overlays.emoji"
+phase = "V3.2"
+notes = "V3.2: the composer's emoji; reactions use the same picker"
+
+[[screen]]
+v1 = "overlays.invite"
+phase = "V4.5"
+
+[[screen]]
+v1 = "overlays.create-channel"
+phase = "V4.7"
+
+[[screen]]
+v1 = "overlays.confirm"
+phase = "V4.5"
+notes = "The inventory reaches it through Leave workspace (V4.5); other confirmations come with their screens"
+
+# ── Notifications ─────────────────────────────────────────────────────────
+
+[[screen]]
+v1 = "notifications.inbox"
+phase = "V4.3"
+
+[[screen]]
+v1 = "notifications.os"
+phase = "V4.3"
+
+[[screen]]
+v1 = "notifications.dnd-schedule"
+phase = "V4.3"
+
+# ── Settings: user ────────────────────────────────────────────────────────
+
+[[screen]]
+v1 = "settings.profile"
+phase = "V4.4"
+notes = "V4.4: profiles"
+
+[[screen]]
+v1 = "settings.sessions"
+phase = "V4.10"
+
+[[screen]]
+v1 = "settings.notifications"
+phase = "V4.3"
+notes = "V4.3: notification levels"
+
+[[screen]]
+v1 = "settings.appearance"
+phase = "V4.10"
+
+[[screen]]
+v1 = "settings.accessibility"
+phase = "V4.10"
+
+[[screen]]
+v1 = "settings.keybindings"
+phase = "V4.10"
+
+[[screen]]
+v1 = "settings.privacy"
+phase = "V4.10"
+notes = "V4.10 names export and erasure (14.1, 14.2); consents (14.7): see Items at the end"
+
+[[screen]]
+v1 = "settings.security"
+phase = "V4.10"
+
+# ── Settings: workspace ───────────────────────────────────────────────────
+
+[[screen]]
+v1 = "admin.overview"
+phase = "V4.5"
+
+[[screen]]
+v1 = "admin.roles"
+phase = "V4.11"
+
+[[screen]]
+v1 = "admin.channel-access"
+phase = "V4.11"
+
+[[screen]]
+v1 = "admin.members"
+phase = "V4.11"
+notes = "V4.11: moderation (kick, ban, timeout) and roles"
+
+[[screen]]
+v1 = "admin.invites"
+phase = "V4.5"
+
+[[screen]]
+v1 = "admin.moderation"
+phase = "V4.11"
+
+[[screen]]
+v1 = "admin.audit-log"
+phase = "V4.11"
+
+[[screen]]
+v1 = "admin.retention"
+notes = "14.3: no CLIENT-WORK step plans it yet"
+
+[[screen]]
+v1 = "admin.legal-holds"
+notes = "14.4: no CLIENT-WORK step plans it yet"
+
+[[screen]]
+v1 = "admin.ediscovery"
+notes = "14.5: no CLIENT-WORK step plans it yet"
+
+[[screen]]
+v1 = "admin.integrations"
+notes = "18.1, 18.2: no CLIENT-WORK step plans it yet"
+
+[[screen]]
+v1 = "admin.agents"
+phase = "V4.13"
+
+# ── Agents (Phase 19) ─────────────────────────────────────────────────────
+
+[[screen]]
+v1 = "agents.connect"
+phase = "V4.13"
+
+[[screen]]
+v1 = "agents.consent"
+phase = "V4.13"
+
+[[screen]]
+v1 = "agents.activity"
+phase = "V4.13"
+
+[[screen]]
+v1 = "agents.approvals"
+phase = "V4.13"
+
+[[screen]]
+v1 = "agents.kill-switch"
+phase = "V4.13"
+
+# ── Items unlike their screen ─────────────────────────────────────────────
+
+[[item]]
+v1 = "settings.privacy"
+name = "› consents"
+notes = "14.7: no CLIENT-WORK step plans it yet (V4.10 names 14.1 and 14.2 only)"

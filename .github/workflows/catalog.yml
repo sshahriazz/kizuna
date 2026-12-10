@@ -1,0 +1,38 @@
+name: Catalog
+
+# `cargo xtask check-catalog` reads ROADMAP.md (which slices exist, their
+# delivery order, which are done: a done slice's commands, queries and events
+# must be contract consts), and CI ignores **.md, so a ROADMAP-only change is
+# checked here. Changes to code, contracts or contracts/catalog.toml run the
+# same check in CI. Builds xtask only.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ROADMAP.md"
+      - ".github/workflows/catalog.yml"
+  pull_request:
+    paths:
+      - "ROADMAP.md"
+      - ".github/workflows/catalog.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: catalog-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
+jobs:
+  check-catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo xtask check-catalog

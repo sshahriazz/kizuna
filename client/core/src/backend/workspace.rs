@@ -129,7 +129,7 @@ pub struct ChannelRef {
 /// checked the same way the server does; `Err` is the reason to show.
 pub use kizuna_contract_directory::{MAX_NAME_CHARS as MAX_WORKSPACE_NAME, workspace_name};
 
-/// Who may create workspaces on this server (the catalog's `Policy`).
+/// Who may create workspaces on this server (the catalog's `InstancePolicy`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WorkspacePolicy {
     /// The server lets only its admins create workspaces.

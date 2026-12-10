@@ -37,9 +37,16 @@ boundaries:
 portable:
     cargo xtask check-portable-targets
 
-# The client contract catalog is consistent: unique names, references resolve, slices exist and come in order (docs/design/client-contract.md).
+# The client contract catalog is consistent: unique names, references resolve, slices exist and come in order, and what
+# done slices ship is spelled by contract consts (docs/design/client-contract.md).
 check-catalog:
     cargo xtask check-catalog
+
+# The catalog's coverage in the v2 client (CLIENT-WORK V1.8): which entries have a client path, which derived values and
+# local state nothing reads yet, which screen-inventory items have no v2 phase (docs/design/inventory-v2.toml).
+# Lists planned gaps; fails only on broken data (an unscannable file, a stale catalog tag, a bad phase).
+ledger:
+    cargo xtask ledger
 
 # Design tokens, palette and contrast pairs are fresh and match docs/04 (writes nothing).
 check-design:

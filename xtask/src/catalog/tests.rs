@@ -108,6 +108,8 @@ fn edited(from: &str, to: &str) -> Catalog {
 fn named(value: &str, wire: Option<Wire>) -> Named {
     Named {
         at: "contracts/x/src/lib.rs:1".to_owned(),
+        krate: "kizuna_contract_x".to_owned(),
+        ident: value.replace(['.', '/'], "_").to_uppercase(),
         value: value.to_owned(),
         wire,
     }
@@ -316,21 +318,131 @@ pub const THING: &str =
 pub const ANY: &str = "type.googleapis.com/kizuna.messaging.v1.Sent";
 pub const LIMIT: usize = 3;
 pub const PLAIN: &str = "Write something first.";
+/// An HTTP path.
+pub(crate) const FILE_PATH: &str = "/v1/media/files/{id}";
+pub const NOT_A_PATH: &str = "/ not a path";
 
 #[cfg(test)]
 mod tests { const T: &str = "messaging.not_real"; }
 "#;
-    let found = named_in("lib.rs", source);
-    let got: Vec<(&str, Option<Wire>)> = found.iter().map(|n| (n.value.as_str(), n.wire)).collect();
+    let found = named_in("lib.rs", "kizuna_contract_x", source);
+    let got: Vec<(&str, &str, Option<Wire>, bool)> = found
+        .iter()
+        .map(|n| (n.ident.as_str(), n.value.as_str(), n.wire, n.is_op()))
+        .collect();
     assert_eq!(
         got,
         [
-            ("messaging.send_message", Some(Wire::Command)),
-            ("messaging.message_posted", Some(Wire::Event)),
-            ("identity.thing_happened", None),
+            (
+                "SEND_MESSAGE",
+                "messaging.send_message",
+                Some(Wire::Command),
+                true
+            ),
+            (
+                "MESSAGE_POSTED",
+                "messaging.message_posted",
+                Some(Wire::Event),
+                true
+            ),
+            ("THING", "identity.thing_happened", None, true),
+            ("FILE_PATH", "/v1/media/files/{id}", None, false),
         ]
     );
     assert_eq!(found[0].at, "lib.rs:4");
+    assert!(found.iter().all(|n| n.krate == "kizuna_contract_x"));
+}
+
+/// The good probe with its command HTTP-only and its endpoint given a path.
+fn with_http(command_http: &str, endpoint_http: &str) -> Catalog {
+    let toml = GOOD
+        .replacen(
+            "idempotent = true\n",
+            &format!("idempotent = true\nhttp = \"{command_http}\"\n"),
+            1,
+        )
+        .replacen(
+            "purpose = \"who am I\"",
+            &format!("purpose = \"who am I\"\nhttp = \"{endpoint_http}\""),
+            1,
+        );
+    catalog(&toml)
+}
+
+fn good_names() -> Vec<Named> {
+    vec![
+        named("messaging.message_posted", Some(Wire::Event)),
+        named("identity.fetch_profiles", Some(Wire::Command)),
+        named("/v1/messages", None),
+        named("/v1/identity/me", None),
+    ]
+}
+
+#[test]
+fn http_paths_must_be_contract_consts() {
+    let c = with_http("/v1/messages", "/v1/identity/me");
+    assert_eq!(
+        contract_consts(&c, &roadmap(), &good_names()),
+        Vec::<String>::new()
+    );
+    let c = with_http("/v1/nowhere", "/v1/identity/me");
+    assert_one(
+        &contract_consts(&c, &roadmap(), &good_names()),
+        "command messaging.send_message: no contract const spells its http path /v1/nowhere",
+    );
+    let c = with_http("/v1/messages", "GET /v1/identity/me");
+    assert_one(
+        &contract_consts(&c, &roadmap(), &good_names()),
+        "endpoint identity.me: http = \"GET /v1/identity/me\" is not a path",
+    );
+}
+
+#[test]
+fn an_http_only_command_a_contract_spells_by_name_is_stale() {
+    let c = with_http("/v1/messages", "/v1/identity/me");
+    let mut names = good_names();
+    names.push(named("messaging.send_message", Some(Wire::Command)));
+    assert_one(
+        &contract_consts(&c, &roadmap(), &names),
+        "command messaging.send_message: marked HTTP-only",
+    );
+}
+
+#[test]
+fn a_done_slice_needs_contract_consts_unless_http_only() {
+    // 1.1 is done: its query must be spelled; 2.1's entries need not be.
+    let none: Vec<Named> = Vec::new();
+    assert_one(
+        &contract_consts(&catalog(GOOD), &roadmap(), &none),
+        "query identity.fetch_profiles: slice 1.1 is done, but no contract const spells it",
+    );
+    // A done command without a const fails; marked HTTP-only it passes.
+    let c = edited("slice = \"2.1\"\nchanges", "slice = \"1.1\"\nchanges");
+    let names = [named("identity.fetch_profiles", Some(Wire::Command))];
+    assert_one(
+        &contract_consts(&c, &roadmap(), &names),
+        "command messaging.send_message: slice 1.1 is done",
+    );
+    let c = edited(
+        "slice = \"2.1\"\nchanges",
+        "http = \"/v1/messages\"\nslice = \"1.1\"\nchanges",
+    );
+    let names = [
+        named("identity.fetch_profiles", Some(Wire::Command)),
+        named("/v1/messages", None),
+    ];
+    assert_eq!(
+        contract_consts(&c, &roadmap(), &names),
+        Vec::<String>::new()
+    );
+    // Not done yet: planned work, not a problem here.
+    assert!(contract_consts(&catalog(GOOD), &roadmap(), &names[..1]).is_empty());
+}
+
+#[test]
+fn paths_are_not_op_names_to_resolve() {
+    let names = [named("/v1/identity/me", None)];
+    assert!(contract_names_resolve(&catalog(GOOD), &names).is_empty());
 }
 
 #[test]

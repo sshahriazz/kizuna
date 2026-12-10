@@ -1,5 +1,6 @@
 //! What `check-catalog` reads: the catalog itself, the ROADMAP's slices and
-//! delivery order, and the op names the contract crates spell.
+//! delivery order, and the op names and HTTP paths the contract crates
+//! spell.
 //!
 //! Unknown keys are refused (`deny_unknown_fields`), so a typo in the
 //! catalog is an error, not a silently ignored field. Fields no rule reads
@@ -99,6 +100,10 @@ pub struct Command {
     pub emits: Vec<String>,
     #[serde(rename = "idempotent")]
     _idempotent: bool,
+    /// An HTTP-only command: the path it is sent to (a contract const
+    /// spells it), instead of a `Command.type` over the gateway.
+    #[serde(default)]
+    pub http: Option<String>,
     #[serde(default, rename = "protocol")]
     _protocol: bool,
     #[serde(default, rename = "notes")]
@@ -141,6 +146,9 @@ pub struct Endpoint {
     pub slice: String,
     #[serde(rename = "purpose")]
     _purpose: String,
+    /// The path it is served at (a contract const spells it).
+    #[serde(default)]
+    pub http: Option<String>,
     #[serde(default, rename = "protocol")]
     _protocol: bool,
     #[serde(default, rename = "notes")]
@@ -234,20 +242,33 @@ pub enum Wire {
     Event,
 }
 
-/// A `&str` const in a contract crate whose value looks like `ctx.op`.
+/// A `&str` const in a contract crate whose value is an op name (`ctx.op`)
+/// or an HTTP path (`/v1/identity/me`).
 #[derive(Debug, Clone)]
 pub struct Named {
     /// `file:line`, for the report.
     pub at: String,
+    /// The contract crate, as Rust spells it (`kizuna_contract_identity`).
+    pub krate: String,
+    /// The const's name (`FETCH_PROFILES`).
+    pub ident: String,
     pub value: String,
     /// What its doc comment says it is, if it says.
     pub wire: Option<Wire>,
 }
 
-/// The `ctx.op` string consts in one Rust source (`#[cfg(test)]` code and
-/// everything after it is skipped).
+impl Named {
+    /// An op name (`ctx.op`), not an HTTP path.
+    #[must_use]
+    pub fn is_op(&self) -> bool {
+        is_op_name(&self.value)
+    }
+}
+
+/// The op-name and HTTP-path string consts in one Rust source of crate
+/// `krate` (`#[cfg(test)]` code and everything after it is skipped).
 #[must_use]
-pub fn named_in(file: &str, source: &str) -> Vec<Named> {
+pub fn named_in(file: &str, krate: &str, source: &str) -> Vec<Named> {
     let lines: Vec<&str> = source.lines().collect();
     let mut found = Vec::new();
     let mut doc_head: Option<&str> = None;
@@ -264,12 +285,12 @@ pub fn named_in(file: &str, source: &str) -> Vec<Named> {
             continue;
         }
         let head = doc_head.take();
-        let Some((_, rest)) = code.split_once(": &str =") else {
+        let Some((decl, rest)) = code.split_once(": &str =") else {
             continue;
         };
-        if !code.contains("const ") {
+        let Some((_, ident)) = decl.split_once("const ") else {
             continue;
-        }
+        };
         // rustfmt moves a long value to the next line.
         let rest = if rest.contains('"') {
             rest
@@ -279,7 +300,7 @@ pub fn named_in(file: &str, source: &str) -> Vec<Named> {
         let Some(value) = rest.split('"').nth(1) else {
             continue;
         };
-        if !is_op_name(value) {
+        if !is_op_name(value) && !is_http_path(value) {
             continue;
         }
         let wire = head.and_then(|h| {
@@ -293,6 +314,8 @@ pub fn named_in(file: &str, source: &str) -> Vec<Named> {
         });
         found.push(Named {
             at: format!("{file}:{}", i + 1),
+            krate: krate.to_owned(),
+            ident: ident.trim().to_owned(),
             value: value.to_owned(),
             wire,
         });
@@ -312,22 +335,39 @@ fn is_op_name(value: &str) -> bool {
         .is_some_and(|(a, b)| snake(a) && snake(b))
 }
 
-/// Every `ctx.op` const in `contracts/*/src`, test files left out.
+/// `/` and then path characters (`/v1/media/files/{id}`): no spaces, no
+/// query.
+#[must_use]
+pub fn is_http_path(value: &str) -> bool {
+    value.len() > 1
+        && value.starts_with('/')
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '_' | '.' | '{' | '}'))
+}
+
+/// Every op-name and HTTP-path const in `contracts/*/src`, test files left
+/// out.
 ///
 /// # Errors
-/// A directory or file can't be read.
+/// A directory or file can't be read, or a contract's manifest has no
+/// package name.
 pub fn contract_names(root: &Path) -> Result<Vec<Named>> {
     let mut files = Vec::new();
     let contracts = root.join("contracts");
     for entry in std::fs::read_dir(&contracts).context("reading contracts/")? {
-        let src = entry?.path().join("src");
+        let dir = entry?.path();
+        let src = dir.join("src");
         if src.is_dir() {
-            rust_files(&src, &mut files)?;
+            let krate = package_name(&dir)?.replace('-', "_");
+            let mut own = Vec::new();
+            rust_files(&src, &mut own)?;
+            files.extend(own.into_iter().map(|f| (f, krate.clone())));
         }
     }
     files.sort();
     let mut names = Vec::new();
-    for path in files {
+    for (path, krate) in files {
         let name = path
             .file_name()
             .and_then(|n| n.to_str())
@@ -341,12 +381,30 @@ pub fn contract_names(root: &Path) -> Result<Vec<Named>> {
             .display()
             .to_string();
         let text = std::fs::read_to_string(&path).with_context(|| format!("reading {shown}"))?;
-        names.extend(named_in(&shown, &text));
+        names.extend(named_in(&shown, &krate, &text));
     }
     if names.is_empty() {
         bail!("no op names found under contracts/*/src");
     }
     Ok(names)
+}
+
+/// `[package] name` of the crate in `dir`.
+fn package_name(dir: &Path) -> Result<String> {
+    #[derive(Deserialize)]
+    struct Manifest {
+        package: Package,
+    }
+    #[derive(Deserialize)]
+    struct Package {
+        name: String,
+    }
+    let path = dir.join("Cargo.toml");
+    let text =
+        std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+    let manifest: Manifest =
+        toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
+    Ok(manifest.package.name)
 }
 
 fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {

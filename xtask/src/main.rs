@@ -7,7 +7,11 @@
 //!                          durations outside the kit's token layer, no animation outside the kit,
 //!                          files ≤ 500 lines, no naming the active identity, no cached theme values,
 //!                          the press core's a11y slot, no kit state types outside the kit
-//! check-catalog            contracts/catalog.toml is consistent (docs/design/client-contract.md)
+//! check-catalog            contracts/catalog.toml is consistent (docs/design/client-contract.md),
+//!                          and what done slices ship is spelled by contract consts
+//! ledger                   the catalog's coverage in the v2 client: client paths, unread derived
+//!                          values and local state, inventory items without a v2 phase (lists gaps;
+//!                          fails only on broken data; `just ledger`)
 //! check-portable-targets   every portable crate lints clean (clippy) for wasm32 (ADR 038; `just portable`)
 //! licence-gate-selftest    prove cargo-deny rejects GPL/AGPL/BUSL/SSPL/LGPL crates
 //! licences [--check]       generate (or verify) apps/*/licenses.json via cargo-about
@@ -20,6 +24,7 @@
 mod boundaries;
 mod catalog;
 mod infra_licences;
+mod ledger;
 mod licence_gate;
 mod licences;
 mod portable_targets;
@@ -33,6 +38,7 @@ fn main() -> ExitCode {
     let result = match args.first().map(String::as_str) {
         Some("check-boundaries") => boundaries::run(),
         Some("check-catalog") => catalog::run(),
+        Some("ledger") => ledger::run(),
         Some("check-portable-targets") => portable_targets::run(),
         Some("licence-gate-selftest") => licence_gate::run(),
         Some("licences") => licences::run(args.get(1).is_some_and(|a| a == "--check")),
@@ -43,7 +49,7 @@ fn main() -> ExitCode {
         Some("sqlx-prepare") => sqlx_prepare::run(args.get(1).is_some_and(|a| a == "--check")),
         _ => {
             eprintln!(
-                "usage: cargo xtask <check-boundaries | check-catalog | check-portable-targets | licence-gate-selftest | licences [--check] | check-infra-licences | version | changelog <section> | release X.Y.Z | sqlx-prepare [--check]>"
+                "usage: cargo xtask <check-boundaries | check-catalog | ledger | check-portable-targets | licence-gate-selftest | licences [--check] | check-infra-licences | version | changelog <section> | release X.Y.Z | sqlx-prepare [--check]>"
             );
             return ExitCode::from(2);
         }

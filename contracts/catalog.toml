@@ -16,6 +16,10 @@
 # delivery order, whose items need it. Later slices reuse it and may extend it (see `notes`).
 # `protocol = true` marks entries the protocol itself needs (Hello, resume, resync, heartbeat,
 # subscriptions, session revoke) even where no screen names them.
+# `http = "/path"` on a command marks it HTTP-only: it is a request to that path, not a
+# `Command.type` over the gateway, so no contract const spells its name. On an endpoint it is the
+# path it is served at. Either way a contract const spells the path (`cargo xtask check-catalog`),
+# and the client's path to the entry is the code that names that const (`just ledger`).
 #
 # Not here, on purpose: the envelope frames (Hello, Welcome, Heartbeat, Control; contracts/envelope)
 # are carried by the `infra.gateway` endpoint; the jobs and crypto schemas have nothing on the
@@ -23,9 +27,12 @@
 # lives under identity, typing under messaging, and each search query under the context whose
 # data it returns.
 #
-# Read with v1's ledger.toml, which apps/kizuna-desktop/tests/ledger.rs checked against it (`just
-# ledger`); both are archived in archive/ui-v1/ and docs/design/transition-ledger.md is frozen at
-# `ui-v1` (task P5). The method: docs/design/client-contract.md.
+# `cargo xtask check-catalog` keeps it consistent (names, references, slices, delivery order, the
+# contract consts); `just ledger` (`cargo xtask ledger`) lists its coverage in the v2 client: which
+# entries have a client path, which derived values and local state nothing reads yet, and which
+# screen-inventory items have a v2 phase (docs/design/inventory-v2.toml). v1's ledger.toml and its
+# test are archived in archive/ui-v1/ and docs/design/transition-ledger.md is frozen at `ui-v1`
+# (task P5). The method: docs/design/client-contract.md.
 
 # ── Contexts ──────────────────────────────────────────────────────────────
 
@@ -754,6 +761,7 @@ slice = "3.1"
 changes = ["Session"]
 emits = ["identity.session_revoked"]
 idempotent = true
+http = "/v1/identity/sign-out"
 notes = "Revokes this device's session (reason logout); its connections get Control.SignedOut; the local cache is wiped. 3.1: POST /v1/identity/sign-out (HTTP, with the session) until commands travel over the gateway."
 
 [[command]]
@@ -2512,18 +2520,21 @@ name = "infra.readiness"
 context = "infra"
 slice = "0.2"
 purpose = "GET /readyz: is the server up and ready (the server picker's 'Reachable · 38 ms')"
+http = "/readyz"
 
 [[endpoint]]
 name = "infra.diagnostics"
 context = "infra"
 slice = "0.3"
 purpose = "GET /diagz: versions, uptime, CPU/RSS, environment, the last trace id (Diagnostics)"
+http = "/diagz"
 
 [[endpoint]]
 name = "infra.gateway"
 context = "infra"
 slice = "2.2"
 purpose = "wss:// realtime connection: Hello (version, device, resume token) / Welcome / Heartbeat (head seqs) / Control (Reconnect, Resync, RateLimited, UpdateRequired), carrying every command, reply and event. 2.2: the version handshake (Hello → Welcome or UpdateRequired). 2.3: kept open as the session (anonymous until 3.1): heartbeats both ways, gateway.ping, RATE_LIMITED per session and command class, HTTP 429 per IP before the upgrade, Control.Reconnect when draining; commands the server lacks answer UNAVAILABLE (the desktop's mock answers them meanwhile)"
+http = "/ws"
 protocol = true
 
 [[endpoint]]
@@ -2531,6 +2542,7 @@ name = "identity.sign_in_config"
 context = "identity"
 slice = "3.1"
 purpose = "GET /v1/identity/sign-in-config, unauthenticated: the identity server's issuer, the OIDC public client id and scopes; the server picker shows the identity host from it, and the browser opens its sign-in or, with prompt=create, its sign-up page"
+http = "/v1/identity/sign-in-config"
 
 [[endpoint]]
 name = "identity.oidc_callback"
@@ -2543,18 +2555,21 @@ name = "identity.exchange_token"
 context = "identity"
 slice = "3.1"
 purpose = "POST /v1/identity/exchange: trades the identity server's ID token (after the PKCE code exchange) and the device for a kizuna session token, kept in the OS keychain; a first sign-in (also right after sign-up) creates the principal from (issuer, subject) with a proposed username"
+http = "/v1/identity/exchange"
 
 [[endpoint]]
 name = "identity.confirm_username"
 context = "identity"
 slice = "3.1"
 purpose = "POST /v1/identity/username (session): keeps the @username, once, right after the first sign-in; then it's fixed (USERNAME_FIXED). Taken and reserved names say so"
+http = "/v1/identity/username"
 
 [[endpoint]]
 name = "identity.me"
 context = "identity"
 slice = "3.1"
 purpose = "GET /v1/identity/me (session): who the session is (principal id, username, whether it is confirmed, display name)"
+http = "/v1/identity/me"
 
 
 [[endpoint]]
@@ -2562,30 +2577,35 @@ name = "directory.preview_invite"
 context = "directory"
 slice = "4.2"
 purpose = "unauthenticated, rate-limited per IP: previews an invite (workspace, inviter, member count, expiry, or why it can't be used) before the person signs in; joining is directory.accept_invite once signed in"
+http = "/v1/invites/{code}"
 
 [[endpoint]]
 name = "media.upload"
 context = "media"
 slice = "11.1"
 purpose = "POST /v1/media/uploads/{id} with the upload token (Bearer): the file's raw bytes, checked as they stream (real type from its bytes, programs refused, exact size), encrypted in 64 KiB chunks and stored once; answers the file (protobuf) or a status with a MediaError (JSON). Built in 11.1; a preview (11.2) goes up the same way and must also fit its file (not_allowed BAD_PREVIEW)."
+http = "/v1/media/uploads/{id}"
 
 [[endpoint]]
 name = "media.download"
 context = "media"
 slice = "11.1"
 purpose = "GET /v1/media/files/{id}?token= (a media.authorize_downloads grant): streams the file decrypted; image, video and audio types inline, everything else as an octet-stream attachment, always nosniff with a sandboxing CSP. Built in 11.1; previews (11.2) are files of their own, read the same way. Range requests wait for the desktop's video player."
+http = "/v1/media/files/{id}"
 
 [[endpoint]]
 name = "readstate.unsubscribe_digest"
 context = "readstate"
 slice = "13.4"
 purpose = "GET / POST /v1/email/unsubscribe?t= (the signed token every digest carries; no session): GET shows one Unsubscribe button, POST (it, or a mail client's one-click unsubscribe, RFC 8058) turns the email digest off and the person's sessions hear readstate.notification_prefs_updated. Built 13.4."
+http = "/v1/email/unsubscribe"
 
 [[endpoint]]
 name = "compliance.download_export"
 context = "compliance"
 slice = "14.1"
 purpose = "downloads a ready data export or eDiscovery export (expiring link: 7 days for 'export my data'). Built 14.1: GET /v1/compliance/exports/{id} with Authorization: Bearer and the session token of the person who asked (no token in the URL); 200 application/zip streamed as it is opened, as often as they like until download_expires_at_ms; 401 without a session, one 404 for not theirs, not ready or expired, 503 when storage or keys are down. Each download audited (privacy.export_downloaded)."
+http = "/v1/compliance/exports/{id}"
 
 # ── Local (client-only) ───────────────────────────────────────────────────
 

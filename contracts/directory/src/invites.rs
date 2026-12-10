@@ -14,7 +14,11 @@ pub const PREVIEW_PATH: &str = "/v1/invites/{code}";
 /// The preview's URL for `code` under the server's base URL.
 #[must_use]
 pub fn preview_url(base: &str, code: &str) -> String {
-    format!("{}/v1/invites/{code}", base.trim_end_matches('/'))
+    format!(
+        "{}{}",
+        base.trim_end_matches('/'),
+        PREVIEW_PATH.replace("{code}", code)
+    )
 }
 
 /// Characters in a code.
@@ -251,6 +255,14 @@ pub const UNKNOWN: &str = "There's no invite with that code. Check it, or ask fo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_preview_url_is_its_path_under_the_base() {
+        assert_eq!(
+            preview_url("https://kizuna.example/", "ABCDEFGHJKMN"),
+            "https://kizuna.example/v1/invites/ABCDEFGHJKMN"
+        );
+    }
 
     #[test]
     fn codes_are_twelve_unambiguous_characters() {

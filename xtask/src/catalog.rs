@@ -15,29 +15,53 @@
 //!    another entry (or is marked `protocol = true`);
 //! 5. every op name a contract crate spells (`ctx.op` for a catalog context)
 //!    is a catalog entry, and one documented as `Command.type` is a command
-//!    or query, one documented as `Event.type` an event.
+//!    or query, one documented as `Event.type` an event;
+//! 6. what a done slice ships is spelled by a contract const: its commands,
+//!    queries and events by name, an HTTP-only command (`http = "/path"`)
+//!    and an endpoint with an `http` path by that path ([`consts`]).
 //!
-//! Whether each derived value, command, query, endpoint and local state is
-//! *used* was judged by v1's screen ledger (what each screen reads, sends
-//! and queries); without a client there is nothing sound to judge it by, so
-//! that waits for the v2 client (task T4).
+//! Whether each entry has a client path, and whether each derived value
+//! and local state is read, is coverage, not consistency: `cargo xtask
+//! ledger` (`just ledger`) lists it (task T4).
 
-mod model;
+mod consts;
+pub(crate) mod model;
 #[cfg(test)]
 mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
 
+use consts::contract_consts;
 use model::{Catalog, LOCAL, Named, Roadmap, Wire, contract_names};
 
-pub fn run() -> Result<bool> {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+/// The workspace root (xtask's parent directory).
+///
+/// # Errors
+/// xtask has no parent directory.
+pub fn root() -> Result<PathBuf> {
+    Ok(PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .context("workspace root")?
-        .to_path_buf();
+        .to_path_buf())
+}
+
+/// What the catalog rules read: the catalog, the ROADMAP and the contract
+/// crates' consts.
+pub struct Loaded {
+    pub catalog: Catalog,
+    pub roadmap: Roadmap,
+    pub names: Vec<Named>,
+}
+
+/// Reads and parses the catalog, the ROADMAP and the contract consts.
+///
+/// # Errors
+/// A file can't be read or parsed, or the ROADMAP's slice table was not
+/// found.
+pub fn load(root: &Path) -> Result<Loaded> {
     let read = |path: &str| {
         std::fs::read_to_string(root.join(path)).with_context(|| format!("reading {path}"))
     };
@@ -50,19 +74,33 @@ pub fn run() -> Result<bool> {
             roadmap.done.len()
         );
     }
-    let names = contract_names(&root)?;
+    let names = contract_names(root)?;
+    Ok(Loaded {
+        catalog,
+        roadmap,
+        names,
+    })
+}
+
+pub fn run() -> Result<bool> {
+    let Loaded {
+        catalog,
+        roadmap,
+        names,
+    } = load(&root()?)?;
     let problems = check(&catalog, &roadmap, &names);
     for p in &problems {
         println!("✗ {p}");
     }
     if problems.is_empty() {
         println!(
-            "catalog ok: {} commands, {} events, {} queries, {} endpoints; {} contract-crate names checked",
+            "catalog ok: {} commands, {} events, {} queries, {} endpoints; {} contract-crate op names and {} HTTP paths checked",
             catalog.command.len(),
             catalog.event.len(),
             catalog.query.len(),
             catalog.endpoint.len(),
-            names.len()
+            names.iter().filter(|n| n.is_op()).count(),
+            names.iter().filter(|n| !n.is_op()).count()
         );
     }
     Ok(problems.is_empty())
@@ -76,6 +114,7 @@ pub fn check(c: &Catalog, rm: &Roadmap, names: &[Named]) -> Vec<String> {
     problems.extend(in_delivery_order(c, rm));
     problems.extend(nothing_dead(c));
     problems.extend(contract_names_resolve(c, names));
+    problems.extend(contract_consts(c, rm, names));
     problems
 }
 
@@ -330,7 +369,7 @@ pub fn contract_names_resolve(c: &Catalog, names: &[Named]) -> Vec<String> {
     let ix = Index::new(c);
     let contexts: BTreeSet<&str> = c.context.iter().map(|x| x.name.as_str()).collect();
     let mut problems = Vec::new();
-    for n in names {
+    for n in names.iter().filter(|n| n.is_op()) {
         let Some((ctx, _)) = n.value.split_once('.') else {
             continue;
         };

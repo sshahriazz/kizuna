@@ -127,7 +127,7 @@ just serve      # http://127.0.0.1:7400/livez, /readyz and /diagz; telemetry to 
 just e2e        # builds, runs doctor, starts serve, asserts /livez and /readyz
 ```
 
-v1's desktop recipes (`just desktop`, `gallery`, `bench-list`, `bench-app`, `a11y`, `shots`, `inventory`, `ledger`, `package`) are archived with v1 (task P5): run them in a worktree of the `ui-v1` tag ([archive/ui-v1/README.md](../archive/ui-v1/README.md)). v2's app brings its own.
+v1's desktop recipes (`just desktop`, `gallery`, `bench-list`, `bench-app`, `a11y`, `shots`, `inventory`, `ledger`, `package`) are archived with v1 (task P5): run them in a worktree of the `ui-v1` tag ([archive/ui-v1/README.md](../archive/ui-v1/README.md)). v2's app brings its own; `just ledger` is already v2's: the catalog's coverage in the client (task T4).
 
 **Signing in for real (slice 3.1; v1's app, from the `ui-v1` tag).** With a server (`KIZUNA_SERVER_URL=https://kizuna-dev.bitbound.app just desktop`, or a dev release) the app opens at onboarding until someone signs in: Sign in or Create an account opens the identity server (`idm-dev.bitbound.app`, Kizuna-branded) in your browser, which comes back to the app on `127.0.0.1`; a new account then chooses its username (once). The session is kept in the macOS Keychain (item "Kizuna Dev" for dev releases, "Kizuna" for prod releases and local builds; `KIZUNA_NO_KEYCHAIN=1` keeps it in memory, for scripted runs), so the next start is signed in. Dev sign-up emails go to Mailpit (`mail-dev.bitbound.app`). A plain `just desktop` without a server stays on the mock.
 

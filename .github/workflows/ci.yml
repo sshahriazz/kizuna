@@ -8,6 +8,7 @@ name: CI
 # Server image workflow. Licences and advisories: the Licences workflow (when
 # dependencies change). The server's load budget on one CPU and 2 GB (slice
 # 6.1): the Loadgen workflow. Docs-only design changes: the Design workflow.
+# ROADMAP-only changes (check-catalog reads the ROADMAP): the Catalog workflow.
 on:
   push:
     branches: [main]
