@@ -239,7 +239,12 @@ def checks():
     # The ring inside a menu's or list box's highlighted row (§9.9 Menu, §10.3 Rows).
     c += [("focus-ring", "bg-hover@bg-overlay", UI)]
     c += [("accent-solid", bg, UI) for bg in ("bg-app", "bg-rail", "bg-sidebar", "bg-raised", "mention-bg")]
-    c += [("unread-dot", bg, UI) for bg in ("bg-rail", "bg-sidebar", "bg-selected")]
+    # The unread dot also ends unread rows on the page (the inbox's tall rows, §9.4); a row's
+    # detail and time stay text-muted while it is pressed there.
+    c += [("unread-dot", bg, UI) for bg in ("bg-rail", "bg-sidebar", "bg-selected", "bg-app")]
+    c += [("text-muted", "bg-pressed@bg-app", TEXT)]
+    # A row's actions (icon buttons) under the pointer, on the row's own hover layer (the inbox).
+    c += [("text-primary", f"{layer}@bg-hover@bg-app", TEXT) for layer in ("bg-hover", "bg-pressed")]
     c += [("badge-text", "badge-bg", TEXT)] + [("badge-bg", bg, UI) for bg in ("bg-rail", "bg-sidebar", "bg-selected")]
     c += [(f"presence-{p}", bg, UI) for p in ("online", "idle", "dnd", "offline")
           for bg in ("bg-sidebar", "bg-app", "bg-raised", "bg-overlay")]

@@ -5,7 +5,9 @@
 //!   `text-secondary`, then its content `space-4` below, its parts `space-6` apart (form
 //!   sections, §5).
 //! - A **label** section: a group label over list rows (results, members, a sidebar's groups):
-//!   `caption` in `text-muted` on a `size-row-section` row, inset like the rows' text when it
+//!   `caption` at its category weight in `text-muted` on a `size-row-section` row (§9.4: a
+//!   section header's row with no chevron and no button; the collapsible header is
+//!   `list_item::SectionHeader`), inset like the rows' text when it
 //!   sits over rows, and no heading: the label names its group. Its rows follow directly.
 
 use gpui::prelude::FluentBuilder as _;
@@ -124,7 +126,9 @@ impl RenderOnce for Section {
                         .min_h(theme.size.row_section)
                         .min_w_0()
                         .when(self.row_inset, |el| el.px(s.row_x))
-                        .type_style(&theme.text.caption)
+                        // The section header's row without its chevron (§9.4 "Section header":
+                        // a group label is the same row), so the same category weight.
+                        .type_style(&theme.text.caption_category)
                         .text_color(c.text_muted)
                         .child(div().min_w_0().truncate().child(self.title)),
                 )

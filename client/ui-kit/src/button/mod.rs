@@ -40,6 +40,9 @@ use gpui::{
 pub use icon_button::{IconButton, IconButtonSize, icon_button};
 pub use joined::{Joint, joined};
 pub use style::ButtonStyle;
+/// A button style's press-core layers, for kit parts drawn as a button with content of their own
+/// (the jump pill's number cross-fades, docs/04 §7.3 row 33).
+pub(crate) use style::layers as style_layers;
 
 /// What a button opens ([`Button::popup`], [`IconButton::popup`]).
 pub use crate::press::Popup;

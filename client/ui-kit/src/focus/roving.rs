@@ -1,7 +1,12 @@
 //! Roving focus (docs/04 §11.2): a composite widget is one Tab stop; arrows, Home and End move
 //! inside it, and typing jumps to a matching item.
 
-use gpui::{App, Context, FocusHandle, InteractiveElement, KeyDownEvent, SharedString, Window};
+use std::sync::Arc;
+
+use gpui::{
+    App, Context, ElementId, Entity, FocusHandle, InteractiveElement, KeyDownEvent, SharedString,
+    Window,
+};
 
 use super::{ROVING, ROVING_BOTH, ROVING_ROW, TypeAhead, name_with};
 use crate::ActiveTheme as _;
@@ -147,6 +152,36 @@ impl RovingList {
         }
     }
 
+    /// The items are now `labels` (a sidebar section collapsed or expanded, a toolbar's tools
+    /// changed). An item whose label stays keeps its handle, so focus on it stays put and it
+    /// stays the active item (WAI-ARIA: focus is never lost); new items get new handles.
+    pub fn set_labels(&mut self, labels: Vec<SharedString>, cx: &mut App) {
+        if labels == self.labels {
+            return;
+        }
+        let active = self.labels.get(self.roving.active()).cloned();
+        let mut kept: Vec<(SharedString, FocusHandle)> =
+            self.labels.drain(..).zip(self.handles.drain(..)).collect();
+        self.handles = labels
+            .iter()
+            .map(|label| match kept.iter().position(|(l, _)| l == label) {
+                Some(i) => kept.swap_remove(i).1,
+                None => {
+                    let handle = cx.focus_handle();
+                    name_with(&handle, || format!("option:{label}"), cx);
+                    handle
+                }
+            })
+            .collect();
+        let index = active
+            .and_then(|active| labels.iter().position(|l| *l == active))
+            .unwrap_or(0);
+        self.roving.set_len(labels.len());
+        self.roving.select(index);
+        self.labels = labels;
+        self.type_ahead.reset();
+    }
+
     /// Makes `index` active without moving focus (the current selection, say).
     pub fn select(&mut self, index: usize) {
         self.roving.select(index);
@@ -253,6 +288,49 @@ where
                 cx.notify();
             }
         }))
+}
+
+/// The roving list of a stateless element (a toolbar's tools, a list box drawn by
+/// `RenderOnce`), kept beside it under its element `id` for items named `labels`. When they
+/// change, items whose labels stay keep their handles ([`RovingList::set_labels`]), so focus
+/// on them stays. Follows focus moved by a click. A view that draws many items (the sidebar) keeps its own [`RovingList`] and uses
+/// [`roving`], so nothing is collected each frame.
+pub fn keyed(
+    id: &ElementId,
+    labels: Vec<SharedString>,
+    wrap: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> Entity<RovingList> {
+    let key = ElementId::NamedChild(Arc::new(id.clone()), SharedString::new_static("roving"));
+    let fresh = labels.clone();
+    let state = window.use_keyed_state(key, cx, move |_, cx| RovingList::new(fresh, wrap, cx));
+    if state.read(cx).labels() != labels.as_slice() {
+        state.update(cx, |list, cx| list.set_labels(labels, cx));
+    }
+    state.update(cx, |list, _| list.sync(window));
+    state
+}
+
+/// Makes `element` the container of a [`keyed`] roving list: the arrows of `axis`, Home and End
+/// move between its items (no type-ahead: a toolbar's letters are its tools' shortcuts).
+pub fn keyed_keys<E: InteractiveElement>(element: E, axis: Axis, list: &Entity<RovingList>) -> E {
+    let step = |step: Step| {
+        let list = list.clone();
+        move |window: &mut Window, cx: &mut App| {
+            list.update(cx, |list, cx| {
+                list.go(step, window, cx);
+            });
+        }
+    };
+    let (next, prev) = (step(Step::Next), step(Step::Prev));
+    let (first, last) = (step(Step::First), step(Step::Last));
+    element
+        .key_context(axis.key_context())
+        .on_action(move |_: &SelectNext, window, cx| next(window, cx))
+        .on_action(move |_: &SelectPrev, window, cx| prev(window, cx))
+        .on_action(move |_: &SelectFirst, window, cx| first(window, cx))
+        .on_action(move |_: &SelectLast, window, cx| last(window, cx))
 }
 
 /// The printable letter or digit of a plain keystroke (no ⌘, Ctrl, ⌥ or fn), for type-ahead.

@@ -37,6 +37,10 @@ pub enum IconButtonSize {
     Small,
     /// Floating and selection toolbars: `size-tool`, the icon `size-icon-md`.
     Tool,
+    /// Inside a row or a section header (a row's actions, a section's `plus`): the icon
+    /// `size-icon-sm` in a box the minimum target wide (24 × 24, §4), so a small drawing keeps a
+    /// whole target.
+    Row,
 }
 
 impl IconButtonSize {
@@ -47,6 +51,7 @@ impl IconButtonSize {
             Self::Default => theme.size.icon_button,
             Self::Small => theme.size.control_sm,
             Self::Tool => theme.size.tool,
+            Self::Row => theme.size.min_target,
         }
     }
 
@@ -56,6 +61,7 @@ impl IconButtonSize {
         match self {
             Self::Default | Self::Small => IconSize::Control,
             Self::Tool => IconSize::Md,
+            Self::Row => IconSize::Sm,
         }
     }
 }
@@ -381,6 +387,7 @@ mod tests {
                     IconButtonSize::Default,
                     IconButtonSize::Small,
                     IconButtonSize::Tool,
+                    IconButtonSize::Row,
                 ] {
                     assert!(size.side(&theme) >= theme.size.min_target, "{size:?}");
                 }

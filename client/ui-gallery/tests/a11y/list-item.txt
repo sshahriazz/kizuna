@@ -1,0 +1,37 @@
+Group "List item"
+  ListBox "Channel actions"
+    ListBoxOption "Mark as read" · focusable
+    ListBoxOption "Mute channel" · selected · focusable
+    ListBoxOption "Copy link" · focusable
+    ListBoxOption "Delete channel" · focusable
+  Button "Ada Lovelace, ada" · focusable
+  Button "Grace Hopper, grace, unread" · focusable
+  Button "Katherine Johnson, 09:41" · focusable
+  Button "Ada mentioned you in #design, Can you look at the new tokens before the review?, unread, 09:41" · focusable
+    Button "Mark as read"
+  Button "Grace replied in launch-plan, Shipping on Thursday works for me., 09:41" · focusable
+    Button "Mark as read"
+  Image "Nav, Hover"
+  Image "Nav, Pressed"
+  Image "Nav, Focus"
+  Image "Nav, Hover"
+  Image "Nav, Focus"
+  Image "Nav, Hover"
+  Image "Menu, Hover"
+  Image "Menu, Pressed"
+  Image "Menu, Focus"
+  Image "Menu, Hover"
+  Image "Menu, Focus"
+  Image "Menu, Hover"
+  Image "Line, Hover"
+  Image "Line, Pressed"
+  Image "Line, Focus"
+  Image "Line, Hover"
+  Image "Line, Focus"
+  Image "Line, Hover"
+  Image "Tall, Hover"
+  Image "Tall, Pressed"
+  Image "Tall, Focus"
+  Image "Tall, Hover"
+  Image "Tall, Focus"
+  Image "Tall, Hover"

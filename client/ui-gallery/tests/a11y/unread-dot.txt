@@ -1,0 +1,4 @@
+Group "Unread dot"
+  Image "Unread"
+  Image "Unread"
+  Image "Unread"

@@ -290,6 +290,10 @@ Columns: result, foreground, background, foreground hex, background hex, ratio, 
  PASS unread-dot           bg-rail                            #cc1182 #f2ecf6   4.56  3.0
  PASS unread-dot           bg-sidebar                         #cc1182 #f8f4fc   4.87  3.0
  PASS unread-dot           bg-selected                        #cc1182 #ffdcea   4.20  3.0
+ PASS unread-dot           bg-app                             #cc1182 #fdfbff   5.14  3.0
+ PASS text-muted           bg-pressed@bg-app                  #5f5765 #e4dee8   5.24  4.5
+ PASS text-primary         bg-hover@bg-hover@bg-app           #221927 #e2dbe6  12.54  4.5
+ PASS text-primary         bg-pressed@bg-hover@bg-app         #221927 #d8cfdd  11.23  4.5
  PASS badge-text           badge-bg                           #ffffff #cc1182   5.29  4.5
  PASS badge-bg             bg-rail                            #cc1182 #f2ecf6   4.56  3.0
  PASS badge-bg             bg-sidebar                         #cc1182 #f8f4fc   4.87  3.0
@@ -310,7 +314,7 @@ Columns: result, foreground, background, foreground hex, background hex, ratio, 
  PASS presence-offline     bg-app                             #857c8c #fdfbff   3.88  3.0
  PASS presence-offline     bg-raised                          #857c8c #fefdff   3.94  3.0
  PASS presence-offline     bg-overlay                         #857c8c #ffffff   3.99  3.0
-Light                  303 of 303 pass
+Light                  307 of 307 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #f7ebff #110a15  16.96  4.5
@@ -596,6 +600,10 @@ Light                  303 of 303 pass
  PASS unread-dot           bg-rail                            #f978b6 #110a15   7.78  3.0
  PASS unread-dot           bg-sidebar                         #f978b6 #131114   7.50  3.0
  PASS unread-dot           bg-selected                        #f978b6 #4a012c   6.30  3.0
+ PASS unread-dot           bg-app                             #f978b6 #1a161c   7.14  3.0
+ PASS text-muted           bg-pressed@bg-app                  #b3aab8 #353137   5.69  4.5
+ PASS text-primary         bg-hover@bg-hover@bg-app           #f7ebff #39343b  10.58  4.5
+ PASS text-primary         bg-pressed@bg-hover@bg-app         #f7ebff #433f45   8.98  4.5
  PASS badge-text           badge-bg                           #131114 #f978b6   7.50  4.5
  PASS badge-bg             bg-rail                            #f978b6 #110a15   7.78  3.0
  PASS badge-bg             bg-sidebar                         #f978b6 #131114   7.50  3.0
@@ -616,7 +624,7 @@ Light                  303 of 303 pass
  PASS presence-offline     bg-app                             #8b8292 #1a161c   4.85  3.0
  PASS presence-offline     bg-raised                          #8b8292 #221d25   4.49  3.0
  PASS presence-offline     bg-overlay                         #8b8292 #29242d   4.12  3.0
-Dark                   303 of 303 pass
+Dark                   307 of 307 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #0f0813 #f8f4fc  18.17  7.0
@@ -902,6 +910,10 @@ Dark                   303 of 303 pass
  PASS unread-dot           bg-rail                            #810850 #f8f4fc   9.28  4.5
  PASS unread-dot           bg-sidebar                         #810850 #fdfbff   9.80  4.5
  PASS unread-dot           bg-selected                        #810850 #ffe7f0   8.61  4.5
+ PASS unread-dot           bg-app                             #810850 #ffffff  10.08  4.5
+ PASS text-muted           bg-pressed@bg-app                  #3a323f #e0dae3   8.96  7.0
+ PASS text-primary         bg-hover@bg-hover@bg-app           #0f0813 #ded7e1  14.01  7.0
+ PASS text-primary         bg-pressed@bg-hover@bg-app         #0f0813 #d2c9d6  12.27  7.0
  PASS badge-text           badge-bg                           #ffffff #8b0657   9.29  7.0
  PASS badge-bg             bg-rail                            #8b0657 #f8f4fc   8.55  4.5
  PASS badge-bg             bg-sidebar                         #8b0657 #fdfbff   9.03  4.5
@@ -922,7 +934,7 @@ Dark                   303 of 303 pass
  PASS presence-offline     bg-app                             #56505b #ffffff   7.79  4.5
  PASS presence-offline     bg-raised                          #56505b #ffffff   7.79  4.5
  PASS presence-offline     bg-overlay                         #56505b #ffffff   7.79  4.5
-High contrast light    303 of 303 pass
+High contrast light    307 of 307 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -1208,6 +1220,10 @@ High contrast light    303 of 303 pass
  PASS unread-dot           bg-rail                            #ffbfda #000000  13.72  4.5
  PASS unread-dot           bg-sidebar                         #ffbfda #000000  13.72  4.5
  PASS unread-dot           bg-selected                        #ffbfda #501f37   8.61  4.5
+ PASS unread-dot           bg-app                             #ffbfda #0a050d  13.18  4.5
+ PASS text-muted           bg-pressed@bg-app                  #dbd5de #353038   8.94  7.0
+ PASS text-primary         bg-hover@bg-hover@bg-app           #ffffff #403b43  10.91  7.0
+ PASS text-primary         bg-pressed@bg-hover@bg-app         #ffffff #4d4850   8.90  7.0
  PASS badge-text           badge-bg                           #000000 #ffafd1  12.30  7.0
  PASS badge-bg             bg-rail                            #ffafd1 #000000  12.30  4.5
  PASS badge-bg             bg-sidebar                         #ffafd1 #000000  12.30  4.5
@@ -1228,9 +1244,9 @@ High contrast light    303 of 303 pass
  PASS presence-offline     bg-app                             #b5aebb #0a050d   9.36  4.5
  PASS presence-offline     bg-raised                          #b5aebb #150e19   8.78  4.5
  PASS presence-offline     bg-overlay                         #b5aebb #1c1521   8.26  4.5
-High contrast dark     303 of 303 pass
+High contrast dark     307 of 307 pass
 
-matsuri: 1212 of 1212 pairs pass; 83 tokens, 4 themes; 0 fail.
+matsuri: 1228 of 1228 pairs pass; 83 tokens, 4 themes; 0 fail.
 
 ######## washi
 
@@ -1518,6 +1534,10 @@ matsuri: 1212 of 1212 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS unread-dot           bg-rail                            #24201a #f4eee7  14.06  3.0
  PASS unread-dot           bg-sidebar                         #24201a #faf5ef  14.94  3.0
  PASS unread-dot           bg-selected                        #24201a #cff0ee  13.38  3.0
+ PASS unread-dot           bg-app                             #24201a #fefaf7  15.60  3.0
+ PASS text-muted           bg-pressed@bg-app                  #635c54 #e8e3df   5.17  4.5
+ PASS text-primary         bg-hover@bg-hover@bg-app           #24201a #e9e4e0  12.83  4.5
+ PASS text-primary         bg-pressed@bg-hover@bg-app         #24201a #ded9d4  11.56  4.5
  PASS badge-text           badge-bg                           #ffffff #007c79   5.05  4.5
  PASS badge-bg             bg-rail                            #007c79 #f4eee7   4.38  3.0
  PASS badge-bg             bg-sidebar                         #007c79 #faf5ef   4.66  3.0
@@ -1538,7 +1558,7 @@ matsuri: 1212 of 1212 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS presence-offline     bg-app                             #877f75 #fefaf7   3.80  3.0
  PASS presence-offline     bg-raised                          #877f75 #fffdfa   3.89  3.0
  PASS presence-offline     bg-overlay                         #877f75 #fffffe   3.94  3.0
-Light                  303 of 303 pass
+Light                  307 of 307 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #f2ece4 #0e0c09  16.64  4.5
@@ -1824,6 +1844,10 @@ Light                  303 of 303 pass
  PASS unread-dot           bg-rail                            #f2ece4 #0e0c09  16.64  3.0
  PASS unread-dot           bg-sidebar                         #f2ece4 #12100e  16.18  3.0
  PASS unread-dot           bg-selected                        #f2ece4 #002b2a  12.98  3.0
+ PASS unread-dot           bg-app                             #f2ece4 #191512  15.46  3.0
+ PASS text-muted           bg-pressed@bg-app                  #b0aaa1 #34302d   5.67  4.5
+ PASS text-primary         bg-hover@bg-hover@bg-app           #f2ece4 #322e2b  11.46  4.5
+ PASS text-primary         bg-pressed@bg-hover@bg-app         #f2ece4 #403c38   9.31  4.5
  PASS badge-text           badge-bg                           #12100e #48c7c3   9.25  4.5
  PASS badge-bg             bg-rail                            #48c7c3 #0e0c09   9.52  3.0
  PASS badge-bg             bg-sidebar                         #48c7c3 #12100e   9.25  3.0
@@ -1844,7 +1868,7 @@ Light                  303 of 303 pass
  PASS presence-offline     bg-app                             #877f75 #191512   4.60  3.0
  PASS presence-offline     bg-raised                          #877f75 #211d18   4.25  3.0
  PASS presence-offline     bg-overlay                         #877f75 #28241e   3.91  3.0
-Dark                   303 of 303 pass
+Dark                   307 of 307 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #0e0b07 #faf5ef  18.11  7.0
@@ -2130,6 +2154,10 @@ Dark                   303 of 303 pass
  PASS unread-dot           bg-rail                            #0e0b07 #faf5ef  18.11  4.5
  PASS unread-dot           bg-sidebar                         #0e0b07 #fefaf7  18.91  4.5
  PASS unread-dot           bg-selected                        #0e0b07 #dcf5f4  17.21  4.5
+ PASS unread-dot           bg-app                             #0e0b07 #ffffff  19.63  4.5
+ PASS text-muted           bg-pressed@bg-app                  #3c3731 #dfdddb   8.70  7.0
+ PASS text-primary         bg-hover@bg-hover@bg-app           #0e0b07 #d9d6d3  13.57  7.0
+ PASS text-primary         bg-pressed@bg-hover@bg-app         #0e0b07 #cecac7  12.06  7.0
  PASS badge-text           badge-bg                           #ffffff #005351   8.91  7.0
  PASS badge-bg             bg-rail                            #005351 #faf5ef   8.22  4.5
  PASS badge-bg             bg-sidebar                         #005351 #fefaf7   8.59  4.5
@@ -2150,7 +2178,7 @@ Dark                   303 of 303 pass
  PASS presence-offline     bg-app                             #56524d #ffffff   7.75  4.5
  PASS presence-offline     bg-raised                          #56524d #ffffff   7.75  4.5
  PASS presence-offline     bg-overlay                         #56524d #ffffff   7.75  4.5
-High contrast light    303 of 303 pass
+High contrast light    307 of 307 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -2436,6 +2464,10 @@ High contrast light    303 of 303 pass
  PASS unread-dot           bg-rail                            #ffffff #000000  21.00  4.5
  PASS unread-dot           bg-sidebar                         #ffffff #000000  21.00  4.5
  PASS unread-dot           bg-selected                        #ffffff #023634  13.29  4.5
+ PASS unread-dot           bg-app                             #ffffff #090705  20.11  4.5
+ PASS text-muted           bg-pressed@bg-app                  #dcd6d0 #34322f   8.87  7.0
+ PASS text-primary         bg-hover@bg-hover@bg-app           #ffffff #403d3a  10.79  7.0
+ PASS text-primary         bg-pressed@bg-hover@bg-app         #ffffff #4c4a46   8.84  7.0
  PASS badge-text           badge-bg                           #000000 #7be6e2  14.26  7.0
  PASS badge-bg             bg-rail                            #7be6e2 #000000  14.26  4.5
  PASS badge-bg             bg-sidebar                         #7be6e2 #000000  14.26  4.5
@@ -2456,9 +2488,9 @@ High contrast light    303 of 303 pass
  PASS presence-offline     bg-app                             #b5b0aa #090705   9.34  4.5
  PASS presence-offline     bg-raised                          #b5b0aa #14110e   8.74  4.5
  PASS presence-offline     bg-overlay                         #b5b0aa #181512   8.45  4.5
-High contrast dark     303 of 303 pass
+High contrast dark     307 of 307 pass
 
-washi: 1212 of 1212 pairs pass; 83 tokens, 4 themes; 0 fail.
+washi: 1228 of 1228 pairs pass; 83 tokens, 4 themes; 0 fail.
 
 ######## sumi
 
@@ -2746,6 +2778,10 @@ washi: 1212 of 1212 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS unread-dot           bg-rail                            #a84800 #eff1f3   5.16  3.0
  PASS unread-dot           bg-sidebar                         #a84800 #f6f8fa   5.49  3.0
  PASS unread-dot           bg-selected                        #a84800 #e1e3e5   4.54  3.0
+ PASS unread-dot           bg-app                             #a84800 #fcfeff   5.78  3.0
+ PASS text-muted           bg-pressed@bg-app                  #5d5f62 #e3e5e6   5.07  4.5
+ PASS text-primary         bg-hover@bg-hover@bg-app           #141618 #e1e3e4  14.09  4.5
+ PASS text-primary         bg-pressed@bg-hover@bg-app         #141618 #d6d8d9  12.68  4.5
  PASS badge-text           badge-bg                           #fcfeff #141618  17.93  4.5
  PASS badge-bg             bg-rail                            #141618 #eff1f3  16.02  3.0
  PASS badge-bg             bg-sidebar                         #141618 #f6f8fa  17.04  3.0
@@ -2766,7 +2802,7 @@ washi: 1212 of 1212 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS presence-offline     bg-app                             #838789 #fcfeff   3.58  3.0
  PASS presence-offline     bg-raised                          #838789 #fefeff   3.60  3.0
  PASS presence-offline     bg-overlay                         #838789 #ffffff   3.63  3.0
-Light                  303 of 303 pass
+Light                  307 of 307 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #eceff1 #070708  17.43  4.5
@@ -3052,6 +3088,10 @@ Light                  303 of 303 pass
  PASS unread-dot           bg-rail                            #f7721a #070708   7.07  3.0
  PASS unread-dot           bg-sidebar                         #f7721a #0a0b0c   6.92  3.0
  PASS unread-dot           bg-selected                        #f7721a #2b2d2e   4.86  3.0
+ PASS unread-dot           bg-app                             #f7721a #101112   6.64  3.0
+ PASS text-muted           bg-pressed@bg-app                  #a2a5a7 #2c2d2e   5.57  4.5
+ PASS text-primary         bg-hover@bg-hover@bg-app           #eceff1 #2b2c2d  12.12  4.5
+ PASS text-primary         bg-pressed@bg-hover@bg-app         #eceff1 #383a3b   9.90  4.5
  PASS badge-text           badge-bg                           #0a0b0c #eceff1  17.06  4.5
  PASS badge-bg             bg-rail                            #eceff1 #070708  17.43  3.0
  PASS badge-bg             bg-sidebar                         #eceff1 #0a0b0c  17.06  3.0
@@ -3072,7 +3112,7 @@ Light                  303 of 303 pass
  PASS presence-offline     bg-app                             #838789 #101112   5.21  3.0
  PASS presence-offline     bg-raised                          #838789 #161718   4.95  3.0
  PASS presence-offline     bg-overlay                         #838789 #1c1e1f   4.62  3.0
-Dark                   303 of 303 pass
+Dark                   307 of 307 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #000000 #f6f8fa  19.73  7.0
@@ -3358,6 +3398,10 @@ Dark                   303 of 303 pass
  PASS unread-dot           bg-rail                            #000000 #f6f8fa  19.73  4.5
  PASS unread-dot           bg-sidebar                         #000000 #fcfeff  20.76  4.5
  PASS unread-dot           bg-selected                        #000000 #d7d9db  14.84  4.5
+ PASS unread-dot           bg-app                             #000000 #ffffff  21.00  4.5
+ PASS text-muted           bg-pressed@bg-app                  #343637 #d9dada   8.67  7.0
+ PASS text-primary         bg-hover@bg-hover@bg-app           #000000 #d1d2d2  13.86  7.0
+ PASS text-primary         bg-pressed@bg-hover@bg-app         #000000 #c5c5c6  12.18  7.0
  PASS badge-text           badge-bg                           #ffffff #000000  21.00  7.0
  PASS badge-bg             bg-rail                            #000000 #f6f8fa  19.73  4.5
  PASS badge-bg             bg-sidebar                         #000000 #fcfeff  20.76  4.5
@@ -3378,7 +3422,7 @@ Dark                   303 of 303 pass
  PASS presence-offline     bg-app                             #505355 #ffffff   7.75  4.5
  PASS presence-offline     bg-raised                          #505355 #ffffff   7.75  4.5
  PASS presence-offline     bg-overlay                         #505355 #ffffff   7.75  4.5
-High contrast light    303 of 303 pass
+High contrast light    307 of 307 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -3664,6 +3708,10 @@ High contrast light    303 of 303 pass
  PASS unread-dot           bg-rail                            #ffffff #000000  21.00  4.5
  PASS unread-dot           bg-sidebar                         #ffffff #000000  21.00  4.5
  PASS unread-dot           bg-selected                        #ffffff #313335  12.68  4.5
+ PASS unread-dot           bg-app                             #ffffff #000000  21.00  4.5
+ PASS text-muted           bg-pressed@bg-app                  #dcdee0 #2d2d2d  10.21  7.0
+ PASS text-primary         bg-hover@bg-hover@bg-app           #ffffff #414141  10.21  7.0
+ PASS text-primary         bg-pressed@bg-hover@bg-app         #ffffff #494a4a   8.89  7.0
  PASS badge-text           badge-bg                           #000000 #ffffff  21.00  7.0
  PASS badge-bg             bg-rail                            #ffffff #000000  21.00  4.5
  PASS badge-bg             bg-sidebar                         #ffffff #000000  21.00  4.5
@@ -3684,6 +3732,6 @@ High contrast light    303 of 303 pass
  PASS presence-offline     bg-app                             #afb1b3 #000000   9.76  4.5
  PASS presence-offline     bg-raised                          #afb1b3 #0e1011   8.87  4.5
  PASS presence-offline     bg-overlay                         #afb1b3 #151617   8.42  4.5
-High contrast dark     303 of 303 pass
+High contrast dark     307 of 307 pass
 
-sumi: 1212 of 1212 pairs pass; 83 tokens, 4 themes; 0 fail.
+sumi: 1228 of 1228 pairs pass; 83 tokens, 4 themes; 0 fail.

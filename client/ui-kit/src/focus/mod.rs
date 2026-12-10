@@ -29,7 +29,7 @@ use gpui::InteractiveElement;
 pub use modal::{FocusReturn, OnLeave, leave_keys, modal_keys, trap_next, trap_prev};
 pub use names::{focused_name, name, name_unless_named, name_with};
 pub use regions::{Landed, OnReveal, Regions, region_keys};
-pub use roving::{Axis, OnMove, Roving, RovingList, Step, roving, typed_letter};
+pub use roving::{Axis, OnMove, Roving, RovingList, Step, keyed, keyed_keys, roving, typed_letter};
 pub use type_ahead::TypeAhead;
 
 use crate::shortcuts::actions::{FocusNext, FocusPrev};

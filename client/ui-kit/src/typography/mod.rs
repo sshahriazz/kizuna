@@ -117,6 +117,16 @@ impl TypeStyle {
         }
     }
 
+    /// The same role with tabular figures through the face's `tnum` feature (§3.3): a count
+    /// inside a label that is otherwise proportional (the jump pill's "12 new messages").
+    #[must_use]
+    pub fn tabular(&self) -> Self {
+        Self {
+            features: FontFeatures(Arc::new(vec![("tnum".into(), 1)])),
+            ..self.clone()
+        }
+    }
+
     /// The same style at another size, with the line height as tall as the size rounded up
     /// (avatar initials and tile monograms: one line, centred).
     #[must_use]

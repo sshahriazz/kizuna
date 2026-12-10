@@ -1,0 +1,19 @@
+Group "Jump pill"
+  Button "12 new messages" · focusable
+  Button "Jump to present" · focusable
+  Button "Jump to first unread" · focusable
+  List "Messages" · focusable
+    ListItem "Message 188" · 188 of 200
+    ListItem "Message 189" · 189 of 200
+    ListItem "Message 190" · 190 of 200
+    ListItem "Message 191" · 191 of 200
+    ListItem "Message 192" · 192 of 200
+    ListItem "Message 193" · 193 of 200
+    ListItem "Message 194" · 194 of 200
+    ListItem "Message 195" · 195 of 200
+    ListItem "Message 196" · 196 of 200
+    ListItem "Message 197" · 197 of 200
+    ListItem "Message 198" · 198 of 200
+    ListItem "Message 199" · 199 of 200
+    ListItem "Message 200" · 200 of 200
+  Button "Add a message" · focusable

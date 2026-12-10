@@ -1,0 +1,8 @@
+Group "Section header"
+  Button "Product" · expanded · focusable
+    Button "Create a channel in Product"
+  Button "Direct messages" · collapsed · focusable
+  Image "Product, Hover"
+  Image "Product, Pressed"
+  Image "Product, Focus"
+  Image "Archive, Hover"

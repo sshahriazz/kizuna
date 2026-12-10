@@ -1,0 +1,20 @@
+Group "Nav item"
+  Tree "Sidebar"
+    TreeItem "Inbox, 3" · level 1 · focusable
+    TreeItem "Threads" · level 1 · focusable
+    TreeItem "Saved" · level 1 · focusable
+    TreeItem "Product" · expanded · level 1 · focusable
+      Button "Create a channel in Product"
+    TreeItem "general" · level 2 · focusable
+    TreeItem "design, unread" · level 2 · focusable
+    TreeItem "launch-plan, private, 2 mentions" · level 2 · focusable
+    TreeItem "random, muted" · level 2 · focusable
+    TreeItem "announcements, 1 mention, muted" · level 2 · focusable
+    TreeItem "engineering" · selected · level 2 · focusable
+    TreeItem "leads, private" · level 2 · focusable
+  Image "design, Hover"
+  Image "design, Pressed"
+  Image "design, Focus"
+  Image "engineering, Hover"
+  Image "archived, Hover"
+  Image "Alan (offline), Focus"

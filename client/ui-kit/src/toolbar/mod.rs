@@ -21,16 +21,15 @@ mod preview;
 use std::sync::Arc;
 
 use gpui::{
-    App, ElementId, Entity, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
-    Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
+    App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 
 pub use action_bar::{ActionBar, action_bar};
 
 use crate::ActiveTheme as _;
 use crate::button::{IconButton, IconButtonSize};
-use crate::focus::{ROVING_ROW, RovingList, Step};
-use crate::shortcuts::actions::{SelectFirst, SelectLast, SelectNext, SelectPrev};
+use crate::focus::{Axis, keyed, keyed_keys};
 use crate::theme::Elevation;
 
 /// A toolbar of icon buttons. Build it with [`toolbar`]; add tools with [`Toolbar::tool`].
@@ -73,33 +72,6 @@ impl Toolbar {
     }
 }
 
-/// A floating toolbar's roving focus, kept beside it by its id.
-struct Tools {
-    list: RovingList,
-}
-
-/// The roving list for tools named `labels`: kept while they stay the same, made afresh (and
-/// its place lost) when they change.
-fn roving(
-    id: &ElementId,
-    labels: Vec<SharedString>,
-    window: &mut Window,
-    cx: &mut App,
-) -> Entity<Tools> {
-    let key = ElementId::NamedChild(Arc::new(id.clone()), SharedString::new_static("roving"));
-    let fresh = labels.clone();
-    let state = window.use_keyed_state(key, cx, move |_, cx| Tools {
-        list: RovingList::new(fresh, false, cx),
-    });
-    if state.read(cx).list.labels() != labels.as_slice() {
-        state.update(cx, |tools, cx| {
-            tools.list = RovingList::new(labels, false, cx)
-        });
-    }
-    state.update(cx, |tools, _| tools.list.sync(window));
-    state
-}
-
 impl RenderOnce for Toolbar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = Arc::clone(cx.theme());
@@ -122,9 +94,9 @@ impl RenderOnce for Toolbar {
             return el.children(self.tools);
         }
         let labels = self.tools.iter().map(|t| t.label().clone()).collect();
-        let state = roving(&self.id, labels, window, cx);
+        let list = keyed(&self.id, labels, false, window, cx);
         let handles: Vec<_> = {
-            let list = &state.read(cx).list;
+            let list = list.read(cx);
             (0..list.len()).map(|i| list.handle(i)).collect()
         };
         let tools = self
@@ -132,21 +104,6 @@ impl RenderOnce for Toolbar {
             .into_iter()
             .zip(handles)
             .map(|(tool, handle)| tool.focusable(&handle).reachable_when_disabled());
-        let step = |step: Step, state: &Entity<Tools>| {
-            let state = state.clone();
-            move |window: &mut Window, cx: &mut App| {
-                state.update(cx, |tools, cx| {
-                    tools.list.go(step, window, cx);
-                });
-            }
-        };
-        let (next, prev) = (step(Step::Next, &state), step(Step::Prev, &state));
-        let (first, last) = (step(Step::First, &state), step(Step::Last, &state));
-        el.key_context(ROVING_ROW)
-            .on_action(move |_: &SelectNext, window, cx| next(window, cx))
-            .on_action(move |_: &SelectPrev, window, cx| prev(window, cx))
-            .on_action(move |_: &SelectFirst, window, cx| first(window, cx))
-            .on_action(move |_: &SelectLast, window, cx| last(window, cx))
-            .children(tools)
+        keyed_keys(el, Axis::Horizontal, &list).children(tools)
     }
 }
