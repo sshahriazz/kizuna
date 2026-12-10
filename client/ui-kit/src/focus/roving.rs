@@ -194,7 +194,9 @@ pub enum Axis {
 }
 
 impl Axis {
-    const fn key_context(self) -> &'static str {
+    /// The key context whose arrows move in this direction: put it on the list's container.
+    #[must_use]
+    pub const fn key_context(self) -> &'static str {
         match self {
             Self::Vertical => ROVING,
             Self::Horizontal => ROVING_ROW,

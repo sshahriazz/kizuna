@@ -9,13 +9,15 @@
 //! that menus, popovers, dialogs, sheets, toasts and tooltips sit on ([`overlay`]); text roles,
 //! headings, cards, panels, dividers, page bodies and scroll areas ([`text`], [`heading`],
 //! [`card`], [`layout`], [`scroll`]); buttons, icon buttons, links, toolbars and the action
-//! bar ([`button`], [`link`], [`toolbar`]); text fields, form fields, hints, the rules
-//! checklist, setting rows and field triggers ([`form`]). Screens read
-//! tokens only, through `cx.theme()`; nothing outside [`tokens`] knows which identity is active.
+//! bar ([`button`], [`link`], [`toolbar`]); checkboxes, radio groups, switches, segmented
+//! controls and tabs ([`choice`]); text fields, form fields, hints, the rules checklist,
+//! setting rows and field triggers ([`form`]). Screens read tokens only, through
+//! `cx.theme()`; nothing outside [`tokens`] knows which identity is active.
 
 pub mod a11y;
 pub mod button;
 pub mod card;
+pub mod choice;
 pub mod clipboard;
 pub mod contrast;
 pub mod focus;

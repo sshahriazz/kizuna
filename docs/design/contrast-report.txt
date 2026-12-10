@@ -125,6 +125,10 @@ Columns: result, foreground, background, foreground hex, background hex, ratio, 
  PASS accent-text          bg-sidebar                         #af0f6f #f8f4fc   6.20  4.5
  PASS accent-text          bg-overlay                         #af0f6f #ffffff   6.73  4.5
  PASS accent-text          bg-selected                        #af0f6f #ffdcea   5.34  4.5
+ PASS text-primary         bg-hover@bg-control@bg-app         #221927 #ddd5e1  11.87  4.5
+ PASS text-primary         bg-pressed@bg-control@bg-app       #221927 #d4cad9  10.72  4.5
+ PASS focus-ring           bg-control@bg-app                  #cc1182 #eae4ed   4.24  3.0
+ PASS border-control       bg-hover@bg-app                    #857c8c #efeaf2   3.37  3.0
  PASS text-on-accent       accent-solid                       #ffffff #cc1182   5.29  4.5
  PASS text-on-accent       accent-solid-hover                 #ffffff #b60372   6.47  4.5
  PASS mention-pill-text    mention-pill-bg                    #590737 #ffdcea  11.04  4.5
@@ -304,7 +308,7 @@ Columns: result, foreground, background, foreground hex, background hex, ratio, 
  PASS presence-offline     bg-app                             #857c8c #fdfbff   3.88  3.0
  PASS presence-offline     bg-raised                          #857c8c #fefdff   3.94  3.0
  PASS presence-offline     bg-overlay                         #857c8c #ffffff   3.99  3.0
-Light                  297 of 297 pass
+Light                  301 of 301 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #f7ebff #110a15  16.96  4.5
@@ -425,6 +429,10 @@ Light                  297 of 297 pass
  PASS accent-text          bg-sidebar                         #ff9ec9 #131114   9.83  4.5
  PASS accent-text          bg-overlay                         #ff9ec9 #29242d   7.93  4.5
  PASS accent-text          bg-selected                        #ff9ec9 #4a012c   8.25  4.5
+ PASS text-primary         bg-hover@bg-control@bg-app         #f7ebff #3c383e  10.00  4.5
+ PASS text-primary         bg-pressed@bg-control@bg-app       #f7ebff #474249   8.53  4.5
+ PASS focus-ring           bg-control@bg-app                  #f978b6 #2e2a30   5.63  3.0
+ PASS border-control       bg-hover@bg-app                    #8b8292 #2a262c   4.04  3.0
  PASS text-on-accent       accent-solid                       #131114 #f978b6   7.50  4.5
  PASS text-on-accent       accent-solid-hover                 #131114 #ff92c4   9.09  4.5
  PASS mention-pill-text    mention-pill-bg                    #ffe7f0 #4a012c  13.47  4.5
@@ -604,7 +612,7 @@ Light                  297 of 297 pass
  PASS presence-offline     bg-app                             #8b8292 #1a161c   4.85  3.0
  PASS presence-offline     bg-raised                          #8b8292 #221d25   4.49  3.0
  PASS presence-offline     bg-overlay                         #8b8292 #29242d   4.12  3.0
-Dark                   297 of 297 pass
+Dark                   301 of 301 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #0f0813 #f8f4fc  18.17  7.0
@@ -725,6 +733,10 @@ Dark                   297 of 297 pass
  PASS accent-text          bg-sidebar                         #810850 #fdfbff   9.80  7.0
  PASS accent-text          bg-overlay                         #810850 #ffffff  10.08  7.0
  PASS accent-text          bg-selected                        #810850 #ffe7f0   8.61  7.0
+ PASS text-primary         bg-hover@bg-control@bg-app         #0f0813 #e0dae3  14.38  7.0
+ PASS text-primary         bg-pressed@bg-control@bg-app       #0f0813 #d3cbd7  12.49  7.0
+ PASS focus-ring           bg-control@bg-app                  #810850 #f0edf1   8.68  4.5
+ PASS border-control       bg-hover@bg-app                    #473f4c #eeeaef   8.47  4.5
  PASS text-on-accent       accent-solid                       #ffffff #8b0657   9.29  7.0
  PASS text-on-accent       accent-solid-hover                 #ffffff #710045  11.74  7.0
  PASS mention-pill-text    mention-pill-bg                    #560334 #ffdcea  11.44  7.0
@@ -904,7 +916,7 @@ Dark                   297 of 297 pass
  PASS presence-offline     bg-app                             #56505b #ffffff   7.79  4.5
  PASS presence-offline     bg-raised                          #56505b #ffffff   7.79  4.5
  PASS presence-offline     bg-overlay                         #56505b #ffffff   7.79  4.5
-High contrast light    297 of 297 pass
+High contrast light    301 of 301 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -1025,6 +1037,10 @@ High contrast light    297 of 297 pass
  PASS accent-text          bg-sidebar                         #ffbfda #000000  13.72  7.0
  PASS accent-text          bg-overlay                         #ffbfda #1c1521  11.64  7.0
  PASS accent-text          bg-selected                        #ffbfda #501f37   8.61  7.0
+ PASS text-primary         bg-hover@bg-control@bg-app         #ffffff #3c373f  11.60  7.0
+ PASS text-primary         bg-pressed@bg-control@bg-app       #ffffff #49444c   9.48  7.0
+ PASS focus-ring           bg-control@bg-app                  #ffbfda #221d25  10.80  4.5
+ PASS border-control       bg-hover@bg-app                    #b2abb7 #27222a   6.97  4.5
  PASS text-on-accent       accent-solid                       #000000 #ffafd1  12.30  7.0
  PASS text-on-accent       accent-solid-hover                 #000000 #ffcee2  15.18  7.0
  PASS mention-pill-text    mention-pill-bg                    #ffffff #651e43  11.54  7.0
@@ -1204,9 +1220,9 @@ High contrast light    297 of 297 pass
  PASS presence-offline     bg-app                             #b5aebb #0a050d   9.36  4.5
  PASS presence-offline     bg-raised                          #b5aebb #150e19   8.78  4.5
  PASS presence-offline     bg-overlay                         #b5aebb #1c1521   8.26  4.5
-High contrast dark     297 of 297 pass
+High contrast dark     301 of 301 pass
 
-matsuri: 1188 of 1188 pairs pass; 83 tokens, 4 themes; 0 fail.
+matsuri: 1204 of 1204 pairs pass; 83 tokens, 4 themes; 0 fail.
 
 ######## washi
 
@@ -1329,6 +1345,10 @@ matsuri: 1188 of 1188 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS accent-text          bg-sidebar                         #006966 #faf5ef   6.03  4.5
  PASS accent-text          bg-overlay                         #006966 #fffffe   6.53  4.5
  PASS accent-text          bg-selected                        #006966 #cff0ee   5.40  4.5
+ PASS text-primary         bg-hover@bg-control@bg-app         #24201a #e5e0dc  12.36  4.5
+ PASS text-primary         bg-pressed@bg-control@bg-app       #24201a #dbd6d1  11.22  4.5
+ PASS focus-ring           bg-control@bg-app                  #007c79 #efebe7   4.26  3.0
+ PASS border-control       bg-hover@bg-app                    #877f75 #f3efeb   3.45  3.0
  PASS text-on-accent       accent-solid                       #ffffff #007c79   5.05  4.5
  PASS text-on-accent       accent-solid-hover                 #ffffff #006c6a   6.26  4.5
  PASS mention-pill-text    mention-pill-bg                    #003634 #cff0ee  11.00  4.5
@@ -1508,7 +1528,7 @@ matsuri: 1188 of 1188 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS presence-offline     bg-app                             #877f75 #fefaf7   3.80  3.0
  PASS presence-offline     bg-raised                          #877f75 #fffdfa   3.89  3.0
  PASS presence-offline     bg-overlay                         #877f75 #fffffe   3.94  3.0
-Light                  297 of 297 pass
+Light                  301 of 301 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #f2ece4 #0e0c09  16.64  4.5
@@ -1629,6 +1649,10 @@ Light                  297 of 297 pass
  PASS accent-text          bg-sidebar                         #73d8d4 #12100e  11.30  4.5
  PASS accent-text          bg-overlay                         #73d8d4 #28241e   9.18  4.5
  PASS accent-text          bg-selected                        #73d8d4 #002b2a   9.07  4.5
+ PASS text-primary         bg-hover@bg-control@bg-app         #f2ece4 #37322f  10.78  4.5
+ PASS text-primary         bg-pressed@bg-control@bg-app       #f2ece4 #443f3c   8.85  4.5
+ PASS focus-ring           bg-control@bg-app                  #48c7c3 #2b2623   7.29  3.0
+ PASS border-control       bg-hover@bg-app                    #877f75 #26221f   4.00  3.0
  PASS text-on-accent       accent-solid                       #12100e #48c7c3   9.25  4.5
  PASS text-on-accent       accent-solid-hover                 #12100e #6dd9d5  11.33  4.5
  PASS mention-pill-text    mention-pill-bg                    #d1f8f5 #002b2a  13.38  4.5
@@ -1808,7 +1832,7 @@ Light                  297 of 297 pass
  PASS presence-offline     bg-app                             #877f75 #191512   4.60  3.0
  PASS presence-offline     bg-raised                          #877f75 #211d18   4.25  3.0
  PASS presence-offline     bg-overlay                         #877f75 #28241e   3.91  3.0
-Dark                   297 of 297 pass
+Dark                   301 of 301 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #0e0b07 #faf5ef  18.11  7.0
@@ -1929,6 +1953,10 @@ Dark                   297 of 297 pass
  PASS accent-text          bg-sidebar                         #004745 #fefaf7  10.18  7.0
  PASS accent-text          bg-overlay                         #004745 #ffffff  10.57  7.0
  PASS accent-text          bg-selected                        #004745 #dcf5f4   9.26  7.0
+ PASS text-primary         bg-hover@bg-control@bg-app         #0e0b07 #dedcda  14.36  7.0
+ PASS text-primary         bg-pressed@bg-control@bg-app       #0e0b07 #d3d0cd  12.78  7.0
+ PASS focus-ring           bg-control@bg-app                  #005351 #f1f0ef   7.83  4.5
+ PASS border-control       bg-hover@bg-app                    #4d463e #ebe9e8   7.67  4.5
  PASS text-on-accent       accent-solid                       #ffffff #005351   8.91  7.0
  PASS text-on-accent       accent-solid-hover                 #ffffff #004140  11.47  7.0
  PASS mention-pill-text    mention-pill-bg                    #002b2a #cff0ee  12.58  7.0
@@ -2108,7 +2136,7 @@ Dark                   297 of 297 pass
  PASS presence-offline     bg-app                             #56524d #ffffff   7.75  4.5
  PASS presence-offline     bg-raised                          #56524d #ffffff   7.75  4.5
  PASS presence-offline     bg-overlay                         #56524d #ffffff   7.75  4.5
-High contrast light    297 of 297 pass
+High contrast light    301 of 301 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -2229,6 +2257,10 @@ High contrast light    297 of 297 pass
  PASS accent-text          bg-sidebar                         #97e9e5 #000000  15.10  7.0
  PASS accent-text          bg-overlay                         #97e9e5 #181512  13.08  7.0
  PASS accent-text          bg-selected                        #97e9e5 #023634   9.56  7.0
+ PASS text-primary         bg-hover@bg-control@bg-app         #ffffff #3b3936  11.51  7.0
+ PASS text-primary         bg-pressed@bg-control@bg-app       #ffffff #484543   9.51  7.0
+ PASS focus-ring           bg-control@bg-app                  #81ede8 #211f1d  11.90  4.5
+ PASS border-control       bg-hover@bg-app                    #b0aaa1 #262421   6.72  4.5
  PASS text-on-accent       accent-solid                       #000000 #7be6e2  14.26  7.0
  PASS text-on-accent       accent-solid-hover                 #000000 #aef4f0  17.00  7.0
  PASS mention-pill-text    mention-pill-bg                    #ffffff #004140  11.47  7.0
@@ -2408,9 +2440,9 @@ High contrast light    297 of 297 pass
  PASS presence-offline     bg-app                             #b5b0aa #090705   9.34  4.5
  PASS presence-offline     bg-raised                          #b5b0aa #14110e   8.74  4.5
  PASS presence-offline     bg-overlay                         #b5b0aa #181512   8.45  4.5
-High contrast dark     297 of 297 pass
+High contrast dark     301 of 301 pass
 
-washi: 1188 of 1188 pairs pass; 83 tokens, 4 themes; 0 fail.
+washi: 1204 of 1204 pairs pass; 83 tokens, 4 themes; 0 fail.
 
 ######## sumi
 
@@ -2533,6 +2565,10 @@ washi: 1188 of 1188 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS accent-text          bg-sidebar                         #a84800 #f6f8fa   5.49  4.5
  PASS accent-text          bg-overlay                         #a84800 #ffffff   5.85  4.5
  PASS accent-text          bg-selected                        #a84800 #e1e3e5   4.54  4.5
+ PASS text-primary         bg-hover@bg-control@bg-app         #141618 #dfe1e2  13.83  4.5
+ PASS text-primary         bg-pressed@bg-control@bg-app       #141618 #d4d6d7  12.44  4.5
+ PASS focus-ring           bg-control@bg-app                  #a84800 #eceeef   5.02  3.0
+ PASS border-control       bg-hover@bg-app                    #838789 #eef0f1   3.17  3.0
  PASS text-on-accent       accent-solid                       #141618 #de6100   5.02  4.5
  PASS text-on-accent       accent-solid-hover                 #141618 #f36e14   6.09  4.5
  PASS mention-pill-text    mention-pill-bg                    #552100 #ffe4d8  10.81  4.5
@@ -2712,7 +2748,7 @@ washi: 1188 of 1188 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS presence-offline     bg-app                             #838789 #fcfeff   3.58  3.0
  PASS presence-offline     bg-raised                          #838789 #fefeff   3.60  3.0
  PASS presence-offline     bg-overlay                         #838789 #ffffff   3.63  3.0
-Light                  297 of 297 pass
+Light                  301 of 301 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #eceff1 #070708  17.43  4.5
@@ -2833,6 +2869,10 @@ Light                  297 of 297 pass
  PASS accent-text          bg-sidebar                         #ff9a66 #0a0b0c   9.44  4.5
  PASS accent-text          bg-overlay                         #ff9a66 #1c1e1f   8.02  4.5
  PASS accent-text          bg-selected                        #ff9a66 #2b2d2e   6.63  4.5
+ PASS text-primary         bg-hover@bg-control@bg-app         #eceff1 #2f3031  11.45  4.5
+ PASS text-primary         bg-pressed@bg-control@bg-app       #eceff1 #3c3d3e   9.43  4.5
+ PASS focus-ring           bg-control@bg-app                  #f7721a #222324   5.53  3.0
+ PASS border-control       bg-hover@bg-app                    #838789 #1e1f20   4.55  3.0
  PASS text-on-accent       accent-solid                       #0a0b0c #f7721a   6.92  4.5
  PASS text-on-accent       accent-solid-hover                 #0a0b0c #ff894a   8.38  4.5
  PASS mention-pill-text    mention-pill-bg                    #ffe5d9 #341100  14.24  4.5
@@ -3012,7 +3052,7 @@ Light                  297 of 297 pass
  PASS presence-offline     bg-app                             #838789 #101112   5.21  3.0
  PASS presence-offline     bg-raised                          #838789 #161718   4.95  3.0
  PASS presence-offline     bg-overlay                         #838789 #1c1e1f   4.62  3.0
-Dark                   297 of 297 pass
+Dark                   301 of 301 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #000000 #f6f8fa  19.73  7.0
@@ -3133,6 +3173,10 @@ Dark                   297 of 297 pass
  PASS accent-text          bg-sidebar                         #6d2c00 #fcfeff  10.33  7.0
  PASS accent-text          bg-overlay                         #6d2c00 #ffffff  10.45  7.0
  PASS accent-text          bg-selected                        #6d2c00 #d7d9db   7.38  7.0
+ PASS text-primary         bg-hover@bg-control@bg-app         #000000 #d8d9d9  14.85  7.0
+ PASS text-primary         bg-pressed@bg-control@bg-app       #000000 #cbcccc  13.05  7.0
+ PASS focus-ring           bg-control@bg-app                  #753000 #eeefef   8.36  4.5
+ PASS border-control       bg-hover@bg-app                    #45484a #e7e7e7   7.45  4.5
  PASS text-on-accent       accent-solid                       #ffffff #863800   8.14  7.0
  PASS text-on-accent       accent-solid-hover                 #ffffff #6d2c00  10.45  7.0
  PASS mention-pill-text    mention-pill-bg                    #4e1d00 #ffe4d8  11.56  7.0
@@ -3312,7 +3356,7 @@ Dark                   297 of 297 pass
  PASS presence-offline     bg-app                             #505355 #ffffff   7.75  4.5
  PASS presence-offline     bg-raised                          #505355 #ffffff   7.75  4.5
  PASS presence-offline     bg-overlay                         #505355 #ffffff   7.75  4.5
-High contrast light    297 of 297 pass
+High contrast light    301 of 301 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -3433,6 +3477,10 @@ High contrast light    297 of 297 pass
  PASS accent-text          bg-sidebar                         #ffc6aa #000000  13.91  7.0
  PASS accent-text          bg-overlay                         #ffc6aa #151617  12.00  7.0
  PASS accent-text          bg-selected                        #ffc6aa #313335   8.40  7.0
+ PASS text-primary         bg-hover@bg-control@bg-app         #ffffff #383939  11.59  7.0
+ PASS text-primary         bg-pressed@bg-control@bg-app       #ffffff #414142  10.20  7.0
+ PASS focus-ring           bg-control@bg-app                  #ffb895 #191919  10.50  4.5
+ PASS border-control       bg-hover@bg-app                    #a9abad #232323   6.82  4.5
  PASS text-on-accent       accent-solid                       #000000 #ffa477  10.83  7.0
  PASS text-on-accent       accent-solid-hover                 #000000 #ffc1a3  13.41  7.0
  PASS mention-pill-text    mention-pill-bg                    #ffffff #58290e  12.08  7.0
@@ -3612,6 +3660,6 @@ High contrast light    297 of 297 pass
  PASS presence-offline     bg-app                             #afb1b3 #000000   9.76  4.5
  PASS presence-offline     bg-raised                          #afb1b3 #0e1011   8.87  4.5
  PASS presence-offline     bg-overlay                         #afb1b3 #151617   8.42  4.5
-High contrast dark     297 of 297 pass
+High contrast dark     301 of 301 pass
 
-sumi: 1188 of 1188 pairs pass; 83 tokens, 4 themes; 0 fail.
+sumi: 1204 of 1204 pairs pass; 83 tokens, 4 themes; 0 fail.

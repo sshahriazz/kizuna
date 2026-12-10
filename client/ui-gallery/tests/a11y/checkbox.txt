@@ -1,0 +1,13 @@
+Group "Checkbox"
+  CheckBox "Notify me" · toggled false · focusable
+  CheckBox "Show link previews" · toggled true · focusable
+  CheckBox "Select all" · toggled mixed · focusable
+  Image "Notify me, Hover"
+  Image "Notify me, Pressed"
+  Image "Notify me, Focus"
+  Image "Show link previews, Hover"
+  Image "Show link previews, Pressed"
+  Image "Show link previews, Focus"
+  CheckBox "Notify me" · toggled false
+  CheckBox "Notify me" · toggled true
+  CheckBox "Notify me" · toggled mixed

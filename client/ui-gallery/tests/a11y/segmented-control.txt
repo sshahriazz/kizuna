@@ -1,0 +1,25 @@
+Group "Segmented control"
+  RadioGroup "Mode"
+    RadioButton "Light" · toggled false · 1 of 3 · focusable
+    RadioButton "Dark" · toggled false · 2 of 3 · focusable
+    RadioButton "System" · toggled true · 3 of 3 · focusable
+  RadioGroup "Density"
+    RadioButton "Comfortable" · toggled true · 1 of 3 · focusable
+    RadioButton "Compact" · toggled false · 2 of 3 · focusable
+    RadioButton "Dense" · toggled false · 3 of 3 · focusable
+  Group "Mode, Hover"
+    Image "Light, Hover"
+    Image "Dark, Hover"
+    Image "System, Hover"
+  Group "Mode, Pressed"
+    Image "Light, Pressed"
+    Image "Dark, Pressed"
+    Image "System, Pressed"
+  Group "Mode, Focus"
+    Image "Light, Focus"
+    Image "Dark, Focus"
+    Image "System, Focus"
+  RadioGroup "Mode"
+    RadioButton "Light" · toggled false · 1 of 3
+    RadioButton "Dark" · toggled true · 2 of 3
+    RadioButton "System" · toggled false · 3 of 3

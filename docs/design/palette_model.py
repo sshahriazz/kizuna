@@ -207,6 +207,13 @@ def checks():
     # A text field's clear button or show toggle (§9.3), hovered and pressed on the field.
     c += [("text-primary", f"{layer}@bg-sunken", TEXT) for layer in ("bg-hover", "bg-pressed")]
     c += [("accent-text", bg, TEXT) for bg in dict.fromkeys(MESSAGE + SURFACES + ["accent-subtle", "bg-selected"])]
+    # Choices (§9.2, §10.3): a segmented control's unchosen option hovered and pressed (the state
+    # layer over its bg-control track; the label turns text-primary) and its keyboard ring on the
+    # track; a switch's off knob (border-control) on its hovered track (pressed is as hover). The
+    # off track's hover is bg-hover where its bg-sunken was, laid on the page: over bg-sunken the
+    # knob falls under 3:1 in one light theme (K13, as K12's soft button: contrast decides).
+    c += [("text-primary", f"{layer}@bg-control@bg-app", TEXT) for layer in ("bg-hover", "bg-pressed")]
+    c += [("focus-ring", "bg-control@bg-app", UI), ("border-control", "bg-hover@bg-app", UI)]
     c += [("text-on-accent", "accent-solid", TEXT), ("text-on-accent", "accent-solid-hover", TEXT),
           ("mention-pill-text", "mention-pill-bg", TEXT),
           ("text-on-danger", "danger-solid", TEXT), ("text-on-danger", "danger-solid-hover", TEXT)]

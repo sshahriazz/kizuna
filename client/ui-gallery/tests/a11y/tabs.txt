@@ -1,0 +1,25 @@
+Group "Tabs"
+  TabList "Channel sections"
+    Tab "Messages" · selected · 1 of 4 · focusable
+    Tab "Pinned 3" · 2 of 4 · focusable
+    Tab "Files" · 3 of 4 · focusable
+    Tab "Members 12" · 4 of 4 · focusable
+  TabList "Settings sections"
+    Tab "Profile" · 1 of 3 · focusable
+    Tab "Appearance" · selected · 2 of 3 · focusable
+    Tab "Billing" · 3 of 3 · focusable
+  Group "Channel sections, Hover"
+    Image "Messages, Hover"
+    Image "Pinned 3, Hover"
+    Image "Files, Hover"
+    Image "Members 12, Hover"
+  Group "Channel sections, Pressed"
+    Image "Messages, Pressed"
+    Image "Pinned 3, Pressed"
+    Image "Files, Pressed"
+    Image "Members 12, Pressed"
+  Group "Channel sections, Focus"
+    Image "Messages, Focus"
+    Image "Pinned 3, Focus"
+    Image "Files, Focus"
+    Image "Members 12, Focus"

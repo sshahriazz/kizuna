@@ -189,7 +189,7 @@ New in v2: `bg-highlight`, `text-selection`, `accent-border`, `accent-edge`, `me
 
 ### 2.3 Rules
 
-- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 297 pairs per theme in each identity (1,188 an identity) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
+- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 301 pairs per theme in each identity (1,204 an identity) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
 - **Every surface a message sits on** is checked for `text-primary`, `text-secondary`, `text-muted`, `accent-text` and every `name-*`: `bg-app`, `bg-raised`, `bg-highlight`, `mention-bg`, `accent-subtle` and `danger-bg`, each plain and hovered (`bg-hover` over it). That covers the plain message, the hovered one, the one you jumped to, the one that mentions you, the thread pane on either `bg-app` or `bg-raised`, your message while it is pending or queued and a message that has just arrived (the fresh tint, `accent-subtle`), and your message that failed (`danger-bg`, where `danger-text` is checked on the hovered tint too).
 - **Tags** (`text-secondary` and `text-muted` on a `bg-control` fill, §9.7) are checked on `bg-sidebar`, `bg-overlay` and every message surface. On a hovered, pressed or selected row (sidebar, menu or list) and on a hovered tinted message (mention, highlight, fresh or failed) a tag drops its fill and keeps its text, so those pairs are the row's or the message's own.
 - **Hover moves away from the text.** `accent-solid-hover` and `danger-solid-hover` change in the direction that makes the text on them stronger: deeper under light text, lighter under dark text. Contrast never drops on hover.
@@ -1594,7 +1594,7 @@ Hover and pressed as the checkbox. One Tab stop; arrow keys move and choose, wra
 | On | Track and edge `accent-solid`; knob `text-on-accent` |
 | Label | In a setting row, on the left with the switch at the row's end; elsewhere `body` after the switch, `space-2` apart |
 
-Hover: an off track takes the `bg-hover` layer; an on track turns `accent-solid-hover`. A switch is only for a setting that applies at once; anything that waits for a Save is a checkbox. Elevation: none. Density: none (`size-switch` is fixed). Motion: row 42. Icons: none.
+Hover: an off track's `bg-sunken` is replaced by `bg-hover` laid on the surface (contrast decides, §10.3); an on track turns `accent-solid-hover`. Pressed is as hover. A switch is only for a setting that applies at once; anything that waits for a Save is a checkbox. Elevation: none. Density: none (`size-switch` is fixed). Motion: row 42. Icons: none.
 
 #### Segmented control
 
@@ -2538,7 +2538,7 @@ What each state looks like in each family. "Layer" means the `bg-hover` or `bg-p
 | Text fields, field triggers | None (the I-beam cursor); triggers: edge `border-strong` | None | Ring; edge `focus-ring` | n/a | `bg-sunken`, edge `border-subtle`, text `text-disabled` | Search sway | Edge `danger-solid`; error line | Edge `border-subtle`; selectable |
 | Composer | None | None | Ring; edge `focus-ring`; stays `shadow-2` | n/a | Send only (empty, slow mode) | Upload tiles' bars | Upload tile errors | The read-only strip |
 | Checkbox, radio | Layer on the box; checked `accent-solid-hover` | `bg-pressed` / `accent-solid-hover` | Ring round the box | `accent-solid`, mark `text-on-accent` | Box edge `border-subtle`, fill `bg-control`, mark and label `text-disabled` | n/a | Box edge `danger-solid`; error line | Shown as text ("On") instead |
-| Switch | Off: layer on the track; on: `accent-solid-hover` | As hover | Ring round the track | Track `accent-solid`, knob `text-on-accent` | Track `bg-control`, edge `border-subtle`, knob `text-disabled` | n/a | n/a | Shown as text instead |
+| Switch | Off: `bg-hover` replaces the track's `bg-sunken`, laid on the surface; on: `accent-solid-hover` | As hover | Ring round the track | Track `accent-solid`, knob `text-on-accent` | Track `bg-control`, edge `border-subtle`, knob `text-disabled` | n/a | n/a | Shown as text instead |
 | Segmented control, tabs | Layer; tab label `text-primary` | Layer | Ring on the option or tab | Raised plate / the bar, `text-primary` | `text-disabled` | n/a | n/a | n/a |
 | Rows (nav, menu, line, tall, table) | Layer; nav text `text-primary` | Layer | Ring inside the row | `bg-selected`, `text-primary`; current `bg-hover` | `text-disabled`; in menus still reachable by arrows | Skeleton rows | Toned text in the row | n/a |
 | Message plate | `bg-hover`; hover toolbar | n/a (the plate isn't a button) | `bg-hover` and the ring (keyboard place) | n/a | n/a | "Sending…" | `danger-bg` tint | The tombstone |
@@ -2548,6 +2548,7 @@ What each state looks like in each family. "Layer" means the `bg-hover` or `bg-p
 
 - **Disabled controls** are skipped by Tab and ignore the pointer, but screen readers list them as unavailable, and a tooltip on hover says why when permissions or a missing server part are the reason (v1, as built). Inside menus, list boxes, tabs and toolbars, a disabled item stays reachable by the arrow keys so it can be read, but does nothing.
 - **Soft button and toggles: contrast decides (K12, 2026-12-10).** A soft button's hover and pressed states don't layer over `bg-control`: laid over it, pressed text falls to about 6.2–6.8:1 in high-contrast dark, under its 7:1. Hover replaces the fill with `bg-pressed` and pressed lays `bg-hover` over that, which passes in every theme. A toggle that is on shows `accent-text` at rest, but under the pointer its content is `text-primary`, because `accent-text` over a layer on `bg-selected` fails in several themes.
+- **Switch: contrast decides (K13, 2026-12-10).** The off knob (`border-control`) must keep 3:1 against its track. Laid over the track's `bg-sunken`, the hover layer drops it under 3:1 in one identity's light theme, so an off switch's hover replaces the track's fill with `bg-hover` laid on the surface under it (as the soft button's hover does), which passes in every theme.
 - **Loading** never blocks the whole window: there is no full-screen spinner.
 - **Errors** are announced assertively, and always say what happened and what to do (§12).
 

@@ -57,6 +57,17 @@ impl Held {
         }
     }
 
+    /// What a picture of a control labelled `label` in this state is heard as: "Save, Hover"
+    /// (a control named after the state is heard once).
+    #[must_use]
+    pub fn label(self, label: &str) -> SharedString {
+        if label == self.name() {
+            label.to_owned().into()
+        } else {
+            format!("{label}, {}", self.name()).into()
+        }
+    }
+
     /// Its look among `looks`; the resting one where the state can't show (disabled).
     #[must_use]
     pub fn of(self, looks: &Looks) -> Look {
@@ -88,12 +99,7 @@ pub fn picture(
         Status::Ready
     };
     let look = held.of(&layers.resolve(status, theme));
-    let name: SharedString = if label == held.name() {
-        label.to_owned().into()
-    } else {
-        format!("{label}, {}", held.name()).into()
-    };
-    let mut el = el.role(Role::Image).aria_label(name);
+    let mut el = el.role(Role::Image).aria_label(held.label(label));
     el.style().refine(&wire::rest_style(&look, theme));
     (el, look)
 }

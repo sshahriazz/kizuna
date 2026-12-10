@@ -1,0 +1,3 @@
+Group "Radio dot"
+  Image "Radio dot"
+  Image "Radio dot, Disabled"

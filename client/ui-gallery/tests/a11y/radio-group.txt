@@ -1,0 +1,25 @@
+Group "Radio group"
+  RadioGroup "Notify me about"
+    RadioButton "All messages" · toggled false · 1 of 3 · focusable
+    RadioButton "Mentions only" · toggled true · 2 of 3 · focusable
+    RadioButton "Nothing" · toggled false · 3 of 3 · focusable
+  RadioGroup "Message layout"
+    RadioButton "Cozy" · toggled true · 1 of 3 · focusable
+    RadioButton "Compact" · toggled false · 2 of 3 · focusable
+    RadioButton "Bubbles" · toggled false · 3 of 3 · focusable
+  Group "Notify me about, Hover"
+    Image "All messages, Hover"
+    Image "Mentions only, Hover"
+    Image "Nothing, Hover"
+  Group "Notify me about, Pressed"
+    Image "All messages, Pressed"
+    Image "Mentions only, Pressed"
+    Image "Nothing, Pressed"
+  Group "Notify me about, Focus"
+    Image "All messages, Focus"
+    Image "Mentions only, Focus"
+    Image "Nothing, Focus"
+  RadioGroup "Notify me about"
+    RadioButton "All messages" · toggled true · 1 of 3
+    RadioButton "Mentions only" · toggled false · 2 of 3
+    RadioButton "Nothing" · toggled false · 3 of 3

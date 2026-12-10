@@ -46,11 +46,16 @@
 //! Icons inside a control follow its content colour through [`follow`] (GPUI paints an SVG in
 //! its own colour, never an inherited one), and the Gallery shows a transient state still with
 //! [`picture`] (`press/picture.rs`).
+//!
+//! A control whose states show on a part inside it (a checkbox's box, a switch's track: its
+//! label is part of the target, but hover, pressed and the ring belong to the box) is wired
+//! with [`Press::ring_on_part`] and paints the part with [`part`] (`press/part.rs`).
 
 mod field;
 mod held;
 mod modal;
 mod paint;
+mod part;
 mod picture;
 mod specimen;
 mod wire;
@@ -59,6 +64,7 @@ use gpui::{A11ySubtreeBuilder, App, ClickEvent, FocusHandle, Window};
 
 pub use modal::modal;
 pub use paint::{Layers, Look, Looks, Paint, Shadow, Status};
+pub use part::{part, ring_shown, still};
 pub use picture::{GROUP, Held, follow, picture};
 pub use specimen::Specimen;
 pub use wire::FocusRing;
@@ -77,6 +83,8 @@ pub struct Press {
     disabled: bool,
     busy: bool,
     focusable_when_disabled: bool,
+    /// Its looks and ring are drawn on a part inside it ([`part`]), not on itself.
+    on_part: bool,
     selected: Option<bool>,
     toggle: Option<ToggleState>,
     on_click: Option<OnClick>,
@@ -99,6 +107,16 @@ impl Press {
     #[must_use]
     pub const fn focusable_when_disabled(mut self, focusable: bool) -> Self {
         self.focusable_when_disabled = focusable;
+        self
+    }
+
+    /// Draws nothing of its own: its looks and its keyboard ring belong to a part inside it,
+    /// painted with [`part`] (a checkbox's box, a switch's track, §10.3), while it keeps the
+    /// role, the name, the focus, the clicks and Space or Enter held for the whole row, its label
+    /// included. Wire it with layers that set its content colour only.
+    #[must_use]
+    pub const fn ring_on_part(mut self) -> Self {
+        self.on_part = true;
         self
     }
 

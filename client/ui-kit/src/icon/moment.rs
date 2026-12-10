@@ -140,6 +140,16 @@ impl IconMoment {
         }
     }
 
+    /// Draws `icon` from now on, at rest and in its moments: a checkbox's mark turning from
+    /// `minus` (mixed) to `check` (§9.2). The pose it is in stays.
+    pub fn set_glyph(&mut self, icon: Icon, cx: &mut Context<Self>) {
+        if self.icon != icon || self.shown != icon {
+            self.icon = icon;
+            self.shown = icon;
+            cx.notify();
+        }
+    }
+
     /// You sent and the composer took it: the plane nudges along its heading and back.
     pub fn sent(&mut self, cx: &mut Context<Self>) {
         self.play_once(Moment::Send, cx);

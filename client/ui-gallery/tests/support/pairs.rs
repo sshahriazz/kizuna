@@ -71,6 +71,7 @@ pub const EXEMPT: [&str; 1] = ["text-disabled"];
 /// The page a preview sits on (the Gallery's main pane).
 pub const PAGE: &str = "bg-app";
 
+mod choices;
 mod text_entry;
 
 /// Every registered component's pairs, by its registry name (a family with many components
@@ -476,7 +477,10 @@ pub const DECLARED: &[(&str, &[Pair])] = &[
 
 /// Every declared component with its pairs: [`DECLARED`], then each family's file.
 pub fn declared() -> impl Iterator<Item = &'static (&'static str, &'static [Pair])> {
-    DECLARED.iter().chain(text_entry::PAIRS)
+    DECLARED
+        .iter()
+        .chain(choices::PAIRS)
+        .chain(text_entry::PAIRS)
 }
 
 /// The pairs `component` declares.

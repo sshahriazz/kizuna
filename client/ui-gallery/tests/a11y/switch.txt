@@ -1,0 +1,11 @@
+Group "Switch"
+  Switch "Show who is online" · toggled false · focusable
+  Switch "Show who is online" · toggled true · focusable
+  Image "Sounds, Hover"
+  Image "Sounds, Pressed"
+  Image "Sounds, Focus"
+  Image "Show who is online, Hover"
+  Image "Show who is online, Pressed"
+  Image "Show who is online, Focus"
+  Switch "Sounds" · toggled false
+  Switch "Sounds" · toggled true

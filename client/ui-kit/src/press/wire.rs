@@ -27,6 +27,7 @@ impl Press {
             disabled,
             busy,
             focusable_when_disabled,
+            on_part,
             selected,
             toggle,
             on_click,
@@ -52,7 +53,12 @@ impl Press {
             return wire_disabled(el, focus, focusable_when_disabled, window);
         }
         if let (Some(focus), Some(look)) = (&focus, &looks.focus) {
-            el = el.focus_ring(focus, look, &theme);
+            el = if on_part {
+                // The part draws the ring (`press::part`); the control only holds focus.
+                el.track_focus(focus)
+            } else {
+                el.focus_ring(focus, look, &theme)
+            };
             if !busy {
                 let down = focus.clone();
                 el = el
@@ -172,7 +178,7 @@ pub(super) fn rest_style(look: &Look, theme: &Theme) -> StyleRefinement {
 
 /// A state's look as a refinement that replaces the rest whole: the fill, shadow and
 /// underline are set even when clear, so nothing of another state shows through.
-fn state_style(s: StyleRefinement, look: &Look, theme: &Theme) -> StyleRefinement {
+pub(super) fn state_style(s: StyleRefinement, look: &Look, theme: &Theme) -> StyleRefinement {
     let mut s = s
         .bg(look.fill.unwrap_or_else(transparent_black))
         .shadow(look.shadows(theme));
