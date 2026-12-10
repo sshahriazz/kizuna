@@ -1,0 +1,217 @@
+//! The permission matrix (docs/04 §9.4 *Permission matrix*): roles across the top, permissions
+//! down the side, and in each cell a checkbox saying whether the role has the permission. The
+//! grid is one Tab stop; its cursor cell shows `bg-hover` and, while focus came from the
+//! keyboard, `ring-focus`; ← → ↑ ↓ move it, Home and End to the row's ends, Ctrl+Home and
+//! Ctrl+End (⌘↑ and ⌘↓) to the corners, and Space or Enter toggle it (v1, as built). A role
+//! that can't be changed (the owner's) carries `lock` in its header and its boxes are disabled,
+//! still read by the cursor. Screen readers hear a grid of rows: a row header naming the
+//! permission, then a cell per role holding a checkbox named "Manage channels, Admin".
+
+mod preview;
+mod render;
+
+use gpui::{
+    App, Context, EventEmitter, FocusHandle, Focusable, KeyDownEvent, SharedString, Window,
+};
+
+/// A role: one column of the matrix.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MatrixRole {
+    name: SharedString,
+    locked: bool,
+}
+
+impl MatrixRole {
+    #[must_use]
+    pub fn new(name: impl Into<SharedString>) -> Self {
+        Self {
+            name: name.into(),
+            locked: false,
+        }
+    }
+
+    /// Its permissions can't be changed here (the owner can always do everything): `lock` in
+    /// its header, its boxes disabled.
+    #[must_use]
+    pub const fn locked(mut self) -> Self {
+        self.locked = true;
+        self
+    }
+
+    #[must_use]
+    pub const fn name(&self) -> &SharedString {
+        &self.name
+    }
+
+    #[must_use]
+    pub const fn is_locked(&self) -> bool {
+        self.locked
+    }
+}
+
+/// What the matrix tells its owner.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MatrixEvent {
+    /// A box was ticked or unticked (a click, Space or Enter). The matrix shows it at once;
+    /// the owner saves it, or puts it back with [`PermissionMatrix::set_granted`].
+    Toggled {
+        permission: usize,
+        role: usize,
+        granted: bool,
+    },
+}
+
+/// The keyboard's cell: a permission (row) and a role (column).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct MatrixCursor {
+    pub permission: usize,
+    pub role: usize,
+}
+
+/// Who can do what, by role. Make it with `cx.new` and [`PermissionMatrix::new`]; subscribe to
+/// [`MatrixEvent`].
+pub struct PermissionMatrix {
+    label: SharedString,
+    permissions: Vec<SharedString>,
+    roles: Vec<MatrixRole>,
+    /// By permission, then role.
+    granted: Vec<bool>,
+    focus: FocusHandle,
+    cursor: MatrixCursor,
+}
+
+impl EventEmitter<MatrixEvent> for PermissionMatrix {}
+
+impl Focusable for PermissionMatrix {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl PermissionMatrix {
+    /// A matrix named `label` ("Who can do what, by role") of `permissions` by `roles`, none
+    /// granted yet.
+    pub fn new(
+        label: impl Into<SharedString>,
+        permissions: Vec<SharedString>,
+        roles: Vec<MatrixRole>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let granted = vec![false; permissions.len() * roles.len()];
+        Self {
+            label: label.into(),
+            permissions,
+            roles,
+            granted,
+            focus: cx.focus_handle().tab_stop(true),
+            cursor: MatrixCursor::default(),
+        }
+    }
+
+    #[must_use]
+    pub fn permissions(&self) -> &[SharedString] {
+        &self.permissions
+    }
+
+    #[must_use]
+    pub fn roles(&self) -> &[MatrixRole] {
+        &self.roles
+    }
+
+    #[must_use]
+    pub const fn cursor(&self) -> MatrixCursor {
+        self.cursor
+    }
+
+    /// Whether `role` has `permission`.
+    #[must_use]
+    pub fn is_granted(&self, permission: usize, role: usize) -> bool {
+        self.index(permission, role)
+            .and_then(|i| self.granted.get(i).copied())
+            .unwrap_or(false)
+    }
+
+    /// Gives `role` `permission` or takes it away, without an event.
+    pub fn set_granted(
+        &mut self,
+        permission: usize,
+        role: usize,
+        granted: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(slot) = self
+            .index(permission, role)
+            .and_then(|i| self.granted.get_mut(i))
+        {
+            *slot = granted;
+            cx.notify();
+        }
+    }
+
+    fn index(&self, permission: usize, role: usize) -> Option<usize> {
+        (permission < self.permissions.len() && role < self.roles.len())
+            .then(|| permission * self.roles.len() + role)
+    }
+
+    /// Ticks or unticks the box at `cursor`, unless its role is locked.
+    fn toggle(&mut self, cursor: MatrixCursor, cx: &mut Context<Self>) {
+        let MatrixCursor { permission, role } = cursor;
+        if self.roles.get(role).is_none_or(MatrixRole::is_locked) {
+            return;
+        }
+        let granted = !self.is_granted(permission, role);
+        self.set_granted(permission, role, granted, cx);
+        cx.emit(MatrixEvent::Toggled {
+            permission,
+            role,
+            granted,
+        });
+    }
+
+    /// A click on a cell: the cursor goes there, focus comes to the grid, the box toggles.
+    fn click(&mut self, cursor: MatrixCursor, window: &mut Window, cx: &mut Context<Self>) {
+        self.cursor = cursor;
+        window.focus(&self.focus, cx);
+        self.toggle(cursor, cx);
+        cx.notify();
+    }
+
+    fn on_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let key = event.keystroke.key.as_str();
+        let m = event.keystroke.modifiers;
+        if m.alt {
+            return;
+        }
+        let jump = m.control || m.platform;
+        let (rows, columns) = (self.permissions.len(), self.roles.len());
+        if rows == 0 || columns == 0 {
+            return;
+        }
+        let MatrixCursor { permission, role } = self.cursor;
+        let (last_row, last_column) = (rows - 1, columns - 1);
+        let to = match key {
+            "space" | "enter" if !jump => {
+                self.toggle(self.cursor, cx);
+                cx.stop_propagation();
+                return;
+            }
+            "up" if m.platform => (0, 0),
+            "down" if m.platform => (last_row, last_column),
+            "home" if jump => (0, 0),
+            "end" if jump => (last_row, last_column),
+            "left" => (permission, role.saturating_sub(1)),
+            "right" => (permission, (role + 1).min(last_column)),
+            "up" => (permission.saturating_sub(1), role),
+            "down" => ((permission + 1).min(last_row), role),
+            "home" => (permission, 0),
+            "end" => (permission, last_column),
+            _ => return,
+        };
+        self.cursor = MatrixCursor {
+            permission: to.0,
+            role: to.1,
+        };
+        cx.stop_propagation();
+        cx.notify();
+    }
+}

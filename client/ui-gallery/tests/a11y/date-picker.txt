@@ -1,0 +1,7 @@
+Group "Date picker"
+  TextInput "Due date" · focusable
+    TextRun "12/12/2026"
+  Button "Choose a date, 12 December 2026" · collapsed · focusable
+  TextInput "Hold until" · focusable
+    TextRun ""
+  Button "Choose a date" · collapsed · focusable

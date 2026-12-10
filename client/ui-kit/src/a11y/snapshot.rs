@@ -10,7 +10,8 @@ use std::fmt::Write as _;
 pub struct Node {
     pub role: String,
     pub label: Option<String>,
-    /// Selected, toggled, expanded, level, position in set, shortcut.
+    /// Selected, toggled, expanded, level, position in set, shortcut, a grid's places and
+    /// counts, and "current" for a composite widget's active descendant (a grid's cursor).
     pub states: Vec<String>,
     /// Can take keyboard focus.
     pub focusable: bool,

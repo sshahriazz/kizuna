@@ -33,5 +33,10 @@ harness = false
 name = "virtual_list"
 harness = false
 
+# `just bench-table`: the data table with 100,000 rows, no frame over the frame budget (K21).
+[[bench]]
+name = "table"
+harness = false
+
 [lints]
 workspace = true

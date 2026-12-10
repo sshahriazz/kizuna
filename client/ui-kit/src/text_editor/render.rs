@@ -22,7 +22,7 @@ use crate::{ActiveTheme as _, Theme, TypographyExt as _};
 /// A field's layers (§10.3, *Text fields*): sunken with a control edge (read-only: a subtle
 /// one, which says it can't be changed); an error turns the edge `danger-solid`; no hover and
 /// no pressed state; disabled keeps the fill with a subtle edge.
-fn layers(theme: &Theme, invalid: bool, read_only: bool) -> Layers {
+pub(crate) fn layers(theme: &Theme, invalid: bool, read_only: bool) -> Layers {
     let c = &theme.colors;
     let edge = if read_only {
         c.border_subtle
@@ -55,6 +55,7 @@ impl Render for TextEditor {
         let listed = self.listed();
         let label = self.label.clone();
         let (s, size) = (&theme.space, &theme.size);
+        let tabular = self.tabular.then(|| theme.text.body.tabular());
         let el = div()
             .id("text-editor")
             .debug_selector(move || format!("field:{label}"))
@@ -82,10 +83,10 @@ impl Render for TextEditor {
             .when(!self.frameless, |d| {
                 d.rounded(theme.radius.sm).border(theme.line.control)
             })
-            .type_style(if self.code {
-                &theme.text.code
-            } else {
-                &theme.text.body
+            .type_style(match (self.code, &tabular) {
+                (true, _) => &theme.text.code,
+                (false, Some(tabular)) => tabular,
+                (false, None) => &theme.text.body,
             })
             .children(self.leading_icon())
             .child(

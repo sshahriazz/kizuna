@@ -115,7 +115,7 @@ struct Marked {
 
 /// The mark of checkbox `id` now `value`: it grows in or fades out when the value changed
 /// since it was last drawn, and is at rest otherwise.
-fn live_mark(
+pub(crate) fn live_mark(
     id: &ElementId,
     value: ToggleState,
     disabled: bool,
@@ -169,7 +169,7 @@ fn still_mark(value: ToggleState, disabled: bool) -> Option<AnyElement> {
 
 /// A checkbox's box or a radio's circle (`round`): `size-check`, `radius-xs` or round, a
 /// `line-control` edge, the mark centred. Its debug selector is `<id>-box`.
-pub(super) fn choice_box(id: &ElementId, round: bool, theme: &Theme) -> Stateful<Div> {
+pub(crate) fn choice_box(id: &ElementId, round: bool, theme: &Theme) -> Stateful<Div> {
     let part = SharedString::from(format!("{id}-box"));
     let selector = part.clone();
     let el = div()

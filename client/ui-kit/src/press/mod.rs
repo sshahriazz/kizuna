@@ -79,7 +79,8 @@ type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 type OnHover = Box<dyn Fn(&bool, &mut Window, &mut App)>;
 type A11yChildren = Box<dyn FnOnce(&mut A11ySubtreeBuilder)>;
 
-/// What a control opens ([`Press::popup`]): a menu (a menu button) or a list box.
+/// What a control opens ([`Press::popup`]): a menu (a menu button), a list box, or a dialog
+/// (the add chip's emoji picker).
 ///
 /// GPUI 0.3.16 has no `aria-haspopup` (AccessKit's `has_popup` isn't reachable from an
 /// element), so the kind is not announced yet; the control is heard collapsed or expanded.
@@ -87,6 +88,7 @@ type A11yChildren = Box<dyn FnOnce(&mut A11ySubtreeBuilder)>;
 pub enum Popup {
     Menu,
     ListBox,
+    Dialog,
 }
 
 /// What every interactive component holds besides its look: its focus, its states and its

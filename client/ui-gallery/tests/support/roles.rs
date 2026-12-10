@@ -9,7 +9,7 @@ use kizuna_ui_kit::a11y::Node;
 /// AccessKit roles a Tab stop may have: controls, fields, the items of a set, and composite
 /// widgets that take focus as a whole and move it among their items with the arrow keys (a
 /// virtual list, a grid; WAI-ARIA's composite pattern).
-pub const OPERABLE: [&str; 34] = [
+pub const OPERABLE: [&str; 35] = [
     "Button",
     "DefaultButton",
     "Link",
@@ -28,6 +28,8 @@ pub const OPERABLE: [&str; 34] = [
     "TextInput",
     "MultilineTextInput",
     "PasswordInput",
+    // A time of day in segments (the time field): one Tab stop, the arrows inside it.
+    "TimeInput",
     "SearchInput",
     "EmailInput",
     "NumberInput",

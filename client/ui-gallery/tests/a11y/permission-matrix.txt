@@ -1,0 +1,67 @@
+Group "Permission matrix"
+  Grid "Who can do what, by role" · 7 rows · 5 columns · focusable
+    Row · row 1
+      ColumnHeader "Owner" · column 2
+      ColumnHeader "Admin" · column 3
+      ColumnHeader "Moderator" · column 4
+      ColumnHeader "Member" · column 5
+    Row · row 2
+      RowHeader "See channels" · column 1
+      GridCell "See channels, Owner" · column 2
+        CheckBox "See channels, Owner" · toggled true
+      GridCell "See channels, Admin" · column 3
+        CheckBox "See channels, Admin" · toggled true
+      GridCell "See channels, Moderator" · column 4
+        CheckBox "See channels, Moderator" · toggled true
+      GridCell "See channels, Member" · column 5
+        CheckBox "See channels, Member" · toggled true
+    Row · row 3
+      RowHeader "Send messages" · column 1
+      GridCell "Send messages, Owner" · column 2
+        CheckBox "Send messages, Owner" · toggled true
+      GridCell "Send messages, Admin" · column 3
+        CheckBox "Send messages, Admin" · toggled true
+      GridCell "Send messages, Moderator" · column 4
+        CheckBox "Send messages, Moderator" · toggled true
+      GridCell "Send messages, Member" · column 5
+        CheckBox "Send messages, Member" · toggled true
+    Row · row 4
+      RowHeader "Manage messages" · column 1
+      GridCell "Manage messages, Owner" · column 2
+        CheckBox "Manage messages, Owner" · toggled true
+      GridCell "Manage messages, Admin" · column 3
+        CheckBox "Manage messages, Admin" · toggled true
+      GridCell "Manage messages, Moderator" · column 4
+        CheckBox "Manage messages, Moderator" · toggled true
+      GridCell "Manage messages, Member" · column 5
+        CheckBox "Manage messages, Member" · toggled false
+    Row · row 5
+      RowHeader "Ban members" · column 1
+      GridCell "Ban members, Owner" · column 2
+        CheckBox "Ban members, Owner" · toggled true
+      GridCell "Ban members, Admin" · column 3
+        CheckBox "Ban members, Admin" · toggled true
+      GridCell "Ban members, Moderator" · column 4
+        CheckBox "Ban members, Moderator" · toggled true
+      GridCell "Ban members, Member" · column 5
+        CheckBox "Ban members, Member" · toggled false
+    Row · row 6
+      RowHeader "Manage channels" · column 1
+      GridCell "Manage channels, Owner" · column 2
+        CheckBox "Manage channels, Owner" · toggled true
+      GridCell "Manage channels, Admin" · column 3
+        CheckBox "Manage channels, Admin" · toggled true
+      GridCell "Manage channels, Moderator" · column 4
+        CheckBox "Manage channels, Moderator" · toggled false
+      GridCell "Manage channels, Member" · column 5
+        CheckBox "Manage channels, Member" · toggled false
+    Row · row 7
+      RowHeader "Manage roles" · column 1
+      GridCell "Manage roles, Owner" · column 2
+        CheckBox "Manage roles, Owner" · toggled true
+      GridCell "Manage roles, Admin" · column 3
+        CheckBox "Manage roles, Admin" · toggled true
+      GridCell "Manage roles, Moderator" · column 4
+        CheckBox "Manage roles, Moderator" · toggled false
+      GridCell "Manage roles, Member" · column 5
+        CheckBox "Manage roles, Member" · toggled false

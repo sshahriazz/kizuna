@@ -8,7 +8,7 @@ use super::{PAGE, Pair, decor, text, ui};
 
 /// Initials on every person hue (a preview's people are spread over the hues, and a person's
 /// hue comes from a hash of their ID).
-const HUES: [Pair; 7] = [
+pub(super) const HUES: [Pair; 7] = [
     text("text-on-avatar", "avatar-1"),
     text("text-on-avatar", "avatar-2"),
     text("text-on-avatar", "avatar-3"),

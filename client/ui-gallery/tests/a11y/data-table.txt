@@ -1,0 +1,57 @@
+Group "Data table"
+  Grid "Members" · 1001 rows · 5 columns · focusable
+    Row · row 1
+      ColumnHeader "Name" · keys Alt+ArrowLeft Alt+ArrowRight · column 1
+      ColumnHeader "Role" · keys Alt+ArrowLeft Alt+ArrowRight · column 2
+      ColumnHeader "Joined" · keys Alt+ArrowLeft Alt+ArrowRight · column 3
+      ColumnHeader "Messages" · keys Alt+ArrowLeft Alt+ArrowRight · column 4
+      ColumnHeader "Actions" · column 5
+    Row "Ana Abe" · row 2
+      GridCell "Ana Abe" · column 1
+      GridCell "Member" · column 2
+      GridCell "1 January 2022" · column 3
+      GridCell "0" · column 4
+      GridCell "Actions for Ana Abe" · column 5
+        Button "Actions for Ana Abe"
+    Row "Bruno Abe" · row 3
+      GridCell "Bruno Abe" · column 1
+      GridCell "Member" · column 2
+      GridCell "7 February 2022" · column 3
+      GridCell "2919" · column 4
+      GridCell "Actions for Bruno Abe" · column 5
+        Button "Actions for Bruno Abe"
+    Row "Chiara Abe" · selected · row 4
+      GridCell "Chiara Abe" · column 1
+      GridCell "Moderator" · column 2
+      GridCell "16 March 2022" · column 3
+      GridCell "838" · column 4
+      GridCell "Actions for Chiara Abe" · column 5
+        Button "Actions for Chiara Abe"
+    Row "Dmitri Abe" · row 5
+      GridCell "Dmitri Abe" · column 1
+      GridCell "Member" · column 2
+      GridCell "22 April 2022" · column 3
+      GridCell "3757" · column 4
+      GridCell "Actions for Dmitri Abe" · column 5
+        Button "Actions for Dmitri Abe"
+    Row "Emi Abe" · row 6
+      GridCell "Emi Abe" · column 1
+      GridCell "Admin" · column 2
+      GridCell "29 May 2022" · column 3
+      GridCell "1676" · column 4
+      GridCell "Actions for Emi Abe" · column 5
+        Button "Actions for Emi Abe"
+    Row "Farah Abe" · row 7
+      GridCell "Farah Abe" · column 1
+      GridCell "Guest" · column 2
+      GridCell "5 July 2022" · column 3
+      GridCell "4595" · column 4
+      GridCell "Actions for Farah Abe" · column 5
+        Button "Actions for Farah Abe"
+    Row "Goran Abe" · row 8
+      GridCell "Goran Abe" · column 1
+      GridCell "Member" · column 2
+      GridCell "11 August 2022" · column 3
+      GridCell "2514" · column 4
+      GridCell "Actions for Goran Abe" · column 5
+        Button "Actions for Goran Abe"

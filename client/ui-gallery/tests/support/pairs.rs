@@ -81,6 +81,7 @@ mod menus;
 mod overlays;
 mod people;
 mod status;
+mod tables;
 mod text_entry;
 
 /// Every registered component's pairs, by its registry name (a family with many components
@@ -328,6 +329,7 @@ pub fn declared() -> impl Iterator<Item = &'static (&'static str, &'static [Pair
         .chain(lists::PAIRS)
         .chain(people::PAIRS)
         .chain(status::PAIRS)
+        .chain(tables::PAIRS)
         .chain(overlays::PAIRS)
         .chain(media::PAIRS)
 }

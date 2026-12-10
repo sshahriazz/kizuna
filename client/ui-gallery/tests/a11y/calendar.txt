@@ -1,0 +1,53 @@
+Group "Calendar"
+  Group "Due date"
+    Button "Previous month" · focusable
+    Button "Next month" · focusable
+    Grid "December 2026" · 6 rows · 7 columns · focusable
+      Row · row 1
+        ColumnHeader "Monday" · column 1
+        ColumnHeader "Tuesday" · column 2
+        ColumnHeader "Wednesday" · column 3
+        ColumnHeader "Thursday" · column 4
+        ColumnHeader "Friday" · column 5
+        ColumnHeader "Saturday" · column 6
+        ColumnHeader "Sunday" · column 7
+      Row · row 2
+        GridCell "Monday, 30 November 2026" · column 1
+        GridCell "Tuesday, 1 December 2026" · column 2
+        GridCell "Wednesday, 2 December 2026" · column 3
+        GridCell "Thursday, 3 December 2026" · column 4
+        GridCell "Friday, 4 December 2026" · column 5
+        GridCell "Saturday, 5 December 2026" · column 6
+        GridCell "Sunday, 6 December 2026" · column 7
+      Row · row 3
+        GridCell "Monday, 7 December 2026" · column 1
+        GridCell "Tuesday, 8 December 2026" · column 2
+        GridCell "Wednesday, 9 December 2026" · column 3
+        GridCell "Thursday, 10 December 2026, today" · column 4
+        GridCell "Friday, 11 December 2026" · column 5
+        GridCell "Saturday, 12 December 2026" · selected · column 6
+        GridCell "Sunday, 13 December 2026" · column 7
+      Row · row 4
+        GridCell "Monday, 14 December 2026" · column 1
+        GridCell "Tuesday, 15 December 2026" · column 2
+        GridCell "Wednesday, 16 December 2026" · column 3
+        GridCell "Thursday, 17 December 2026" · column 4
+        GridCell "Friday, 18 December 2026" · column 5
+        GridCell "Saturday, 19 December 2026" · column 6
+        GridCell "Sunday, 20 December 2026" · column 7
+      Row · row 5
+        GridCell "Monday, 21 December 2026" · column 1
+        GridCell "Tuesday, 22 December 2026" · column 2
+        GridCell "Wednesday, 23 December 2026" · column 3
+        GridCell "Thursday, 24 December 2026" · column 4
+        GridCell "Friday, 25 December 2026" · column 5
+        GridCell "Saturday, 26 December 2026" · column 6
+        GridCell "Sunday, 27 December 2026" · column 7
+      Row · row 6
+        GridCell "Monday, 28 December 2026" · column 1
+        GridCell "Tuesday, 29 December 2026" · column 2
+        GridCell "Wednesday, 30 December 2026" · column 3
+        GridCell "Thursday, 31 December 2026" · column 4
+        GridCell "Friday, 1 January 2027" · column 5
+        GridCell "Saturday, 2 January 2027" · column 6
+        GridCell "Sunday, 3 January 2027" · column 7

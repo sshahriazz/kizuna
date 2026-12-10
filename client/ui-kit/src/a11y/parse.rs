@@ -46,6 +46,7 @@ impl Snapshot {
             .and_then(Value::as_str)
             .ok_or_else(|| fail("no root"))?;
         let focus_key = value.get("gpui_focus").and_then(Value::as_str);
+        let current_key = value.get("active_descendant_focus").and_then(Value::as_str);
         let tab_stops = value
             .pointer("/frame/tab_stop_count")
             .and_then(Value::as_u64)
@@ -54,6 +55,7 @@ impl Snapshot {
         let mut reader = Reader {
             nodes,
             focus_key,
+            current_key,
             path: Vec::new(),
             focused: None,
         };
@@ -69,6 +71,8 @@ impl Snapshot {
 struct Reader<'a> {
     nodes: &'a Map<String, Value>,
     focus_key: Option<&'a str>,
+    /// The node a composite widget names as its active descendant (a grid's cursor cell).
+    current_key: Option<&'a str>,
     /// Labels (or roles) from the root to the node being read.
     path: Vec<String>,
     focused: Option<String>,
@@ -91,10 +95,14 @@ impl Reader<'_> {
             .unwrap_or_default();
         let text = |k: &str| aria.get(k).and_then(Value::as_str).map(str::to_owned);
         let is_focus = Some(key) == self.focus_key;
+        let mut states = states(aria);
+        if Some(key) == self.current_key {
+            states.push("current".to_owned());
+        }
         let mut node = Node {
             role: text("role").unwrap_or_else(|| "Unknown".to_owned()),
             label: text("label").or_else(|| text("value")),
-            states: states(aria),
+            states,
             focusable: actions.contains(&"Focus"),
             clickable: actions.contains(&"Click"),
             element_id: raw
@@ -119,7 +127,8 @@ impl Reader<'_> {
     }
 }
 
-/// Selected, toggled, expanded, level, position in set, shortcut: as a screen reader says them.
+/// Selected, toggled, expanded, level, position in set, shortcut, and a grid's places (from 1)
+/// and counts: as a screen reader says them.
 fn states(aria: &Value) -> Vec<String> {
     let text = |k: &str| aria.get(k).and_then(Value::as_str);
     let number = |k: &str| aria.get(k).and_then(Value::as_u64);
@@ -141,6 +150,18 @@ fn states(aria: &Value) -> Vec<String> {
     }
     if let Some(keys) = text("keyboard_shortcut") {
         states.push(format!("keys {keys}"));
+    }
+    if let Some(row) = number("row_index") {
+        states.push(format!("row {}", row + 1));
+    }
+    if let Some(column) = number("column_index") {
+        states.push(format!("column {}", column + 1));
+    }
+    if let Some(rows) = number("row_count") {
+        states.push(format!("{rows} rows"));
+    }
+    if let Some(columns) = number("column_count") {
+        states.push(format!("{columns} columns"));
     }
     states
 }
@@ -185,6 +206,25 @@ pub(super) mod tests {
         assert_eq!(
             snap.root.outline().lines().nth(2),
             Some("    RadioButton \"Dark\" · toggled true · 3 of 4 · focusable")
+        );
+    }
+
+    #[test]
+    fn a_grid_says_its_counts_each_cell_its_place_and_the_cursor_is_current() {
+        let grid = r#"{
+          "root": "a", "gpui_focus": "a", "active_descendant_focus": "c",
+          "nodes": {
+            "a": {"children": ["b"], "aria": {"role": "Grid", "label": "Members",
+                  "row_count": 3, "column_count": 2, "on_action": ["Focus"]}},
+            "b": {"children": ["c"], "aria": {"role": "Row", "row_index": 1}},
+            "c": {"aria": {"role": "GridCell", "label": "Ana Lima", "column_index": 0}}
+          }
+        }"#;
+        let outline = Snapshot::parse(grid).unwrap().root.outline();
+        assert_eq!(
+            outline,
+            "Grid \"Members\" · 3 rows · 2 columns · focusable\n  Row · row 2\n    \
+             GridCell \"Ana Lima\" · column 1 · current"
         );
     }
 

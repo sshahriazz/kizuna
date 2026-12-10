@@ -1,0 +1,8 @@
+Group "Time field"
+  TimeInput "Start time" · focusable
+    SpinButton "Hour"
+    SpinButton "Minute"
+  TimeInput "End time" · focusable
+    SpinButton "Hour"
+    SpinButton "Minute"
+    SpinButton "AM or PM"

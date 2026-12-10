@@ -293,6 +293,13 @@ def checks():
     grounds = ["bg-app", "bg-sidebar", "bg-raised", "bg-overlay", "bg-selected"]
     c += [(f"presence-{p}", f"{layer}{g}", UI) for p in ("online", "idle", "dnd", "offline")
           for layer in ("", "bg-hover@", "bg-pressed@") for g in grounds]
+    # The calendar (§9.3, K21): the chosen day's fill on the popover, and today's day (in
+    # accent-text) hovered there; pressed, today keeps bg-hover, as accent-text on bg-pressed
+    # misses 7:1 in high-contrast dark (the destructive menu row's rule). The permission matrix
+    # (§9.4): its cursor cell (bg-hover) holds the focus ring and a ticked box.
+    calendar = [("accent-solid", "bg-overlay", UI), ("accent-text", "bg-hover@bg-overlay", TEXT),
+                ("focus-ring", "bg-hover@bg-app", UI), ("accent-solid", "bg-hover@bg-app", UI)]
+    c += [p for p in calendar if p not in c]
     return c
 
 

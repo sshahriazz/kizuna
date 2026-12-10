@@ -62,6 +62,8 @@ pub use marks::{
 pub use name::{Marks, accessible_name};
 pub use preview::NavItem;
 pub use section::{SectionHeader, section_header};
+/// A row's layers, for rows drawn elsewhere: a data table's body rows (K21).
+pub(crate) use style::{RowState, layers as row_layers};
 
 use crate::Theme;
 use crate::button::{IconButton, IconButtonSize};

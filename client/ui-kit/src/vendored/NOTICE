@@ -19,4 +19,10 @@ gpui-base 0.13.0 (https://crates.io/crates/gpui-base)
     vendored/motion/spring.rs      from src/motion.rs (spring)
     vendored/motion/presence.rs    from src/motion/presence.rs
 
+  Copied and modified (docs/04-DESIGN-LANGUAGE.md §9.3, work-list task K21):
+    vendored/calendar.rs           from src/calendar.rs (Matcher, CalendarState's
+                                   choosing, paging and keys, days_in_month)
+    vendored/time_segments.rs      from src/time_field.rs (TimeSegment,
+                                   SegmentEditor)
+
   The modifications are Kizuna's and are offered under the same licence.

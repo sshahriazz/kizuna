@@ -97,6 +97,13 @@ impl TextEditor {
         self
     }
 
+    /// Its figures tabular, so a value's digits line up as it is typed (a date, a time).
+    #[must_use]
+    pub const fn tabular(mut self) -> Self {
+        self.tabular = true;
+        self
+    }
+
     /// Keeps room at the end of the box for a button drawn over it (the text field's).
     pub(crate) const fn set_end_room(&mut self, room: bool) {
         self.end_room = room;

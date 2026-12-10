@@ -43,8 +43,12 @@ mod tabs;
 use gpui::{App, Window};
 
 pub use checkbox::{Checkbox, checkbox};
+/// A checkbox's box, its mark and its looks, for boxes drawn elsewhere: the permission
+/// matrix's cells (K21).
+pub(crate) use checkbox::{choice_box, live_mark};
 pub use radio::{Radio, RadioGroup, radio, radio_group};
 pub use segmented::{Segment, SegmentedControl, segment, segmented};
+pub(crate) use style::mark_box;
 pub use switch::{Switch, switch};
 pub use tabs::{Tab, Tabs, tab, tabs};
 

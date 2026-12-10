@@ -50,6 +50,9 @@ use kizuna_rich_text::{Config, Editor};
 pub use actions::*;
 pub use link::normalize as normalize_link;
 pub use menus::{MentionOption, MentionSource};
+/// A field's box's layers (sunken, a control edge), for fields drawn outside the editor (the
+/// time field, K21).
+pub(crate) use render::layers as field_layers;
 
 use layout::Laid;
 
@@ -127,6 +130,8 @@ pub struct TextEditor {
     end_room: bool,
     /// Its text in the `code` role (a copy field holding a code).
     code: bool,
+    /// Its figures tabular (a date field, K21).
+    tabular: bool,
     /// Its menus, lists, selection toolbar, block handle and link dialog (K8b).
     menus: menus::Menus,
 }
@@ -171,6 +176,7 @@ impl TextEditor {
             unit: None,
             end_room: false,
             code: false,
+            tabular: false,
         }
     }
 

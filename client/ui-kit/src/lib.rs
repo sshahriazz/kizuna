@@ -11,8 +11,10 @@
 //! areas ([`text`], [`heading`], [`card`], [`layout`], [`scroll`]); buttons, icon buttons, links,
 //! toolbars and the action bar ([`button`], [`link`], [`toolbar`]); checkboxes, radio groups,
 //! switches, segmented controls and tabs ([`choice`]); text fields, form fields, hints, the rules
-//! checklist, setting rows and field triggers ([`form`]); menus, list boxes and selects ([`menu`]);
-//! rows, section headers, unread marks and the jump pill ([`list_item`]); avatars, presence, avatar
+//! checklist, setting rows and field triggers ([`form`]); calendars, date pickers and time fields
+//! ([`calendar`]); menus, list boxes and selects ([`menu`]); rows, section headers, unread marks
+//! and the jump pill ([`list_item`]); data tables and the permission matrix ([`table`]); avatars,
+//! presence, avatar
 //! stacks and buttons and the rail's tiles ([`avatar`]), tags, status words, icon tiles and
 //! monograms ([`badge`]), and filter, removable and reaction chips ([`chip`]); pictures, decoded
 //! and scaled down off the main thread and freed from the atlas when they leave view ([`media`]).
@@ -23,6 +25,7 @@ pub mod a11y;
 pub mod avatar;
 pub mod badge;
 pub mod button;
+pub mod calendar;
 pub mod card;
 pub mod chip;
 pub mod choice;
@@ -49,6 +52,7 @@ pub mod shell;
 pub mod shortcut_sheet;
 pub mod shortcuts;
 pub mod status;
+pub mod table;
 pub mod text;
 pub mod text_editor;
 pub mod theme;

@@ -112,6 +112,12 @@ a11y-accept:
 bench-list *args:
     cargo bench -p kizuna-ui-gallery --bench virtual_list {{args}}
 
+# Frame-time bench (K21): the data table with 100,000 rows of twelve columns flicked, read,
+# walked by the keys and scrolled sideways, with real text shaping and GPU rendering, headless
+# (no window). Fails on any frame over the 8 ms frame budget.
+bench-table *args:
+    cargo bench -p kizuna-ui-gallery --bench table {{args}}
+
 # Run the server binary with arguments, e.g. `just server version`.
 server *args:
     cargo run -p kizuna-server -- {{args}}
