@@ -94,7 +94,7 @@ A task's wave is one more than the deepest wave among the tasks it needs. Everyt
 | 14 | C15, C19, T6, C10, C17, O3 |
 | 15 | C16, C21, C22, C23, C24, C20, C11, C25, O4, O6 |
 | 16 | S1, S3, O1, C18, O2 |
-| 17 | S2 |
+| 17 | S2, K24, O7 |
 | 18 | S4, T5, O5 |
 | 19 | S5 |
 | 20 | S6 |
@@ -322,6 +322,7 @@ The port audit is [docs/design/kit-v2-port-audit.md](design/kit-v2-port-audit.md
 | ⬜ | O4 | A persisted outbox that survives quitting | S | O3 | `client/engine` | Queued offline, sent after a restart | C5.4 | 1 |
 | ⬜ | O5 | Open from cache, then sync | S | O3, S2 | `client/engine`, launch | Opens offline with the last state | C5.5 | 1 |
 | ⬜ | O6 | The socket thread reconnects after a panic | S | C10, C5 | `client/host-native` | Panic test reconnects | C5.6 | 1 |
+| ⬜ | O7 🔍 | The sender's own copies carry the send's idempotency key: the contract adds it to `MessagePosted` and to the messages a fill or page returns, only on copies sent to the person who sent it (the server already stores the key with the send, docs/02 §6); the outbox marks a send delivered when its own message arrives by push, fill or page, so a send whose every answer was lost shows once (O1's gap in F-O1). No matching by author and text | S | O1 | `contracts/` (message events), `apps/kizuna` (messaging delivery), `client/protocol`, `client/engine` (outbox) | O1's lost-answers retry test shows the message once and no "Not sent"; conformance covers the key on push and fill; another person's copy never carries it | C5.1 | 1 |
 
 ## Blocked outside this list
 
