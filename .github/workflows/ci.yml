@@ -146,15 +146,15 @@ jobs:
       - run: cargo xtask sqlx-prepare --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       # Everything but the conformance harness, which has its own step, and
-      # the Gallery, whose tests run in the `ui` job: its accessibility
-      # snapshots are accepted on macOS and name macOS's keys (a shortcut
-      # reads Meta+/ there and Control+/ here).
+      # the Gallery and the desktop app, whose tests run in the `ui` job: the
+      # Gallery's accessibility snapshots are accepted on macOS and name
+      # macOS's keys (a shortcut reads Meta+/ there and Control+/ here).
       # Timing budgets (the server's history paging) are reported here, not
       # judged: a shared runner's numbers don't compare with the owner's.
       - env:
           KIZUNA_TIMING_BUDGETS: "off"
         run: >-
-          cargo nextest run --workspace --exclude kizuna-ui-gallery --profile ci
+          cargo nextest run --workspace --exclude kizuna-ui-gallery --exclude kizuna-desktop --profile ci
           -E 'not (package(kizuna-client-conformance)
           | (package(kizuna-server) & test(/^gateway::tests::socket::conformance::/)))'
       # The conformance harness (C32, `just conformance`): the client's
@@ -165,7 +165,7 @@ jobs:
         env:
           KIZUNA_REQUIRE_CONFORMANCE: "1"
         run: >-
-          cargo nextest run --workspace --exclude kizuna-ui-gallery --profile ci
+          cargo nextest run --workspace --exclude kizuna-ui-gallery --exclude kizuna-desktop --profile ci
           -E 'package(kizuna-client-conformance)
           | (package(kizuna-server) & test(/^gateway::tests::socket::conformance::/))'
 
@@ -175,13 +175,14 @@ jobs:
   # window opens; `shots` lists no tests): the kit's macOS keys, the
   # Gallery's accessibility snapshots, problems and Tab walk, and its
   # contrast checks.
-  # The v2 app and its feature crates join UI_CRATES when they land (their
-  # window tests kept out by .config/nextest.toml).
+  # The v2 app (S1) is here too, its tests headless as well; its feature
+  # crates join UI_CRATES when they land (window tests, if any, kept out by
+  # .config/nextest.toml).
   ui:
     runs-on: macos-15
     timeout-minutes: 60
     env:
-      UI_CRATES: -p kizuna-ui-kit -p kizuna-ui-gallery
+      UI_CRATES: -p kizuna-ui-kit -p kizuna-ui-gallery -p kizuna-desktop
     steps:
       - uses: actions/checkout@v4
       - name: Toolchain (from rust-toolchain.toml)

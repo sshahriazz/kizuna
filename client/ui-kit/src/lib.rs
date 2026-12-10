@@ -13,11 +13,11 @@
 //! switches, segmented controls and tabs ([`choice`]); text fields, form fields, hints, the rules
 //! checklist, setting rows and field triggers ([`form`]); calendars, date pickers and time fields
 //! ([`calendar`]); menus, list boxes and selects ([`menu`]); rows, section headers, unread marks
-//! and the jump pill ([`list_item`]); data tables and the permission matrix ([`table`]); avatars,
-//! presence, avatar
-//! stacks and buttons and the rail's tiles ([`avatar`]), tags, status words, icon tiles and
-//! monograms ([`badge`]), and filter, removable and reaction chips ([`chip`]); pictures, decoded
-//! and scaled down off the main thread and freed from the atlas when they leave view ([`media`]).
+//! and the jump pill ([`list_item`]); expandable rows ([`expandable`]); data tables and the
+//! permission matrix ([`table`]); avatars, presence, avatar stacks and buttons and the rail's
+//! tiles ([`avatar`]), tags, status words, icon tiles and monograms ([`badge`]), and filter,
+//! removable and reaction chips ([`chip`]); pictures, decoded and scaled down off the main thread
+//! and freed from the atlas when they leave view ([`media`]).
 //! Screens read tokens only, through `cx.theme()`; nothing outside [`tokens`] knows which identity
 //! is active.
 
@@ -31,6 +31,7 @@ pub mod chip;
 pub mod choice;
 pub mod clipboard;
 pub mod contrast;
+pub mod expandable;
 pub mod focus;
 pub mod fonts;
 pub mod form;

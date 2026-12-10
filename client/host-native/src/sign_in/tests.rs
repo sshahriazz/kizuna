@@ -1,10 +1,10 @@
 #![allow(clippy::unwrap_used)] // test helpers outside #[test] functions
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
-use std::net::TcpListener;
+use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -287,4 +287,51 @@ fn no_server_is_unreachable() {
         start("http://127.0.0.1:9", Flow::SignIn),
         Err(SignInError::Unreachable(_))
     ));
+}
+
+/// The app's loopback port (`127.0.0.1:…`) in a sign-in's link.
+fn loopback_of(url: &str) -> String {
+    let redirect = param(url, "redirect_uri");
+    let rest = redirect.trim_start_matches("http://");
+    rest.split('/').next().unwrap().to_owned()
+}
+
+#[test]
+fn idle_connections_dont_hold_the_sign_in() {
+    let nonce = Arc::new(Mutex::new(String::new()));
+    let fake = world(nonce.clone(), ok_exchange());
+    let pending = start(&fake.base, Flow::SignIn).unwrap();
+    let url = pending.url().to_owned();
+    *nonce.lock().unwrap() = param(&url, "nonce");
+    // Two local processes connect first and say nothing, holding their connections open.
+    let port = loopback_of(&url);
+    let idle: Vec<TcpStream> = (0..2).map(|_| TcpStream::connect(&port).unwrap()).collect();
+    let (redirect, state) = (param(&url, "redirect_uri"), param(&url, "state"));
+    let browser =
+        std::thread::spawn(move || browse(&format!("{redirect}?code=c0de&state={state}")));
+    let started = Instant::now();
+    let session = pending.finish(&AtomicBool::new(false), device()).unwrap();
+    let took = started.elapsed();
+    assert_eq!(browser.join().unwrap().0, 200);
+    assert_eq!(session, signed_in());
+    // Each gets a second at most (it was five each, the browser waiting behind them).
+    assert!(took < Duration::from_secs(4), "{took:?}");
+    drop(idle);
+}
+
+#[test]
+fn cancelling_works_while_an_idle_connection_is_read() {
+    let fake = world(Arc::new(Mutex::new(String::new())), ok_exchange());
+    let pending = start(&fake.base, Flow::SignIn).unwrap();
+    let _idle = TcpStream::connect(loopback_of(pending.url())).unwrap();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let flag = cancel.clone();
+    let waiting = std::thread::spawn(move || pending.finish(&flag, device()));
+    // Reading the idle connection by now.
+    std::thread::sleep(Duration::from_millis(250));
+    let cancelled = Instant::now();
+    cancel.store(true, Ordering::Relaxed);
+    assert_eq!(waiting.join().unwrap(), Err(SignInError::Cancelled));
+    let took = cancelled.elapsed();
+    assert!(took < Duration::from_millis(700), "{took:?}");
 }

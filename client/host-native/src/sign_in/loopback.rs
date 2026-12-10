@@ -1,8 +1,14 @@
 //! The loopback port the browser comes back to (RFC 8252 §7.3): each
 //! request read and answered with a short Kizuna page, until the callback
 //! for this sign-in arrives.
+//!
+//! Any local process can connect to the port. One that connects and sends
+//! nothing (or dribbles) gets [`REQUEST_BUDGET`] in all, and the cancel
+//! flag and the deadline are looked at every [`READ_TICK`] while it reads,
+//! so idle connections can't hold the sign-in up for long, nor keep Cancel
+//! from working.
 
-use std::io::{BufRead as _, BufReader, Write as _};
+use std::io::{Read as _, Write as _};
 use std::net::TcpStream;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -10,6 +16,15 @@ use std::time::{Duration, Instant};
 use kizuna_client_core::sign_in::{CALLBACK_PATH, SignInError, parse_query};
 
 use super::{Callback, Pending};
+
+/// The most one connection gets to send its request line and headers.
+const REQUEST_BUDGET: Duration = Duration::from_secs(1);
+
+/// How often a read that is waiting looks at the cancel flag and the deadline.
+const READ_TICK: Duration = Duration::from_millis(100);
+
+/// The most of a request that is read.
+const REQUEST_MAX: usize = 8 * 1024;
 
 impl Pending {
     pub(super) fn wait_for_browser(
@@ -21,20 +36,15 @@ impl Pending {
             .set_nonblocking(true)
             .map_err(|e| SignInError::Unreachable(format!("loopback ({e})")))?;
         loop {
-            if cancel.load(Ordering::Relaxed) {
-                return Err(SignInError::Cancelled);
-            }
-            if Instant::now() >= deadline {
-                return Err(SignInError::Expired);
-            }
+            stop_if_asked(cancel, deadline)?;
             match self.listener.accept() {
                 Ok((stream, _)) => {
-                    if let Some(callback) = self.answer(stream) {
+                    if let Some(callback) = self.answer(stream, cancel, deadline)? {
                         return Ok(callback);
                     }
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                    std::thread::sleep(Duration::from_millis(100));
+                    std::thread::sleep(READ_TICK);
                 }
                 Err(e) => return Err(SignInError::Unreachable(format!("loopback ({e})"))),
             }
@@ -42,25 +52,23 @@ impl Pending {
     }
 
     /// Reads one request; answers it. `Some` when it was the callback for
-    /// this sign-in (anything else, like a favicon, gets 404).
-    fn answer(&self, mut stream: TcpStream) -> Option<Callback> {
-        let _ = stream.set_nonblocking(false);
-        let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-        let mut line = String::new();
-        let mut reader = BufReader::new(std::io::Read::take(&stream, 8 * 1024));
-        if reader.read_line(&mut line).is_err() {
-            return None;
-        }
-        // The rest of the headers: read and drop.
-        let mut header = String::new();
-        while reader.read_line(&mut header).is_ok_and(|n| n > 2) {
-            header.clear();
-        }
+    /// this sign-in (anything else, like a favicon, gets 404; a request
+    /// that doesn't come in time gets nothing).
+    fn answer(
+        &self,
+        mut stream: TcpStream,
+        cancel: &AtomicBool,
+        deadline: Instant,
+    ) -> Result<Option<Callback>, SignInError> {
+        let Some(head) = read_head(&mut stream, cancel, deadline)? else {
+            return Ok(None);
+        };
+        let line = head.lines().next().unwrap_or_default();
         let target = line.split_whitespace().nth(1).unwrap_or_default();
         let (path, query) = target.split_once('?').unwrap_or((target, ""));
         if !line.starts_with("GET ") || path != CALLBACK_PATH {
             let _ = respond(&mut stream, "404 Not Found", &page(Page::NotFound));
-            return None;
+            return Ok(None);
         }
         let params = parse_query(query);
         let get = |key: &str| {
@@ -72,7 +80,7 @@ impl Pending {
         // Another sign-in's answer (an old tab): not ours.
         if !self.secrets.state_matches(get("state").as_deref()) {
             let _ = respond(&mut stream, "400 Bad Request", &page(Page::Stale));
-            return None;
+            return Ok(None);
         }
         let callback = match (get("code"), get("error")) {
             (Some(code), None) if !code.is_empty() => Callback::Code(code),
@@ -87,7 +95,59 @@ impl Pending {
             Callback::Error { .. } => Page::Failed,
         };
         let _ = respond(&mut stream, "200 OK", &page(shown));
-        Some(callback)
+        Ok(Some(callback))
+    }
+}
+
+/// Stops when the person cancelled, or the browser took too long.
+fn stop_if_asked(cancel: &AtomicBool, deadline: Instant) -> Result<(), SignInError> {
+    if cancel.load(Ordering::Relaxed) {
+        return Err(SignInError::Cancelled);
+    }
+    if Instant::now() >= deadline {
+        return Err(SignInError::Expired);
+    }
+    Ok(())
+}
+
+/// The request line and headers (up to the blank line, at most
+/// [`REQUEST_MAX`]), read within [`REQUEST_BUDGET`]; `None` if they don't
+/// come in time or the connection fails. Stops for the cancel flag and the
+/// deadline while it waits.
+fn read_head(
+    stream: &mut TcpStream,
+    cancel: &AtomicBool,
+    deadline: Instant,
+) -> Result<Option<String>, SignInError> {
+    let budget = Instant::now() + REQUEST_BUDGET;
+    if stream.set_nonblocking(false).is_err() || stream.set_read_timeout(Some(READ_TICK)).is_err() {
+        return Ok(None);
+    }
+    let mut head = Vec::new();
+    let mut chunk = [0_u8; 1024];
+    loop {
+        stop_if_asked(cancel, deadline)?;
+        if Instant::now() >= budget || head.len() >= REQUEST_MAX {
+            return Ok(None);
+        }
+        match stream.read(&mut chunk) {
+            Ok(0) => return Ok(None),
+            Ok(n) => {
+                head.extend_from_slice(chunk.get(..n).unwrap_or_default());
+                if let Some(end) = head.windows(4).position(|w| w == b"\r\n\r\n") {
+                    head.truncate(end);
+                    return Ok(String::from_utf8(head).ok());
+                }
+            }
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::WouldBlock
+                        | std::io::ErrorKind::TimedOut
+                        | std::io::ErrorKind::Interrupted
+                ) => {}
+            Err(_) => return Ok(None),
+        }
     }
 }
 

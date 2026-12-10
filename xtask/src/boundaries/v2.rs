@@ -102,12 +102,14 @@ const CACHE_OK: [&str; 3] = [
 ];
 /// The press core: the one owner of `a11y_synthetic_children`.
 const PRESS_CORE: &str = "client/ui-kit/src/press/";
-/// Where screens may name the active identity: Settings → Appearance and
-/// the Gallery.
-const IDENTITY_SCREENS: [&str; 3] = [
+/// Where screens may name the active identity: Settings → Appearance, the
+/// Gallery, and the app menu's Appearance switch until Settings → Appearance
+/// exists (task S17 moves it there and drops the entry).
+const IDENTITY_SCREENS: [&str; 4] = [
     "features/settings/src/appearance.rs",
     "features/settings/src/appearance/",
     "client/ui-gallery/",
+    "apps/kizuna-desktop/src/appearance.rs",
 ];
 /// Generated token data: the one exception to the line limit.
 const GENERATED: &str = "client/ui-kit/src/tokens/generated/";
@@ -122,8 +124,23 @@ pub struct Allowed {
     pub why: &'static str,
 }
 
-/// The reviewed exceptions, each with its reason. Empty: the tree has none.
-pub const ALLOWED: &[Allowed] = &[];
+/// The reviewed exceptions, each with its reason.
+pub const ALLOWED: &[Allowed] = &[
+    Allowed {
+        file: "apps/kizuna-desktop/src/timing.rs",
+        rule: Rule::RawValue,
+        written: "Duration::from_secs(5)",
+        why: "how the app behaves, not motion: when the launch screen offers a way out, \
+              how long a server's health check waits",
+    },
+    Allowed {
+        file: "apps/kizuna-desktop/src/timing.rs",
+        rule: Rule::RawValue,
+        written: "Duration::from_millis(200)",
+        why: "how the app behaves, not motion: how often a wait on a worker thread looks \
+              for its answer",
+    },
+];
 
 /// Whether the crate at `dir` (relative, `/`-separated) is a v2 UI crate.
 #[must_use]

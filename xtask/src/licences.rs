@@ -16,40 +16,95 @@ use serde_json::Value;
 type CrateKey = (String, String);
 
 /// (binary name, manifest, output) for every binary we ship.
-///
-/// The desktop app is skipped until v2's exists: v1's (with its
-/// `licenses.json`) is archived in `archive/ui-v1/` and no longer built
-/// (task P5). v2's app adds its entry back here:
-/// `("kizuna-desktop", "apps/kizuna-desktop/Cargo.toml", "apps/kizuna-desktop/licenses.json")`.
-const BINARIES: &[(&str, &str, &str)] = &[(
-    "kizuna",
-    "apps/kizuna/Cargo.toml",
-    "apps/kizuna/licenses.json",
-)];
-
-/// Non-crate software embedded in a binary: (binary, name, version, SPDX,
-/// licence name, source, licence file). The desktop's entries go unread
-/// while the desktop is skipped ([`BINARIES`]). The icons are v2's kit's
-/// (K10, docs/04 §8.5); the fonts are still v1's, and v2's app updates them
-/// to its kit's fonts.
-const BUNDLED: &[(&str, &str, &str, &str, &str, &str, &str)] = &[
+const BINARIES: &[(&str, &str, &str)] = &[
     (
-        "kizuna-desktop",
-        "Inter (font)",
-        "4.1",
-        "OFL-1.1",
-        "SIL Open Font License 1.1",
-        "https://github.com/rsms/inter",
-        "client/ui-kit/assets/fonts/Inter-OFL.txt",
+        "kizuna",
+        "apps/kizuna/Cargo.toml",
+        "apps/kizuna/licenses.json",
     ),
     (
         "kizuna-desktop",
-        "JetBrains Mono (font)",
-        "2.304",
+        "apps/kizuna-desktop/Cargo.toml",
+        "apps/kizuna-desktop/licenses.json",
+    ),
+];
+
+/// Non-crate software embedded in a binary: (binary, name, version, SPDX,
+/// licence name, source, licence file). The desktop's are its kit's fonts
+/// (the three identities', `client/ui-kit/assets/fonts/README.md`) and icons
+/// (K10, docs/04 §8.5).
+const BUNDLED: &[(&str, &str, &str, &str, &str, &str, &str)] = &[
+    (
+        "kizuna-desktop",
+        "Plus Jakarta Sans (font)",
+        "2.071",
         "OFL-1.1",
         "SIL Open Font License 1.1",
-        "https://github.com/JetBrains/JetBrainsMono",
-        "client/ui-kit/assets/fonts/JetBrainsMono-OFL.txt",
+        "https://github.com/tokotype/PlusJakartaSans",
+        "client/ui-kit/assets/fonts/PlusJakartaSans-OFL.txt",
+    ),
+    (
+        "kizuna-desktop",
+        "Bricolage Grotesque (font)",
+        "1.001",
+        "OFL-1.1",
+        "SIL Open Font License 1.1",
+        "https://github.com/ateliertriay/bricolage",
+        "client/ui-kit/assets/fonts/BricolageGrotesque-OFL.txt",
+    ),
+    (
+        "kizuna-desktop",
+        "Space Mono (font)",
+        "1.003",
+        "OFL-1.1",
+        "SIL Open Font License 1.1",
+        "https://github.com/googlefonts/spacemono",
+        "client/ui-kit/assets/fonts/SpaceMono-OFL.txt",
+    ),
+    (
+        "kizuna-desktop",
+        "Figtree (font)",
+        "2.001",
+        "OFL-1.1",
+        "SIL Open Font License 1.1",
+        "https://github.com/erikdkennedy/figtree",
+        "client/ui-kit/assets/fonts/Figtree-OFL.txt",
+    ),
+    (
+        "kizuna-desktop",
+        "Fraunces (font)",
+        "1.003",
+        "OFL-1.1",
+        "SIL Open Font License 1.1",
+        "https://github.com/undercasetype/Fraunces",
+        "client/ui-kit/assets/fonts/Fraunces-OFL.txt",
+    ),
+    (
+        "kizuna-desktop",
+        "DM Mono (font)",
+        "1.000",
+        "OFL-1.1",
+        "SIL Open Font License 1.1",
+        "https://github.com/googlefonts/dm-mono",
+        "client/ui-kit/assets/fonts/DMMono-OFL.txt",
+    ),
+    (
+        "kizuna-desktop",
+        "IBM Plex Sans (font)",
+        "3.006",
+        "OFL-1.1",
+        "SIL Open Font License 1.1",
+        "https://github.com/IBM/plex",
+        "client/ui-kit/assets/fonts/IBMPlex-OFL.txt",
+    ),
+    (
+        "kizuna-desktop",
+        "IBM Plex Mono (font)",
+        "2.005",
+        "OFL-1.1",
+        "SIL Open Font License 1.1",
+        "https://github.com/IBM/plex",
+        "client/ui-kit/assets/fonts/IBMPlex-OFL.txt",
     ),
     (
         "kizuna-desktop",

@@ -1,0 +1,181 @@
+//! Kizuna's desktop app, v2: the composition root. It starts the session (a real server when
+//! one is configured, else the sample), sets the kit up in what this device last chose, and
+//! opens the main window: the launch screen, then onboarding or the main view
+//! ([`app_view::AppView`]). Screens come from `kizuna-ui-kit`; what they show and do comes from
+//! the client crates (`kizuna-session` and below).
+//!
+//! Window, launch, sign-in, updates, logging and licences are this crate's (task S1); the shell
+//! (S2) replaces the main view.
+
+pub mod app_view;
+pub mod appearance;
+pub mod clipboard;
+pub mod failure;
+pub mod launch;
+pub mod licences;
+pub mod logging;
+pub mod main_view;
+pub mod menus;
+pub mod onboarding;
+pub mod timing;
+pub mod update;
+pub mod web;
+pub mod worker;
+
+use std::sync::Arc;
+
+use gpui::{
+    App, AppContext as _, Bounds, DEFAULT_WINDOW_SIZE, Entity, Task, TitlebarOptions, WindowBounds,
+    WindowHandle, WindowOptions,
+};
+use kizuna_client_host_native::health::configured_server_url;
+use kizuna_session::{Keychain, MemoryVault, Prefs, Session, Vault};
+use kizuna_ui_kit::ActiveTheme as _;
+use kizuna_ui_kit::responsive::window_min_size;
+
+use crate::app_view::AppView;
+
+/// What the app starts with: the server (none: the sample), where the session is kept, and
+/// this device's state folder.
+#[derive(Clone)]
+pub struct Startup {
+    pub server: Option<String>,
+    pub vault: Arc<dyn Vault>,
+    pub prefs: Option<Prefs>,
+}
+
+impl Startup {
+    /// As configured: `KIZUNA_SERVER_URL` or the server this build was made for; the OS
+    /// keychain (a memory vault with `KIZUNA_NO_KEYCHAIN` set, for runs that mustn't touch it);
+    /// the app's state folder.
+    #[must_use]
+    pub fn from_env() -> Self {
+        let no_keychain = std::env::var_os("KIZUNA_NO_KEYCHAIN").is_some_and(|v| !v.is_empty());
+        let vault: Arc<dyn Vault> = if no_keychain {
+            Arc::new(MemoryVault::default())
+        } else {
+            Arc::new(Keychain::for_this_build())
+        };
+        Self {
+            server: configured_server_url(),
+            vault,
+            prefs: Prefs::app(),
+        }
+    }
+}
+
+/// Sets the app up before its first window: the kit in what this device last chose, the
+/// session, the appearance switch and the menu. Returns the session.
+pub fn init(startup: &Startup, cx: &mut App) -> Entity<Session> {
+    kizuna_ui_kit::init(appearance::saved(startup.prefs.as_ref()), cx);
+    let session = start_session(startup, cx);
+    appearance::install(startup.prefs.clone(), cx);
+    menus::install(cx);
+    session
+}
+
+/// The session: live on the configured server (the session kept in the keychain restored),
+/// else the sample. A live session that can't start (a bad address) falls back to the sample,
+/// and the log says why. `startup.prefs` goes to the session, which wipes its part for the
+/// person ([`Prefs::account`]) when the session ends; started with nobody signed in, that
+/// part goes at once (F-C33).
+pub fn start_session(startup: &Startup, cx: &mut App) -> Entity<Session> {
+    let Some(server) = &startup.server else {
+        return kizuna_session::init_mock(cx);
+    };
+    match kizuna_session::init_live(
+        server,
+        Arc::clone(&startup.vault),
+        startup.prefs.clone(),
+        cx,
+    ) {
+        Ok(session) => {
+            // F-C33: nobody is signed in (none kept, or the keychain can't be read), so what an
+            // earlier person left on this device goes now, not at their next sign-out.
+            if session.read(cx).account().is_none()
+                && let Some(prefs) = &startup.prefs
+                && let Err(err) = prefs.forget_account()
+            {
+                log::warn!("wiping the account's local state: {err}");
+            }
+            session
+        }
+        Err(err) => {
+            log::warn!("can't talk to {server} ({err}); running on the sample instead");
+            kizuna_session::init_mock(cx)
+        }
+    }
+}
+
+/// Opens the main window; the task fails if the platform can't open one.
+pub fn open_main(
+    session: Entity<Session>,
+    prefs: Option<Prefs>,
+    cx: &mut App,
+) -> Task<gpui::Result<WindowHandle<AppView>>> {
+    let options = WindowOptions {
+        window_bounds: Some(main_window_bounds(cx)),
+        titlebar: Some(TitlebarOptions {
+            title: Some(kizuna_build_info::app_name().into()),
+            ..TitlebarOptions::default()
+        }),
+        window_min_size: Some(window_min_size(&cx.theme().layout)),
+        app_id: Some(kizuna_build_info::app_id().to_owned()),
+        ..WindowOptions::default()
+    };
+    cx.open_window(options, move |window, cx| {
+        cx.new(|cx| AppView::new(session, prefs, window, cx))
+    })
+}
+
+/// Where the main window opens: GPUI's default size (cut to the screen), never under the
+/// window's minimum (`layout-window-min-width` × `layout-window-min-height`), centred. The
+/// spec has no size of its own for it (F-S1).
+fn main_window_bounds(cx: &App) -> WindowBounds {
+    let screen = cx.primary_display().map(|d| d.bounds().size);
+    let size = screen
+        .map_or(DEFAULT_WINDOW_SIZE, |screen| {
+            DEFAULT_WINDOW_SIZE.min(&screen)
+        })
+        .max(&window_min_size(&cx.theme().layout));
+    WindowBounds::Windowed(Bounds::centered(None, size, cx))
+}
+
+/// The app: logging, the session, the kit and the menu, the OS's settings, then the main
+/// window. Quits when the last window closes.
+pub fn run() {
+    launch::mark_process_start();
+    logging::init();
+    gpui_platform::application()
+        // The kit's embedded icons, served as `icons/<weight>/<name>.svg`.
+        .with_assets(kizuna_ui_kit::icon::Assets)
+        .run(|cx: &mut App| {
+            // A GPUI build without a real text system draws every window without text: refuse.
+            if cx.text_system().all_font_names().is_empty() {
+                log::error!("GPUI has no text system (font-kit missing); exiting");
+                cx.quit();
+                return;
+            }
+            let startup = Startup::from_env();
+            let session = init(&startup, cx);
+            kizuna_ui_kit::a11y::use_os_settings(cx);
+            clipboard::install(cx);
+            // Sleep, wake and a new network reach the connection at once (O2).
+            session.update(cx, |s, cx| s.follow_os(cx));
+            cx.on_window_closed(|cx, _| {
+                if cx.windows().is_empty() {
+                    cx.quit();
+                }
+            })
+            .detach();
+            let opening = open_main(session, startup.prefs, cx);
+            cx.spawn(async move |cx| match opening.await {
+                Ok(_) => cx.update(|cx| cx.activate(true)),
+                Err(err) => {
+                    log::error!("the main window didn't open: {err:#}");
+                    cx.update(|cx| cx.quit());
+                }
+            })
+            .detach();
+        });
+}

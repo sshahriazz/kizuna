@@ -1,0 +1,50 @@
+[package]
+name = "kizuna-desktop"
+description = "Kizuna's desktop app, v2 (GPUI): the composition root. Window, launch screen, server picker, browser sign-in, update required, licences, the appearance switch in the app menu; screens come from kizuna-ui-kit, logic from the client crates."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "kizuna-desktop"
+path = "src/main.rs"
+
+[dependencies]
+# HTML and plain text on the system clipboard, so formatted text pastes formatted (v1's, slice 1.4).
+arboard.workspace = true
+# licenses.json is stored deflated (build.rs), as v1 did.
+flate2.workspace = true
+gpui.workspace = true
+# The real platform: windows, menus, and the text system (without `font-kit` macOS draws no text).
+gpui_platform = { workspace = true, features = ["font-kit"] }
+kizuna-build-info.workspace = true
+# The preference enums the appearance switch sends (C34).
+kizuna-client-core.workspace = true
+# How a failure shows (C17's retry policy).
+kizuna-client-engine.workspace = true
+# The browser sign-in, the server's health and where it is (slice 3.1, C1).
+kizuna-client-host-native.workspace = true
+kizuna-notices.workspace = true
+kizuna-session.workspace = true
+kizuna-ui-kit.workspace = true
+# GPUI reports through the `log` facade; the app prints it to stderr (v1's logging.rs).
+log.workspace = true
+# The appearance kept on this device between runs (a small JSON file, v1's prefs).
+serde.workspace = true
+
+[build-dependencies]
+flate2.workspace = true
+
+# The .exe's icon (`cfg` here is the host: Windows builds run on Windows).
+[target.'cfg(windows)'.build-dependencies]
+winresource.workspace = true
+
+[dev-dependencies]
+# Headless windows (TestAppContext, VisualTestContext): no test opens a real window.
+gpui = { workspace = true, features = ["test-support"] }
+# A session standing in for a signed-in server (`init_as_server`).
+kizuna-session = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

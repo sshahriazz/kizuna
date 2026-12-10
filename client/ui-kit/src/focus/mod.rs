@@ -2,6 +2,8 @@
 //! pointer.
 //!
 //! - [`window_keys`]: Tab and Shift-Tab on a window's root view.
+//! - [`on_open`]: a window gives its root view or first control focus as it opens (GPUI sends
+//!   keys only to the root while nothing has focus).
 //! - [`RovingList`] and [`roving`]: a list, menu, rail, tab strip or radio group is **one** Tab
 //!   stop; arrows, Home and End move inside it, and typing jumps to a matching item
 //!   ([`TypeAhead`], on the executor's clock so tests can move it).
@@ -20,6 +22,7 @@
 
 mod modal;
 mod names;
+mod open;
 mod regions;
 mod roving;
 mod type_ahead;
@@ -28,6 +31,7 @@ use gpui::InteractiveElement;
 
 pub use modal::{FocusReturn, OnLeave, leave_keys, modal_keys, trap_next, trap_prev};
 pub use names::{focused_name, name, name_unless_named, name_with};
+pub use open::on_open;
 pub use regions::{Landed, OnReveal, Regions, region_keys};
 pub use roving::{Axis, OnMove, Roving, RovingList, Step, keyed, keyed_keys, roving, typed_letter};
 pub use type_ahead::TypeAhead;

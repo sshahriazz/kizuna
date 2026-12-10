@@ -213,6 +213,8 @@ pub struct ListItem {
     kind: RowKind,
     role: RowRole,
     level: Option<usize>,
+    /// A disclosure's state, heard as expanded or collapsed (an expandable row).
+    expanded: Option<bool>,
     leading: Option<Leading>,
     lock_after: bool,
     detail: Option<SharedString>,
@@ -240,6 +242,7 @@ pub fn list_item(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Li
         kind: RowKind::Line,
         role: RowRole::Button,
         level: None,
+        expanded: None,
         leading: None,
         lock_after: false,
         detail: None,
@@ -280,6 +283,13 @@ impl ListItem {
     #[must_use]
     pub const fn level(mut self, level: usize) -> Self {
         self.level = Some(level);
+        self
+    }
+
+    /// Heard as expanded or collapsed: a row that shows or hides something (an expandable row).
+    #[must_use]
+    pub const fn expanded(mut self, expanded: bool) -> Self {
+        self.expanded = Some(expanded);
         self
     }
 

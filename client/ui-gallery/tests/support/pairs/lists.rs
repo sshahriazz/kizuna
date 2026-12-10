@@ -1,5 +1,5 @@
-//! The colour pairs of rows and their marks (K17): list items, nav rows, section headers, the
-//! unread dot, count badges, the rail's pills and the jump pill.
+//! The colour pairs of rows and their marks (K17): list items, nav rows, section headers,
+//! expandable rows, the unread dot, count badges, the rail's pills and the jump pill.
 
 use super::{PAGE, Pair, decor, text, ui};
 
@@ -91,6 +91,27 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             ui("focus-ring", "bg-sidebar"),
             // The preview's frame.
             decor("border-subtle", PAGE),
+        ],
+    ),
+    (
+        "Expandable row",
+        &[
+            // The label at rest, hovered and pressed; disabled.
+            text("text-primary", PAGE),
+            text("text-primary", "bg-hover@bg-app"),
+            text("text-primary", "bg-pressed@bg-app"),
+            text("text-disabled", PAGE),
+            // The detail line and the chevron, at rest, hovered and pressed.
+            text("text-muted", PAGE),
+            text("text-muted", "bg-hover@bg-app"),
+            text("text-muted", "bg-pressed@bg-app"),
+            // The ring of keyboard focus, inside the row.
+            ui("focus-ring", PAGE),
+            // The details' well: its lines, and its edge (border-strong in high contrast).
+            text("text-primary", "bg-sunken"),
+            text("text-secondary", "bg-sunken"),
+            decor("border-subtle", PAGE),
+            decor("border-strong", PAGE),
         ],
     ),
     (

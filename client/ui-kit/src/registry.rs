@@ -192,6 +192,7 @@ pub const COMPONENTS: &[Entry] = &[
     Entry::of::<crate::list_item::ListItem>(),
     Entry::of::<crate::list_item::NavItem>(),
     Entry::of::<crate::list_item::SectionHeader>(),
+    Entry::of::<crate::expandable::ExpandableRow>(),
     Entry::of::<crate::table::DataTable>(),
     Entry::of::<crate::table::PermissionMatrix>(),
     Entry::of::<crate::shell::Pane>(),

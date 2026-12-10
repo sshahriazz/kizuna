@@ -1,0 +1,187 @@
+//! What the app's tests share: the kit set up for headless windows (GPUI's test platform: no
+//! window ever opens), a server that says only what a test tells it to, and a fake identity
+//! server ([`oidc`]).
+
+#![allow(dead_code)] // each test binary uses its own part of this
+#![allow(clippy::unwrap_used)] // test helpers outside #[test] functions
+
+pub mod oidc;
+
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::time::Duration;
+
+use gpui::{Entity, KeyUpEvent, Keystroke, TestAppContext, VisualTestContext};
+use kizuna_desktop::app_view::{AppView, Stage};
+use kizuna_session::{Backend, Command, CommandId, Event, Moment, Prefs, Session, Status};
+use kizuna_ui_kit::a11y::{Node, Snapshot};
+use kizuna_ui_kit::theme::{self, Preferences};
+
+/// The kit as the app sets it up, with motion zeroed (a fade would keep asking for frames).
+pub fn kit(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        kizuna_ui_kit::init(Preferences::default(), cx);
+        theme::set_motion_zeroed(true, cx);
+    });
+}
+
+/// What the test server has to say, and what it was sent.
+#[derive(Default)]
+struct Wire {
+    status: Option<Status>,
+    events: Vec<Event>,
+    sent: Vec<(CommandId, Command)>,
+}
+
+/// A server a test speaks for: connecting until the test says otherwise, answering nothing
+/// by itself. What it says reaches the session at its next poll ([`poke`]).
+#[derive(Clone, Default)]
+pub struct TestServer(Rc<RefCell<Wire>>);
+
+impl TestServer {
+    /// The server says `event` (an [`Event::Status`] changes its connection too).
+    pub fn say(&self, event: Event) {
+        let mut wire = self.0.borrow_mut();
+        if let Event::Status(status) = &event {
+            wire.status = Some(*status);
+        }
+        wire.events.push(event);
+    }
+
+    /// The last command sent that `which` picks, and its id.
+    pub fn sent(&self, which: impl Fn(&Command) -> bool) -> Option<CommandId> {
+        let wire = self.0.borrow();
+        wire.sent
+            .iter()
+            .rev()
+            .find(|(_, c)| which(c))
+            .map(|(id, _)| *id)
+    }
+}
+
+impl Backend for TestServer {
+    fn send(&mut self, command: Command, _: Moment) -> CommandId {
+        let mut wire = self.0.borrow_mut();
+        let id = CommandId::try_from(wire.sent.len()).unwrap_or(CommandId::MAX) + 1;
+        wire.sent.push((id, command));
+        id
+    }
+
+    fn resend(&mut self, _: CommandId, _: Command, _: Moment) {}
+
+    fn poll(&mut self, _: Moment) -> Vec<Event> {
+        std::mem::take(&mut self.0.borrow_mut().events)
+    }
+
+    fn next_wake(&self) -> Option<Moment> {
+        None
+    }
+
+    fn status(&self) -> Status {
+        self.0.borrow().status.unwrap_or(Status::Connecting)
+    }
+}
+
+/// A live session signed in as "Ada" on a [`TestServer`].
+pub fn signed_in(cx: &mut TestAppContext) -> (Entity<Session>, TestServer) {
+    let server = TestServer::default();
+    let backend = Box::new(server.clone());
+    let session = cx.update(|cx| kizuna_session::init_as_server(backend, cx));
+    (session, server)
+}
+
+/// The session hears what the test server said (Try again polls it at once).
+pub fn poke(session: &Entity<Session>, cx: &mut VisualTestContext) {
+    session.update(cx, |s, cx| s.retry_now(cx));
+    cx.run_until_parked();
+}
+
+/// Moves the clock on by `by`, running what falls due.
+pub fn wait(by: Duration, cx: &mut VisualTestContext) {
+    cx.executor().advance_clock(by);
+    cx.run_until_parked();
+}
+
+/// The app's window on `session`, opened headless.
+pub fn window<'a>(
+    session: &Entity<Session>,
+    cx: &'a mut TestAppContext,
+) -> (Entity<AppView>, &'a mut VisualTestContext) {
+    let session = session.clone();
+    let (view, cx) = cx.add_window_view(|window, cx| AppView::new(session, None, window, cx));
+    cx.run_until_parked();
+    (view, cx)
+}
+
+/// A state folder of the test's own, gone when the test ends (even a failing one).
+pub struct Scratch(pub Prefs);
+
+impl Scratch {
+    /// `name`'s folder, empty.
+    pub fn new(name: &str) -> Self {
+        let dir: PathBuf =
+            std::env::temp_dir().join(format!("kizuna-desktop-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        Self(Prefs::at(dir))
+    }
+
+    /// Something of the signed-in person's kept on this device (`Prefs::account`).
+    pub fn keep_for_the_person(&self) {
+        self.0.account().save("rail", &vec!["w1"]).unwrap();
+    }
+
+    /// Whether it is still kept.
+    pub fn kept_for_the_person(&self) -> bool {
+        self.0.account().load::<Vec<String>>("rail").is_some()
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(self.0.dir());
+    }
+}
+
+/// The window's accessibility tree as screen readers get it now.
+pub fn snapshot(cx: &mut VisualTestContext) -> Snapshot {
+    cx.simulate_accessibility_activation();
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let json = cx
+        .update(|window, _| window.debug_a11y_tree_json())
+        .expect("the tree is on");
+    Snapshot::parse(&json).expect("a tree")
+}
+
+/// The node with `role` whose name `matches`, if the tree has one.
+pub fn find<'a>(
+    tree: &'a Snapshot,
+    role: &str,
+    matches: impl Fn(&str) -> bool,
+) -> Option<&'a Node> {
+    tree.root
+        .walk()
+        .into_iter()
+        .map(|(_, node)| node)
+        .find(|node| node.role == role && node.label.as_deref().is_some_and(&matches))
+}
+
+/// Enter or Space on the focused control: the kit's buttons press on key-up, so both halves.
+pub fn activate(cx: &mut VisualTestContext, key: &str) {
+    cx.simulate_keystrokes(key);
+    let os = cx.update(|_, cx| cx.platform_info().os);
+    let keystroke = Keystroke::parse_with_os(key, os).expect("a key GPUI knows");
+    cx.simulate_event(KeyUpEvent { keystroke });
+    cx.run_until_parked();
+}
+
+/// What the window shows, by name.
+pub fn stage(view: &Entity<AppView>, cx: &mut VisualTestContext) -> &'static str {
+    view.read_with(cx, |v, _| match v.stage() {
+        Stage::Launch(_) => "launch",
+        Stage::Onboarding(_) => "onboarding",
+        Stage::Main(_) => "main",
+        Stage::Update(_) => "update",
+    })
+}

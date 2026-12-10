@@ -123,6 +123,7 @@ impl RenderOnce for ListItem {
                 .role(self.role.role())
                 .aria_label(self.spoken())
                 .when_some(self.level, |d, level| d.aria_level(level))
+                .when_some(self.expanded, |d, open| d.aria_expanded(open))
                 .when(self.current && !focused, |d| d.aria_active_descendant());
             let looks = layers.resolve(self.press.status(window, cx), &theme);
             (el, looks)

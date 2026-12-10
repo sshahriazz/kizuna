@@ -1,0 +1,11 @@
+Group "Expandable row"
+  Button "Signed in from a new device, Ada Lovelace, today at 09:41" · collapsed · focusable
+  Button "Renamed the workspace, Grace Hopper, yesterday at 17:05" · expanded · focusable
+  Group "Renamed the workspace"
+    Label "From "Core" to "Kizuna Core""
+  Button "Details" · collapsed · focusable
+  Button "Fewer details" · expanded · focusable
+  Group "Details"
+    Label "Restore your session: done in 4 ms"
+    Label "Connect to the server: waiting, 6.2 s so far"
+  Button "Exported the audit log, Kept for 30 days" · collapsed
