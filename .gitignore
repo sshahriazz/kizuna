@@ -90,3 +90,7 @@ Desktop.ini
 
 # Python bytecode (tools/chaos, tools/loadgen)
 __pycache__/
+
+# Impeccable design hook: local overrides and cache
+.impeccable/config.local.json
+.impeccable/hook.cache.json
