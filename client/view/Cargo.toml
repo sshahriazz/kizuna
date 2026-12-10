@@ -15,8 +15,11 @@ portable = true
 # The types view models carry (ids, channel kinds).
 kizuna-client-core.workspace = true
 # The state view models are built from (the `Engine`'s reads), its topics
-# and revisions. The stores' types come through it.
+# and revisions.
 kizuna-client-engine.workspace = true
+# The stores' types the engine's reads hand out, named where a model keeps
+# them (a message of yours on its way: its `LocalId` and `Delivery`).
+kizuna-client-store.workspace = true
 
 # Spelled out, not `[lints] workspace = true`: Cargo refuses local lints
 # beside it, and portable crates add four. So this is [workspace.lints]

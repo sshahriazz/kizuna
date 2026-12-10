@@ -4081,6 +4081,7 @@ version = "0.1.0"
 dependencies = [
  "kizuna-client-core",
  "kizuna-client-engine",
+ "kizuna-client-store",
 ]
 
 [[package]]

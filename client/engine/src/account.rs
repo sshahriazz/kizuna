@@ -193,4 +193,12 @@ impl Engine {
             .or_else(|| self.server.as_ref().and_then(|s| s.principal_id))
             .or_else(|| (!self.live).then_some(kizuna_client_core::mock::ME_ID))
     }
+
+    /// Who "you" are, as sends are written (the signed-in person, the one
+    /// the server welcomed, or the mock's person in the simulation): what a
+    /// view marks as yours ([`Topic::People`], [`Topic::Connection`]).
+    #[must_use]
+    pub fn me(&self) -> Option<PersonId> {
+        self.me_id()
+    }
 }

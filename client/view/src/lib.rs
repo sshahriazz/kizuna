@@ -82,6 +82,10 @@
 //! - [`Tone`] and [`Glyph`] (`role`): what things are, for the kit to map.
 //! - [`ChannelListModel`] (`channel_list`): a workspace's channels in the
 //!   sidebar, the example every list model follows.
+//! - [`ChannelModel`] and [`ChannelView`] (`channel`): a channel's messages
+//!   (S3): rows with their groups, day and "New messages" dividers, words
+//!   and accessibility text, kept by the view and rebuilt in place, with
+//!   the list's edits for K7; [`TypingModel`], who else is typing.
 //! - [`body`]: a message's words as rows draw them, the render form (C31),
 //!   built where the message was read and shared, never parsed here.
 //!
@@ -90,6 +94,7 @@
 //! [`Revision`]: kizuna_client_engine::Revision
 
 pub mod body;
+pub mod channel;
 pub mod channel_list;
 mod model;
 mod role;
@@ -98,6 +103,7 @@ mod window;
 #[cfg(test)]
 mod tests;
 
+pub use channel::{ChannelArgs, ChannelModel, ChannelView, TypingModel};
 pub use channel_list::{ChannelListArgs, ChannelListModel};
 pub use model::{Memo, Refresh, Stamp, ViewModel};
 pub use role::{Glyph, Tone};
