@@ -225,7 +225,7 @@ impl TextEditor {
         let Some(command) = commands::get(id, cx) else {
             return;
         };
-        if self.disabled || (command.rich && !self.editor.config().rich) {
+        if !self.editable() || (command.rich && !self.editor.config().rich) {
             return;
         }
         match command.effect {

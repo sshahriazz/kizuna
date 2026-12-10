@@ -2,6 +2,7 @@
 //! paints at rest, on, under the pointer, pressed and disabled. Pure: tested without a window.
 
 use crate::Theme;
+use crate::icon::IconColor;
 use crate::press::{Layers, Paint, Shadow};
 use crate::theme::over;
 
@@ -53,6 +54,21 @@ impl ButtonStyle {
     #[must_use]
     pub const fn has_edge(self) -> bool {
         matches!(self, Self::Primary | Self::Secondary | Self::Danger)
+    }
+
+    /// The colour tokens of its label, as an icon moment takes them: at rest and, where it
+    /// changes, under the pointer. They are its layers' content colours (a test holds them
+    /// together).
+    #[must_use]
+    pub const fn icon_colors(self, on: bool, disabled: bool) -> (IconColor, Option<IconColor>) {
+        match self {
+            _ if disabled => (IconColor::Disabled, None),
+            Self::Primary => (IconColor::OnAccent, None),
+            Self::Danger => (IconColor::OnDanger, None),
+            _ if on => (IconColor::Accent, Some(IconColor::Primary)),
+            Self::Secondary | Self::Soft => (IconColor::Primary, None),
+            Self::Ghost => (IconColor::Secondary, Some(IconColor::Primary)),
+        }
     }
 }
 
@@ -245,6 +261,30 @@ mod tests {
                 layers(ButtonStyle::Secondary, true, &theme).resolve(Status::Ready, &theme);
             assert_eq!(secondary.rest.fill, Some(c.bg_selected));
             assert_eq!(secondary.rest.edge, Some(c.border_strong), "keeps its edge");
+        }
+    }
+
+    #[test]
+    fn an_icon_moments_colours_are_the_layers_content() {
+        for theme in themes() {
+            for style in ButtonStyle::ALL {
+                for (on, disabled) in [(false, false), (true, false), (false, true)] {
+                    let status = if disabled {
+                        Status::Disabled
+                    } else {
+                        Status::Ready
+                    };
+                    let looks = layers(style, on, &theme).resolve(status, &theme);
+                    let (rest, hover) = style.icon_colors(on, disabled);
+                    let at = format!("{style:?}, on {on}, disabled {disabled}");
+                    assert_eq!(looks.rest.content, Some(rest.of(&theme)), "{at}");
+                    let hovered = looks.hover.and_then(|l| l.content);
+                    match hover {
+                        Some(hover) => assert_eq!(hovered, Some(hover.of(&theme)), "{at}"),
+                        None => assert!(hovered.is_none_or(|c| c == rest.of(&theme)), "{at}"),
+                    }
+                }
+            }
         }
     }
 

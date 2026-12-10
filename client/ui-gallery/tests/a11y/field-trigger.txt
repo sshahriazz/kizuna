@@ -1,0 +1,8 @@
+Group "Field trigger"
+  Button "Search" · focusable
+  Button "Search Kizuna Core" · focusable
+  Button "Jump to…" · focusable
+  Image "Search, Hover"
+  Image "Search, Pressed"
+  Image "Search, Focus"
+  Button "Search"

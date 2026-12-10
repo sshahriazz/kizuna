@@ -34,7 +34,7 @@ impl TextEditor {
     /// secret.
     pub(super) fn accessible_value(&self) -> String {
         let text = self.editor.plain_text();
-        if self.secret {
+        if self.masked() {
             MASK.repeat(text.chars().count())
         } else {
             text
@@ -72,7 +72,7 @@ impl TextEditor {
                 for span in &line.spans {
                     match &span.mention {
                         Some(m) => s.push_str(&m.display()),
-                        None if self.secret => {
+                        None if self.masked() => {
                             s.push_str(&MASK.repeat(slice(span.range.clone()).chars().count()));
                         }
                         None => s.push_str(slice(span.range.clone())),
@@ -94,9 +94,17 @@ impl TextEditor {
 }
 
 /// Adds the runs and the selection as synthetic children of the field's node; `invalid`
-/// flags a value with an error.
-pub(super) fn children(builder: &mut A11ySubtreeBuilder, text: AccessibleText, invalid: bool) {
+/// flags a value with an error, `read_only` a value that can't be changed.
+pub(super) fn children(
+    builder: &mut A11ySubtreeBuilder,
+    text: AccessibleText,
+    invalid: bool,
+    read_only: bool,
+) {
     mark_invalid(builder.parent_node(), invalid);
+    if read_only {
+        builder.parent_node().set_read_only();
+    }
     let ids: Vec<accesskit::NodeId> = text
         .runs
         .into_iter()

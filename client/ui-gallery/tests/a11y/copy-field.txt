@@ -1,0 +1,7 @@
+Group "Copy field"
+  TextInput "Invite link" · focusable
+    TextRun "https://kizuna.app/join/kz-Q4mR"
+  Button "Copy" · focusable
+  TextInput "Recovery code" · focusable
+    TextRun "kz-Q4mR-77Xa"
+  Button "Copy" · focusable

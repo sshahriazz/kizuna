@@ -204,6 +204,8 @@ def checks():
     c += [("text-primary", "bg-pressed@bg-app", TEXT), ("accent-text", "bg-pressed@bg-app", TEXT)]
     c += [("text-primary", f"bg-hover@bg-pressed@{s}", TEXT) for s in ("bg-app", "bg-raised")]
     c += [("text-primary", f"{layer}@bg-selected", TEXT) for layer in ("bg-hover", "bg-pressed")]
+    # A text field's clear button or show toggle (§9.3), hovered and pressed on the field.
+    c += [("text-primary", f"{layer}@bg-sunken", TEXT) for layer in ("bg-hover", "bg-pressed")]
     c += [("accent-text", bg, TEXT) for bg in dict.fromkeys(MESSAGE + SURFACES + ["accent-subtle", "bg-selected"])]
     c += [("text-on-accent", "accent-solid", TEXT), ("text-on-accent", "accent-solid-hover", TEXT),
           ("mention-pill-text", "mention-pill-bg", TEXT),

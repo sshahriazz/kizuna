@@ -30,16 +30,16 @@ use std::sync::Arc;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    App, ClickEvent, ElementId, FocusHandle, InteractiveElement as _, IntoElement,
-    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Window, div,
+    AnyElement, App, ClickEvent, ElementId, Entity, FocusHandle, InteractiveElement as _,
+    IntoElement, ParentElement as _, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 
 pub use icon_button::{IconButton, IconButtonSize, icon_button};
 pub use joined::{Joint, joined};
 pub use style::ButtonStyle;
 
-use crate::icon::{Icon, IconSize, glyph};
+use crate::icon::{Icon, IconMoment, IconSize, glyph};
 use crate::motion::icon::Pose;
 use crate::motion::loops;
 use crate::press::{Held, Press, follow, picture};
@@ -62,6 +62,7 @@ pub struct Button {
     style: ButtonStyle,
     size: Size,
     icon: Option<(Icon, Side)>,
+    moment: Option<Entity<IconMoment>>,
     shortcut: Option<&'static str>,
     joint: Joint,
     press: Press,
@@ -79,6 +80,7 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Butto
         style: ButtonStyle::default(),
         size: Size::Default,
         icon: None,
+        moment: None,
         shortcut: None,
         joint: Joint::Alone,
         press: Press::default(),
@@ -105,6 +107,15 @@ impl Button {
     #[must_use]
     pub const fn icon_after(mut self, icon: Icon) -> Self {
         self.icon = Some((icon, Side::After));
+        self
+    }
+
+    /// Draws `moment`'s view before the label instead of a still icon, so its §8.6 moment
+    /// plays here (the copy field's `copy`, which swaps to a check). Make the moment at
+    /// `size-icon-md`; the button keeps its colours in step with its look.
+    #[must_use]
+    pub fn moment(mut self, moment: Entity<IconMoment>) -> Self {
+        self.moment = Some(moment);
         self
     }
 
@@ -237,10 +248,27 @@ impl RenderOnce for Button {
                 inherited,
             )
         };
-        let (before, after) = match self.icon {
-            Some((i, Side::Before)) => (Some(icon(i)), None),
-            Some((i, Side::After)) => (None, Some(icon(i))),
+        let (before, after): (Option<AnyElement>, Option<AnyElement>) = match self.icon {
+            Some((i, Side::Before)) => (Some(icon(i).into_any_element()), None),
+            Some((i, Side::After)) => (None, Some(icon(i).into_any_element())),
             None => (None, None),
+        };
+        let before = match &self.moment {
+            Some(moment) => {
+                let off = self.press.is_disabled();
+                let (rest, hover) = self.style.icon_colors(on, off);
+                // A held picture shows the state's colour; a live button lets the group hover.
+                let (rest, hover) = match self.held {
+                    Some(Held::Hover | Held::Pressed) => (hover.unwrap_or(rest), None),
+                    _ => (rest, hover),
+                };
+                moment.update(cx, |m, cx| {
+                    m.set_color(rest, cx);
+                    m.set_hover(hover, cx);
+                });
+                Some(moment.clone().into_any_element())
+            }
+            None => before,
         };
         let content = div()
             .flex()

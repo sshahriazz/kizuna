@@ -130,7 +130,7 @@ impl EntityInputHandler for TextEditor {
     }
 
     fn unmark_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.disabled {
+        if !self.editable() {
             return;
         }
         if let Some(text) = self.editor.preedit().map(|p| p.text.clone()) {
@@ -141,7 +141,7 @@ impl EntityInputHandler for TextEditor {
     /// The platform's own paste (the web's): through the same path as ⌘V, so formatting
     /// rules and secret fields hold.
     fn paste(&mut self, item: ClipboardItem, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.disabled {
+        if self.editable() {
             self.paste_clip(&clipboard::clip_of(&item), false, window, cx);
         }
     }
@@ -154,7 +154,7 @@ impl EntityInputHandler for TextEditor {
         cx: &mut Context<Self>,
     ) {
         // Tab is a key, never text: where no one moves focus with it, it types nothing.
-        if self.disabled || text == "\t" {
+        if !self.editable() || text == "\t" {
             return;
         }
         let range = range.map(|r| self.doc_range(&r));
@@ -178,7 +178,7 @@ impl EntityInputHandler for TextEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.disabled {
+        if !self.editable() {
             return;
         }
         let range = range.map(|r| self.doc_range(&r));
@@ -264,7 +264,7 @@ impl EntityInputHandler for TextEditor {
     }
 
     fn accepts_text_input(&self, _: &mut Window, _: &mut Context<Self>) -> bool {
-        !self.disabled
+        self.editable()
     }
 }
 

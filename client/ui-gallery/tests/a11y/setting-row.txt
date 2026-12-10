@@ -1,0 +1,11 @@
+Group "Setting row"
+  Group "Account"
+    Group "Signed-in devices"
+      Button "Sign out others" · focusable
+    Group "Export your data"
+      Button "Request export" · focusable
+    Group "Message retention"
+      Button "Change"
+  Group "Display name"
+    TextInput "Display name" · focusable
+      TextRun "Aiko Tanaka"

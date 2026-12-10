@@ -79,7 +79,7 @@ impl Element for EditorElement {
             &view.editor,
             &theme,
             &fonts,
-            view.secret,
+            view.masked(),
             view.disabled,
         ));
         let min_height = metrics.line_height * view.min_lines;

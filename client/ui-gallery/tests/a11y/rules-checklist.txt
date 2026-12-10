@@ -1,0 +1,8 @@
+Group "Rules checklist"
+  List "Username rules"
+    ListItem "3 to 20 characters: met" · 1 of 3
+    ListItem "Letters, digits and dots: met" · 2 of 3
+    ListItem "Starts with a letter: not met" · 3 of 3
+  List "Code rules"
+    ListItem "6 to 8 digits: met" · 1 of 2
+    ListItem "Digits only: met" · 2 of 2

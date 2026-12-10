@@ -189,7 +189,7 @@ New in v2: `bg-highlight`, `text-selection`, `accent-border`, `accent-edge`, `me
 
 ### 2.3 Rules
 
-- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 295 pairs per theme in each identity (1,180 an identity) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
+- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 297 pairs per theme in each identity (1,188 an identity) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
 - **Every surface a message sits on** is checked for `text-primary`, `text-secondary`, `text-muted`, `accent-text` and every `name-*`: `bg-app`, `bg-raised`, `bg-highlight`, `mention-bg`, `accent-subtle` and `danger-bg`, each plain and hovered (`bg-hover` over it). That covers the plain message, the hovered one, the one you jumped to, the one that mentions you, the thread pane on either `bg-app` or `bg-raised`, your message while it is pending or queued and a message that has just arrived (the fresh tint, `accent-subtle`), and your message that failed (`danger-bg`, where `danger-text` is checked on the hovered tint too).
 - **Tags** (`text-secondary` and `text-muted` on a `bg-control` fill, §9.7) are checked on `bg-sidebar`, `bg-overlay` and every message surface. On a hovered, pressed or selected row (sidebar, menu or list) and on a hovered tinted message (mention, highlight, fresh or failed) a tag drops its fill and keeps its text, so those pairs are the row's or the message's own.
 - **Hover moves away from the text.** `accent-solid-hover` and `danger-solid-hover` change in the direction that makes the text on them stronger: deeper under light text, lighter under dark text. Contrast never drops on hover.
@@ -1810,7 +1810,7 @@ A column `layout-sidebar` wide on `bg-sidebar`, with a `line-divider` edge in `b
 
 | Part | Tokens |
 |---|---|
-| Row | Padding `space-3` × `space-4`, at least `size-control` tall inside; rows in a panel (9.8) are split by `line-divider` rules in `border-subtle` |
+| Row | Padding `space-3` × `space-4`, at least `size-control` tall inside; rows in a panel (9.8) are split by `line-divider` rules in `border-subtle`. A panel of setting rows adds no padding of its own: each row pads itself, so the rules run the panel's full width |
 | Text | The setting's name in `body`, `text-primary`; a line about it under it in `small`, `text-muted` |
 | Control | At the row's end (a switch, select, segmented control or button), top-aligned with the name's line. In the label-column layouts of §5 the text takes the label column; in compact windows the control drops under the text |
 | Locked | When a policy or a role decides it: the control disabled, then `lock` at `size-icon-sm` and "Set by your admin" in `small`, `text-muted` |

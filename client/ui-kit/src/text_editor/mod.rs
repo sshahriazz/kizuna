@@ -16,6 +16,8 @@
 //! - `edit`, `mouse`, `input`: changes from keys, the pointer and input methods.
 //! - `a11y`, `render`, `element`: what screen readers get, the view, and the element that
 //!   paints the text, the selection and the caret.
+//! - `field`: what makes it a text field (K14): read-only, a hint, a leading icon, a unit, a
+//!   secret shown in clear. [`crate::form`] draws the label, hint, error line and buttons.
 //!
 //! The editor's menus (the `/` and `@` lists, the context and block menus), its selection
 //! toolbar, its block handle and its link dialog come with the v2 overlays (K8b). Their seams:
@@ -29,6 +31,7 @@ pub mod commands;
 mod display_map;
 mod edit;
 mod element;
+mod field;
 mod input;
 mod layout;
 mod mouse;
@@ -99,6 +102,26 @@ pub struct TextEditor {
     frameless: bool,
     /// Masked, unreadable by screen readers, never copied (a token or key).
     secret: bool,
+    /// A secret shown in clear while its show toggle is on (K14's text field); still never
+    /// copied, cut or handed to the system.
+    revealed: bool,
+    /// Read, selected and copied but never changed (docs/04 §10.2, *Read-only*): a
+    /// `border-subtle` edge, still a Tab stop.
+    read_only: bool,
+    /// A line of help: screen readers hear it in the field's description, after the error.
+    /// The form field draws it under the field (K14).
+    hint: Option<SharedString>,
+    /// An icon before the text (`size-icon-md`, `text-muted`): a search field's magnifier.
+    leading: Option<crate::icon::Icon>,
+    /// The leading icon moves while something real is awaited (a search on the server).
+    waiting: bool,
+    /// A unit after the text, in `small` `text-muted` ("MB", "days").
+    unit: Option<SharedString>,
+    /// Room kept at the end of the box for a button drawn over it (K14's clear and show
+    /// buttons).
+    end_room: bool,
+    /// Its text in the `code` role (a copy field holding a code).
+    code: bool,
 }
 
 impl EventEmitter<TextEditorEvent> for TextEditor {}
@@ -131,6 +154,14 @@ impl TextEditor {
             disabled: false,
             frameless: false,
             secret: false,
+            revealed: false,
+            read_only: false,
+            hint: None,
+            leading: None,
+            waiting: false,
+            unit: None,
+            end_room: false,
+            code: false,
         }
     }
 

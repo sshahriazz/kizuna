@@ -1,11 +1,12 @@
 //! The view: the field's box (docs/04 §9.3, *Text field*) through the press core, the keys
-//! bound to the model, the pointer, and the element that draws the text.
+//! bound to the model, the pointer, and the element that draws the text, with a text field's
+//! leading icon and unit inside the box.
 
 use std::sync::Arc;
 
 use gpui::{
-    Context, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Render,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
+    AnyElement, Context, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _,
+    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
     prelude::FluentBuilder,
 };
 use kizuna_rich_text::{Block, Editor, Mark, Unit};
@@ -13,19 +14,25 @@ use kizuna_rich_text::{Block, Editor, Mark, Unit};
 use super::actions as act;
 use super::element::EditorElement;
 use super::{CONTEXT, TextEditor, a11y};
+use crate::icon::{IconColor, icon};
 use crate::press::{Layers, Paint, Press};
 use crate::traits::Disableable as _;
 use crate::{ActiveTheme as _, Theme, TypographyExt as _};
 
-/// A field's layers (§10.3, *Text fields*): sunken with a control edge; an error turns the
-/// edge `danger-solid`; no hover and no pressed state; disabled keeps the fill with a subtle
-/// edge.
-fn layers(theme: &Theme, invalid: bool) -> Layers {
+/// A field's layers (§10.3, *Text fields*): sunken with a control edge (read-only: a subtle
+/// one, which says it can't be changed); an error turns the edge `danger-solid`; no hover and
+/// no pressed state; disabled keeps the fill with a subtle edge.
+fn layers(theme: &Theme, invalid: bool, read_only: bool) -> Layers {
     let c = &theme.colors;
+    let edge = if read_only {
+        c.border_subtle
+    } else {
+        c.border_control
+    };
     Layers {
         style: Paint::CLEAR
             .fill(c.bg_sunken)
-            .edge(c.border_control)
+            .edge(edge)
             .content(c.text_primary),
         value: if invalid {
             Paint::CLEAR.edge(c.danger_solid)
@@ -42,59 +49,112 @@ impl Render for TextEditor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Arc::clone(cx.theme());
         let config = self.editor.config();
-        let (disabled, invalid) = (self.disabled, self.error.is_some());
+        let (disabled, invalid, read_only) = (self.disabled, self.error.is_some(), self.read_only);
         crate::focus::name_with(&self.focus, || format!("field:{}", self.label), cx);
         let text = self.accessible_text();
         let label = self.label.clone();
+        let (s, size) = (&theme.space, &theme.size);
         let el = div()
             .id("text-editor")
             .debug_selector(move || format!("field:{label}"))
             .key_context(CONTEXT)
             .role(self.role())
             .aria_label(self.label.clone())
-            .when_some(self.error.clone(), |d, error| d.aria_description(error))
+            .when_some(self.description(), |d, about| d.aria_description(about))
             .aria_value(SharedString::from(self.accessible_value()))
             .when(!self.placeholder.is_empty(), |d| {
                 d.aria_placeholder(self.placeholder.clone())
             })
             .relative()
             .w_full()
-            .px(theme.space.s3)
+            .flex()
+            .gap(s.s2)
+            .px(s.s3)
             // The rich editor's text starts after the block handle's gutter (K8b draws it).
-            .when(config.rich, |d| d.pl(theme.space.s6))
-            .when(config.multiline, |d| d.py(theme.space.s2))
-            .when(!config.multiline, |d| {
-                d.h(theme.size.control).flex().flex_col().justify_center()
-            })
+            .when(config.rich, |d| d.pl(s.s6))
+            // Room for the text field's button over the end, `space-1` either side of it.
+            .when(self.end_room, |d| d.pr(size.control_sm + s.s1 * 2.))
+            .when(config.multiline, |d| d.py(s.s2).items_start())
+            .when(!config.multiline, |d| d.h(size.control).items_center())
             .when(!self.frameless, |d| {
                 d.rounded(theme.radius.sm).border(theme.line.control)
             })
-            .type_style(&theme.text.body)
-            .child(EditorElement::new(cx.entity()));
+            .type_style(if self.code {
+                &theme.text.code
+            } else {
+                &theme.text.body
+            })
+            .children(self.leading_icon())
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(EditorElement::new(cx.entity())),
+            )
+            .children(self.unit_text(&theme));
         // A disabled field still scrolls, so all of its text stays readable.
         let el = if disabled {
             el.on_scroll(cx.listener(Self::wheel))
         } else {
             self.listen(el, cx)
         };
-        let layers = layers(&theme, invalid);
+        let layers = layers(&theme, invalid, read_only);
         Press::default()
             .focusable(&self.focus)
             .disabled(disabled)
-            .a11y_children(move |b| a11y::children(b, text, invalid))
+            .a11y_children(move |b| a11y::children(b, text, invalid, read_only))
             .wire_field(el, (!self.frameless).then_some(&layers), window, cx)
+    }
+}
+
+impl TextEditor {
+    /// The leading icon in `text-muted` (`text-disabled` while disabled), swaying while it
+    /// waits.
+    fn leading_icon(&self) -> Option<AnyElement> {
+        let colour = if self.disabled {
+            IconColor::Disabled
+        } else {
+            IconColor::Muted
+        };
+        self.leading.map(|glyph| {
+            icon(glyph)
+                .color(colour)
+                .waiting(self.waiting && !self.disabled)
+                .into_any_element()
+        })
+    }
+
+    /// The unit after the text, in `small` `text-muted` (`text-disabled` while disabled).
+    fn unit_text(&self, theme: &Theme) -> Option<AnyElement> {
+        let colour = if self.disabled {
+            theme.colors.text_disabled
+        } else {
+            theme.colors.text_muted
+        };
+        self.unit.clone().map(|unit| {
+            div()
+                .flex_none()
+                .type_style(&theme.text.small)
+                .text_color(colour)
+                .child(unit)
+                .into_any_element()
+        })
     }
 }
 
 type Field = gpui::Stateful<gpui::Div>;
 
 impl TextEditor {
-    /// The keys and the pointer, on an enabled field.
+    /// The keys and the pointer, on an enabled field. A read-only one moves the caret,
+    /// selects and copies, and leaves every other key to the views around it.
     fn listen(&self, el: Field, cx: &mut Context<Self>) -> Field {
         let el = Self::caret_keys(el, cx);
-        let el = Self::editing_keys(el, cx);
-        Self::format_keys(el, cx)
-            .on_scroll(cx.listener(Self::wheel))
+        let el = if self.read_only {
+            el.on_action(cx.listener(|t, _: &act::Copy, _, cx| t.copy(cx)))
+        } else {
+            Self::format_keys(Self::editing_keys(el, cx), cx)
+        };
+        el.on_scroll(cx.listener(Self::wheel))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
             .on_mouse_move(cx.listener(Self::mouse_move))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::mouse_up))

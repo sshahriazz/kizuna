@@ -1,0 +1,23 @@
+Group "Text field"
+  TextInput "Search messages" · focusable
+    TextRun ""
+  TextInput "Search people" · focusable
+    TextRun "Aiko"
+  Button "Clear search people"
+  TextInput "Search files" · focusable
+    TextRun "spacing audit"
+  Button "Clear search files"
+  TextInput "Upload limit" · focusable
+    TextRun "25"
+  PasswordInput "Token" · focusable
+    TextRun "•••••••••"
+  Button "Show token" · toggled false · focusable
+  PasswordInput "Recovery key" · focusable
+    TextRun "4071-2208"
+  Button "Show recovery key" · toggled true · focusable
+  TextInput "Workspace ID" · focusable
+    TextRun "kizuna-core"
+  TextInput "Channel name"
+    TextRun "launch-plan"
+  MultilineTextInput "Topic" · focusable
+    TextRun ""

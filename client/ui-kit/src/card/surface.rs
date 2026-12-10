@@ -43,6 +43,8 @@ pub enum SurfaceKind {
 pub struct Surface {
     kind: SurfaceKind,
     name: Option<(ElementId, SharedString)>,
+    /// A panel of rows that pad themselves (setting rows), split by rules.
+    rows: bool,
     children: Vec<AnyElement>,
 }
 
@@ -52,6 +54,7 @@ pub fn panel() -> Surface {
     Surface {
         kind: SurfaceKind::Panel,
         name: None,
+        rows: false,
         children: Vec::new(),
     }
 }
@@ -75,6 +78,17 @@ impl Surface {
     }
 }
 
+impl Surface {
+    /// A panel of setting rows (docs/04 §9.4): the rows pad themselves (`space-3` × `space-4`,
+    /// as a panel would), so the panel adds none, and `line-divider` rules in `border-subtle`
+    /// split them across its whole width.
+    #[must_use]
+    pub const fn rows(mut self) -> Self {
+        self.rows = true;
+        self
+    }
+}
+
 impl ParentElement for Surface {
     fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
         self.children.extend(elements);
@@ -92,6 +106,7 @@ impl RenderOnce for Surface {
             .rounded(theme.radius.md)
             .text_color(c.text_primary);
         let el = match self.kind {
+            SurfaceKind::Panel if self.rows => raised(el, Elevation::Sheet, theme),
             SurfaceKind::Panel => raised(el, Elevation::Sheet, theme).py(s.s3).px(s.s4),
             SurfaceKind::Well => el
                 .gap(s.s2)
@@ -100,7 +115,7 @@ impl RenderOnce for Surface {
                 .border(theme.line.divider)
                 .border_color(c.border_subtle),
         }
-        .children(self.children);
+        .children(split(self.children, self.rows));
         match self.name {
             Some((id, label)) => el
                 .id(id)
@@ -110,4 +125,19 @@ impl RenderOnce for Surface {
             None => el.into_any_element(),
         }
     }
+}
+
+/// `children`, with a rule between each two when `rows`.
+fn split(children: Vec<AnyElement>, rows: bool) -> Vec<AnyElement> {
+    if !rows {
+        return children;
+    }
+    let mut out = Vec::with_capacity(children.len() * 2);
+    for (i, child) in children.into_iter().enumerate() {
+        if i > 0 {
+            out.push(crate::layout::divider().into_any_element());
+        }
+        out.push(child);
+    }
+    out
 }

@@ -1,0 +1,15 @@
+Group "Form field"
+  TextInput "Display name" · focusable
+    TextRun ""
+  TextInput "Username" · focusable
+    TextRun "aiko tanaka"
+  Alert "Usernames have no spaces. Try aiko.tanaka."
+  TextInput "Workspace URL"
+    TextRun "kizuna.app/core"
+  TextInput "Workspace ID" · focusable
+    TextRun "kizuna-core"
+  TextInput "Keep messages for" · focusable
+    TextRun "365"
+  Button "Profile photo"
+  Label "PNG or JPEG, up to 5 MB."
+  Alert "This file is over 5 MB. Try a smaller one."

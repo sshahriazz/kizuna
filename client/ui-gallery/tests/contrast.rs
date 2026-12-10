@@ -15,7 +15,7 @@ use kizuna_ui_kit::ActiveTheme as _;
 use kizuna_ui_kit::contrast::{Kind, composite, ratio};
 use kizuna_ui_kit::registry::COMPONENTS;
 use kizuna_ui_kit::tokens::{ColorSet, Hex, Identity, Variant};
-use support::pairs::{self, DECLARED, EXEMPT, Pair};
+use support::pairs::{self, EXEMPT, Pair};
 use support::report::Report;
 use support::scene::{self, Rect};
 
@@ -32,8 +32,7 @@ fn every_registered_component_declares_its_colour_pairs() {
         })
         .collect();
     failures.extend(
-        DECLARED
-            .iter()
+        pairs::declared()
             .filter(|(name, _)| COMPONENTS.iter().all(|entry| entry.name != *name))
             .map(|(name, _)| format!("{name}: declared, but not a registered component")),
     );
