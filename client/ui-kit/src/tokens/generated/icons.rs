@@ -95,6 +95,32 @@ Tag = "tag", "tag", mark: false, active: false;
 Sort = "sort", "arrows-down-up", mark: false, active: false;
 /// Phosphor `funnel` (exact).
 Filter = "filter", "funnel", mark: false, active: false;
+/// Phosphor `text-t` (exact: a T).
+Text = "text", "text-t", mark: false, active: false;
+/// Phosphor `list-bullets` (exact).
+ListBullets = "list-bullets", "list-bullets", mark: false, active: false;
+/// Phosphor `list-numbers` (exact).
+ListNumbers = "list-numbers", "list-numbers", mark: false, active: false;
+/// Phosphor `quotes` (exact).
+Quote = "quote", "quotes", mark: false, active: false;
+/// Phosphor `code-block` (exact).
+CodeBlock = "code-block", "code-block", mark: false, active: false;
+/// Phosphor `text-b` (exact).
+Bold = "bold", "text-b", mark: false, active: false;
+/// Phosphor `text-italic` (exact).
+Italic = "italic", "text-italic", mark: false, active: false;
+/// Phosphor `text-strikethrough` (exact).
+Strikethrough = "strikethrough", "text-strikethrough", mark: false, active: false;
+/// Phosphor `code` (exact: angle brackets).
+Code = "code", "code", mark: false, active: false;
+/// Phosphor `scissors` (exact).
+Cut = "cut", "scissors", mark: false, active: false;
+/// Phosphor `clipboard` (exact).
+Paste = "paste", "clipboard", mark: false, active: false;
+/// Phosphor `clipboard-text` (exact: a clipboard with lines).
+PasteText = "paste-text", "clipboard-text", mark: false, active: false;
+/// Phosphor `selection-all` (exact).
+SelectAll = "select-all", "selection-all", mark: false, active: false;
 /// Phosphor `check` (exact; in duotone a smaller check on a 0.2 box).
 Check = "check", "check", mark: true, active: false;
 /// Phosphor `check-circle` (exact).

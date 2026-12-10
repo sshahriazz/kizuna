@@ -56,6 +56,8 @@ pub struct MenuItem {
     pub(crate) shortcut: Option<&'static str>,
     pub(crate) destructive: bool,
     pub(crate) disabled: bool,
+    /// Why it is disabled, heard as its description while it is ([`MenuItem::reason`]).
+    pub(crate) reason: Option<SharedString>,
     pub(crate) check: Option<Check>,
     pub(crate) does: Does,
 }
@@ -73,6 +75,7 @@ pub fn item(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Menu
         shortcut: None,
         destructive: false,
         disabled: false,
+        reason: None,
         check: None,
         does: Does::Run(None),
     }
@@ -117,6 +120,15 @@ impl MenuItem {
     #[must_use]
     pub const fn destructive(mut self) -> Self {
         self.destructive = true;
+        self
+    }
+
+    /// Why it is disabled ("Select some text first."): while it is, screen readers hear it as
+    /// the item's description when the arrows reach it (docs/04 §10.3: a disabled control says
+    /// why).
+    #[must_use]
+    pub fn reason(mut self, reason: impl Into<SharedString>) -> Self {
+        self.reason = Some(reason.into());
         self
     }
 

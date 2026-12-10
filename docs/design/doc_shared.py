@@ -347,7 +347,8 @@ def check_icons(c, doc):
             c.eq(f"docs/04 §8.4 `{name}` Phosphor", tick(r[1]), want[1])
             c.eq(f"docs/04 §8.4 `{name}` fit", r[2], want[2])
             tab, v1 = (x.strip() for x in r[3].split("/", 1)) if "/" in r[3] else (r[3], "")
-            c.eq(f"docs/04 §8.4 `{name}` replaces (D10)", re.findall(r"`([a-z0-9-]+)`", tab)[:1], [want[3]])
+            tab_name = ["new"] if tab.startswith("new") else re.findall(r"`([a-z0-9-]+)`", tab)[:1]
+            c.eq(f"docs/04 §8.4 `{name}` replaces (D10)", tab_name, [want[3]])
             v1_name = ["new"] if v1.startswith("new") else re.findall(r"`([a-z0-9-]+)`", v1)[:1]
             c.eq(f"docs/04 §8.4 `{name}` replaces (v1)", v1_name, [want[4]])
     c.eq("docs/04 §8.4 every icon", sorted(tick(r[0]) for r in rows), sorted(mapping))

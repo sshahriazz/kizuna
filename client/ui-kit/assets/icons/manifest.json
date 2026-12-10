@@ -73,6 +73,11 @@
       "upstream": "duotone/bell",
       "source": "phosphor"
     },
+    "duotone/bold.svg": {
+      "sha256": "fc9a85dbcae73e86d21b6148360f753b1fe05f1fd60c9fa18111d55fbe9a84d2",
+      "upstream": "duotone/text-b",
+      "source": "phosphor"
+    },
     "duotone/bookmark.svg": {
       "sha256": "b560161da8079c67c381dcfd1ae69b39e8eed3815370cf2adc6ba4b3bea04aff",
       "upstream": "duotone/bookmark-simple",
@@ -133,6 +138,16 @@
       "upstream": "duotone/cloud-slash",
       "source": "phosphor"
     },
+    "duotone/code-block.svg": {
+      "sha256": "fa052a0fad802943cba136f99da1a3d5043a1c9ab04d2557450f304df230d3dc",
+      "upstream": "duotone/code-block",
+      "source": "phosphor"
+    },
+    "duotone/code.svg": {
+      "sha256": "bafb91fe5a241756d0102490d48d7146c74e81831414a6f6d3792835c5f65ed1",
+      "upstream": "duotone/code",
+      "source": "phosphor"
+    },
     "duotone/compass.svg": {
       "sha256": "00b82ffc59e709c6605a7fe02a0c541c49e2d26c4d58f5dad557ddaeae76e745",
       "upstream": "duotone/compass",
@@ -141,6 +156,11 @@
     "duotone/copy.svg": {
       "sha256": "587be2bbc922a32b5cbd06d39b04129fae4bd01d9ee240ba86f635f6285902a2",
       "upstream": "duotone/copy",
+      "source": "phosphor"
+    },
+    "duotone/cut.svg": {
+      "sha256": "a1d6e1a9d9e9513d1791e83d09fe460fb48736d5f30aa5190fb26d6439114d77",
+      "upstream": "duotone/scissors",
       "source": "phosphor"
     },
     "duotone/device-desktop.svg": {
@@ -243,6 +263,11 @@
       "upstream": "duotone/info",
       "source": "phosphor"
     },
+    "duotone/italic.svg": {
+      "sha256": "4feaea6f92f1a2b3bb494cb7a377c5618191c0d9c5cc991fd6dd6a6d8b5d8f24",
+      "upstream": "duotone/text-italic",
+      "source": "phosphor"
+    },
     "duotone/keyboard.svg": {
       "sha256": "4484955d19ca1e9054e2b9faf9085c34dd8292d18dd01090c6873205d0817b1b",
       "upstream": "duotone/keyboard",
@@ -251,6 +276,16 @@
     "duotone/link.svg": {
       "sha256": "74735ed9c69ae2bc99d9e4bd258a94e20635f2000e1fb17d110d1fc89f317895",
       "upstream": "duotone/link",
+      "source": "phosphor"
+    },
+    "duotone/list-bullets.svg": {
+      "sha256": "1f4c9a2353c05b2d3314959b2d7604c0a20c77e8bc3e35f8ed28fdb2217518b0",
+      "upstream": "duotone/list-bullets",
+      "source": "phosphor"
+    },
+    "duotone/list-numbers.svg": {
+      "sha256": "51abf7bb36df214016951acdf3491f4bff71fbf5b9780a8b394e9cc53bae823f",
+      "upstream": "duotone/list-numbers",
       "source": "phosphor"
     },
     "duotone/loader.svg": {
@@ -286,6 +321,16 @@
     "duotone/paperclip.svg": {
       "sha256": "54e155b0d8c5c0cd63a1304b68f2d189553e50c9e66d434077e4bed90749e384",
       "upstream": "duotone/paperclip",
+      "source": "phosphor"
+    },
+    "duotone/paste-text.svg": {
+      "sha256": "d1e13568193ac0b89bef7b92cf351d9253f850480ccc1a52faf9061114bc8aac",
+      "upstream": "duotone/clipboard-text",
+      "source": "phosphor"
+    },
+    "duotone/paste.svg": {
+      "sha256": "74209f3f2dd9664aae3dd29263f7b600850952406773dcec8923055309ab9e5d",
+      "upstream": "duotone/clipboard",
       "source": "phosphor"
     },
     "duotone/paw.svg": {
@@ -328,6 +373,11 @@
       "upstream": "duotone/power",
       "source": "phosphor"
     },
+    "duotone/quote.svg": {
+      "sha256": "e8a6b1fe1264c19c614c443871723b822d79a8d8a3af9438b1d4b0a260429380",
+      "upstream": "duotone/quotes",
+      "source": "phosphor"
+    },
     "duotone/refresh.svg": {
       "sha256": "32e3d1e35733d6ad0f9c03286ca756deb142e43f9cda1e5f36c3e3896b5d37ae",
       "upstream": "duotone/arrows-clockwise",
@@ -346,6 +396,11 @@
     "duotone/search.svg": {
       "sha256": "7a840ea2341e75cf1d9187e07223be4501d6c6078a064a4097be07c1b3a52fb6",
       "upstream": "duotone/magnifying-glass",
+      "source": "phosphor"
+    },
+    "duotone/select-all.svg": {
+      "sha256": "c4bdbe507c1ca4c2516430c449746364a669e59b953e9cf24b777215f9f352d9",
+      "upstream": "duotone/selection-all",
       "source": "phosphor"
     },
     "duotone/send.svg": {
@@ -383,6 +438,11 @@
       "upstream": "duotone/arrows-down-up",
       "source": "phosphor"
     },
+    "duotone/strikethrough.svg": {
+      "sha256": "347bc189d9ceae102b9b26034df7b0117a62c749ca818417cdd185fa40daa854",
+      "upstream": "duotone/text-strikethrough",
+      "source": "phosphor"
+    },
     "duotone/sun.svg": {
       "sha256": "6a180204ea92f2501de811908395e6dad15ddf2ca0a577f420fad8bef0b4c5ca",
       "upstream": "duotone/sun",
@@ -396,6 +456,11 @@
     "duotone/text-size.svg": {
       "sha256": "edf4791e1426a24710e6c1ddb207be6012428b2f6cf9147fc9af13bbd20a5e3f",
       "upstream": "duotone/text-aa",
+      "source": "phosphor"
+    },
+    "duotone/text.svg": {
+      "sha256": "d1ea1cee7b069c45bce9e0141addaa0aef5e6f94aafaba6fb804ea673ac68db1",
+      "upstream": "duotone/text-t",
       "source": "phosphor"
     },
     "duotone/threads.svg": {
@@ -513,6 +578,11 @@
       "upstream": "light/bell",
       "source": "phosphor"
     },
+    "light/bold.svg": {
+      "sha256": "72c50810026a9fc86e2cdf5f049cf467533b57def0a9ded778831fadb25c82fe",
+      "upstream": "light/text-b",
+      "source": "phosphor"
+    },
     "light/bookmark.svg": {
       "sha256": "bea0f4423317aad20bfc3fff6a248bfc9193b825efc0f02d720760e306dd8571",
       "upstream": "light/bookmark-simple",
@@ -573,6 +643,16 @@
       "upstream": "light/cloud-slash",
       "source": "phosphor"
     },
+    "light/code-block.svg": {
+      "sha256": "a8709d0776974366b72277e2e5cd04ded75f4bcff2c96242f0715486746219b6",
+      "upstream": "light/code-block",
+      "source": "phosphor"
+    },
+    "light/code.svg": {
+      "sha256": "7e1eafad649a79f5bf381ef23ab697557f8fe44529e4517aea10a3cc589e7bf5",
+      "upstream": "light/code",
+      "source": "phosphor"
+    },
     "light/compass.svg": {
       "sha256": "990f1a238d74b830ed55c6977fefdc3c559abebaf429fddda51da1c38b0093d5",
       "upstream": "light/compass",
@@ -581,6 +661,11 @@
     "light/copy.svg": {
       "sha256": "b21ef559e819123a013d96d82be8525f9e35abe09a07ad4092ab8096f38b877a",
       "upstream": "light/copy",
+      "source": "phosphor"
+    },
+    "light/cut.svg": {
+      "sha256": "0c732b56e2bc55297af404e6140106d99b6d21efbebb70ca0d8356ef420f66c3",
+      "upstream": "light/scissors",
       "source": "phosphor"
     },
     "light/device-desktop.svg": {
@@ -683,6 +768,11 @@
       "upstream": "light/info",
       "source": "phosphor"
     },
+    "light/italic.svg": {
+      "sha256": "e64f4c97383c4852231211cf480d90ecd223b9614675ed70595bffd7bb9bc02d",
+      "upstream": "light/text-italic",
+      "source": "phosphor"
+    },
     "light/keyboard.svg": {
       "sha256": "e0c6a27568a57dbc3ec2a5d08c8412ded8fe73a431d113c8040b9e5755db2894",
       "upstream": "light/keyboard",
@@ -691,6 +781,16 @@
     "light/link.svg": {
       "sha256": "3de71f61349a9dc7a14d0b1d40849b565777e697560cef67107918ab7aa85d0a",
       "upstream": "light/link",
+      "source": "phosphor"
+    },
+    "light/list-bullets.svg": {
+      "sha256": "ac4f1eaf4da5e9e7f5bd8adc3fb27ef270cbd6832a312b94ec4026ab0467dff0",
+      "upstream": "light/list-bullets",
+      "source": "phosphor"
+    },
+    "light/list-numbers.svg": {
+      "sha256": "de1cad337947cdf3d92c6c64f9575c2865aa3f5d2f5b00b7ddb354071814c7b6",
+      "upstream": "light/list-numbers",
       "source": "phosphor"
     },
     "light/loader.svg": {
@@ -726,6 +826,16 @@
     "light/paperclip.svg": {
       "sha256": "e3ed3c96e8e75a641ecf6d97b6a2bcc0cd56ae67ac373425186d6e8b2c87c578",
       "upstream": "light/paperclip",
+      "source": "phosphor"
+    },
+    "light/paste-text.svg": {
+      "sha256": "ba672e04dca5659ec3be7b831fd759fa072e89175796ee526a1e3d5bf48080e6",
+      "upstream": "light/clipboard-text",
+      "source": "phosphor"
+    },
+    "light/paste.svg": {
+      "sha256": "c62d801ce7c438a764016521a98ab0927b24e34a70ffe7acf20bc352977105b9",
+      "upstream": "light/clipboard",
       "source": "phosphor"
     },
     "light/paw.svg": {
@@ -768,6 +878,11 @@
       "upstream": "light/power",
       "source": "phosphor"
     },
+    "light/quote.svg": {
+      "sha256": "fd7095c154bd54b27104268682ee0157f79f52268b3ac864c6450a5b628ce25c",
+      "upstream": "light/quotes",
+      "source": "phosphor"
+    },
     "light/refresh.svg": {
       "sha256": "46a045b04fdd2948cd0c16309ce2f50278e581b8747ee86ce9d87dc2b5fc02ce",
       "upstream": "light/arrows-clockwise",
@@ -786,6 +901,11 @@
     "light/search.svg": {
       "sha256": "e24a8c8778901b20b37d025f49c72ebfaa28c5f46d68c6c4fea82fa8f8bf1ee3",
       "upstream": "light/magnifying-glass",
+      "source": "phosphor"
+    },
+    "light/select-all.svg": {
+      "sha256": "50168cb18950064e2a76ff52bb11f6cd2173c4c211227c373bd115d1c56bbfbe",
+      "upstream": "light/selection-all",
       "source": "phosphor"
     },
     "light/send.svg": {
@@ -823,6 +943,11 @@
       "upstream": "light/arrows-down-up",
       "source": "phosphor"
     },
+    "light/strikethrough.svg": {
+      "sha256": "b510afa4bd7c62c347ff13e0b1494673edb2a6f40332371d537664d7807a4adf",
+      "upstream": "light/text-strikethrough",
+      "source": "phosphor"
+    },
     "light/sun.svg": {
       "sha256": "bc3557822da55c4ebe6f80d68a0a7992b13060c0754a0ad7953d2321530777f6",
       "upstream": "light/sun",
@@ -836,6 +961,11 @@
     "light/text-size.svg": {
       "sha256": "7aa9880d78c555d346c85e095217af36934a5dda2ee4bc8710be8eea3ca29d93",
       "upstream": "light/text-aa",
+      "source": "phosphor"
+    },
+    "light/text.svg": {
+      "sha256": "e9b9de5c81edc0a2d359bf1e7a40f10df96ee4d84a082ea23d97f0f9b307454b",
+      "upstream": "light/text-t",
       "source": "phosphor"
     },
     "light/threads.svg": {
@@ -943,6 +1073,11 @@
       "upstream": "regular/bell",
       "source": "phosphor"
     },
+    "regular/bold.svg": {
+      "sha256": "39dc3c7bafeb11d9d6dc982201d60b52e84ffdbf35833d4b1dfaa298c68518b6",
+      "upstream": "regular/text-b",
+      "source": "phosphor"
+    },
     "regular/bookmark.svg": {
       "sha256": "493a836009ab98f8d4ca84f088cc03f2785cdee86daa1643e003865ff3168b41",
       "upstream": "regular/bookmark-simple",
@@ -1003,6 +1138,16 @@
       "upstream": "regular/cloud-slash",
       "source": "phosphor"
     },
+    "regular/code-block.svg": {
+      "sha256": "07a1a8144a3c5bbab8be03a1c3b718afbbf2b4cba149f9e2822415cef4054ee5",
+      "upstream": "regular/code-block",
+      "source": "phosphor"
+    },
+    "regular/code.svg": {
+      "sha256": "882462ff89cc7b864cb2af1a3a2660bd796f01bdac35b6d4cff7c131fb74e3dc",
+      "upstream": "regular/code",
+      "source": "phosphor"
+    },
     "regular/compass.svg": {
       "sha256": "00c7e42415f795fcea90bd9dc0b2c8266b4e9601d2937cb122cd03b7e9e9e198",
       "upstream": "regular/compass",
@@ -1011,6 +1156,11 @@
     "regular/copy.svg": {
       "sha256": "5a892fc6a72866e60c67db2088a87653cf44b57b1a5d183b36e950cdc5dd66b3",
       "upstream": "regular/copy",
+      "source": "phosphor"
+    },
+    "regular/cut.svg": {
+      "sha256": "54180ec6ac157bafe78c40b16a0a03b588886e1e86497241c97ba9f4aacdeab8",
+      "upstream": "regular/scissors",
       "source": "phosphor"
     },
     "regular/device-desktop.svg": {
@@ -1113,6 +1263,11 @@
       "upstream": "regular/info",
       "source": "phosphor"
     },
+    "regular/italic.svg": {
+      "sha256": "189d5093097bb07a2894efb0221ffe5054617163c97eb5f73b79cbee375161c3",
+      "upstream": "regular/text-italic",
+      "source": "phosphor"
+    },
     "regular/keyboard.svg": {
       "sha256": "96646775c552eb7944a88071ec3d7b93f28fd0e19ae995cfb52957403e38422e",
       "upstream": "regular/keyboard",
@@ -1121,6 +1276,16 @@
     "regular/link.svg": {
       "sha256": "526d89480e3064c614b7d46a93888c187696d7776f684527d48eb94e2d7cd5d4",
       "upstream": "regular/link",
+      "source": "phosphor"
+    },
+    "regular/list-bullets.svg": {
+      "sha256": "5c685a673fbd053a3c548039725d1a9f902938fbcddaef3c5f958f0a64c19341",
+      "upstream": "regular/list-bullets",
+      "source": "phosphor"
+    },
+    "regular/list-numbers.svg": {
+      "sha256": "fe27bfeb346c8ffd2ca61805d800f60c58b2cd0512e7d58f1b8ccffdad777ccc",
+      "upstream": "regular/list-numbers",
       "source": "phosphor"
     },
     "regular/loader.svg": {
@@ -1156,6 +1321,16 @@
     "regular/paperclip.svg": {
       "sha256": "b60210f558fb4693a083ed563af191709a7cafcbc8fb0d1d083db9ef9c2412ac",
       "upstream": "regular/paperclip",
+      "source": "phosphor"
+    },
+    "regular/paste-text.svg": {
+      "sha256": "1b1116133ad78d227c8d77f52856bde049dc02a351a1810d5dc91b2475cb873f",
+      "upstream": "regular/clipboard-text",
+      "source": "phosphor"
+    },
+    "regular/paste.svg": {
+      "sha256": "c6ff70834d8f50867b8ad1e48a3951f9ed132b4477dd8797115ceb528e105f84",
+      "upstream": "regular/clipboard",
       "source": "phosphor"
     },
     "regular/paw.svg": {
@@ -1198,6 +1373,11 @@
       "upstream": "regular/power",
       "source": "phosphor"
     },
+    "regular/quote.svg": {
+      "sha256": "e6afaa07d488b94413b5edbbe813d45fa8db5b6c9269a4de3b20bdae77d8a142",
+      "upstream": "regular/quotes",
+      "source": "phosphor"
+    },
     "regular/refresh.svg": {
       "sha256": "2e80fbc9c5c37553934c9ebbd6324bf7fabe9a4b4d7c2445d99edfce55cc22df",
       "upstream": "regular/arrows-clockwise",
@@ -1216,6 +1396,11 @@
     "regular/search.svg": {
       "sha256": "f9fa2561978a9a3291e8ae0ebfcb651104f5069fade8f84871627bca68889cde",
       "upstream": "regular/magnifying-glass",
+      "source": "phosphor"
+    },
+    "regular/select-all.svg": {
+      "sha256": "881c1d741d30b990cddd22684ac16a2b2c4987d83d8678762b6c184a27de71e7",
+      "upstream": "regular/selection-all",
       "source": "phosphor"
     },
     "regular/send.svg": {
@@ -1253,6 +1438,11 @@
       "upstream": "regular/arrows-down-up",
       "source": "phosphor"
     },
+    "regular/strikethrough.svg": {
+      "sha256": "fc8021134eba2374f4b404b9d2a351ac04864d2441aef8da5142f27f8f82d7b9",
+      "upstream": "regular/text-strikethrough",
+      "source": "phosphor"
+    },
     "regular/sun.svg": {
       "sha256": "8df1c7b747774f8b2c1fe353b1b785c74aac35bfa50f2ed7d8d9a85a4191b2ac",
       "upstream": "regular/sun",
@@ -1266,6 +1456,11 @@
     "regular/text-size.svg": {
       "sha256": "e964560ce335191f6bfc660ee8be894d6459561516152f9fceaddb0b8d00b0d2",
       "upstream": "regular/text-aa",
+      "source": "phosphor"
+    },
+    "regular/text.svg": {
+      "sha256": "00f5cc0ddab2aacaf377ffe956e2ee5375ec3395043d468cbb5937251df7fc69",
+      "upstream": "regular/text-t",
       "source": "phosphor"
     },
     "regular/threads.svg": {

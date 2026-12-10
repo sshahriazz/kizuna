@@ -188,6 +188,16 @@
     "sha256": "c185c2e3e16f9ff8c2c942bdaa8e33d7a1bffe7fc4e34a7cfa9ba8d4bd52c6f6",
     "size": 305
    },
+   "bold/clipboard": {
+    "path": "/assets/bold/clipboard-bold.svg",
+    "sha256": "eeaa86e550f037b7039b23ca4ad0d3732566229051487706f3f2797997bbb32d",
+    "size": 385
+   },
+   "bold/clipboard-text": {
+    "path": "/assets/bold/clipboard-text-bold.svg",
+    "sha256": "3d1f047a9ea53283cada888642cc9427e3ec7ac766beeefee19581454b4b26b4",
+    "size": 502
+   },
    "bold/clock": {
     "path": "/assets/bold/clock-bold.svg",
     "sha256": "45cf8bb6e1929b4d7fcbf52d83b35c6d130f4ea12d981db19370392cba724f4a",
@@ -202,6 +212,16 @@
     "path": "/assets/bold/cloud-slash-bold.svg",
     "sha256": "adf6d0174fc57521734cb4f41bb502c3b415f25c34e4a4e036389cbe2d0f4833",
     "size": 499
+   },
+   "bold/code": {
+    "path": "/assets/bold/code-bold.svg",
+    "sha256": "9ea667d9633ab1e91b17f5779ad379e2bf46f24baca533f5267dd61d8fea7056",
+    "size": 476
+   },
+   "bold/code-block": {
+    "path": "/assets/bold/code-block-bold.svg",
+    "sha256": "ee11e03e6a6c72b017f44e933310fde46e3668cdc7d16356df9094ad18c69bd6",
+    "size": 438
    },
    "bold/compass": {
     "path": "/assets/bold/compass-bold.svg",
@@ -323,6 +343,16 @@
     "sha256": "087d63d78d4a37d570853cb62e688323759cda2081b22455674544f87adc3444",
     "size": 708
    },
+   "bold/list-bullets": {
+    "path": "/assets/bold/list-bullets-bold.svg",
+    "sha256": "2de13b3d4a2f892aeb32102ffa4ce94e7bca5e4f4d572f60b40c5a251bfea8b4",
+    "size": 394
+   },
+   "bold/list-numbers": {
+    "path": "/assets/bold/list-numbers-bold.svg",
+    "sha256": "b85c90f81d3d2f81b54e4af1732847c4b860761c2e4aa4f174dbe9cfe4e24500",
+    "size": 671
+   },
    "bold/lock-simple": {
     "path": "/assets/bold/lock-simple-bold.svg",
     "sha256": "656f6bff423aa14e5d58c60f25bec0ffd853c3fbec9514e36576fa48b545370c",
@@ -408,10 +438,25 @@
     "sha256": "605254a6f6dc50f1a34bf7d8995d01902e064c2e459fbe8108b8f7890de7c259",
     "size": 454
    },
+   "bold/quotes": {
+    "path": "/assets/bold/quotes-bold.svg",
+    "sha256": "3a7005c35862a14005a9abc79b391b3750fc4977f66a420094fe9ea46f28fe94",
+    "size": 406
+   },
    "bold/robot": {
     "path": "/assets/bold/robot-bold.svg",
     "sha256": "a99282b21cad922ff594b4bdd2833e16675afd1148ed6c1120519be5c6c45ee4",
     "size": 566
+   },
+   "bold/scissors": {
+    "path": "/assets/bold/scissors-bold.svg",
+    "sha256": "10d7c433d8284923caa353edbfa984be5c9b12aab331c36d3f250f3bd7656a1d",
+    "size": 547
+   },
+   "bold/selection-all": {
+    "path": "/assets/bold/selection-all-bold.svg",
+    "sha256": "a5db79d398382ba9c9bf0abe75290e46cf11c41464be439b66c8e3ee30a716a3",
+    "size": 791
    },
    "bold/shield": {
     "path": "/assets/bold/shield-bold.svg",
@@ -457,6 +502,26 @@
     "path": "/assets/bold/text-aa-bold.svg",
     "sha256": "40e863bf7e9ab045399aee81f2436baeba7f0ec32cc1cfb7fd4e2f8cc7d7e987",
     "size": 567
+   },
+   "bold/text-b": {
+    "path": "/assets/bold/text-b-bold.svg",
+    "sha256": "96f2d8e33cb9871c4d0a9ca477f0225e249b45bcb45ea837df42b69be51b201f",
+    "size": 269
+   },
+   "bold/text-italic": {
+    "path": "/assets/bold/text-italic-bold.svg",
+    "sha256": "80fac56bbbb79b482882baaf90ca4f486c8298640e1663e73b4ca68b6d76df3f",
+    "size": 238
+   },
+   "bold/text-strikethrough": {
+    "path": "/assets/bold/text-strikethrough-bold.svg",
+    "sha256": "5d038bffad3817c57c938db2bb2df9dabd6532469a986dd4415a0d99054697a3",
+    "size": 580
+   },
+   "bold/text-t": {
+    "path": "/assets/bold/text-t-bold.svg",
+    "sha256": "ca48a422f871e674081c74d6b29fdfd04b7aa86604e0acdab64387146bc7124b",
+    "size": 252
    },
    "bold/trash": {
     "path": "/assets/bold/trash-bold.svg",
@@ -623,6 +688,16 @@
     "sha256": "2cf92b726380cb0001bdf271173da01fc0d27fc499946fd5a8d8e1f32eca9683",
     "size": 379
    },
+   "duotone/clipboard": {
+    "path": "/assets/duotone/clipboard-duotone.svg",
+    "sha256": "74209f3f2dd9664aae3dd29263f7b600850952406773dcec8923055309ab9e5d",
+    "size": 548
+   },
+   "duotone/clipboard-text": {
+    "path": "/assets/duotone/clipboard-text-duotone.svg",
+    "sha256": "d1e13568193ac0b89bef7b92cf351d9253f850480ccc1a52faf9061114bc8aac",
+    "size": 634
+   },
    "duotone/clock": {
     "path": "/assets/duotone/clock-duotone.svg",
     "sha256": "2f54d3367b48e1c7579b3fb33963240ee4060bd55ddd4e3c39cd59f840499539",
@@ -637,6 +712,16 @@
     "path": "/assets/duotone/cloud-slash-duotone.svg",
     "sha256": "8df8d801a0e37bd54d285f414804462e3ab4b67cf6521b4d0a924b0224cd240f",
     "size": 631
+   },
+   "duotone/code": {
+    "path": "/assets/duotone/code-duotone.svg",
+    "sha256": "bafb91fe5a241756d0102490d48d7146c74e81831414a6f6d3792835c5f65ed1",
+    "size": 513
+   },
+   "duotone/code-block": {
+    "path": "/assets/duotone/code-block-duotone.svg",
+    "sha256": "fa052a0fad802943cba136f99da1a3d5043a1c9ab04d2557450f304df230d3dc",
+    "size": 573
    },
    "duotone/compass": {
     "path": "/assets/duotone/compass-duotone.svg",
@@ -758,6 +843,16 @@
     "sha256": "74735ed9c69ae2bc99d9e4bd258a94e20635f2000e1fb17d110d1fc89f317895",
     "size": 962
    },
+   "duotone/list-bullets": {
+    "path": "/assets/duotone/list-bullets-duotone.svg",
+    "sha256": "1f4c9a2353c05b2d3314959b2d7604c0a20c77e8bc3e35f8ed28fdb2217518b0",
+    "size": 420
+   },
+   "duotone/list-numbers": {
+    "path": "/assets/duotone/list-numbers-duotone.svg",
+    "sha256": "51abf7bb36df214016951acdf3491f4bff71fbf5b9780a8b394e9cc53bae823f",
+    "size": 723
+   },
    "duotone/lock-simple": {
     "path": "/assets/duotone/lock-simple-duotone.svg",
     "sha256": "dc8b03c555d84979c716429f5f583ee34304104e8a7b1e17bc2838c01a11d9e0",
@@ -843,10 +938,25 @@
     "sha256": "af995bac28b5f0007c9ff20cf23351dba0a8c07cea55868cd8b65056bc103515",
     "size": 515
    },
+   "duotone/quotes": {
+    "path": "/assets/duotone/quotes-duotone.svg",
+    "sha256": "e8a6b1fe1264c19c614c443871723b822d79a8d8a3af9438b1d4b0a260429380",
+    "size": 556
+   },
    "duotone/robot": {
     "path": "/assets/duotone/robot-duotone.svg",
     "sha256": "7674bf6dd6c2a4f09bbf3989e915e17edd9804c45e14d0a95edadc5505fda1b3",
     "size": 720
+   },
+   "duotone/scissors": {
+    "path": "/assets/duotone/scissors-duotone.svg",
+    "sha256": "a1d6e1a9d9e9513d1791e83d09fe460fb48736d5f30aa5190fb26d6439114d77",
+    "size": 634
+   },
+   "duotone/selection-all": {
+    "path": "/assets/duotone/selection-all-duotone.svg",
+    "sha256": "c4bdbe507c1ca4c2516430c449746364a669e59b953e9cf24b777215f9f352d9",
+    "size": 772
    },
    "duotone/shield": {
     "path": "/assets/duotone/shield-duotone.svg",
@@ -892,6 +1002,26 @@
     "path": "/assets/duotone/text-aa-duotone.svg",
     "sha256": "edf4791e1426a24710e6c1ddb207be6012428b2f6cf9147fc9af13bbd20a5e3f",
     "size": 693
+   },
+   "duotone/text-b": {
+    "path": "/assets/duotone/text-b-duotone.svg",
+    "sha256": "fc9a85dbcae73e86d21b6148360f753b1fe05f1fd60c9fa18111d55fbe9a84d2",
+    "size": 361
+   },
+   "duotone/text-italic": {
+    "path": "/assets/duotone/text-italic-duotone.svg",
+    "sha256": "4feaea6f92f1a2b3bb494cb7a377c5618191c0d9c5cc991fd6dd6a6d8b5d8f24",
+    "size": 282
+   },
+   "duotone/text-strikethrough": {
+    "path": "/assets/duotone/text-strikethrough-duotone.svg",
+    "sha256": "347bc189d9ceae102b9b26034df7b0117a62c749ca818417cdd185fa40daa854",
+    "size": 850
+   },
+   "duotone/text-t": {
+    "path": "/assets/duotone/text-t-duotone.svg",
+    "sha256": "d1ea1cee7b069c45bce9e0141addaa0aef5e6f94aafaba6fb804ea673ac68db1",
+    "size": 318
    },
    "duotone/trash": {
     "path": "/assets/duotone/trash-duotone.svg",
@@ -1058,6 +1188,16 @@
     "sha256": "2fcac4862730f5f6f0b0ff4126831bfcc738ca6010dcc558396a4e8f5c7e7580",
     "size": 258
    },
+   "fill/clipboard": {
+    "path": "/assets/fill/clipboard-fill.svg",
+    "sha256": "bb7aa6ed8901d7ab227f5745e41abe0671da77be3f01fb9fe5210ef111a2962b",
+    "size": 275
+   },
+   "fill/clipboard-text": {
+    "path": "/assets/fill/clipboard-text-fill.svg",
+    "sha256": "f455443ef50d7e60aecd2b25411be752b444943b91afdb7775900473d603a468",
+    "size": 361
+   },
    "fill/clock": {
     "path": "/assets/fill/clock-fill.svg",
     "sha256": "4abe98cfc61350de60baf70ce93e85b3a9acbb80e34f9cf19688661aaddbc140",
@@ -1072,6 +1212,16 @@
     "path": "/assets/fill/cloud-slash-fill.svg",
     "sha256": "bd75b7d465e173b0ba026a47d6003518350a4f3514211705d1009dc9987c6b11",
     "size": 443
+   },
+   "fill/code": {
+    "path": "/assets/fill/code-fill.svg",
+    "sha256": "51cc35968a2f0960da2d7555e5b80925a0fcece8b277f816f549211482da10cb",
+    "size": 453
+   },
+   "fill/code-block": {
+    "path": "/assets/fill/code-block-fill.svg",
+    "sha256": "71618f4722712cc2f9340d33963491a1256fb10f792ad5fa0c235beb97ebf9cc",
+    "size": 478
    },
    "fill/compass": {
     "path": "/assets/fill/compass-fill.svg",
@@ -1193,6 +1343,16 @@
     "sha256": "4e8e152f54c627e0a7b2bebfbcf5cab5346ff3c0c95e52c6529c4a26a678c561",
     "size": 644
    },
+   "fill/list-bullets": {
+    "path": "/assets/fill/list-bullets-fill.svg",
+    "sha256": "94c390559d409fa0d6f99733b940159d908735cb8fef1214b173dcca568ee7a6",
+    "size": 456
+   },
+   "fill/list-numbers": {
+    "path": "/assets/fill/list-numbers-fill.svg",
+    "sha256": "0e5c2c78efea6b9f5de6876d1a28ebfbce0c18aa5885be9b4bb69cd25dc26b74",
+    "size": 586
+   },
    "fill/lock-simple": {
     "path": "/assets/fill/lock-simple-fill.svg",
     "sha256": "54b137caf94b8082e63a2831e5b726bbc9cd32ad40938bf5656ff4d44b442d95",
@@ -1278,10 +1438,25 @@
     "sha256": "91390e2c8d076dedcf73ec4ffc5ac6531dbf93aadac7e0907ba1cfb9e95a145b",
     "size": 387
    },
+   "fill/quotes": {
+    "path": "/assets/fill/quotes-fill.svg",
+    "sha256": "f441827988f4444d76aa5f8ed4b6aa248b9858755a699f2db8e0dba75fd6ad20",
+    "size": 370
+   },
    "fill/robot": {
     "path": "/assets/fill/robot-fill.svg",
     "sha256": "c969f03339114964a2e7ac516616c3620695ade3aab8411c9f355f3afacf631d",
     "size": 393
+   },
+   "fill/scissors": {
+    "path": "/assets/fill/scissors-fill.svg",
+    "sha256": "c96f347e05fe47d8e55c5adaee8e8e70bcc28e0f2d0ce3af28defcaa76418543",
+    "size": 604
+   },
+   "fill/selection-all": {
+    "path": "/assets/fill/selection-all-fill.svg",
+    "sha256": "0915fd72102ba5e6dc9ab0d476f655cbf7269fa247f0771e75e8dfc3092e53df",
+    "size": 712
    },
    "fill/shield": {
     "path": "/assets/fill/shield-fill.svg",
@@ -1327,6 +1502,26 @@
     "path": "/assets/fill/text-aa-fill.svg",
     "sha256": "f84d9f0c1411ea77f499bc571e0926ba60f10f6a55d7350fa8110727238d9531",
     "size": 663
+   },
+   "fill/text-b": {
+    "path": "/assets/fill/text-b-fill.svg",
+    "sha256": "0a4e48a8e3b16125540e5e19fb2eff6eab0d5a8c6819e39df2884079c9455a2a",
+    "size": 414
+   },
+   "fill/text-italic": {
+    "path": "/assets/fill/text-italic-fill.svg",
+    "sha256": "10eefda49dab8d26438468c7dee02db84bfe110a4a1ea71ebeaac65d48d290dd",
+    "size": 309
+   },
+   "fill/text-strikethrough": {
+    "path": "/assets/fill/text-strikethrough-fill.svg",
+    "sha256": "8f15e0902cc7c12148cfe55e4a21e445c86eeea96f91e131363892f3f0a3844c",
+    "size": 641
+   },
+   "fill/text-t": {
+    "path": "/assets/fill/text-t-fill.svg",
+    "sha256": "676b1a49f997696f0c2b15a17c8b3e71733854b220e7fa5a15dd27ef0cf499f0",
+    "size": 325
    },
    "fill/trash": {
     "path": "/assets/fill/trash-fill.svg",
@@ -1493,6 +1688,16 @@
     "sha256": "0e5b2b271d8a59d6241783a0c9bbc76051727340c8efe5c1cf8d8b7ed2c965ab",
     "size": 302
    },
+   "light/clipboard": {
+    "path": "/assets/light/clipboard-light.svg",
+    "sha256": "c62d801ce7c438a764016521a98ab0927b24e34a70ffe7acf20bc352977105b9",
+    "size": 446
+   },
+   "light/clipboard-text": {
+    "path": "/assets/light/clipboard-text-light.svg",
+    "sha256": "ba672e04dca5659ec3be7b831fd759fa072e89175796ee526a1e3d5bf48080e6",
+    "size": 532
+   },
    "light/clock": {
     "path": "/assets/light/clock-light.svg",
     "sha256": "54651e7a959c0fff191dbd0c00f7cfb1bd81b9bebc7b5acb494cb94063f017ed",
@@ -1507,6 +1712,16 @@
     "path": "/assets/light/cloud-slash-light.svg",
     "sha256": "592a97aaf781978ffe6a081bee10d3250fda537166ff25993f98d6f25bc49033",
     "size": 522
+   },
+   "light/code": {
+    "path": "/assets/light/code-light.svg",
+    "sha256": "7e1eafad649a79f5bf381ef23ab697557f8fe44529e4517aea10a3cc589e7bf5",
+    "size": 440
+   },
+   "light/code-block": {
+    "path": "/assets/light/code-block-light.svg",
+    "sha256": "a8709d0776974366b72277e2e5cd04ded75f4bcff2c96242f0715486746219b6",
+    "size": 486
    },
    "light/compass": {
     "path": "/assets/light/compass-light.svg",
@@ -1628,6 +1843,16 @@
     "sha256": "3de71f61349a9dc7a14d0b1d40849b565777e697560cef67107918ab7aa85d0a",
     "size": 731
    },
+   "light/list-bullets": {
+    "path": "/assets/light/list-bullets-light.svg",
+    "sha256": "ac4f1eaf4da5e9e7f5bd8adc3fb27ef270cbd6832a312b94ec4026ab0467dff0",
+    "size": 377
+   },
+   "light/list-numbers": {
+    "path": "/assets/light/list-numbers-light.svg",
+    "sha256": "de1cad337947cdf3d92c6c64f9575c2865aa3f5d2f5b00b7ddb354071814c7b6",
+    "size": 656
+   },
    "light/lock-simple": {
     "path": "/assets/light/lock-simple-light.svg",
     "sha256": "e0b5f96982db55ef735b5bb96a6d48d46bfdc34ac782b0bd08ab44e29af47e8a",
@@ -1713,10 +1938,25 @@
     "sha256": "c122a1cc393313d1e969e6ae873cf72353198590e50195826a265b65afb38dc0",
     "size": 444
    },
+   "light/quotes": {
+    "path": "/assets/light/quotes-light.svg",
+    "sha256": "fd7095c154bd54b27104268682ee0157f79f52268b3ac864c6450a5b628ce25c",
+    "size": 486
+   },
    "light/robot": {
     "path": "/assets/light/robot-light.svg",
     "sha256": "2973239961fe2bba6d780c732cdaf326c1abdc5d42633c5dcfc098760c017117",
     "size": 553
+   },
+   "light/scissors": {
+    "path": "/assets/light/scissors-light.svg",
+    "sha256": "0c732b56e2bc55297af404e6140106d99b6d21efbebb70ca0d8356ef420f66c3",
+    "size": 487
+   },
+   "light/selection-all": {
+    "path": "/assets/light/selection-all-light.svg",
+    "sha256": "50168cb18950064e2a76ff52bb11f6cd2173c4c211227c373bd115d1c56bbfbe",
+    "size": 785
    },
    "light/shield": {
     "path": "/assets/light/shield-light.svg",
@@ -1762,6 +2002,26 @@
     "path": "/assets/light/text-aa-light.svg",
     "sha256": "7aa9880d78c555d346c85e095217af36934a5dda2ee4bc8710be8eea3ca29d93",
     "size": 573
+   },
+   "light/text-b": {
+    "path": "/assets/light/text-b-light.svg",
+    "sha256": "72c50810026a9fc86e2cdf5f049cf467533b57def0a9ded778831fadb25c82fe",
+    "size": 261
+   },
+   "light/text-italic": {
+    "path": "/assets/light/text-italic-light.svg",
+    "sha256": "e64f4c97383c4852231211cf480d90ecd223b9614675ed70595bffd7bb9bc02d",
+    "size": 226
+   },
+   "light/text-strikethrough": {
+    "path": "/assets/light/text-strikethrough-light.svg",
+    "sha256": "b510afa4bd7c62c347ff13e0b1494673edb2a6f40332371d537664d7807a4adf",
+    "size": 585
+   },
+   "light/text-t": {
+    "path": "/assets/light/text-t-light.svg",
+    "sha256": "e9b9de5c81edc0a2d359bf1e7a40f10df96ee4d84a082ea23d97f0f9b307454b",
+    "size": 238
    },
    "light/trash": {
     "path": "/assets/light/trash-light.svg",
@@ -1928,6 +2188,16 @@
     "sha256": "7db6049b3b6f951dba2872d63c52f85c6de9ea95e7bda4d598c84bc443a5f035",
     "size": 306
    },
+   "regular/clipboard": {
+    "path": "/assets/regular/clipboard.svg",
+    "sha256": "c6ff70834d8f50867b8ad1e48a3951f9ed132b4477dd8797115ceb528e105f84",
+    "size": 385
+   },
+   "regular/clipboard-text": {
+    "path": "/assets/regular/clipboard-text.svg",
+    "sha256": "1b1116133ad78d227c8d77f52856bde049dc02a351a1810d5dc91b2475cb873f",
+    "size": 471
+   },
    "regular/clock": {
     "path": "/assets/regular/clock.svg",
     "sha256": "b8c6c2899d2b9af48a55ba02ba6d7faf89b757915772dd24f5397f7b0d02aa5c",
@@ -1942,6 +2212,16 @@
     "path": "/assets/regular/cloud-slash.svg",
     "sha256": "23fb09ad9f89341af151eb9ec791fa21d3e644e560797cd7843ca86459f70ac8",
     "size": 526
+   },
+   "regular/code": {
+    "path": "/assets/regular/code.svg",
+    "sha256": "882462ff89cc7b864cb2af1a3a2660bd796f01bdac35b6d4cff7c131fb74e3dc",
+    "size": 451
+   },
+   "regular/code-block": {
+    "path": "/assets/regular/code-block.svg",
+    "sha256": "07a1a8144a3c5bbab8be03a1c3b718afbbf2b4cba149f9e2822415cef4054ee5",
+    "size": 453
    },
    "regular/compass": {
     "path": "/assets/regular/compass.svg",
@@ -2063,6 +2343,16 @@
     "sha256": "526d89480e3064c614b7d46a93888c187696d7776f684527d48eb94e2d7cd5d4",
     "size": 690
    },
+   "regular/list-bullets": {
+    "path": "/assets/regular/list-bullets.svg",
+    "sha256": "5c685a673fbd053a3c548039725d1a9f902938fbcddaef3c5f958f0a64c19341",
+    "size": 376
+   },
+   "regular/list-numbers": {
+    "path": "/assets/regular/list-numbers.svg",
+    "sha256": "fe27bfeb346c8ffd2ca61805d800f60c58b2cd0512e7d58f1b8ccffdad777ccc",
+    "size": 678
+   },
    "regular/lock-simple": {
     "path": "/assets/regular/lock-simple.svg",
     "sha256": "b99d3713ac86cb610eb66974d69de2aa1223c4f6387fb1053e3d375e62f5dc1c",
@@ -2148,10 +2438,25 @@
     "sha256": "fd9a87cfce2abaa9113058be90e5281da58f665e2185974b80c7425d5c7fe2d6",
     "size": 442
    },
+   "regular/quotes": {
+    "path": "/assets/regular/quotes.svg",
+    "sha256": "e6afaa07d488b94413b5edbbe813d45fa8db5b6c9269a4de3b20bdae77d8a142",
+    "size": 400
+   },
    "regular/robot": {
     "path": "/assets/regular/robot.svg",
     "sha256": "defac7635fe4235e3b6c8a1edabca345ac9dc2e8a2ec79ec82088845562a8128",
     "size": 552
+   },
+   "regular/scissors": {
+    "path": "/assets/regular/scissors.svg",
+    "sha256": "54180ec6ac157bafe78c40b16a0a03b588886e1e86497241c97ba9f4aacdeab8",
+    "size": 506
+   },
+   "regular/selection-all": {
+    "path": "/assets/regular/selection-all.svg",
+    "sha256": "881c1d741d30b990cddd22684ac16a2b2c4987d83d8678762b6c184a27de71e7",
+    "size": 729
    },
    "regular/shield": {
     "path": "/assets/regular/shield.svg",
@@ -2197,6 +2502,26 @@
     "path": "/assets/regular/text-aa.svg",
     "sha256": "e964560ce335191f6bfc660ee8be894d6459561516152f9fceaddb0b8d00b0d2",
     "size": 562
+   },
+   "regular/text-b": {
+    "path": "/assets/regular/text-b.svg",
+    "sha256": "39dc3c7bafeb11d9d6dc982201d60b52e84ffdbf35833d4b1dfaa298c68518b6",
+    "size": 259
+   },
+   "regular/text-italic": {
+    "path": "/assets/regular/text-italic.svg",
+    "sha256": "189d5093097bb07a2894efb0221ffe5054617163c97eb5f73b79cbee375161c3",
+    "size": 230
+   },
+   "regular/text-strikethrough": {
+    "path": "/assets/regular/text-strikethrough.svg",
+    "sha256": "fc8021134eba2374f4b404b9d2a351ac04864d2441aef8da5142f27f8f82d7b9",
+    "size": 625
+   },
+   "regular/text-t": {
+    "path": "/assets/regular/text-t.svg",
+    "sha256": "00f5cc0ddab2aacaf377ffe956e2ee5375ec3395043d468cbb5937251df7fc69",
+    "size": 238
    },
    "regular/trash": {
     "path": "/assets/regular/trash.svg",
@@ -2363,6 +2688,16 @@
     "sha256": "273d0baf48b3e3451bbb3a326ee70d2efe5603d0832f6f83f1a8bc33c6f10f65",
     "size": 304
    },
+   "thin/clipboard": {
+    "path": "/assets/thin/clipboard-thin.svg",
+    "sha256": "da6683fb3b30059ae8f3e9c2961fa44cea426a4f2cabda0171ff90d7df8ed050",
+    "size": 440
+   },
+   "thin/clipboard-text": {
+    "path": "/assets/thin/clipboard-text-thin.svg",
+    "sha256": "8c3762e8d0d32860a198e608c50aadffc1c20b1367def48d1cf69761fa69c0b1",
+    "size": 523
+   },
    "thin/clock": {
     "path": "/assets/thin/clock-thin.svg",
     "sha256": "5dcc6b57af5555401bdb5ce2e70f1907a90bb003ea0d4932c8013b686b6d130d",
@@ -2377,6 +2712,16 @@
     "path": "/assets/thin/cloud-slash-thin.svg",
     "sha256": "0f336ce5c1b232209e1286700224ddf9d3d0f0790f6cbac58b1e912749325ae3",
     "size": 514
+   },
+   "thin/code": {
+    "path": "/assets/thin/code-thin.svg",
+    "sha256": "3648916199666288abd39f03efaa9ca686ea5ea743b3bd6df6d3a8bf8e7bfe31",
+    "size": 466
+   },
+   "thin/code-block": {
+    "path": "/assets/thin/code-block-thin.svg",
+    "sha256": "b9fc6bd97fc7f454c980747b295be935d77960ffba2a6c73a437033024f71e4d",
+    "size": 484
    },
    "thin/compass": {
     "path": "/assets/thin/compass-thin.svg",
@@ -2498,6 +2843,16 @@
     "sha256": "5c9c8b66587235bf0af81f9176750597d0cc716baef48cd90a079b8d9a50dc48",
     "size": 685
    },
+   "thin/list-bullets": {
+    "path": "/assets/thin/list-bullets-thin.svg",
+    "sha256": "17c9684953f2ca5cf3432ce37e94b5f38430d9625d9074e5441145e9aa6a92c2",
+    "size": 355
+   },
+   "thin/list-numbers": {
+    "path": "/assets/thin/list-numbers-thin.svg",
+    "sha256": "5124c0ec9f4f9a8e380e8e5a1e3d3ed6092d5d361211498e58b7942b1fb02f7e",
+    "size": 646
+   },
    "thin/lock-simple": {
     "path": "/assets/thin/lock-simple-thin.svg",
     "sha256": "1696b713c73e280895d3e11e4f49c17b97c015b4f791e94eeb82c1cc01ff22bc",
@@ -2583,10 +2938,25 @@
     "sha256": "4b446745887bf91da0fcb5f721ef76ff1c9ff99d5fa5bd78e14a178b7140be25",
     "size": 437
    },
+   "thin/quotes": {
+    "path": "/assets/thin/quotes-thin.svg",
+    "sha256": "a844d2d5dc739e119e8f2e08aafc6ed2213c96c8120a46b30b2e96ad80fe3416",
+    "size": 484
+   },
    "thin/robot": {
     "path": "/assets/thin/robot-thin.svg",
     "sha256": "f29eab3c40e6ee8811589d6b5a25ca3bb655bdae5d568b83c1efd37cf996599f",
     "size": 539
+   },
+   "thin/scissors": {
+    "path": "/assets/thin/scissors-thin.svg",
+    "sha256": "634eb84b98583f22d3bff419bd25b11b9a1131f4feec5bc61dba8a9132b0cc77",
+    "size": 574
+   },
+   "thin/selection-all": {
+    "path": "/assets/thin/selection-all-thin.svg",
+    "sha256": "6532a9df46edfbbd22fd5a4bb8e338cdea342071e6dac1fe5e0fb398baa5a662",
+    "size": 767
    },
    "thin/shield": {
     "path": "/assets/thin/shield-thin.svg",
@@ -2632,6 +3002,26 @@
     "path": "/assets/thin/text-aa-thin.svg",
     "sha256": "fa004098c1d9f819acb67b08baf0edfde974e431db0698a4843fed2bb52f633f",
     "size": 576
+   },
+   "thin/text-b": {
+    "path": "/assets/thin/text-b-thin.svg",
+    "sha256": "bc78b565d6d8a593db49ca26c7b12c6effe877dfa9fd8739344239f9ea00b9c3",
+    "size": 261
+   },
+   "thin/text-italic": {
+    "path": "/assets/thin/text-italic-thin.svg",
+    "sha256": "42e2f5571178616c128382813d0c9de960495a5f07802e35d24dc029cf160880",
+    "size": 229
+   },
+   "thin/text-strikethrough": {
+    "path": "/assets/thin/text-strikethrough-thin.svg",
+    "sha256": "b32703e8e7f3245ad24af86787a518d9f526bf85534bde30b759bd9fa78e39ce",
+    "size": 569
+   },
+   "thin/text-t": {
+    "path": "/assets/thin/text-t-thin.svg",
+    "sha256": "b4a8e4e77e189e4dfb15cc67b801540a4af32007b6611ed8c907fb51d81a6d18",
+    "size": 234
    },
    "thin/trash": {
     "path": "/assets/thin/trash-thin.svg",

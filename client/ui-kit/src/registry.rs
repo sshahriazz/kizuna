@@ -178,6 +178,8 @@ pub const COMPONENTS: &[Entry] = &[
     Entry::of::<crate::choice::Tabs>(),
     Entry::of::<crate::menu::Select>(),
     Entry::of::<TextEditor>(),
+    Entry::of::<crate::text_editor::menus::Suggestions>(),
+    Entry::of::<crate::text_editor::menus::SelectionToolbar>(),
     Entry::of::<crate::form::TextField>(),
     Entry::of::<crate::form::CopyField>(),
     Entry::of::<crate::form::FormField>(),

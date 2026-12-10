@@ -73,6 +73,7 @@ pub const PAGE: &str = "bg-app";
 
 mod choices;
 mod controls;
+mod editor_overlays;
 mod join;
 mod lists;
 mod media;
@@ -322,6 +323,7 @@ pub fn declared() -> impl Iterator<Item = &'static (&'static str, &'static [Pair
         .chain(controls::PAIRS)
         .chain(choices::PAIRS)
         .chain(text_entry::PAIRS)
+        .chain(editor_overlays::PAIRS)
         .chain(menus::PAIRS)
         .chain(lists::PAIRS)
         .chain(people::PAIRS)

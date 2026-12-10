@@ -74,6 +74,8 @@ Group "Shortcut sheet"
         ListBoxOption "Numbered list, Shift Command 7" · focusable
         ListBoxOption "Quote, Shift Command 9" · focusable
         ListBoxOption "Code block, Option Shift Command C" · focusable
+        ListBoxOption "Add or edit a link, Shift Command U" · focusable
+        ListBoxOption "Move to the formatting toolbar, Option F10" · focusable
       Group "Blocks"
         ListBoxOption "Move block up, Option Shift Up Arrow" · focusable
         ListBoxOption "Move block down, Option Shift Down Arrow" · focusable

@@ -49,7 +49,7 @@ pub(crate) use style::layers as style_layers;
 /// What a button opens ([`Button::popup`], [`IconButton::popup`]).
 pub use crate::press::Popup;
 
-use crate::icon::{Icon, IconMoment, IconSize, glyph};
+use crate::icon::{Icon, IconColor, IconMoment, IconSize, glyph};
 use crate::motion::icon::Pose;
 use crate::motion::loops;
 use crate::overlay::{tip, tooltip};
@@ -82,6 +82,8 @@ pub struct Button {
     focus: Option<FocusHandle>,
     reason: Option<SharedString>,
     on_tone: bool,
+    /// A ghost button that removes something: its label `danger-text`.
+    destructive: bool,
 }
 
 /// A secondary button labelled `label` (sentence case, naming the action: "Send invite"), with
@@ -103,6 +105,7 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Butto
         focus: None,
         reason: None,
         on_tone: false,
+        destructive: false,
     }
 }
 
@@ -167,6 +170,16 @@ impl Button {
     #[must_use]
     pub fn reason(mut self, reason: impl Into<SharedString>) -> Self {
         self.reason = Some(reason.into());
+        self
+    }
+
+    /// A ghost button whose action takes something away and can be done again ("Remove link"
+    /// in the link dialog, docs/04 §9.3): its label `danger-text` at rest, under the pointer and
+    /// pressed. Only for the ghost style; a destructive action that can't be undone confirms
+    /// with a danger button instead.
+    #[must_use]
+    pub const fn destructive(mut self) -> Self {
+        self.destructive = true;
         self
     }
 
@@ -248,7 +261,9 @@ impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = Arc::clone(cx.theme());
         let on = self.press.toggled() != ToggleState::Off;
-        let layers = if self.on_tone {
+        let layers = if self.destructive && self.style == ButtonStyle::Ghost {
+            style::destructive_ghost(&theme)
+        } else if self.on_tone {
             style::on_tone(self.style, on, &theme)
         } else {
             style::layers(self.style, on, &theme)
@@ -312,7 +327,13 @@ impl RenderOnce for Button {
         let before = match &self.moment {
             Some(moment) => {
                 let off = self.press.is_disabled();
-                let (rest, hover) = self.style.icon_colors(on, off);
+                let destructive = self.destructive && self.style == ButtonStyle::Ghost;
+                let (rest, hover) = if destructive && !off {
+                    // Its icon is its label's colour throughout (style::destructive_ghost).
+                    (IconColor::Danger, None)
+                } else {
+                    self.style.icon_colors(on, off)
+                };
                 // A held picture shows the state's colour; a live button lets the group hover.
                 let (rest, hover) = match self.held {
                     Some(Held::Hover | Held::Pressed) => (hover.unwrap_or(rest), None),

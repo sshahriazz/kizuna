@@ -13,7 +13,7 @@ use kizuna_rich_text::{Block, Editor, Mark, Unit};
 
 use super::actions as act;
 use super::element::EditorElement;
-use super::{CONTEXT, TextEditor, a11y};
+use super::{CONTEXT, TextEditor, a11y, menus};
 use crate::icon::{IconColor, icon};
 use crate::press::{Layers, Paint, Press};
 use crate::traits::Disableable as _;
@@ -52,6 +52,7 @@ impl Render for TextEditor {
         let (disabled, invalid, read_only) = (self.disabled, self.error.is_some(), self.read_only);
         crate::focus::name_with(&self.focus, || format!("field:{}", self.label), cx);
         let text = self.accessible_text();
+        let listed = self.listed();
         let label = self.label.clone();
         let (s, size) = (&theme.space, &theme.size);
         let el = div()
@@ -67,6 +68,8 @@ impl Render for TextEditor {
             })
             .relative()
             .w_full()
+            // It fills its frame (menus::with_overlays), which a flex row may stretch.
+            .flex_grow(1.)
             .flex()
             .gap(s.s2)
             .px(s.s3)
@@ -99,11 +102,17 @@ impl Render for TextEditor {
             self.listen(el, cx)
         };
         let layers = layers(&theme, invalid, read_only);
-        Press::default()
+        let field = Press::default()
             .focusable(&self.focus)
             .disabled(disabled)
-            .a11y_children(move |b| a11y::children(b, text, invalid, read_only))
-            .wire_field(el, (!self.frameless).then_some(&layers), window, cx)
+            .a11y_children(move |b| {
+                a11y::children(b, text, invalid, read_only);
+                if let Some(listed) = listed {
+                    menus::listed_children(b, listed);
+                }
+            })
+            .wire_field(el, (!self.frameless).then_some(&layers), window, cx);
+        self.with_overlays(field, window, cx)
     }
 }
 
@@ -148,7 +157,7 @@ impl TextEditor {
     /// The keys and the pointer, on an enabled field. A read-only one moves the caret,
     /// selects and copies, and leaves every other key to the views around it.
     fn listen(&self, el: Field, cx: &mut Context<Self>) -> Field {
-        let el = Self::caret_keys(el, cx);
+        let el = Self::menu_keys(Self::caret_keys(el, cx), cx);
         let el = if self.read_only {
             el.on_action(cx.listener(|t, _: &act::Copy, _, cx| t.copy(cx)))
         } else {

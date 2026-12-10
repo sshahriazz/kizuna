@@ -23,6 +23,11 @@ Group "Button"
   Image "Ghost, Focus"
   Button "Ghost"
   Button "Ghost" · focusable
+  Button "Remove link" · focusable
+  Image "Remove link, Hover"
+  Image "Remove link, Pressed"
+  Image "Remove link, Focus"
+  Button "Remove link"
   Button "Danger" · focusable
   Image "Danger, Hover"
   Image "Danger, Pressed"

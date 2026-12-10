@@ -19,11 +19,11 @@
 //! - `field`: what makes it a text field (K14): read-only, a hint, a leading icon, a unit, a
 //!   secret shown in clear. [`crate::form`] draws the label, hint, error line and buttons.
 //!
-//! The editor's menus (the `/` and `@` lists, the context and block menus), its selection
-//! toolbar, its block handle and its link dialog come with the v2 overlays (K8b). Their seams:
-//! every change goes through `TextEditor::apply` (where the `/` and `@` lists follow the
-//! caret), Enter, Tab and ↑ ↓ go through `enter`, `indent` and `vertical` (where an open list
-//! takes them first), and [`TextEditor::caret_bounds`] anchors a popup at the caret.
+//! - `menus`: the editor's menus on the v2 overlays (K8b): the `/` and `@` lists, the context
+//!   and block menus, the selection toolbar and the block handle; `link`: the link dialog.
+//!   Every change goes through `TextEditor::apply`, where the `/` and `@` lists follow the
+//!   caret; Enter, Tab and ↑ ↓ go through `enter`, `indent` and `vertical`, where an open list
+//!   takes them first; [`TextEditor::caret_bounds`] anchors a list at the caret.
 
 mod a11y;
 mod actions;
@@ -34,7 +34,10 @@ mod element;
 mod field;
 mod input;
 mod layout;
+mod link;
+pub(crate) mod menus;
 mod mouse;
+mod paint;
 mod preview;
 mod render;
 mod sources;
@@ -45,6 +48,8 @@ use gpui::{App, Context, EventEmitter, FocusHandle, Focusable, Pixels, SharedStr
 use kizuna_rich_text::{Config, Editor};
 
 pub use actions::*;
+pub use link::normalize as normalize_link;
+pub use menus::{MentionOption, MentionSource};
 
 use layout::Laid;
 
@@ -122,6 +127,8 @@ pub struct TextEditor {
     end_room: bool,
     /// Its text in the `code` role (a copy field holding a code).
     code: bool,
+    /// Its menus, lists, selection toolbar, block handle and link dialog (K8b).
+    menus: menus::Menus,
 }
 
 impl EventEmitter<TextEditorEvent> for TextEditor {}
@@ -135,9 +142,11 @@ impl Focusable for TextEditor {
 impl TextEditor {
     /// An editor with `config`; `label` is its accessible name.
     pub fn new(config: Config, label: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
+        let focus = cx.focus_handle().tab_stop(true);
         Self {
             editor: Editor::new(config),
-            focus: cx.focus_handle().tab_stop(true),
+            menus: menus::Menus::new(&focus),
+            focus,
             label: label.into(),
             placeholder: SharedString::default(),
             submit_on_enter: false,
@@ -311,12 +320,13 @@ impl TextEditor {
         if self.editor.version() != before {
             cx.emit(TextEditorEvent::Changed);
         }
+        self.sync_popup(cx);
         cx.notify();
         out
     }
 
     /// Document offset `doc` as a one-line-high box in window coordinates, as last drawn:
-    /// where a popup at the caret anchors (K8b).
+    /// where the `/` and `@` lists and the context menu anchor.
     #[must_use]
     pub fn caret_bounds(&self, doc: usize) -> Option<gpui::Bounds<Pixels>> {
         let laid = self.layout.as_ref()?;

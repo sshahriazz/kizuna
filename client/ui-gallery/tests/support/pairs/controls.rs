@@ -82,6 +82,9 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             // Ghost at rest and hovered (pressed is soft's hover stack).
             text("text-secondary", PAGE),
             text("text-primary", "bg-hover@bg-app"),
+            // A destructive ghost at rest, and hovered or pressed (it keeps bg-hover).
+            text("danger-text", PAGE),
+            text("danger-text", "bg-hover@bg-app"),
             // A toggle that is on.
             text("accent-text", "bg-selected"),
             // Disabled: primary and danger on bg-control, secondary on its own fill, the rest

@@ -4,7 +4,8 @@
 //! `layout-menu-max-width` wide (a list `layout-menu-list-width`, and never narrower than its
 //! select); up to `layout-menu-max-height` tall, then its rows scroll. The separator is a
 //! `line-divider` rule in `border-subtle` with `space-1` above and below; a group heading is
-//! `caption` in `text-muted`, inset `space-row-x`.
+//! `caption` in `text-muted`, inset `space-row-x`; a list with nothing matching says so in
+//! `label` `text-muted`, a row's height.
 
 use gpui::{
     AnyElement, Div, ElementId, IntoElement, ParentElement as _, Pixels, ScrollHandle,
@@ -74,6 +75,21 @@ pub(crate) fn separator(theme: &Theme) -> AnyElement {
                 .h(theme.line.divider)
                 .bg(theme.colors.border_subtle),
         )
+        .into_any_element()
+}
+
+/// The line a list shows when nothing matches ("No matching commands"): a row's height and
+/// inset, `label` in `text-muted`. Plain text: screen readers hear it where the list is
+/// announced (the field's description, for the editor's lists).
+pub(crate) fn empty(text: SharedString, theme: &Theme) -> AnyElement {
+    div()
+        .flex()
+        .items_center()
+        .min_h(theme.size.row_menu)
+        .px(theme.space.row_x)
+        .type_style(&theme.text.label)
+        .text_color(theme.colors.text_muted)
+        .child(text)
         .into_any_element()
 }
 

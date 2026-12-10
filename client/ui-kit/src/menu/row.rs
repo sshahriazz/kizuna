@@ -1,10 +1,11 @@
-//! A menu row (docs/04 §9.4 "List item", Menu kind; §9.9 "Menu"), shared by menu items and list
-//! box options: `size-row-menu` tall (a row with a second line grows, `space-2` above and
-//! below), `space-row-x` at the sides, `radius-row`; an icon column `size-icon-md` wide, kept
-//! empty when the row has no icon so labels line up, holding `check` when it is chosen; the
-//! label in `label`, truncating; the second line in `small`; the shortcut at the end in
-//! `caption`; a submenu's `chevron-right` at `size-icon-sm`. Shortcut, second line and chevron
-//! are `text-muted`.
+//! A menu row (docs/04 §9.4 "List item", Menu kind; §9.9 "Menu"), shared by menu items, list
+//! box options and the rich editor's `/` and `@` lists: `size-row-menu` tall (a row with a
+//! second line grows, `space-2` above and below), `space-row-x` at the sides, `radius-row`; an
+//! icon column `size-icon-md` wide, kept empty when the row has no icon so labels line up,
+//! holding `check` when it is chosen, or a [`Lead`] in place of the icon (a person's
+//! `size-avatar-20` avatar, a channel's `#`); the label in `label`, truncating; the second
+//! line in `small`; the shortcut at the end in `caption`; a submenu's `chevron-right` at
+//! `size-icon-sm`. Shortcut, second line and chevron are `text-muted`.
 //!
 //! States (§10.3, *Rows*): the highlighted or current row is `bg-hover` (the value layer), and
 //! so is the pointer's (a hover that stands in that fill's place, so the two never stack);
@@ -18,10 +19,23 @@ use gpui::{
     Window, div, prelude::FluentBuilder as _,
 };
 
+use crate::avatar::{AvatarSize, Person, avatar};
 use crate::icon::{Icon, IconSize, glyph};
 use crate::motion::icon::Pose;
 use crate::press::{Held, Layers, Looks, Paint, Press, follow, picture};
 use crate::{ActiveTheme as _, Theme, TypographyExt as _};
+
+/// What stands in a row's icon column in place of an icon.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Lead {
+    /// A person's avatar at `size-avatar-20` (account `id`, shown as `name`).
+    Avatar {
+        id: SharedString,
+        name: SharedString,
+    },
+    /// A character in the label's colour (a channel's `#`, a custom command's glyph).
+    Text(SharedString),
+}
 
 /// What a row shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,6 +43,8 @@ pub(crate) struct Row {
     pub id: ElementId,
     pub label: SharedString,
     pub icon: Option<Icon>,
+    /// In the icon column when the row has no icon.
+    pub lead: Option<Lead>,
     pub detail: Option<SharedString>,
     /// The shortcut as the OS writes it ("⌘K").
     pub shortcut: Option<SharedString>,
@@ -48,6 +64,7 @@ impl Row {
             id: id.into(),
             label: label.into(),
             icon: None,
+            lead: None,
             detail: None,
             shortcut: None,
             check: false,
@@ -68,15 +85,32 @@ impl Row {
         window: &mut Window,
         cx: &mut App,
     ) -> Stateful<Div> {
+        self.wired(Some(role), press, window, cx)
+    }
+
+    /// The row wired through the press core with no node of its own: an option screen readers
+    /// hear elsewhere (the rich editor's lists, heard as the field's own options while focus
+    /// stays in it).
+    pub(crate) fn unheard(self, press: Press, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+        self.wired(None, press, window, cx)
+    }
+
+    fn wired(
+        self,
+        role: Option<Role>,
+        press: Press,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Stateful<Div> {
         let theme = std::sync::Arc::clone(cx.theme());
         let layers = layers(self.destructive, self.current, &theme);
         let press = crate::traits::Disableable::disabled(press, self.disabled);
         let looks = layers.resolve(press.status(window, cx), &theme);
-        let el = self
-            .frame(&theme)
-            .role(role)
-            .aria_label(self.label.clone())
-            .children(self.content(&looks, &theme));
+        let mut el = self.frame(&theme);
+        if let Some(role) = role {
+            el = el.role(role).aria_label(self.label.clone());
+        }
+        let el = el.children(self.content(&looks, &theme));
         press.wire(el, &layers, window, cx)
     }
 
@@ -150,8 +184,10 @@ impl Row {
             .flex_none()
             .items_center()
             .justify_center()
-            .size(IconSize::Md.of(theme))
-            .children(mark.map(|icon| {
+            .min_w(IconSize::Md.of(theme))
+            .min_h(IconSize::Md.of(theme));
+        let column = match (mark, &self.lead) {
+            (Some(icon), _) => {
                 let svg = glyph(
                     icon,
                     false,
@@ -160,8 +196,19 @@ impl Row {
                     Pose::REST,
                     theme,
                 );
-                follow(svg, looks, inherited)
-            }));
+                column.child(follow(svg, looks, inherited))
+            }
+            (None, Some(Lead::Avatar { id, name })) => {
+                let element = ElementId::Name(format!("{}-avatar", self.id).into());
+                column.child(
+                    avatar(element, &Person::new(id, name.clone()))
+                        .avatar_size(AvatarSize::S20)
+                        .decorative(),
+                )
+            }
+            (None, Some(Lead::Text(text))) => column.child(text.clone()),
+            (None, None) => column,
+        };
         let text = div()
             .flex()
             .flex_col()

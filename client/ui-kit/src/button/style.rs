@@ -150,6 +150,26 @@ pub fn quiet(rest: gpui::Hsla, on: bool, theme: &Theme) -> Layers {
     }
 }
 
+/// A destructive ghost button's layers ("Remove link"): `danger-text` on nothing at rest and
+/// on `bg-hover` under the pointer, and it keeps `bg-hover` pressed, as a destructive menu row
+/// does (`danger-text` on `bg-pressed` misses 7:1 in high-contrast dark, docs/04 §10.3);
+/// `text-disabled` disabled.
+#[must_use]
+pub fn destructive_ghost(theme: &Theme) -> Layers {
+    let c = &theme.colors;
+    let hover = Paint::CLEAR
+        .fill(c.bg_hover)
+        .content(c.danger_text)
+        .replacing();
+    Layers {
+        style: Paint::CLEAR.content(c.danger_text),
+        value: Paint::CLEAR,
+        hover,
+        pressed: hover,
+        disabled: Paint::CLEAR.content(c.text_disabled),
+    }
+}
+
 /// A filled button (primary, danger, the send button): its `-hover` fill under the pointer and
 /// pressed, the shadow flattened pressed; disabled falls back to `bg-control` with a
 /// `border-subtle` edge and no shadow.
@@ -316,6 +336,28 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_destructive_ghost_stays_danger_text_and_keeps_its_hover_pressed() {
+        for theme in themes() {
+            let c = &theme.colors;
+            let looks = destructive_ghost(&theme).resolve(Status::Ready, &theme);
+            assert_eq!(looks.rest.fill, None);
+            assert_eq!(looks.rest.content, Some(c.danger_text));
+            let hover = looks.hover.unwrap_or_default();
+            assert_eq!(hover.fill, Some(c.bg_hover));
+            assert_eq!(hover.content, Some(c.danger_text));
+            let pressed = looks.pressed.unwrap_or_default();
+            assert_eq!(
+                pressed.fill,
+                Some(c.bg_hover),
+                "no bg-pressed under danger-text"
+            );
+            assert_eq!(pressed.content, Some(c.danger_text));
+            let off = destructive_ghost(&theme).resolve(Status::Disabled, &theme);
+            assert_eq!(off.rest.content, Some(c.text_disabled));
         }
     }
 

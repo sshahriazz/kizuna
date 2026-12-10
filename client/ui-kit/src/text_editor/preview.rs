@@ -8,7 +8,7 @@ use gpui::{
 };
 use kizuna_rich_text::{Clip, Mention};
 
-use super::TextEditor;
+use super::{TextEditor, menus};
 use crate::registry::{self, Component, Scope};
 use crate::{ActiveTheme as _, TypographyExt as _};
 
@@ -51,7 +51,9 @@ const SHOWN: [(&str, Make); 7] = [
         TextEditor::multi_line("Description", cx).placeholder("What is this channel about?")
     }),
     ("Rich text", |cx| {
-        let mut field = TextEditor::rich("Message", cx).placeholder("Message #design");
+        let mut field = TextEditor::rich("Message", cx)
+            .placeholder("Message #design")
+            .mentions(menus::SamplePeople);
         field.editor.insert_text("Thanks ");
         field
             .editor
@@ -67,8 +69,8 @@ impl Component for TextEditor {
     const STATUS: registry::Status = registry::Status::Draft;
     const DESCRIPTION: &'static str = "The one view for typing: single-line, secret, \
         multi-line and rich-text fields, with selection, input methods, the clipboard and the \
-        editor's shortcuts. The composer and every text field are built on it; its menus and \
-        link dialog come with the v2 overlays.";
+        editor's shortcuts, its context menu, `/` and `@` lists, selection toolbar and link \
+        dialog. The composer and every text field are built on it.";
 
     fn preview(window: &mut Window, cx: &mut App) -> AnyElement {
         let theme = Arc::clone(cx.theme());

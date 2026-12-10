@@ -66,7 +66,7 @@ is 14–25 % thinner than Washi's approved Tabler lines at 12–20 px (equal at 
 is under one device pixel on 1× displays at every size up to 20 px, and thin up to 24. GPUI rasterises every icon at
 twice its device size and samples it down, on every display. Duotone's tint is exact on macOS (Metal); on Linux and
 Windows (wgpu) the contrast step lifts it to about 0.33 for dark icon colours: approximate, the final gamma value is
-unverified until K10. 9 of 86 glyphs draw a different foreground in duotone (closed carets and arrowheads, a smaller
+unverified until K10. {len(icons.DUOTONE_OWN)} of {len(icons.bundled())} glyphs draw a different foreground in duotone (closed carets and arrowheads, a smaller
 check, a wedge for wifi-off). The glyphs fill about {live:.0%} of their box (measured over the comparison set).</p>
 <p class="note">Fonts are Google Fonts' Latin woff2 subsets (from fontsource), not the pinned TTFs the app bundles;
 titles are shown in the text face. Colours are each identity's D0 page (docs/design/identity/&lt;id&gt;.json).</p>

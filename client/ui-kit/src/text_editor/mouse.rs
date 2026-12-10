@@ -1,6 +1,7 @@
 //! The pointer: a press places the caret (two select a word, three a line), a drag extends
 //! the selection by what the press selected, and the wheel scrolls a field taller than its
-//! box. (K8b: the right button, a long press and the block handle open the menus.)
+//! box. Ctrl-click on macOS opens the context menu, and moving over the rich editor shows the
+//! hovered line's block handle (the menus' side, K8b, is in `menus`).
 
 use gpui::{
     Context, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollEvent,
@@ -24,6 +25,13 @@ impl TextEditor {
         cx: &mut Context<Self>,
     ) {
         if self.disabled {
+            return;
+        }
+        if Self::is_context_click(&event.modifiers) {
+            // The menu takes focus: the field's own focus-on-press must not take it back.
+            window.prevent_default();
+            cx.stop_propagation();
+            self.context_menu_at(event.position, window, cx);
             return;
         }
         window.focus(&self.focus, cx);
@@ -51,6 +59,7 @@ impl TextEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.track_hover(event.position, cx);
         let Some(anchor) = self.drag.clone() else {
             return;
         };
@@ -70,11 +79,20 @@ impl TextEditor {
         });
     }
 
-    pub(super) fn mouse_up(&mut self, _: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+    /// The left button let go, over the field or anywhere else (registered on every enabled
+    /// field, so a press and release with no frame between is still seen): a selection drag
+    /// ends, and so does a press on a block handle.
+    pub(super) fn mouse_up(
+        &mut self,
+        event: &MouseUpEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.drag.take().is_some() {
             // What waits for the drag to end (the selection toolbar, K8b) shows now.
             cx.notify();
         }
+        self.finish_block_drag(event.position, window, cx);
     }
 
     /// The wheel over a field taller than its box scrolls the field and nothing else, even at

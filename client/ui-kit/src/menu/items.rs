@@ -369,6 +369,11 @@ impl Menu {
                 press = press.toggle_state(check.is_on());
             }
             let mut el = row.live(role, press, window, cx);
+            if item.disabled
+                && let Some(reason) = item.reason.clone()
+            {
+                el = el.aria_description(reason);
+            }
             if let Some(keys) = item.shortcut.and_then(|id| shortcuts::aria_keys(cx, id)) {
                 el = el.aria_keyshortcuts(keys);
             }

@@ -7,10 +7,11 @@ use kizuna_rich_text::{Block, Editor, Unit};
 use super::commands::{self, Effect};
 use super::{TextEditor, TextEditorEvent};
 use crate::clipboard;
+use crate::focus::Step;
 
 impl TextEditor {
     /// Runs `f`, then tells the platform, the owner and GPUI what changed. `keep_goal` keeps
-    /// the column ↑ ↓ aim for. (K8b: the `/` and `@` lists follow the caret from here.)
+    /// the column ↑ ↓ aim for. The `/` and `@` lists follow the caret from here.
     pub(super) fn apply<R>(
         &mut self,
         window: &mut Window,
@@ -30,6 +31,7 @@ impl TextEditor {
         } else if self.editor.selection() != sel {
             window.notify_text_selection_changed(&self.focus);
         }
+        self.sync_popup(cx);
         cx.notify();
         out
     }
@@ -67,7 +69,7 @@ impl TextEditor {
         });
     }
 
-    /// One visual row up or down, keeping the column. (K8b: an open list takes ↑ ↓ first.)
+    /// One visual row up or down, keeping the column. An open `/` or `@` list takes ↑ ↓ first.
     pub(super) fn vertical(
         &mut self,
         down: bool,
@@ -75,6 +77,10 @@ impl TextEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let step = if down { Step::Next } else { Step::Prev };
+        if !extend && self.popup_step(step, cx) {
+            return;
+        }
         if !self.editor.config().multiline {
             if self.pass_arrows && !extend {
                 // A combobox's field: its list takes ↑ ↓.
@@ -129,9 +135,12 @@ impl TextEditor {
     }
 
     /// Enter (or Shift-Enter, `soft`): a new line, or Submit in a single-line field and in a
-    /// field that sends on Enter (except in lists and code blocks). (K8b: an open list picks
-    /// first.)
+    /// field that sends on Enter (except in lists and code blocks). Enter in an open `/` or `@`
+    /// list picks its highlighted option first.
     pub(super) fn enter(&mut self, soft: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if !soft && self.popup_pick(None, window, cx) {
+            return;
+        }
         let config = self.editor.config();
         let keeps_lines = matches!(
             self.editor.block_at_caret(),
@@ -147,9 +156,12 @@ impl TextEditor {
     /// Tab nests a list item (Shift-Tab un-nests it). Anywhere else the key goes on to the
     /// next binding, the kit's `FocusNext` and `FocusPrev`, so Tab moves focus as it does
     /// everywhere and a modal around the field keeps it inside (`focus::modal_keys`): never
-    /// a keyboard trap, never a way out of one, never a typed tab. (K8b: an open list picks
-    /// first.)
+    /// a keyboard trap, never a way out of one, never a typed tab. Tab in an open `/` or `@`
+    /// list picks its highlighted option first.
     pub(super) fn indent(&mut self, deeper: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if deeper && self.popup_pick(None, window, cx) {
+            return;
+        }
         if !self.apply(window, cx, false, |this| this.editor.indent(deeper)) {
             cx.propagate();
         }
@@ -203,7 +215,7 @@ impl TextEditor {
     }
 
     /// Types `@` (after a space if the caret follows a word); the mention picker opens on it
-    /// when the editor has people to offer (K8b).
+    /// when the editor has people to offer ([`TextEditor::mentions`]).
     pub(super) fn mention_someone(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let at = self.editor.selection().range().start;
         let before = self
@@ -220,12 +232,14 @@ impl TextEditor {
     }
 
     /// Runs a command from the registry ([`commands`]) on this editor. A rich-only command
-    /// does nothing in a plain field.
+    /// does nothing in a plain field, and a read-only field runs only what leaves the text as
+    /// it is (Copy, Select all).
     pub fn run_command(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(command) = commands::get(id, cx) else {
             return;
         };
-        if !self.editable() || (command.rich && !self.editor.config().rich) {
+        let refused = self.disabled || (self.read_only && command.changes_text());
+        if refused || (command.rich && !self.editor.config().rich) {
             return;
         }
         match command.effect {

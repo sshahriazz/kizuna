@@ -63,6 +63,28 @@ fn next(stops: &mut impl Iterator<Item = FocusHandle>, cx: &mut App) -> FocusHan
     stops.next().unwrap_or_else(|| cx.focus_handle())
 }
 
+/// The destructive ghost ("Remove link"): live at rest, hover, pressed and focus held still,
+/// disabled.
+fn destructive_row(
+    stops: &mut impl Iterator<Item = FocusHandle>,
+    theme: &Theme,
+    cx: &mut App,
+) -> Div {
+    let make = |state: &str| {
+        button(format!("button-destructive-{state}"), "Remove link")
+            .variant(ButtonStyle::Ghost)
+            .destructive()
+    };
+    let mut items: Vec<Button> = vec![make("rest").focusable(&next(stops, cx))];
+    items.extend(Held::ALL.map(|held| make(held.name()).held(held)));
+    items.push(make("disabled").disabled(true));
+    row(
+        "Ghost, destructive: rest, hover, pressed, focus, disabled",
+        items,
+        theme,
+    )
+}
+
 /// One style's row: live at rest, hover, pressed and focus held still, disabled, loading.
 fn style_row(
     style: ButtonStyle,
@@ -85,7 +107,7 @@ fn style_row(
 }
 
 /// Live Tab stops in the button preview.
-const BUTTON_STOPS: usize = 25;
+const BUTTON_STOPS: usize = 26;
 
 impl Component for Button {
     const NAME: &'static str = "Button";
@@ -93,17 +115,19 @@ impl Component for Button {
     const STATUS: Status = Status::Draft;
     const DESCRIPTION: &'static str = "An action, named by what it does (docs/04 §9.1): \
         primary for the one main action, secondary beside it, soft inside toned and raised \
-        surfaces, ghost in headers and footers, danger to confirm what can't be undone. Every \
+        surfaces, ghost in headers and footers (destructive, in `danger-text`, when it takes \
+        away something that can be put back), danger to confirm what can't be undone. Every \
         state, both sizes, icons, toggles and joined buttons.";
 
     fn preview(window: &mut Window, cx: &mut App) -> AnyElement {
         let mut stops = stops("button-preview-focus", BUTTON_STOPS, window, cx);
         let theme = Arc::clone(cx.theme());
         let t = &theme;
-        let styles: Vec<Div> = ButtonStyle::ALL
+        let mut styles: Vec<Div> = ButtonStyle::ALL
             .into_iter()
             .map(|style| style_row(style, &mut stops, t, cx))
             .collect();
+        styles.insert(4, destructive_row(&mut stops, t, cx));
         let small: Vec<Button> = ButtonStyle::ALL
             .into_iter()
             .map(|style| {

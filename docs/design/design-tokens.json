@@ -549,7 +549,7 @@
     }
    },
    "contrast": {
-    "pairs_per_theme": 390,
+    "pairs_per_theme": 391,
     "minimums": {
      "text": 4.5,
      "ui": 3.0,
@@ -3046,6 +3046,162 @@
      "fit": "exact",
      "replaces": {
       "tabler": "filter",
+      "v1": "new"
+     },
+     "group": "messages",
+     "bundled": true,
+     "duotone_glyph": "same"
+    },
+    {
+     "name": "text",
+     "phosphor": "text-t",
+     "fit": "exact: a T",
+     "replaces": {
+      "tabler": "new",
+      "v1": "new"
+     },
+     "group": "messages",
+     "bundled": true,
+     "duotone_glyph": "same"
+    },
+    {
+     "name": "list-bullets",
+     "phosphor": "list-bullets",
+     "fit": "exact",
+     "replaces": {
+      "tabler": "new",
+      "v1": "new"
+     },
+     "group": "messages",
+     "bundled": true,
+     "duotone_glyph": "same"
+    },
+    {
+     "name": "list-numbers",
+     "phosphor": "list-numbers",
+     "fit": "exact",
+     "replaces": {
+      "tabler": "new",
+      "v1": "new"
+     },
+     "group": "messages",
+     "bundled": true,
+     "duotone_glyph": "same"
+    },
+    {
+     "name": "quote",
+     "phosphor": "quotes",
+     "fit": "exact",
+     "replaces": {
+      "tabler": "new",
+      "v1": "new"
+     },
+     "group": "messages",
+     "bundled": true,
+     "duotone_glyph": "same"
+    },
+    {
+     "name": "code-block",
+     "phosphor": "code-block",
+     "fit": "exact",
+     "replaces": {
+      "tabler": "new",
+      "v1": "new"
+     },
+     "group": "messages",
+     "bundled": true,
+     "duotone_glyph": "same"
+    },
+    {
+     "name": "bold",
+     "phosphor": "text-b",
+     "fit": "exact",
+     "replaces": {
+      "tabler": "new",
+      "v1": "new"
+     },
+     "group": "messages",
+     "bundled": true,
+     "duotone_glyph": "same"
+    },
+    {
+     "name": "italic",
+     "phosphor": "text-italic",
+     "fit": "exact",
+     "replaces": {
+      "tabler": "new",
+      "v1": "new"
+     },
+     "group": "messages",
+     "bundled": true,
+     "duotone_glyph": "same"
+    },
+    {
+     "name": "strikethrough",
+     "phosphor": "text-strikethrough",
+     "fit": "exact",
+     "replaces": {
+      "tabler": "new",
+      "v1": "new"
+     },
+     "group": "messages",
+     "bundled": true,
+     "duotone_glyph": "same"
+    },
+    {
+     "name": "code",
+     "phosphor": "code",
+     "fit": "exact: angle brackets",
+     "replaces": {
+      "tabler": "new",
+      "v1": "new"
+     },
+     "group": "messages",
+     "bundled": true,
+     "duotone_glyph": "same"
+    },
+    {
+     "name": "cut",
+     "phosphor": "scissors",
+     "fit": "exact",
+     "replaces": {
+      "tabler": "new",
+      "v1": "new"
+     },
+     "group": "messages",
+     "bundled": true,
+     "duotone_glyph": "same"
+    },
+    {
+     "name": "paste",
+     "phosphor": "clipboard",
+     "fit": "exact",
+     "replaces": {
+      "tabler": "new",
+      "v1": "new"
+     },
+     "group": "messages",
+     "bundled": true,
+     "duotone_glyph": "same"
+    },
+    {
+     "name": "paste-text",
+     "phosphor": "clipboard-text",
+     "fit": "exact: a clipboard with lines",
+     "replaces": {
+      "tabler": "new",
+      "v1": "new"
+     },
+     "group": "messages",
+     "bundled": true,
+     "duotone_glyph": "same"
+    },
+    {
+     "name": "select-all",
+     "phosphor": "selection-all",
+     "fit": "exact",
+     "replaces": {
+      "tabler": "new",
       "v1": "new"
      },
      "group": "messages",
@@ -5746,7 +5902,7 @@
      }
     },
     "contrast": {
-     "pairs": 1560,
+     "pairs": 1564,
      "failures": 0
     }
    },
@@ -9215,7 +9371,7 @@
      }
     },
     "contrast": {
-     "pairs": 1560,
+     "pairs": 1564,
      "failures": 0
     }
    },
@@ -12728,7 +12884,7 @@
      }
     },
     "contrast": {
-     "pairs": 1560,
+     "pairs": 1564,
      "failures": 0
     }
    },

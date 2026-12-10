@@ -1,6 +1,8 @@
 //! The element that draws the editor: it shapes the text at the width it gets (growing with
 //! it, up to a maximum height, then scrolling inside), keeps the caret in view, paints the
-//! blocks' fills, the selection, the text and the caret, and hands GPUI the input handler.
+//! blocks' fills, the selection, the text and the caret ([`super::paint`]), and hands GPUI the
+//! input handler. While blocks are dragged by their handle it draws the gap and shifts the
+//! lines around it, and a dropped block's tint as it settles (K8b, §7.3 rows 64–67).
 //! Every colour and length is read from the theme as it draws.
 
 use std::cell::RefCell;
@@ -12,12 +14,12 @@ use gpui::{
     GlobalElementId, InspectorElementId, LayoutId, Pixels, ShapedLine, Style, TextAlign, TextRun,
     Window, fill, point, px, relative, size,
 };
-use kizuna_rich_text::Block;
 
 use super::layout::{Laid, Lengths, Metrics, shape};
 use super::sources::{Fonts, Source, sources};
-use super::{MaxHeight, TextEditor};
+use super::{MaxHeight, TextEditor, paint};
 use crate::ActiveTheme as _;
+use crate::motion::TintKind;
 use crate::responsive::WindowClass;
 
 pub(super) struct EditorElement {
@@ -264,27 +266,52 @@ impl Element for EditorElement {
         let lh = laid.line_height;
         let origin = bounds.origin - point(laid.scroll_x, laid.scroll_y);
         let at = |b: &Bounds<Pixels>| Bounds::new(b.origin + origin, b.size);
+        // Blocks being dragged (K8b): hidden, a placeholder in their place; no caret or
+        // selection meanwhile. Blocks just dropped: their tint settling.
+        let (reorder, dropped) = {
+            let menus = &self.view.read(cx).menus;
+            (menus.reorder.clone(), menus.dropped.clone())
+        };
+        let hidden = reorder.as_ref().map_or(0..0, |r| r.lines.clone());
+        let drawn: Vec<(usize, Pixels)> = laid
+            .lines
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !hidden.contains(i))
+            .map(|(i, line)| (i, origin.y + line.top))
+            .collect();
+        let tint = dropped.map(|d| (d.lines, d.tint.sample(TintKind::Decor, window, cx)));
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
-            paint_blocks(&laid, bounds, origin, window, cx);
+            paint::fills(&laid, &drawn, origin.x, bounds, window, cx);
+            if let Some(r) = &reorder {
+                let (left, top, height) = r.place(&laid);
+                let rect = Bounds::new(
+                    point(origin.x + left, origin.y + top),
+                    size(bounds.right() - origin.x - left, height),
+                );
+                let radius = r.radius(&laid, &theme);
+                window.paint_quad(fill(rect, c.bg_control).corner_radii(radius));
+            }
+            if let Some((lines, strength)) = tint.filter(|(_, s)| *s > 0.0) {
+                let edge = |i: usize| laid.lines.get(i).map_or(laid.height, |l| l.top);
+                let (top, bottom) = (edge(lines.start), edge(lines.end));
+                let rect = Bounds::new(
+                    point(bounds.left(), origin.y + top),
+                    size(bounds.size.width, bottom - top),
+                );
+                window.paint_quad(fill(rect, c.accent_subtle.opacity(strength)));
+            }
             let highlight = if focused {
                 c.text_selection
             } else {
                 c.bg_control
             };
-            for rect in &state.selection {
-                window.paint_quad(fill(at(rect), highlight));
-            }
-            for line in &laid.lines {
-                let o = point(origin.x + line.left, origin.y + line.top);
-                if let Some(marker) = &line.marker {
-                    let x = o.x - marker.width() - laid.lengths.marker_gap;
-                    let _ = marker.paint(point(x, o.y), lh, TextAlign::Left, None, window, cx);
+            if reorder.is_none() {
+                for rect in &state.selection {
+                    window.paint_quad(fill(at(rect), highlight));
                 }
-                let _ = line
-                    .wrapped
-                    .paint_background(o, lh, TextAlign::Left, None, window, cx);
-                let _ = line.wrapped.paint(o, lh, TextAlign::Left, None, window, cx);
             }
+            paint::text(&laid, &drawn, origin.x, window, cx);
             if let Some(placeholder) = &state.placeholder {
                 let left = laid.lines.first().map_or(px(0.0), |l| l.left);
                 let _ = placeholder.paint(
@@ -296,59 +323,24 @@ impl Element for EditorElement {
                     cx,
                 );
             }
-            if focused && let Some(caret) = &state.caret {
+            if focused
+                && reorder.is_none()
+                && let Some(caret) = &state.caret
+            {
                 window.paint_quad(fill(at(caret), c.text_primary));
             }
         });
         let (scroll_x, scroll_y) = (laid.scroll_x, laid.scroll_y);
-        self.view.update(cx, |view, _| {
+        let list_moved = self.view.update(cx, |view, cx| {
             view.layout = Some(laid);
             view.scroll_x = scroll_x;
             view.scroll_y = scroll_y;
             view.follow_caret = false;
+            view.list_moved(cx)
         });
-    }
-}
-
-/// The fills behind blocks: one `code-bg` plate (`radius-code`) per run of code lines, and a
-/// `line-quote` bar in `border-strong` beside each quote line, in its inset.
-fn paint_blocks(
-    laid: &Laid,
-    bounds: Bounds<Pixels>,
-    origin: gpui::Point<Pixels>,
-    window: &mut Window,
-    cx: &App,
-) {
-    let theme = cx.theme();
-    let lh = laid.line_height;
-    let mut code: Option<(Pixels, Pixels)> = None;
-    let plate = |top: Pixels, bottom: Pixels, window: &mut Window| {
-        let rect = Bounds::new(
-            point(bounds.left(), top),
-            size(bounds.size.width, bottom - top),
-        );
-        window.paint_quad(fill(rect, theme.colors.code_bg).corner_radii(theme.radius.code));
-    };
-    for line in &laid.lines {
-        let top = origin.y + line.top;
-        let bottom = top + line.height(lh);
-        match &line.block {
-            Block::Code { .. } => {
-                code = Some(code.map_or((top, bottom), |(start, _)| (start, bottom)));
-            }
-            other => {
-                if let Some((start, end)) = code.take() {
-                    plate(start, end, window);
-                }
-                if *other == Block::Quote {
-                    let bar =
-                        Bounds::new(point(origin.x, top), size(theme.line.quote, bottom - top));
-                    window.paint_quad(fill(bar, theme.colors.border_strong));
-                }
-            }
+        if list_moved {
+            // The `/` or `@` list goes where its sigil is now, next frame.
+            window.request_animation_frame();
         }
-    }
-    if let Some((start, end)) = code {
-        plate(start, end, window);
     }
 }

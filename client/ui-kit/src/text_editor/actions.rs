@@ -1,5 +1,5 @@
 //! The editor's actions and their default keys (docs/04 §11.2), all in the editor's key
-//! context. The link dialog's ⌘⇧U and the selection toolbar's Alt-F10 come with them (K8b).
+//! context, with the link dialog's ⌘⇧U and the selection toolbar's Alt-F10 (K8b).
 
 use gpui::actions;
 
@@ -109,7 +109,12 @@ actions!(
         /// Move the selected blocks down.
         MoveBlockDown,
         /// Duplicate the selected blocks.
-        DuplicateBlock
+        DuplicateBlock,
+        /// Add a link to the selection, or edit or remove the link at the caret (the link
+        /// dialog).
+        EditLink,
+        /// Move to the selection toolbar (WAI-ARIA's Alt-F10).
+        FocusToolbar
     ]
 );
 
@@ -342,6 +347,20 @@ pub fn shortcuts() -> Vec<Shortcut> {
             "Duplicate block",
             BLOCKS,
             "secondary-d",
+            c,
+        ),
+        Shortcut::new::<EditLink>(
+            "editor.link",
+            "Add or edit a link",
+            FORMAT,
+            "secondary-shift-u",
+            c,
+        ),
+        Shortcut::new::<FocusToolbar>(
+            "editor.toolbar",
+            "Move to the formatting toolbar",
+            FORMAT,
+            "alt-f10",
             c,
         ),
     ]

@@ -189,7 +189,7 @@ New in v2: `bg-highlight`, `text-selection`, `accent-border`, `accent-edge`, `me
 
 ### 2.3 Rules
 
-- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 390 pairs per theme in each identity (1,560 an identity) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
+- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 391 pairs per theme in each identity (1,564 an identity) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
 - **Every surface a message sits on** is checked for `text-primary`, `text-secondary`, `text-muted`, `accent-text` and every `name-*`: `bg-app`, `bg-raised`, `bg-highlight`, `mention-bg`, `accent-subtle` and `danger-bg`, each plain and hovered (`bg-hover` over it). That covers the plain message, the hovered one, the one you jumped to, the one that mentions you, the thread pane on either `bg-app` or `bg-raised`, your message while it is pending or queued and a message that has just arrived (the fresh tint, `accent-subtle`), and your message that failed (`danger-bg`, where `danger-text` is checked on the hovered tint too).
 - **Tags** (`text-secondary` and `text-muted` on a `bg-control` fill, §9.7) are checked on `bg-sidebar`, `bg-overlay` and every message surface. On a hovered, pressed or selected row (sidebar, menu or list) and on a hovered tinted message (mention, highlight, fresh or failed) a tag drops its fill and keeps its text, so those pairs are the row's or the message's own.
 - **Presence marks** (§9.7) are checked on every ground a mark's ring is cut into: `bg-app`, `bg-sidebar`, `bg-raised`, `bg-overlay` and `bg-selected`, each plain, hovered and pressed (`bg-hover` or `bg-pressed` over it), because the ring follows the row's state layer.
@@ -1016,9 +1016,9 @@ The accent never colours an icon for decoration, and a status colour never colou
 
 ### 8.4 The icon list
 
-One row per icon. **Our name** is the kit's name (kebab-case here, `Icon::PascalCase` in Rust, so `add-reaction` is `Icon::AddReaction`). **Phosphor** is the 2.1.1 glyph and **Fit** how close it is (exact, close or ours, with a note). **Replaces** records what each replaced: D10's glyph, then v1's ("new" means v1 had none; §8.1's history note names both libraries); all 55 of v1's are covered. The list is `docs/design/icons.py` (`MAPPING`), checked against this table.
+One row per icon. **Our name** is the kit's name (kebab-case here, `Icon::PascalCase` in Rust, so `add-reaction` is `Icon::AddReaction`). **Phosphor** is the 2.1.1 glyph and **Fit** how close it is (exact, close or ours, with a note). **Replaces** records what each replaced: D10's glyph, then v1's ("new" means that set had none, as for the editor's command icons added in K8b; §8.1's history note names both libraries); all 55 of v1's are covered. The list is `docs/design/icons.py` (`MAPPING`), checked against this table.
 
-**87 icons in all:** 86 bundled glyphs plus `star`, which stays listed but unbundled. Each ships in every filled identity's weight and mark weight, and `pin` and `bookmark` in fill as well (the active set, §8.5). `add-reaction` is ours. A row marked ◆ has a micro-animation (§8.6).
+**100 icons in all:** 99 bundled glyphs plus `star`, which stays listed but unbundled. Each ships in every filled identity's weight and mark weight, and `pin` and `bookmark` in fill as well (the active set, §8.5). `add-reaction` is ours. A row marked ◆ has a micro-animation (§8.6).
 
 
 
@@ -1077,6 +1077,19 @@ One row per icon. **Our name** is the kit's name (kebab-case here, `Icon::Pascal
 | `tag` | `tag` | exact | `tag` / new | Forum tags |
 | `sort` | `arrows-down-up` | exact | `arrows-sort` / new | Forum sort; sortable table columns in admin |
 | `filter` | `funnel` | exact | `filter` / new | Search filters |
+| `text` | `text-t` | exact: a T | new / new | Turn into Text: the rich editor's `/` list (§9.3, *Pickers in the editor*) |
+| `list-bullets` | `list-bullets` | exact | new / new | Turn into a bulleted list: the editor's `/` list |
+| `list-numbers` | `list-numbers` | exact | new / new | Turn into a numbered list: the editor's `/` list |
+| `quote` | `quotes` | exact | new / new | Turn into a quote: the editor's `/` list |
+| `code-block` | `code-block` | exact | new / new | Turn into a code block: the editor's `/` list |
+| `bold` | `text-b` | exact | new / new | Bold: the editor's `/` list |
+| `italic` | `text-italic` | exact | new / new | Italic: the editor's `/` list |
+| `strikethrough` | `text-strikethrough` | exact | new / new | Strikethrough: the editor's `/` list |
+| `code` | `code` | exact: angle brackets | new / new | Inline code: the editor's `/` list |
+| `cut` | `scissors` | exact | new / new | Cut: the editor's command registry (its menus) |
+| `paste` | `clipboard` | exact | new / new | Paste: the editor's command registry (its menus) |
+| `paste-text` | `clipboard-text` | exact: a clipboard with lines | new / new | Paste as plain text: the editor's command registry (its menus) |
+| `select-all` | `selection-all` | exact | new / new | Select all: the editor's command registry (its menus) |
 
 **Status and controls**
 

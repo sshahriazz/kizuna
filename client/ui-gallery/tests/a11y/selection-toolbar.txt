@@ -1,0 +1,7 @@
+Group "Selection toolbar"
+  Toolbar "Formatting"
+    Image "Bold, on"
+    Image "Italic, Hover"
+    Image "Strikethrough, Focus"
+    Image "Inline code"
+    Image "Link"

@@ -32,10 +32,11 @@
 mod entry;
 mod items;
 mod list_box;
-mod panel;
+/// The menu surface and its lines, which the editor's `/` and `@` lists draw on too (K8b).
+pub(crate) mod panel;
 mod preview;
 mod preview_lists;
-mod row;
+pub(crate) mod row;
 mod select;
 mod view;
 

@@ -222,8 +222,10 @@ def checks():
         if s == "danger":  # a failed message: "Couldn't send." on its hovered tint
             c += [("danger-text", "bg-hover@danger-bg", TEXT)]
             # A destructive menu row, highlighted or pressed: it keeps bg-hover while pressed, as
-            # danger-text on bg-pressed misses 7:1 in high-contrast dark (§9.9 Menu).
-            c += [("danger-text", "bg-hover@bg-overlay", TEXT)]
+            # danger-text on bg-pressed misses 7:1 in high-contrast dark (§9.9 Menu). A
+            # destructive ghost button ("Remove link", K8b) does the same, hovered and pressed,
+            # in a popover (bg-overlay) and on the page.
+            c += [("danger-text", "bg-hover@bg-overlay", TEXT), ("danger-text", "bg-hover@bg-app", TEXT)]
         c += [(f"{s}-solid", bg, UI) for bg in ("bg-app", "bg-sidebar", "bg-raised")]
         if s == "danger":  # a text field's error edge, on the field's own surface (§10.3)
             c += [("danger-solid", "bg-sunken", UI)]
