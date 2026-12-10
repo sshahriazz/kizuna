@@ -13,8 +13,9 @@ desktop_profile := "release-small"
 default:
     @just --list
 
-# Everything CI checks, in the same order.
-check: fmt-check boundaries portable check-catalog check-design clippy test deny licences
+# Everything CI checks, in the same order (CI also proves .sqlx/ against a fresh database and runs `bench-list` with
+# the floor off; `deny` and `licences` are the Licences workflow's).
+check: fmt-check boundaries portable check-catalog ledger check-design clippy test deny licences
 
 fmt:
     cargo fmt --all
@@ -48,9 +49,10 @@ check-catalog:
 ledger:
     cargo xtask ledger
 
-# Design tokens, palette and contrast pairs are fresh and match docs/04 (writes nothing).
+# Design tokens, palette and contrast pairs are fresh and match docs/04 and every identity part, with no identity left
+# a slot (`--strict`; the check runs doc_lint.py too); the kit's icon files are what kit_icons.py writes. Writes nothing.
 check-design:
-    python3 docs/design/tokens.py --check
+    python3 docs/design/tokens.py --check --strict
     python3 -I docs/design/kit_icons.py --check
 
 clippy:
@@ -105,9 +107,10 @@ a11y-accept:
 # with real text shaping and GPU rendering, headless (no window). Fails above v1's floor
 # (client/ui-gallery/benches/virtual_list/floor.rs) or on any frame over the 8 ms frame budget.
 # The floor was measured on the owner's Mac: `KIZUNA_BENCH_FLOOR=off` reports it without judging
-# it, as CI does (T6), judging the frame budget only.
-bench-list:
-    cargo bench -p kizuna-ui-gallery --bench virtual_list
+# it, as CI does (T6), judging the frame budget only. Arguments go to cargo (CI builds first with
+# `just bench-list --no-run`, so nothing else runs while it measures).
+bench-list *args:
+    cargo bench -p kizuna-ui-gallery --bench virtual_list {{args}}
 
 # Run the server binary with arguments, e.g. `just server version`.
 server *args:

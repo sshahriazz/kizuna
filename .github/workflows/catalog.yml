@@ -1,25 +1,36 @@
 name: Catalog
 
-# `cargo xtask check-catalog` reads ROADMAP.md (which slices exist, their
-# delivery order, which are done: a done slice's commands, queries and events
-# must be contract consts), and CI ignores **.md, so a ROADMAP-only change is
+# `just check-catalog` reads ROADMAP.md (which slices exist, their delivery
+# order, which are done: a done slice's commands, queries and events must be
+# contract consts); `just ledger` reads the plan (docs/CLIENT-WORK.md, whose
+# steps are the v2 phases) and the screen inventory with its phases
+# (docs/design/). CI ignores **.md and docs/**, so a change to those alone is
 # checked here. Changes to code, contracts or contracts/catalog.toml run the
-# same check in CI. Builds xtask only.
+# same checks in CI. Builds xtask only.
 on:
   push:
     branches: [main]
     paths:
       - "ROADMAP.md"
+      - "docs/CLIENT-WORK.md"
+      - "docs/design/screen-inventory.md"
+      - "docs/design/inventory-v2.toml"
       - ".github/workflows/catalog.yml"
   pull_request:
     paths:
       - "ROADMAP.md"
+      - "docs/CLIENT-WORK.md"
+      - "docs/design/screen-inventory.md"
+      - "docs/design/inventory-v2.toml"
       - ".github/workflows/catalog.yml"
   workflow_dispatch:
 
 concurrency:
   group: catalog-${{ github.ref }}
   cancel-in-progress: true
+
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -35,4 +46,8 @@ jobs:
       - name: Toolchain (from rust-toolchain.toml)
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-      - run: cargo xtask check-catalog
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+      - run: just check-catalog
+      - run: just ledger

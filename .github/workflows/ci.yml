@@ -1,14 +1,31 @@
 name: CI
 
-# Every push and pull request: the whole workspace on Linux. v1's desktop UI
-# (and its macOS job: Metal, objc2, the real-window accessibility snapshots)
-# is archived in archive/ui-v1/ and not built (task P5); v2's app brings a
-# macOS job back. The desktop Release workflow (Windows and the installable
-# builds) is paused until v2 is usable every day (V4.6); server images: the
-# Server image workflow. Licences and advisories: the Licences workflow (when
-# dependencies change). The server's load budget on one CPU and 2 GB (slice
-# 6.1): the Loadgen workflow. Docs-only design changes: the Design workflow.
-# ROADMAP-only changes (check-catalog reads the ROADMAP): the Catalog workflow.
+# Every push and pull request: every gate of the workspace and of the v2
+# client (CLIENT-WORK V1.8; the list is CLIENT-WORKLIST "Builds and the
+# gate"), in four jobs side by side:
+#   rules   Linux  format, layer boundaries, portable crates for wasm32,
+#                  the catalog and its coverage ledger, the design checks;
+#   checks  Linux  sqlx metadata, clippy and the tests of the whole
+#                  workspace but the Gallery, then the conformance harness,
+#                  with Postgres and SpiceDB;
+#   ui      macOS  the kit and the Gallery: clippy with their macOS code,
+#                  their tests (the Gallery's accessibility and contrast);
+#   bench   macOS  `just bench-list`, judging the frame budget only.
+# Linux wherever it is enough; macOS where v2 ships first and only it will
+# do (the Gallery's accessibility snapshots are macOS's, the bench draws
+# with Metal). The repository is public, so neither costs minutes; macOS
+# runners are slower and fewer, so only those two jobs use them.
+#
+# Other workflows, so nothing runs twice: licences, advisories, bans and
+# sources (`cargo deny`) and the embedded notices whenever dependencies
+# change, and weekly: Licences. CI ignores docs, so docs-only changes are
+# checked by Design (`just check-design`) and Catalog (`check-catalog` and
+# `ledger`, which read ROADMAP.md, the plan and the screen inventory). The
+# wire protocol's lint and fuzzing: Protocol. The server's load budget:
+# Loadgen; chaos: Chaos (nightly); server images: Server image. Desktop
+# releases are paused until v2 is usable every day (Release, V4.6).
+# Owner-run, never here: `just shots` (pixel diffs against baselines kept on
+# the owner's Mac; T2) and the bench's floor (the owner's Mac's numbers; T3).
 on:
   push:
     branches: [main]
@@ -21,6 +38,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
@@ -30,8 +50,50 @@ env:
   CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_PROFILE_TEST_DEBUG: "0"
 
+# Caches are saved from main only: a pull request's cache serves only that
+# pull request, and the repository's 10 GB would evict main's for it (pull
+# requests still restore main's).
 jobs:
-  # The whole workspace (client/session builds GPUI's Linux backend).
+  # What builds no more than xtask and the portable crates for wasm32: the
+  # same recipes, in the same order, as `just check`. No services, no system
+  # libraries.
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      # The toolchain file lists the wasm32 target; `target add` also covers
+      # a runner whose 1.100.1 was installed without it.
+      - name: Toolchain (from rust-toolchain.toml) and the wasm32 target
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+      - run: just fmt-check
+      # Layer rules, portable-crate rules and the v2 UI bans (T1).
+      - run: just boundaries
+      # Portable crates (ADR 038: core, store, rich-text; any crate marked
+      # `[package.metadata.kizuna] portable = true`) lint clean for wasm32,
+      # each on its own (C4).
+      - run: just portable
+      - run: just check-catalog
+      # The catalog's coverage in the v2 client (T4): lists the gaps, fails
+      # only on broken data.
+      - run: just ledger
+      # Design tokens, palette and contrast pairs fresh and matching docs/04
+      # and every identity part, with doc_lint and no identity left a slot;
+      # the kit's icon files fresh. Python 3 standard library only.
+      - run: just check-design
+
+  # The whole workspace on Linux but the Gallery: the server, the client
+  # logic, the GPUI binding, xtask, and the kit (here its non-macOS keys and
+  # paths, which no local run on a Mac covers). Clippy lints every crate,
+  # the Gallery included, for Linux.
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -74,46 +136,88 @@ jobs:
       - name: Toolchain (from rust-toolchain.toml)
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
-      - run: cargo fmt --all --check
-      - run: cargo xtask check-boundaries
-      - run: cargo xtask check-catalog
-      # Design tokens, palette and contrast pairs are fresh (writes nothing).
-      - run: python3 docs/design/tokens.py --check
       # Queries are checked at compile time against .sqlx/; this proves .sqlx/
       # matches the migrations (a fresh database from them, the macros online).
       - run: cargo xtask sqlx-prepare --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      # Everything but the conformance harness, which has its own step.
+      # Everything but the conformance harness, which has its own step, and
+      # the Gallery, whose tests run in the `ui` job: its accessibility
+      # snapshots are accepted on macOS and name macOS's keys (a shortcut
+      # reads Meta+/ there and Control+/ here).
       - run: >-
-          cargo nextest run --workspace --profile ci -E 'not (package(kizuna-client-conformance)
+          cargo nextest run --workspace --exclude kizuna-ui-gallery --profile ci
+          -E 'not (package(kizuna-client-conformance)
           | (package(kizuna-server) & test(/^gateway::tests::socket::conformance::/)))'
       # The conformance harness (C32, `just conformance`): the client's
       # scenarios against the mock and against a real server (the Postgres
-      # and SpiceDB above). Here the server's side must run, not skip.
+      # and SpiceDB above). Here the server's side must run, not skip. The
+      # same packages as the step above, so it builds nothing new.
       - name: Conformance (the mock against the server)
         env:
           KIZUNA_REQUIRE_CONFORMANCE: "1"
         run: >-
-          cargo nextest run --workspace --profile ci -E 'package(kizuna-client-conformance)
+          cargo nextest run --workspace --exclude kizuna-ui-gallery --profile ci
+          -E 'package(kizuna-client-conformance)
           | (package(kizuna-server) & test(/^gateway::tests::socket::conformance::/))'
 
-  # Portable crates (ADR 038: core, store, rich-text; any crate marked
-  # `[package.metadata.kizuna] portable = true`) lint clean for wasm32, each
-  # on its own, as `just portable`. Its own job: no system libraries, no
-  # services, and it runs beside `checks`.
-  portable:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+  # The kit and the Gallery on macOS, where v2 ships first: clippy with the
+  # code only macOS builds (AppKit's accessibility settings, `just shots`'s
+  # Metal pictures), and their tests, headless on GPUI's test platform (no
+  # window opens; `shots` lists no tests): the kit's macOS keys, the
+  # Gallery's accessibility snapshots, problems and Tab walk, and its
+  # contrast checks.
+  # The v2 app and its feature crates join UI_CRATES when they land (their
+  # window tests kept out by .config/nextest.toml).
+  ui:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      UI_CRATES: -p kizuna-ui-kit -p kizuna-ui-gallery
     steps:
       - uses: actions/checkout@v4
-      # The toolchain file lists the wasm32 target; `target add` also covers
-      # a runner whose 1.100.1 was installed without it.
-      - name: Toolchain (from rust-toolchain.toml) and the wasm32 target
-        run: |
-          rustup show active-toolchain || rustup toolchain install
-          rustup target add wasm32-unknown-unknown
+      - name: Toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      # GPUI compiles its Metal shaders as it builds (`xcrun metal`); from
+      # Xcode 26 on, the Metal toolchain is a separate download.
+      - name: The Metal compiler
+        run: xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
       - uses: Swatinem/rust-cache@v2
-      - run: cargo xtask check-portable-targets
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - run: cargo clippy $UI_CRATES --all-targets -- -D warnings
+      - run: cargo nextest run $UI_CRATES --profile ci
+
+  # `just bench-list` (T3): the v2 virtual list with 100,000 messages, real
+  # text shaping and Metal, headless. Here only the frame budget is judged
+  # (no frame's work over 8 ms): v1's floor is the owner's Mac's, and a
+  # shared runner's numbers don't compare with it, so KIZUNA_BENCH_FLOOR=off
+  # reports it without judging. Built first (the release profile, as the
+  # owner runs it), so nothing else runs while it measures.
+  bench:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      KIZUNA_BENCH_FLOOR: "off"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: The Metal compiler
+        run: xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+      - name: Build the bench
+        run: just bench-list --no-run
+      - run: just bench-list
