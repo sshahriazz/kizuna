@@ -23,8 +23,10 @@
 //!   pill** ([`JumpPill`]), which follows the virtual list's `jump()`.
 //!
 //! **Cheap rows.** Sidebar rows are many and on the hot path. A row is a `RenderOnce` value that
-//! reads the theme when it draws and keeps nothing; a plain row names itself with its label
-//! (no allocation) and a badge's number is a static string. Draw a region's rows inside a cached
+//! reads the theme when it draws and keeps nothing of its own; a plain row names itself with its
+//! label (no allocation) and a badge's number is a static string. Its label's tooltip (the full
+//! text of a label cut short, §3.5) is the one thing kept beside it, under its element id
+//! (`overlay::truncated_in`), measured as it is laid out. Draw a region's rows inside a cached
 //! view: the row's hover, press and focus need no notify of their own (§7.3 rows 39–41). A
 //! moment in a row (the Inbox shortcut's dip, a section's chevron) is its own `IconMoment`
 //! view: keep the views above it thin and uncached, and the region's other rows in cached views

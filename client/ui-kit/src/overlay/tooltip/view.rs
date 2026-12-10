@@ -1,6 +1,6 @@
-//! The tooltip's own view: its panel on the overlay layer, fading in and out by §7.3 row 11
-//! (instant under reduce motion). Its control keeps it ([`super::tooltip`]); it takes no
-//! focus and no pointer.
+//! The tooltip's own view: its panel on the overlay layer, on its control's side ([`Tip::side`]),
+//! fading in and out by §7.3 row 11 (instant under reduce motion). Its control keeps it
+//! ([`super::tooltip`]); it takes no focus and no pointer.
 
 use std::rc::Rc;
 
@@ -12,7 +12,7 @@ use gpui::{
 use super::Tip;
 use crate::motion::choreography;
 use crate::overlay::surface::surface;
-use crate::overlay::{Kind, Layer, Place, Shown, Side, TriggerBounds};
+use crate::overlay::{Kind, Layer, Place, Shown, TriggerBounds};
 use crate::shortcuts::key_caps;
 use crate::{ActiveTheme as _, TypographyExt as _};
 
@@ -84,7 +84,7 @@ impl Render for Tooltip {
         let stage = self.shown.stage(Kind::Tooltip, &entrance, window, cx);
         let place = Place::Attached {
             trigger: self.trigger.get(),
-            side: Side::BelowCentred,
+            side: self.tip.placed(),
         };
         Layer::new(
             "tooltip",

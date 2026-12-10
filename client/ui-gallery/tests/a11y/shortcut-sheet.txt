@@ -1,0 +1,140 @@
+Group "Shortcut sheet"
+  Button "Keyboard shortcuts" · keys Meta+/ · focusable
+  Group "Keyboard shortcuts in place: Every shortcut"
+    TextInput "Shortcut filter" · focusable
+      TextRun ""
+    ListBox "Keyboard shortcuts"
+      Group "General"
+        ListBoxOption "Show keyboard shortcuts, Command Slash" · focusable
+        ListBoxOption "Close or go back, Escape" · focusable
+      Group "Lists, menus and options"
+        ListBoxOption "Open the context menu, Shift F10" · focusable
+        ListBoxOption "Next item, Down Arrow" · focusable
+        ListBoxOption "Previous item, Up Arrow" · focusable
+        ListBoxOption "Next option, Right Arrow" · focusable
+        ListBoxOption "Previous option, Left Arrow" · focusable
+        ListBoxOption "First item, Home" · focusable
+        ListBoxOption "Last item, End" · focusable
+        ListBoxOption "A screenful up, Page Up" · focusable
+        ListBoxOption "A screenful down, Page Down" · focusable
+        ListBoxOption "Open a submenu, Right Arrow" · focusable
+        ListBoxOption "Close a submenu, Left Arrow" · focusable
+      Group "Moving around"
+        ListBoxOption "Next control, Tab" · focusable
+        ListBoxOption "Previous control, Shift Tab" · focusable
+        ListBoxOption "Next pane, F6" · focusable
+        ListBoxOption "Previous pane, Shift F6" · focusable
+      Group "Accessibility"
+        ListBoxOption "Bigger text, Command Equals" · focusable
+        ListBoxOption "Smaller text, Command Minus" · focusable
+        ListBoxOption "Text size as the system's, Command 0" · focusable
+      Group "Text editing"
+        ListBoxOption "Previous character, Left Arrow" · focusable
+        ListBoxOption "Next character, Right Arrow" · focusable
+        ListBoxOption "Line above, Up Arrow" · focusable
+        ListBoxOption "Line below, Down Arrow" · focusable
+        ListBoxOption "Select previous character, Shift Left Arrow" · focusable
+        ListBoxOption "Select next character, Shift Right Arrow" · focusable
+        ListBoxOption "Select line above, Shift Up Arrow" · focusable
+        ListBoxOption "Select line below, Shift Down Arrow" · focusable
+        ListBoxOption "Previous word, Option Left Arrow" · focusable
+        ListBoxOption "Next word, Option Right Arrow" · focusable
+        ListBoxOption "Select previous word, Option Shift Left Arrow" · focusable
+        ListBoxOption "Select next word, Option Shift Right Arrow" · focusable
+        ListBoxOption "Start of line, Command Left Arrow" · focusable
+        ListBoxOption "End of line, Command Right Arrow" · focusable
+        ListBoxOption "Select to start of line, Shift Command Left Arrow" · focusable
+        ListBoxOption "Select to end of line, Shift Command Right Arrow" · focusable
+        ListBoxOption "Start of text, Command Up Arrow" · focusable
+        ListBoxOption "End of text, Command Down Arrow" · focusable
+        ListBoxOption "Select to start of text, Shift Command Up Arrow" · focusable
+        ListBoxOption "Select to end of text, Shift Command Down Arrow" · focusable
+        ListBoxOption "Delete previous character, Delete" · focusable
+        ListBoxOption "Delete next character, Forward Delete" · focusable
+        ListBoxOption "Delete previous word, Option Delete" · focusable
+        ListBoxOption "Delete next word, Option Forward Delete" · focusable
+        ListBoxOption "Delete to start of line, Command Delete" · focusable
+        ListBoxOption "New line or send, Return" · focusable
+        ListBoxOption "New line, Shift Return" · focusable
+        ListBoxOption "Nest list item, Tab" · focusable
+        ListBoxOption "Un-nest list item, Shift Tab" · focusable
+        ListBoxOption "Select all, Command A" · focusable
+        ListBoxOption "Copy, Command C" · focusable
+        ListBoxOption "Cut, Command X" · focusable
+        ListBoxOption "Paste, Command V" · focusable
+        ListBoxOption "Paste as plain text, Shift Command V" · focusable
+        ListBoxOption "Undo, Command Z" · focusable
+        ListBoxOption "Redo, Shift Command Z" · focusable
+      Group "Formatting"
+        ListBoxOption "Bold, Command B" · focusable
+        ListBoxOption "Italic, Command I" · focusable
+        ListBoxOption "Strikethrough, Shift Command X" · focusable
+        ListBoxOption "Inline code, Command E" · focusable
+        ListBoxOption "Bulleted list, Shift Command 8" · focusable
+        ListBoxOption "Numbered list, Shift Command 7" · focusable
+        ListBoxOption "Quote, Shift Command 9" · focusable
+        ListBoxOption "Code block, Option Shift Command C" · focusable
+      Group "Blocks"
+        ListBoxOption "Move block up, Option Shift Up Arrow" · focusable
+        ListBoxOption "Move block down, Option Shift Down Arrow" · focusable
+        ListBoxOption "Duplicate block, Command D" · focusable
+      Group "Layout"
+        ListBoxOption "Show or hide the sidebar, Shift Command D" · focusable
+        ListBoxOption "Show or hide the right panel, Command Period" · focusable
+    Button "Change shortcuts in Settings" · focusable
+  Group "Keyboard shortcuts in place: Filtered by “text”"
+    TextInput "Shortcut filter" · focusable
+      TextRun "text"
+    Button "Clear shortcut filter"
+    ListBox "Keyboard shortcuts"
+      Group "Lists, menus and options"
+        ListBoxOption "Open the context menu, Shift F10" · focusable
+      Group "Accessibility"
+        ListBoxOption "Bigger text, Command Equals" · focusable
+        ListBoxOption "Smaller text, Command Minus" · focusable
+        ListBoxOption "Text size as the system's, Command 0" · focusable
+      Group "Text editing"
+        ListBoxOption "Previous character, Left Arrow" · focusable
+        ListBoxOption "Next character, Right Arrow" · focusable
+        ListBoxOption "Line above, Up Arrow" · focusable
+        ListBoxOption "Line below, Down Arrow" · focusable
+        ListBoxOption "Select previous character, Shift Left Arrow" · focusable
+        ListBoxOption "Select next character, Shift Right Arrow" · focusable
+        ListBoxOption "Select line above, Shift Up Arrow" · focusable
+        ListBoxOption "Select line below, Shift Down Arrow" · focusable
+        ListBoxOption "Previous word, Option Left Arrow" · focusable
+        ListBoxOption "Next word, Option Right Arrow" · focusable
+        ListBoxOption "Select previous word, Option Shift Left Arrow" · focusable
+        ListBoxOption "Select next word, Option Shift Right Arrow" · focusable
+        ListBoxOption "Start of line, Command Left Arrow" · focusable
+        ListBoxOption "End of line, Command Right Arrow" · focusable
+        ListBoxOption "Select to start of line, Shift Command Left Arrow" · focusable
+        ListBoxOption "Select to end of line, Shift Command Right Arrow" · focusable
+        ListBoxOption "Start of text, Command Up Arrow" · focusable
+        ListBoxOption "End of text, Command Down Arrow" · focusable
+        ListBoxOption "Select to start of text, Shift Command Up Arrow" · focusable
+        ListBoxOption "Select to end of text, Shift Command Down Arrow" · focusable
+        ListBoxOption "Delete previous character, Delete" · focusable
+        ListBoxOption "Delete next character, Forward Delete" · focusable
+        ListBoxOption "Delete previous word, Option Delete" · focusable
+        ListBoxOption "Delete next word, Option Forward Delete" · focusable
+        ListBoxOption "Delete to start of line, Command Delete" · focusable
+        ListBoxOption "New line or send, Return" · focusable
+        ListBoxOption "New line, Shift Return" · focusable
+        ListBoxOption "Nest list item, Tab" · focusable
+        ListBoxOption "Un-nest list item, Shift Tab" · focusable
+        ListBoxOption "Select all, Command A" · focusable
+        ListBoxOption "Copy, Command C" · focusable
+        ListBoxOption "Cut, Command X" · focusable
+        ListBoxOption "Paste, Command V" · focusable
+        ListBoxOption "Paste as plain text, Shift Command V" · focusable
+        ListBoxOption "Undo, Command Z" · focusable
+        ListBoxOption "Redo, Shift Command Z" · focusable
+    Status "40 shortcuts"
+    Button "Change shortcuts in Settings" · focusable
+  Group "Keyboard shortcuts in place: Nothing found"
+    TextInput "Shortcut filter" · focusable
+      TextRun "xylophone"
+    Button "Clear shortcut filter"
+    Status "No shortcuts match “xylophone”. Try another word."
+    Button "Change shortcuts in Settings" · focusable

@@ -2,7 +2,9 @@
 //! (9.7) `space-2` after it, and, for a disabled control, why it is disabled on a second line
 //! in `small` `text-secondary`. `small` `text-primary` on the overlay surface, `radius-xs`,
 //! padded `space-1` × `space-2`, up to `layout-tooltip-max-width` wide (it wraps), `space-1`
-//! below its control and centred (above it at the window's bottom).
+//! below its control and centred (above it at the window's bottom). A control can ask for its
+//! tooltip beside it ([`Tip::side`]): a rail tile's is to its right (§9.5), on its left at the
+//! window's right edge.
 //!
 //! On pointer hover it shows after `delay-tooltip`; on keyboard focus at once. Moving to a
 //! neighbour within `delay-tooltip-swap` of one showing or hiding swaps it at once, and only
@@ -17,7 +19,8 @@
 //! keys (`aria-keyshortcuts`) and reason (its description), so a tooltip is not an
 //! accessibility node and needs no live region. Every icon button has one
 //! ([`crate::button::IconButton`]); a button has one for its keys or its reason; a label cut
-//! short gets its full text ([`truncated`]).
+//! short gets its full text ([`truncated`]; inside a row or header, also while it has keyboard
+//! focus: [`truncated_in`]).
 
 mod preview;
 mod state;
@@ -31,15 +34,18 @@ use gpui::{
 
 pub use view::Tooltip;
 
-use super::TOOLTIPS;
+use super::{Side, TOOLTIPS};
 use state::TipState;
 
-/// What a tooltip says: its text, its shortcut's keys and, for a disabled control, why.
+/// What a tooltip says: its text, its shortcut's keys and, for a disabled control, why; and
+/// where it shows.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Tip {
     text: SharedString,
     shortcut: Option<&'static str>,
     reason: Option<SharedString>,
+    /// Beside its control instead of below it.
+    side: Option<Side>,
 }
 
 /// A tooltip saying `text` (the control's name, or a label's full text).
@@ -49,6 +55,7 @@ pub fn tip(text: impl Into<SharedString>) -> Tip {
         text: text.into(),
         shortcut: None,
         reason: None,
+        side: None,
     }
 }
 
@@ -67,9 +74,23 @@ impl Tip {
         self
     }
 
+    /// Shows on `side` of its control (a rail tile's: [`Side::AfterCentred`], to its right),
+    /// flipping across it when there is no room; below it by default.
+    #[must_use]
+    pub const fn side(mut self, side: Side) -> Self {
+        self.side = Some(side);
+        self
+    }
+
     #[must_use]
     pub const fn text(&self) -> &SharedString {
         &self.text
+    }
+
+    /// The side of its control it shows on.
+    #[must_use]
+    pub fn placed(&self) -> Side {
+        self.side.unwrap_or(Side::BelowCentred)
     }
 }
 
@@ -103,9 +124,35 @@ pub fn truncated(
     window: &mut Window,
     cx: &mut App,
 ) -> Stateful<Div> {
+    cut_short(label, id, text, None, window, cx)
+}
+
+/// [`truncated`] for a label inside a control that takes focus through `focus` (a row of a
+/// list, a section header): its full text shows on hover over the label, and at once while the
+/// control has keyboard focus (§3.5: on hover or keyboard focus), when it is cut short.
+pub fn truncated_in(
+    label: Stateful<Div>,
+    id: &ElementId,
+    text: SharedString,
+    focus: &FocusHandle,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    cut_short(label, id, text, Some(focus), window, cx)
+}
+
+fn cut_short(
+    label: Stateful<Div>,
+    id: &ElementId,
+    text: SharedString,
+    focus: Option<&FocusHandle>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
     let state = state::of(id, window, cx);
     let cut = state.read(cx).cut();
-    let view = state::sync(&state, false, cut.get(), tip(text.clone()), window, cx);
+    let focused = focus.is_some_and(|f| f.is_focused(window));
+    let view = state::sync(&state, focused, cut.get(), tip(text.clone()), window, cx);
     // Measured as laid out: the full text's width against the label's.
     let measure = canvas(
         move |bounds, window, _| {

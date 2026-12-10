@@ -1,5 +1,6 @@
-//! The colour pairs of the overlay components (K16, docs/04 §9.9) and the key cap (§9.7), kept
-//! apart so `pairs.rs` stays short. Read with the rest through [`super::declared`].
+//! The colour pairs of the overlay components (K16, docs/04 §9.9; the shortcut sheet K23) and
+//! the key cap (§9.7), kept apart so `pairs.rs` stays short. Read with the rest through
+//! [`super::declared`].
 //!
 //! The live overlays are closed while the contrast test draws a preview, so what it measures
 //! is their triggers and the panels held still; the open panels' pairs are declared too (an
@@ -121,6 +122,46 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             ui("focus-ring", "bg-overlay"),
             // The rules under the header and above the action bar.
             decor("border-subtle", "bg-overlay"),
+            // The preview's frame.
+            decor("border-subtle", PAGE),
+        ],
+    ),
+    (
+        "Shortcut sheet",
+        &[
+            // The captions and what its foot did last, on the page.
+            text("text-muted", PAGE),
+            // The secondary trigger at rest, hovered and pressed; its edge and focus ring.
+            text("text-primary", "bg-raised"),
+            text("text-primary", "bg-hover@bg-raised"),
+            text("text-primary", "bg-pressed@bg-raised"),
+            decor("border-strong", PAGE),
+            ui("focus-ring", PAGE),
+            // The panel: its title and rows; the group labels, "then" between a sequence's
+            // caps and the line that says nothing matched; its edge against the page
+            // (border-strong in high contrast) and the rule under the title.
+            text("text-primary", "bg-overlay"),
+            text("text-muted", "bg-overlay"),
+            decor("border-edge", PAGE),
+            // The filter: its text, placeholder and icons on the sunken fill, and its edge.
+            text("text-primary", "bg-sunken"),
+            text("text-muted", "bg-sunken"),
+            ui("text-secondary", "bg-sunken"),
+            ui("border-control", "bg-overlay"),
+            ui("border-control", "bg-sunken"),
+            // A row hovered or pressed, and the ring of keyboard focus.
+            text("text-primary", "bg-hover@bg-overlay"),
+            text("text-primary", "bg-pressed@bg-overlay"),
+            ui("focus-ring", "bg-overlay"),
+            // Key caps: the keys on bg-control over the panel, and their subtle edge (the same
+            // as the rules under the title and over the foot).
+            text("text-secondary", "bg-control@bg-overlay"),
+            decor("border-subtle", "bg-overlay"),
+            // The list's scrollbar thumb, at rest and hovered.
+            decor("border-strong", "bg-overlay"),
+            ui("text-muted", "bg-overlay"),
+            // The foot's ghost button at rest.
+            text("text-secondary", "bg-overlay"),
             // The preview's frame.
             decor("border-subtle", PAGE),
         ],

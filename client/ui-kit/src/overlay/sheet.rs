@@ -48,6 +48,8 @@ pub struct Sheet {
     shown: Shown,
     container: FocusHandle,
     scroll: ScrollHandle,
+    /// The content scrolls itself: drawn edge to edge, with no scroll area of the sheet's.
+    own_scroll: bool,
     /// How far it still has to slide in: 1 off the window, 0 in place.
     slide: Spring,
 }
@@ -89,6 +91,7 @@ impl Sheet {
             shown: Shown::new(),
             container: cx.focus_handle(),
             scroll: ScrollHandle::new(),
+            own_scroll: false,
             slide: Spring::from(1.0_f32),
         }
     }
@@ -97,6 +100,15 @@ impl Sheet {
     #[must_use]
     pub fn bar(mut self, bar: impl Fn(&mut Window, &mut App) -> AnyElement + 'static) -> Self {
         self.bar = Some(Rc::new(bar));
+        self
+    }
+
+    /// Its content keeps its own scrolling (the shortcut sheet: a filter field held above a
+    /// list that scrolls). It fills the space between the rule and the bar edge to edge, with
+    /// no scroll area or padding of the sheet's around it.
+    #[must_use]
+    pub const fn own_scroll(mut self) -> Self {
+        self.own_scroll = true;
         self
     }
 
@@ -161,12 +173,17 @@ impl Render for Sheet {
             .child(close);
         let draw = Rc::clone(&self.body);
         let body = draw(window, cx);
-        let content = div().flex_1().flex().flex_col().min_h_0().child(
-            scroll_area("sheet-content")
-                .track(&self.scroll)
-                .contain()
-                .child(div().p(s.s6).child(body)),
-        );
+        let content = div().flex_1().flex().flex_col().min_h_0();
+        let content = if self.own_scroll {
+            content.child(body)
+        } else {
+            content.child(
+                scroll_area("sheet-content")
+                    .track(&self.scroll)
+                    .contain()
+                    .child(div().p(s.s6).child(body)),
+            )
+        };
         let bar = self.bar.clone().map(|draw| draw(window, cx));
         let edge = edge(Kind::Sheet, &theme);
         let radius = theme.radius.xl;

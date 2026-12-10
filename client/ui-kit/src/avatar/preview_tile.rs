@@ -63,7 +63,8 @@ impl Component for RailTile {
     const DESCRIPTION: &'static str = "A tile on the workspace rail (docs/04 §9.5): a \
         workspace's picture or initials on its hue, or the Direct messages, Discover and Add \
         tiles, with the count of what waits there over its corner. A workspace tile takes no \
-        hover or pressed layer: pressing flattens its sticker.";
+        hover or pressed layer: pressing flattens its sticker. A tooltip to its right (on its \
+        left at the window's edge) gives its name and unread state.";
 
     fn preview(window: &mut Window, cx: &mut App) -> AnyElement {
         let mut stops = stops("rail-tile-focus", TILE_STOPS, window, cx);
@@ -123,7 +124,8 @@ impl Component for RailTile {
         ];
         let mut rows = vec![row(
             "Direct messages with 2 unread, the separator, a workspace with 3 mentions, the open \
-             one with something unread, a picture, a picture that failed, Discover, Add",
+             one with something unread, a picture, a picture that failed, Discover, Add; under \
+             the pointer or with focus, a tooltip to its right says its name and unread state",
             [strip(live, t)],
             t,
         )];

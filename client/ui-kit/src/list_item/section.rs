@@ -25,6 +25,7 @@ use super::RowRole;
 use crate::button::{IconButton, IconButtonSize};
 use crate::icon::{Icon, IconColor, IconMoment, IconSize, glyph};
 use crate::motion::icon::Pose;
+use crate::overlay::{truncated, truncated_in};
 use crate::press::{GROUP, Held, Layers, Looks, Paint, Press, follow, picture};
 use crate::traits::{Clickable, Disableable};
 use crate::{ActiveTheme as _, Theme, TypographyExt as _};
@@ -224,16 +225,20 @@ impl RenderOnce for SectionHeader {
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(button)
             });
-        let el = el
-            .child(chevron)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .child(self.label.clone()),
-            )
-            .children(add);
+        // Cut short, its full text in a tooltip (on hover, and with keyboard focus).
+        let label_id = ElementId::NamedChild(Arc::new(self.id.clone()), "label".into());
+        let label = div()
+            .id(label_id.clone())
+            .flex_1()
+            .min_w_0()
+            .truncate()
+            .child(self.label.clone());
+        let label = match &self.focus {
+            _ if self.held.is_some() => label,
+            Some(focus) => truncated_in(label, &label_id, self.label.clone(), focus, window, cx),
+            None => truncated(label, &label_id, self.label.clone(), window, cx),
+        };
+        let el = el.child(chevron).child(label).children(add);
         let row = div().pt(s.section).pb(s.s0_5).w_full().min_w_0();
         if self.held.is_some() {
             return row.child(el);

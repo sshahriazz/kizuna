@@ -132,7 +132,12 @@ impl Component for ListItem {
             .gap(t.space.s6)
             .child(row("Menu rows in a list box", [menu(window, cx)], t))
             .child(row("Line rows: members", [members], t))
-            .child(row("Tall rows: the inbox, actions on hover", [inbox], t))
+            .child(row(
+                "Tall rows: the inbox, actions on hover; text cut short shows in full in a \
+                 tooltip, under the pointer or (the label) with focus",
+                [inbox],
+                t,
+            ))
             .children(RowKind::ALL.map(states))
             .into_any_element()
     }

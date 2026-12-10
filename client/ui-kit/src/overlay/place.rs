@@ -1,5 +1,6 @@
 //! Placement (docs/04 §5 "Overlay and dialog widths", §9.9): an overlay opens next to the
-//! control that opened it, `space-1` off, flips to the other side when that fits better, and
+//! control that opened it (below or above it, or beside it: a submenu, a rail tile's tooltip),
+//! `space-1` off, flips to the other side when that fits better, and
 //! stays `overlay-window-margin` inside the window. Ported from v1; the gap and the margin are
 //! tokens now, and an entering overlay starts its catalogue distance closer to its trigger
 //! (§7.3 rows 9–10: it "moves away from its anchor"), which flips with it.
@@ -25,6 +26,10 @@ pub enum Side {
     After,
     /// Below, centred (tooltips).
     BelowCentred,
+    /// To the right, centred on it (a rail tile's tooltip).
+    AfterCentred,
+    /// To the left, centred on it.
+    BeforeCentred,
 }
 
 impl Side {
@@ -35,7 +40,8 @@ impl Side {
         match self {
             Self::Below | Self::BelowCentred => Toward::Down,
             Self::Above => Toward::Up,
-            Self::After => Toward::Right,
+            Self::After | Self::AfterCentred => Toward::Right,
+            Self::BeforeCentred => Toward::Left,
         }
     }
 
@@ -47,7 +53,8 @@ impl Side {
         match self {
             Self::Below | Self::BelowCentred => p.y < t.y,
             Self::Above => p.y > t.y,
-            Self::After => p.x < t.x,
+            Self::After | Self::AfterCentred => p.x < t.x,
+            Self::BeforeCentred => p.x > t.x,
         }
     }
 
@@ -70,6 +77,8 @@ impl Side {
             Self::Above => (Anchor::BottomLeft, Anchor::TopLeft, [0.0, -1.0]),
             Self::After => (Anchor::TopLeft, Anchor::TopRight, [1.0, 0.0]),
             Self::BelowCentred => (Anchor::TopCenter, Anchor::BottomCenter, [0.0, 1.0]),
+            Self::AfterCentred => (Anchor::LeftCenter, Anchor::RightCenter, [1.0, 0.0]),
+            Self::BeforeCentred => (Anchor::RightCenter, Anchor::LeftCenter, [-1.0, 0.0]),
         }
     }
 }
@@ -140,7 +149,16 @@ mod tests {
         assert_eq!(Side::Below.toward(), Toward::Down);
         assert_eq!(Side::Above.toward(), Toward::Up);
         assert_eq!(Side::After.toward(), Toward::Right);
-        for side in [Side::Below, Side::Above, Side::After, Side::BelowCentred] {
+        assert_eq!(Side::AfterCentred.toward(), Toward::Right);
+        assert_eq!(Side::BeforeCentred.toward(), Toward::Left);
+        for side in [
+            Side::Below,
+            Side::Above,
+            Side::After,
+            Side::BelowCentred,
+            Side::AfterCentred,
+            Side::BeforeCentred,
+        ] {
             let (anchor, corner, [x, y]) = side.corners();
             assert_ne!(anchor, corner, "{side:?} sits outside its trigger");
             assert_eq!(
@@ -163,6 +181,14 @@ mod tests {
         assert_eq!(Side::Below.toward_when(true), Toward::Up);
         assert_eq!(Side::After.toward_when(true), Toward::Left);
         assert_eq!(Side::BelowCentred.toward_when(false), Toward::Down);
+        // Beside it: GPUI flips it across at the window's edge, and it still moves away.
+        let right = Bounds::new(point(px(184.), px(296.)), size(px(120.), px(40.)));
+        let left = Bounds::new(point(px(-24.), px(296.)), size(px(120.), px(40.)));
+        assert!(!Side::AfterCentred.flipped(right, trigger));
+        assert!(Side::AfterCentred.flipped(left, trigger));
+        assert!(Side::BeforeCentred.flipped(right, trigger));
+        assert_eq!(Side::AfterCentred.toward_when(true), Toward::Left);
+        assert_eq!(Side::BeforeCentred.toward_when(true), Toward::Right);
         // Short of its place: below its trigger it starts higher, above it lower.
         assert_eq!(short_of(Toward::Down, px(4.)).y, px(-4.));
         assert_eq!(short_of(Toward::Up, px(4.)).y, px(4.));

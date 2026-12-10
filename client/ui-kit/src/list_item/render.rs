@@ -1,12 +1,14 @@
 //! Drawing a [`ListItem`] (docs/04 §9.4 "List item"): the leading glyph, the label (and its
 //! detail), the end slot and the row's actions, laid out once for every kind, with the row's
-//! look wired through the press core.
+//! look wired through the press core. A label or detail cut short shows its full text in a
+//! tooltip (§3.5, §9.0): over it under the pointer, and the label's while the row has keyboard
+//! focus (`overlay::truncated_in`).
 
 use std::sync::Arc;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, Div, Hsla, InteractiveElement as _, IntoElement, MouseButton,
+    AnyElement, App, Div, ElementId, Hsla, InteractiveElement as _, IntoElement, MouseButton,
     ParentElement as _, RenderOnce, SharedString, Stateful, StatefulInteractiveElement as _,
     Styled as _, Window, div,
 };
@@ -17,6 +19,7 @@ use super::style::{self, RowState};
 use super::{End, Leading, ListItem, RowKind};
 use crate::icon::{Icon, IconColor, IconSize, glyph};
 use crate::motion::icon::Pose;
+use crate::overlay::{truncated, truncated_in};
 use crate::press::{GROUP, Held, Look, Looks, Status, follow, picture};
 use crate::typography::TypeStyle;
 use crate::{ActiveTheme as _, Theme, TypographyExt as _};
@@ -127,7 +130,7 @@ impl RenderOnce for ListItem {
 
         let inherited = style::ink(kind, state).0.of(&theme);
         let leading = self.leading_element(&looks, inherited, &theme, cx);
-        let label = self.text(state, &looks, inherited, &theme);
+        let label = self.text(state, &looks, inherited, &theme, window, cx);
         let end = self.end_slot(&looks, inherited, &theme);
         let actions = self.actions_slot(window, cx);
         let el = el
@@ -174,14 +177,33 @@ impl ListItem {
     }
 
     /// The label (at its state's weight, truncated), the lock after a private forum's name and
-    /// the detail: on the same line for most kinds, under the label for a tall row.
-    fn text(&mut self, state: RowState, looks: &Looks, inherited: Hsla, theme: &Theme) -> Div {
+    /// the detail: on the same line for most kinds, under the label for a tall row. Each shows
+    /// its full text in a tooltip while it is cut short (not in a picture).
+    fn text(
+        &mut self,
+        state: RowState,
+        looks: &Looks,
+        inherited: Hsla,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Div {
         let kind = self.kind;
+        let live = self.held.is_none();
+        let label_id = self.part_id("label");
         let label = div()
+            .id(label_id.clone())
             .min_w_0()
             .truncate()
             .type_style(style::label_style(kind, state, theme))
             .child(self.label.clone());
+        let label = match (&self.focus, live) {
+            (Some(focus), true) => {
+                truncated_in(label, &label_id, self.label.clone(), focus, window, cx)
+            }
+            (None, true) => truncated(label, &label_id, self.label.clone(), window, cx),
+            (_, false) => label,
+        };
         let lock = self.lock_after.then(|| {
             let svg = glyph(
                 Icon::Lock,
@@ -199,12 +221,19 @@ impl ListItem {
             theme.colors.text_muted
         };
         let detail = self.detail.take().map(|detail| {
-            div()
+            let id = self.part_id("detail");
+            let line = div()
+                .id(id.clone())
                 .min_w_0()
                 .truncate()
                 .type_style(&theme.text.small)
                 .text_color(detail_colour)
-                .child(detail)
+                .child(detail.clone());
+            if live {
+                truncated(line, &id, detail, window, cx)
+            } else {
+                line
+            }
         });
         let first = div()
             .flex()
@@ -226,6 +255,12 @@ impl ListItem {
                 .flex_1()
                 .when_some(detail, |d, detail| d.gap(theme.space.s2).child(detail))
         }
+    }
+
+    /// The element id of one of its texts (`"label"`, `"detail"`), under the row's: its
+    /// tooltip's state is kept by it.
+    fn part_id(&self, part: &'static str) -> ElementId {
+        ElementId::NamedChild(Arc::new(self.id.clone()), SharedString::new_static(part))
     }
 
     /// The end slot, right-aligned: `bell-off` when muted, the end's count, time or element,

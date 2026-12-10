@@ -15,7 +15,8 @@
 //! Esc clears it, and a second Esc goes on to close what it is in. While a search waits on the
 //! server (shown after `delay-pending`, the caller's timer) its icon sways
 //! ([`TextField::set_searching`]). "Searching…" for the live region comes with K19's
-//! announcements.
+//! announcements. A filter over a list beside it ([`TextField::filter`], the shortcut sheet's)
+//! is a search field whose ↑ ↓ go on to the list.
 
 use gpui::{
     App, AppContext as _, Context, Entity, FocusHandle, Focusable, InteractiveElement as _,
@@ -95,6 +96,19 @@ impl TextField {
     pub fn search(label: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         let mut field = Self::new(Trailing::Clear, cx, |cx| {
             TextEditor::single_line(label, cx).leading(Icon::Search)
+        });
+        field.search = true;
+        field
+    }
+
+    /// A search field named `label` over a list beside it (the shortcut sheet's filter): as
+    /// [`Self::search`], and its ↑ ↓ go on to the views around it (`MoveUp`, `MoveDown`), so
+    /// ↓ can move into the list.
+    pub fn filter(label: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
+        let mut field = Self::new(Trailing::Clear, cx, |cx| {
+            TextEditor::single_line(label, cx)
+                .leading(Icon::Search)
+                .pass_arrows()
         });
         field.search = true;
         field
