@@ -3,13 +3,15 @@
 
 use std::io::Cursor;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use gpui::{SharedString, px, size};
 use image::{ImageFormat, Rgba, RgbaImage};
 
-use super::cache::{Cache, Limits, Lookup, Outcome};
+use super::cache::{Cache, Lookup, Outcome};
 use super::decode::{self, Plan, plan, scale};
-use super::source::{Fetched, Fit, MAX_SIDE, Origin, Want, want};
+use super::limits::Limits;
+use super::source::{Fetched, Fit, MAX_SIDE, Origin, Pool, Want, want};
 
 const COVER_10: Want = Want::new(10, 10, Fit::Cover);
 
@@ -23,7 +25,18 @@ fn limits(bytes: usize, pictures: usize, waiting: usize) -> Limits {
         pictures,
         waiting,
         decodes: 1,
+        emoji_bytes: 0,
+        emoji_pictures: 0,
+        hold: None,
     }
+}
+
+/// These tests hold nothing by time unless they say so.
+const NO_HOLD: Duration = Duration::ZERO;
+
+/// Now, for a sweep.
+fn now() -> Instant {
+    Instant::now()
 }
 
 /// Files `name` at `want` and ends its load decoded as `value`, `bytes` big.
@@ -108,16 +121,50 @@ fn while_a_size_loads_the_nearest_decoded_size_stands_in() {
 fn past_the_byte_budget_the_least_recently_drawn_go_first() {
     let mut cache = Cache::new(limits(300, 100, 100));
     decoded(&mut cache, "a", COVER_10, 1, 100);
-    cache.sweep();
+    cache.sweep(now(), NO_HOLD);
     decoded(&mut cache, "b", COVER_10, 2, 100);
-    cache.sweep();
+    cache.sweep(now(), NO_HOLD);
     decoded(&mut cache, "c", COVER_10, 3, 100);
     decoded(&mut cache, "d", COVER_10, 4, 100);
-    let swept = cache.sweep();
+    let swept = cache.sweep(now(), NO_HOLD);
     assert_eq!(swept.evicted, vec![1], "a, drawn longest ago");
     assert_eq!(cache.counts().bytes, 300);
     assert!(matches!(cache.lookup(&key("a"), COVER_10), Lookup::Missing));
     assert_eq!(ready_value(cache.lookup(&key("b"), COVER_10)), Some(2));
+}
+
+#[test]
+fn filling_the_emoji_share_never_evicts_another_picture() {
+    let mut cache = Cache::new(Limits {
+        emoji_bytes: 40,
+        emoji_pictures: 4,
+        ..limits(100, 10, 10)
+    });
+    decoded(&mut cache, "chat", COVER_10, 1, 50);
+    cache.sweep(now(), NO_HOLD);
+    // Browsing the picker: emoji well past their share, all drawn after the chat picture.
+    for (i, name) in ["e1", "e2", "e3", "e4", "e5", "e6"].into_iter().enumerate() {
+        cache.insert_in(key(name), COVER_10, Pool::Emoji, 10 + i as u32);
+        let outcome = Outcome::Ready {
+            value: 10 + i as u32,
+            bytes: 10,
+            source: (10, 10),
+        };
+        cache.resolve(&key(name), COVER_10, |_| true, outcome);
+        cache.sweep(now(), NO_HOLD);
+    }
+    assert!(
+        ready_value(cache.lookup(&key("chat"), COVER_10)).is_some(),
+        "the chat's picture stays, though least recently drawn"
+    );
+    assert!(
+        cache.counts().bytes <= 50 + 40,
+        "the emoji kept within their share"
+    );
+    assert!(
+        ready_value(cache.lookup(&key("e1"), COVER_10)).is_none(),
+        "the oldest emoji went"
+    );
 }
 
 #[test]
@@ -126,16 +173,72 @@ fn nothing_drawn_in_the_frame_is_evicted() {
     decoded(&mut cache, "a", COVER_10, 1, 100);
     decoded(&mut cache, "b", COVER_10, 2, 100);
     decoded(&mut cache, "c", COVER_10, 3, 100);
-    let swept = cache.sweep();
+    let swept = cache.sweep(now(), NO_HOLD);
     assert!(swept.evicted.is_empty(), "all three are in this frame");
     assert_eq!(
         cache.counts().bytes,
         300,
         "over the budget by what one frame draws"
     );
-    let swept = cache.sweep();
+    let swept = cache.sweep(now(), NO_HOLD);
     assert_eq!(swept.evicted, vec![1, 2], "oldest first, until within it");
     assert_eq!(cache.counts().bytes, 100);
+}
+
+#[test]
+fn a_picture_drawn_within_the_hold_is_kept_however_often_frames_sweep() {
+    // Two of the emoji clock's periods at 30 fps.
+    let hold = Limits::default().hold_at(30.0);
+    assert_eq!(hold.as_millis(), 66);
+    let mut cache = Cache::new(limits(100, 100, 100));
+    // A frame of a 120 Hz display: four of them to one of the emoji clock's 30 fps.
+    let frame = Duration::from_millis(8);
+    let t0 = Instant::now();
+    decoded(&mut cache, "sheet", COVER_10, 1, 100);
+    decoded(&mut cache, "other", COVER_10, 2, 100);
+    let _ = cache.lookup(&key("sheet"), COVER_10);
+    assert!(cache.sweep(t0, hold).evicted.is_empty());
+    // Frames that draw only the other picture, over the budget: eight of them in the hold.
+    for n in 1..=8 {
+        let _ = cache.lookup(&key("other"), COVER_10);
+        let swept = cache.sweep(t0 + frame * n, hold);
+        assert!(swept.evicted.is_empty(), "drawn {} ms ago: held", 8 * n);
+        assert!(swept.left.is_empty(), "and still on the atlas");
+    }
+    let _ = cache.lookup(&key("other"), COVER_10);
+    let swept = cache.sweep(t0 + hold + frame, hold);
+    assert_eq!(
+        swept.left,
+        vec![1],
+        "not drawn within the hold: off the atlas"
+    );
+    assert_eq!(swept.evicted, vec![1], "and evicted");
+}
+
+#[test]
+fn the_hold_follows_the_emoji_clock() {
+    let default = Limits::default();
+    assert_eq!(default.hold_at(60.0).as_millis(), 33, "two periods");
+    assert_eq!(default.hold_at(0.0), Duration::ZERO, "nothing plays");
+    let set = Limits {
+        hold: Some(Duration::from_millis(5)),
+        ..default
+    };
+    assert_eq!(set.hold_at(30.0), Duration::from_millis(5), "unless set");
+}
+
+#[test]
+fn the_emoji_share_is_at_most_half_of_each_budget() {
+    let small = Limits {
+        bytes: 16 << 20,
+        pictures: 100,
+        ..Limits::default()
+    }
+    .clamped();
+    assert_eq!(small.emoji_bytes, 8 << 20, "the other pictures keep half");
+    assert_eq!(small.emoji_pictures, 50);
+    let default = Limits::default();
+    assert_eq!(default.clamped(), default, "the defaults are within it");
 }
 
 #[test]
@@ -144,9 +247,9 @@ fn the_picture_count_bounds_failures_too() {
     failed(&mut cache, "a", COVER_10);
     failed(&mut cache, "b", COVER_10);
     failed(&mut cache, "c", COVER_10);
-    cache.sweep();
+    cache.sweep(now(), NO_HOLD);
     assert!(matches!(cache.lookup(&key("a"), COVER_10), Lookup::Failed));
-    cache.sweep();
+    cache.sweep(now(), NO_HOLD);
     let counts = cache.counts();
     assert_eq!(counts.failed, 2);
     assert!(
@@ -161,21 +264,28 @@ fn a_picture_leaves_view_once_and_again_after_it_is_drawn_again() {
     decoded(&mut cache, "a", COVER_10, 1, 100);
     assert_eq!(cache.counts().shown, 0, "decoded, not drawn yet");
     assert!(
-        cache.sweep().left.is_empty(),
+        cache.sweep(now(), NO_HOLD).left.is_empty(),
         "never drawn: not on the atlas"
     );
     assert_eq!(ready_value(cache.lookup(&key("a"), COVER_10)), Some(1));
     assert_eq!(cache.counts().shown, 1);
-    assert!(cache.sweep().left.is_empty(), "drawn in this frame");
-    assert_eq!(cache.sweep().left, vec![1], "not drawn in the next");
-    assert!(cache.sweep().left.is_empty(), "released once");
+    assert!(
+        cache.sweep(now(), NO_HOLD).left.is_empty(),
+        "drawn in this frame"
+    );
+    assert_eq!(
+        cache.sweep(now(), NO_HOLD).left,
+        vec![1],
+        "not drawn in the next"
+    );
+    assert!(cache.sweep(now(), NO_HOLD).left.is_empty(), "released once");
     assert_eq!(
         ready_value(cache.lookup(&key("a"), COVER_10)),
         Some(1),
         "still decoded"
     );
-    assert!(cache.sweep().left.is_empty());
-    assert_eq!(cache.sweep().left, vec![1], "left again");
+    assert!(cache.sweep(now(), NO_HOLD).left.is_empty());
+    assert_eq!(cache.sweep(now(), NO_HOLD).left, vec![1], "left again");
 }
 
 #[test]
@@ -184,7 +294,7 @@ fn the_most_recently_drawn_load_starts_first_and_the_oldest_waiting_are_dropped(
     for (i, name) in ["a", "b", "c", "d"].into_iter().enumerate() {
         cache.insert(key(name), COVER_10, i as u32);
         if name != "d" {
-            cache.sweep();
+            cache.sweep(now(), NO_HOLD);
         }
     }
     let started = cache.start_next().map(|(k, _, load)| (k, *load));
@@ -195,7 +305,7 @@ fn the_most_recently_drawn_load_starts_first_and_the_oldest_waiting_are_dropped(
         Lookup::Pending(_)
     ));
     cache.set_limits(limits(usize::MAX, 100, 1));
-    let swept = cache.sweep();
+    let swept = cache.sweep(now(), NO_HOLD);
     assert_eq!(swept.cancelled, vec![1, 2], "b and c, past one waiting");
     let counts = cache.counts();
     assert_eq!(

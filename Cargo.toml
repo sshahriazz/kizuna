@@ -212,6 +212,11 @@ maxminddb = "0.33"
 winresource = "0.1"
 # Screenshot baselines (`just shots`): read and write PNGs only.
 image = { version = "0.25", default-features = false, features = ["png"] }
+# Emoji art (docs/04 §8.8.6, R1): Noto's Lottie animations evaluated by velato and drawn,
+# with the COLRv1 stills (glifo through skrifa), by vello_cpu on the CPU. Linebender crates,
+# MIT/Apache-2.0. Only in the UI kit's `noto` feature.
+velato = { version = "0.13", default-features = false }
+vello_cpu = { version = "0.5", default-features = false, features = ["std", "text", "u8_pipeline"] }
 clap = { version = "4", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

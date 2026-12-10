@@ -1,0 +1,7 @@
+Noto Animated Emoji: Google's licence statement, copied from the FAQ of
+https://googlefonts.github.io/noto-emoji-animation/ (its text is in https://googlefonts.github.io/noto-emoji-animation/bundle.js).
+
+Q: Can I use these animated assets commercially: for a video, for broadcast, apps, etc.?
+A: Animated Noto Emoji is licensed under CC BY 4.0
+   (https://creativecommons.org/licenses/by/4.0/legalcode). See the full license for
+   all details.

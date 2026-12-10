@@ -74,6 +74,7 @@ pub const PAGE: &str = "bg-app";
 mod choices;
 mod controls;
 mod editor_overlays;
+mod emoji;
 mod join;
 mod lists;
 mod media;
@@ -332,6 +333,7 @@ pub fn declared() -> impl Iterator<Item = &'static (&'static str, &'static [Pair
         .chain(tables::PAIRS)
         .chain(overlays::PAIRS)
         .chain(media::PAIRS)
+        .chain(emoji::PAIRS)
 }
 
 /// The pairs `component` declares.

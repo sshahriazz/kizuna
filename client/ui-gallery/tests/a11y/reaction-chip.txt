@@ -3,7 +3,7 @@ Group "Reaction chip"
   Button "thumbs up, 2" · toggled false · focusable
   Button "red heart, 12" · toggled false · focusable
   Button "é, 1" · toggled false · focusable
-  Button "Add reaction" · focusable
+  Button "Add reaction" · collapsed · focusable
   Image "party popper, 4, Hover"
   Image "party popper, 4, Pressed"
   Image "party popper, 4, Focus"
@@ -19,4 +19,4 @@ Group "Reaction chip"
   Button "eyes, 9,999" · toggled false
   Button "eyes, 12,345" · toggled false
   Button "thumbs up, 2" · toggled false
-  Button "Add reaction" · focusable
+  Button "Add reaction" · collapsed · focusable

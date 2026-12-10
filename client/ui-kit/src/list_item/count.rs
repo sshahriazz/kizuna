@@ -1,5 +1,5 @@
-//! A number that changes while it is shown (docs/04 §7.3 rows 33, 48, 49): a mention badge on a
-//! sidebar row or the rail, and the jump pill's count.
+//! A number that changes while it is shown (docs/04 §7.3 rows 33, 48, 49, 53): a mention badge
+//! on a sidebar row or the rail, the jump pill's count, and a reaction chip's count.
 //!
 //! - **Row 48:** a badge that appears fades in (`duration-micro`); it goes at once when read.
 //! - **Rows 49 and 33:** a new count cross-fades in place: the old number fades out as the new
@@ -32,6 +32,9 @@ pub enum CountRule {
     Badge,
     /// The jump pill's number (row 33): cross-fades every change. Leaf cost: the pill's view.
     Pill,
+    /// A reaction chip's count (rows 53, 55, 56): cross-fades every change over
+    /// `duration-small`. Row cost: the message row.
+    Reaction,
 }
 
 impl CountRule {
@@ -45,6 +48,11 @@ impl CountRule {
             Self::Pill => (
                 choreography::cross_fade(m, false, Cost::Leaf),
                 choreography::note(m, Cost::Leaf).presence,
+                None,
+            ),
+            Self::Reaction => (
+                choreography::cross_fade(m, true, Cost::Row),
+                choreography::note(m, Cost::Row).presence,
                 None,
             ),
         }
@@ -62,6 +70,19 @@ pub struct CountFrame {
     pub leaving: Option<(u32, f32)>,
     /// The badge's own opacity (row 48); 0 once it has gone. Always 1 for the pill.
     pub shown: f32,
+}
+
+impl CountFrame {
+    /// `count` as it is, with no motion: shown while above 0.
+    #[must_use]
+    pub const fn still(count: u32) -> Self {
+        Self {
+            count,
+            opacity: 1.0,
+            leaving: None,
+            shown: if count > 0 { 1.0 } else { 0.0 },
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -168,7 +189,7 @@ impl CountMotion {
         let number = self.number.sample(1.0, &fade, window, cx).value;
         let shown = match rule {
             CountRule::Badge => self.badge.sample(count > 0, &appear, window, cx).opacity(),
-            CountRule::Pill => 1.0,
+            CountRule::Pill | CountRule::Reaction => 1.0,
         };
         self.frame(count, number, shown)
     }
@@ -191,7 +212,7 @@ impl CountMotion {
                 .badge
                 .sample_at(count > 0, &appear, now, reduce_motion)
                 .opacity(),
-            CountRule::Pill => 1.0,
+            CountRule::Pill | CountRule::Reaction => 1.0,
         };
         self.frame(count, number, shown)
     }

@@ -3,45 +3,23 @@
 //! pictures left view since the last frame, and the queue of loads waiting for a decode.
 //!
 //! A frame is a **tick**: every lookup stamps its slot with the current tick, and
-//! [`Cache::sweep`], run once after each drawn frame, moves to the next. A slot stamped with
-//! the current tick was drawn this frame: it is never evicted, so the bound is the budget or
-//! what one frame draws, whichever is larger.
+//! [`Cache::sweep`], run once after each drawn frame, moves to the next and notes the time of
+//! the frame each slot was last drawn in. A slot drawn in the current tick, or within the
+//! hold ([`Limits::hold`]), is neither evicted nor dropped from the atlas, so the bound is the
+//! budget or what was drawn within the hold, whichever is larger, and a window that drew a
+//! picture within the hold still has it on its atlas. By time, not by frames: what animates
+//! is drawn at its own rate (the emoji clock's 30 fps), and frames between its ticks (a
+//! 120 Hz display, another window, art landing) mustn't evict the sprite sheets still
+//! playing, to rasterise them again at their next tick.
 
 use std::cmp::Reverse;
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 use gpui::SharedString;
 
-use super::source::Want;
-
-/// How much the cache keeps and how much work it runs at once.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Limits {
-    /// Decoded pixels kept, in bytes (4 per device pixel), beyond what the last frame drew.
-    pub bytes: usize,
-    /// Pictures kept (decoded, failed or loading), beyond what the last frame drew.
-    pub pictures: usize,
-    /// Loads waiting for a decode, beyond what the last frame asked for; past this, the least
-    /// recently drawn waiting ones are dropped (their views are told, and ask again if they
-    /// still show them).
-    pub waiting: usize,
-    /// Decodes running at once on the background executor (each holds a full-size picture
-    /// while it scales it down). At least 1.
-    pub decodes: usize,
-}
-
-impl Default for Limits {
-    /// 64 MiB of pixels (about 32 attachments at their largest on a 2× display, or 4,000
-    /// avatars), 1,024 pictures, 64 waiting loads, 3 decodes at once.
-    fn default() -> Self {
-        Self {
-            bytes: 64 << 20,
-            pictures: 1024,
-            waiting: 64,
-            decodes: 3,
-        }
-    }
-}
+use super::limits::Limits;
+use super::source::{Pool, Want};
 
 /// How a load ended.
 pub(crate) enum Outcome<V> {
@@ -77,8 +55,11 @@ enum State<V, P> {
 
 struct Slot<V, P> {
     want: Want,
+    pool: Pool,
     /// The tick it was last looked up in.
     used: u64,
+    /// When the frame it was last drawn in ended (the sweep after it).
+    drawn: Option<Instant>,
     /// When it was made: the tiebreak among slots used in the same tick (older first).
     seq: u64,
     state: State<V, P>,
@@ -109,8 +90,9 @@ pub(crate) struct Counts {
 pub(crate) struct Cache<V, P> {
     sources: HashMap<SharedString, Vec<Slot<V, P>>>,
     limits: Limits,
-    bytes: usize,
-    slots: usize,
+    /// Decoded bytes and slots, by pool.
+    bytes: [usize; 2],
+    slots: [usize; 2],
     tick: u64,
     seq: u64,
 }
@@ -128,9 +110,9 @@ impl<V, P> Cache<V, P> {
     pub(crate) fn new(limits: Limits) -> Self {
         Self {
             sources: HashMap::new(),
-            limits: clamped(limits),
-            bytes: 0,
-            slots: 0,
+            limits: limits.clamped(),
+            bytes: [0; 2],
+            slots: [0; 2],
             tick: 0,
             seq: 0,
         }
@@ -142,7 +124,7 @@ impl<V, P> Cache<V, P> {
 
     /// New limits; the next sweep brings the cache within them.
     pub(crate) fn set_limits(&mut self, limits: Limits) {
-        self.limits = clamped(limits);
+        self.limits = limits.clamped();
     }
 
     fn slot_mut(&mut self, key: &SharedString, want: Want) -> Option<&mut Slot<V, P>> {
@@ -161,10 +143,18 @@ impl<V, P> Cache<V, P> {
     }
 
     /// Files a new load for `key` at `want`, waiting for a decode; drawn this frame.
+    #[cfg(test)]
     pub(crate) fn insert(&mut self, key: SharedString, want: Want, load: P) {
+        self.insert_in(key, want, Pool::Pictures, load);
+    }
+
+    /// Files a new load for `key` at `want` in `pool`, waiting for a decode; drawn this frame.
+    pub(crate) fn insert_in(&mut self, key: SharedString, want: Want, pool: Pool, load: P) {
         let slot = Slot {
             want,
+            pool,
             used: self.tick,
+            drawn: None,
             seq: self.seq,
             state: State::Pending { load, queued: true },
         };
@@ -172,12 +162,14 @@ impl<V, P> Cache<V, P> {
         let slots = self.sources.entry(key).or_default();
         if let Some(old) = slots.iter_mut().find(|s| s.want == want) {
             if let State::Ready { bytes, .. } = &old.state {
-                self.bytes -= *bytes;
+                self.bytes[old.pool as usize] -= *bytes;
             }
+            self.slots[old.pool as usize] -= 1;
+            self.slots[pool as usize] += 1;
             *old = slot;
         } else {
             slots.push(slot);
-            self.slots += 1;
+            self.slots[pool as usize] += 1;
         }
     }
 
@@ -223,7 +215,7 @@ impl<V, P> Cache<V, P> {
                 bytes,
                 source,
             } => {
-                self.bytes += bytes;
+                self.bytes[slot.pool as usize] += bytes;
                 State::Ready {
                     value,
                     bytes,
@@ -244,13 +236,15 @@ impl<V, P> Cache<V, P> {
         let Some(slots) = self.sources.get_mut(key) else {
             return 0;
         };
-        let before = slots.len();
+        let mut gone = 0;
+        for slot in slots.iter().filter(|s| matches!(s.state, State::Failed)) {
+            self.slots[slot.pool as usize] -= 1;
+            gone += 1;
+        }
         slots.retain(|s| !matches!(s.state, State::Failed));
-        let gone = before - slots.len();
         if slots.is_empty() {
             self.sources.remove(key);
         }
-        self.slots -= gone;
         gone
     }
 
@@ -261,9 +255,9 @@ impl<V, P> Cache<V, P> {
         if slots.is_empty() {
             self.sources.remove(key);
         }
-        self.slots -= 1;
+        self.slots[slot.pool as usize] -= 1;
         if let State::Ready { bytes, .. } = &slot.state {
-            self.bytes -= *bytes;
+            self.bytes[slot.pool as usize] -= *bytes;
         }
         Some(slot.state)
     }
@@ -285,15 +279,27 @@ impl<V, P> Cache<V, P> {
         ranked
     }
 
-    fn over_budget(&self) -> bool {
-        self.bytes > self.limits.bytes || self.slots > self.limits.pictures
+    /// `pool`'s share of the budget: `(bytes, pictures)`.
+    const fn share(&self, pool: Pool) -> (usize, usize) {
+        let l = self.limits;
+        match pool {
+            Pool::Emoji => (l.emoji_bytes, l.emoji_pictures),
+            Pool::Pictures => (l.bytes - l.emoji_bytes, l.pictures - l.emoji_pictures),
+        }
     }
 
-    /// Ends the frame: notes the decoded pictures that weren't drawn in it (they leave the
-    /// atlas), evicts the least recently drawn ones (failures too) while over the budget, and
-    /// drops the least recently drawn waiting loads past the queue's limit. Nothing drawn in
-    /// this frame is evicted or dropped, nor any decode that has started. Then the next tick.
-    pub(crate) fn sweep(&mut self) -> Swept<V, P>
+    fn over_budget(&self, pool: Pool) -> bool {
+        let (bytes, pictures) = self.share(pool);
+        self.bytes[pool as usize] > bytes || self.slots[pool as usize] > pictures
+    }
+
+    /// Ends the frame, at `now`, holding what was drawn within `hold`: notes the decoded
+    /// pictures drawn neither in it nor within the hold (they leave the atlas), evicts the
+    /// least recently drawn ones (failures too) while over the budget, and drops the least
+    /// recently drawn waiting loads past the queue's limit. Nothing drawn in this frame or
+    /// within the hold is evicted, nothing drawn in this frame dropped, nor any decode that has
+    /// started. Then the next tick.
+    pub(crate) fn sweep(&mut self, now: Instant, hold: Duration) -> Swept<V, P>
     where
         V: Clone,
     {
@@ -303,8 +309,16 @@ impl<V, P> Cache<V, P> {
             evicted: Vec::new(),
             cancelled: Vec::new(),
         };
+        let held = |s: &Slot<V, P>| {
+            s.used == tick
+                || s.drawn
+                    .is_some_and(|at| now.saturating_duration_since(at) < hold)
+        };
         for slot in self.sources.values_mut().flatten() {
-            if slot.used < tick
+            if slot.used == tick {
+                slot.drawn = Some(now);
+            }
+            if !held(slot)
                 && let State::Ready { value, shown, .. } = &mut slot.state
                 && *shown
             {
@@ -312,10 +326,16 @@ impl<V, P> Cache<V, P> {
                 swept.left.push(value.clone());
             }
         }
-        if self.over_budget() {
-            let idle = self.ranked(|s| s.used < tick && !matches!(s.state, State::Pending { .. }));
+        // Each pool within its own share: one never evicts the other's pictures.
+        for pool in [Pool::Pictures, Pool::Emoji] {
+            if !self.over_budget(pool) {
+                continue;
+            }
+            let idle = self.ranked(|s| {
+                s.pool == pool && !held(s) && !matches!(s.state, State::Pending { .. })
+            });
             for (_, _, key, want) in idle {
-                if !self.over_budget() {
+                if !self.over_budget(pool) {
                     break;
                 }
                 if let Some(State::Ready { value, .. }) = self.remove(&key, want) {
@@ -345,7 +365,7 @@ impl<V, P> Cache<V, P> {
 
     pub(crate) fn counts(&self) -> Counts {
         let mut counts = Counts {
-            bytes: self.bytes,
+            bytes: self.bytes.iter().sum(),
             ..Counts::default()
         };
         for slot in self.sources.values().flatten() {
@@ -433,12 +453,5 @@ impl<V: Clone, P> Cache<V, P> {
             }
             _ => None,
         }
-    }
-}
-
-fn clamped(limits: Limits) -> Limits {
-    Limits {
-        decodes: limits.decodes.max(1),
-        ..limits
     }
 }

@@ -86,6 +86,7 @@ impl RenderOnce for UnreadDot {
 pub struct CountBadge {
     count: u32,
     motion: Option<CountMotion>,
+    frame: Option<CountFrame>,
     label: Option<(ElementId, SharedString)>,
 }
 
@@ -95,6 +96,7 @@ pub const fn count_badge(count: u32) -> CountBadge {
     CountBadge {
         count,
         motion: None,
+        frame: None,
         label: None,
     }
 }
@@ -104,6 +106,14 @@ impl CountBadge {
     #[must_use]
     pub fn motion(mut self, motion: &CountMotion) -> Self {
         self.motion = Some(motion.clone());
+        self
+    }
+
+    /// Draws `frame`, sampled by a parent that fades with it (the rail tile's ring), in place
+    /// of sampling a motion itself.
+    #[must_use]
+    pub(crate) const fn frame(mut self, frame: CountFrame) -> Self {
+        self.frame = Some(frame);
         self
     }
 
@@ -118,14 +128,10 @@ impl CountBadge {
 
 impl RenderOnce for CountBadge {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let frame = match &self.motion {
-            Some(motion) => motion.sample(self.count, CountRule::Badge, window, cx),
-            None => CountFrame {
-                count: self.count,
-                opacity: 1.0,
-                leaving: None,
-                shown: if self.count > 0 { 1.0 } else { 0.0 },
-            },
+        let frame = match (self.frame, &self.motion) {
+            (Some(frame), _) => frame,
+            (None, Some(motion)) => motion.sample(self.count, CountRule::Badge, window, cx),
+            (None, None) => CountFrame::still(self.count),
         };
         if frame.shown <= 0.0 {
             return div().into_any_element();

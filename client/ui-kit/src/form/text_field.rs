@@ -101,9 +101,9 @@ impl TextField {
         field
     }
 
-    /// A search field named `label` over a list beside it (the shortcut sheet's filter): as
-    /// [`Self::search`], and its ↑ ↓ go on to the views around it (`MoveUp`, `MoveDown`), so
-    /// ↓ can move into the list.
+    /// A search field named `label` over a list beside it (the shortcut sheet's filter, the
+    /// emoji picker's search): as [`Self::search`], and its ↑ ↓ go on to the views around it
+    /// (`MoveUp`, `MoveDown`), so ↓ can move into the list.
     pub fn filter(label: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         let mut field = Self::new(Trailing::Clear, cx, |cx| {
             TextEditor::single_line(label, cx)

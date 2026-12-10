@@ -17,7 +17,9 @@
 //! - **Add**: no fill, a dashed `line-strong` edge in `border-strong`, `plus` in
 //!   `text-secondary`, and no sticker.
 //! - **Badge** ([`RailTile::mentions`]): K17's count badge over the tile's bottom-right corner,
-//!   in a `line-badge-ring` ring of `bg-rail`.
+//!   in a `line-badge-ring` ring of `bg-rail`. With the caller's motion
+//!   ([`RailTile::mentions_motion`]) it fades in and out with its ring (row 48) and its number
+//!   cross-fades (row 49).
 //!
 //! **States** (§10.3; contrast decides, owner, 2026-12-10). The DM, Discover and Add tiles lay
 //! `bg-hover` on the tile under the pointer and `bg-pressed` pressed, their glyph `text-primary`.
@@ -41,7 +43,7 @@ use gpui::{
 
 use super::Person;
 use crate::icon::{Icon, IconSize, glyph};
-use crate::list_item::count_badge;
+use crate::list_item::{CountFrame, CountMotion, CountRule, count_badge};
 use crate::media::{self, MediaSource};
 use crate::motion::icon::Pose;
 use crate::overlay::{Side, tip, tooltip};
@@ -90,6 +92,7 @@ pub struct RailTile {
     id: ElementId,
     kind: TileKind,
     mentions: u32,
+    mentions_motion: Option<CountMotion>,
     unread: bool,
     label: Option<SharedString>,
     focus: Option<FocusHandle>,
@@ -106,6 +109,7 @@ pub fn rail_tile(id: impl Into<ElementId>, kind: TileKind) -> RailTile {
         id: id.into(),
         kind,
         mentions: 0,
+        mentions_motion: None,
         unread: false,
         label: None,
         focus: None,
@@ -120,6 +124,14 @@ impl RailTile {
     #[must_use]
     pub const fn mentions(mut self, count: u32) -> Self {
         self.mentions = count;
+        self
+    }
+
+    /// The badge's motion (rows 48–49), the caller's, kept with the rail's workspace: badge
+    /// and ring fade in and out, the number cross-fades.
+    #[must_use]
+    pub fn mentions_motion(mut self, motion: &CountMotion) -> Self {
+        self.mentions_motion = Some(motion.clone());
         self
     }
 
@@ -276,8 +288,9 @@ fn picture_face(
         .into_any_element()
 }
 
-/// The count badge over the tile's bottom-right corner, in its `bg-rail` ring.
-fn badge(count: u32, theme: &Theme) -> Div {
+/// The count badge over the tile's bottom-right corner, in its `bg-rail` ring, drawing
+/// `frame`: the ring fades with the badge, and the number cross-fades inside it.
+fn badge(frame: CountFrame, theme: &Theme) -> Div {
     let ring = theme.line.badge_ring;
     let outer = theme.size.badge + ring * 2.;
     div()
@@ -288,7 +301,11 @@ fn badge(count: u32, theme: &Theme) -> Div {
         .p(ring)
         .rounded(theme.corner.badge.radius(outer))
         .bg(theme.colors.bg_rail)
-        .child(count_badge(count))
+        .when(frame.shown < 1.0, |el| el.opacity(frame.shown))
+        .child(count_badge(frame.count).frame(CountFrame {
+            shown: 1.0,
+            ..frame
+        }))
 }
 
 /// The keyboard's ring laid over a picture (the tile's own ring is drawn under its children).
@@ -357,12 +374,14 @@ impl RenderOnce for RailTile {
                 Some(held) => held == Held::Focus,
                 None => press::ring_shown(self.focus.as_ref(), window),
             };
+        let frame = match (&self.mentions_motion, self.held) {
+            (Some(motion), None) => motion.sample(self.mentions, CountRule::Badge, window, cx),
+            _ => CountFrame::still(self.mentions),
+        };
         let el = el
             .child(face)
             .when(ringed, |el| el.child(ring_over(radius, &theme)))
-            .when(self.mentions > 0, |el| {
-                el.child(badge(self.mentions, &theme))
-            });
+            .when(frame.shown > 0.0, |el| el.child(badge(frame, &theme)));
         if self.held.is_some() {
             return el.into_any_element();
         }

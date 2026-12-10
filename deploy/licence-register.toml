@@ -167,3 +167,10 @@ role = "session places (slice 3.7): city and country of a sign-in's address"
 licence = "CC-BY-4.0"
 source = "https://db-ip.com/db/download/ip-to-city-lite"
 notes = "Owner decision 2026-12-06. Open data, monthly; downloaded by the server when [geoip] download = true. Attribution required: 'IP geolocation by DB-IP' (https://db-ip.com) in the apps' About."
+
+[[data]]
+name = "Noto Animated Emoji"
+role = "the desktop kit's animated emoji (K20, docs/04 §8.8.1): reactions, jumbo messages, the picker's preview, and their rest-frame stills"
+licence = "CC-BY-4.0"
+source = "https://googlefonts.github.io/noto-emoji-animation/"
+notes = "Content, not software: bundled in the desktop binary as gzipped Lottie files, fetched once by docs/design/kit_emoji.py with a manifest (URL, fetch date, SHA-256 of each file). Modified (re-rendered as sprite frames). Attribution in About: client/ui-kit/assets/emoji/NOTICE-animations.txt, the one CC BY 4.0 entry xtask/src/licences.rs's BUNDLED check allows."

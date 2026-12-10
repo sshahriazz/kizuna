@@ -1,6 +1,8 @@
 //! The chips' layers (docs/04 §9.6, §9.7, §10.3), as data, so the state order is tested
 //! without a window.
 
+use gpui::{Hsla, Interpolate as _};
+
 use crate::Theme;
 use crate::press::{Layers, Paint, Shadow};
 use crate::theme::over;
@@ -93,6 +95,31 @@ pub(super) fn reaction(yours: bool, add: bool, theme: &Theme) -> Layers {
             .edge(c.border_subtle)
             .content(c.text_disabled)
             .shadow(Shadow::None),
+    }
+}
+
+/// A reaction chip's layers while its colour turns to yours or back (§7.3 rows 51 and 56,
+/// `duration-small`, `ease-move`): `to`'s layers with the resting fill, edge and content mixed
+/// from `from`'s by `t` (0: exactly `from`, 1: exactly `to`). States under the pointer are
+/// `to`'s.
+pub(super) fn turning(from: &Layers, to: &Layers, t: f32) -> Layers {
+    if t >= 1.0 {
+        return *to;
+    }
+    let (a, b) = (from.style.then(from.value), to.style.then(to.value));
+    let mix = |x: Option<Hsla>, y: Option<Hsla>| match (x, y) {
+        (Some(x), Some(y)) if t > 0.0 => Some(Hsla::interpolate(x, y, t)),
+        (x, _) => x,
+    };
+    Layers {
+        style: Paint {
+            fill: mix(a.fill, b.fill),
+            edge: mix(a.edge, b.edge),
+            content: mix(a.content, b.content),
+            ..b
+        },
+        value: Paint::CLEAR,
+        ..*to
     }
 }
 

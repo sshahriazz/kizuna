@@ -97,8 +97,8 @@ impl Tip {
 /// Gives `trigger`, a control drawn with element id `id` and focused through `focus` (none: a
 /// control without a Tab stop), the tooltip `tip`. Call it after the press core has wired the
 /// control ([`crate::press::Press::wire`]): it takes the element's one hover listener, so the
-/// control must not set its own ([`crate::press::Press::on_hover`]). The control needs
-/// `relative()`.
+/// control must not set its own ([`crate::press::Press::on_hover`]; a control that follows
+/// the pointer itself uses [`tooltip_hovering`]). The control needs `relative()`.
 pub fn tooltip(
     trigger: Stateful<Div>,
     id: &ElementId,
@@ -110,7 +110,28 @@ pub fn tooltip(
     let state = state::of(id, window, cx);
     let focused = focus.is_some_and(|f| f.is_focused(window));
     let view = state::sync(&state, focused, true, tip, window, cx);
-    wire(trigger, &state, view, cx)
+    wire(trigger, &state, view, None, cx)
+}
+
+/// What a control does itself when the pointer comes onto it (`true`) or leaves.
+pub type Hovering = Box<dyn Fn(bool, &mut Window, &mut App)>;
+
+/// [`tooltip`] for a control that also follows the pointer itself (a reaction chip's emoji
+/// loops while the pointer rests on it, §7.3 row 61): the element's one hover listener drives
+/// both the tooltip and `hovering`.
+pub fn tooltip_hovering(
+    trigger: Stateful<Div>,
+    id: &ElementId,
+    focus: Option<&FocusHandle>,
+    tip: Tip,
+    hovering: Hovering,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    let state = state::of(id, window, cx);
+    let focused = focus.is_some_and(|f| f.is_focused(window));
+    let view = state::sync(&state, focused, true, tip, window, cx);
+    wire(trigger, &state, view, Some(hovering), cx)
 }
 
 /// Gives `label`, text drawn with element id `id` that is cut short with an ellipsis when it
@@ -169,22 +190,26 @@ fn cut_short(
     .top_0()
     .left_0()
     .size_full();
-    wire(label, &state, view, cx).child(measure)
+    wire(label, &state, view, None, cx).child(measure)
 }
 
-/// The trigger's side of it: the pointer coming and going, a press hiding it, its bounds, and
-/// the tooltip drawn above everything else.
+/// The trigger's side of it: the pointer coming and going (heard by `hovering` too), a press
+/// hiding it, its bounds, and the tooltip drawn above everything else.
 fn wire(
     trigger: Stateful<Div>,
     state: &Entity<TipState>,
     view: Option<Entity<Tooltip>>,
+    hovering: Option<Hovering>,
     cx: &App,
 ) -> Stateful<Div> {
     let bounds = state.read(cx).bounds().track();
     let (hover, press) = (state.downgrade(), state.downgrade());
     trigger
-        .on_hover(move |on, _, cx| {
+        .on_hover(move |on, window, cx| {
             hover.update(cx, |s, cx| s.hover(*on, cx)).ok();
+            if let Some(hovering) = &hovering {
+                hovering(*on, window, cx);
+            }
         })
         .on_any_mouse_down(move |_, _, cx| {
             press.update(cx, |s, cx| s.hush(cx)).ok();

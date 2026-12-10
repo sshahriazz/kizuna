@@ -280,6 +280,8 @@ def checks():
     # The ring inside a menu's or list box's highlighted row (§9.9 Menu, §10.3 Rows).
     c += [("focus-ring", "bg-hover@bg-overlay", UI)]
     c += [("accent-solid", bg, UI) for bg in ("bg-app", "bg-rail", "bg-sidebar", "bg-raised", "mention-bg")]
+    # The emoji picker's category tabs (§9.9, K20): the chosen tab's bar on the picker's surface.
+    c += [("accent-solid", "bg-overlay", UI)]
     # The unread dot also ends unread rows on the page (the inbox's tall rows, §9.4); a row's
     # detail and time stay text-muted while it is pressed there.
     c += [("unread-dot", bg, UI) for bg in ("bg-rail", "bg-sidebar", "bg-selected", "bg-app")]

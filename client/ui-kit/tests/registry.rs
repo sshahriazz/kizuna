@@ -3,7 +3,7 @@
 //! each identity, theme and density.
 
 use std::cell::Cell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::rc::Rc;
 
@@ -14,16 +14,20 @@ use kizuna_ui_kit::registry::{COMPONENTS, Entry};
 use kizuna_ui_kit::theme::{self, Contrast, Mode, Preferences};
 use kizuna_ui_kit::tokens::{Density, Identity, Variant};
 
-/// Types that draw but are not components, each with its reason. Empty: every drawing type in
-/// the kit is a component.
-const NOT_COMPONENTS: &[(&str, &str)] = &[];
+/// Types that draw but are not components: each with the file it is in (under the kit's `src/`)
+/// and why. A type of the same name drawing in another file isn't excused.
+const NOT_COMPONENTS: &[(&str, &str, &str)] = &[(
+    "Part",
+    "emoji/picker/parts.rs",
+    "the emoji picker's header, grid and footer, each its own view so a part that didn't change \
+     isn't drawn again; the Emoji picker's preview draws all three",
+)];
 
 /// The types a source file implements `trait` for (`impl Trait for Name`, `impl<T> Trait for
-/// Name<T>`), in its shipped code (a trailing `#[cfg(test)]` module is cut).
+/// Name<T>`), in its shipped code ([`shipped`]).
 fn implementors(source: &str, trait_name: &str) -> Vec<String> {
-    let shipped = source.split("\n#[cfg(test)]").next().unwrap_or_default();
     let needle = format!(" {trait_name} for ");
-    shipped
+    shipped(source)
         .lines()
         .map(str::trim_start)
         .filter(|line| line.starts_with("impl"))
@@ -38,30 +42,102 @@ fn implementors(source: &str, trait_name: &str) -> Vec<String> {
         .collect()
 }
 
+/// `source` without its `#[cfg(test)]` items: a line that starts with the attribute, and the
+/// item after it up to its first `;` outside braces (`mod tests;`) or the brace that closes it
+/// (a module, a function, an impl). Strings, characters and comments are passed over, so a
+/// brace in them doesn't count.
+fn shipped(source: &str) -> String {
+    const MARK: &str = "#[cfg(test)]";
+    let mut out = String::with_capacity(source.len());
+    let mut rest = source;
+    loop {
+        let at = rest.match_indices(MARK).map(|(i, _)| i).find(|&i| {
+            let line = rest[..i].rfind('\n').map_or(0, |n| n + 1);
+            rest[line..i].trim().is_empty()
+        });
+        let Some(at) = at else { break };
+        out.push_str(&rest[..at]);
+        let item = &rest[at + MARK.len()..];
+        rest = &item[item_end(item)..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Where the item at the start of `item` ends (see [`shipped`]).
+fn item_end(item: &str) -> usize {
+    let bytes = item.as_bytes();
+    let (mut depth, mut i) = (0usize, 0usize);
+    while i < bytes.len() {
+        match bytes[i] {
+            b'/' if bytes.get(i + 1) == Some(&b'/') => {
+                i = item[i..].find('\n').map_or(bytes.len(), |n| i + n);
+            }
+            b'"' => {
+                i += 1;
+                while i < bytes.len() && bytes[i] != b'"' {
+                    i += if bytes[i] == b'\\' { 2 } else { 1 };
+                }
+            }
+            // A character ('{', '\''), not a lifetime ('a).
+            b'\'' if bytes.get(i + 2) == Some(&b'\'') => i += 2,
+            b'\'' if bytes.get(i + 1) == Some(&b'\\') => {
+                i += 2;
+                while i < bytes.len() && bytes[i] != b'\'' {
+                    i += 1;
+                }
+            }
+            b'{' => depth += 1,
+            b'}' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return i + 1;
+                }
+            }
+            b';' if depth == 0 => return i + 1,
+            _ => {}
+        }
+        i += 1;
+    }
+    bytes.len()
+}
+
 fn rust_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
     let entries = std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
             rust_files(&path, out);
-        } else if path.extension().is_some_and(|e| e == "rs") {
+        } else if path.extension().is_some_and(|e| e == "rs") && !is_test_module(&path) {
             out.push(path);
         }
     }
 }
 
-/// `(types that draw, types that are components)` across the kit's `src/`.
-fn scan() -> (BTreeSet<String>, BTreeSet<String>) {
+/// A test module in its own file (`#[cfg(test)] mod tests;` beside it): its test hosts draw,
+/// but they never ship.
+fn is_test_module(path: &Path) -> bool {
+    path.file_stem().is_some_and(|stem| stem == "tests")
+}
+
+/// `(types that draw, each with the files it draws in, relative to the kit's src/; types that
+/// are components)` across the kit's `src/`.
+fn scan() -> (BTreeMap<String, BTreeSet<String>>, BTreeSet<String>) {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut files = Vec::new();
-    rust_files(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
-        &mut files,
-    );
-    let (mut draws, mut components) = (BTreeSet::new(), BTreeSet::new());
+    rust_files(&src, &mut files);
+    let (mut draws, mut components) =
+        (BTreeMap::<String, BTreeSet<String>>::new(), BTreeSet::new());
     for file in files {
         let source = std::fs::read_to_string(&file).unwrap_or_default();
+        let at = file
+            .strip_prefix(&src)
+            .map(|p| p.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_default();
         for drawing in ["RenderOnce", "Render"] {
-            draws.extend(implementors(&source, drawing));
+            for name in implementors(&source, drawing) {
+                draws.entry(name).or_default().insert(at.clone());
+            }
         }
         components.extend(implementors(&source, "Component"));
     }
@@ -80,14 +156,71 @@ fn the_scanner_finds_implementations_in_shipped_code_only() {
     assert_eq!(implementors(source, "RenderOnce"), ["Button"]);
     assert_eq!(implementors(source, "Render"), ["Picker"]);
     assert_eq!(implementors(source, "Component"), ["Button"]);
+    // A test module declared at the top skips only itself, and so does each test item between
+    // shipped ones, whatever braces its strings, characters and comments hold.
+    let source = "\
+        //! Says `#[cfg(test)]` in its docs.\n\
+        #[cfg(test)]\n\
+        mod tests;\n\
+        impl RenderOnce for Button {}\n\
+        impl Foo {\n\
+            #[cfg(test)]\n\
+            fn probe(&self) -> &'static str { let _ = '}'; \"}\" } // }\n\
+        }\n\
+        #[cfg(test)] impl Render for Fixture {}\n\
+        impl Render for Picker {}\n\
+        #[cfg(test)]\n\
+        mod more { impl RenderOnce for Fixture { fn f<'a>(_: &'a str) {} } }\n\
+        impl Component for Button {}\n";
+    assert_eq!(implementors(source, "RenderOnce"), ["Button"]);
+    assert_eq!(implementors(source, "Render"), ["Picker"]);
+    assert_eq!(implementors(source, "Component"), ["Button"]);
+}
+
+#[test]
+fn the_test_modules_the_scan_skips_never_ship() {
+    let mut all = Vec::new();
+    collect_all(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut all);
+    let skipped: Vec<_> = all.iter().filter(|p| is_test_module(p)).collect();
+    assert!(
+        !skipped.is_empty(),
+        "the kit has test modules in their own files"
+    );
+    for path in skipped {
+        // Declared by `mod.rs` beside it, or by `<dir>.rs` beside its directory.
+        let dir = path.parent().expect("in a directory");
+        let parent = [dir.join("mod.rs"), dir.with_extension("rs")]
+            .into_iter()
+            .find(|p| p.exists())
+            .unwrap_or_else(|| panic!("{}: no parent module", path.display()));
+        let source = std::fs::read_to_string(&parent).unwrap_or_default();
+        assert!(
+            source.contains("#[cfg(test)]\nmod tests;"),
+            "{} declares `mod tests;` without #[cfg(test)]",
+            parent.display()
+        );
+    }
+}
+
+fn collect_all(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_all(&path, out);
+        } else {
+            out.push(path);
+        }
+    }
 }
 
 #[test]
 fn every_component_that_draws_is_registered() {
     let (draws, components) = scan();
     assert!(!draws.is_empty(), "the scan found the kit's components");
-    for name in &draws {
-        let excused = NOT_COMPONENTS.iter().any(|(n, _)| n == name);
+    for (name, files) in &draws {
+        let excused = NOT_COMPONENTS
+            .iter()
+            .any(|(n, file, _)| n == name && files.iter().all(|f| f == file));
         assert!(
             excused || components.contains(name),
             "{name} draws but is not a component: implement registry::Component for it and add \
@@ -110,9 +243,12 @@ fn every_component_that_draws_is_registered() {
         COMPONENTS.len(),
         "each component is registered once"
     );
-    for (name, why) in NOT_COMPONENTS {
+    for (name, file, why) in NOT_COMPONENTS {
         assert!(!why.is_empty(), "{name}: say why it isn't a component");
-        assert!(draws.contains(*name), "{name}: a stale exception");
+        assert!(
+            draws.get(*name).is_some_and(|files| files.contains(*file)),
+            "{name} in {file}: a stale exception"
+        );
     }
 }
 

@@ -17,10 +17,11 @@
 //!   pixels and the fit): the same source drawn at two sizes, or on two displays, is two
 //!   entries. While one size decodes, another decoded size of the same picture is drawn.
 //! - **Bound.** [`Limits::bytes`] of decoded pixels and [`Limits::pictures`] entries
-//!   (failures included), beyond what the last frame drew: a frame's own pictures are never
-//!   evicted. Loads waiting for a decode are capped at [`Limits::waiting`]; past it the least
-//!   recently drawn (never one the last frame asked for) are dropped, and their views ask
-//!   again if they still show them.
+//!   (failures included), beyond what was drawn within the hold ([`Limits::hold`], two of
+//!   the emoji clock's periods): a picture drawn in the last frame, or within the hold (what
+//!   animates), is never evicted. Loads waiting for a decode are capped at
+//!   [`Limits::waiting`]; past it the least recently drawn (never one the last frame asked
+//!   for) are dropped, and their views ask again if they still show them.
 //! - **Eviction.** After each frame that drew a picture, least recently drawn first.
 //! - **Atlas.** After each frame, every decoded picture that wasn't drawn in it is dropped
 //!   from every window's atlas (`App::drop_image`): GPUI frees the tile at once, or, while a
@@ -31,6 +32,7 @@
 
 mod cache;
 mod decode;
+mod limits;
 mod picture;
 mod preview;
 mod source;
@@ -40,10 +42,10 @@ mod tests;
 
 use gpui::{App, ImageCacheError, ImageId, ImageSource, Pixels, SharedString, Size, Window};
 
-pub use cache::Limits;
+pub use limits::Limits;
 pub use picture::{Picture, picture};
 pub use source::{Fetch, Fetched, Fit, MediaSource, fit_within};
-use store::Shown;
+pub(crate) use store::{Shown, hold, sweeps};
 
 /// What the cache holds now.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -84,6 +86,18 @@ pub fn snapshot(cx: &App) -> Snapshot {
         bytes: counts.bytes,
         images,
     }
+}
+
+/// `source` as its loader made it (up to `MAX_SIDE` a side, never scaled), in the
+/// view being drawn, with no skeleton block: the kit's own art, already drawn at the size it is
+/// shown (emoji sheets and stills, `crate::emoji`). Filed and kept like any picture.
+pub(crate) fn request_whole(source: &MediaSource, window: &mut Window, cx: &mut App) -> Shown {
+    let want = source::Want {
+        width: source::MAX_SIDE,
+        height: source::MAX_SIDE,
+        fit: Fit::Contain,
+    };
+    store::request_want(source, want, std::time::Duration::ZERO, window, cx)
 }
 
 /// Sets how much the picture cache keeps and how many decodes run at once; it comes within

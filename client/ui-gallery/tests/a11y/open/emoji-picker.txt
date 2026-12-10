@@ -1,0 +1,79 @@
+Dialog "Add a reaction" · focusable
+  TextInput "Search emoji" · focusable
+    TextRun ""
+  TabList "Categories"
+    Tab "Frequently used" · selected · 1 of 10 · focusable
+    Tab "Smileys and emotion" · 2 of 10 · focusable
+    Tab "People" · 3 of 10 · focusable
+    Tab "Animals and nature" · 4 of 10 · focusable
+    Tab "Food and drink" · 5 of 10 · focusable
+    Tab "Travel and places" · 6 of 10 · focusable
+    Tab "Activities" · 7 of 10 · focusable
+    Tab "Objects" · 8 of 10 · focusable
+    Tab "Symbols" · 9 of 10 · focusable
+    Tab "Flags" · 10 of 10 · focusable
+  Grid "Emoji" · focusable
+    Row
+      RowHeader "Frequently used"
+    Row
+      GridCell "thumbs up" · 1 of 8
+      GridCell "red heart" · 2 of 8
+      GridCell "face with tears of joy" · 3 of 8
+      GridCell "party popper" · 4 of 8
+      GridCell "face with open mouth" · 5 of 8
+      GridCell "crying face" · 6 of 8
+      GridCell "folded hands" · 7 of 8
+      GridCell "eyes" · 8 of 8
+    Row
+      RowHeader "Smileys and emotion"
+    Row
+      GridCell "grinning face" · 1 of 249
+      GridCell "grinning face with big eyes" · 2 of 249
+      GridCell "grinning face with smiling eyes" · 3 of 249
+      GridCell "beaming face with smiling eyes" · 4 of 249
+      GridCell "grinning squinting face" · 5 of 249
+      GridCell "grinning face with sweat" · 6 of 249
+      GridCell "face with tears of joy" · 7 of 249
+      GridCell "rolling on the floor laughing" · 8 of 249
+      GridCell "loudly crying face" · 9 of 249
+    Row
+      GridCell "winking face" · 10 of 249
+      GridCell "kissing face" · 11 of 249
+      GridCell "kissing face with smiling eyes" · 12 of 249
+      GridCell "kissing face with closed eyes" · 13 of 249
+      GridCell "face blowing a kiss" · 14 of 249
+      GridCell "smiling face with hearts" · 15 of 249
+      GridCell "smiling face with heart-eyes" · 16 of 249
+      GridCell "star-struck" · 17 of 249
+      GridCell "partying face" · 18 of 249
+    Row
+      GridCell "melting face" · 19 of 249
+      GridCell "upside-down face" · 20 of 249
+      GridCell "slightly smiling face" · 21 of 249
+      GridCell "smiling face with tear" · 22 of 249
+      GridCell "face holding back tears" · 23 of 249
+      GridCell "smiling face with smiling eyes" · 24 of 249
+      GridCell "smiling face" · 25 of 249
+      GridCell "relieved face" · 26 of 249
+      GridCell "head shaking vertically" · 27 of 249
+    Row
+      GridCell "head shaking horizontally" · 28 of 249
+      GridCell "smirking face" · 29 of 249
+      GridCell "drooling face" · 30 of 249
+      GridCell "face savoring food" · 31 of 249
+      GridCell "face with tongue" · 32 of 249
+      GridCell "squinting face with tongue" · 33 of 249
+      GridCell "winking face with tongue" · 34 of 249
+      GridCell "zany face" · 35 of 249
+      GridCell "woozy face" · 36 of 249
+    Row
+      GridCell "pensive face" · 37 of 249
+      GridCell "pleading face" · 38 of 249
+      GridCell "grimacing face" · 39 of 249
+      GridCell "expressionless face" · 40 of 249
+      GridCell "neutral face" · 41 of 249
+      GridCell "face without mouth" · 42 of 249
+      GridCell "face in clouds" · 43 of 249
+      GridCell "dotted line face" · 44 of 249
+      GridCell "zipper-mouth face" · 45 of 249
+  Button "Skin tone: default" · collapsed · focusable

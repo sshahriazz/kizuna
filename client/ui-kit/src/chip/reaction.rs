@@ -1,6 +1,10 @@
 //! The reaction chip and the add chip (docs/04 §9.6 "Reactions bar and reaction chip",
-//! §8.8.5 "Reactions"). Static for now: the pop, the burst and the count's cross-fade are
-//! K20's (owner, 2026-12-10).
+//! §8.8.5 "Reactions"). Given the caller's [`ReactionMotion`] ([`ReactionChip::motion`]) a chip
+//! fades in and out, turns its colour, cross-fades its count, and its emoji pops, bursts and
+//! plays (§7.3 rows 51–56 and 61, K20); without it, it is drawn as it is. A chip's tooltip
+//! names who reacted ([`ReactionChip::tooltip`]); the add chip's is its name, and why while it
+//! is disabled. The pointer resting on a chip both loops its emoji and opens its tooltip,
+//! through the element's one hover listener ([`tooltip_hovering`]).
 
 use std::sync::Arc;
 
@@ -12,12 +16,15 @@ use gpui::{
 };
 
 use super::OnToggle;
-use super::style;
+use super::{reaction_face as face, style};
+use crate::ActiveTheme as _;
+use crate::emoji::ReactionMotion;
 use crate::icon::{Icon, IconSize, glyph};
+use crate::list_item::CountFrame;
 use crate::motion::icon::Pose;
-use crate::press::{Held, Looks, Press, follow, picture};
+use crate::overlay::{Hovering, tip, tooltip_hovering};
+use crate::press::{self, Held, Looks, Popup, Press, follow, picture};
 use crate::traits::{Clickable, Disableable, ToggleState, Toggleable};
-use crate::{ActiveTheme as _, TypographyExt as _};
 
 /// The add chip's name.
 const ADD: &str = "Add reaction";
@@ -40,9 +47,12 @@ pub struct ReactionChip {
     id: ElementId,
     face: Face,
     description: Option<SharedString>,
+    tip: Option<SharedString>,
+    focus: Option<FocusHandle>,
     press: Press,
     on_toggle: Option<OnToggle>,
     held: Option<Held>,
+    motion: Option<ReactionMotion>,
 }
 
 /// `count` people's reaction with `emoji`, called `name` (its CLDR name, "party popper"; for
@@ -64,14 +74,18 @@ pub fn reaction_chip(
             count,
         },
         description: None,
+        tip: None,
+        focus: None,
         press: Press::default().toggle_state(ToggleState::Off),
         on_toggle: None,
         held: None,
+        motion: None,
     }
 }
 
 /// The add chip, last in a message's reactions bar, with element `id`: opens the emoji picker
-/// ([`Clickable::on_click`]). At 20 different reactions it is disabled, stays reachable
+/// ([`Clickable::on_click`]), heard collapsed or, while it is open, expanded
+/// ([`ReactionChip::expanded`]). At 20 different reactions it is disabled, stays reachable
 /// ([`ReactionChip::reachable_when_disabled`]) and says why in its description.
 #[must_use]
 pub fn add_reaction_chip(id: impl Into<ElementId>) -> ReactionChip {
@@ -79,9 +93,12 @@ pub fn add_reaction_chip(id: impl Into<ElementId>) -> ReactionChip {
         id: id.into(),
         face: Face::Add,
         description: None,
-        press: Press::default(),
+        tip: None,
+        focus: None,
+        press: Press::default().popup(Popup::Dialog),
         on_toggle: None,
         held: None,
+        motion: None,
     }
 }
 
@@ -120,10 +137,42 @@ impl ReactionChip {
         self
     }
 
-    /// A Tab stop through `focus` (the reactions bar's roving handle).
+    /// Its tooltip: who reacted, as §8.8.5 writes it ("Aiko, Mateo and you reacted with
+    /// :party-popper:"). The add chip's is always its name, with its description as the reason
+    /// while it is disabled.
+    #[must_use]
+    pub fn tooltip(mut self, text: impl Into<SharedString>) -> Self {
+        self.tip = Some(text.into());
+        self
+    }
+
+    /// A Tab stop through `focus` (the reactions bar's roving handle). Keyboard focus reaching
+    /// a chip with motion plays its emoji once.
     #[must_use]
     pub fn focusable(mut self, focus: &FocusHandle) -> Self {
+        self.focus = Some(focus.clone());
         self.press = self.press.focusable(focus);
+        self
+    }
+
+    /// Moves with `motion`, the caller's, kept with the message's reaction (so a row scrolled
+    /// back doesn't replay): call [`ReactionMotion::you_added`] or
+    /// [`ReactionMotion::others_added`] when it happens. The pointer resting on the chip loops
+    /// its emoji. The add chip has no motion of its own.
+    #[must_use]
+    pub fn motion(mut self, motion: &ReactionMotion) -> Self {
+        if matches!(self.face, Face::Reaction { .. }) {
+            self.motion = Some(motion.clone());
+        }
+        self
+    }
+
+    /// The add chip's picker is open: heard expanded.
+    #[must_use]
+    pub fn expanded(mut self, expanded: bool) -> Self {
+        if matches!(self.face, Face::Add) {
+            self.press = self.press.expanded(expanded);
+        }
         self
     }
 
@@ -195,8 +244,32 @@ impl RenderOnce for ReactionChip {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = Arc::clone(cx.theme());
         let add = matches!(self.face, Face::Add);
-        let layers = style::reaction(self.yours(), add, &theme);
+        let yours = self.yours();
+        let motion = self.motion.take().filter(|_| self.held.is_none());
+        let frame = match (&motion, &self.face) {
+            (Some(motion), Face::Reaction { count, .. }) => {
+                Some(motion.sample(*count, yours, window, cx))
+            }
+            _ => None,
+        };
+        if frame.is_some_and(|f| !f.shown) {
+            // Faded out at 0: out of the layout, so the chips after it close the gap at once
+            // (row 56), with no gap left for it.
+            return div().hidden().into_any_element();
+        }
+        // Its colour turning to yours, or back (rows 51 and 56).
+        let layers = match frame {
+            Some(f) => style::turning(
+                &style::reaction(!yours, add, &theme),
+                &style::reaction(yours, add, &theme),
+                f.turned,
+            ),
+            None => style::reaction(yours, add, &theme),
+        };
+        // Fading out at 0: a picture on its way, out of the tree and taking no input.
+        let leaving = frame.is_some_and(|f| !f.interactive);
         let name = self.name();
+        let description = self.description.take();
         let height = theme.size.reaction;
         let selector = self.id.clone();
         let el = div()
@@ -206,11 +279,15 @@ impl RenderOnce for ReactionChip {
             .flex_none()
             .items_center()
             .gap(theme.space.s1)
+            .relative()
             .h(height)
             .px(theme.space.s2)
             .rounded(theme.corner.pill.radius(height))
             .border(theme.line.edge)
-            .whitespace_nowrap();
+            .whitespace_nowrap()
+            .when_some(frame.filter(|f| f.opacity < 1.0), |el, f| {
+                el.opacity(f.opacity)
+            });
         let (el, looks) = match self.held {
             Some(held) => {
                 let off = self.press.is_disabled();
@@ -223,32 +300,28 @@ impl RenderOnce for ReactionChip {
                 };
                 (el, still)
             }
+            None if leaving => {
+                let looks = layers.resolve(press::Status::Ready, &theme);
+                (press::still(el, &looks.rest, &theme), looks)
+            }
             None => {
                 let looks = layers.resolve(self.press.status(window, cx), &theme);
                 let el = el
                     .role(Role::Button)
                     .aria_label(name)
-                    .when_some(self.description.take(), |el, d| el.aria_description(d));
+                    .when_some(description.clone(), |el, d| el.aria_description(d));
                 (el, looks)
             }
         };
         let inherited = looks.rest.content.unwrap_or(theme.colors.text_secondary);
         let content: Vec<AnyElement> = match &self.face {
             Face::Reaction { emoji, count, .. } => {
-                // A fixed box, so the pop (K20) moves nothing around it; the emoji as text.
-                let side = theme.size.emoji_reaction;
-                let emoji = div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .justify_center()
-                    .size(side)
-                    .type_style(&theme.text.body.sized(side))
-                    .child(emoji.clone());
-                let count = div()
-                    .type_style(&theme.text.caption_reaction)
-                    .child(reaction_count(*count));
-                vec![emoji.into_any_element(), count.into_any_element()]
+                let moving = motion.as_ref().zip(frame);
+                let count = frame.map_or_else(|| CountFrame::still(*count), |f| f.count);
+                vec![
+                    face::emoji(&self.id, emoji, moving, window, cx),
+                    face::count(count, &theme),
+                ]
             }
             Face::Add => {
                 let size = IconSize::Md.of(&theme);
@@ -264,10 +337,29 @@ impl RenderOnce for ReactionChip {
             }
         };
         let el = el.children(content);
-        if self.held.is_some() {
+        if self.held.is_some() || leaving {
             return el.into_any_element();
         }
-        let press = match self.on_toggle.take() {
+        // Keyboard focus reaching it plays once; the pointer resting on it loops (row 61).
+        let hovering = motion.as_ref().map(|motion| {
+            let now = cx.background_executor().now();
+            let playback = motion.playback().clone();
+            playback.focus(press::ring_shown(self.focus.as_ref(), window), now);
+            Box::new(move |on: bool, _: &mut Window, cx: &mut App| {
+                let now = cx.background_executor().now();
+                if let Some(view) = playback.hover(on, now) {
+                    cx.notify(view);
+                }
+            }) as Hovering
+        });
+        let says = match &self.face {
+            Face::Add if self.press.is_disabled() => {
+                Some(description.map_or_else(|| tip(ADD), |why| tip(ADD).reason(why)))
+            }
+            Face::Add => Some(tip(ADD)),
+            Face::Reaction { .. } => self.tip.take().map(tip),
+        };
+        let mut press = match self.on_toggle.take() {
             Some(toggle) if !add => {
                 let value = self.press.toggled();
                 self.press
@@ -275,7 +367,21 @@ impl RenderOnce for ReactionChip {
             }
             _ => self.press,
         };
-        press.wire(el, &layers, window, cx).into_any_element()
+        match (says, hovering) {
+            (Some(says), hovering) => {
+                let hovering =
+                    hovering.unwrap_or_else(|| Box::new(|_: bool, _: &mut Window, _: &mut App| {}));
+                let el = press.wire(el, &layers, window, cx);
+                let focus = self.focus.as_ref();
+                tooltip_hovering(el, &self.id, focus, says, hovering, window, cx).into_any_element()
+            }
+            (None, hovering) => {
+                if let Some(hovering) = hovering {
+                    press = press.on_hover(move |on, window, cx| hovering(*on, window, cx));
+                }
+                press.wire(el, &layers, window, cx).into_any_element()
+            }
+        }
     }
 }
 

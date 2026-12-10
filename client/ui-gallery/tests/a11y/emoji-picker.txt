@@ -1,0 +1,4 @@
+Group "Emoji picker"
+  Button "party popper, 4" · toggled false
+  Button "eyes, 1" · toggled false
+  Button "Add reaction" · collapsed · focusable

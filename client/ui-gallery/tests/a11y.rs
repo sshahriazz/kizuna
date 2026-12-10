@@ -15,7 +15,9 @@
 //!   lands on is in the tree with a name. A composite widget (toolbar, tab list, menu, radio
 //!   group, list box, grid, tree) is one Tab stop with roving focus inside (docs/04 §11.2), so
 //!   Tab reaching one of its items counts for all; its arrows are its kit tests' to drive;
-//! - every Gallery page, without problems.
+//! - every Gallery page, without problems;
+//! - overlays a preview opens (`tests/a11y/open/<component>.txt`): the open emoji picker's
+//!   tree, its own snapshot, without problems.
 //!
 //! The focus walk is T2's part of docs/04 §11.4.1's "focus-order walks and keyboard-only drives
 //! of every component in the Gallery". The keyboard-only drives are each kit component's own
@@ -209,4 +211,35 @@ fn every_gallery_page_has_no_accessibility_problems(cx: &mut TestAppContext) {
         );
     }
     support::assert_none("the Gallery's pages", &failures);
+}
+
+#[gpui::test]
+fn the_open_emoji_picker_matches_its_snapshot(cx: &mut TestAppContext) {
+    let (gallery, vcx) = support::open(cx);
+    let index = COMPONENTS
+        .iter()
+        .position(|entry| entry.name == "Emoji picker")
+        .expect("registered");
+    support::show(&gallery, vcx, Page::Component(index));
+    let chip = vcx.debug_bounds("picker-add").expect("the add chip");
+    vcx.simulate_click(chip.center(), gpui::Modifiers::none());
+    vcx.run_until_parked();
+    let tree = support::snapshot(vcx);
+    let picker = tree
+        .root
+        .walk()
+        .into_iter()
+        .map(|(_, node)| node)
+        .find(|node| node.role == "Dialog" && node.label.as_deref() == Some("Add a reaction"))
+        .expect("the picker is open");
+    let mut failures: Vec<String> = tree.problems();
+    // The dialog itself holds focus between its controls (the overlay's container, which
+    // focus::leave_keys tracks): never a Tab stop, as WAI-ARIA's dialog pattern allows, so the
+    // Tab-stop roles are checked from its children down.
+    assert!(picker.focusable, "the picker's container holds focus");
+    failures.extend(picker.children.iter().flat_map(roles::check));
+    if let Err(failure) = baseline::check("open/emoji-picker", &picker.outline()) {
+        failures.push(failure);
+    }
+    support::assert_none("the open emoji picker", &failures);
 }

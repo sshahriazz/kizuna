@@ -1,5 +1,5 @@
 //! The accessibility snapshots: one text file per registered component,
-//! `tests/a11y/<component>.txt`, its preview's tree as [`kizuna_ui_kit::a11y::Node::outline`]
+//! `tests/a11y/<component>.txt` (and `open/<component>.txt` for an overlay its preview opens), its preview's tree as [`kizuna_ui_kit::a11y::Node::outline`]
 //! writes it (role, name, states, focusable; one line per node). Checked in and reviewed like
 //! code: a change to a role, a name or a state shows up in the diff.
 //!
@@ -28,7 +28,7 @@ pub fn check(name: &str, outline: &str) -> Result<(), String> {
     let path = dir().join(format!("{name}.txt"));
     let outline = format!("{}\n", outline.trim_end());
     if updating() {
-        std::fs::create_dir_all(dir())
+        std::fs::create_dir_all(path.parent().unwrap_or(&dir()))
             .and_then(|()| std::fs::write(&path, &outline))
             .map_err(|e| format!("{name}: writing {}: {e}", path.display()))?;
         println!("updated {}", path.display());

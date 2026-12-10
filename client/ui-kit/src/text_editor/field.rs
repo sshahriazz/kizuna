@@ -139,6 +139,14 @@ impl TextEditor {
         self.editor.is_empty()
     }
 
+    /// Types `text` at the caret, as if typed there (a list that sends typing on to its search
+    /// field, docs/04 §8.8.4), and tells the owner. Does nothing while disabled or read-only.
+    pub fn type_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.editable() && !text.is_empty() {
+            self.apply(window, cx, false, |this| this.editor.insert_text(text));
+        }
+    }
+
     /// Removes all the text, as one undo step, and tells the owner (a clear button, Esc in a
     /// search field). Does nothing while disabled or read-only.
     pub fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {

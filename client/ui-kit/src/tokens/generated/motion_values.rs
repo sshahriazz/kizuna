@@ -59,6 +59,8 @@ pub struct EmojiMotion {
     pub max_playing: u32,
     /// A hover loop starts no new cycle once the pointer has rested this long; the emoji then rests until the pointer leaves and comes back
     pub hover_max: Duration,
+    /// A play asked for (a reaction added, a message arriving) waits at most this long for its art or its row to be drawn; a moment missed never plays later
+    pub ask_max: Duration,
 }
 
 impl EmojiMotion {
@@ -68,6 +70,7 @@ impl EmojiMotion {
         Self {
             fps: 0.0,
             hover_max: Duration::ZERO,
+            ask_max: Duration::ZERO,
             ..self
         }
     }
@@ -78,6 +81,7 @@ pub const EMOJI: EmojiMotion = EmojiMotion {
     fps: 30.0,
     max_playing: 8,
     hover_max: Duration::from_millis(5000),
+    ask_max: Duration::from_millis(1000),
 };
 
 /// Fixed entrance distances of the movement table (docs/04 §7.2.4); the other rows use `move-*` tokens and springs.

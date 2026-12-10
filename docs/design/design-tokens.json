@@ -2116,6 +2116,12 @@
      "value": 5000,
      "unit": "ms",
      "usage": "A hover loop starts no new cycle once the pointer has rested this long; the emoji then rests until the pointer leaves and comes back"
+    },
+    {
+     "name": "emoji-ask-max",
+     "value": 1000,
+     "unit": "ms",
+     "usage": "A play asked for (a reaction added, a message arriving) waits at most this long for its art or its row to be drawn; a moment missed never plays later"
     }
    ],
    "spring_epsilon": {

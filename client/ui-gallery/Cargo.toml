@@ -10,7 +10,8 @@ publish.workspace = true
 gpui.workspace = true
 # The binary's real platform: windows, and the text system (`font-kit`, or macOS draws no text).
 gpui_platform = { workspace = true, features = ["font-kit"] }
-kizuna-ui-kit.workspace = true
+# With Noto's emoji art when `docs/design/kit_emoji.py --art` has fetched it (text without).
+kizuna-ui-kit = { workspace = true, features = ["noto"] }
 
 [dev-dependencies]
 # Headless windows (TestAppContext, VisualTestContext): the tests never open a real one.
@@ -36,6 +37,12 @@ harness = false
 # `just bench-table`: the data table with 100,000 rows, no frame over the frame budget (K21).
 [[bench]]
 name = "table"
+harness = false
+
+# `just bench-emoji`: a tick with 50 emoji on screen and 8 playing, within the Row budget and
+# R1's 1 ms share (K20, docs/04 §8.8.7).
+[[bench]]
+name = "emoji"
 harness = false
 
 [lints]

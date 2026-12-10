@@ -142,6 +142,7 @@ fn icon_motion_the_burst_and_emoji_match() {
         assert_eq!(emoji.fps, num(value("emoji-fps")));
         assert_eq!(emoji.max_playing as f32, num(value("emoji-max-playing")));
         assert_eq!(emoji.hover_max, ms(value("emoji-hover-max")));
+        assert_eq!(emoji.ask_max, ms(value("emoji-ask-max")));
     });
 }
 

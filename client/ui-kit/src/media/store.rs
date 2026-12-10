@@ -14,8 +14,9 @@ use gpui::{
     App, BorrowAppContext as _, EntityId, Global, Pixels, RenderImage, SharedString, Size, Window,
 };
 
-use super::cache::{Cache, Counts, Limits, Lookup, Outcome};
+use super::cache::{Cache, Counts, Lookup, Outcome};
 use super::decode::{self, Decoded};
+use super::limits::Limits;
 use super::source::{Fit, MediaSource, Origin, Want, want};
 use crate::ActiveTheme as _;
 
@@ -52,6 +53,11 @@ pub(crate) struct Media {
     next: u64,
     /// A sweep is deferred to the end of this frame.
     sweep_due: bool,
+    /// Sweeps so far: a picture not drawn between two sweeps has left every atlas.
+    sweeps: u64,
+    /// The views of loads dropped from a full queue, told to draw again once it is down to
+    /// half its limit (see [`Media::sweep`]).
+    parked: Vec<EntityId>,
 }
 
 impl Global for Media {}
@@ -67,9 +73,22 @@ pub(crate) fn request(
     cx: &mut App,
 ) -> Shown {
     let want = want(size, window.scale_factor(), fit);
+    let delay = cx.theme().motion.delay.pending;
+    request_want(source, want, delay, window, cx)
+}
+
+/// What `source` shows this frame decoded for `want` (device pixels), in the view being drawn;
+/// `delay`: when its skeleton block is due (zero: no block, and no wake to show one). For the
+/// kit's own art, whose pixels are already the size drawn (emoji sheets, `crate::emoji`).
+pub(crate) fn request_want(
+    source: &MediaSource,
+    want: Want,
+    delay: Duration,
+    window: &mut Window,
+    cx: &mut App,
+) -> Shown {
     let view = window.current_view();
     let now = cx.background_executor().now();
-    let delay = cx.theme().motion.delay.pending;
     cx.update_default_global::<Media, _>(|media, cx| {
         media.request(source, want, view, now, delay, cx)
     })
@@ -95,6 +114,12 @@ pub(crate) fn limits(cx: &App) -> Limits {
         .map_or_else(Limits::default, |media| media.cache.limits())
 }
 
+/// How long a drawn picture is held now ([`Limits::hold`], at the emoji clock's rate): neither
+/// evicted nor dropped from any atlas, so a window that drew it within the hold still has it.
+pub(crate) fn hold(cx: &App) -> Duration {
+    limits(cx).hold_at(cx.theme().motion.emoji.fps)
+}
+
 /// How many pictures of each kind the cache holds.
 pub(crate) fn counts(cx: &App) -> Counts {
     cx.try_global::<Media>()
@@ -106,6 +131,12 @@ pub(crate) fn decoded(cx: &App) -> Vec<Arc<RenderImage>> {
     cx.try_global::<Media>()
         .map(|media| media.cache.ready().cloned().collect())
         .unwrap_or_default()
+}
+
+/// How many frames have been swept: a picture drawn in no frame between two sweeps has been
+/// dropped from every window's atlas, so drawing it again uploads it again.
+pub(crate) fn sweeps(cx: &App) -> u64 {
+    cx.try_global::<Media>().map_or(0, |m| m.sweeps)
 }
 
 /// The size `source` has at its source, once any size of it has decoded.
@@ -143,7 +174,7 @@ impl Media {
                     since: now,
                     waiting: vec![view],
                 };
-                self.cache.insert(key.clone(), want, load);
+                self.cache.insert_in(key.clone(), want, source.pool, load);
                 if !delay.is_zero() {
                     wake_after(key.clone(), want, id, delay, cx);
                 }
@@ -216,6 +247,7 @@ impl Media {
             }
         }
         self.pump(cx);
+        self.unpark(cx);
     }
 
     /// `delay-pending` has passed for a load: its views draw again, to show the skeleton
@@ -242,18 +274,38 @@ impl Media {
 
     /// Ends the frame: frees from every window's atlas the pictures that weren't drawn in it
     /// (GPUI keeps a tile a window still paints, from a reused view, until it stops), evicts
-    /// past the budget, and tells the views of loads dropped from the queue (they ask again
-    /// if they still show them).
+    /// past the budget, and parks the views of loads dropped from the queue (they ask again,
+    /// if they still show them, once it has room).
+    ///
+    /// Not at once: a load is dropped because its view didn't draw this frame, and a view
+    /// reused from its cache shows its pictures without drawing them again. Two such views
+    /// over a full queue would each drop the other's loads and be told to ask again, frame
+    /// after frame, while the decodes that would drain it waited (and forever in a test
+    /// window, which draws as soon as a view is told).
     fn sweep(&mut self, cx: &mut App) {
         self.sweep_due = false;
-        let swept = self.cache.sweep();
+        self.sweeps += 1;
+        let hold = self.cache.limits().hold_at(cx.theme().motion.emoji.fps);
+        let swept = self.cache.sweep(cx.background_executor().now(), hold);
         for image in swept.left.into_iter().chain(swept.evicted) {
             cx.drop_image(image, None);
         }
-        for load in swept.cancelled {
-            for view in load.waiting {
-                cx.notify(view);
+        for view in swept.cancelled.into_iter().flat_map(|load| load.waiting) {
+            if !self.parked.contains(&view) {
+                self.parked.push(view);
             }
+        }
+        self.unpark(cx);
+    }
+
+    /// Tells the parked views to draw again once the queue is down to half its limit, so the
+    /// loads they ask for again fit in it.
+    fn unpark(&mut self, cx: &mut App) {
+        if self.parked.is_empty() || self.cache.counts().waiting > self.cache.limits().waiting / 2 {
+            return;
+        }
+        for view in std::mem::take(&mut self.parked) {
+            cx.notify(view);
         }
     }
 }

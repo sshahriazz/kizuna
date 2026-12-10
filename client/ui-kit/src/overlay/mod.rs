@@ -58,7 +58,9 @@ pub use shown::{Shown, Stage, tab_stop_unless};
 pub use slot::{Overlay, Slot};
 pub use stack::{TOASTS, TOOLTIPS, next_z, priority};
 pub use toast::{Toast, ToastId, ToastTone, Toaster, toast};
-pub use tooltip::{Tip, Tooltip, tip, tooltip, truncated, truncated_in};
+pub use tooltip::{
+    Hovering, Tip, Tooltip, tip, tooltip, tooltip_hovering, truncated, truncated_in,
+};
 
 use crate::theme::Elevation;
 

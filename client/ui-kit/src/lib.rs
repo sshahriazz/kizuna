@@ -17,9 +17,9 @@
 //! permission matrix ([`table`]); avatars, presence, avatar stacks and buttons and the rail's
 //! tiles ([`avatar`]), tags, status words, icon tiles and monograms ([`badge`]), and filter,
 //! removable and reaction chips ([`chip`]); pictures, decoded and scaled down off the main thread
-//! and freed from the atlas when they leave view ([`media`]).
-//! Screens read tokens only, through `cx.theme()`; nothing outside [`tokens`] knows which identity
-//! is active.
+//! and freed from the atlas when they leave view ([`media`]); emoji, their art, playback and
+//! the picker ([`emoji`]). Screens read tokens only, through `cx.theme()`; nothing outside
+//! [`tokens`] knows which identity is active.
 
 pub mod a11y;
 pub mod avatar;
@@ -31,6 +31,7 @@ pub mod chip;
 pub mod choice;
 pub mod clipboard;
 pub mod contrast;
+pub mod emoji;
 pub mod expandable;
 pub mod focus;
 pub mod fonts;
@@ -86,4 +87,5 @@ pub fn init(preferences: theme::Preferences, cx: &mut gpui::App) {
     text_editor::init(cx);
     shell::init(cx);
     menu::init(cx);
+    emoji::init(cx);
 }

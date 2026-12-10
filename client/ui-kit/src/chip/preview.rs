@@ -11,6 +11,7 @@ use gpui::{
 use super::{Chip, ReactionChip, add_reaction_chip, filter_chip, reaction_chip, removable_chip};
 use crate::avatar::preview::people;
 use crate::button::preview::{row, stops};
+use crate::emoji::ReactionMotion;
 use crate::icon::Icon;
 use crate::press::Held;
 use crate::registry::{Component, Scope, Status};
@@ -168,9 +169,10 @@ const REACTIONS: [(&str, &str, u32); 4] = [
     ("é", "é", 1),
 ];
 
-/// The values the reaction page keeps: whether each live reaction is yours.
+/// The values the reaction page keeps: whether each live reaction is yours, and its motion.
 struct Reactions {
     yours: [bool; 4],
+    motions: [ReactionMotion; 4],
 }
 
 /// Live Tab stops in the reaction preview: the reactions, then the add chip.
@@ -194,14 +196,20 @@ impl Component for ReactionChip {
     const STATUS: Status = Status::Draft;
     const DESCRIPTION: &'static str = "An emoji and how many reacted with it, under a message \
         (docs/04 §9.6): a toggle, pressed when the reaction is yours; then the chip that adds \
-        one, disabled at 20 with the reason. Counts are exact to 999, then in thousands.";
+        one, disabled at 20 with the reason. Counts are exact to 999, then in thousands. Adding \
+        your reaction pops its emoji, bursts and plays it; the pointer resting on a chip loops \
+        its emoji and shows who reacted.";
 
     fn preview(window: &mut Window, cx: &mut App) -> AnyElement {
         let mut stops = stops("reaction-preview-focus", REACTION_STOPS, window, cx);
         let state = window.use_keyed_state("reaction-preview", cx, |_, _| Reactions {
             yours: [true, false, false, false],
+            motions: std::array::from_fn(|_| ReactionMotion::settled()),
         });
-        let yours = state.read(cx).yours;
+        let (yours, motions) = {
+            let s = state.read(cx);
+            (s.yours, s.motions.clone())
+        };
         let mut live: Vec<ReactionChip> = REACTIONS
             .iter()
             .enumerate()
@@ -209,11 +217,17 @@ impl Component for ReactionChip {
                 let state = state.clone();
                 // The page keeps whether you reacted; the others stay.
                 let count = others + u32::from(yours[i]);
+                let motion = motions[i].clone();
                 reaction_chip(format!("reaction-live-{i}"), emoji, name, count)
                     .toggle_state(yours[i])
                     .description(reactors(name, count, yours[i]))
+                    .tooltip(reactors(name, count, yours[i]))
                     .focusable(&next(&mut stops, cx))
+                    .motion(&motions[i])
                     .on_toggle(move |value, window, cx| {
+                        if value.is_on() {
+                            motion.you_added(cx.background_executor().now());
+                        }
                         state.update(cx, |s, _| s.yours[i] = value.is_on());
                         window.refresh();
                     })

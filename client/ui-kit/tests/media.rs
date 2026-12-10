@@ -6,6 +6,7 @@
 mod media_support;
 
 use std::collections::HashSet;
+use std::time::Duration;
 
 use gpui::{
     Context, IntoElement, ParentElement as _, Render, Styled as _, TestAppContext, Window, div, px,
@@ -37,6 +38,10 @@ fn scrolling_a_thousand_pictures_keeps_the_cache_and_the_atlas_bounded(cx: &mut 
         pictures: 4 * SHOWN,
         waiting: 2 * SHOWN,
         decodes: 2,
+        emoji_bytes: 0,
+        emoji_pictures: 0,
+        // The test's frames take no time: held by frames only, the bound is the budget.
+        hold: Some(Duration::ZERO),
     };
     cx.update(|cx| media::set_limits(limits, cx));
     let (view, cx) = open(cx, pictures, SHOWN);

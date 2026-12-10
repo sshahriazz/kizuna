@@ -50,10 +50,12 @@ ledger:
     cargo xtask ledger
 
 # Design tokens, palette and contrast pairs are fresh and match docs/04 and every identity part, with no identity left
-# a slot (`--strict`; the check runs doc_lint.py too); the kit's icon files are what kit_icons.py writes. Writes nothing.
+# a slot (`--strict`; the check runs doc_lint.py too); the kit's icon and emoji files are what kit_icons.py and kit_emoji.py
+# write (kit_emoji.py offline, from its committed sources). Writes nothing.
 check-design:
     python3 docs/design/tokens.py --check --strict
     python3 -I docs/design/kit_icons.py --check
+    python3 -I docs/design/kit_emoji.py --check
 
 clippy:
     cargo clippy --workspace --all-targets --message-format=short -- -D warnings
@@ -117,6 +119,21 @@ bench-list *args:
 # (no window). Fails on any frame over the 8 ms frame budget.
 bench-table *args:
     cargo bench -p kizuna-ui-gallery --bench table {{args}}
+
+# Emoji bench (K20, R1): a tick of the emoji clock with 50 emoji on screen and 8 playing (at the
+# reaction size, then the jumbo size), and the open picker's preview, Noto's real art, headless (no
+# window); the warm-up frames and the stills' uploads are reported. Fails if a tick's p99 is over
+# the Row budget (2 ms) or the emoji's own share is over 1 ms.
+bench-emoji:
+    cargo bench -p kizuna-ui-gallery --bench emoji
+
+# Every still the kit draws from Noto-COLRv1.ttf against the same emoji in NotoColorEmoji.ttf's
+# bitmaps (K20; docs/04 §8.8.1), to the tolerance and known differences in
+# client/ui-kit/src/emoji/raster/stills_check.rs. Fetches the pinned fonts once (online), then runs
+# offline. `KIZUNA_EMOJI_STILLS_OUT=<dir>` draws each still over the tolerance beside its bitmap.
+check-emoji-stills:
+    python3 -I docs/design/kit_emoji.py --pngs
+    cargo nextest run -p kizuna-ui-kit --features noto --run-ignored only --no-capture -E 'test(every_still_matches_noto_s_bitmaps)'
 
 # Run the server binary with arguments, e.g. `just server version`.
 server *args:

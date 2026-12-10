@@ -27,15 +27,19 @@
 //! content `text-primary` under the pointer, as every toggle that is on does. The keyboard's
 //! ring is drawn inside; disabled greys the content and the edge.
 //!
-//! **Static for now** (owner, 2026-12-10): the count's cross-fade, the pop and the burst are
-//! K20's. So is the emoji's art: the emoji is drawn as text in its box, as an emoji the build
-//! doesn't know is. The tooltip naming who reacted is K16's; give its sentence as the chip's
-//! description ([`ReactionChip::description`]). The reactions bar (a toolbar with roving
-//! focus) is the message list's.
+//! **Motion** (K20): given the caller's [`ReactionMotion`](crate::emoji::ReactionMotion)
+//! ([`ReactionChip::motion`]) a reaction chip fades in and out, turns its colour, cross-fades
+//! its count, and its emoji pops, bursts and plays (§7.3 rows 51–56 and 61; the moving parts
+//! are `reaction_face.rs`). The emoji is drawn from the kit's art ([`crate::emoji`]); one the
+//! build doesn't know is its text. The add chip opens the emoji picker and is heard expanded
+//! while it is open ([`ReactionChip::expanded`]). The tooltip naming who reacted is K16's;
+//! give its sentence as the chip's description ([`ReactionChip::description`]). The reactions
+//! bar (a toolbar with roving focus) is the message list's.
 
 mod filter;
 mod preview;
 mod reaction;
+mod reaction_face;
 mod style;
 
 use gpui::{App, Window};

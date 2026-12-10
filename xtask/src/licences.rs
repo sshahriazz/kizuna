@@ -31,9 +31,48 @@ const BINARIES: &[(&str, &str, &str)] = &[
 
 /// Non-crate software embedded in a binary: (binary, name, version, SPDX,
 /// licence name, source, licence file). The desktop's are its kit's fonts
-/// (the three identities', `client/ui-kit/assets/fonts/README.md`) and icons
-/// (K10, docs/04 §8.5).
+/// (the three identities', `client/ui-kit/assets/fonts/README.md`), icons
+/// (K10, docs/04 §8.5) and emoji (K20, docs/04 §8.8.1: each emoji file is a
+/// notice `docs/design/kit_emoji.py` writes, the text About shows and then the
+/// licence). Every licence is OSI-approved ([`BUNDLED_OSI`]) or is the one
+/// content entry ([`CONTENT`]): [`check_bundled`].
 const BUNDLED: &[(&str, &str, &str, &str, &str, &str, &str)] = &[
+    (
+        "kizuna-desktop",
+        "Emoji metadata (picker order, shortcodes, skin tones)",
+        "Emoji 16.0",
+        "Apache-2.0",
+        "Apache License 2.0",
+        "https://github.com/googlefonts/emoji-metadata",
+        "client/ui-kit/assets/emoji/NOTICE-metadata.txt",
+    ),
+    (
+        "kizuna-desktop",
+        "Noto Animated Emoji (animations)",
+        "fetched 2026-12-10",
+        "CC-BY-4.0",
+        "Creative Commons Attribution 4.0 International",
+        "https://googlefonts.github.io/noto-emoji-animation/",
+        "client/ui-kit/assets/emoji/NOTICE-animations.txt",
+    ),
+    (
+        "kizuna-desktop",
+        "Noto Color Emoji (emoji images)",
+        "2.057",
+        "OFL-1.1",
+        "SIL Open Font License 1.1",
+        "https://github.com/googlefonts/noto-emoji",
+        "client/ui-kit/assets/emoji/NOTICE-font.txt",
+    ),
+    (
+        "kizuna-desktop",
+        "Unicode CLDR (emoji names and keywords)",
+        "49",
+        "Unicode-3.0",
+        "Unicode License v3",
+        "https://github.com/unicode-org/cldr",
+        "client/ui-kit/assets/emoji/NOTICE-cldr.txt",
+    ),
     (
         "kizuna-desktop",
         "Plus Jakarta Sans (font)",
@@ -139,6 +178,32 @@ const BUNDLED: &[(&str, &str, &str, &str, &str, &str, &str)] = &[
     ),
 ];
 
+/// OSI-approved licences a bundled asset may carry.
+const BUNDLED_OSI: &[&str] = &[
+    "Apache-2.0",
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "OFL-1.1",
+    "Unicode-3.0",
+];
+
+/// The one bundled entry that is content, not software, under a content licence
+/// (docs/04 §8.8.1): `(name, SPDX)`.
+const CONTENT: (&str, &str) = ("Noto Animated Emoji (animations)", "CC-BY-4.0");
+
+/// Fails if a [`BUNDLED`] entry's licence is neither OSI-approved nor the [`CONTENT`]
+/// entry's. Every entry is checked, the skipped desktop's too.
+fn check_bundled() -> Result<()> {
+    for &(binary, name, _, license, ..) in BUNDLED {
+        if !BUNDLED_OSI.contains(&license) && (name, license) != CONTENT {
+            bail!("{binary}: bundled {name} carries {license}, which is not OSI-approved");
+        }
+    }
+    Ok(())
+}
+
 /// Adds [`BUNDLED`] assets of `binary` to its notices, keeping everything sorted.
 fn add_bundled(root: &Path, notices: &mut Notices) -> Result<()> {
     for &(binary, name, version, license, license_name, repository, file) in BUNDLED {
@@ -169,6 +234,7 @@ fn add_bundled(root: &Path, notices: &mut Notices) -> Result<()> {
 }
 
 pub fn run(check: bool) -> Result<bool> {
+    check_bundled()?;
     let root = workspace_root()?;
     let generator = generator_version()?;
     let mut ok = true;
@@ -365,5 +431,16 @@ mod tests {
         assert_eq!(n.crates[0].texts, vec![0]);
         assert_eq!(n.crates[1].texts, vec![0]);
         assert_eq!(n.texts[0].text, "Copyright A");
+    }
+
+    #[test]
+    fn bundled_licences_are_osi_or_the_one_content_entry() {
+        check_bundled().unwrap();
+        assert!(
+            BUNDLED
+                .iter()
+                .any(|&(_, name, _, license, ..)| (name, license) == CONTENT),
+            "the content entry is bundled"
+        );
     }
 }

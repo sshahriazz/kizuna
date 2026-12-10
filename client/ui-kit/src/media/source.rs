@@ -43,6 +43,17 @@ pub(crate) enum Origin {
 pub struct MediaSource {
     key: SharedString,
     pub(crate) origin: Origin,
+    pub(crate) pool: Pool,
+}
+
+/// Which share of the cache's budget a picture counts against ([`super::Limits`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub(crate) enum Pool {
+    /// Attachments, avatars, link cards: everything but the emoji.
+    #[default]
+    Pictures,
+    /// The kit's emoji art (`emoji::cache`), within its own share.
+    Emoji,
 }
 
 impl MediaSource {
@@ -53,6 +64,7 @@ impl MediaSource {
         Self {
             key: key.into(),
             origin: Origin::Bytes(bytes.into()),
+            pool: Pool::Pictures,
         }
     }
 
@@ -63,6 +75,7 @@ impl MediaSource {
         Self {
             key: format!("file:{}", path.to_string_lossy()).into(),
             origin: Origin::File(path),
+            pool: Pool::Pictures,
         }
     }
 
@@ -77,6 +90,16 @@ impl MediaSource {
         Self {
             key: key.into(),
             origin: Origin::Fetch(Arc::new(fetch)),
+            pool: Pool::Pictures,
+        }
+    }
+
+    /// The same source counted in the emoji's share of the budget (the kit's emoji art).
+    #[must_use]
+    pub(crate) fn emoji(self) -> Self {
+        Self {
+            pool: Pool::Emoji,
+            ..self
         }
     }
 

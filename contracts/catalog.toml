@@ -2662,7 +2662,7 @@ purpose = "the servers added in the server picker and the one chosen"
 [[local]]
 name = "EmojiPrefs"
 store = "PrefsStore"
-purpose = "recently used emoji (up to 16) and the skin tone"
+purpose = "frequently used emoji (up to 16, each with its use count and last use) and the skin tone (K20, docs/04 §8.8.4)"
 
 [[local]]
 name = "SwitcherRecents"
