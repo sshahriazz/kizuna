@@ -17,6 +17,10 @@
 //!   (1 s, 2 s, 4 s… up to 30 s) until the server is up again, after
 //!   [`RESTART_DOWN`]. Commands in flight when it dropped are sent again
 //!   (their ids are idempotency keys).
+//! - **Sleep and wake** (C5.2, `lifecycle`): asleep, the connection goes
+//!   and nothing tries to come back; awake, it connects at once, the
+//!   backoff starting over; a network change makes a reconnect try at
+//!   once.
 //! - **Rate limits:** like the server's `send` class (slice 2.3), posts
 //!   past [`SEND_BURST`] at once, then [`SEND_PER_SECOND`], are refused
 //!   with `RATE_LIMITED` and the wait. *Hit the rate limit* uses up the
@@ -109,6 +113,7 @@ mod discover;
 mod dms;
 mod inbox;
 mod keeping;
+mod lifecycle;
 mod media;
 mod media_transfer;
 mod members;

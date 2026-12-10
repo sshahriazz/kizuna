@@ -27,7 +27,7 @@ impl Connection {
                 self.in_flight.insert(id, command);
                 self.write(socket, &frame);
             }
-            Phase::Opening { .. } | Phase::Waiting { .. } | Phase::Stopped => {
+            Phase::Opening { .. } | Phase::Waiting { .. } | Phase::Stopped | Phase::Suspended => {
                 self.outbox.insert(id, command);
                 self.emit(Event::Queued(id));
             }

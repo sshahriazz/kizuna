@@ -72,7 +72,11 @@ impl Engine {
                 };
                 self.announce(text, false);
             }
-            Status::Connecting | Status::Connected { .. } | Status::Reconnecting { .. } => {}
+            // Asleep is quiet: nobody is there, and waking reconnects.
+            Status::Connecting
+            | Status::Connected { .. }
+            | Status::Reconnecting { .. }
+            | Status::Suspended => {}
         }
         if status != before || self.was_down != was_down {
             self.topics.mark(Topic::Connection);

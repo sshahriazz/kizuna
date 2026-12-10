@@ -34,6 +34,11 @@
 //! - **Resync:** the server's queue for this session overflowed and it
 //!   skipped events (`Control.Resync`): [`Event::Resync`], and the app
 //!   asks again for what it holds; the connection stays as it is.
+//! - **Sleep, wake, a new network** ([`Connection::lifecycle`], plan step
+//!   C5.2): asleep, it lets the socket go and times nothing; awake, it
+//!   connects at once, the backoff starting over; a network change checks
+//!   an open connection with a ping ([`CHECK_TIMEOUT`]) and replaces one
+//!   that doesn't answer at once.
 //!
 //! Each socket it asks for has its own [`Socket`] id; what the host says
 //! about a socket it has already let go of is ignored.
@@ -48,10 +53,12 @@ use kizuna_contract_envelope::{Frame, encode};
 
 use self::jitter::Jitter;
 pub use self::jitter::{BACKOFF_BASE, BACKOFF_MAX, backoff_ceiling};
+pub use self::lifecycle::CHECK_TIMEOUT;
 use crate::wire::{self, ClientInfo};
 
 mod commands;
 mod jitter;
+mod lifecycle;
 mod session;
 
 /// Opening a connection (TCP, TLS, upgrade, `Welcome`) gives up after this.
@@ -154,6 +161,8 @@ enum Phase {
     Waiting { until: Moment },
     /// Too old: nothing until Retry (or a new session).
     Stopped,
+    /// The app sleeps: nothing until it wakes (or Retry).
+    Suspended,
     /// The app is gone ([`Connection::stop`]).
     Done,
 }
@@ -231,9 +240,9 @@ impl Connection {
     pub fn next_wake(&self) -> Option<Moment> {
         match &self.phase {
             Phase::Opening { deadline, .. } => Some(*deadline),
-            Phase::Open(session) => Some(session.next_beat()),
+            Phase::Open(session) => Some(session.next_wake()),
             Phase::Waiting { until } => Some(*until),
-            Phase::Stopped | Phase::Done => None,
+            Phase::Stopped | Phase::Suspended | Phase::Done => None,
         }
     }
 
@@ -268,6 +277,7 @@ impl Connection {
                 self.end(End::Lost(None), now);
             }
             Phase::Waiting { until } if now >= *until => self.connect(now),
+            Phase::Open(session) if session.unchecked(now) => self.found_dead(now),
             Phase::Open(session) if now >= session.next_beat() => self.beat(now),
             _ => {}
         }
@@ -355,16 +365,18 @@ impl Connection {
             }
             Phase::Waiting { .. } => self.connect(now),
             Phase::Stopped => self.start_again(now),
-            Phase::Done => {}
+            // Asleep: it connects as `token` once awake.
+            Phase::Suspended | Phase::Done => {}
         }
     }
 
-    /// Retry: a wait ends now, and a build told it is too old tries again.
-    /// Connected or connecting, nothing changes.
+    /// Retry: a wait ends now, and a build told it is too old (or asleep:
+    /// the person is there) tries again. Connected or connecting, nothing
+    /// changes.
     pub fn retry_now(&mut self, now: Moment) {
         match &self.phase {
             Phase::Waiting { .. } => self.connect(now),
-            Phase::Stopped => self.start_again(now),
+            Phase::Stopped | Phase::Suspended => self.start_again(now),
             Phase::Opening { .. } | Phase::Open(_) | Phase::Done => {}
         }
     }
@@ -381,7 +393,7 @@ impl Connection {
                 let socket = session.socket();
                 self.let_go(Output::Close(socket));
             }
-            Phase::Waiting { .. } | Phase::Stopped | Phase::Done => {}
+            Phase::Waiting { .. } | Phase::Stopped | Phase::Suspended | Phase::Done => {}
         }
         self.phase = Phase::Done;
     }

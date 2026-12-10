@@ -171,6 +171,11 @@ pub trait Backend {
     /// knows the token each connection used (C17).
     fn set_session(&mut self, _token: Option<String>) {}
 
+    /// The app sleeps or wakes, or the network changed ([`Lifecycle`], plan
+    /// step C5.2). The simulation acts it out; a backend with no
+    /// connection of its own ignores it.
+    fn lifecycle(&mut self, _change: Lifecycle, _now: Moment) {}
+
     /// Notified whenever [`Backend::poll`] has something that no
     /// [`Backend::next_wake`] foretold (a live connection's frames); `None`
     /// for backends that only change when polled.

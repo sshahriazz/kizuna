@@ -9,8 +9,8 @@ use super::{
 };
 use crate::backend::{
     ApiError, Backend, BackendError, Command, CommandId, ConversationCommand, ConversationReply,
-    DirectoryCommand, DirectoryReply, ErrorCode, Event, IdentityCommand, IdentityReply, Push,
-    Refusal, Reply, RevokeTarget, Status,
+    DirectoryCommand, DirectoryReply, ErrorCode, Event, IdentityCommand, IdentityReply, Lifecycle,
+    Push, Refusal, Reply, RevokeTarget, Status,
 };
 
 impl MockBackend {
@@ -352,5 +352,9 @@ impl Backend for MockBackend {
             }
         }
         true
+    }
+
+    fn lifecycle(&mut self, change: Lifecycle, now: Moment) {
+        self.live_through(change, now);
     }
 }

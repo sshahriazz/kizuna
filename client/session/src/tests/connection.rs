@@ -112,6 +112,7 @@ fn the_connection_in_words() {
             "Reconnecting (try 2)…",
         ),
         (Status::Offline, "Offline"),
+        (Status::Suspended, "Connecting…"),
     ];
     for (status, said) in words {
         assert_eq!(status_label(status), said, "{status:?}");

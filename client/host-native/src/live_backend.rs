@@ -41,7 +41,7 @@ use self::driver::Driver;
 use self::handover::Handover;
 use crate::gateway::{client_info, endpoint, ws_url};
 use kizuna_client_core::backend::{
-    Backend, Command, CommandId, Event, Refusal, SignedOutReason, Status,
+    Backend, Command, CommandId, Event, Lifecycle, Refusal, SignedOutReason, Status,
 };
 use kizuna_client_core::time::Moment;
 
@@ -71,6 +71,8 @@ enum ToConn {
     RetryNow,
     /// Connect as this session from now on (`None`: signed out).
     Session(Option<String>),
+    /// The app slept, woke, or the network changed (C5.2).
+    Lifecycle(Lifecycle),
 }
 
 /// A connection to the server's gateway. Dropping it closes the socket
@@ -211,6 +213,10 @@ impl Backend for LiveBackend {
         let _ = self.to_conn.send(ToConn::Session(token));
     }
 
+    fn lifecycle(&mut self, change: Lifecycle, _now: Moment) {
+        let _ = self.to_conn.send(ToConn::Lifecycle(change));
+    }
+
     fn news(&self) -> Option<Arc<Notify>> {
         Some(self.news.clone())
     }
@@ -315,3 +321,7 @@ mod signed_in_tests;
 #[cfg(test)]
 #[path = "live_backend_burst_tests.rs"]
 mod burst_tests;
+
+#[cfg(test)]
+#[path = "live_backend_lifecycle_tests.rs"]
+mod lifecycle_tests;

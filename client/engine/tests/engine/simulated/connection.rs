@@ -15,8 +15,8 @@ fn banner(h: &Host) -> Option<&'static str> {
     match h.status() {
         Status::Offline => Some("offline"),
         Status::Reconnecting { .. } => Some("reconnecting"),
-        Status::Connecting if h.was_down() => Some("reconnecting"),
-        Status::Connecting | Status::Connected { .. } => None,
+        Status::Connecting | Status::Suspended if h.was_down() => Some("reconnecting"),
+        Status::Connecting | Status::Suspended | Status::Connected { .. } => None,
     }
 }
 

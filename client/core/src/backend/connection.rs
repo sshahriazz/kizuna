@@ -1,5 +1,6 @@
-//! The connection: its [`Status`], the [`Event`]s a poll returns, what
-//! the server pushes and says about itself, and the person's sessions.
+//! The connection: its [`Status`], the app's [`Lifecycle`], the [`Event`]s
+//! a poll returns, what the server pushes and says about itself, and the
+//! person's sessions.
 
 use std::time::Duration;
 
@@ -189,6 +190,27 @@ pub enum Status {
     Reconnecting { attempt: u32, retry_at: Moment },
     /// No network: commands wait in the outbox.
     Offline,
+    /// The app sleeps ([`Lifecycle::Suspend`]): no connection and no
+    /// attempts; commands wait in the outbox until it wakes.
+    Suspended,
+}
+
+/// The app's life on its device (plan step C5.2), as the host hears it
+/// from the OS and hands it on ([`Backend::lifecycle`](super::Backend::lifecycle)).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Lifecycle {
+    /// The computer is about to sleep (or the app goes to the background):
+    /// the connection is let go of cleanly and nothing tries to reconnect
+    /// until [`Lifecycle::Resume`]; commands wait in the outbox.
+    Suspend,
+    /// Awake again: connect at once, the backoff starting over, and catch
+    /// up as every new connection does. A connection still open (no
+    /// `Suspend` came first) is checked, as on a network change.
+    Resume,
+    /// The network changed (another Wi-Fi, a cable, a VPN, gone or back):
+    /// an open connection is checked with a ping and replaced at once if it
+    /// doesn't answer in time; one waiting to reconnect tries at once.
+    NetworkChanged,
 }
 
 impl Status {

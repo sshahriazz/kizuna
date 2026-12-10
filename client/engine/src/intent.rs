@@ -2,8 +2,8 @@
 //! [`crate::Engine::handle`]; and its [`Outcome`], the answer at once.
 
 use kizuna_client_core::backend::{
-    CategoryId, ChannelId, CommandId, PreferencesPatch, Refusal, RevokeTarget, Simulation,
-    WorkspaceId, WorkspaceKind,
+    CategoryId, ChannelId, CommandId, Lifecycle, PreferencesPatch, Refusal, RevokeTarget,
+    Simulation, WorkspaceId, WorkspaceKind,
 };
 use kizuna_client_core::sign_in::Principal;
 use kizuna_client_core::vault::StoredSession;
@@ -129,8 +129,17 @@ pub enum Intent {
 
     // ── The connection ──────────────────────────────────────────────────
     /// Connect now instead of waiting for the next attempt (Retry; also
-    /// after "Update required", to ask again).
+    /// after "Update required", to ask again, and while asleep: the person
+    /// is there, so the app is awake).
     RetryNow,
+    /// The computer sleeps or wakes, or the network changed (C5.2, the host
+    /// hears it from the OS): asleep, the connection goes, nothing is timed
+    /// ([`crate::Engine::next_wake`] is `None`) and commands wait; awake,
+    /// it connects at once and catches up as every connection does; a new
+    /// network checks the connection. [`Outcome::Unchanged`] for a
+    /// `Suspend` while asleep, and a `NetworkChanged` (waking connects
+    /// anyway).
+    Lifecycle(Lifecycle),
     /// Developer → Network: a simulated fault (unchanged on a live
     /// backend, which can't).
     Simulate { simulation: Simulation },

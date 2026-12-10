@@ -19,6 +19,9 @@
 //! - [`media`] (C24, slice 11.1): files streamed up to the upload endpoint
 //!   and down from a download link.
 //! - [`prefs`] (slice 1.9): small state kept in files between runs.
+//! - [`network`] (C5.2): which network this computer reaches the internet
+//!   through, looked at so the app can tell the connection it changed
+//!   (sleep and wake come from GPUI: `kizuna-session`'s `follow_os`).
 //!
 //! The portable logic (types, rules, the mock, the sign-in link) is in
 //! `kizuna-client-core`, which reads no clock and opens no socket.
@@ -30,6 +33,7 @@ pub mod invite_preview;
 pub mod keychain;
 pub mod live_backend;
 pub mod media;
+pub mod network;
 pub mod prefs;
 pub mod sign_in;
 

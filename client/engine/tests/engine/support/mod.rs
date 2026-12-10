@@ -15,8 +15,8 @@ use std::rc::Rc;
 pub use std::time::Duration;
 
 pub use kizuna_client_core::backend::{
-    Backend, ChannelHead, ChannelId, ChatMessage, Command, CommandId, Event, Id, MessageKind,
-    Moment, PersonId, ServerInfo, Status,
+    Backend, ChannelHead, ChannelId, ChatMessage, Command, CommandId, Event, Id, Lifecycle,
+    MessageKind, Moment, PersonId, ServerInfo, Status,
 };
 use kizuna_client_core::sign_in::Principal;
 pub use kizuna_client_core::vault::StoredSession;
@@ -40,6 +40,8 @@ pub struct Seen {
     pub retries: usize,
     /// The last `set_session` (`None`: never called).
     pub session: Option<Option<String>>,
+    /// `lifecycle` calls, in order.
+    pub lifecycle: Vec<Lifecycle>,
 }
 
 /// A backend that only does what the test says (shared with the test).
@@ -56,6 +58,7 @@ impl Script {
             wake: None,
             retries: 0,
             session: None,
+            lifecycle: Vec::new(),
         })))
     }
 
@@ -105,6 +108,10 @@ impl Backend for Script {
 
     fn set_session(&mut self, token: Option<String>) {
         self.0.borrow_mut().session = Some(token);
+    }
+
+    fn lifecycle(&mut self, change: Lifecycle, _now: Moment) {
+        self.0.borrow_mut().lifecycle.push(change);
     }
 }
 

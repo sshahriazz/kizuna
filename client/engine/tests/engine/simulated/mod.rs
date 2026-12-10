@@ -6,6 +6,7 @@
 mod connection;
 mod directory;
 mod history;
+mod lifecycle;
 mod sending;
 
 use kizuna_client_core::backend::{

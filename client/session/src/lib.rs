@@ -33,6 +33,10 @@
 //! server is configured, the real connection ([`init_live`], `live`, slice
 //! 2.3), restoring the session kept in the keychain before it connects.
 //!
+//! **The OS** (`os`, plan step C5.2): [`Session::follow_os`], called once
+//! by the app at launch, hands the engine the computer's sleep and wake
+//! and network changes ([`Lifecycle`]).
+//!
 //! **Render counts** ([`RenderCounts`], [`rendered`], plan step C2.4): the
 //! harness v2's screen tests use to prove a change redraws only the views
 //! that show it.
@@ -40,6 +44,7 @@
 mod effects;
 mod feed;
 mod live;
+mod os;
 mod reads;
 mod render_count;
 mod screen_state;
@@ -57,6 +62,8 @@ pub use kizuna_client_store::{
 
 pub use feed::{Feed, FeedOf, Retime};
 use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Task};
+/// The computer sleeping and waking, and a new network (C5.2).
+pub use kizuna_client_core::backend::Lifecycle;
 pub use kizuna_client_core::backend::invites::{InviteErrorCode, InvitePreview, Problem};
 pub use kizuna_client_core::backend::{
     ApiError, Backend, BackendError, Category, CategoryId, Channel, ChannelHead, ChannelId,
@@ -238,6 +245,8 @@ pub struct Session {
     watches: watch::Watches,
     /// The uploads streaming now (C24).
     transfers: transfers::Transfers,
+    /// Following the OS's sleep, wake and network ([`Session::follow_os`]).
+    os: Option<os::Following>,
 }
 
 impl EventEmitter<SessionEvent> for Session {}
@@ -267,6 +276,7 @@ fn start(backend: Box<dyn Backend>, mode: Mode, host: Host, cx: &mut App) -> Ent
             keep_failed: None,
             watches: watch::Watches::default(),
             transfers: transfers::Transfers::default(),
+            os: None,
         };
         s.listen(cx);
         s.pump(cx);
@@ -367,7 +377,8 @@ impl Session {
 #[must_use]
 pub fn status_label(status: Status) -> String {
     match status {
-        Status::Connecting => "Connecting…".into(),
+        // Asleep reads as connecting: nobody sees it, and waking connects.
+        Status::Connecting | Status::Suspended => "Connecting…".into(),
         Status::Connected { .. } => "Connected".into(),
         Status::Reconnecting { attempt: 1, .. } => "Reconnecting…".into(),
         Status::Reconnecting { attempt, .. } => format!("Reconnecting (try {attempt})…"),

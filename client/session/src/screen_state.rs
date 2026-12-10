@@ -77,14 +77,15 @@ impl ScreenState {
 
 /// What screens show for `status`: content, with a banner while offline or
 /// reconnecting (connecting again after being down counts as
-/// reconnecting; connecting at start shows what was saved).
+/// reconnecting; connecting at start shows what was saved; asleep is as
+/// it was before, nobody sees it).
 #[must_use]
 pub fn screen_state(status: Status, was_down: bool) -> ScreenState {
     match status {
         Status::Offline => ScreenState::Offline,
         Status::Reconnecting { .. } => ScreenState::Reconnecting,
-        Status::Connecting if was_down => ScreenState::Reconnecting,
-        Status::Connecting | Status::Connected { .. } => ScreenState::Populated,
+        Status::Connecting | Status::Suspended if was_down => ScreenState::Reconnecting,
+        Status::Connecting | Status::Suspended | Status::Connected { .. } => ScreenState::Populated,
     }
 }
 
@@ -148,6 +149,8 @@ mod tests {
             (reconnecting, true, ScreenState::Reconnecting),
             (Status::Connecting, true, ScreenState::Reconnecting),
             (Status::Connecting, false, ScreenState::Populated),
+            (Status::Suspended, true, ScreenState::Reconnecting),
+            (Status::Suspended, false, ScreenState::Populated),
             (connected, false, ScreenState::Populated),
         ];
         for (status, was_down, shown) in cases {

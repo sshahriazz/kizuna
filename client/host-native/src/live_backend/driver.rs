@@ -1,6 +1,7 @@
 //! The socket thread (ADR 038, plan step C3.3): a thin driver of
 //! protocol's sans-IO [`Connection`]. It feeds in what the app asks (send,
-//! resend, Retry, a new session), what the socket did, and the time (this
+//! resend, Retry, a new session, sleeping and waking and a new network:
+//! C5.2), what the socket did, and the time (this
 //! computer's monotonic clock as [`Moment`](kizuna_client_core::time::Moment)s,
 //! through [`HostClock`]); it carries out what the connection asks for:
 //! open, write, close or abandon a socket, hand an event to the app, log a
@@ -115,6 +116,7 @@ impl Driver {
                 self.session.clone_from(&token);
                 connection.set_session(token, now);
             }
+            Woken::App(Some(ToConn::Lifecycle(change))) => connection.lifecycle(change, now),
             Woken::Socket(News::Opened(socket)) => connection.opened(socket, now),
             Woken::Socket(News::Received(socket, bytes)) => {
                 connection.received(socket, &bytes, now)

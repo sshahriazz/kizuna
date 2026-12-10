@@ -32,7 +32,8 @@
 //!
 //! - the connection: its status, what screen readers hear when it drops
 //!   and comes back, the outbox, "Slow down" after going too fast, an old
-//!   build, Developer → Network (`events`);
+//!   build, Developer → Network (`events`); the computer sleeping and
+//!   waking and a new network (`lifecycle`, C5.2);
 //! - every signed-in connection starts from the server's lists again
 //!   (workspaces, opened workspaces' channels, subscriptions, preferences,
 //!   the sessions list once asked for) and catches up on history. The
@@ -83,6 +84,7 @@ mod identity;
 mod intent;
 mod intents;
 mod kinds;
+mod lifecycle;
 mod media;
 mod messages;
 mod messaging;
@@ -164,6 +166,8 @@ pub struct Engine {
     queued: BTreeSet<CommandId>,
     /// Refused for going too fast: nothing more until then.
     slow_until: Option<Moment>,
+    /// The app sleeps ([`Intent::Lifecycle`]): nothing is timed.
+    suspended: bool,
     /// Every command on its way, kept to go again by the retry policy.
     retrying: Retrying,
     /// Who is signed in (live).
@@ -220,6 +224,7 @@ impl Engine {
             pending: BTreeSet::new(),
             queued: BTreeSet::new(),
             slow_until: None,
+            suspended: false,
             retrying: Retrying::default(),
             account,
             signed_out: None,
@@ -320,9 +325,11 @@ impl Engine {
             Intent::ReadState(intent) => self.readstate(intent, now),
             Intent::Media(intent) => self.media(intent, now),
             Intent::RetryNow => {
+                self.suspended = false;
                 self.backend.retry_now(now);
                 Outcome::Done
             }
+            Intent::Lifecycle(change) => self.lifecycle(change, now),
             Intent::Simulate { simulation } => self.simulate(simulation, now),
             Intent::SignedIn { account } => self.signed_in(account),
             Intent::PrincipalChanged { principal } => self.principal_changed(principal),
@@ -355,9 +362,13 @@ impl Engine {
     /// event, the end of "Slow down", a failed command going again
     /// ([`retry`]), a send waiting for its channel's slow mode,
     /// someone's typing signal ending, the read marks waiting to go, or an
-    /// upload going again.
+    /// upload going again. `None` while the app sleeps
+    /// ([`Intent::Lifecycle`]): waking polls.
     #[must_use]
     pub fn next_wake(&self) -> Option<Moment> {
+        if self.suspended {
+            return None;
+        }
         [
             self.backend.next_wake(),
             self.slow_until,

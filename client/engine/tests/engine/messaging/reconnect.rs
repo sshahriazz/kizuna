@@ -4,7 +4,7 @@
 //! than its log), or a resync that failed, catches up by pages after the
 //! run, as before deltas.
 
-use kizuna_client_core::backend::{ApiError, ErrorCode, HistoryAnchor};
+use kizuna_client_core::backend::{ApiError, ErrorCode, HistoryAnchor, Lifecycle};
 
 use super::*;
 
@@ -109,4 +109,22 @@ fn a_failed_resync_catches_up_by_pages() {
     script.say(Event::Reply(resync, Err(refused.into())));
     e.poll(at(3));
     assert_eq!(pages(&script), [HistoryAnchor::After(3)]);
+}
+
+/// Waking from sleep (C5.2) catches up the same way: nothing goes while
+/// asleep or before the connection that opens on waking is welcomed, then
+/// one resync from where each channel is.
+#[test]
+fn waking_from_sleep_resyncs() {
+    let (mut e, script) = opened();
+    e.handle(Intent::Lifecycle(Lifecycle::Suspend), at(2));
+    script.say(Event::Status(Status::Suspended));
+    e.poll(at(2));
+    let later = 2 + 3_600_000;
+    e.handle(Intent::Lifecycle(Lifecycle::Resume), at(later));
+    script.say(Event::Status(Status::Connecting));
+    e.poll(at(later));
+    assert!(script.take_sent().is_empty(), "nothing before the welcome");
+    let (_, pages) = reconnect(&mut e, &script, later + 1);
+    assert!(pages.is_empty(), "no pages: {pages:?}");
 }

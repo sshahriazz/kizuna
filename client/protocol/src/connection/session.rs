@@ -28,6 +28,9 @@ pub(super) struct Session {
     /// Pings on their way, by id: when each went.
     pings: BTreeMap<u64, Moment>,
     next_ping: u64,
+    /// A network change's check (C5.2): its ping, and when it must be
+    /// answered by.
+    check: Option<(u64, Moment)>,
 }
 
 impl Session {
@@ -50,6 +53,39 @@ impl Session {
     /// A server silent this long is gone (2½ intervals).
     fn silence_limit(&self) -> Duration {
         self.heartbeat.saturating_mul(5) / 2
+    }
+
+    /// The next beat, or a check's deadline if sooner.
+    pub(super) fn next_wake(&self) -> Moment {
+        self.check
+            .map_or(self.next_beat, |(_, by)| by.min(self.next_beat))
+    }
+
+    /// A check's ping went unanswered past its deadline: the connection is
+    /// dead.
+    pub(super) fn unchecked(&self, now: Moment) -> bool {
+        self.check.is_some_and(|(_, by)| now >= by)
+    }
+
+    /// Starts a check answered by `by`: its ping's id, to write now.
+    /// `None` while one runs (a burst of changes sends one ping).
+    pub(super) fn start_check(&mut self, now: Moment, by: Moment) -> Option<u64> {
+        if self.check.is_some() {
+            return None;
+        }
+        self.next_ping = self.next_ping.wrapping_add(1) | PING_BIT;
+        self.pings.insert(self.next_ping, now);
+        self.check = Some((self.next_ping, by));
+        Some(self.next_ping)
+    }
+
+    /// Ping `id` answered: when it went, if it was on its way (a check it
+    /// was ends: the connection is alive).
+    fn pong(&mut self, id: u64) -> Option<Moment> {
+        if self.check.is_some_and(|(check, _)| check == id) {
+            self.check = None;
+        }
+        self.pings.remove(&id)
     }
 }
 
@@ -99,6 +135,7 @@ impl Connection {
             last_heard: now,
             pings: BTreeMap::new(),
             next_ping: PING_BIT,
+            check: None,
         });
     }
 
@@ -115,7 +152,7 @@ impl Connection {
         };
         match received.body {
             Some(Body::Reply(answer)) if answer.req_id & PING_BIT != 0 => {
-                if let Some(sent) = session.pings.remove(&answer.req_id) {
+                if let Some(sent) = session.pong(answer.req_id) {
                     self.emit(Event::Status(Status::Connected { rtt: now - sent }));
                 }
             }

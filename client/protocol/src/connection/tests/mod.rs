@@ -16,6 +16,7 @@ use crate::wire::ClientInfo;
 
 mod bounds;
 mod control_frames;
+mod lifecycle;
 mod opening;
 mod outbox;
 mod session;
