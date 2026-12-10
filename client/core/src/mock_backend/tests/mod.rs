@@ -20,6 +20,7 @@ mod conversation;
 mod directory;
 mod discover;
 mod keeping;
+mod media;
 mod members;
 mod message_changes;
 mod messaging;

@@ -188,8 +188,8 @@ pub struct ChannelHead {
 }
 
 /// A person as others see them (the catalog's `Profile`): 6.1's names,
-/// and what they say of themselves (3.4) and their status (8.4). Their
-/// picture is C24's.
+/// and what they say of themselves (3.4), their status (8.4) and their
+/// picture (11.5, C24).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Profile {
     pub id: PersonId,
@@ -209,6 +209,10 @@ pub struct Profile {
     /// Their custom status; `None` when none, or once it expired at the
     /// server.
     pub status: Option<CustomStatus>,
+    /// Their uploaded picture (the catalog's `Profile.avatar_asset_id`),
+    /// read like a file (`media.authorize_downloads`); `None`: their
+    /// initials on [`Profile::picture_colour`].
+    pub avatar: Option<super::AttachmentId>,
 }
 
 /// What a message's author is called when nothing is known about them.
@@ -228,6 +232,7 @@ impl Profile {
             timezone: String::new(),
             picture_colour: None,
             status: None,
+            avatar: None,
         }
     }
 

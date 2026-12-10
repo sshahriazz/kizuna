@@ -16,6 +16,8 @@ pub use wire::Departure;
 /// Limits and the server's words for the directory's commands, for forms
 /// to check before sending and to show what the server would.
 pub mod limits {
+    /// A workspace icon that isn't one (11.5, C24).
+    pub use kizuna_contract_directory::BAD_ICON;
     pub use kizuna_contract_directory::category::{BAD_LANGUAGE, LANGUAGE_TAG_MAX, language_tag};
     pub use kizuna_contract_directory::discover::{
         DISCOVER_PAGE_DEFAULT, DISCOVER_PAGE_MAX, DISCOVER_QUERY_MAX, HIDDEN_PAGE_MAX, NOT_LISTED,
@@ -44,11 +46,14 @@ pub struct WorkspaceAbout {
     pub category: WorkspaceCategory,
     /// A BCP 47 tag (`pt-BR`); empty: not given.
     pub language: String,
+    /// Its uploaded icon (11.5, C24), read like a file; `None`: its
+    /// initials on the icon colour.
+    pub icon: Option<super::AttachmentId>,
 }
 
 /// A change to a workspace's settings (`directory.update_workspace`):
-/// what is set changes, the rest stays. Its picture, a team's default
-/// channels and link cards come with their slices (C24, C21, C22).
+/// what is set changes, the rest stays. A team's default channels and
+/// link cards come with their slices (C21, C22).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkspaceChange {
     pub workspace: WorkspaceId,
@@ -57,6 +62,9 @@ pub struct WorkspaceChange {
     pub description: Option<String>,
     /// `Some(None)`: back to the default colour.
     pub icon_colour: Option<Option<u32>>,
+    /// An icon picture of this workspace the person uploaded
+    /// (`media.begin_picture`, C24); `Some(None)` removes the icon.
+    pub icon: Option<Option<super::AttachmentId>>,
     /// Where new members land: a channel every member can see.
     pub default_channel: Option<ChannelId>,
     /// The owner's, a community's only.
@@ -76,6 +84,7 @@ impl WorkspaceChange {
             name: None,
             description: None,
             icon_colour: None,
+            icon: None,
             default_channel: None,
             visibility: None,
             category: None,

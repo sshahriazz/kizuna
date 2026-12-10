@@ -191,6 +191,7 @@ fn profile(p: profiles::Profile) -> Result<Profile, IdError> {
         timezone: p.timezone,
         picture_colour: p.picture_colour,
         status,
+        avatar: super::ids::maybe_id(&p.avatar_id)?,
         ..Profile::new(id(&p.principal_id)?, p.username, p.display_name)
     })
 }

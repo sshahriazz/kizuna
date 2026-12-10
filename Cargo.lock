@@ -3969,6 +3969,7 @@ dependencies = [
  "kizuna-contract-conversation",
  "kizuna-contract-directory",
  "kizuna-contract-identity",
+ "kizuna-contract-media",
  "kizuna-contract-messaging",
  "kizuna-contract-readstate",
 ]
@@ -3982,6 +3983,7 @@ dependencies = [
  "kizuna-contract-directory",
  "kizuna-contract-envelope",
  "kizuna-contract-identity",
+ "kizuna-contract-media",
  "kizuna-contract-messaging",
  "kizuna-contract-readstate",
  "serde",
@@ -4017,6 +4019,7 @@ dependencies = [
  "kizuna-contract-envelope",
  "kizuna-contract-health",
  "kizuna-contract-identity",
+ "kizuna-contract-media",
  "kizuna-contract-messaging",
  "rustls",
  "serde",
@@ -4038,6 +4041,7 @@ dependencies = [
  "kizuna-contract-directory",
  "kizuna-contract-envelope",
  "kizuna-contract-identity",
+ "kizuna-contract-media",
  "kizuna-contract-messaging",
  "kizuna-contract-readstate",
 ]

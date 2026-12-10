@@ -10,6 +10,7 @@ mod error;
 mod gateway;
 mod identity;
 mod ids;
+mod media;
 mod messaging;
 mod readstate;
 
@@ -19,6 +20,7 @@ use kizuna_contract_envelope::{Any, Body, Frame, Message, frame};
 
 pub use self::error::api_error;
 pub use self::gateway::{ClientInfo, hello, server_info, signed_out_reason};
+pub use self::media::uploaded_file;
 
 /// A command as the gateway takes it: its type and payload.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,6 +73,7 @@ pub fn request(command: &Command) -> Request {
         Command::Conversation(c) => conversation::request(c),
         Command::Messaging(c) => messaging::request(c),
         Command::ReadState(c) => readstate::request(c),
+        Command::Media(c) => media::request(c),
     }
 }
 
@@ -124,6 +127,7 @@ fn answered(command: &Command, any: &Any) -> Result<Reply, Fault> {
         Command::Conversation(c) => conversation::reply(c, any).map(Reply::Conversation),
         Command::Messaging(c) => messaging::reply(c, any).map(Reply::Messaging),
         Command::ReadState(c) => readstate::reply(c, any).map(Reply::ReadState),
+        Command::Media(c) => media::reply(c, any).map(Reply::Media),
     }
 }
 

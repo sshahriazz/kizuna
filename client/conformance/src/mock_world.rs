@@ -7,10 +7,11 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use kizuna_client_core::backend::media::{MediaError, MediaFile, TransferFailure, UploadTicket};
 use kizuna_client_core::backend::{
-    Backend, ChannelId, Command, CommandId, Event, Id, Invite, MOCK_EPOCH_MS, MockBackend, Moment,
-    PersonId, PersonalInvite, Simulation, Status, Workspace, WorkspaceAbout, WorkspaceId,
-    WorkspaceKind, WorkspaceVisibility,
+    AttachmentId, Backend, ChannelId, Command, CommandId, Event, Id, Invite, MOCK_EPOCH_MS,
+    MessageId, MockBackend, Moment, PersonId, PersonalInvite, Simulation, Status, Workspace,
+    WorkspaceAbout, WorkspaceId, WorkspaceKind, WorkspaceVisibility,
 };
 use kizuna_client_core::mock::{ME_ID, person_id, person_with_id};
 use kizuna_contract_directory::invites::code_from;
@@ -278,5 +279,41 @@ impl World for MockWorld {
             id,
             find: p.username.to_owned(),
         })
+    }
+
+    fn upload(
+        &mut self,
+        ticket: &UploadTicket,
+        bytes: &[u8],
+    ) -> Result<MediaFile, TransferFailure> {
+        self.mock
+            .borrow_mut()
+            .upload(ticket.file, &ticket.token, bytes)
+            .map_err(refused)
+    }
+
+    fn download(&mut self, path: &str) -> Result<Vec<u8>, TransferFailure> {
+        self.mock.borrow().download(path).map_err(refused)
+    }
+
+    fn send_files(
+        &mut self,
+        channel: ChannelId,
+        files: &[AttachmentId],
+    ) -> Result<MessageId, Failure> {
+        self.mock
+            .borrow_mut()
+            .send_files(channel, files)
+            .ok_or_else(|| Failure::new(format!("{files:?} couldn't go in {channel}")))
+    }
+}
+
+/// The mock's refusal, as the host reads the endpoint's (it never says
+/// "busy").
+fn refused(e: MediaError) -> TransferFailure {
+    TransferFailure {
+        code: Some(e.code),
+        message: e.message,
+        retry_after: None,
     }
 }

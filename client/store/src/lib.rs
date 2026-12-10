@@ -14,8 +14,10 @@
 //! - **Driven** by the engine (`kizuna-client-engine`; docs/CLIENT-WORK.md,
 //!   C1.1 and C1.2), which owns them.
 
+mod channel_files;
 mod channel_store;
 mod dm_store;
+mod downloads;
 mod draft_store;
 mod forum_store;
 mod held_store;
@@ -33,10 +35,13 @@ mod sessions;
 mod settings;
 mod thread_store;
 mod typing_store;
+mod uploads;
 mod workspaces;
 
+pub use channel_files::ChannelFiles;
 pub use channel_store::Channels;
 pub use dm_store::Dms;
+pub use downloads::Downloads;
 pub use draft_store::Drafts;
 pub use forum_store::Forums;
 pub use held_store::HeldMessages;
@@ -57,6 +62,7 @@ pub use sessions::{DeviceSessions, SessionsAnswer};
 pub use settings::Settings;
 pub use thread_store::Threads;
 pub use typing_store::{TypingLine, TypingNow};
+pub use uploads::{BEGINS_MAX, Upload, UploadFor, UploadId, UploadState, UploadStep, Uploads};
 pub use workspaces::Workspaces;
 
 /// A test's id named `name`: its letters as the id's bytes (zeros after),

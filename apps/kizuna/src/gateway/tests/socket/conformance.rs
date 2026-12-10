@@ -16,18 +16,20 @@
 //! do by hand).
 
 use std::rc::Rc;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use kizuna_client_conformance::{
     Conn, Failure, Gap, Invited, Listed, Person, Theirs, World, ensure, run_all, want,
 };
+use kizuna_client_core::backend::media::{MediaFile, TransferFailure, UploadTicket};
 use kizuna_client_core::backend::{
-    ChannelId, DirectoryCommand, DirectoryReply, Id, PersonId, WorkspaceChange, WorkspaceId,
-    WorkspaceKind,
+    AttachmentId, ChannelId, DirectoryCommand, DirectoryReply, Id, MessageId, PersonId,
+    WorkspaceChange, WorkspaceId, WorkspaceKind,
 };
-use kizuna_client_host_native::LiveBackend;
+use kizuna_client_host_native::{LiveBackend, media};
 use kizuna_contract_access::moderation;
 use kizuna_contract_envelope::WS_PATH;
+use kizuna_contract_messaging as messaging;
 
 use super::DbNode;
 
@@ -367,6 +369,54 @@ impl World for LiveWorld {
             id: joiner.id,
             find: joiner.name,
         })
+    }
+
+    fn upload(
+        &mut self,
+        ticket: &UploadTicket,
+        bytes: &[u8],
+    ) -> Result<MediaFile, TransferFailure> {
+        // As the app's host streams a file: from a reader, never stopped.
+        let size = bytes.len() as u64;
+        let stop = AtomicBool::new(false);
+        media::upload(&self.server.base, ticket, bytes, size, &stop, |_| {})
+    }
+
+    fn download(&mut self, path: &str) -> Result<Vec<u8>, TransferFailure> {
+        let mut read = Vec::new();
+        let stop = AtomicBool::new(false);
+        media::download(&self.server.base, path, &mut read, 1 << 20, &stop)?;
+        Ok(read)
+    }
+
+    fn send_files(
+        &mut self,
+        channel: ChannelId,
+        files: &[AttachmentId],
+    ) -> Result<MessageId, Failure> {
+        // What the app will send once it attaches files (F-C24): a
+        // message with its files.
+        let asked = messaging::SendMessage {
+            channel_id: uuid_of(channel).as_bytes().to_vec(),
+            body: Some(messaging::Body {
+                text: "Files.".into(),
+                rich: None,
+            }),
+            attachment_ids: files.iter().map(|f| f.to_wire()).collect(),
+            ..messaging::SendMessage::default()
+        };
+        let posted = self
+            .server
+            .rt
+            .block_on(
+                self.server
+                    .node
+                    .workspaces
+                    .send_message(uuid_of(self.who.id), &asked),
+            )
+            .map_err(|e| Failure::new(format!("sending {files:?} in {channel}: {e:?}")))?;
+        self.server.settle();
+        MessageId::from_wire(&posted.message.id).map_err(|e| Failure::new(format!("{e:?}")))
     }
 }
 

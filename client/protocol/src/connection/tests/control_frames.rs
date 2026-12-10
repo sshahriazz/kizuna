@@ -77,10 +77,10 @@ fn a_build_too_old_stops_until_retry() {
         told,
         [
             Output::Abandon(socket),
-            Output::Event(Event::UpdateRequired {
+            Output::Event(Box::new(Event::UpdateRequired {
                 min_client_version: "9.0.0".to_owned(),
                 release_url: "https://example.test/r".to_owned(),
-            }),
+            })),
         ]
     );
     assert_eq!(rig.conn.next_wake(), None, "no new attempt by itself");
@@ -91,7 +91,7 @@ fn a_build_too_old_stops_until_retry() {
     assert_eq!(
         rig.take(),
         [
-            Output::Event(Event::Status(Status::Connecting)),
+            Output::Event(Box::new(Event::Status(Status::Connecting))),
             Output::Open(rig.socket),
         ]
     );
@@ -108,7 +108,7 @@ fn a_build_too_old_stops_until_retry() {
     assert_eq!(
         rig.take(),
         [
-            Output::Event(Event::Status(Status::Connecting)),
+            Output::Event(Box::new(Event::Status(Status::Connecting))),
             Output::Open(rig.socket),
         ]
     );
@@ -126,8 +126,8 @@ fn a_session_the_server_refuses_signs_out_and_reconnects_without_it() {
         told,
         [
             Output::Abandon(first),
-            Output::Event(Event::SignedOut(SignedOutReason::Expired)),
-            Output::Event(Event::Status(Status::Connecting)),
+            Output::Event(Box::new(Event::SignedOut(SignedOutReason::Expired))),
+            Output::Event(Box::new(Event::Status(Status::Connecting))),
             Output::Open(rig.socket),
         ]
     );
@@ -165,7 +165,7 @@ fn a_new_session_reconnects_at_once() {
         out,
         [
             Output::Close(open),
-            Output::Event(Event::Status(Status::Connecting)),
+            Output::Event(Box::new(Event::Status(Status::Connecting))),
             Output::Open(rig.socket),
         ]
     );

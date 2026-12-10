@@ -9,12 +9,14 @@
 mod conversation;
 mod directory;
 mod identity;
+mod media;
 mod messaging;
 mod readstate;
 
 pub use self::conversation::*;
 pub use self::directory::*;
 pub use self::identity::*;
+pub use self::media::*;
 pub use self::messaging::*;
 pub use self::readstate::*;
 
@@ -33,6 +35,8 @@ pub enum Command {
     Messaging(MessagingCommand),
     /// Read state, the inbox and notification preferences (C23).
     ReadState(ReadStateCommand),
+    /// Files, previews and pictures (C24).
+    Media(MediaCommand),
 }
 
 /// The server's answer to a command that worked, by context: a
@@ -46,4 +50,5 @@ pub enum Reply {
     Conversation(ConversationReply),
     Messaging(MessagingReply),
     ReadState(ReadStateReply),
+    Media(MediaReply),
 }

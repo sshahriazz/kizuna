@@ -104,6 +104,15 @@ impl MockBackend {
         patch: &ProfilePatch,
     ) -> Result<IdentityReply, ApiError> {
         let change = profiles::checked(&patch.0).map_err(invalid)?;
+        // Its picture (11.5, C24): one the person uploaded, or none.
+        if let Some(next) = change.avatar {
+            let next = next.map(crate::backend::AttachmentId::from_bytes);
+            let kind = (crate::backend::media::PictureKind::Avatar, None);
+            if !self.swap_picture(kind, self.people.me.avatar, next) {
+                return Err(invalid(profiles::BAD_AVATAR));
+            }
+            self.people.me.avatar = next;
+        }
         let me = &mut self.people.me;
         if let Some(name) = change.display_name {
             me.display_name = name;

@@ -22,6 +22,7 @@ kizuna-contract-directory.workspace = true
 kizuna-contract-conversation.workspace = true
 kizuna-contract-messaging.workspace = true
 kizuna-contract-readstate.workspace = true
+kizuna-contract-media.workspace = true
 
 # Spelled out, not `[lints] workspace = true`: Cargo refuses local lints
 # beside it, and portable crates add four. So this is [workspace.lints]

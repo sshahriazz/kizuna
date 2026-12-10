@@ -43,6 +43,8 @@ webpki-roots.workspace = true
 base64.workspace = true
 # The live backend's socket tests write messaging frames (slice 6.3).
 kizuna-contract-messaging.workspace = true
+# The media tests answer an upload with a file (C24).
+kizuna-contract-media.workspace = true
 
 [lints]
 workspace = true

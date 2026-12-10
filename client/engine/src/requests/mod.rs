@@ -2,11 +2,12 @@
 //! the engine names no `Command` variant, the app hands the engine intents
 //! and never a command, and replies are matched by the stores
 //! (`kizuna-client-store`), so a change to the command enums touches this
-//! folder only (messaging's in `messaging`). Retry, by hand or by the
+//! folder only (messaging's in `messaging`, media's in `media`). Retry, by hand or by the
 //! policy ([`crate::retry`]), sends the same command again under its
 //! first id: built here too. The one other place naming variants is
 //! `kinds`, which only reads them to say how each command may go again.
 
+mod media;
 mod messaging;
 
 use kizuna_client_core::backend::{
@@ -16,6 +17,7 @@ use kizuna_client_core::backend::{
     RevokeTarget, TagDraft, ThreadsQuery, WorkspaceChange, WorkspaceId, WorkspaceKind,
 };
 
+pub(crate) use self::media::*;
 pub(crate) use self::messaging::*;
 pub(crate) mod readstate;
 

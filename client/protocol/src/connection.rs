@@ -96,8 +96,8 @@ pub enum Output {
     Close(Socket),
     /// Let it go at once, no goodbye (or stop opening it).
     Abandon(Socket),
-    /// For the app.
-    Event(Event),
+    /// For the app (boxed: an event is far bigger than the rest).
+    Event(Box<Event>),
     /// For the host's log: what this build couldn't read, and why; never
     /// its contents.
     Warn(String),
@@ -465,7 +465,7 @@ impl Connection {
     }
 
     fn emit(&mut self, event: Event) {
-        self.out.push_back(Output::Event(event));
+        self.out.push_back(Output::Event(Box::new(event)));
     }
 
     fn warn(&mut self, message: String) {

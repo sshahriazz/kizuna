@@ -45,14 +45,15 @@ pub use mock_world::MockWorld;
 pub use world::{Gap, Invited, Listed, Person, Theirs, World};
 
 use kizuna_client_core::backend::{
-    Command, ConversationCommand, DirectoryCommand, IdentityCommand, MessagingCommand,
-    ReadStateCommand,
+    Command, ConversationCommand, DirectoryCommand, IdentityCommand, MediaCommand,
+    MessagingCommand, ReadStateCommand,
 };
 use kizuna_contract_conversation::{
     self as conversation, details, forums, group_dms, joining, search, settings, threads,
 };
 use kizuna_contract_directory::{self as directory, discover};
 use kizuna_contract_identity::{people, preferences, presence, profiles, sessions, status};
+use kizuna_contract_media as media;
 use kizuna_contract_messaging::{
     self as messaging, drafts, edits, held, pins, reactions, saved, scheduled,
     search as message_search, stats, typing,
@@ -77,7 +78,7 @@ pub fn scenarios() -> Vec<Scenario> {
 
 /// Every command the client speaks to a server, by its wire name: each
 /// must be sent by some scenario.
-pub const COMMANDS: [&str; 88] = [
+pub const COMMANDS: [&str; 94] = [
     "gateway.ping",
     sessions::FETCH_SESSIONS,
     sessions::REVOKE_SESSION,
@@ -166,6 +167,12 @@ pub const COMMANDS: [&str; 88] = [
     readstate::SET_NOTIFICATIONS_READ,
     readstate::FETCH_NOTIFICATION_PREFS,
     readstate::SET_NOTIFICATION_PREFS,
+    media::BEGIN_UPLOAD,
+    media::BEGIN_PREVIEW,
+    media::BEGIN_PICTURE,
+    media::CANCEL_UPLOAD,
+    media::AUTHORIZE_DOWNLOADS,
+    media::FETCH_CHANNEL_FILES,
 ];
 
 /// `command`'s wire name. Every variant is named here, so a new command
@@ -237,6 +244,7 @@ pub fn command_name(command: &Command) -> &'static str {
         },
         Command::Messaging(c) => messaging_name(c),
         Command::ReadState(c) => readstate_name(c),
+        Command::Media(c) => media_name(c),
     }
 }
 
@@ -282,6 +290,18 @@ fn readstate_name(command: &ReadStateCommand) -> &'static str {
         C::SetNotificationsRead { .. } => readstate::SET_NOTIFICATIONS_READ,
         C::FetchNotificationPrefs => readstate::FETCH_NOTIFICATION_PREFS,
         C::SetNotificationPrefs(_) => readstate::SET_NOTIFICATION_PREFS,
+    }
+}
+
+fn media_name(command: &MediaCommand) -> &'static str {
+    use MediaCommand as C;
+    match command {
+        C::BeginUpload { .. } => media::BEGIN_UPLOAD,
+        C::BeginPreview(_) => media::BEGIN_PREVIEW,
+        C::BeginPicture(_) => media::BEGIN_PICTURE,
+        C::CancelUpload { .. } => media::CANCEL_UPLOAD,
+        C::AuthorizeDownloads { .. } => media::AUTHORIZE_DOWNLOADS,
+        C::FetchChannelFiles(_) => media::FETCH_CHANNEL_FILES,
     }
 }
 

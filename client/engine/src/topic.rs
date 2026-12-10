@@ -109,6 +109,15 @@ pub enum Topic {
     /// schedule, the email digest), with loading and failure
     /// ([`crate::Engine::notifications`]).
     NotificationPrefs,
+    /// The files being uploaded, with their progress and failures
+    /// ([`crate::Engine::uploads`], C24).
+    Uploads,
+    /// The download links given and the files refused
+    /// ([`crate::Engine::downloads`]).
+    Downloads,
+    /// One channel's files, with loading and failure
+    /// (`engine.channel_files().files(channel)`).
+    ChannelFiles(ChannelId),
 }
 
 /// How many times a topic has changed, as the engine-wide count of

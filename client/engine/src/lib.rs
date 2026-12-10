@@ -83,6 +83,7 @@ mod identity;
 mod intent;
 mod intents;
 mod kinds;
+mod media;
 mod messages;
 mod messaging;
 mod output;
@@ -114,6 +115,7 @@ pub use conversation::ConversationIntent;
 pub use directory::DirectoryIntent;
 pub use identity::IdentityIntent;
 pub use intent::{Intent, Outcome};
+pub use media::{MadePreview, MediaIntent};
 pub use messaging::MessagingIntent;
 pub use output::{Effect, Notice, Update};
 pub use readstate::ReadStateIntent;
@@ -189,6 +191,8 @@ pub struct Engine {
     /// Read state, the inbox and the notification preferences (C23).
     read_states: ReadStates,
     notifications: Notifications,
+    /// Uploads, download links and channels' files (C24).
+    media: media::Media,
     topics: Topics,
     /// For the next poll's [`Update`].
     effects: Vec<Effect>,
@@ -239,6 +243,7 @@ impl Engine {
             typing: TypingNow::default(),
             read_states: ReadStates::default(),
             notifications: Notifications::default(),
+            media: media::Media::default(),
             topics: Topics::default(),
             effects: Vec::new(),
             notices: Vec::new(),
@@ -313,6 +318,7 @@ impl Engine {
             Intent::Conversation(intent) => self.conversation(intent, now),
             Intent::Messaging(intent) => self.messaging(intent, now),
             Intent::ReadState(intent) => self.readstate(intent, now),
+            Intent::Media(intent) => self.media(intent, now),
             Intent::RetryNow => {
                 self.backend.retry_now(now);
                 Outcome::Done
@@ -335,6 +341,7 @@ impl Engine {
         self.messages.slow_modes_end(now);
         self.typing_ends(now);
         self.release(now);
+        self.uploads_due(now);
         self.settle(now);
         Update {
             topics: self.topics.take(),
@@ -347,7 +354,8 @@ impl Engine {
     /// When to poll next if nothing else happens first: the backend's next
     /// event, the end of "Slow down", a failed command going again
     /// ([`retry`]), a send waiting for its channel's slow mode,
-    /// someone's typing signal ending, or the read marks waiting to go.
+    /// someone's typing signal ending, the read marks waiting to go, or an
+    /// upload going again.
     #[must_use]
     pub fn next_wake(&self) -> Option<Moment> {
         [
@@ -356,6 +364,7 @@ impl Engine {
             self.next_release(),
             self.typing.next_expiry(),
             self.read_states.due(),
+            self.media.next_wake(),
         ]
         .into_iter()
         .flatten()

@@ -25,7 +25,8 @@
 //! forums, C21; `messaging`: what a send carries, edits, reactions, pins,
 //! saved and scheduled messages, drafts, held messages, typing, search and
 //! resync, C22; `readstate`: read state, the inbox and notification
-//! preferences, C23), all re-exported here.
+//! preferences, C23; `media`: files, previews and pictures, C24), all
+//! re-exported here.
 
 use std::sync::Arc;
 
@@ -48,6 +49,7 @@ pub use self::directory::{
 pub use self::error::*;
 pub use self::id::*;
 pub use self::layout::{LayoutPatch, LayoutState};
+pub use self::media::{AttachmentId, MediaFile};
 pub use self::message::*;
 pub use self::messaging::{
     ChannelCursor, ChannelDelta, ChannelDeltas, Draft, DraftChange, DraftHead, DraftPushed,
@@ -91,6 +93,7 @@ pub mod directory;
 mod error;
 mod id;
 pub mod layout;
+pub mod media;
 mod message;
 pub mod messaging;
 pub mod people;

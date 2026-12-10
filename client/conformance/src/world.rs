@@ -4,7 +4,10 @@
 //! their own connections, and the server's own test doors (its relay, its
 //! roles, its clock in the database).
 
-use kizuna_client_core::backend::{ChannelId, PersonId, WorkspaceId, WorkspaceKind};
+use kizuna_client_core::backend::media::{MediaFile, TransferFailure, UploadTicket};
+use kizuna_client_core::backend::{
+    AttachmentId, ChannelId, MessageId, PersonId, WorkspaceId, WorkspaceKind,
+};
 
 use crate::{Conn, Failure};
 
@@ -140,4 +143,30 @@ pub trait World {
         code: &str,
         channel: ChannelId,
     ) -> Result<Person, Failure>;
+
+    /// `bytes` sent to the upload endpoint with `ticket`, as the desktop's
+    /// host streams a file (C24; the mock's test hook, or HTTP to the
+    /// server): the file the server answers with.
+    ///
+    /// # Errors
+    /// The endpoint's refusal.
+    fn upload(&mut self, ticket: &UploadTicket, bytes: &[u8])
+    -> Result<MediaFile, TransferFailure>;
+
+    /// What download link `path` reads on the download endpoint.
+    ///
+    /// # Errors
+    /// The endpoint's refusal.
+    fn download(&mut self, path: &str) -> Result<Vec<u8>, TransferFailure>;
+
+    /// The person sends `files` (theirs, uploaded) in `channel` with a
+    /// message, as the app will once it attaches files: the message's id.
+    ///
+    /// # Errors
+    /// It couldn't be sent.
+    fn send_files(
+        &mut self,
+        channel: ChannelId,
+        files: &[AttachmentId],
+    ) -> Result<MessageId, Failure>;
 }

@@ -123,6 +123,9 @@ pub enum Intent {
     /// Marking read, the read states, the inbox and the notification
     /// preferences (C23, [`ReadStateIntent`]).
     ReadState(ReadStateIntent),
+    /// Files attached and uploaded, their previews, new pictures, download
+    /// links and a channel's files (C24, [`crate::MediaIntent`]).
+    Media(crate::MediaIntent),
 
     // ── The connection ──────────────────────────────────────────────────
     /// Connect now instead of waiting for the next attempt (Retry; also
@@ -159,6 +162,9 @@ pub enum Outcome {
     Sent(CommandId),
     /// Your message shows, on its way, as `LocalId`.
     Posted(LocalId),
+    /// The file (or picture) is on the uploads list as this, begun
+    /// ([`crate::Engine::uploads`]).
+    Attached(kizuna_client_store::UploadId),
     /// Checked here and refused: nothing went.
     Refused(Refusal),
 }

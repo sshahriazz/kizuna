@@ -165,7 +165,7 @@ fn events(outputs: &[Output]) -> Vec<Event> {
     outputs
         .iter()
         .filter_map(|o| match o {
-            Output::Event(e) => Some(e.clone()),
+            Output::Event(e) => Some(Event::clone(e)),
             _ => None,
         })
         .collect()

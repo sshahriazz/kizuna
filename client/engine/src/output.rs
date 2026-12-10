@@ -55,6 +55,22 @@ pub enum Effect {
     EndSession { account: StoredSession },
     /// Something for the host's log, never shown (data that didn't fit).
     Warn(String),
+    /// Stream upload `upload`'s bytes from `source` (C24): exactly
+    /// `size_bytes` of them to `ticket.path` on the server's address, with
+    /// `Authorization: Bearer` its token, never all in memory; then say how
+    /// far it got and how it ended (`MediaIntent::UploadProgress`,
+    /// `UploadFinished`). Its `Debug` hides the token.
+    Upload {
+        upload: kizuna_client_store::UploadId,
+        source: String,
+        ticket: kizuna_client_core::backend::media::UploadTicket,
+        size_bytes: u64,
+    },
+    /// Stop streaming upload `upload` (removed, or signed out): how it
+    /// ends is no longer wanted.
+    StopUpload {
+        upload: kizuna_client_store::UploadId,
+    },
 }
 
 /// Something that happened once, which a view may wait for (a dialog for

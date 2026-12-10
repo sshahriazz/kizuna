@@ -16,6 +16,8 @@
 //!   port and PKCE; [`invite_preview`] (slice 4.2): an invite before
 //!   signing in.
 //! - [`keychain`]: core's `Vault` in the OS keychain (slice 3.1).
+//! - [`media`] (C24, slice 11.1): files streamed up to the upload endpoint
+//!   and down from a download link.
 //! - [`prefs`] (slice 1.9): small state kept in files between runs.
 //!
 //! The portable logic (types, rules, the mock, the sign-in link) is in
@@ -27,6 +29,7 @@ pub mod health;
 pub mod invite_preview;
 pub mod keychain;
 pub mod live_backend;
+pub mod media;
 pub mod prefs;
 pub mod sign_in;
 

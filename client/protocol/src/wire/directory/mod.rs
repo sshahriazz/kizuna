@@ -185,6 +185,12 @@ fn update(change: &WorkspaceChange) -> directory::UpdateWorkspace {
         }),
         category: change.category.map(Into::into),
         language: change.language.clone(),
+        icon_id: change
+            .icon
+            .flatten()
+            .map(|i| i.to_wire())
+            .unwrap_or_default(),
+        clear_icon: change.icon == Some(None),
         ..directory::UpdateWorkspace::default()
     }
 }
@@ -216,6 +222,7 @@ fn workspace(w: directory::Workspace) -> Result<Workspace, IdError> {
             description: w.description,
             icon_colour: w.icon_colour,
             language: w.language,
+            icon: super::ids::maybe_id(&w.icon_id)?,
         },
         slug: w.slug,
         name: w.name,

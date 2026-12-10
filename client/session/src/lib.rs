@@ -24,7 +24,8 @@
 //!   ([`Session::announcement`], drawn by the app as a live region),
 //!   keeping and forgetting the session in the vault (the OS keychain),
 //!   wiping this device's state for the person ([`Prefs::account`]), and
-//!   ending a session at the server off the UI thread. The host supplies
+//!   ending a session at the server off the UI thread, and streaming
+//!   uploads on threads of their own (`transfers`). The host supplies
 //!   what the engine never holds: the server's address, the vault, the
 //!   state folder and the identity host.
 //!
@@ -42,6 +43,7 @@ mod live;
 mod reads;
 mod render_count;
 mod screen_state;
+mod transfers;
 mod views;
 mod watch;
 
@@ -180,6 +182,14 @@ pub enum SessionEvent {
     /// The server says this device may post an OS notification: post it
     /// if [`Engine::should_notify`] agrees.
     Alert(Box<kizuna_client_core::backend::Alert>),
+    /// The files being uploaded changed (one attached, further along,
+    /// ready, failed or removed): [`Session::uploads`].
+    Uploads,
+    /// Download links arrived or were refused: [`Session::downloads`].
+    Downloads,
+    /// `channel`'s files changed (a page arrived or failed, or the list
+    /// was forgotten): [`Session::channel_files`].
+    ChannelFiles { channel: ChannelId },
 }
 
 /// Something screen readers should hear now.
@@ -226,6 +236,8 @@ pub struct Session {
     keep_failed: Option<String>,
     /// Each topic's entity, while a view holds it.
     watches: watch::Watches,
+    /// The uploads streaming now (C24).
+    transfers: transfers::Transfers,
 }
 
 impl EventEmitter<SessionEvent> for Session {}
@@ -254,6 +266,7 @@ fn start(backend: Box<dyn Backend>, mode: Mode, host: Host, cx: &mut App) -> Ent
             slow_ticker: None,
             keep_failed: None,
             watches: watch::Watches::default(),
+            transfers: transfers::Transfers::default(),
         };
         s.listen(cx);
         s.pump(cx);

@@ -81,6 +81,10 @@
 //!   mention count (`readstate`), the inbox and the notification
 //!   preferences (`inbox`), as the server keeps them; someone mentioning
 //!   the person is [`MockBackend::someone_mentions_me`].
+//! - **Media** (C24): files, previews and pictures begun, cancelled, read
+//!   and listed as the server does (`media`); their bytes through the
+//!   hooks [`MockBackend::upload`], [`MockBackend::download`] and
+//!   [`MockBackend::send_files`] (`media_transfer`).
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::Duration;
@@ -105,6 +109,8 @@ mod discover;
 mod dms;
 mod inbox;
 mod keeping;
+mod media;
+mod media_transfer;
 mod members;
 mod messaging;
 mod moderation;
@@ -279,6 +285,8 @@ pub struct MockBackend {
     kept: keeping::Kept,
     /// Read state, the inbox and notification preferences (C23).
     reads: readstate::Reads,
+    /// Files, previews and pictures, and download grants (C24).
+    media: media::Files,
     /// The channels this connection receives (slice 6.1).
     subscribed: Vec<ChannelId>,
     /// Each channel's messages, oldest first (by channel id): a message's
@@ -356,6 +364,7 @@ impl MockBackend {
             talk: dms::Talk::default(),
             kept: keeping::Kept::default(),
             reads: readstate::Reads::default(),
+            media: media::Files::default(),
             subscribed: Vec::new(),
             log: HashMap::new(),
             history: 0,

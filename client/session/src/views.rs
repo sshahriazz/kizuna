@@ -79,7 +79,9 @@ impl Session {
             Outcome::Posted(local) => Ok(local),
             Outcome::Refused(why) => Err(why),
             // Never: a send is posted or refused.
-            Outcome::Done | Outcome::Unchanged | Outcome::Sent(_) => Err(Refusal::NotConnected),
+            Outcome::Done | Outcome::Unchanged | Outcome::Sent(_) | Outcome::Attached(_) => {
+                Err(Refusal::NotConnected)
+            }
         }
     }
 

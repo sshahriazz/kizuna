@@ -9,8 +9,9 @@ use kizuna_client_core::backend::{
 use kizuna_client_core::vault::StoredSession;
 use kizuna_client_engine::{Engine, UpdateRequired};
 use kizuna_client_store::{
-    Channels, DeviceSessions, Dms, Drafts, Forums, HeldMessages, Invitations, Layout, Messages,
-    People, Pins, Presences, Saved, Scheduled, Settings, Threads, TypingLine, Workspaces,
+    ChannelFiles, Channels, DeviceSessions, Dms, Downloads, Drafts, Forums, HeldMessages,
+    Invitations, Layout, Messages, People, Pins, Presences, Saved, Scheduled, Settings, Threads,
+    TypingLine, Uploads, Workspaces,
 };
 use kizuna_client_store::{Notifications, ReadStates};
 
@@ -146,6 +147,25 @@ impl Session {
     #[must_use]
     pub fn notifications(&self) -> &Notifications {
         self.engine.notifications()
+    }
+
+    /// The files being uploaded (C24): attached to a draft, a preview, or
+    /// a new picture.
+    #[must_use]
+    pub fn uploads(&self) -> &Uploads {
+        self.engine.uploads()
+    }
+
+    /// The download links given for the files shown (C24).
+    #[must_use]
+    pub fn downloads(&self) -> &Downloads {
+        self.engine.downloads()
+    }
+
+    /// Each channel's files asked for (C24): a page at a time.
+    #[must_use]
+    pub fn channel_files(&self) -> &ChannelFiles {
+        self.engine.channel_files()
     }
 
     /// Who is signed in (live; `None` signed out, or the simulation).

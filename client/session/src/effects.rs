@@ -67,6 +67,9 @@ impl Session {
                 Topic::ReadStates => SessionEvent::ReadStates,
                 Topic::Inbox => SessionEvent::Inbox,
                 Topic::NotificationPrefs => SessionEvent::NotificationPrefs,
+                Topic::Uploads => SessionEvent::Uploads,
+                Topic::Downloads => SessionEvent::Downloads,
+                Topic::ChannelFiles(channel) => SessionEvent::ChannelFiles { channel },
             };
             cx.emit(event);
             self.notify_topic(topic, cx);
@@ -130,6 +133,13 @@ impl Session {
                 }
             }
             Effect::Warn(text) => log_warn(&text),
+            Effect::Upload {
+                upload,
+                source,
+                ticket,
+                size_bytes,
+            } => self.start_upload(upload, source, ticket, size_bytes, cx),
+            Effect::StopUpload { upload } => self.stop_upload(upload),
         }
     }
 

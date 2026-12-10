@@ -88,6 +88,7 @@ fn a_settings_change_round_trips() {
             icon_colour: Some(4),
             category: WorkspaceCategory::Education,
             language: "pt-BR".into(),
+            icon: None,
         }
     );
     assert_eq!(w.joined_at_ms, 42);

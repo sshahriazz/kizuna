@@ -156,13 +156,13 @@ impl Driver {
     /// `Instant` on this computer's clock: the app's `Moment`s are its own
     /// (`FromConn`). A sign-out goes with the token it was about, which
     /// the connection has forgotten (it goes on signed out).
-    fn hand_over(&mut self, event: Event) {
-        match event {
+    fn hand_over(&mut self, event: Box<Event>) {
+        match *event {
             Event::Status(Status::Reconnecting { attempt, retry_at }) => {
                 self.out.reconnecting(attempt, self.clock.instant(retry_at));
             }
             Event::SignedOut(reason) => self.out.signed_out(reason, self.session.take()),
-            event => self.out.emit(event),
+            _ => self.out.emit(event),
         }
     }
 }

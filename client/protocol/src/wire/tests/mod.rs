@@ -14,6 +14,7 @@ mod forums;
 mod identity;
 mod ids;
 mod keeping;
+mod media;
 mod members;
 mod message_changes;
 mod messaging;

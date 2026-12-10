@@ -88,6 +88,14 @@ impl MockBackend {
         if w.kind == WorkspaceKind::Team && change.visibility == Some(WorkspaceVisibility::Public) {
             return Err(invalid(directory::discover::TEAMS_ARE_PRIVATE));
         }
+        // Its icon (11.5, C24): one of its icons the person uploaded, or
+        // none.
+        if let Some(next) = change.icon {
+            let (before, kind) = (w.about.icon, crate::backend::media::PictureKind::Icon);
+            if !self.swap_picture((kind, Some(change.workspace)), before, next) {
+                return Err(invalid(directory::BAD_ICON));
+            }
+        }
         let w = self
             .workspaces
             .iter_mut()
@@ -101,6 +109,9 @@ impl MockBackend {
         }
         if let Some(colour) = change.icon_colour {
             w.about.icon_colour = colour;
+        }
+        if let Some(icon) = change.icon {
+            w.about.icon = icon;
         }
         if let Some(visibility) = change.visibility {
             w.visibility = visibility;

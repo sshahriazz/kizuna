@@ -195,7 +195,9 @@ impl Backend for LiveBackend {
 /// waits for, timed on this computer's clock, or the server ending the
 /// session the connection used.
 enum FromConn {
-    Event(Event),
+    /// Boxed as the connection hands it over (an event is far bigger than
+    /// the rest).
+    Event(Box<Event>),
     Reconnecting {
         attempt: u32,
         retry_at: Instant,
@@ -214,7 +216,7 @@ impl FromConn {
     /// set (which it ends); one about an earlier session is `None`.
     fn at(self, now: Moment, read: Instant, session: &mut Option<String>) -> Option<Event> {
         match self {
-            Self::Event(event) => Some(event),
+            Self::Event(event) => Some(*event),
             Self::Reconnecting { attempt, retry_at } => Some(Event::Status(Status::Reconnecting {
                 attempt,
                 retry_at: now + retry_at.saturating_duration_since(read),
@@ -234,7 +236,7 @@ struct Out {
 }
 
 impl Out {
-    fn emit(&self, event: Event) {
+    fn emit(&self, event: Box<Event>) {
         self.hand_over(FromConn::Event(event));
     }
 

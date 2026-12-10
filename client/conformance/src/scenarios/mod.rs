@@ -25,10 +25,12 @@ mod identity;
 mod invites;
 mod joining;
 mod keeping;
+mod media;
 mod message_changes;
 mod messaging;
 mod moderation;
 mod notify_prefs;
+mod pictures;
 mod pins;
 mod readstate;
 mod threads;
@@ -55,6 +57,8 @@ pub(crate) fn all() -> Vec<Scenario> {
         forums::SCENARIOS,
         readstate::SCENARIOS,
         notify_prefs::SCENARIOS,
+        media::SCENARIOS,
+        pictures::SCENARIOS,
     ]
     .concat()
 }
