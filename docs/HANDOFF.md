@@ -40,6 +40,7 @@ The plan is [CLIENT-WORK.md](CLIENT-WORK.md); status lives in [CLIENT-WORKLIST.m
 ### Agents
 
 - At most 5 agents at a time and at most 2 compiling at once. Subagents run on Opus.
+- **Big builds run alone** (owner, 2026-12-10): a cold folder, anything workspace-wide, the kit with the Gallery or the whole app compiles one at a time. Small scoped builds on a warm folder may run in parallel.
 - **Writers first.** A new task's agent writes code without running cargo until the lead says "go: compile". That keeps the two build slots for real builds.
 
 ### Batches
