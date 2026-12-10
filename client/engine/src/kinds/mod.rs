@@ -8,14 +8,14 @@
 //! `commands_channel_settings.rs`). A mutation the gateway doesn't key
 //! never goes again by itself: it may have landed (C19, C21, C22: of
 //! messaging's, only `send_message` is keyed; read state's three, C23,
-//! are unkeyed too; so are media's four, C24, and access's eighteen, C20:
-//! `access`).
+//! are unkeyed too; so are media's four, C24, access's eighteen, C20:
+//! `access`, and compliance's three, C25).
 
 mod access;
 
 use kizuna_client_core::backend::{
-    ChannelId, Command, ConversationCommand, DirectoryCommand, IdentityCommand, MediaCommand,
-    MessagingCommand, ReadStateCommand,
+    AuditCommand, ChannelId, Command, ComplianceCommand, ConversationCommand, DirectoryCommand,
+    IdentityCommand, MediaCommand, MessagingCommand, ReadStateCommand,
 };
 
 use crate::retry::Kind;
@@ -152,6 +152,15 @@ pub(crate) fn kind(command: &Command) -> Kind {
             | MediaCommand::CancelUpload { .. } => Kind::NotRetried,
         },
         Command::Access(c) => access::kind(c),
+        Command::Audit(c) => match c {
+            AuditCommand::FetchAuditEvents(_) => Kind::ReadOnly,
+        },
+        Command::Compliance(c) => match c {
+            ComplianceCommand::FetchDataRequests => Kind::ReadOnly,
+            ComplianceCommand::RequestDataExport
+            | ComplianceCommand::RequestAccountErasure { .. }
+            | ComplianceCommand::CancelAccountErasure => Kind::NotRetried,
+        },
     }
 }
 

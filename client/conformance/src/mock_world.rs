@@ -7,11 +7,12 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use kizuna_client_core::backend::compliance::ExportFailure;
 use kizuna_client_core::backend::media::{MediaError, MediaFile, TransferFailure, UploadTicket};
 use kizuna_client_core::backend::{
-    AttachmentId, Backend, ChannelId, Command, CommandId, Event, Id, Invite, MOCK_EPOCH_MS,
-    MessageId, MockBackend, Moment, PersonId, PersonalInvite, Simulation, Status, Workspace,
-    WorkspaceAbout, WorkspaceId, WorkspaceKind, WorkspaceVisibility,
+    AttachmentId, Backend, ChannelId, Command, CommandId, DataRequestId, Event, Id, Invite,
+    MOCK_EPOCH_MS, MessageId, MockBackend, Moment, PersonId, PersonalInvite, Simulation, Status,
+    Workspace, WorkspaceAbout, WorkspaceId, WorkspaceKind, WorkspaceVisibility,
 };
 use kizuna_client_core::mock::{ME_ID, person_id, person_with_id};
 use kizuna_contract_directory::invites::code_from;
@@ -134,8 +135,13 @@ impl World for MockWorld {
 
     fn sign_in_elsewhere(&mut self) -> Result<(), Failure> {
         // The mock person is signed in on several devices already
-        // (`crate::mock::device_sessions`).
-        Ok(())
+        // (`crate::mock::device_sessions`): one signs in again, in their
+        // activity and heard here (C25).
+        self.mock
+            .borrow_mut()
+            .sign_in_elsewhere()
+            .map(|_| ())
+            .ok_or_else(|| Failure::new("the mock person has no other device"))
     }
 
     fn their_workspace(&mut self, kind: WorkspaceKind) -> Result<Theirs, Failure> {
@@ -305,6 +311,22 @@ impl World for MockWorld {
             .borrow_mut()
             .send_files(channel, files)
             .ok_or_else(|| Failure::new(format!("{files:?} couldn't go in {channel}")))
+    }
+
+    fn export_ready(&mut self, request: DataRequestId) -> Result<(), Failure> {
+        self.mock
+            .borrow_mut()
+            .export_ready(request)
+            .map(|_| ())
+            .ok_or_else(|| Failure::new(format!("{request} isn't an export being prepared")))
+    }
+
+    fn download_export(
+        &mut self,
+        request: DataRequestId,
+        _size_bytes: u64,
+    ) -> Result<Vec<u8>, ExportFailure> {
+        self.mock.borrow_mut().download_export(request)
     }
 }
 

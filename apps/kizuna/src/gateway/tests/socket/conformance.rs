@@ -21,13 +21,15 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use kizuna_client_conformance::{
     Conn, Failure, Gap, Invited, Listed, Person, Theirs, World, ensure, run_all, want,
 };
+use kizuna_client_core::backend::compliance::ExportFailure;
 use kizuna_client_core::backend::media::{MediaFile, TransferFailure, UploadTicket};
 use kizuna_client_core::backend::{
-    AttachmentId, ChannelId, DirectoryCommand, DirectoryReply, Id, MessageId, PersonId,
-    WorkspaceChange, WorkspaceId, WorkspaceKind,
+    AttachmentId, ChannelId, DataRequestId, DirectoryCommand, DirectoryReply, Id, MessageId,
+    PersonId, WorkspaceChange, WorkspaceId, WorkspaceKind,
 };
-use kizuna_client_host_native::{LiveBackend, media};
+use kizuna_client_host_native::{LiveBackend, compliance, media};
 use kizuna_contract_access::moderation;
+use kizuna_contract_compliance::{DATA_REQUEST_UPDATED, Message as _};
 use kizuna_contract_envelope::WS_PATH;
 use kizuna_contract_messaging as messaging;
 
@@ -417,6 +419,36 @@ impl World for LiveWorld {
             .map_err(|e| Failure::new(format!("sending {files:?} in {channel}: {e:?}")))?;
         self.server.settle();
         MessageId::from_wire(&posted.message.id).map_err(|e| Failure::new(format!("{e:?}")))
+    }
+
+    fn export_ready(&mut self, request: DataRequestId) -> Result<(), Failure> {
+        // The export's job, run once (the test node runs no jobs), and
+        // what it then tells the person's sessions (`work.rs`).
+        let node = &self.server.node;
+        let made = self
+            .server
+            .rt
+            .block_on(node.workspaces.make_export(uuid_of(request), true))
+            .map_err(|e| Failure::new(format!("making export {request}: {e:?}")))?;
+        let (person, ready) =
+            made.ok_or_else(|| Failure::new(format!("{request} isn't being prepared")))?;
+        let push = crate::gateway::registry::Push::new(DATA_REQUEST_UPDATED, ready.encode_to_vec());
+        node.gateway
+            .sessions()
+            .push_to(person, uuid::Uuid::nil(), &push);
+        Ok(())
+    }
+
+    fn download_export(
+        &mut self,
+        request: DataRequestId,
+        size_bytes: u64,
+    ) -> Result<Vec<u8>, ExportFailure> {
+        // As the app's host saves it (C25), into memory here.
+        let (mut read, stop) = (Vec::new(), AtomicBool::new(false));
+        let (base, token) = (&self.server.base, &self.who.session);
+        compliance::download_export(base, token, request, &mut read, size_bytes, &stop)?;
+        Ok(read)
     }
 }
 

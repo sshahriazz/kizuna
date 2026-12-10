@@ -15,8 +15,10 @@ use crate::Scenario;
 use crate::want;
 use crate::world::{Person, World};
 
+mod audit;
 mod channel_access;
 mod channels;
+mod compliance;
 mod conversation;
 mod discover;
 mod dms;
@@ -69,6 +71,8 @@ pub(crate) fn all() -> Vec<Scenario> {
         channel_access::SCENARIOS,
         sanctions::SCENARIOS,
         screening::SCENARIOS,
+        audit::SCENARIOS,
+        compliance::SCENARIOS,
     ]
     .concat()
 }

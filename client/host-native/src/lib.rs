@@ -17,7 +17,8 @@
 //!   signing in.
 //! - [`keychain`]: core's `Vault` in the OS keychain (slice 3.1).
 //! - [`media`] (C24, slice 11.1): files streamed up to the upload endpoint
-//!   and down from a download link.
+//!   and down from a download link; [`compliance`] (C25, slice 14.1): a
+//!   data export streamed down into a file.
 //! - [`prefs`] (slice 1.9): small state kept in files between runs.
 //! - [`network`] (C5.2): which network this computer reaches the internet
 //!   through, looked at so the app can tell the connection it changed
@@ -27,6 +28,7 @@
 //! `kizuna-client-core`, which reads no clock and opens no socket.
 
 pub mod clock;
+pub mod compliance;
 pub mod gateway;
 pub mod health;
 pub mod invite_preview;

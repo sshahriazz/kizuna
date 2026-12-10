@@ -3,6 +3,7 @@
 //! by the times the caller passes in, unless the host hands it its own
 //! clock ([`super::MockBackend::with_wall_clock_source`]).
 
+use super::MockBackend;
 use crate::time::Moment;
 
 /// Wall time (ms since the Unix epoch) for the caller's `now`: `unix_ms`
@@ -32,5 +33,29 @@ impl WallClock {
         let since = now.as_millis().saturating_sub(origin.as_millis());
         self.unix_ms
             .saturating_add(i64::try_from(since).unwrap_or(i64::MAX))
+    }
+}
+
+impl MockBackend {
+    /// The wall time (ms since the Unix epoch) at the mock's first
+    /// moment: the `now` given to [`MockBackend::new`], or the first one a
+    /// command arrives with. Later times move on from it by the caller's
+    /// `now`. Without it, [`super::MOCK_EPOCH_MS`].
+    #[must_use]
+    pub fn with_wall_clock(mut self, unix_ms: i64) -> Self {
+        self.clock.unix_ms = unix_ms;
+        self.now_ms = unix_ms;
+        self
+    }
+
+    /// Wall times read from the host's clock (`read`: ms since the Unix
+    /// epoch) once per command, instead of counted from the caller's
+    /// `now`: the app, whose monotonic clock stops while the computer
+    /// sleeps. The mock itself still reads no clock; tests leave this out
+    /// and stay deterministic.
+    #[must_use]
+    pub fn with_wall_clock_source(mut self, read: fn() -> i64) -> Self {
+        self.clock.source = Some(read);
+        self
     }
 }

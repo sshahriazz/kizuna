@@ -2,8 +2,9 @@
 //! messages, pins, who is typing, read state and notifications, people and
 //! their presence, the person's sessions, preferences, layout, saved and
 //! scheduled messages, drafts and the invites to them, the held messages
-//! moderators review, and access (roles, permissions, moderation,
-//! screening), as the server last said them (ADR 038).
+//! moderators review, access (roles, permissions, moderation, screening),
+//! the audit log and the person's data requests, as the server last said
+//! them (ADR 038).
 //!
 //! - **Plain Rust:** no GPUI and no clock reads; time comes from the
 //!   caller.
@@ -15,8 +16,10 @@
 //!   C1.1 and C1.2), which owns them.
 
 mod access_store;
+mod audit_log;
 mod channel_files;
 mod channel_store;
+mod data_requests;
 mod dm_store;
 mod downloads;
 mod draft_store;
@@ -40,8 +43,10 @@ mod uploads;
 mod workspaces;
 
 pub use access_store::{Access, Fetch, MEMBERS, MemberListGroup, member_list_groups};
+pub use audit_log::AuditLog;
 pub use channel_files::ChannelFiles;
 pub use channel_store::Channels;
+pub use data_requests::{DataRequests, ExportDownload};
 pub use dm_store::Dms;
 pub use downloads::Downloads;
 pub use draft_store::Drafts;

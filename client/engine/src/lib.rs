@@ -64,6 +64,7 @@
 //!   channels' lists and mutes, bans, timeouts, automod, what the person
 //!   may do and why not (fetched again when the server says it changed),
 //!   rules screening, and the member list's groups;
+//! - the audit log and data requests (`compliance`, C25);
 //! - signing in and out, and the server ending a sign-in (`account`);
 //!   PKCE's secrets and the nonce check for the host's browser flow
 //!   ([`sign_in`]).
@@ -82,6 +83,7 @@
 
 mod access;
 mod account;
+mod compliance;
 mod conversation;
 mod directory;
 mod events;
@@ -119,6 +121,7 @@ use kizuna_client_store::{
 };
 
 pub use access::AccessIntent;
+pub use compliance::ComplianceIntent;
 pub use conversation::ConversationIntent;
 pub use directory::DirectoryIntent;
 pub use identity::IdentityIntent;
@@ -205,6 +208,8 @@ pub struct Engine {
     media: media::Media,
     /// Roles, permissions, moderation and screening (C20).
     access: Access,
+    /// The audit log and data requests (C25).
+    compliance: compliance::Compliance,
     topics: Topics,
     /// For the next poll's [`Update`].
     effects: Vec<Effect>,
@@ -258,6 +263,7 @@ impl Engine {
             notifications: Notifications::default(),
             media: media::Media::default(),
             access: Access::default(),
+            compliance: compliance::Compliance::default(),
             topics: Topics::default(),
             effects: Vec::new(),
             notices: Vec::new(),
@@ -336,6 +342,7 @@ impl Engine {
             Intent::ReadState(intent) => self.readstate(intent, now),
             Intent::Media(intent) => self.media(intent, now),
             Intent::Access(intent) => self.access_intent(intent, now),
+            Intent::Compliance(intent) => self.compliance(intent, now),
             Intent::RetryNow => {
                 self.suspended = false;
                 self.backend.retry_now(now);

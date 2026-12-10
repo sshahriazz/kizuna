@@ -17,6 +17,7 @@ use crate::backend::{
 mod access;
 mod channels;
 mod clock;
+mod compliance;
 mod conversation;
 mod directory;
 mod discover;

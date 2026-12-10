@@ -5,6 +5,8 @@
 //! which belongs to no context (crate docs: how to add a command).
 
 mod access;
+mod audit;
+mod compliance;
 mod conversation;
 mod directory;
 mod error;
@@ -76,6 +78,8 @@ pub fn request(command: &Command) -> Request {
         Command::ReadState(c) => readstate::request(c),
         Command::Media(c) => media::request(c),
         Command::Access(c) => access::request(c),
+        Command::Audit(c) => audit::request(c),
+        Command::Compliance(c) => compliance::request(c),
     }
 }
 
@@ -131,6 +135,8 @@ fn answered(command: &Command, any: &Any) -> Result<Reply, Fault> {
         Command::ReadState(c) => readstate::reply(c, any).map(Reply::ReadState),
         Command::Media(c) => media::reply(c, any).map(Reply::Media),
         Command::Access(c) => access::reply(c, any).map(Reply::Access),
+        Command::Audit(c) => audit::reply(c, any).map(Reply::Audit),
+        Command::Compliance(c) => compliance::reply(c, any).map(Reply::Compliance),
     }
 }
 
@@ -149,6 +155,8 @@ pub fn push(kind: &str, payload: &[u8]) -> Result<Option<Push>, IdError> {
         Some("messaging") => messaging::push(kind, payload),
         Some("readstate") => readstate::push(kind, payload),
         Some("access") => access::push(kind, payload),
+        Some("audit") => audit::push(kind, payload),
+        Some("compliance") => compliance::push(kind, payload),
         _ => Ok(None),
     }
 }

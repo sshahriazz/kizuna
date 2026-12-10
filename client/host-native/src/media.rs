@@ -117,8 +117,9 @@ pub fn download(
     io::copy(&mut reader, into).map_err(|_| TransferFailure::unreachable())
 }
 
-/// An agent for one stream whose body may take `body` at most.
-fn agent(body: Duration) -> ureq::Agent {
+/// An agent for one stream whose body may take `body` at most (also
+/// the data export's, `compliance`).
+pub(crate) fn agent(body: Duration) -> ureq::Agent {
     ureq::Agent::config_builder()
         .http_status_as_error(false)
         .max_redirects(0)
@@ -132,7 +133,7 @@ fn agent(body: Duration) -> ureq::Agent {
 }
 
 /// The time `size_bytes` take at the floor speed, and a minute more.
-fn budget(size_bytes: u64) -> Duration {
+pub(crate) fn budget(size_bytes: u64) -> Duration {
     Duration::from_secs(60 + size_bytes / FLOOR_SPEED)
 }
 

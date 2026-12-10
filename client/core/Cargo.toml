@@ -34,6 +34,8 @@ kizuna-contract-messaging.workspace = true
 kizuna-contract-readstate.workspace = true
 # Files, previews and pictures (C24, slices 11.1-11.5).
 kizuna-contract-media.workspace = true
+kizuna-contract-audit.workspace = true
+kizuna-contract-compliance.workspace = true
 serde.workspace = true
 # Backend::news hands out a Notify: Tokio's sync only (no runtime, no
 # sockets). Not inherited: the workspace's Tokio adds rt-multi-thread, net

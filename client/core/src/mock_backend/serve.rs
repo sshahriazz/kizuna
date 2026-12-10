@@ -30,7 +30,9 @@ impl MockBackend {
             | Command::Conversation(_)
             | Command::ReadState(_)
             | Command::Media(_)
-            | Command::Access(_) => None,
+            | Command::Access(_)
+            | Command::Audit(_)
+            | Command::Compliance(_) => None,
         };
         let result = if let Some(retry_after) = limited {
             Err(ApiError::new(ErrorCode::RateLimited, "Slow down").with_retry_after(retry_after))
@@ -68,6 +70,8 @@ impl MockBackend {
             Command::ReadState(c) => self.serve_readstate(c).map(Reply::ReadState),
             Command::Media(c) => self.serve_media(c).map(Reply::Media),
             Command::Access(c) => self.serve_access(c).map(Reply::Access),
+            Command::Audit(c) => self.serve_audit(c).map(Reply::Audit),
+            Command::Compliance(c) => self.serve_compliance(c).map(Reply::Compliance),
         }
     }
 

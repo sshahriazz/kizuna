@@ -147,6 +147,7 @@ impl Engine {
         self.forget_readstate();
         self.forget_media();
         self.forget_access();
+        self.forget_compliance();
         // Nothing goes again for them.
         self.stop_retrying();
     }

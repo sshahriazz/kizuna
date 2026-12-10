@@ -30,6 +30,7 @@
 //! Postgres and the `spicedb` binary, as `just test` does).
 
 mod check;
+mod compliance_names;
 mod conn;
 mod mock_world;
 mod scenarios;
@@ -51,6 +52,8 @@ use kizuna_client_core::backend::{
 use kizuna_contract_access::{
     self as access, channel_access, moderation, permissions, roles, screening,
 };
+use kizuna_contract_audit as audit;
+use kizuna_contract_compliance as compliance;
 use kizuna_contract_conversation::{
     self as conversation, details, forums, group_dms, joining, search, settings, threads,
 };
@@ -81,7 +84,7 @@ pub fn scenarios() -> Vec<Scenario> {
 
 /// Every command the client speaks to a server, by its wire name: each
 /// must be sent by some scenario.
-pub const COMMANDS: [&str; 118] = [
+pub const COMMANDS: [&str; 123] = [
     "gateway.ping",
     sessions::FETCH_SESSIONS,
     sessions::REVOKE_SESSION,
@@ -200,6 +203,11 @@ pub const COMMANDS: [&str; 118] = [
     screening::FETCH_RULES_SCREENING,
     screening::UPDATE_RULES_SCREENING,
     screening::AGREE_TO_RULES,
+    audit::FETCH_AUDIT_EVENTS,
+    compliance::REQUEST_DATA_EXPORT,
+    compliance::FETCH_DATA_REQUESTS,
+    compliance::REQUEST_ACCOUNT_ERASURE,
+    compliance::CANCEL_ACCOUNT_ERASURE,
 ];
 
 /// `command`'s wire name. Every variant is named here, so a new command
@@ -273,6 +281,8 @@ pub fn command_name(command: &Command) -> &'static str {
         Command::ReadState(c) => readstate_name(c),
         Command::Media(c) => media_name(c),
         Command::Access(c) => access_name(c),
+        Command::Audit(c) => compliance_names::audit_name(c),
+        Command::Compliance(c) => compliance_names::compliance_name(c),
     }
 }
 

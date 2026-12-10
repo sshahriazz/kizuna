@@ -123,6 +123,12 @@ pub enum Topic {
     /// its channels' lists, with loading and failure
     /// ([`crate::Engine::access`], C20).
     Access(WorkspaceId),
+    /// The audit log shown (security activity or a workspace's), with
+    /// loading and failure ([`crate::Engine::audit_log`], C25).
+    AuditLog,
+    /// The person's data requests and their downloads, with loading and
+    /// failure ([`crate::Engine::data_requests`]).
+    DataRequests,
 }
 
 /// How many times a topic has changed, as the engine-wide count of

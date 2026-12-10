@@ -311,6 +311,12 @@ impl MockBackend {
         self.can(w, person, "manage_workspace")
     }
 
+    /// Whether `person` may read `w`'s audit log now (`view_audit_log`:
+    /// its owner, or a role or person granted it; C25).
+    pub(super) fn views_audit_log(&self, w: &Workspace, person: PersonId) -> bool {
+        self.can(w, person, "view_audit_log")
+    }
+
     /// Whether `person` is in `w` (the mock person is in each of theirs).
     fn in_ws(&self, w: &Workspace, person: PersonId) -> bool {
         person == ME_ID || self.is_member(w.id, person)

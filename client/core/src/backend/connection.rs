@@ -153,6 +153,9 @@ pub enum Push {
     /// Roles, channel access, moderation, screening, and the hint that
     /// permissions changed (C20, [`AccessPush`]).
     Access(AccessPush),
+    /// The audit log and data-subject requests (`audit.event_recorded`,
+    /// `compliance.data_request_updated`, C25).
+    Compliance(super::compliance::CompliancePush),
 }
 
 /// What the server said about itself when the connection opened

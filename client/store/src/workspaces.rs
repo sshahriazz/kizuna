@@ -318,7 +318,8 @@ impl Workspaces {
             | Push::DraftUpdated(_)
             | Push::LinkCardsUpdated(_)
             | Push::ReadState(_)
-            | Push::Access(_) => false,
+            | Push::Access(_)
+            | Push::Compliance(_) => false,
         }
     }
 }

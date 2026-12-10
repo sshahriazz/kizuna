@@ -25,6 +25,8 @@
 //!   a channel's files, and the upload endpoint's answer (C24);
 //! - `wire/access/`: roles, channel access, moderation, permissions and
 //!   screening (C20);
+//! - `wire/audit.rs` and `wire/compliance.rs`: the audit log's pages and
+//!   entries, and data-subject requests (C25);
 //! - `wire/gateway.rs`: the connection's own (`Hello`, `gateway.ping`, `Welcome`,
 //!   `Control.SignedOut`'s reason);
 //! - `wire/error.rs`: the server's error frame as core's `ApiError`;

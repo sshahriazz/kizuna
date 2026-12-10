@@ -232,7 +232,8 @@ impl Channels {
             | Push::DraftUpdated(_)
             | Push::LinkCardsUpdated(_)
             | Push::ReadState(_)
-            | Push::Access(_) => None,
+            | Push::Access(_)
+            | Push::Compliance(_) => None,
         }
     }
 

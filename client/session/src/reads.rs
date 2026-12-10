@@ -10,9 +10,9 @@ use kizuna_client_core::vault::StoredSession;
 use kizuna_client_engine::{Engine, UpdateRequired};
 use kizuna_client_store::{Access, Notifications, ReadStates};
 use kizuna_client_store::{
-    ChannelFiles, Channels, DeviceSessions, Dms, Downloads, Drafts, Forums, HeldMessages,
-    Invitations, Layout, Messages, People, Pins, Presences, Saved, Scheduled, Settings, Threads,
-    TypingLine, Uploads, Workspaces,
+    AuditLog, ChannelFiles, Channels, DataRequests, DeviceSessions, Dms, Downloads, Drafts, Forums,
+    HeldMessages, Invitations, Layout, Messages, People, Pins, Presences, Saved, Scheduled,
+    Settings, Threads, TypingLine, Uploads, Workspaces,
 };
 
 use crate::{Announcement, ScreenState, Session, screen_state};
@@ -173,6 +173,19 @@ impl Session {
     #[must_use]
     pub fn access(&self) -> &Access {
         self.engine.access()
+    }
+
+    /// The audit log shown (C25): security activity or a workspace's, a
+    /// page at a time.
+    #[must_use]
+    pub fn audit_log(&self) -> &AuditLog {
+        self.engine.audit_log()
+    }
+
+    /// The person's data requests and their exports' downloads (C25).
+    #[must_use]
+    pub fn data_requests(&self) -> &DataRequests {
+        self.engine.data_requests()
     }
 
     /// Who is signed in (live; `None` signed out, or the simulation).

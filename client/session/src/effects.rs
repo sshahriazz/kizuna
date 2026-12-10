@@ -71,6 +71,8 @@ impl Session {
                 Topic::Downloads => SessionEvent::Downloads,
                 Topic::ChannelFiles(channel) => SessionEvent::ChannelFiles { channel },
                 Topic::Access(workspace) => SessionEvent::Access { workspace },
+                Topic::AuditLog => SessionEvent::AuditLog,
+                Topic::DataRequests => SessionEvent::DataRequests,
             };
             cx.emit(event);
             self.notify_topic(topic, cx);
@@ -141,6 +143,12 @@ impl Session {
                 size_bytes,
             } => self.start_upload(upload, source, ticket, size_bytes, cx),
             Effect::StopUpload { upload } => self.stop_upload(upload),
+            Effect::DownloadExport {
+                request,
+                into,
+                size_bytes,
+            } => self.start_export(request, into, size_bytes, cx),
+            Effect::StopExport { request } => self.stop_export(request),
         }
     }
 

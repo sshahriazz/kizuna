@@ -4,9 +4,10 @@
 //! their own connections, and the server's own test doors (its relay, its
 //! roles, its clock in the database).
 
+use kizuna_client_core::backend::compliance::ExportFailure;
 use kizuna_client_core::backend::media::{MediaFile, TransferFailure, UploadTicket};
 use kizuna_client_core::backend::{
-    AttachmentId, ChannelId, MessageId, PersonId, WorkspaceId, WorkspaceKind,
+    AttachmentId, ChannelId, DataRequestId, MessageId, PersonId, WorkspaceId, WorkspaceKind,
 };
 
 use crate::{Conn, Failure};
@@ -169,4 +170,24 @@ pub trait World {
         channel: ChannelId,
         files: &[AttachmentId],
     ) -> Result<MessageId, Failure>;
+
+    /// Export `request` (the person's, being prepared) is made ready, as
+    /// the server's job makes it, and the person's sessions are told (C25;
+    /// the mock's test hook, or the job run once on the server).
+    ///
+    /// # Errors
+    /// It isn't one being prepared, or it couldn't be made.
+    fn export_ready(&mut self, request: DataRequestId) -> Result<(), Failure>;
+
+    /// What the export endpoint gives for `request` with the person's
+    /// session, `size_bytes` long as the request says, as the desktop's
+    /// host saves it (C25; the mock's test hook, or HTTP to the server).
+    ///
+    /// # Errors
+    /// The endpoint's refusal, or a download that broke off.
+    fn download_export(
+        &mut self,
+        request: DataRequestId,
+        size_bytes: u64,
+    ) -> Result<Vec<u8>, ExportFailure>;
 }

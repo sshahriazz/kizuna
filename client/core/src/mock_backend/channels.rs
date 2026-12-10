@@ -94,6 +94,7 @@ impl MockBackend {
         }
         let before: Vec<PlacedChannel> = structure.channels.iter().map(placed).collect();
         let (c, _) = structure.channels.get_mut(at).ok_or_else(no_channel)?;
+        let was = (c.name.clone(), c.topic.clone(), c.slowmode_seconds);
         if let Some(name) = name {
             c.name = name;
         }
@@ -113,6 +114,8 @@ impl MockBackend {
             .map(placed)
             .filter(|p| !before.contains(p))
             .collect();
+        let now = (name.as_str(), topic.as_str(), slowmode_seconds);
+        self.log_channel_change(w.id, change.channel, (&was.0, &was.1, was.2), now);
         Ok(ConversationReply::ChannelUpdated(ChannelUpdate {
             workspace: w.id,
             channel: change.channel,

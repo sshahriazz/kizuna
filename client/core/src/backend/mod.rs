@@ -26,7 +26,9 @@
 //! saved and scheduled messages, drafts, held messages, typing, search and
 //! resync, C22; `readstate`: read state, the inbox and notification
 //! preferences, C23; `media`: files, previews and pictures, C24; `access`:
-//! roles, channel access, moderation, permissions and screening, C20), all
+//! roles, channel access, moderation, permissions and screening, C20;
+//! `audit` and `compliance`: the audit log and data-subject requests,
+//! C25), all
 //! re-exported here.
 
 use std::sync::Arc;
@@ -40,8 +42,10 @@ pub use self::access::{
     RoleDeleted, RoleDraft, Roles, RulesScreening, ScreeningChange, Subject, Timeout, TimeoutFor,
     WorkspaceGrant,
 };
+pub use self::audit::{AuditEntry, AuditEntryId};
 pub use self::channel::*;
 pub use self::command::*;
+pub use self::compliance::{CompliancePush, DataRequest, DataRequestId};
 pub use self::connection::*;
 pub use self::conversation::{
     ChannelChange, ChannelDetails, ChannelGone, ChannelPlace, ChannelUpdate, Dm, DmPage, DmQuery,
@@ -94,8 +98,10 @@ pub type CommandId = u64;
 pub const NOT_RESENT: &str = "That can't be sent again. Write it again.";
 
 pub mod access;
+pub mod audit;
 mod channel;
 mod command;
+pub mod compliance;
 mod connection;
 pub mod conversation;
 pub mod directory;

@@ -71,6 +71,21 @@ pub enum Effect {
     StopUpload {
         upload: kizuna_client_store::UploadId,
     },
+    /// Download ready export `request` (C25) into `into` (the file the
+    /// person chose): `GET` its path on the server's address with
+    /// `Authorization: Bearer` the session's token, streamed, at most
+    /// `size_bytes`, never all in memory; then say how it ended
+    /// (`ComplianceIntent::ExportDownloaded`).
+    DownloadExport {
+        request: kizuna_client_core::backend::DataRequestId,
+        into: String,
+        size_bytes: u64,
+    },
+    /// Stop downloading export `request` (signed out): how it ends is no
+    /// longer wanted.
+    StopExport {
+        request: kizuna_client_core::backend::DataRequestId,
+    },
 }
 
 /// Something that happened once, which a view may wait for (a dialog for

@@ -134,6 +134,9 @@ pub enum Intent {
     /// automod, what the person may do, rules screening (C20,
     /// [`crate::AccessIntent`]).
     Access(crate::AccessIntent),
+    /// Security activity and a workspace's audit log; data exports and
+    /// deleting the account (C25, [`crate::ComplianceIntent`]).
+    Compliance(crate::ComplianceIntent),
 
     // ── The connection ──────────────────────────────────────────────────
     /// Connect now instead of waiting for the next attempt (Retry; also

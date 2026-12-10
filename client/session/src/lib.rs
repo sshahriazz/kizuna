@@ -25,7 +25,8 @@
 //!   keeping and forgetting the session in the vault (the OS keychain),
 //!   wiping this device's state for the person ([`Prefs::account`]), and
 //!   ending a session at the server off the UI thread, and streaming
-//!   uploads on threads of their own (`transfers`). The host supplies
+//!   uploads (`transfers`) and data exports (`exports`) on threads of
+//!   their own. The host supplies
 //!   what the engine never holds: the server's address, the vault, the
 //!   state folder and the identity host.
 //!
@@ -42,6 +43,7 @@
 //! that show it.
 
 mod effects;
+mod exports;
 mod feed;
 mod live;
 mod os;
@@ -201,6 +203,12 @@ pub enum SessionEvent {
     /// moderation, screening, a channel's list; loaded, failed or
     /// forgotten): [`Session::access`].
     Access { workspace: WorkspaceId },
+    /// The audit log shown changed (a page arrived or failed, an entry was
+    /// pushed, or it was closed): [`Session::audit_log`].
+    AuditLog,
+    /// The person's data requests or an export's download changed:
+    /// [`Session::data_requests`].
+    DataRequests,
 }
 
 /// Something screen readers should hear now.
@@ -251,6 +259,8 @@ pub struct Session {
     transfers: transfers::Transfers,
     /// Following the OS's sleep, wake and network ([`Session::follow_os`]).
     os: Option<os::Following>,
+    /// The data exports downloading now (C25).
+    exports: exports::Exports,
 }
 
 impl EventEmitter<SessionEvent> for Session {}
@@ -281,6 +291,7 @@ fn start(backend: Box<dyn Backend>, mode: Mode, host: Host, cx: &mut App) -> Ent
             watches: watch::Watches::default(),
             transfers: transfers::Transfers::default(),
             os: None,
+            exports: exports::Exports::default(),
         };
         s.listen(cx);
         s.pump(cx);

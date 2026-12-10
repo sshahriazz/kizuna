@@ -1,10 +1,10 @@
 //! The engine's tests (C15): plain Rust, a fake clock (moments made up),
 //! no window. One test binary.
 //!
-//! - **Scripted** (`access`, `account`, `conversation`, `directory`,
-//!   `events`, `identity`, `intents`, `lifecycle`, `media`, `messaging`,
-//!   `readstate`, `retry`, `retry_kinds`, `retry_queue`, `revisions`,
-//!   `sending`, `settings`): a
+//! - **Scripted** (`access`, `account`, `compliance`, `conversation`,
+//!   `directory`, `events`, `identity`, `intents`, `lifecycle`, `media`,
+//!   `messaging`, `readstate`, `retry`, `retry_kinds`, `retry_queue`,
+//!   `revisions`, `sending`, `settings`): a
 //!   scripted backend records what the engine sends and hands it the
 //!   events a test queues, so each test sees exactly what an intent or an
 //!   event marks. The rule under test (C2.1): each intent and
@@ -27,6 +27,8 @@
 mod access;
 #[cfg(test)]
 mod account;
+#[cfg(test)]
+mod compliance;
 #[cfg(test)]
 mod conversation;
 #[cfg(test)]

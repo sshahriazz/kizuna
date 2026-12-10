@@ -2,11 +2,13 @@
 //! ([`Reply`]; failures are [`super::BackendError`]), split by the
 //! server's context (C12): each context's commands and replies are one
 //! enum pair in their own file (`identity`, `directory`, `conversation`,
-//! `messaging`, `readstate`, `media`, `access`), so adding a command
-//! never edits a shared `match`. Their
+//! `messaging`, `readstate`, `media`, `access`, `audit`, `compliance`),
+//! so adding a command never edits a shared `match`. Their
 //! wire mapping is the same context's file in `kizuna-client-protocol`.
 
 mod access;
+mod audit;
+mod compliance;
 mod conversation;
 mod directory;
 mod identity;
@@ -15,6 +17,8 @@ mod messaging;
 mod readstate;
 
 pub use self::access::*;
+pub use self::audit::*;
+pub use self::compliance::*;
 pub use self::conversation::*;
 pub use self::directory::*;
 pub use self::identity::*;
@@ -41,6 +45,10 @@ pub enum Command {
     Media(MediaCommand),
     /// Roles, channel access, moderation, permissions, screening (C20).
     Access(AccessCommand),
+    /// The audit log: security activity and a workspace's log (C25).
+    Audit(AuditCommand),
+    /// Data-subject requests: exports and deleting the account (C25).
+    Compliance(ComplianceCommand),
 }
 
 /// The server's answer to a command that worked, by context: a
@@ -56,4 +64,6 @@ pub enum Reply {
     ReadState(ReadStateReply),
     Media(MediaReply),
     Access(AccessReply),
+    Audit(AuditReply),
+    Compliance(ComplianceReply),
 }

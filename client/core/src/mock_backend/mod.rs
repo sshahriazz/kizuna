@@ -92,6 +92,10 @@
 //!   and listed as the server does (`media`); their bytes through the
 //!   hooks [`MockBackend::upload`], [`MockBackend::download`] and
 //!   [`MockBackend::send_files`] (`media_transfer`).
+//! - **Audit and compliance** (C25): security activity, a workspace's log,
+//!   exports and deleting the account (`compliance`), as the server keeps
+//!   them; the hooks [`MockBackend::export_ready`],
+//!   [`MockBackend::download_export`] and [`MockBackend::sign_in_elsewhere`].
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::Duration;
@@ -112,6 +116,7 @@ mod answers;
 mod changes;
 mod channels;
 mod clock;
+mod compliance;
 mod directory;
 mod discover;
 mod dms;
@@ -295,6 +300,8 @@ pub struct MockBackend {
     reads: readstate::Reads,
     /// Files, previews and pictures, and download grants (C24).
     media: media::Files,
+    /// The audit log and data-subject requests (C25).
+    records: compliance::Records,
     /// The channels this connection receives (slice 6.1).
     subscribed: Vec<ChannelId>,
     /// Each channel's messages, oldest first (by channel id): a message's
@@ -373,6 +380,7 @@ impl MockBackend {
             kept: keeping::Kept::default(),
             reads: readstate::Reads::default(),
             media: media::Files::default(),
+            records: compliance::Records::default(),
             subscribed: Vec::new(),
             log: HashMap::new(),
             history: 0,
@@ -387,28 +395,6 @@ impl MockBackend {
             now_ms: MOCK_EPOCH_MS,
             rng: fastrand::Rng::with_seed(MOCK_SEED),
         }
-    }
-
-    /// The wall time (ms since the Unix epoch) at the mock's first
-    /// moment: the `now` given to [`Self::new`], or the first one a
-    /// command arrives with. Later times move on from it by the caller's
-    /// `now`. Without it, [`MOCK_EPOCH_MS`].
-    #[must_use]
-    pub fn with_wall_clock(mut self, unix_ms: i64) -> Self {
-        self.clock.unix_ms = unix_ms;
-        self.now_ms = unix_ms;
-        self
-    }
-
-    /// Wall times read from the host's clock (`read`: ms since the Unix
-    /// epoch) once per command, instead of counted from the caller's
-    /// `now`: the app, whose monotonic clock stops while the computer
-    /// sleeps. The mock itself still reads no clock; tests leave this out
-    /// and stay deterministic.
-    #[must_use]
-    pub fn with_wall_clock_source(mut self, read: fn() -> i64) -> Self {
-        self.clock.source = Some(read);
-        self
     }
 
     /// From now on, who may create workspaces (tests of a server that
