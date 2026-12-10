@@ -2,13 +2,16 @@
 //! something to copy (an invite link, a code), then `space-2` later a Small secondary "Copy"
 //! button with `copy`, which swaps to a `check` in `success-text` (§8.6 `copy`). Codes take the
 //! `code` role. The field is a Tab stop whose text can be selected; the button copies all of
-//! it. "Copied" for the live region comes with K19's announcements.
+//! it. While the check shows, a polite live region says "Copied" (§11.3; K19): it takes no
+//! room in the row.
 
 use std::sync::Arc;
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AppContext as _, Context, Entity, FocusHandle, IntoElement, ParentElement as _, Render,
-    SharedString, Styled as _, Window, div,
+    AppContext as _, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
+    Window, div,
 };
 use kizuna_rich_text::Clip;
 
@@ -16,6 +19,7 @@ use crate::button::button;
 use crate::clipboard;
 use crate::icon::{Icon, IconMoment};
 use crate::motion::MomentPlayer;
+use crate::press::{Politeness, live};
 use crate::traits::{Clickable as _, Sizable as _, Size};
 use crate::{ActiveTheme as _, TextEditor};
 
@@ -54,9 +58,12 @@ impl CopyField {
             field.update_editor(cx, |e| e.insert_text(&value));
             field
         });
+        let copy = cx.new(|_| IconMoment::new(Icon::Copy, MomentPlayer::new()));
+        // The check swapping back ends "Copied": redraw to take the live region away.
+        cx.observe(&copy, |_, _, cx| cx.notify()).detach();
         Self {
             field,
-            copy: cx.new(|_| IconMoment::new(Icon::Copy, MomentPlayer::new())),
+            copy,
             button: cx.focus_handle().tab_stop(true),
         }
     }
@@ -93,6 +100,7 @@ impl Render for CopyField {
             .moment(self.copy.clone())
             .focusable(&self.button)
             .on_click(cx.listener(|this, _, _, cx| this.copy(cx)));
+        let copied = self.copy.read(cx).shown() == Icon::Check;
         div()
             .w_full()
             .flex()
@@ -100,5 +108,14 @@ impl Render for CopyField {
             .gap(theme.space.s2)
             .child(div().flex_1().min_w_0().child(self.field.clone()))
             .child(copy)
+            .when(copied, |row| {
+                // Out of the flow (no gap, no size): heard, not seen; the check is the sight.
+                let said = div()
+                    .id("copied")
+                    .absolute()
+                    .role(Role::Status)
+                    .aria_label("Copied");
+                row.child(live(said, Politeness::Polite))
+            })
     }
 }

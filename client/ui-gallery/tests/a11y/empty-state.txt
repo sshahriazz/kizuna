@@ -1,0 +1,9 @@
+Group "Empty state"
+  Heading "Bring your team in" · level 1
+  Label "Invite people by email or share a link to this workspace."
+  Button "Invite people" · focusable
+  Button "Browse channels" · focusable
+  Heading "Nothing saved yet" · level 2
+  Label "Save a message to find it here later."
+  Button "Find messages" · focusable
+  Label "No pinned messages yet."

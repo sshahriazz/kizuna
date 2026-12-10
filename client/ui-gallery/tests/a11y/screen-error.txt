@@ -1,0 +1,9 @@
+Group "Screen error"
+  Alert "Couldn't load this channel"
+    Heading "Couldn't load this channel" · level 1
+    Label "Check your connection and try again."
+    Button "Try again" · focusable
+    Button "Details" · collapsed · focusable
+  Status "You don't have access to #design"
+    Heading "You don't have access to #design" · level 1
+    Label "Ask a workspace admin, or the person who shared the link, to add you."

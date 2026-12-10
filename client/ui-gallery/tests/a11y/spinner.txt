@@ -1,0 +1,4 @@
+Group "Spinner"
+  ProgressIndicator "Searching…"
+  ProgressIndicator "Loading members…"
+  ProgressIndicator "Loading files…"

@@ -1,0 +1,4 @@
+Group "Live line"
+  Status "Changes saved."
+  Status "Couldn't save. Check your connection and try again."
+  Status "Link copied."

@@ -166,7 +166,7 @@ LINES = [
     ("line-halo", "bg-app", "The halo between the focus ring and the control's edge, inside the control"),
     ("line-selected", "accent-solid", "The selected tab's bar, the drop line while dragging, the drop zone's dashed edge"),
     ("line-mention", "accent-solid", "The mention bar on a message that mentions you"),
-    ("line-tone", "a tone", "The left bar of a toast, banner or toned panel"),
+    ("line-tone", "a tone", "The left bar of a toast or toned panel; a banner has none (its fill and rule carry its tone)"),
     ("line-quote", "border-strong", "The bar beside a block quote"),
     ("line-rail-pill", "accent-solid", "The rail's active pill (the unread pill: the same width in unread-dot)"),
     ("line-badge-ring", "the surface", "The ring round a count badge over a tile or avatar"),

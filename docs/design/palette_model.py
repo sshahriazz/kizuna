@@ -227,6 +227,27 @@ def checks():
         c += [(f"{s}-solid", bg, UI) for bg in ("bg-app", "bg-sidebar", "bg-raised")]
         if s == "danger":  # a text field's error edge, on the field's own surface (§10.3)
             c += [("danger-solid", "bg-sunken", UI)]
+    # Status and feedback (§9.8, K19): a banner or toned panel on each status fill, on accent's
+    # accent-subtle, and neutral on bg-sunken: the message; its icon in the tone's text
+    # (neutral text-secondary); its Small soft action at rest (bg-control) and hovered or
+    # pressed (bg-pressed in its place: on a status fill it keeps its hover fill pressed,
+    # `Button::on_tone`); the focus ring. A toned panel's bar (the tone's solid; neutral
+    # text-muted) beside the page or a raised surface. A progress bar's fill (accent-solid, or
+    # danger-text when it failed) on its bg-control track, on the page and on raised surfaces:
+    # danger-solid on the track misses 3:1 in dark (K19, contrast decides).
+    status = []
+    tones = {"bg-sunken": "text-secondary", "accent-subtle": "accent-text", "success-bg": "success-text",
+             "warning-bg": "warning-text", "danger-bg": "danger-text", "info-bg": "info-text"}
+    for s, icon in tones.items():
+        status += [("text-primary", bg, TEXT) for bg in (s, f"bg-control@{s}", f"bg-pressed@{s}")]
+        status += [(icon, s, UI), ("focus-ring", s, UI)]
+    status += [(bar, s, UI) for bar in ("text-muted", "accent-solid", "success-solid", "warning-solid",
+                                        "danger-solid", "info-solid") for s in ("bg-app", "bg-raised")]
+    status += [(fill, f"bg-control@{s}", UI) for fill in ("accent-solid", "danger-text")
+               for s in ("bg-app", "bg-raised")]
+    # A pair already held to the text minimum needs no UI row.
+    have = set(c)
+    c += [p for p in dict.fromkeys(status) if p not in have and (p[0], p[1], TEXT) not in have]
     c += [(f"code-{k}", "code-bg", TEXT) for k in ("keyword", "string", "comment")]
     c += [("code-text", "code-bg", TEXT), ("code-text", "text-selection@code-bg", TEXT)]
     c += [("code-muted", "code-bg", TEXT), ("code-text", "bg-hover@code-bg", UI), ("code-text", "bg-pressed@code-bg", UI)]

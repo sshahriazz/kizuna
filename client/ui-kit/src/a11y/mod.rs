@@ -12,8 +12,8 @@
 //!   snapshot tests, with [`Snapshot::problems`].
 //!
 //! Live regions ("Copied", the connection's state) need an AccessKit property GPUI sets only
-//! through `a11y_synthetic_children`, which the press core owns (T1's rule 6); they come with
-//! the status components (K19).
+//! through `a11y_synthetic_children`, which the press core owns (T1's rule 6): they go through
+//! [`crate::press::live`] (K16), as the status components and the copy field do (K19).
 
 mod os;
 mod parse;

@@ -189,7 +189,7 @@ New in v2: `bg-highlight`, `text-selection`, `accent-border`, `accent-edge`, `me
 
 ### 2.3 Rules
 
-- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 379 pairs per theme in each identity (1,516 an identity) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
+- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 389 pairs per theme in each identity (1,556 an identity) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
 - **Every surface a message sits on** is checked for `text-primary`, `text-secondary`, `text-muted`, `accent-text` and every `name-*`: `bg-app`, `bg-raised`, `bg-highlight`, `mention-bg`, `accent-subtle` and `danger-bg`, each plain and hovered (`bg-hover` over it). That covers the plain message, the hovered one, the one you jumped to, the one that mentions you, the thread pane on either `bg-app` or `bg-raised`, your message while it is pending or queued and a message that has just arrived (the fresh tint, `accent-subtle`), and your message that failed (`danger-bg`, where `danger-text` is checked on the hovered tint too).
 - **Tags** (`text-secondary` and `text-muted` on a `bg-control` fill, §9.7) are checked on `bg-sidebar`, `bg-overlay` and every message surface. On a hovered, pressed or selected row (sidebar, menu or list) and on a hovered tinted message (mention, highlight, fresh or failed) a tag drops its fill and keeps its text, so those pairs are the row's or the message's own.
 - **Presence marks** (§9.7) are checked on every ground a mark's ring is cut into: `bg-app`, `bg-sidebar`, `bg-raised`, `bg-overlay` and `bg-selected`, each plain, hovered and pressed (`bg-hover` or `bg-pressed` over it), because the ring follows the row's state layer.
@@ -457,7 +457,7 @@ Every line has a token: its colour is the shared token named here, its width is 
 | `line-halo` | `bg-app` | The halo between the focus ring and the control's edge, inside the control |
 | `line-selected` | `accent-solid` | The selected tab's bar, the drop line while dragging, the drop zone's dashed edge |
 | `line-mention` | `accent-solid` | The mention bar on a message that mentions you |
-| `line-tone` | a tone | The left bar of a toast, banner or toned panel |
+| `line-tone` | a tone | The left bar of a toast or toned panel; a banner has none (its fill and rule carry its tone) |
 | `line-quote` | `border-strong` | The bar beside a block quote |
 | `line-rail-pill` | `accent-solid` | The rail's active pill (the unread pill: the same width in unread-dot) |
 | `line-badge-ring` | the surface | The ring round a count badge over a tile or avatar |
@@ -2207,7 +2207,7 @@ An **icon tile** is an icon centred on a rounded square: a status's `-text` on i
 
 - **Clickable cards:** hover lifts to `shadow-2` with a `border-strong` edge (§4.1); pressed adds the `bg-pressed` layer and drops back to `shadow-1`; focus draws `ring-focus` inside. An image at a card's top takes the card's top corners (§4).
 - **A card's header** (optional): `heading`, an optional line in `small` `text-muted`, and a `line-divider` rule in `border-subtle` under it.
-- **Toned panel parts:** an icon at `size-icon-md` in the `-text` colour (`info-circle`, `circle-check`, `alert-triangle`, `alert-circle`), the text in `small`, `text-primary`, and optional Small soft buttons.
+- **Toned panel parts:** an icon at `size-icon-md` in the `-text` colour (`info-circle`, `circle-check`, `alert-triangle`, `alert-circle`), the text in `small`, `text-primary`, and optional Small soft buttons. A neutral toned panel is `bg-sunken` with a `border-subtle` edge, a `text-muted` bar and a `text-secondary` icon; an accent one `accent-subtle` with an `accent-border` edge, an `accent-solid` bar and an `accent-text` icon (lead, K19, 2026-12-10).
 - **A forum post card:** the title in `body-strong`, an excerpt in `small` `text-secondary` clamped to two lines, its tags, and a meta line in `caption` `text-muted` ("👍 14 · 12 replies · 3 h ago": the votes, a 👍 on the first message, §8.8.5, then replies and time); `pin`, active, when pinned.
 
 Elevation: cards and panels level 1, hovered cards level 2, wells and toned panels level 0. Density: none. Motion: rows 39–41. Icons: per use.
@@ -2220,12 +2220,12 @@ A **stat tile** is a card holding a label in `small` `text-muted`, the value in 
 
 | Part | Tokens |
 |---|---|
-| Bar | The full width of its pane or window, at least `size-control` tall, padding `space-1` × `space-4`. Fill a status's `-bg` (neutral: `bg-sunken`), a `line-divider` rule in its `-border` (neutral: `border-subtle`) under it, and above it when it isn't under the title bar |
-| Icon | `size-icon-md`, the status's `-text` |
+| Bar | The full width of its pane or window, at least `size-control` tall, padding `space-1` × `space-4`. Fill a status's `-bg` (neutral: `bg-sunken`; accent: `accent-subtle`), a `line-divider` rule in its `-border` (neutral: `border-subtle`; accent: `accent-border`) under it, and above it when it isn't under the title bar |
+| Icon | `size-icon-md`, the status's `-text` (neutral: `text-secondary`; accent: `accent-text`) |
 | Message | `small`, `text-primary`, `space-2` after the icon; wraps. In short windows (§5.1) it keeps one line, and the full message is its accessible name and tooltip |
 | Action (optional) | A Small soft button at the end |
 
-Announced when it appears: politely, or assertively for danger. Elevation: none. Density: `size-control` and `size-control-sm` are **D**. Motion: row 14 (the connection banner). Icons: `info-circle`, `circle-check`, `alert-triangle`, `alert-circle`, `wifi-off`.
+A banner has no `line-tone` bar: its fill and rule carry its tone (lead, K19, 2026-12-10). Announced when it appears: politely, or assertively for danger. Elevation: none. Density: `size-control` and `size-control-sm` are **D**. Motion: row 14 (the connection banner). Icons: `info-circle`, `circle-check`, `alert-triangle`, `alert-circle`, `wifi-off`.
 
 #### Empty state
 
@@ -2272,14 +2272,14 @@ It appears only if loading takes longer than `delay-pending`, so fast loads go s
 | Part | Tokens |
 |---|---|
 | Track | `size-progress` tall, `radius-full`, `bg-control` |
-| Fill | `accent-solid`, `radius-full`; `danger-solid` when it failed |
+| Fill | `accent-solid`, `radius-full`; `danger-text` when it failed (contrast decides, §10.3) |
 | Value (optional) | `caption`, `text-muted`, tabular ("45 %") |
 
 Named, with its value as a percentage. Determinate only: when the length is unknown, use the spinner (v1's sweeping bar is gone). Elevation: none. Motion: row 46.
 
 #### Live line
 
-One line saying what just happened ("Changes saved."), in `small` in a status's `-text` with its icon at `size-icon-sm`; it is a `Status` region, announced politely. Motion: none. Icons: `circle-check`, `alert-circle`.
+One line saying what just happened ("Changes saved."), in `small` in a status's `-text` with its icon at `size-icon-sm`; it is a `Status` region, announced politely in every tone, a failure too (lead, K19, 2026-12-10). Motion: none. Icons: `circle-check`, `alert-circle`.
 
 #### Divider
 
@@ -2556,6 +2556,7 @@ What each state looks like in each family. "Layer" means the `bg-hover` or `bg-p
 - **A soft button on a status fill keeps its hover fill when pressed (K16, owner, 2026-12-10).** On a toast's or banner's `-bg` (`Button::on_tone`), pressed stays `bg-pressed` over the fill instead of laying `bg-hover` over it: `text-primary` on `bg-pressed@<status>-bg` is a pair the tokens check, and on `bg-hover@bg-pressed@<status>-bg` it isn't.
 - **Loading** never blocks the whole window: there is no full-screen spinner.
 - **Errors** are announced assertively, and always say what happened and what to do (§12).
+- **Progress bar: contrast decides (K19, 2026-12-10).** A failed bar's fill must keep 3:1 against its `bg-control` track. `danger-solid` on the track falls to 2.96:1 over `bg-app` and 2.67–2.85:1 over `bg-raised` in dark themes, so the failed fill is `danger-text`, at least 5.05:1 on the track in every theme (8.5:1 and more in high contrast). A live line that reports a failure is still announced politely (9.8).
 
 ### 10.4 Screen states
 

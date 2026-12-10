@@ -549,7 +549,7 @@
     }
    },
    "contrast": {
-    "pairs_per_theme": 379,
+    "pairs_per_theme": 389,
     "minimums": {
      "text": 4.5,
      "ui": 3.0,
@@ -1402,7 +1402,7 @@
     {
      "name": "line-tone",
      "color": "a tone",
-     "usage": "The left bar of a toast, banner or toned panel"
+     "usage": "The left bar of a toast or toned panel; a banner has none (its fill and rule carry its tone)"
     },
     {
      "name": "line-quote",
@@ -5746,7 +5746,7 @@
      }
     },
     "contrast": {
-     "pairs": 1516,
+     "pairs": 1556,
      "failures": 0
     }
    },
@@ -9215,7 +9215,7 @@
      }
     },
     "contrast": {
-     "pairs": 1516,
+     "pairs": 1556,
      "failures": 0
     }
    },
@@ -12728,7 +12728,7 @@
      }
     },
     "contrast": {
-     "pairs": 1516,
+     "pairs": 1556,
      "failures": 0
     }
    },

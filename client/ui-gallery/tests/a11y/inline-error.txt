@@ -1,0 +1,4 @@
+Group "Inline error"
+  Alert "Couldn't load messages. Check your connection and try again."
+  Button "Try again" · focusable
+  Alert "This file is over 100 MB. Choose a smaller one."

@@ -1,0 +1,12 @@
+Group "Screen-state frame"
+  Group "Loading messages"
+  Heading "No threads yet" · level 2
+  Label "Reply to a message to start one."
+  Alert "Couldn't load this channel"
+    Heading "Couldn't load this channel" · level 2
+    Label "Check your connection and try again."
+  Status "You're offline. Messages will send when you're back."
+  Status "Reconnecting…"
+  Status "You don't have access to #design"
+    Heading "You don't have access to #design" · level 2
+    Label "Ask a workspace admin to add you."

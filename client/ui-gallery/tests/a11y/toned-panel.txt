@@ -1,0 +1,10 @@
+Group "Toned panel"
+  Note "Only workspace admins can change these settings."
+  Note "New: you can schedule a message to send later."
+  Note "Messages here are kept for 30 days."
+  Note "Your export is ready. It stays available for 7 days."
+  Note "This workspace is on legal hold: messages can't be edited or deleted."
+    Button "Learn more" · focusable
+  Note "Sending is paused for everyone in this workspace."
+    Button "Resume sending" · focusable
+    Button "Details" · focusable

@@ -44,6 +44,7 @@ pub mod responsive;
 pub mod scroll;
 pub mod shell;
 pub mod shortcuts;
+pub mod status;
 pub mod text;
 pub mod text_editor;
 pub mod theme;

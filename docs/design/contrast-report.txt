@@ -165,6 +165,31 @@ Columns: result, foreground, background, foreground hex, background hex, ratio, 
  PASS info-solid           bg-app                             #0084ba #fdfbff   4.08  3.0
  PASS info-solid           bg-sidebar                         #0084ba #f8f4fc   3.86  3.0
  PASS info-solid           bg-raised                          #0084ba #fefdff   4.13  3.0
+ PASS text-primary         bg-control@bg-sunken               #221927 #e3dae8  12.50  4.5
+ PASS focus-ring           bg-sunken                          #cc1182 #f6f0f9   4.72  3.0
+ PASS text-primary         bg-control@accent-subtle           #221927 #ebd2e0  11.99  4.5
+ PASS focus-ring           accent-subtle                      #cc1182 #ffe7f0   4.52  3.0
+ PASS text-primary         success-bg                         #221927 #d7f8e6  14.93  4.5
+ PASS text-primary         bg-control@success-bg              #221927 #c7e1d7  12.28  4.5
+ PASS text-primary         bg-pressed@success-bg              #221927 #c3dbd3  11.64  4.5
+ PASS focus-ring           success-bg                         #cc1182 #d7f8e6   4.65  3.0
+ PASS text-primary         warning-bg                         #221927 #ffebd3  14.62  4.5
+ PASS text-primary         bg-control@warning-bg              #221927 #ebd6c6  12.11  4.5
+ PASS text-primary         bg-pressed@warning-bg              #221927 #e6d0c2  11.46  4.5
+ PASS focus-ring           warning-bg                         #cc1182 #ffebd3   4.55  3.0
+ PASS text-primary         bg-control@danger-bg               #221927 #ebd4d5  12.06  4.5
+ PASS text-primary         bg-pressed@danger-bg               #221927 #e6ced1  11.42  4.5
+ PASS focus-ring           danger-bg                          #cc1182 #ffe9e4   4.54  3.0
+ PASS text-primary         info-bg                            #221927 #def2ff  14.76  4.5
+ PASS text-primary         bg-control@info-bg                 #221927 #cedced  12.20  4.5
+ PASS text-primary         bg-pressed@info-bg                 #221927 #c9d6e8  11.54  4.5
+ PASS focus-ring           info-bg                            #cc1182 #def2ff   4.60  3.0
+ PASS accent-solid         bg-app                             #cc1182 #fdfbff   5.14  3.0
+ PASS accent-solid         bg-raised                          #cc1182 #fefdff   5.22  3.0
+ PASS accent-solid         bg-control@bg-app                  #cc1182 #eae4ed   4.24  3.0
+ PASS accent-solid         bg-control@bg-raised               #cc1182 #eae6ed   4.29  3.0
+ PASS danger-text          bg-control@bg-app                  #b62a12 #eae4ed   5.05  3.0
+ PASS danger-text          bg-control@bg-raised               #b62a12 #eae6ed   5.12  3.0
  PASS code-keyword         code-bg                            #f99dc6 #241b2a   8.43  4.5
  PASS code-string          code-bg                            #7be3b3 #241b2a  10.65  4.5
  PASS code-comment         code-bg                            #b6adbd #241b2a   7.67  4.5
@@ -178,27 +203,12 @@ Columns: result, foreground, background, foreground hex, background hex, ratio, 
  PASS text-primary         bg-hover@bg-pressed@bg-overlay     #221927 #d9d2dd  11.50  4.5
  PASS text-primary         bg-control@bg-overlay              #221927 #ebe8ed  13.99  4.5
  PASS focus-ring           bg-overlay                         #cc1182 #ffffff   5.29  3.0
- PASS text-primary         success-bg                         #221927 #d7f8e6  14.93  4.5
- PASS text-primary         bg-control@success-bg              #221927 #c7e1d7  12.28  4.5
- PASS text-primary         bg-pressed@success-bg              #221927 #c3dbd3  11.64  4.5
  PASS text-primary         bg-hover@success-bg                #221927 #cce7db  12.96  4.5
  PASS text-secondary       success-bg                         #443c4a #d7f8e6   9.27  4.5
- PASS focus-ring           success-bg                         #cc1182 #d7f8e6   4.65  3.0
- PASS text-primary         warning-bg                         #221927 #ffebd3  14.62  4.5
- PASS text-primary         bg-control@warning-bg              #221927 #ebd6c6  12.11  4.5
- PASS text-primary         bg-pressed@warning-bg              #221927 #e6d0c2  11.46  4.5
  PASS text-primary         bg-hover@warning-bg                #221927 #f1dbc9  12.71  4.5
  PASS text-secondary       warning-bg                         #443c4a #ffebd3   9.08  4.5
- PASS focus-ring           warning-bg                         #cc1182 #ffebd3   4.55  3.0
- PASS text-primary         bg-control@danger-bg               #221927 #ebd4d5  12.06  4.5
- PASS text-primary         bg-pressed@danger-bg               #221927 #e6ced1  11.42  4.5
- PASS focus-ring           danger-bg                          #cc1182 #ffe9e4   4.54  3.0
- PASS text-primary         info-bg                            #221927 #def2ff  14.76  4.5
- PASS text-primary         bg-control@info-bg                 #221927 #cedced  12.20  4.5
- PASS text-primary         bg-pressed@info-bg                 #221927 #c9d6e8  11.54  4.5
  PASS text-primary         bg-hover@info-bg                   #221927 #d2e2f2  12.86  4.5
  PASS text-secondary       info-bg                            #443c4a #def2ff   9.17  4.5
- PASS focus-ring           info-bg                            #cc1182 #def2ff   4.60  3.0
  PASS text-on-avatar       avatar-1                           #241b2a #ffc5af  10.95  4.5
  PASS text-on-avatar       avatar-2                           #241b2a #f4ce90  11.13  4.5
  PASS text-on-avatar       avatar-3                           #241b2a #aae5b5  11.53  4.5
@@ -386,7 +396,7 @@ Columns: result, foreground, background, foreground hex, background hex, ratio, 
  PASS presence-offline     bg-pressed@bg-raised               #786f7e #e5e0e8   3.69  3.0
  PASS presence-offline     bg-pressed@bg-overlay              #786f7e #e6e1e8   3.73  3.0
  PASS presence-offline     bg-pressed@bg-selected             #786f7e #e6c3d6   3.00  3.0
-Light                  379 of 379 pass
+Light                  389 of 389 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #f7ebff #110a15  16.96  4.5
@@ -547,6 +557,31 @@ Light                  379 of 379 pass
  PASS info-solid           bg-app                             #5cbcf3 #1a161c   8.46  3.0
  PASS info-solid           bg-sidebar                         #5cbcf3 #131114   8.89  3.0
  PASS info-solid           bg-raised                          #5cbcf3 #221d25   7.83  3.0
+ PASS text-primary         bg-control@bg-sunken               #f7ebff #252227  13.68  4.5
+ PASS focus-ring           bg-sunken                          #f978b6 #100d12   7.71  3.0
+ PASS text-primary         bg-control@accent-subtle           #f7ebff #4e1937  12.04  4.5
+ PASS focus-ring           accent-subtle                      #f978b6 #3d0324   6.78  3.0
+ PASS text-primary         success-bg                         #f7ebff #002717  14.04  4.5
+ PASS text-primary         bg-control@success-bg              #f7ebff #16392c  11.04  4.5
+ PASS text-primary         bg-pressed@success-bg              #f7ebff #1e4033   9.96  4.5
+ PASS focus-ring           success-bg                         #f978b6 #002717   6.44  3.0
+ PASS text-primary         warning-bg                         #f7ebff #2e1a00  14.46  4.5
+ PASS text-primary         bg-control@warning-bg              #f7ebff #402e17  11.28  4.5
+ PASS text-primary         bg-pressed@warning-bg              #f7ebff #47341f  10.28  4.5
+ PASS focus-ring           warning-bg                         #f978b6 #2e1a00   6.64  3.0
+ PASS text-primary         bg-control@danger-bg               #f7ebff #4e201a  11.83  4.5
+ PASS text-primary         bg-pressed@danger-bg               #f7ebff #542722  10.82  4.5
+ PASS focus-ring           danger-bg                          #f978b6 #3d0b04   6.72  3.0
+ PASS text-primary         info-bg                            #f7ebff #002234  14.30  4.5
+ PASS text-primary         bg-control@info-bg                 #f7ebff #163546  11.20  4.5
+ PASS text-primary         bg-pressed@info-bg                 #f7ebff #1e3b4c  10.24  4.5
+ PASS focus-ring           info-bg                            #f978b6 #002234   6.56  3.0
+ PASS accent-solid         bg-app                             #f978b6 #1a161c   7.14  3.0
+ PASS accent-solid         bg-raised                          #f978b6 #221d25   6.60  3.0
+ PASS accent-solid         bg-control@bg-app                  #f978b6 #2e2a30   5.63  3.0
+ PASS accent-solid         bg-control@bg-raised               #f978b6 #353038   5.14  3.0
+ PASS danger-text          bg-control@bg-app                  #fca391 #2e2a30   7.24  3.0
+ PASS danger-text          bg-control@bg-raised               #fca391 #353038   6.61  3.0
  PASS code-keyword         code-bg                            #f99dc6 #0d0611  10.15  4.5
  PASS code-string          code-bg                            #7be3b3 #0d0611  12.82  4.5
  PASS code-comment         code-bg                            #afa7b5 #0d0611   8.58  4.5
@@ -560,27 +595,12 @@ Light                  379 of 379 pass
  PASS text-primary         bg-hover@bg-pressed@bg-overlay     #f7ebff #4f4a53   7.50  4.5
  PASS text-primary         bg-control@bg-overlay              #f7ebff #3c3740  10.09  4.5
  PASS focus-ring           bg-overlay                         #f978b6 #29242d   6.06  3.0
- PASS text-primary         success-bg                         #f7ebff #002717  14.04  4.5
- PASS text-primary         bg-control@success-bg              #f7ebff #16392c  11.04  4.5
- PASS text-primary         bg-pressed@success-bg              #f7ebff #1e4033   9.96  4.5
  PASS text-primary         bg-hover@success-bg                #f7ebff #123527  11.69  4.5
  PASS text-secondary       success-bg                         #c6bdcc #002717   8.87  4.5
- PASS focus-ring           success-bg                         #f978b6 #002717   6.44  3.0
- PASS text-primary         warning-bg                         #f7ebff #2e1a00  14.46  4.5
- PASS text-primary         bg-control@warning-bg              #f7ebff #402e17  11.28  4.5
- PASS text-primary         bg-pressed@warning-bg              #f7ebff #47341f  10.28  4.5
  PASS text-primary         bg-hover@warning-bg                #f7ebff #3c2912  12.04  4.5
  PASS text-secondary       warning-bg                         #c6bdcc #2e1a00   9.14  4.5
- PASS focus-ring           warning-bg                         #f978b6 #2e1a00   6.64  3.0
- PASS text-primary         bg-control@danger-bg               #f7ebff #4e201a  11.83  4.5
- PASS text-primary         bg-pressed@danger-bg               #f7ebff #542722  10.82  4.5
- PASS focus-ring           danger-bg                          #f978b6 #3d0b04   6.72  3.0
- PASS text-primary         info-bg                            #f7ebff #002234  14.30  4.5
- PASS text-primary         bg-control@info-bg                 #f7ebff #163546  11.20  4.5
- PASS text-primary         bg-pressed@info-bg                 #f7ebff #1e3b4c  10.24  4.5
  PASS text-primary         bg-hover@info-bg                   #f7ebff #123142  11.84  4.5
  PASS text-secondary       info-bg                            #c6bdcc #002234   9.04  4.5
- PASS focus-ring           info-bg                            #f978b6 #002234   6.56  3.0
  PASS text-on-avatar       avatar-1                           #1b1220 #ec9979   8.14  4.5
  PASS text-on-avatar       avatar-2                           #1b1220 #d6a95b   8.39  4.5
  PASS text-on-avatar       avatar-3                           #1b1220 #7cc58c   8.86  4.5
@@ -768,7 +788,7 @@ Light                  379 of 379 pass
  PASS presence-offline     bg-pressed@bg-raised               #908696 #3c373f   3.33  3.0
  PASS presence-offline     bg-pressed@bg-overlay              #908696 #423d46   3.04  3.0
  PASS presence-offline     bg-pressed@bg-selected             #908696 #5f1e45   3.43  3.0
-Dark                   379 of 379 pass
+Dark                   389 of 389 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #0f0813 #f8f4fc  18.17  7.0
@@ -929,6 +949,31 @@ Dark                   379 of 379 pass
  PASS info-solid           bg-app                             #005c83 #ffffff   7.35  4.5
  PASS info-solid           bg-sidebar                         #005c83 #fdfbff   7.14  4.5
  PASS info-solid           bg-raised                          #005c83 #ffffff   7.35  4.5
+ PASS text-primary         bg-control@bg-sunken               #0f0813 #eee9f1  16.50  7.0
+ PASS focus-ring           bg-sunken                          #810850 #fdfbff   9.80  4.5
+ PASS text-primary         bg-control@accent-subtle           #0f0813 #f0d7e4  14.60  7.0
+ PASS focus-ring           accent-subtle                      #810850 #ffe7f0   8.61  4.5
+ PASS text-primary         success-bg                         #0f0813 #d7f8e6  17.34  7.0
+ PASS text-primary         bg-control@success-bg              #0f0813 #cbe7da  15.01  7.0
+ PASS text-primary         bg-pressed@success-bg              #0f0813 #bed4ce  12.68  7.0
+ PASS focus-ring           success-bg                         #810850 #d7f8e6   8.86  4.5
+ PASS text-primary         warning-bg                         #0f0813 #ffebd3  16.98  7.0
+ PASS text-primary         bg-control@warning-bg              #0f0813 #f0dbc9  14.73  7.0
+ PASS text-primary         bg-pressed@warning-bg              #0f0813 #e0c9be  12.46  7.0
+ PASS focus-ring           warning-bg                         #810850 #ffebd3   8.67  4.5
+ PASS text-primary         bg-control@danger-bg               #0f0813 #f0d9d8  14.68  7.0
+ PASS text-primary         bg-pressed@danger-bg               #0f0813 #e0c8cc  12.50  7.0
+ PASS focus-ring           danger-bg                          #810850 #ffe9e4   8.65  4.5
+ PASS text-primary         info-bg                            #0f0813 #def2ff  17.15  7.0
+ PASS text-primary         bg-control@info-bg                 #0f0813 #d1e1f1  14.80  7.0
+ PASS text-primary         bg-pressed@info-bg                 #0f0813 #c4cfe3  12.57  7.0
+ PASS focus-ring           info-bg                            #810850 #def2ff   8.76  4.5
+ PASS accent-solid         bg-app                             #8b0657 #ffffff   9.29  4.5
+ PASS accent-solid         bg-raised                          #8b0657 #ffffff   9.29  4.5
+ PASS accent-solid         bg-control@bg-app                  #8b0657 #f0edf1   8.00  4.5
+ PASS accent-solid         bg-control@bg-raised               #8b0657 #f0edf1   8.00  4.5
+ PASS danger-text          bg-control@bg-app                  #861501 #f0edf1   8.53  4.5
+ PASS danger-text          bg-control@bg-raised               #861501 #f0edf1   8.53  4.5
  PASS code-keyword         code-bg                            #ffbad7 #0f0813  12.45  7.0
  PASS code-string          code-bg                            #99edc3 #0f0813  14.33  7.0
  PASS code-comment         code-bg                            #cfc7d4 #0f0813  12.00  7.0
@@ -942,27 +987,12 @@ Dark                   379 of 379 pass
  PASS text-primary         bg-hover@bg-pressed@bg-overlay     #0f0813 #d1c9d6  12.25  7.0
  PASS text-primary         bg-control@bg-overlay              #0f0813 #f0edf1  16.99  7.0
  PASS focus-ring           bg-overlay                         #810850 #ffffff  10.08  4.5
- PASS text-primary         success-bg                         #0f0813 #d7f8e6  17.34  7.0
- PASS text-primary         bg-control@success-bg              #0f0813 #cbe7da  15.01  7.0
- PASS text-primary         bg-pressed@success-bg              #0f0813 #bed4ce  12.68  7.0
  PASS text-primary         bg-hover@success-bg                #0f0813 #c9e4d9  14.64  7.0
  PASS text-secondary       success-bg                         #28212d #d7f8e6  13.72  7.0
- PASS focus-ring           success-bg                         #810850 #d7f8e6   8.86  4.5
- PASS text-primary         warning-bg                         #0f0813 #ffebd3  16.98  7.0
- PASS text-primary         bg-control@warning-bg              #0f0813 #f0dbc9  14.73  7.0
- PASS text-primary         bg-pressed@warning-bg              #0f0813 #e0c9be  12.46  7.0
  PASS text-primary         bg-hover@warning-bg                #0f0813 #eed8c7  14.36  7.0
  PASS text-secondary       warning-bg                         #28212d #ffebd3  13.43  7.0
- PASS focus-ring           warning-bg                         #810850 #ffebd3   8.67  4.5
- PASS text-primary         bg-control@danger-bg               #0f0813 #f0d9d8  14.68  7.0
- PASS text-primary         bg-pressed@danger-bg               #0f0813 #e0c8cc  12.50  7.0
- PASS focus-ring           danger-bg                          #810850 #ffe9e4   8.65  4.5
- PASS text-primary         info-bg                            #0f0813 #def2ff  17.15  7.0
- PASS text-primary         bg-control@info-bg                 #0f0813 #d1e1f1  14.80  7.0
- PASS text-primary         bg-pressed@info-bg                 #0f0813 #c4cfe3  12.57  7.0
  PASS text-primary         bg-hover@info-bg                   #0f0813 #d0dfef  14.55  7.0
  PASS text-secondary       info-bg                            #28212d #def2ff  13.56  7.0
- PASS focus-ring           info-bg                            #810850 #def2ff   8.76  4.5
  PASS text-on-avatar       avatar-1                           #0f0813 #ffd3c2  14.42  7.0
  PASS text-on-avatar       avatar-2                           #0f0813 #f7daaa  14.62  7.0
  PASS text-on-avatar       avatar-3                           #0f0813 #beecc6  15.03  7.0
@@ -1150,7 +1180,7 @@ Dark                   379 of 379 pass
  PASS presence-offline     bg-pressed@bg-raised               #56505b #e0dae3   5.68  4.5
  PASS presence-offline     bg-pressed@bg-overlay              #56505b #e0dae3   5.68  4.5
  PASS presence-offline     bg-pressed@bg-selected             #56505b #e0c6d6   4.91  4.5
-High contrast light    379 of 379 pass
+High contrast light    389 of 389 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -1311,6 +1341,31 @@ High contrast light    379 of 379 pass
  PASS info-solid           bg-app                             #73c9fb #0a050d  11.03  4.5
  PASS info-solid           bg-sidebar                         #73c9fb #000000  11.48  4.5
  PASS info-solid           bg-raised                          #73c9fb #150e19  10.35  4.5
+ PASS text-primary         bg-control@bg-sunken               #ffffff #19191a  17.57  7.0
+ PASS focus-ring           bg-sunken                          #ffbfda #000000  13.72  4.5
+ PASS text-primary         bg-control@accent-subtle           #ffffff #501b3a  13.47  7.0
+ PASS focus-ring           accent-subtle                      #ffbfda #3d0324  11.09  4.5
+ PASS text-primary         success-bg                         #ffffff #002717  16.12  7.0
+ PASS text-primary         bg-control@success-bg              #ffffff #193c2e  12.16  7.0
+ PASS text-primary         bg-pressed@success-bg              #ffffff #2d4c40   9.46  7.0
+ PASS focus-ring           success-bg                         #ffbfda #002717  10.53  4.5
+ PASS text-primary         warning-bg                         #ffffff #2e1a00  16.61  7.0
+ PASS text-primary         bg-control@warning-bg              #ffffff #43301a  12.53  7.0
+ PASS text-primary         bg-pressed@warning-bg              #ffffff #52412d   9.75  7.0
+ PASS focus-ring           warning-bg                         #ffbfda #2e1a00  10.85  4.5
+ PASS text-primary         bg-control@danger-bg               #ffffff #50231d  13.13  7.0
+ PASS text-primary         bg-pressed@danger-bg               #ffffff #5f3531  10.29  7.0
+ PASS focus-ring           danger-bg                          #ffbfda #3d0b04  10.99  4.5
+ PASS text-primary         info-bg                            #ffffff #002234  16.43  7.0
+ PASS text-primary         bg-control@info-bg                 #ffffff #193748  12.49  7.0
+ PASS text-primary         bg-pressed@info-bg                 #ffffff #2d4858   9.64  7.0
+ PASS focus-ring           info-bg                            #ffbfda #002234  10.73  4.5
+ PASS accent-solid         bg-app                             #ffafd1 #0a050d  11.83  4.5
+ PASS accent-solid         bg-raised                          #ffafd1 #150e19  11.10  4.5
+ PASS accent-solid         bg-control@bg-app                  #ffafd1 #221d25   9.69  4.5
+ PASS accent-solid         bg-control@bg-raised               #ffafd1 #2c2530   8.70  4.5
+ PASS danger-text          bg-control@bg-app                  #ffbfb2 #221d25  10.51  4.5
+ PASS danger-text          bg-control@bg-raised               #ffbfb2 #2c2530   9.44  4.5
  PASS code-keyword         code-bg                            #ffbfda #000000  13.72  7.0
  PASS code-string          code-bg                            #91eec1 #000000  15.20  7.0
  PASS code-comment         code-bg                            #d1cbd5 #000000  13.21  7.0
@@ -1324,27 +1379,12 @@ High contrast light    379 of 379 pass
  PASS text-primary         bg-hover@bg-pressed@bg-overlay     #ffffff #5a535e   7.41  7.0
  PASS text-primary         bg-control@bg-overlay              #ffffff #322c37  13.54  7.0
  PASS focus-ring           bg-overlay                         #ffbfda #1c1521  11.64  4.5
- PASS text-primary         success-bg                         #ffffff #002717  16.12  7.0
- PASS text-primary         bg-control@success-bg              #ffffff #193c2e  12.16  7.0
- PASS text-primary         bg-pressed@success-bg              #ffffff #2d4c40   9.46  7.0
  PASS text-primary         bg-hover@success-bg                #ffffff #1e4033  11.44  7.0
  PASS text-secondary       success-bg                         #eae6ee #002717  13.09  7.0
- PASS focus-ring           success-bg                         #ffbfda #002717  10.53  4.5
- PASS text-primary         warning-bg                         #ffffff #2e1a00  16.61  7.0
- PASS text-primary         bg-control@warning-bg              #ffffff #43301a  12.53  7.0
- PASS text-primary         bg-pressed@warning-bg              #ffffff #52412d   9.75  7.0
  PASS text-primary         bg-hover@warning-bg                #ffffff #47341f  11.81  7.0
  PASS text-secondary       warning-bg                         #eae6ee #2e1a00  13.49  7.0
- PASS focus-ring           warning-bg                         #ffbfda #2e1a00  10.85  4.5
- PASS text-primary         bg-control@danger-bg               #ffffff #50231d  13.13  7.0
- PASS text-primary         bg-pressed@danger-bg               #ffffff #5f3531  10.29  7.0
- PASS focus-ring           danger-bg                          #ffbfda #3d0b04  10.99  4.5
- PASS text-primary         info-bg                            #ffffff #002234  16.43  7.0
- PASS text-primary         bg-control@info-bg                 #ffffff #193748  12.49  7.0
- PASS text-primary         bg-pressed@info-bg                 #ffffff #2d4858   9.64  7.0
  PASS text-primary         bg-hover@info-bg                   #ffffff #1e3b4c  11.76  7.0
  PASS text-secondary       info-bg                            #eae6ee #002234  13.34  7.0
- PASS focus-ring           info-bg                            #ffbfda #002234  10.73  4.5
  PASS text-on-avatar       avatar-1                           #000000 #ffbca2  12.97  7.0
  PASS text-on-avatar       avatar-2                           #000000 #edc889  13.22  7.0
  PASS text-on-avatar       avatar-3                           #000000 #a4dfaf  13.75  7.0
@@ -1532,9 +1572,9 @@ High contrast light    379 of 379 pass
  PASS presence-offline     bg-pressed@bg-raised               #cac2cf #3e3742   6.63  4.5
  PASS presence-offline     bg-pressed@bg-overlay              #cac2cf #443d48   6.04  4.5
  PASS presence-offline     bg-pressed@bg-selected             #cac2cf #6e455a   4.56  4.5
-High contrast dark     379 of 379 pass
+High contrast dark     389 of 389 pass
 
-matsuri: 1516 of 1516 pairs pass; 83 tokens, 4 themes; 0 fail.
+matsuri: 1556 of 1556 pairs pass; 83 tokens, 4 themes; 0 fail.
 
 ######## washi
 
@@ -1697,6 +1737,31 @@ matsuri: 1516 of 1516 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS info-solid           bg-app                             #2376b9 #fefaf7   4.64  3.0
  PASS info-solid           bg-sidebar                         #2376b9 #faf5ef   4.44  3.0
  PASS info-solid           bg-raised                          #2376b9 #fffdfa   4.74  3.0
+ PASS text-primary         bg-control@bg-sunken               #24201a #e9e2dc  12.63  4.5
+ PASS focus-ring           bg-sunken                          #007c79 #f7f1eb   4.50  3.0
+ PASS text-primary         bg-control@accent-subtle           #24201a #d0e6e4  12.43  4.5
+ PASS focus-ring           accent-subtle                      #007c79 #dcf5f4   4.43  3.0
+ PASS text-primary         success-bg                         #24201a #dff7de  14.27  4.5
+ PASS text-primary         bg-control@success-bg              #24201a #d2e8d0  12.49  4.5
+ PASS text-primary         bg-pressed@success-bg              #24201a #cde1c9  11.73  4.5
+ PASS focus-ring           success-bg                         #007c79 #dff7de   4.45  3.0
+ PASS text-primary         warning-bg                         #24201a #ffecd6  14.05  4.5
+ PASS text-primary         bg-control@warning-bg              #24201a #f0dec8  12.33  4.5
+ PASS text-primary         bg-pressed@warning-bg              #24201a #e9d7c2  11.54  4.5
+ PASS focus-ring           warning-bg                         #007c79 #ffecd6   4.38  3.0
+ PASS text-primary         bg-control@danger-bg               #24201a #f0dcd7  12.28  4.5
+ PASS text-primary         bg-pressed@danger-bg               #24201a #e9d5d0  11.49  4.5
+ PASS focus-ring           danger-bg                          #007c79 #ffeae6   4.37  3.0
+ PASS text-primary         info-bg                            #24201a #e3f1ff  14.11  4.5
+ PASS text-primary         bg-control@info-bg                 #24201a #d6e2ee  12.32  4.5
+ PASS text-primary         bg-pressed@info-bg                 #24201a #d0dbe6  11.54  4.5
+ PASS focus-ring           info-bg                            #007c79 #e3f1ff   4.40  3.0
+ PASS accent-solid         bg-app                             #007c79 #fefaf7   4.86  3.0
+ PASS accent-solid         bg-raised                          #007c79 #fffdfa   4.97  3.0
+ PASS accent-solid         bg-control@bg-app                  #007c79 #efebe7   4.26  3.0
+ PASS accent-solid         bg-control@bg-raised               #007c79 #f0edea   4.33  3.0
+ PASS danger-text          bg-control@bg-app                  #a8372e #efebe7   5.45  3.0
+ PASS danger-text          bg-control@bg-raised               #a8372e #f0edea   5.54  3.0
  PASS code-keyword         code-bg                            #006966 #f7f1eb   5.83  4.5
  PASS code-string          code-bg                            #2c6a31 #f7f1eb   5.83  4.5
  PASS code-comment         code-bg                            #696259 #f7f1eb   5.37  4.5
@@ -1710,27 +1775,12 @@ matsuri: 1516 of 1516 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS text-primary         bg-hover@bg-pressed@bg-overlay     #24201a #dfdeda  12.03  4.5
  PASS text-primary         bg-control@bg-overlay              #24201a #f0efed  14.09  4.5
  PASS focus-ring           bg-overlay                         #007c79 #fffffe   5.05  3.0
- PASS text-primary         success-bg                         #24201a #dff7de  14.27  4.5
- PASS text-primary         bg-control@success-bg              #24201a #d2e8d0  12.49  4.5
- PASS text-primary         bg-pressed@success-bg              #24201a #cde1c9  11.73  4.5
  PASS text-primary         bg-hover@success-bg                #24201a #d6ecd3  12.96  4.5
  PASS text-secondary       success-bg                         #47413a #dff7de   8.87  4.5
- PASS focus-ring           success-bg                         #007c79 #dff7de   4.45  3.0
- PASS text-primary         warning-bg                         #24201a #ffecd6  14.05  4.5
- PASS text-primary         bg-control@warning-bg              #24201a #f0dec8  12.33  4.5
- PASS text-primary         bg-pressed@warning-bg              #24201a #e9d7c2  11.54  4.5
  PASS text-primary         bg-hover@warning-bg                #24201a #f4e1cc  12.72  4.5
  PASS text-secondary       warning-bg                         #47413a #ffecd6   8.74  4.5
- PASS focus-ring           warning-bg                         #007c79 #ffecd6   4.38  3.0
- PASS text-primary         bg-control@danger-bg               #24201a #f0dcd7  12.28  4.5
- PASS text-primary         bg-pressed@danger-bg               #24201a #e9d5d0  11.49  4.5
- PASS focus-ring           danger-bg                          #007c79 #ffeae6   4.37  3.0
- PASS text-primary         info-bg                            #24201a #e3f1ff  14.11  4.5
- PASS text-primary         bg-control@info-bg                 #24201a #d6e2ee  12.32  4.5
- PASS text-primary         bg-pressed@info-bg                 #24201a #d0dbe6  11.54  4.5
  PASS text-primary         bg-hover@info-bg                   #24201a #dae6f3  12.80  4.5
  PASS text-secondary       info-bg                            #47413a #e3f1ff   8.77  4.5
- PASS focus-ring           info-bg                            #007c79 #e3f1ff   4.40  3.0
  PASS text-on-avatar       avatar-1                           #ffffff #9a5146   5.77  4.5
  PASS text-on-avatar       avatar-2                           #ffffff #8a5f18   5.63  4.5
  PASS text-on-avatar       avatar-3                           #ffffff #48773e   5.27  4.5
@@ -1918,7 +1968,7 @@ matsuri: 1516 of 1516 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS presence-offline     bg-pressed@bg-raised               #7e766c #e9e6e2   3.60  3.0
  PASS presence-offline     bg-pressed@bg-overlay              #7e766c #e9e8e5   3.65  3.0
  PASS presence-offline     bg-pressed@bg-selected             #7e766c #bedad7   3.02  3.0
-Light                  379 of 379 pass
+Light                  389 of 389 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #f2ece4 #0e0c09  16.64  4.5
@@ -2079,6 +2129,31 @@ Light                  379 of 379 pass
  PASS info-solid           bg-app                             #63aaec #191512   7.34  3.0
  PASS info-solid           bg-sidebar                         #63aaec #12100e   7.68  3.0
  PASS info-solid           bg-raised                          #63aaec #211d18   6.77  3.0
+ PASS text-primary         bg-control@bg-sunken               #f2ece4 #23201d  13.81  4.5
+ PASS focus-ring           bg-sunken                          #48c7c3 #110e0b   9.38  3.0
+ PASS text-primary         bg-control@accent-subtle           #f2ece4 #143332  11.55  4.5
+ PASS focus-ring           accent-subtle                      #48c7c3 #002322   8.10  3.0
+ PASS text-primary         success-bg                         #f2ece4 #0b240d  14.06  4.5
+ PASS text-primary         bg-control@success-bg              #f2ece4 #1e341f  11.43  4.5
+ PASS text-primary         bg-pressed@success-bg              #f2ece4 #283d28  10.01  4.5
+ PASS focus-ring           success-bg                         #48c7c3 #0b240d   8.04  3.0
+ PASS text-primary         warning-bg                         #f2ece4 #2c1800  14.46  4.5
+ PASS text-primary         bg-control@warning-bg              #f2ece4 #3c2913  11.78  4.5
+ PASS text-primary         bg-pressed@warning-bg              #f2ece4 #45331d  10.26  4.5
+ PASS focus-ring           warning-bg                         #48c7c3 #2c1800   8.27  3.0
+ PASS text-primary         bg-control@danger-bg               #f2ece4 #45211d  12.02  4.5
+ PASS text-primary         bg-pressed@danger-bg               #f2ece4 #4e2b27  10.53  4.5
+ PASS focus-ring           danger-bg                          #48c7c3 #360f0b   8.32  3.0
+ PASS text-primary         info-bg                            #f2ece4 #081f33  14.27  4.5
+ PASS text-primary         bg-control@info-bg                 #f2ece4 #1b3042  11.56  4.5
+ PASS text-primary         bg-pressed@info-bg                 #f2ece4 #25394a  10.15  4.5
+ PASS focus-ring           info-bg                            #48c7c3 #081f33   8.16  3.0
+ PASS accent-solid         bg-app                             #48c7c3 #191512   8.84  3.0
+ PASS accent-solid         bg-raised                          #48c7c3 #211d18   8.16  3.0
+ PASS accent-solid         bg-control@bg-app                  #48c7c3 #2b2623   7.29  3.0
+ PASS accent-solid         bg-control@bg-raised               #48c7c3 #322e29   6.57  3.0
+ PASS danger-text          bg-control@bg-app                  #f8a59a #2b2623   7.72  3.0
+ PASS danger-text          bg-control@bg-raised               #f8a59a #322e29   6.96  3.0
  PASS code-keyword         code-bg                            #73d8d4 #110e0b  11.45  4.5
  PASS code-string          code-bg                            #91d993 #110e0b  11.50  4.5
  PASS code-comment         code-bg                            #b0aaa1 #110e0b   8.35  4.5
@@ -2092,27 +2167,12 @@ Light                  379 of 379 pass
  PASS text-primary         bg-hover@bg-pressed@bg-overlay     #f2ece4 #4c4842   7.74  4.5
  PASS text-primary         bg-control@bg-overlay              #f2ece4 #38342e  10.53  4.5
  PASS focus-ring           bg-overlay                         #48c7c3 #28241e   7.52  3.0
- PASS text-primary         success-bg                         #f2ece4 #0b240d  14.06  4.5
- PASS text-primary         bg-control@success-bg              #f2ece4 #1e341f  11.43  4.5
- PASS text-primary         bg-pressed@success-bg              #f2ece4 #283d28  10.01  4.5
  PASS text-primary         bg-hover@success-bg                #f2ece4 #19301a  12.10  4.5
  PASS text-secondary       success-bg                         #c4bcb3 #0b240d   8.80  4.5
- PASS focus-ring           success-bg                         #48c7c3 #0b240d   8.04  3.0
- PASS text-primary         warning-bg                         #f2ece4 #2c1800  14.46  4.5
- PASS text-primary         bg-control@warning-bg              #f2ece4 #3c2913  11.78  4.5
- PASS text-primary         bg-pressed@warning-bg              #f2ece4 #45331d  10.26  4.5
  PASS text-primary         bg-hover@warning-bg                #f2ece4 #38250e  12.43  4.5
  PASS text-secondary       warning-bg                         #c4bcb3 #2c1800   9.04  4.5
- PASS focus-ring           warning-bg                         #48c7c3 #2c1800   8.27  3.0
- PASS text-primary         bg-control@danger-bg               #f2ece4 #45211d  12.02  4.5
- PASS text-primary         bg-pressed@danger-bg               #f2ece4 #4e2b27  10.53  4.5
- PASS focus-ring           danger-bg                          #48c7c3 #360f0b   8.32  3.0
- PASS text-primary         info-bg                            #f2ece4 #081f33  14.27  4.5
- PASS text-primary         bg-control@info-bg                 #f2ece4 #1b3042  11.56  4.5
- PASS text-primary         bg-pressed@info-bg                 #f2ece4 #25394a  10.15  4.5
  PASS text-primary         bg-hover@info-bg                   #f2ece4 #162c3e  12.22  4.5
  PASS text-secondary       info-bg                            #c4bcb3 #081f33   8.92  4.5
- PASS focus-ring           info-bg                            #48c7c3 #081f33   8.16  3.0
  PASS text-on-avatar       avatar-1                           #ffffff #8f4e44   6.29  4.5
  PASS text-on-avatar       avatar-2                           #ffffff #815b1f   6.09  4.5
  PASS text-on-avatar       avatar-3                           #ffffff #46703d   5.76  4.5
@@ -2300,7 +2360,7 @@ Light                  379 of 379 pass
  PASS presence-offline     bg-pressed@bg-raised               #8f867c #3b3732   3.30  3.0
  PASS presence-offline     bg-pressed@bg-overlay              #8f867c #413d37   3.01  3.0
  PASS presence-offline     bg-pressed@bg-selected             #8f867c #1e4342   3.03  3.0
-Dark                   379 of 379 pass
+Dark                   389 of 389 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #0e0b07 #faf5ef  18.11  7.0
@@ -2461,6 +2521,31 @@ Dark                   379 of 379 pass
  PASS info-solid           bg-app                             #005590 #ffffff   7.77  4.5
  PASS info-solid           bg-sidebar                         #005590 #fefaf7   7.49  4.5
  PASS info-solid           bg-raised                          #005590 #ffffff   7.77  4.5
+ PASS text-primary         bg-control@bg-sunken               #0e0b07 #f0ebe8  16.60  7.0
+ PASS focus-ring           bg-sunken                          #005351 #fefaf7   8.59  4.5
+ PASS text-primary         bg-control@accent-subtle           #0e0b07 #d0e7e5  15.19  7.0
+ PASS focus-ring           accent-subtle                      #005351 #dcf5f4   7.81  4.5
+ PASS text-primary         success-bg                         #0e0b07 #dff7de  17.29  7.0
+ PASS text-primary         bg-control@success-bg              #0e0b07 #d3e9d0  15.27  7.0
+ PASS text-primary         bg-pressed@success-bg              #0e0b07 #c4d6bf  12.83  7.0
+ PASS focus-ring           success-bg                         #005351 #dff7de   7.85  4.5
+ PASS text-primary         warning-bg                         #0e0b07 #ffecd6  17.04  7.0
+ PASS text-primary         bg-control@warning-bg              #0e0b07 #f1dec9  14.99  7.0
+ PASS text-primary         bg-pressed@warning-bg              #0e0b07 #dfcdb8  12.68  7.0
+ PASS focus-ring           warning-bg                         #005351 #ffecd6   7.73  4.5
+ PASS text-primary         bg-control@danger-bg               #0e0b07 #f1ddd8  15.03  7.0
+ PASS text-primary         bg-pressed@danger-bg               #0e0b07 #dfcbc6  12.62  7.0
+ PASS focus-ring           danger-bg                          #005351 #ffeae6   7.71  4.5
+ PASS text-primary         info-bg                            #0e0b07 #e3f1ff  17.10  7.0
+ PASS text-primary         bg-control@info-bg                 #0e0b07 #d7e3ef  15.07  7.0
+ PASS text-primary         bg-pressed@info-bg                 #0e0b07 #c7d1db  12.69  7.0
+ PASS focus-ring           info-bg                            #005351 #e3f1ff   7.76  4.5
+ PASS accent-solid         bg-app                             #005351 #ffffff   8.91  4.5
+ PASS accent-solid         bg-raised                          #005351 #ffffff   8.91  4.5
+ PASS accent-solid         bg-control@bg-app                  #005351 #f1f0ef   7.83  4.5
+ PASS accent-solid         bg-control@bg-raised               #005351 #f1f0ef   7.83  4.5
+ PASS danger-text          bg-control@bg-app                  #791a16 #f1f0ef   9.35  4.5
+ PASS danger-text          bg-control@bg-raised               #791a16 #f1f0ef   9.35  4.5
  PASS code-keyword         code-bg                            #004745 #fefaf7  10.18  7.0
  PASS code-string          code-bg                            #18491c #fefaf7  10.07  7.0
  PASS code-comment         code-bg                            #3c3731 #fefaf7  11.35  7.0
@@ -2474,27 +2559,12 @@ Dark                   379 of 379 pass
  PASS text-primary         bg-hover@bg-pressed@bg-overlay     #0e0b07 #cecbc8  12.15  7.0
  PASS text-primary         bg-control@bg-overlay              #0e0b07 #f1f0ef  17.25  7.0
  PASS focus-ring           bg-overlay                         #005351 #ffffff   8.91  4.5
- PASS text-primary         success-bg                         #0e0b07 #dff7de  17.29  7.0
- PASS text-primary         bg-control@success-bg              #0e0b07 #d3e9d0  15.27  7.0
- PASS text-primary         bg-pressed@success-bg              #0e0b07 #c4d6bf  12.83  7.0
  PASS text-primary         bg-hover@success-bg                #0e0b07 #cee2ca  14.36  7.0
  PASS text-secondary       success-bg                         #28231e #dff7de  13.71  7.0
- PASS focus-ring           success-bg                         #005351 #dff7de   7.85  4.5
- PASS text-primary         warning-bg                         #0e0b07 #ffecd6  17.04  7.0
- PASS text-primary         bg-control@warning-bg              #0e0b07 #f1dec9  14.99  7.0
- PASS text-primary         bg-pressed@warning-bg              #0e0b07 #dfcdb8  12.68  7.0
  PASS text-primary         bg-hover@warning-bg                #0e0b07 #ebd8c3  14.16  7.0
  PASS text-secondary       warning-bg                         #28231e #ffecd6  13.50  7.0
- PASS focus-ring           warning-bg                         #005351 #ffecd6   7.73  4.5
- PASS text-primary         bg-control@danger-bg               #0e0b07 #f1ddd8  15.03  7.0
- PASS text-primary         bg-pressed@danger-bg               #0e0b07 #dfcbc6  12.62  7.0
- PASS focus-ring           danger-bg                          #005351 #ffeae6   7.71  4.5
- PASS text-primary         info-bg                            #0e0b07 #e3f1ff  17.10  7.0
- PASS text-primary         bg-control@info-bg                 #0e0b07 #d7e3ef  15.07  7.0
- PASS text-primary         bg-pressed@info-bg                 #0e0b07 #c7d1db  12.69  7.0
  PASS text-primary         bg-hover@info-bg                   #0e0b07 #d1dde8  14.23  7.0
  PASS text-secondary       info-bg                            #28231e #e3f1ff  13.56  7.0
- PASS focus-ring           info-bg                            #005351 #e3f1ff   7.76  4.5
  PASS text-on-avatar       avatar-1                           #ffffff #6a2d24  10.43  7.0
  PASS text-on-avatar       avatar-2                           #ffffff #5b3b00  10.14  7.0
  PASS text-on-avatar       avatar-3                           #ffffff #254e1c   9.61  7.0
@@ -2682,7 +2752,7 @@ Dark                   379 of 379 pass
  PASS presence-offline     bg-pressed@bg-raised               #56524d #dfdddb   5.72  4.5
  PASS presence-offline     bg-pressed@bg-overlay              #56524d #dfdddb   5.72  4.5
  PASS presence-offline     bg-pressed@bg-selected             #56524d #c1d5d1   5.06  4.5
-High contrast light    379 of 379 pass
+High contrast light    389 of 389 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -2843,6 +2913,31 @@ High contrast light    379 of 379 pass
  PASS info-solid           bg-app                             #85c4ff #090705  10.86  4.5
  PASS info-solid           bg-sidebar                         #85c4ff #000000  11.34  4.5
  PASS info-solid           bg-raised                          #85c4ff #14110e  10.16  4.5
+ PASS text-primary         bg-control@bg-sunken               #ffffff #191918  17.59  7.0
+ PASS focus-ring           bg-sunken                          #81ede8 #000000  15.21  4.5
+ PASS text-primary         bg-control@accent-subtle           #ffffff #193837  12.63  7.0
+ PASS focus-ring           accent-subtle                      #81ede8 #002322  12.04  4.5
+ PASS text-primary         success-bg                         #ffffff #0b240d  16.50  7.0
+ PASS text-primary         bg-control@success-bg              #ffffff #233924  12.48  7.0
+ PASS text-primary         bg-pressed@success-bg              #ffffff #364a36   9.59  7.0
+ PASS focus-ring           success-bg                         #81ede8 #0b240d  11.96  4.5
+ PASS text-primary         warning-bg                         #ffffff #2c1800  16.97  7.0
+ PASS text-primary         bg-control@warning-bg              #ffffff #412e18  12.89  7.0
+ PASS text-primary         bg-pressed@warning-bg              #ffffff #51402b   9.91  7.0
+ PASS focus-ring           warning-bg                         #81ede8 #2c1800  12.29  4.5
+ PASS text-primary         bg-control@danger-bg               #ffffff #4a2622  13.19  7.0
+ PASS text-primary         bg-pressed@danger-bg               #ffffff #593834  10.29  7.0
+ PASS focus-ring           danger-bg                          #81ede8 #360f0b  12.37  4.5
+ PASS text-primary         info-bg                            #ffffff #081f33  16.74  7.0
+ PASS text-primary         bg-control@info-bg                 #ffffff #213546  12.63  7.0
+ PASS text-primary         bg-pressed@info-bg                 #ffffff #334555   9.89  7.0
+ PASS focus-ring           info-bg                            #81ede8 #081f33  12.13  4.5
+ PASS accent-solid         bg-app                             #7be6e2 #090705  13.66  4.5
+ PASS accent-solid         bg-raised                          #7be6e2 #14110e  12.77  4.5
+ PASS accent-solid         bg-control@bg-app                  #7be6e2 #211f1d  11.15  4.5
+ PASS accent-solid         bg-control@bg-raised               #7be6e2 #2b2825   9.95  4.5
+ PASS danger-text          bg-control@bg-app                  #ffbfb6 #211f1d  10.47  4.5
+ PASS danger-text          bg-control@bg-raised               #ffbfb6 #2b2825   9.34  4.5
  PASS code-keyword         code-bg                            #97e9e5 #000000  15.10  7.0
  PASS code-string          code-bg                            #a9ebab #000000  15.16  7.0
  PASS code-comment         code-bg                            #cfcac4 #000000  12.90  7.0
@@ -2856,27 +2951,12 @@ High contrast light    379 of 379 pass
  PASS text-primary         bg-hover@bg-pressed@bg-overlay     #ffffff #575350   7.61  7.0
  PASS text-primary         bg-control@bg-overlay              #ffffff #2f2c28  13.89  7.0
  PASS focus-ring           bg-overlay                         #81ede8 #181512  13.17  4.5
- PASS text-primary         success-bg                         #ffffff #0b240d  16.50  7.0
- PASS text-primary         bg-control@success-bg              #ffffff #233924  12.48  7.0
- PASS text-primary         bg-pressed@success-bg              #ffffff #364a36   9.59  7.0
  PASS text-primary         bg-hover@success-bg                #ffffff #283d28  11.74  7.0
  PASS text-secondary       success-bg                         #ebe7e2 #0b240d  13.41  7.0
- PASS focus-ring           success-bg                         #81ede8 #0b240d  11.96  4.5
- PASS text-primary         warning-bg                         #ffffff #2c1800  16.97  7.0
- PASS text-primary         bg-control@warning-bg              #ffffff #412e18  12.89  7.0
- PASS text-primary         bg-pressed@warning-bg              #ffffff #51402b   9.91  7.0
  PASS text-primary         bg-hover@warning-bg                #ffffff #45331d  12.04  7.0
  PASS text-secondary       warning-bg                         #ebe7e2 #2c1800  13.78  7.0
- PASS focus-ring           warning-bg                         #81ede8 #2c1800  12.29  4.5
- PASS text-primary         bg-control@danger-bg               #ffffff #4a2622  13.19  7.0
- PASS text-primary         bg-pressed@danger-bg               #ffffff #593834  10.29  7.0
- PASS focus-ring           danger-bg                          #81ede8 #360f0b  12.37  4.5
- PASS text-primary         info-bg                            #ffffff #081f33  16.74  7.0
- PASS text-primary         bg-control@info-bg                 #ffffff #213546  12.63  7.0
- PASS text-primary         bg-pressed@info-bg                 #ffffff #334555   9.89  7.0
  PASS text-primary         bg-hover@info-bg                   #ffffff #25394a  11.91  7.0
  PASS text-secondary       info-bg                            #ebe7e2 #081f33  13.60  7.0
- PASS focus-ring           info-bg                            #81ede8 #081f33  12.13  4.5
  PASS text-on-avatar       avatar-1                           #ffffff #6a2d24  10.43  7.0
  PASS text-on-avatar       avatar-2                           #ffffff #5b3b00  10.14  7.0
  PASS text-on-avatar       avatar-3                           #ffffff #254e1c   9.61  7.0
@@ -3064,9 +3144,9 @@ High contrast light    379 of 379 pass
  PASS presence-offline     bg-pressed@bg-raised               #c8c3bd #3d3a36   6.46  4.5
  PASS presence-offline     bg-pressed@bg-overlay              #c8c3bd #413d3a   6.14  4.5
  PASS presence-offline     bg-pressed@bg-selected             #c8c3bd #2f5856   4.53  4.5
-High contrast dark     379 of 379 pass
+High contrast dark     389 of 389 pass
 
-washi: 1516 of 1516 pairs pass; 83 tokens, 4 themes; 0 fail.
+washi: 1556 of 1556 pairs pass; 83 tokens, 4 themes; 0 fail.
 
 ######## sumi
 
@@ -3229,6 +3309,31 @@ washi: 1516 of 1516 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS info-solid           bg-app                             #007eb0 #fcfeff   4.50  3.0
  PASS info-solid           bg-sidebar                         #007eb0 #f6f8fa   4.28  3.0
  PASS info-solid           bg-raised                          #007eb0 #fefeff   4.52  3.0
+ PASS text-primary         bg-control@bg-sunken               #141618 #e3e5e6  14.35  4.5
+ PASS focus-ring           bg-sunken                          #a84800 #f3f5f6   5.35  3.0
+ PASS text-primary         bg-control@accent-subtle           #141618 #eeded6  13.87  4.5
+ PASS focus-ring           accent-subtle                      #a84800 #ffede4   5.15  3.0
+ PASS text-primary         success-bg                         #141618 #dff9e4  16.25  4.5
+ PASS text-primary         bg-control@success-bg              #141618 #d1e9d6  14.11  4.5
+ PASS text-primary         bg-pressed@success-bg              #141618 #c9e0ce  12.99  4.5
+ PASS focus-ring           success-bg                         #a84800 #dff9e4   5.24  3.0
+ PASS text-primary         warning-bg                         #141618 #f8f1d8  16.04  4.5
+ PASS text-primary         bg-control@warning-bg              #141618 #e8e2ca  13.96  4.5
+ PASS text-primary         bg-pressed@warning-bg              #141618 #dfd9c3  12.83  4.5
+ PASS focus-ring           warning-bg                         #a84800 #f8f1d8   5.17  3.0
+ PASS text-primary         bg-control@danger-bg               #141618 #eedddc  13.83  4.5
+ PASS text-primary         bg-pressed@danger-bg               #141618 #e5d5d4  12.78  4.5
+ PASS focus-ring           danger-bg                          #a84800 #ffeceb   5.14  3.0
+ PASS text-primary         info-bg                            #141618 #e3f4ff  16.11  4.5
+ PASS text-primary         bg-control@info-bg                 #141618 #d4e4ef  13.94  4.5
+ PASS text-primary         bg-pressed@info-bg                 #141618 #ccdce6  12.91  4.5
+ PASS focus-ring           info-bg                            #a84800 #e3f4ff   5.19  3.0
+ PASS accent-solid         bg-app                             #de6100 #fcfeff   3.57  3.0
+ PASS accent-solid         bg-raised                          #de6100 #fefeff   3.58  3.0
+ PASS accent-solid         bg-control@bg-app                  #de6100 #eceeef   3.10  3.0
+ PASS accent-solid         bg-control@bg-raised               #de6100 #edeeef   3.11  3.0
+ PASS danger-text          bg-control@bg-app                  #af2938 #eceeef   5.64  3.0
+ PASS danger-text          bg-control@bg-raised               #af2938 #edeeef   5.65  3.0
  PASS code-keyword         code-bg                            #a84800 #f6f8fa   5.49  4.5
  PASS code-string          code-bg                            #00658e #f6f8fa   6.07  4.5
  PASS code-comment         code-bg                            #616466 #f6f8fa   5.60  4.5
@@ -3242,27 +3347,12 @@ washi: 1516 of 1516 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS text-primary         bg-hover@bg-pressed@bg-overlay     #141618 #d9d9da  12.86  4.5
  PASS text-primary         bg-control@bg-overlay              #141618 #eeefef  15.75  4.5
  PASS focus-ring           bg-overlay                         #a84800 #ffffff   5.85  3.0
- PASS text-primary         success-bg                         #141618 #dff9e4  16.25  4.5
- PASS text-primary         bg-control@success-bg              #141618 #d1e9d6  14.11  4.5
- PASS text-primary         bg-pressed@success-bg              #141618 #c9e0ce  12.99  4.5
  PASS text-primary         bg-hover@success-bg                #141618 #d3ecd8  14.48  4.5
  PASS text-secondary       success-bg                         #404345 #dff9e4   8.93  4.5
- PASS focus-ring           success-bg                         #a84800 #dff9e4   5.24  3.0
- PASS text-primary         warning-bg                         #141618 #f8f1d8  16.04  4.5
- PASS text-primary         bg-control@warning-bg              #141618 #e8e2ca  13.96  4.5
- PASS text-primary         bg-pressed@warning-bg              #141618 #dfd9c3  12.83  4.5
  PASS text-primary         bg-hover@warning-bg                #141618 #ebe4cd  14.26  4.5
  PASS text-secondary       warning-bg                         #404345 #f8f1d8   8.81  4.5
- PASS focus-ring           warning-bg                         #a84800 #f8f1d8   5.17  3.0
- PASS text-primary         bg-control@danger-bg               #141618 #eedddc  13.83  4.5
- PASS text-primary         bg-pressed@danger-bg               #141618 #e5d5d4  12.78  4.5
- PASS focus-ring           danger-bg                          #a84800 #ffeceb   5.14  3.0
- PASS text-primary         info-bg                            #141618 #e3f4ff  16.11  4.5
- PASS text-primary         bg-control@info-bg                 #141618 #d4e4ef  13.94  4.5
- PASS text-primary         bg-pressed@info-bg                 #141618 #ccdce6  12.91  4.5
  PASS text-primary         bg-hover@info-bg                   #141618 #d7e7f1  14.33  4.5
  PASS text-secondary       info-bg                            #404345 #e3f4ff   8.85  4.5
- PASS focus-ring           info-bg                            #a84800 #e3f4ff   5.19  3.0
  PASS text-on-avatar       avatar-1                           #ffffff #7f5565   6.20  4.5
  PASS text-on-avatar       avatar-2                           #ffffff #6b643b   5.98  4.5
  PASS text-on-avatar       avatar-3                           #ffffff #4a6d51   5.84  4.5
@@ -3450,7 +3540,7 @@ washi: 1516 of 1516 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS presence-offline     bg-pressed@bg-raised               #6f7274 #e4e5e6   3.84  3.0
  PASS presence-offline     bg-pressed@bg-overlay              #6f7274 #e5e5e6   3.85  3.0
  PASS presence-offline     bg-pressed@bg-selected             #6f7274 #caccce   3.01  3.0
-Light                  379 of 379 pass
+Light                  389 of 389 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #eceff1 #070708  17.43  4.5
@@ -3611,6 +3701,31 @@ Light                  379 of 379 pass
  PASS info-solid           bg-app                             #4cb0e5 #101112   7.79  3.0
  PASS info-solid           bg-sidebar                         #4cb0e5 #0a0b0c   8.11  3.0
  PASS info-solid           bg-raised                          #4cb0e5 #161718   7.39  3.0
+ PASS text-primary         bg-control@bg-sunken               #eceff1 #1b1c1d  14.78  4.5
+ PASS focus-ring           bg-sunken                          #f7721a #08090a   7.00  3.0
+ PASS text-primary         bg-control@accent-subtle           #eceff1 #3b2014  12.96  4.5
+ PASS focus-ring           accent-subtle                      #f7721a #2b0d00   6.36  3.0
+ PASS text-primary         success-bg                         #eceff1 #061d0c  15.30  4.5
+ PASS text-primary         bg-control@success-bg              #eceff1 #192e1f  12.52  4.5
+ PASS text-primary         bg-pressed@success-bg              #eceff1 #233829  10.89  4.5
+ PASS focus-ring           success-bg                         #f7721a #061d0c   6.21  3.0
+ PASS text-primary         warning-bg                         #eceff1 #1d1702  15.47  4.5
+ PASS text-primary         bg-control@warning-bg              #eceff1 #2e2915  12.59  4.5
+ PASS text-primary         bg-pressed@warning-bg              #eceff1 #383220  11.05  4.5
+ PASS focus-ring           warning-bg                         #f7721a #1d1702   6.27  3.0
+ PASS text-primary         bg-control@danger-bg               #eceff1 #3c1c1f  13.20  4.5
+ PASS text-primary         bg-pressed@danger-bg               #eceff1 #452629  11.64  4.5
+ PASS focus-ring           danger-bg                          #f7721a #2c090c   6.41  3.0
+ PASS text-primary         info-bg                            #eceff1 #031a26  15.41  4.5
+ PASS text-primary         bg-control@info-bg                 #eceff1 #162b37  12.67  4.5
+ PASS text-primary         bg-pressed@info-bg                 #eceff1 #213540  11.03  4.5
+ PASS focus-ring           info-bg                            #f7721a #031a26   6.25  3.0
+ PASS accent-solid         bg-app                             #f7721a #101112   6.64  3.0
+ PASS accent-solid         bg-raised                          #f7721a #161718   6.31  3.0
+ PASS accent-solid         bg-control@bg-app                  #f7721a #222324   5.53  3.0
+ PASS accent-solid         bg-control@bg-raised               #f7721a #28292a   5.12  3.0
+ PASS danger-text          bg-control@bg-app                  #f98e8f #222324   6.97  3.0
+ PASS danger-text          bg-control@bg-raised               #f98e8f #28292a   6.45  3.0
  PASS code-keyword         code-bg                            #ff9a66 #0a0b0c   9.44  4.5
  PASS code-string          code-bg                            #7ac8f5 #0a0b0c  10.70  4.5
  PASS code-comment         code-bg                            #9c9fa1 #0a0b0c   7.40  4.5
@@ -3624,27 +3739,12 @@ Light                  379 of 379 pass
  PASS text-primary         bg-hover@bg-pressed@bg-overlay     #eceff1 #424445   8.48  4.5
  PASS text-primary         bg-control@bg-overlay              #eceff1 #2d2f30  11.65  4.5
  PASS focus-ring           bg-overlay                         #f7721a #1c1e1f   5.88  3.0
- PASS text-primary         success-bg                         #eceff1 #061d0c  15.30  4.5
- PASS text-primary         bg-control@success-bg              #eceff1 #192e1f  12.52  4.5
- PASS text-primary         bg-pressed@success-bg              #eceff1 #233829  10.89  4.5
  PASS text-primary         bg-hover@success-bg                #eceff1 #142a1a  13.22  4.5
  PASS text-secondary       success-bg                         #b1b5b7 #061d0c   8.55  4.5
- PASS focus-ring           success-bg                         #f7721a #061d0c   6.21  3.0
- PASS text-primary         warning-bg                         #eceff1 #1d1702  15.47  4.5
- PASS text-primary         bg-control@warning-bg              #eceff1 #2e2915  12.59  4.5
- PASS text-primary         bg-pressed@warning-bg              #eceff1 #383220  11.05  4.5
  PASS text-primary         bg-hover@warning-bg                #eceff1 #2a2411  13.38  4.5
  PASS text-secondary       warning-bg                         #b1b5b7 #1d1702   8.64  4.5
- PASS focus-ring           warning-bg                         #f7721a #1d1702   6.27  3.0
- PASS text-primary         bg-control@danger-bg               #eceff1 #3c1c1f  13.20  4.5
- PASS text-primary         bg-pressed@danger-bg               #eceff1 #452629  11.64  4.5
- PASS focus-ring           danger-bg                          #f7721a #2c090c   6.41  3.0
- PASS text-primary         info-bg                            #eceff1 #031a26  15.41  4.5
- PASS text-primary         bg-control@info-bg                 #eceff1 #162b37  12.67  4.5
- PASS text-primary         bg-pressed@info-bg                 #eceff1 #213540  11.03  4.5
  PASS text-primary         bg-hover@info-bg                   #eceff1 #112732  13.37  4.5
  PASS text-secondary       info-bg                            #b1b5b7 #031a26   8.62  4.5
- PASS focus-ring           info-bg                            #f7721a #031a26   6.25  3.0
  PASS text-on-avatar       avatar-1                           #ffffff #794f5f   6.78  4.5
  PASS text-on-avatar       avatar-2                           #ffffff #655f35   6.48  4.5
  PASS text-on-avatar       avatar-3                           #ffffff #45674c   6.37  4.5
@@ -3832,7 +3932,7 @@ Light                  379 of 379 pass
  PASS presence-offline     bg-pressed@bg-raised               #8f9395 #313233   4.14  3.0
  PASS presence-offline     bg-pressed@bg-overlay              #8f9395 #37393a   3.75  3.0
  PASS presence-offline     bg-pressed@bg-selected             #8f9395 #444647   3.06  3.0
-Dark                   379 of 379 pass
+Dark                   389 of 389 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #000000 #f6f8fa  19.73  7.0
@@ -3993,6 +4093,31 @@ Dark                   379 of 379 pass
  PASS info-solid           bg-app                             #005a7e #ffffff   7.60  4.5
  PASS info-solid           bg-sidebar                         #005a7e #fcfeff   7.51  4.5
  PASS info-solid           bg-raised                          #005a7e #ffffff   7.60  4.5
+ PASS text-primary         bg-control@bg-sunken               #000000 #eceeef  18.04  7.0
+ PASS focus-ring           bg-sunken                          #753000 #fcfeff   9.53  4.5
+ PASS text-primary         bg-control@accent-subtle           #000000 #eeded6  16.05  7.0
+ PASS focus-ring           accent-subtle                      #753000 #ffede4   8.48  4.5
+ PASS text-primary         success-bg                         #000000 #dff9e4  18.81  7.0
+ PASS text-primary         bg-control@success-bg              #000000 #d1e9d6  16.34  7.0
+ PASS text-primary         bg-pressed@success-bg              #000000 #bed5c3  13.50  7.0
+ PASS focus-ring           success-bg                         #753000 #dff9e4   8.63  4.5
+ PASS text-primary         warning-bg                         #000000 #f8f1d8  18.56  7.0
+ PASS text-primary         bg-control@warning-bg              #000000 #e8e2ca  16.16  7.0
+ PASS text-primary         bg-pressed@warning-bg              #000000 #d3ceb9  13.30  7.0
+ PASS focus-ring           warning-bg                         #753000 #f8f1d8   8.52  4.5
+ PASS text-primary         bg-control@danger-bg               #000000 #eedddc  16.01  7.0
+ PASS text-primary         bg-pressed@danger-bg               #000000 #d9cac9  13.24  7.0
+ PASS focus-ring           danger-bg                          #753000 #ffeceb   8.47  4.5
+ PASS text-primary         info-bg                            #000000 #e3f4ff  18.65  7.0
+ PASS text-primary         bg-control@info-bg                 #000000 #d4e4ef  16.14  7.0
+ PASS text-primary         bg-pressed@info-bg                 #000000 #c2d0da  13.33  7.0
+ PASS focus-ring           info-bg                            #753000 #e3f4ff   8.56  4.5
+ PASS accent-solid         bg-app                             #863800 #ffffff   8.14  4.5
+ PASS accent-solid         bg-raised                          #863800 #ffffff   8.14  4.5
+ PASS accent-solid         bg-control@bg-app                  #863800 #eeefef   7.07  4.5
+ PASS accent-solid         bg-control@bg-raised               #863800 #eeefef   7.07  4.5
+ PASS danger-text          bg-control@bg-app                  #860f23 #eeefef   8.65  4.5
+ PASS danger-text          bg-control@bg-raised               #860f23 #eeefef   8.65  4.5
  PASS code-keyword         code-bg                            #753000 #f6f8fa   9.05  7.0
  PASS code-string          code-bg                            #004867 #f6f8fa   9.29  7.0
  PASS code-comment         code-bg                            #343637 #f6f8fa  11.41  7.0
@@ -4006,27 +4131,12 @@ Dark                   379 of 379 pass
  PASS text-primary         bg-hover@bg-pressed@bg-overlay     #000000 #c5c6c6  12.27  7.0
  PASS text-primary         bg-control@bg-overlay              #000000 #eeefef  18.23  7.0
  PASS focus-ring           bg-overlay                         #753000 #ffffff   9.64  4.5
- PASS text-primary         success-bg                         #000000 #dff9e4  18.81  7.0
- PASS text-primary         bg-control@success-bg              #000000 #d1e9d6  16.34  7.0
- PASS text-primary         bg-pressed@success-bg              #000000 #bed5c3  13.50  7.0
  PASS text-primary         bg-hover@success-bg                #000000 #cae2cf  15.29  7.0
  PASS text-secondary       success-bg                         #202223 #dff9e4  14.31  7.0
- PASS focus-ring           success-bg                         #753000 #dff9e4   8.63  4.5
- PASS text-primary         warning-bg                         #000000 #f8f1d8  18.56  7.0
- PASS text-primary         bg-control@warning-bg              #000000 #e8e2ca  16.16  7.0
- PASS text-primary         bg-pressed@warning-bg              #000000 #d3ceb9  13.30  7.0
  PASS text-primary         bg-hover@warning-bg                #000000 #e1dbc4  15.13  7.0
  PASS text-secondary       warning-bg                         #202223 #f8f1d8  14.12  7.0
- PASS focus-ring           warning-bg                         #753000 #f8f1d8   8.52  4.5
- PASS text-primary         bg-control@danger-bg               #000000 #eedddc  16.01  7.0
- PASS text-primary         bg-pressed@danger-bg               #000000 #d9cac9  13.24  7.0
- PASS focus-ring           danger-bg                          #753000 #ffeceb   8.47  4.5
- PASS text-primary         info-bg                            #000000 #e3f4ff  18.65  7.0
- PASS text-primary         bg-control@info-bg                 #000000 #d4e4ef  16.14  7.0
- PASS text-primary         bg-pressed@info-bg                 #000000 #c2d0da  13.33  7.0
  PASS text-primary         bg-hover@info-bg                   #000000 #cedde7  15.12  7.0
  PASS text-secondary       info-bg                            #202223 #e3f4ff  14.19  7.0
- PASS focus-ring           info-bg                            #753000 #e3f4ff   8.56  4.5
  PASS text-on-avatar       avatar-1                           #ffffff #5b3444  10.40  7.0
  PASS text-on-avatar       avatar-2                           #ffffff #4a431a   9.96  7.0
  PASS text-on-avatar       avatar-3                           #ffffff #294b31   9.79  7.0
@@ -4214,7 +4324,7 @@ Dark                   379 of 379 pass
  PASS presence-offline     bg-pressed@bg-raised               #484b4d #d9dada   6.27  4.5
  PASS presence-offline     bg-pressed@bg-overlay              #484b4d #d9dada   6.27  4.5
  PASS presence-offline     bg-pressed@bg-selected             #484b4d #b8babc   4.52  4.5
-High contrast light    379 of 379 pass
+High contrast light    389 of 389 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -4375,6 +4485,31 @@ High contrast light    379 of 379 pass
  PASS info-solid           bg-app                             #71c9fa #000000  11.44  4.5
  PASS info-solid           bg-sidebar                         #71c9fa #000000  11.44  4.5
  PASS info-solid           bg-raised                          #71c9fa #0e1011  10.39  4.5
+ PASS text-primary         bg-control@bg-sunken               #ffffff #191919  17.58  7.0
+ PASS focus-ring           bg-sunken                          #ffb895 #000000  12.54  4.5
+ PASS text-primary         bg-control@accent-subtle           #ffffff #402519  14.03  7.0
+ PASS focus-ring           accent-subtle                      #ffb895 #2b0d00  10.81  4.5
+ PASS text-primary         success-bg                         #ffffff #061d0c  17.66  7.0
+ PASS text-primary         bg-control@success-bg              #ffffff #1f3324  13.49  7.0
+ PASS text-primary         bg-pressed@success-bg              #ffffff #314537  10.31  7.0
+ PASS focus-ring           success-bg                         #ffb895 #061d0c  10.55  4.5
+ PASS text-primary         warning-bg                         #ffffff #1d1702  17.86  7.0
+ PASS text-primary         bg-control@warning-bg              #ffffff #332e1b  13.57  7.0
+ PASS text-primary         bg-pressed@warning-bg              #ffffff #44402f  10.40  7.0
+ PASS focus-ring           warning-bg                         #ffb895 #1d1702  10.67  4.5
+ PASS text-primary         bg-control@danger-bg               #ffffff #412124  14.31  7.0
+ PASS text-primary         bg-pressed@danger-bg               #ffffff #513437  11.07  7.0
+ PASS focus-ring           danger-bg                          #ffb895 #2c090c  10.89  4.5
+ PASS text-primary         info-bg                            #ffffff #031a26  17.80  7.0
+ PASS text-primary         bg-control@info-bg                 #ffffff #1c313c  13.51  7.0
+ PASS text-primary         bg-pressed@info-bg                 #ffffff #2f424c  10.48  7.0
+ PASS focus-ring           info-bg                            #ffb895 #031a26  10.63  4.5
+ PASS accent-solid         bg-app                             #ffa477 #000000  10.83  4.5
+ PASS accent-solid         bg-raised                          #ffa477 #0e1011   9.84  4.5
+ PASS accent-solid         bg-control@bg-app                  #ffa477 #191919   9.07  4.5
+ PASS accent-solid         bg-control@bg-raised               #ffa477 #262829   7.64  4.5
+ PASS danger-text          bg-control@bg-app                  #ffb4b3 #191919  10.41  4.5
+ PASS danger-text          bg-control@bg-raised               #ffb4b3 #262829   8.77  4.5
  PASS code-keyword         code-bg                            #ffb895 #000000  12.54  7.0
  PASS code-string          code-bg                            #9ddafe #000000  13.89  7.0
  PASS code-comment         code-bg                            #c8cbcd #000000  12.88  7.0
@@ -4388,27 +4523,12 @@ High contrast light    379 of 379 pass
  PASS text-primary         bg-hover@bg-pressed@bg-overlay     #ffffff #58595a   7.02  7.0
  PASS text-primary         bg-control@bg-overlay              #ffffff #2c2d2e  13.80  7.0
  PASS focus-ring           bg-overlay                         #ffb895 #151617  10.82  4.5
- PASS text-primary         success-bg                         #ffffff #061d0c  17.66  7.0
- PASS text-primary         bg-control@success-bg              #ffffff #1f3324  13.49  7.0
- PASS text-primary         bg-pressed@success-bg              #ffffff #314537  10.31  7.0
  PASS text-primary         bg-hover@success-bg                #ffffff #283c2e  11.82  7.0
  PASS text-secondary       success-bg                         #e6e8ea #061d0c  14.38  7.0
- PASS focus-ring           success-bg                         #ffb895 #061d0c  10.55  4.5
- PASS text-primary         warning-bg                         #ffffff #1d1702  17.86  7.0
- PASS text-primary         bg-control@warning-bg              #ffffff #332e1b  13.57  7.0
- PASS text-primary         bg-pressed@warning-bg              #ffffff #44402f  10.40  7.0
  PASS text-primary         bg-hover@warning-bg                #ffffff #3c3725  11.90  7.0
  PASS text-secondary       warning-bg                         #e6e8ea #1d1702  14.54  7.0
- PASS focus-ring           warning-bg                         #ffb895 #1d1702  10.67  4.5
- PASS text-primary         bg-control@danger-bg               #ffffff #412124  14.31  7.0
- PASS text-primary         bg-pressed@danger-bg               #ffffff #513437  11.07  7.0
- PASS focus-ring           danger-bg                          #ffb895 #2c090c  10.89  4.5
- PASS text-primary         info-bg                            #ffffff #031a26  17.80  7.0
- PASS text-primary         bg-control@info-bg                 #ffffff #1c313c  13.51  7.0
- PASS text-primary         bg-pressed@info-bg                 #ffffff #2f424c  10.48  7.0
  PASS text-primary         bg-hover@info-bg                   #ffffff #253944  12.02  7.0
  PASS text-secondary       info-bg                            #e6e8ea #031a26  14.49  7.0
- PASS focus-ring           info-bg                            #ffb895 #031a26  10.63  4.5
  PASS text-on-avatar       avatar-1                           #ffffff #5b3444  10.40  7.0
  PASS text-on-avatar       avatar-2                           #ffffff #4a431a   9.96  7.0
  PASS text-on-avatar       avatar-3                           #ffffff #294b31   9.79  7.0
@@ -4596,6 +4716,6 @@ High contrast light    379 of 379 pass
  PASS presence-offline     bg-pressed@bg-raised               #caccce #383a3b   7.10  4.5
  PASS presence-offline     bg-pressed@bg-overlay              #caccce #3e3f40   6.55  4.5
  PASS presence-offline     bg-pressed@bg-selected             #caccce #555759   4.51  4.5
-High contrast dark     379 of 379 pass
+High contrast dark     389 of 389 pass
 
-sumi: 1516 of 1516 pairs pass; 83 tokens, 4 themes; 0 fail.
+sumi: 1556 of 1556 pairs pass; 83 tokens, 4 themes; 0 fail.

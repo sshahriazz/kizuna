@@ -58,6 +58,7 @@ mod modal;
 mod paint;
 mod part;
 mod picture;
+mod region;
 mod specimen;
 mod wire;
 
@@ -68,6 +69,7 @@ pub use modal::modal;
 pub use paint::{Layers, Look, Looks, Paint, Shadow, Status};
 pub use part::{part, ring_shown, still};
 pub use picture::{GROUP, Held, follow, picture};
+pub use region::busy_region;
 pub use specimen::Specimen;
 pub use wire::FocusRing;
 

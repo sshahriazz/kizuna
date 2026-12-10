@@ -14,7 +14,7 @@
 
 mod copy_field;
 mod field;
-mod lines;
+pub(crate) mod lines;
 mod preview;
 mod rules;
 mod setting_row;

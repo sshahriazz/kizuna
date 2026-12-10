@@ -192,7 +192,7 @@ pub struct LineSet<T> {
     pub selected: T,
     /// The mention bar on a message that mentions you (in accent-solid).
     pub mention: T,
-    /// The left bar of a toast, banner or toned panel (in a tone).
+    /// The left bar of a toast or toned panel; a banner has none (its fill and rule carry its tone) (in a tone).
     pub tone: T,
     /// The bar beside a block quote (in border-strong).
     pub quote: T,

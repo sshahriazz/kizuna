@@ -1,0 +1,6 @@
+Group "Progress bar"
+  ProgressIndicator "Uploading design.fig"
+  ProgressIndicator "Uploading design.fig"
+  ProgressIndicator "Uploading design.fig"
+  ProgressIndicator "Uploading design.fig"
+  ProgressIndicator "Syncing"

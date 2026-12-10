@@ -1,0 +1,11 @@
+Group "Banner"
+  Status "This channel is archived. You can read it, but no one can post."
+  Status "New: threads now open beside the conversation."
+    Button "Show me" · focusable
+  Status "Messages here are kept for 30 days."
+  Status "You're back online."
+  Status "Your trial ends in 3 days. Upgrade to keep your history."
+    Button "Upgrade" · focusable
+  Alert "Couldn't sync this workspace. Check your connection and try again."
+    Button "Try again" · focusable
+  Status "A new version is ready. It installs when you restart."
