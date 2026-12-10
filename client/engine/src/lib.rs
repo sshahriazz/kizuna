@@ -52,6 +52,11 @@
 //! (`output`), what views read (`reads`), backend events applied
 //! (`events`), what the stores want sent after each poll (`settle`), and
 //! the commands the engine builds (`requests`, the one place naming them).
+//!
+//! **Tests** (`tests/engine`, C15): plain Rust on a fake clock, no window.
+//! A scripted backend shows exactly what each intent and event marks; the
+//! simulation (`MockBackend`) runs what views do end to end, driven only
+//! by the wakes the engine hands back.
 
 mod account;
 mod events;
@@ -65,9 +70,6 @@ mod settings;
 mod settle;
 pub mod sign_in;
 mod topic;
-
-#[cfg(test)]
-mod tests;
 
 use std::collections::BTreeSet;
 use std::time::Duration;

@@ -70,7 +70,7 @@ fn assert_wiped(kept: &Kept) {
 /// and the person stays signed in.
 #[gpui::test]
 fn update_required_reaches_views(cx: &mut TestAppContext) {
-    let (session, inject, _) = signed_in(cx);
+    let (session, inject) = signed_in(cx);
     let (heard, _sub) = listen(&session, cx);
     inject.borrow_mut().push(Event::UpdateRequired {
         min_client_version: "0.3.0".into(),

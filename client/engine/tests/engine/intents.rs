@@ -5,10 +5,11 @@ use kizuna_client_core::backend::{
     ChannelKind, Command, ConversationCommand, DirectoryCommand, Event, HistoryAnchor, Push,
     WorkspaceId, WorkspaceKind,
 };
+use kizuna_client_engine::{Effect, Intent, Outcome, Topic};
 use kizuna_client_store::RECENT;
 
-use super::*;
-use crate::{Effect, Intent, Outcome, Topic, requests};
+use crate::support::commands;
+use crate::support::*;
 
 fn sorted(mut topics: Vec<Topic>) -> Vec<Topic> {
     topics.sort();
@@ -46,8 +47,8 @@ fn opening_a_channel_subscribes_and_loads_its_newest_page() {
     assert_eq!(
         sent,
         [
-            requests::subscribe(vec![ch("general")]),
-            requests::history(ch("general"), HistoryAnchor::Latest)
+            commands::subscribe(vec![ch("general")]),
+            commands::history(ch("general"), HistoryAnchor::Latest)
         ]
     );
     assert_eq!(e.unanswered(), 2);
@@ -130,7 +131,7 @@ fn refreshing_workspaces_needs_someone_signed_in_and_nothing_on_its_way() {
         Outcome::Unchanged
     );
     quiet(&mut e, at(2));
-    assert_eq!(script.take_sent(), [(1, requests::my_workspaces())]);
+    assert_eq!(script.take_sent(), [(1, commands::my_workspaces())]);
 
     let (mut e, script) = signed_out();
     assert_eq!(
@@ -153,7 +154,7 @@ fn a_command_counts_as_unanswered() {
     assert_eq!(sent, Outcome::Sent(1));
     assert_eq!(e.poll(at(1)).topics, [Topic::Outbox]);
     assert_eq!((e.unanswered(), e.waiting()), (1, 0));
-    assert_eq!(script.take_sent(), [(1, requests::invites(id("team")))]);
+    assert_eq!(script.take_sent(), [(1, commands::invites(id("team")))]);
 }
 
 #[test]

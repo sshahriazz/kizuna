@@ -1,19 +1,19 @@
-//! The binding's tests (GPUI, no window): the engine driven through
-//! [`Session`], as views use it. C15 moves the logic's into the engine as
-//! plain Rust; these keep the wiring covered until then.
+//! The binding's tests (GPUI, no window): only the wiring. The engine's
+//! behaviour is tested in plain Rust on a fake clock
+//! (`client/engine/tests/engine`, C15); these check what the binding adds:
+//! topics and notices become [`SessionEvent`]s (`events`), the engine is
+//! polled at its next wake and the "Slow down" countdown redraws
+//! (`connection`), and effects run with what the host supplies (`guards`).
 
 use std::time::Duration;
 
 use gpui::TestAppContext;
-use kizuna_client_core::backend::Command;
 
 use super::*;
 
 mod connection;
-mod directory;
+mod events;
 mod guards;
-mod history;
-mod sending;
 
 fn start(cx: &mut TestAppContext) -> Entity<Session> {
     cx.update(init_mock)
@@ -33,30 +33,12 @@ fn said(session: &Entity<Session>, cx: &mut TestAppContext) -> Option<String> {
     session.read_with(cx, |s, _| s.announcement().map(|a| a.text.to_string()))
 }
 
-/// The server's code and words in `e`, once checked for the error id the
-/// server sends with every error.
-fn coded(e: &BackendError) -> Option<(ErrorCode, String)> {
-    let BackendError::Api(e) = e else {
-        return None;
-    };
-    assert!(e.error_id.is_some(), "an error id: {e:?}");
-    Some((e.code.known()?, e.message.clone()))
-}
-
 /// The signed-in test person's id ("Ada").
 const ME: &str = "00000000-0000-7000-8000-0000000000ae";
 
 fn me() -> PersonId {
     PersonId::parse(ME).unwrap()
 }
-
-/// An id for `name` (here, the mock's way: stable per name).
-fn person(name: &str) -> PersonId {
-    kizuna_client_core::mock::person_id(name)
-}
-
-/// An invite the simulation knows (its workspace is "Garden").
-const GARDEN: &str = "https://chat.example.org/invite/8XK2-PQ7M-4D9R";
 
 /// Everything the session told views, from now on.
 fn listen(
@@ -103,34 +85,12 @@ fn made(
     made.expect("made")
 }
 
-fn channel_names(
-    session: &Entity<Session>,
-    workspace: WorkspaceId,
-    cx: &mut TestAppContext,
-) -> Vec<String> {
-    session.read_with(cx, |s, _| {
-        s.channels()
-            .get(workspace)
-            .map(|l| l.channels.iter().map(|c| c.name.clone()).collect())
-            .unwrap_or_default()
-    })
-}
-
 type Shared<T> = std::rc::Rc<std::cell::RefCell<Vec<T>>>;
 
-/// The mock, with events a test slips in (a `Welcome`, a sign-out) and the
-/// commands it was sent; the answers (and pushes) of the commands in
-/// `lost` are lost on the way back, as if the connection dropped after the
-/// server committed them.
+/// The mock, with events a test slips in (a `Welcome`, a sign-out).
 struct Injecting {
     mock: MockBackend,
     inject: Shared<Event>,
-    sent: Shared<Command>,
-    /// The ids of the commands in `sent`, in order (a resend's too).
-    ids: Shared<CommandId>,
-    lost: Shared<CommandId>,
-    /// Commands sent again (Retry), by id.
-    resent: Shared<CommandId>,
 }
 
 impl Injecting {
@@ -138,53 +98,22 @@ impl Injecting {
         Self {
             mock,
             inject: Shared::default(),
-            sent: Shared::default(),
-            ids: Shared::default(),
-            lost: Shared::default(),
-            resent: Shared::default(),
         }
     }
 }
 
 impl Backend for Injecting {
     fn send(&mut self, command: Command, now: Moment) -> CommandId {
-        self.sent.borrow_mut().push(command.clone());
-        let id = self.mock.send(command, now);
-        self.ids.borrow_mut().push(id);
-        id
+        self.mock.send(command, now)
     }
 
     fn resend(&mut self, id: CommandId, command: Command, now: Moment) {
-        self.resent.borrow_mut().push(id);
-        self.sent.borrow_mut().push(command.clone());
-        self.ids.borrow_mut().push(id);
         self.mock.resend(id, command, now);
     }
 
     fn poll(&mut self, now: Moment) -> Vec<Event> {
         let mut events = std::mem::take(&mut *self.inject.borrow_mut());
-        let mut gone = Vec::new();
-        let mut lost = self.lost.borrow_mut();
-        for event in self.mock.poll(now) {
-            match event {
-                Event::Reply(
-                    id,
-                    Ok(Reply::Messaging(MessagingReply::MessageSent { id: message, .. })),
-                ) if lost.contains(&id) => {
-                    lost.retain(|l| *l != id);
-                    gone.push(message);
-                    events.push(Event::Reply(
-                        id,
-                        Err(BackendError::Api(ApiError::new(
-                            ErrorCode::Unavailable,
-                            "The connection dropped before the answer came.",
-                        ))),
-                    ));
-                }
-                Event::Pushed(Push::MessagePosted(m)) if gone.contains(&m.id) => {}
-                other => events.push(other),
-            }
-        }
+        events.extend(self.mock.poll(now));
         events
     }
 
@@ -202,20 +131,12 @@ impl Backend for Injecting {
 }
 
 /// A session standing in for one signed in to a server (the mock as the
-/// server, with events a test slips in), and the commands it sent.
-fn signed_in(cx: &mut TestAppContext) -> (Entity<Session>, Shared<Event>, Shared<Command>) {
-    signed_in_with(MockBackend::connected(), cx)
-}
-
-/// As [`signed_in`], on `mock`.
-fn signed_in_with(
-    mock: MockBackend,
-    cx: &mut TestAppContext,
-) -> (Entity<Session>, Shared<Event>, Shared<Command>) {
-    let backend = Injecting::new(mock);
-    let (inject, sent) = (backend.inject.clone(), backend.sent.clone());
+/// server, with events a test slips in).
+fn signed_in(cx: &mut TestAppContext) -> (Entity<Session>, Shared<Event>) {
+    let backend = Injecting::new(MockBackend::connected());
+    let inject = backend.inject.clone();
     let session = live_on(Box::new(backend), Some(ada()), Host::default(), cx);
-    (session, inject, sent)
+    (session, inject)
 }
 
 /// A live session on `backend`, signed in as `account` (`None`: nobody),
@@ -244,85 +165,33 @@ fn ada() -> StoredSession {
     }
 }
 
-/// A workspace made and its channels loaded: (workspace, #general, #random).
-fn team_with_channels(
+/// A team made and its channels loaded: (team, #general).
+fn team_with_general(
     session: &Entity<Session>,
     cx: &mut TestAppContext,
-) -> (WorkspaceId, ChannelId, ChannelId) {
+) -> (WorkspaceId, ChannelId) {
     let team = made(session, "Acme", WorkspaceKind::Team, cx);
     session.update(cx, |s, cx| s.fetch_channels(team, cx));
     wait(cx, 20);
-    let (general, random) = session.read_with(cx, |s, _| {
-        let list = s.channels().get(team).unwrap();
-        (
-            list.channel_named("general").unwrap().id,
-            list.channel_named("random").unwrap().id,
-        )
+    let general = session.read_with(cx, |s, _| {
+        s.channels()
+            .get(team)
+            .unwrap()
+            .channel_named("general")
+            .unwrap()
+            .id
     });
-    (team, general, random)
+    (team, general)
 }
 
-fn subscribes(sent: &Shared<Command>) -> Vec<Vec<ChannelId>> {
-    sent.borrow()
-        .iter()
-        .filter_map(|c| match c {
-            Command::Messaging(MessagingCommand::SubscribeChannels { channels }) => {
-                Some(channels.clone())
-            }
-            _ => None,
-        })
-        .collect()
-}
-
-fn texts(
-    session: &Entity<Session>,
-    channel: ChannelId,
-    cx: &mut TestAppContext,
-) -> Vec<(u64, String)> {
-    session.read_with(cx, |s, _| {
-        s.messages()
-            .get(channel)
-            .iter()
-            .map(|m| (m.seq, m.text().unwrap_or("(joined)").to_owned()))
-            .collect()
-    })
-}
-
+/// Message `id` (as a number) posted live to `channel` by `author`.
 fn posted(channel: ChannelId, id: u128, seq: u64, author: &str, text: &str) -> Event {
-    let author = if author == "me" { me() } else { person(author) };
     Event::Pushed(Push::MessagePosted(ChatMessage {
         channel_id: channel,
         id: Id::from_u128(id),
         seq,
-        author_id: author,
+        author_id: kizuna_client_core::mock::person_id(author),
         kind: MessageKind::Text(text.into()),
         created_at_ms: 1,
     }))
-}
-
-fn history_asked(sent: &Shared<Command>) -> Vec<HistoryAnchor> {
-    sent.borrow()
-        .iter()
-        .filter_map(|c| match c {
-            Command::Messaging(MessagingCommand::FetchHistory { anchor, .. }) => {
-                Some(anchor.clone())
-            }
-            _ => None,
-        })
-        .collect()
-}
-
-fn loaded(
-    session: &Entity<Session>,
-    channel: ChannelId,
-    cx: &mut TestAppContext,
-) -> (u64, u64, usize) {
-    session.read_with(cx, |s, _| {
-        let all = s.messages().get(channel);
-        (
-            all.first().map_or(0, |m| m.seq),
-            all.last().map_or(0, |m| m.seq),
-            all.len(),
-        )
-    })
 }

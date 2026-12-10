@@ -4,10 +4,11 @@ use kizuna_client_core::backend::{
     ApiError, BackendError, DirectoryReply, ErrorCode, Push, Reply, SignedOutReason, WorkspaceId,
     WorkspacePolicy,
 };
+use kizuna_client_engine::{Effect, Intent, Notice, Outcome, Topic};
 use kizuna_client_store::MessageKey;
 
-use super::*;
-use crate::{Effect, Intent, Notice, Outcome, Topic, requests};
+use crate::support::commands;
+use crate::support::*;
 
 fn team() -> WorkspaceId {
     id("team")
@@ -200,7 +201,7 @@ fn a_signed_in_welcome_fetches_the_workspaces_and_preferences_again() {
     assert_eq!(update.notices, [Notice::Welcomed(welcome(true))]);
     assert_eq!(
         script.take_sent(),
-        [(1, requests::my_workspaces()), (2, requests::preferences())]
+        [(1, commands::my_workspaces()), (2, commands::preferences())]
     );
     assert_eq!(e.server(), Some(&welcome(true)));
 
@@ -224,10 +225,12 @@ fn update_required_shows_until_a_connection_is_taken() {
     assert_eq!(update.topics, [Topic::Connection]);
     assert_eq!(
         update.notices,
-        [Notice::UpdateRequired(crate::UpdateRequired {
-            min_client_version: "9.0.0".into(),
-            release_url: "https://example.org/release".into(),
-        })],
+        [Notice::UpdateRequired(
+            kizuna_client_engine::UpdateRequired {
+                min_client_version: "9.0.0".into(),
+                release_url: "https://example.org/release".into(),
+            }
+        )],
         "the update screen, once"
     );
     assert_eq!(
@@ -268,7 +271,7 @@ fn a_message_pushed_to_an_open_channel_shows_and_asks_for_its_author() {
         script
             .take_sent()
             .into_iter()
-            .any(|(_, c)| c == requests::profiles(vec![id("mei")]))
+            .any(|(_, c)| c == commands::profiles(vec![id("mei")]))
     );
     assert!(e.people().pending(id("mei")));
 }
@@ -325,7 +328,10 @@ fn the_next_wake_is_the_backends_or_the_end_of_slow_down_whichever_is_first() {
 
 #[test]
 fn countdowns_round_up() {
-    assert_eq!(crate::seconds(Duration::from_millis(4001)), 5);
-    assert_eq!(crate::seconds(Duration::from_secs(4)), 4);
-    assert_eq!(crate::seconds(Duration::ZERO), 0);
+    assert_eq!(
+        kizuna_client_engine::seconds(Duration::from_millis(4001)),
+        5
+    );
+    assert_eq!(kizuna_client_engine::seconds(Duration::from_secs(4)), 4);
+    assert_eq!(kizuna_client_engine::seconds(Duration::ZERO), 0);
 }

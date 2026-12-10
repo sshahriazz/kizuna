@@ -127,6 +127,33 @@ mod tests {
         }
     }
 
+    /// The connection's banner: offline, reconnecting (connecting again
+    /// after being down counts), else the content.
+    #[test]
+    fn the_connection_picks_the_banner() {
+        use std::time::Duration;
+
+        use kizuna_client_core::time::Moment;
+
+        let connected = Status::Connected {
+            rtt: Duration::from_millis(12),
+        };
+        let reconnecting = Status::Reconnecting {
+            attempt: 2,
+            retry_at: Moment::from_millis(5_000),
+        };
+        let cases = [
+            (Status::Offline, true, ScreenState::Offline),
+            (reconnecting, true, ScreenState::Reconnecting),
+            (Status::Connecting, true, ScreenState::Reconnecting),
+            (Status::Connecting, false, ScreenState::Populated),
+            (connected, false, ScreenState::Populated),
+        ];
+        for (status, was_down, shown) in cases {
+            assert_eq!(screen_state(status, was_down), shown, "{status:?}");
+        }
+    }
+
     #[test]
     fn populated_by_default_and_three_show_content() {
         assert_eq!(ScreenState::default(), ScreenState::Populated);

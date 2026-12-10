@@ -7,10 +7,11 @@ use kizuna_client_core::backend::{
     HistoryAnchor, MessagingReply, Network, Refusal, Reply, Simulation, WorkspaceChannels,
     WorkspaceId, messages,
 };
+use kizuna_client_engine::{Effect, Intent, Notice, Outcome, Topic};
 use kizuna_client_store::{Delivery, MessageKey, NOT_SENT};
 
-use super::*;
-use crate::{Effect, Intent, Notice, Outcome, Topic, requests};
+use crate::support::commands;
+use crate::support::*;
 
 fn team() -> WorkspaceId {
     id("team")
@@ -83,7 +84,7 @@ fn a_send_shows_at_once_and_becomes_the_message() {
     );
     assert_eq!(
         script.take_sent(),
-        [(1, requests::send_message(ch("general"), "hi".into()))],
+        [(1, commands::send_message(ch("general"), "hi"))],
         "checked: trimmed"
     );
     let shown = e.messages().outgoing_message(local).cloned().unwrap();
@@ -181,7 +182,7 @@ fn a_failed_send_is_heard_once_then_retried_under_its_id_or_discarded() {
     );
     assert_eq!(
         script.take_sent(),
-        [(1, requests::send_message(ch("general"), "one".into()))]
+        [(1, commands::send_message(ch("general"), "one"))]
     );
     let update = e.poll(at(3));
     assert_eq!(
@@ -283,7 +284,7 @@ fn older_pages_load_on_asking_and_only_when_there_are_some() {
             .into_iter()
             .map(|(_, c)| c)
             .collect::<Vec<_>>(),
-        [requests::history(ch("general"), HistoryAnchor::Before(5))]
+        [commands::history(ch("general"), HistoryAnchor::Before(5))]
     );
     assert_eq!(
         e.handle(

@@ -7,9 +7,10 @@ use kizuna_client_core::backend::{
     ApiError, BackendError, DeviceSession, ErrorCode, IdentityReply, Platform, Preferences,
     PreferencesPatch, Push, Refusal, Reply, RevokeTarget,
 };
+use kizuna_client_engine::{Intent, Outcome, Topic};
 
-use super::*;
-use crate::{Intent, Outcome, Topic, requests};
+use crate::support::commands;
+use crate::support::*;
 
 fn device(name: &str, current: bool) -> DeviceSession {
     DeviceSession {
@@ -91,7 +92,7 @@ fn signing_others_out_shows_at_once_and_a_refusal_asks_again() {
     assert_eq!(e.sessions().list().len(), 1, "off at once");
     assert_eq!(
         script.take_sent(),
-        [(revoke, requests::revoke_sessions(RevokeTarget::AllOthers))]
+        [(revoke, commands::revoke_sessions(RevokeTarget::AllOthers))]
     );
     // Nothing left to sign out.
     assert_eq!(
@@ -116,7 +117,7 @@ fn signing_others_out_shows_at_once_and_a_refusal_asks_again() {
             .into_iter()
             .map(|(_, c)| c)
             .collect::<Vec<_>>(),
-        [requests::sessions()],
+        [commands::sessions()],
         "what is still signed in comes back"
     );
 }
@@ -139,8 +140,8 @@ fn once_asked_for_the_list_comes_again_on_each_signed_in_connection() {
     script.say(Event::Welcome(welcome(true)));
     e.poll(at(3));
     let sent: Vec<Command> = script.take_sent().into_iter().map(|(_, c)| c).collect();
-    assert!(sent.contains(&requests::sessions()));
-    assert!(sent.contains(&requests::preferences()));
+    assert!(sent.contains(&commands::sessions()));
+    assert!(sent.contains(&commands::preferences()));
 }
 
 #[test]
@@ -151,7 +152,7 @@ fn preferences_change_at_once_and_take_the_server_s_answer() {
     let fetch = script
         .take_sent()
         .into_iter()
-        .find(|(_, c)| *c == requests::preferences())
+        .find(|(_, c)| *c == commands::preferences())
         .map(|(id, _)| id)
         .unwrap();
     script.say(Event::Reply(
@@ -172,7 +173,7 @@ fn preferences_change_at_once_and_take_the_server_s_answer() {
     assert_eq!(e.settings().preferences().density(), Density::Compact);
     assert_eq!(
         script.take_sent(),
-        [(update, requests::update_preferences(compact()))]
+        [(update, commands::update_preferences(compact()))]
     );
     // So already: nothing goes.
     assert_eq!(
@@ -220,7 +221,7 @@ fn signing_out_forgets_the_preferences() {
     let fetch = script
         .take_sent()
         .into_iter()
-        .find(|(_, c)| *c == requests::preferences())
+        .find(|(_, c)| *c == commands::preferences())
         .map(|(id, _)| id)
         .unwrap();
     script.say(Event::Reply(

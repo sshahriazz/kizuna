@@ -3,9 +3,9 @@
 use std::collections::BTreeMap;
 
 use kizuna_client_core::backend::{ApiError, ErrorCode, Push, WorkspaceId};
+use kizuna_client_engine::{Intent, Revision, Topic};
 
-use super::*;
-use crate::{Intent, Revision, Topic};
+use crate::support::*;
 
 /// Every topic the steps below touch.
 fn all() -> Vec<Topic> {

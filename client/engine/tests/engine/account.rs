@@ -3,9 +3,9 @@
 //! connection goes on as the new person, and what was known before goes.
 
 use kizuna_client_core::backend::Push;
+use kizuna_client_engine::{Effect, Intent, Outcome, Topic};
 
-use super::*;
-use crate::{Effect, Intent, Outcome, Topic};
+use crate::support::*;
 
 #[test]
 fn signing_in_keeps_the_session_and_starts_afresh() {
