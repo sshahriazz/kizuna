@@ -18,7 +18,7 @@ The tasks of [CLIENT-WORK.md](CLIENT-WORK.md), cut small and ordered by what eac
 
 ## Work in progress at the device switch (2026-12-10)
 
-The owner moved to another machine on 2026-12-10. Every 🚧 task below was checkpointed and pushed as a `wip/*` branch, with a handoff note in its commit message (`git log -1 --format=%B origin/wip/<name>`). Main was pushed at the same time. To pick one up: fetch, branch from the `wip/*` head, rebase onto main, carry on from the note, then squash to the task's final commit message. Delete each `wip/*` branch once it has landed.
+The owner moved to another machine on 2026-12-10 (setup and first steps: [HANDOFF.md](HANDOFF.md)). Every 🚧 task below was checkpointed and pushed as a `wip/*` branch, with a handoff note in its commit message (`git log -1 --format=%B origin/wip/<name>`). Main was pushed at the same time. To pick one up: fetch, branch from the `wip/*` head, rebase onto main, carry on from the note, then squash to the task's final commit message. Delete each `wip/*` branch once it has landed.
 
 | Branch | Task | State |
 |---|---|---|
