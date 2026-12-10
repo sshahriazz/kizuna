@@ -16,6 +16,37 @@ The tasks of [CLIENT-WORK.md](CLIENT-WORK.md), cut small and ordered by what eac
 - 3 compiling agents plus 2 non-compiling;
 - an independent reviewer for risky tasks.
 
+## Work in progress at the device switch (2026-12-10)
+
+The owner moved to another machine on 2026-12-10. Every 🚧 task below was checkpointed and pushed as a `wip/*` branch, with a handoff note in its commit message (`git log -1 --format=%B origin/wip/<name>`). Main was pushed at the same time. To pick one up: fetch, branch from the `wip/*` head, rebase onto main, carry on from the note, then squash to the task's final commit message. Delete each `wip/*` branch once it has landed.
+
+| Branch | Task | State |
+|---|---|---|
+| `wip/k15-menus` | K15 menus, list box, select | Kit compiles. Still to do: nextest (9 new menu tests), a11y baselines, check-boundaries, deny, one clippy run with unfiltered output, then squash. |
+| `wip/k17-list-items` | K17 list item, nav item, section header, unread dot, pill | Written, not compiled. Kit tests (`tests/list_item.rs`) not written yet. It builds `CountBadge`, which K18 should reuse. |
+| `wip/k16-overlays` | K16 popover, tooltip, dialog, sheet, toast | Partly written: placement (`Place::Edge`, `Place::Corner`), no flip mid-entrance, tooltips that let the pointer through, layout tokens, toast pairs, `press/live.rs`. The components themselves are still to write. Conflicts with K15 in `overlay/layer.rs`: keep both. |
+| `wip/k18-avatars-badges-chips` | K18 avatars, presence, badges, chips, tile | Avatar half written (person, hue, size, presence, avatar, stack, button), not compiled. Tile, badges, chips, Gallery, registry and tests are still to do. |
+| `wip/c18-c19-engine` | C18 delete `HybridBackend`, C19 identity and directory catalog | C18 written (6e4e013), not compiled; it only needs the gate. C19 has just started (core types for layout and people); its plan is in the commit body. |
+
+**Decided at the switch.** These follow the rules already in force (contrast decides, one owner per value, nothing dropped):
+- **Contrast decides.** Two places where the spec's fill fails contrast:
+  - K18: monogram and picture rail tiles take no hover or pressed fill; pressing only flattens the sticker shadow. DM, Discover and Add tiles take the layer with `text-primary`.
+  - K16: a soft button on a status fill keeps its hover fill when pressed (`Button::on_tone`), as K15's destructive row does. Add a line to docs/04 §10.3.
+- **Key cap (§9.7):** owned by K16, since tooltips need it first. K14's field trigger and K18 reuse it.
+- **Disabled reason in a tooltip:** a second line in `small` `text-secondary`.
+- **K18 deferred items:**
+  - Badge and reaction-chip motion waits for K20 (the emoji renderer).
+  - A stack's "+N" counts only the people not shown.
+  - The avatar button gets `popup` and `expanded` once K15 lands.
+- **C18:** removing `wire::on_server` along with `HybridBackend` is fine.
+- **C19 scope:**
+  - In: `presence_indicator`, plus tagging `invite_link`.
+  - Moved: `display_name`, `status_line` and `local_time` go to S11 (they need time zones); `member_list_groups` goes to C20.
+  - Media ids go to C24.
+  - Done means engine-harness and protocol round-trip tests. The conformance run is added when C32 lands.
+
+**Build batches** (owner, 2026-12-10). Writers keep one task each. Same-area tasks compile and gate together: K15+K17 first, then K16+K18 (+K19). Engine batches compile separately. Kit builds use `target/agents/k7`, engine builds `target/agents/t2`. Each is created fresh on a new machine.
+
 ## How agents work this list
 
 1. **Pick only ready tasks:** every task in *Needs* is ✅. Among ready tasks, take the one with the longest *Chain* first: it is on or nearest the critical path.
