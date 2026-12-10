@@ -6,15 +6,20 @@
 //! ([`focus`]), the accessibility settings and tree ([`a11y`]) and the shortcut registry with
 //! the kit's actions ([`shortcuts`]); the text editor behind every field and the composer
 //! ([`text_editor`]) and the clipboard it reads and writes ([`clipboard`]); and the overlay stack
-//! that menus, popovers, dialogs, sheets, toasts and tooltips sit on ([`overlay`]). Screens read
+//! that menus, popovers, dialogs, sheets, toasts and tooltips sit on ([`overlay`]); text roles,
+//! headings, cards, panels, dividers, page bodies and scroll areas ([`text`], [`heading`],
+//! [`card`], [`layout`], [`scroll`]). Screens read
 //! tokens only, through `cx.theme()`; nothing outside [`tokens`] knows which identity is active.
 
 pub mod a11y;
+pub mod card;
 pub mod clipboard;
 pub mod contrast;
 pub mod focus;
 pub mod fonts;
+pub mod heading;
 pub mod icon;
+pub mod layout;
 pub mod motion;
 pub mod overlay;
 pub mod prelude;
@@ -24,6 +29,7 @@ pub mod responsive;
 pub mod scroll;
 pub mod shell;
 pub mod shortcuts;
+pub mod text;
 pub mod text_editor;
 pub mod theme;
 pub mod tokens;

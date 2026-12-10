@@ -1,7 +1,9 @@
 //! The bundled fonts (docs/04 §3.6, `assets/fonts/README.md`): every identity's static TrueType
 //! files, stored deflated (build.rs) and registered with GPUI's text system the first time their
-//! identity is shown, so a person who never leaves Matsuri never unpacks Sumi.
+//! identity is shown, so a person who never leaves Matsuri never unpacks Sumi. [`covers`] says
+//! whether a face draws a title whole (the title fallback, docs/04 §3.1).
 
+mod coverage;
 mod fallback;
 
 use std::borrow::Cow;
@@ -11,6 +13,7 @@ use gpui::{App, Global};
 
 use crate::tokens::{Face, Identity};
 
+pub use coverage::covers;
 pub use fallback::{cjk_fallback, platform_fallbacks};
 
 mod packed {

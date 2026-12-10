@@ -191,8 +191,11 @@ def checks():
     for fg in ("text-secondary", "text-muted"):
         c += [(fg, bg, TEXT) for bg in TAGS if bg not in text_bgs]
     c += [("text-primary", f"text-selection@{s}", TEXT) for s in ("bg-app", "bg-sunken", "bg-raised")]
-    # A pressed plate or button on a raised surface (the press core's pressed layer, §10).
-    c += [("text-primary", "bg-pressed@bg-raised", TEXT)]
+    # A pressed plate, button or card on a raised surface (the press core's pressed layer, §10):
+    # a card's title, excerpt and meta line. A pressed choice card (its chosen accent-subtle under
+    # the layer, §9.8) holds a title and a description only, never muted text.
+    c += [(fg, "bg-pressed@bg-raised", TEXT) for fg in ("text-primary", "text-secondary", "text-muted")]
+    c += [(fg, "bg-pressed@accent-subtle", TEXT) for fg in ("text-primary", "text-secondary")]
     c += [("accent-text", bg, TEXT) for bg in dict.fromkeys(MESSAGE + SURFACES + ["accent-subtle", "bg-selected"])]
     c += [("text-on-accent", "accent-solid", TEXT), ("text-on-accent", "accent-solid-hover", TEXT),
           ("mention-pill-text", "mention-pill-bg", TEXT),

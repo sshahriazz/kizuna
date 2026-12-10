@@ -10,9 +10,12 @@
 //! behind the content. Keyboard and screen-reader users scroll by moving focus, as everywhere
 //! else: the bar is pointer-only and takes no focus.
 //!
-//! [`ContainScroll`] keeps the wheel inside a scroller nested in another one. The thumb's maths
-//! ([`Track`]) is plain numbers, tested without a window.
+//! [`ScrollArea`] puts the two together: content that scrolls, with its bar, filling its
+//! container or growing up to a height (K11). [`ContainScroll`] keeps the wheel inside a
+//! scroller nested in another one. The thumb's maths ([`Track`]) is plain numbers, tested
+//! without a window.
 
+mod area;
 mod bar;
 mod preview;
 mod source;
@@ -20,6 +23,7 @@ mod thumb;
 
 use gpui::{InteractiveElement, ScrollHandle};
 
+pub use area::{ScrollArea, scroll_area};
 pub use bar::{Scrollbar, list_scrollbar, scrollbar};
 pub use thumb::{Thumb, Track};
 

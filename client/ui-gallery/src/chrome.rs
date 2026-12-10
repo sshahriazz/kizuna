@@ -1,48 +1,34 @@
-//! The Gallery's own text and sections, from the theme's tokens. The kit's text and heading
-//! components (K11) replace these when they land.
+//! The Gallery's own titles, sections and text, built from the kit's headings and text roles
+//! (K11), so the Gallery reads as any screen does: a page title at level 1 and its sections'
+//! headings at level 2.
 
 use gpui::{Div, IntoElement, ParentElement as _, SharedString, Styled as _, div};
+use kizuna_ui_kit::heading::{Heading, page_title, section_heading};
+use kizuna_ui_kit::text::{self, Text};
 use kizuna_ui_kit::{Theme, TypographyExt as _};
 
-/// A page's heading and the line under it.
-pub fn page_header(title: &'static str, about: impl Into<SharedString>, theme: &Theme) -> Div {
+/// A page's title and the line under it.
+pub fn page_header(title: &'static str, about: impl Into<SharedString>, _: &Theme) -> Heading {
+    page_title(title, title).intro(about)
+}
+
+/// A titled section of a page: its heading, then what the caller adds.
+pub fn section(title: &'static str, theme: &Theme) -> Div {
     div()
         .flex()
         .flex_col()
-        .gap(theme.space.s1)
-        .child(
-            div()
-                .type_style(&theme.text.title)
-                .text_color(theme.colors.text_primary)
-                .child(title),
-        )
-        .child(muted(about, theme))
-}
-
-/// A titled section of a page.
-pub fn section(title: &'static str, theme: &Theme) -> Div {
-    div().flex().flex_col().gap(theme.space.s3).child(
-        div()
-            .type_style(&theme.text.heading)
-            .text_color(theme.colors.text_primary)
-            .child(title),
-    )
+        .gap(theme.space.s3)
+        .child(section_heading(title, title))
 }
 
 /// Secondary text: what a section or entry is about.
-pub fn muted(text: impl Into<SharedString>, theme: &Theme) -> Div {
-    div()
-        .type_style(&theme.text.body)
-        .text_color(theme.colors.text_secondary)
-        .child(text.into())
+pub fn muted(content: impl Into<SharedString>, _: &Theme) -> Text {
+    text::secondary(content)
 }
 
 /// A token's name, or a small label.
-pub fn caption(text: impl Into<SharedString>, theme: &Theme) -> Div {
-    div()
-        .type_style(&theme.text.caption)
-        .text_color(theme.colors.text_muted)
-        .child(text.into())
+pub fn caption(content: impl Into<SharedString>, _: &Theme) -> Text {
+    text::caption(content)
 }
 
 /// Items that wrap onto as many lines as the pane needs.

@@ -1,0 +1,7 @@
+Group "Heading"
+  Heading "Notifications" · level 1
+  Label "Choose what reaches you, and when."
+  Heading "Do not disturb" · level 2
+  Heading "Welcome to Kizuna" · level 1
+  Label "Sign in to pick up where you left off."
+  Heading "設計 design" · level 2

@@ -1,0 +1,5 @@
+Group "Divider"
+  Label "Before"
+  Label "After"
+  Label "Today"
+  Label "New messages"

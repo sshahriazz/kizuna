@@ -189,7 +189,7 @@ New in v2: `bg-highlight`, `text-selection`, `accent-border`, `accent-edge`, `me
 
 ### 2.3 Rules
 
-- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 285 pairs per theme in each identity (1,140 an identity) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
+- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 289 pairs per theme in each identity (1,156 an identity) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
 - **Every surface a message sits on** is checked for `text-primary`, `text-secondary`, `text-muted`, `accent-text` and every `name-*`: `bg-app`, `bg-raised`, `bg-highlight`, `mention-bg`, `accent-subtle` and `danger-bg`, each plain and hovered (`bg-hover` over it). That covers the plain message, the hovered one, the one you jumped to, the one that mentions you, the thread pane on either `bg-app` or `bg-raised`, your message while it is pending or queued and a message that has just arrived (the fresh tint, `accent-subtle`), and your message that failed (`danger-bg`, where `danger-text` is checked on the hovered tint too).
 - **Tags** (`text-secondary` and `text-muted` on a `bg-control` fill, §9.7) are checked on `bg-sidebar`, `bg-overlay` and every message surface. On a hovered, pressed or selected row (sidebar, menu or list) and on a hovered tinted message (mention, highlight, fresh or failed) a tag drops its fill and keeps its text, so those pairs are the row's or the message's own.
 - **Hover moves away from the text.** `accent-solid-hover` and `danger-solid-hover` change in the direction that makes the text on them stronger: deeper under light text, lighter under dark text. Contrast never drops on hover.
@@ -1930,6 +1930,10 @@ A `line-divider` line in `border-subtle` with an 8-px grab area (`space-2`) and 
 
 It shows only while the content overflows, and has no fade. Drag the thumb, press the track to jump, or use the wheel over it. Pointer-only: keyboard and screen-reader users scroll by moving focus (v1, as built). Elevation: none. Density: none. Motion: none.
 
+**Contrast (owner, 2026-12-10; F-T2).** The resting thumb shows where you are; it is not what you operate, since the wheel, the keys and moving focus scroll every pane without it. So it is decorative and needs no minimum, like a raised edge at rest (§2.3); high contrast still draws it strongly, in its own `border-strong`. The thumb you grab, hovered or dragged, is `text-muted`, which meets 3:1 on every surface a scroll area sits on (WCAG 1.4.11).
+
+A **scroll area** (K11) is any pane, page body or well that scrolls: the content scrolls vertically and this bar sits over its right edge. It takes its size from its container, or grows with its content up to a height its caller gives (a log in a well). Nothing in the UI scrolls sideways but code blocks, wide tables and images (§5.1), so it has no sideways bar yet. A scroll area inside another one keeps the wheel to itself (`contain`), as a list in a dialog does.
+
 #### Status bar
 
 | Part | Tokens |
@@ -2435,8 +2439,8 @@ Any role can be made a screen-reader label with an ID (`text::readable`). Quote,
 
 #### Pages
 
-- **A settings page:** at most `layout-content-max` wide and centred, with `space-8` above and `space-6` at the sides; form sections `space-6` apart and page sections `space-8` (§5).
-- **Onboarding screens** (server picker, sign in, username, join by invite, first run, update required): a centred column `size-dialog-md` wide on `bg-app`, `space-12` from the top (`space-16` in tall windows). A `display` headline; one or two `body` sentences in `text-secondary`; then the primary action, full width.
+- **A settings page:** at most `layout-content-max` wide and centred, with `space-8` above and below and `space-6` at the sides; form sections `space-6` apart and page sections `space-8` (§5).
+- **Onboarding screens** (server picker, sign in, username, join by invite, first run, update required): a centred column `size-dialog-md` wide on `bg-app`, `space-16` from the top in any window that isn't short (560 px high or more), `space-12` in a short one (§5.1). A `display` headline; one or two `body` sentences in `text-secondary`; then the primary action, full width.
 - **Waiting for the browser** (sign in): a `loader` with "Waiting for your browser…" in `small` `text-muted`, plus "Open the browser again" (secondary) and "Cancel" (ghost).
 
 Motion: row 21 between screens.

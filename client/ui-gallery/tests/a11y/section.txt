@@ -1,0 +1,11 @@
+Group "Section"
+  Group "Appearance"
+    Heading "Appearance" · level 2
+    Label "How Kizuna looks on this device."
+    Label "Identity, mode, contrast and density."
+    Group "Text size"
+      Heading "Text size" · level 3
+      Label "90 % to 130 %, with ⌘+ and ⌘−."
+  Group "Direct messages"
+    Label "Aiko Tanaka"
+    Label "Mei Chen"

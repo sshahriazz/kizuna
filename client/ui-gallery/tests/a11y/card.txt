@@ -1,0 +1,9 @@
+Group "Card"
+  Button "Spacing audit for every identity" · focusable
+  Button "Voice calls"
+    Label "Coming soon"
+  RadioButton "Create a workspace" · toggled true · focusable
+  RadioButton "Join a workspace" · toggled false · focusable
+  Group "Invite to Kizuna Core"
+    Heading "Kizuna Core" · level 3
+    Label "128 members"

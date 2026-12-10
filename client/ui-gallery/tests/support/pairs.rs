@@ -204,6 +204,19 @@ pub const DECLARED: &[(&str, &[Pair])] = &[
         ],
     ),
     (
+        "Scroll area",
+        &[
+            // A log in a well: its lines, and a line that fits.
+            text("text-primary", "bg-sunken"),
+            text("text-secondary", "bg-sunken"),
+            // The thumb on the well, at rest (decorative, docs/04 §9.5) and hovered.
+            decor("border-strong", "bg-sunken"),
+            ui("text-muted", "bg-sunken"),
+            // The wells' edges.
+            decor("border-subtle", PAGE),
+        ],
+    ),
+    (
         "Virtual list",
         &[
             // A row's title and its detail.
@@ -217,6 +230,67 @@ pub const DECLARED: &[(&str, &[Pair])] = &[
         ],
     ),
     (
+        "Card",
+        &[
+            // A card's title, excerpt and meta line, at rest and pressed.
+            text("text-primary", "bg-raised"),
+            text("text-secondary", "bg-raised"),
+            text("text-muted", "bg-raised"),
+            text("text-primary", "bg-pressed@bg-raised"),
+            text("text-secondary", "bg-pressed@bg-raised"),
+            text("text-muted", "bg-pressed@bg-raised"),
+            // A chosen choice card, at rest and pressed (a title and a description only).
+            text("text-primary", "accent-subtle"),
+            text("text-secondary", "accent-subtle"),
+            text("text-primary", "bg-pressed@accent-subtle"),
+            text("text-secondary", "bg-pressed@accent-subtle"),
+            // A disabled card's content.
+            text("text-disabled", "bg-raised"),
+            // The ring of keyboard focus, inside the card.
+            ui("focus-ring", "bg-raised"),
+            // The chosen edge tells the choice apart.
+            ui("accent-solid", PAGE),
+            // The edge at rest (border-strong in high contrast), hovered, and disabled.
+            decor("border-edge", PAGE),
+            decor("border-strong", PAGE),
+            decor("border-subtle", PAGE),
+            // The header's rule.
+            decor("border-subtle", "bg-raised"),
+        ],
+    ),
+    (
+        "Panel and well",
+        &[
+            // A panel's rows.
+            text("text-primary", "bg-raised"),
+            text("text-secondary", "bg-raised"),
+            // A well's lines.
+            text("text-primary", "bg-sunken"),
+            text("text-secondary", "bg-sunken"),
+            // The panel's edge (border-strong in high contrast) and the well's.
+            decor("border-edge", PAGE),
+            decor("border-strong", PAGE),
+            decor("border-subtle", PAGE),
+        ],
+    ),
+    (
+        "Divider",
+        &[
+            // The rules, plain and strong.
+            decor("border-subtle", PAGE),
+            decor("border-strong", PAGE),
+            // The words either side of the rule down a row.
+            text("text-secondary", PAGE),
+            // A label on its chip, or at the start with no chip; plain and strong.
+            text("text-muted", "bg-raised"),
+            text("text-primary", "bg-raised"),
+            text("text-muted", PAGE),
+            text("text-primary", PAGE),
+            // The chip's edge (border-strong in high contrast).
+            decor("border-edge", PAGE),
+        ],
+    ),
+    (
         "Overlay stack",
         &[
             // The triggers: press specimens at rest on the page.
@@ -227,6 +301,60 @@ pub const DECLARED: &[(&str, &[Pair])] = &[
             decor("border-edge", "bg-overlay"),
             // A plate shown disabled (the press core's subtle edge).
             decor("border-subtle", PAGE),
+        ],
+    ),
+    (
+        "Text",
+        &[
+            // Strong, secondary, muted, caption, mono, meta and the names.
+            text("text-primary", PAGE),
+            text("text-secondary", PAGE),
+            text("text-muted", PAGE),
+            // Toned text: neutral is text-secondary, accent and every status its -text.
+            text("accent-text", PAGE),
+            text("success-text", PAGE),
+            text("warning-text", PAGE),
+            text("danger-text", PAGE),
+            text("info-text", PAGE),
+            // The frame round the narrow column.
+            decor("border-subtle", PAGE),
+        ],
+    ),
+    (
+        "Heading",
+        &[
+            // The titles, the page title's intro and the headline's.
+            text("text-primary", PAGE),
+            text("text-muted", PAGE),
+            text("text-secondary", PAGE),
+            // The dividers between the samples.
+            decor("border-subtle", PAGE),
+        ],
+    ),
+    (
+        "Section",
+        &[
+            // The headings, the line about a section, its text; the group label and its rows.
+            text("text-primary", PAGE),
+            text("text-secondary", PAGE),
+            text("text-muted", PAGE),
+            decor("border-subtle", PAGE),
+        ],
+    ),
+    (
+        "Page body",
+        &[
+            // The page titles, intros, headings and text.
+            text("text-primary", PAGE),
+            text("text-secondary", PAGE),
+            text("text-muted", PAGE),
+            // The onboarding screen's own bg-app.
+            surface(PAGE),
+            // The frames standing for panes.
+            decor("border-subtle", PAGE),
+            // The page's thumb when it overflows its frame, at rest and hovered.
+            decor("border-strong", PAGE),
+            ui("text-muted", PAGE),
         ],
     ),
 ];

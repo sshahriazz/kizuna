@@ -170,8 +170,16 @@ pub const COMPONENTS: &[Entry] = &[
     Entry::of::<crate::shell::Splitter>(),
     Entry::of::<crate::shell::PaneHeader>(),
     Entry::of::<Scrollbar>(),
+    Entry::of::<crate::scroll::ScrollArea>(),
     Entry::of::<VirtualList>(),
+    Entry::of::<crate::card::Card>(),
+    Entry::of::<crate::card::Surface>(),
+    Entry::of::<crate::layout::Divider>(),
     Entry::of::<OverlayFixture>(),
+    Entry::of::<crate::text::Text>(),
+    Entry::of::<crate::heading::Heading>(),
+    Entry::of::<crate::heading::Section>(),
+    Entry::of::<crate::layout::PageBody>(),
 ];
 
 /// The entry called `name`.

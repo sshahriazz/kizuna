@@ -3,6 +3,7 @@
 //! heights rounded to whole pixels after scaling. GPUI text has no letter-spacing, so tracking is
 //! not applied (each identity's wish is kept in the tokens).
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use gpui::{FontFallbacks, FontFeatures, FontStyle, FontWeight, Pixels, SharedString, Styled, px};
@@ -104,6 +105,18 @@ impl TypeStyle {
         }
     }
 
+    /// This role for a title reading `text`: itself when its face draws `text` whole, otherwise
+    /// the whole title in `fallback` (the theme's title fallback, docs/04 §3.1), so one name
+    /// never mixes faces. A role already in the fallback's family stays as it is.
+    #[must_use]
+    pub fn for_title(&self, text: &SharedString, fallback: &FamilyWeight) -> Cow<'_, Self> {
+        if self.family == fallback.family || crate::fonts::covers(&self.family, text) {
+            Cow::Borrowed(self)
+        } else {
+            Cow::Owned(self.in_font(fallback))
+        }
+    }
+
     /// The same style at another size, with the line height as tall as the size rounded up
     /// (avatar initials and tile monograms: one line, centred).
     #[must_use]
@@ -185,6 +198,42 @@ mod tests {
                 !ramp.title.italic().italic,
                 "{identity:?}: titles are never italic"
             );
+        }
+    }
+
+    #[test]
+    fn a_title_its_face_cant_draw_is_drawn_whole_in_the_fallback() {
+        for identity in Identity::ALL {
+            let tokens = identity.tokens();
+            let source = RampSource {
+                faces: &tokens.type_.faces,
+                roles: &tokens.type_.roles,
+                scale: 1.0,
+                fallbacks: None,
+            };
+            let (ramp, fallback) = (source.build(), source.font(tokens.type_.title_fallback));
+            let latin = ramp.title.for_title(&"launch-plan".into(), &fallback);
+            assert_eq!(
+                *latin, ramp.title,
+                "{identity:?}: Latin stays in the title face"
+            );
+            let han = ramp.title.for_title(&"設計 plan".into(), &fallback);
+            if ramp.title.family == fallback.family {
+                assert_eq!(
+                    *han, ramp.title,
+                    "{identity:?}: already the fallback's face"
+                );
+            } else {
+                assert_eq!(
+                    han.family, fallback.family,
+                    "{identity:?}: the whole title falls back"
+                );
+                assert_eq!(han.weight, fallback.weight);
+                assert_eq!(
+                    (han.size, han.line_height),
+                    (ramp.title.size, ramp.title.line_height)
+                );
+            }
         }
     }
 

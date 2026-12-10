@@ -1,0 +1,13 @@
+Group "Page body"
+  Heading "Notifications" · level 1
+  Label "Choose what reaches you."
+  Group "Mentions and replies"
+    Heading "Mentions and replies" · level 2
+    Label "When someone asks for you."
+    Label "Desktop alerts for mentions, replies and DMs."
+  Group "Do not disturb"
+    Heading "Do not disturb" · level 2
+    Label "Hold alerts on a schedule; urgent ones still reach you."
+  Heading "Choose your username" · level 1
+  Label "It's how people find and mention you. You can't change it later."
+  Label "Letters, numbers, dots and dashes."
