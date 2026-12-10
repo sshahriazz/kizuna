@@ -1,16 +1,45 @@
-//! Messages: subscribing, sending, each channel's log and its history
-//! pages, and the mock people's profiles.
+//! Messages: where the mock person may read and post (a workspace's
+//! channels, their DMs, threads and forum posts), subscribing, each
+//! channel's log and seqs, and its history pages.
+//!
+//! A channel's seqs count its messages and the changes to them (edits,
+//! deletes, reactions, pins: C22), as the server's do: a message's seq is
+//! its place, with gaps where changes went.
 
 use super::MockBackend;
 use super::directory::{forbidden, invalid, is_admin, may_post, sees};
 use crate::backend::{
-    ApiError, Channel, ChannelHead, ChannelId, ChatMessage, CommandId, ErrorCode, History,
-    HistoryAnchor, Id, MessageKind, MessagingReply, PersonId, Push, Workspace, WorkspaceId,
-    messages,
+    ApiError, Channel, ChannelHead, ChannelId, ChannelKind, ChatMessage, ErrorCode, History,
+    HistoryAnchor, Id, MessageId, MessageKind, MessagingReply, PersonId, Thread, ThreadSummary,
+    Workspace, WorkspaceId, messages,
 };
 use crate::mock::{ME_ID, nth, person_id};
 
+/// Where messages go, as the mock knows it.
+#[derive(Debug, Clone)]
+pub(super) struct Place {
+    /// `None` for a DM (and its threads).
+    pub(super) workspace: Option<WorkspaceId>,
+    /// The mock person may post there.
+    pub(super) may_post: bool,
+    /// They manage it (an Admin of its workspace): pins, others' deletes,
+    /// held messages, no slow mode.
+    pub(super) manages: bool,
+    /// Slow mode (a thread follows its channel's).
+    pub(super) slowmode_seconds: u32,
+    /// A forum: it takes new posts only.
+    pub(super) forum: bool,
+    /// A thread, or a forum's post: which.
+    pub(super) thread: Option<Thread>,
+}
+
 impl MockBackend {
+    /// The mock person is an Admin of `w`: its owner, or given the role
+    /// ([`MockBackend::make_admin`]; messaging's checks see it).
+    pub(super) fn admin_of(&self, w: &Workspace) -> bool {
+        is_admin(w) || self.admins.contains(&(w.id, ME_ID))
+    }
+
     /// A channel the mock person can see, with its workspace and whether
     /// they may post in it.
     pub(super) fn visible(&self, channel: ChannelId) -> Option<(&Workspace, &Channel, bool)> {
@@ -21,8 +50,51 @@ impl MockBackend {
                 .channels
                 .iter()
                 .find(|(c, _)| c.id == channel)?;
-            let admin = is_admin(w);
+            let admin = self.admin_of(w);
             sees(admin, *posters).then_some((w, c, may_post(admin, *posters)))
+        })
+    }
+
+    /// Where `channel` is, if the mock person can see it: a workspace's
+    /// channel, one of their DMs, or a thread or post of one of those.
+    pub(super) fn place(&self, channel: ChannelId) -> Option<Place> {
+        if let Some((w, c, may_post)) = self.visible(channel) {
+            return Some(Place {
+                workspace: Some(w.id),
+                may_post,
+                manages: self.admin_of(w),
+                slowmode_seconds: c.slowmode_seconds,
+                forum: c.kind == ChannelKind::Forum,
+                thread: None,
+            });
+        }
+        if self.talk.dms.iter().any(|d| d.channel == channel) {
+            return Some(Place {
+                workspace: None,
+                may_post: true,
+                manages: false,
+                slowmode_seconds: 0,
+                forum: false,
+                thread: None,
+            });
+        }
+        let thread = self
+            .talk
+            .threads
+            .iter()
+            .chain(
+                self.talk
+                    .forums
+                    .values()
+                    .flat_map(|f| f.posts.iter().map(|p| &p.thread)),
+            )
+            .find(|t| t.id == channel)?
+            .clone();
+        let parent = self.place(thread.channel)?;
+        Some(Place {
+            forum: false,
+            thread: Some(thread),
+            ..parent
         })
     }
 
@@ -40,68 +112,12 @@ impl MockBackend {
             }
         }
         let (seen, refused): (Vec<ChannelId>, Vec<ChannelId>) =
-            once.into_iter().partition(|c| self.visible(*c).is_some());
+            once.into_iter().partition(|c| self.place(*c).is_some());
         self.subscribed.clone_from(&seen);
         Ok(MessagingReply::Subscribed {
             channels: seen,
             refused,
         })
-    }
-
-    /// Posts `text` in `channel` as the server would: once per command id,
-    /// checked, sequenced, then pushed to the subscribers with the head.
-    pub(super) fn send_message(
-        &mut self,
-        id: CommandId,
-        channel: ChannelId,
-        text: &str,
-    ) -> Result<MessagingReply, ApiError> {
-        if let Some(reply) = self.sent.get(&id) {
-            return Ok(reply.clone());
-        }
-        // The body first, as the server checks it: an empty one is
-        // refused alike wherever it was going.
-        let text = messages::body(text).map_err(invalid)?;
-        let Some((w, _, may_post)) = self.visible(channel) else {
-            return Err(forbidden(messages::CANNOT_POST));
-        };
-        if !may_post {
-            return Err(forbidden(messages::CANNOT_POST));
-        }
-        let workspace = w.id;
-        let message = self.post(workspace, channel, ME_ID, MessageKind::Text(text));
-        let reply = MessagingReply::MessageSent {
-            id: message.id,
-            seq: message.seq,
-            created_at_ms: message.created_at_ms,
-        };
-        self.sent.insert(id, reply.clone());
-        Ok(reply)
-    }
-
-    /// Writes a message by `author` in `channel` of `workspace`: the next
-    /// in the channel, pushed to the subscribers (if this connection is
-    /// one) and the head to the members.
-    pub(super) fn post(
-        &mut self,
-        workspace: WorkspaceId,
-        channel: ChannelId,
-        author: PersonId,
-        kind: MessageKind,
-    ) -> ChatMessage {
-        let message = self.write(channel, author, kind);
-        if self.subscribed.contains(&channel) {
-            self.fresh.push(Push::MessagePosted(message.clone()));
-        }
-        self.fresh.push(Push::ChannelHeadAdvanced(ChannelHead {
-            workspace_id: Some(workspace),
-            channel_id: channel,
-            last_seq: message.seq,
-            last_message_seq: message.seq,
-            last_message_id: Some(message.id),
-            last_message_at_ms: message.created_at_ms,
-        }));
-        message
     }
 
     /// `channel`'s messages, oldest first (made with its starting history
@@ -113,6 +129,48 @@ impl MockBackend {
             .or_insert_with(|| seeded(channel, n, now_ms, &mut self.rng))
     }
 
+    /// `channel`'s last seq: its newest message's or change's.
+    pub(super) fn last_seq(&mut self, channel: ChannelId) -> u64 {
+        let newest = self.log(channel).last().map_or(0, |m| m.seq);
+        self.kept
+            .heads
+            .get(&channel)
+            .copied()
+            .unwrap_or(0)
+            .max(newest)
+    }
+
+    /// Takes `channel`'s next seq, for a message or a change.
+    pub(super) fn next_seq(&mut self, channel: ChannelId) -> u64 {
+        let seq = self.last_seq(channel) + 1;
+        self.kept.heads.insert(channel, seq);
+        seq
+    }
+
+    /// `channel`'s head now, in `workspace` (`None`: a DM's).
+    pub(super) fn head(
+        &mut self,
+        channel: ChannelId,
+        workspace: Option<WorkspaceId>,
+    ) -> ChannelHead {
+        let last_seq = self.last_seq(channel);
+        let pin_count = self
+            .kept
+            .pins
+            .get(&channel)
+            .map_or(0, |p| u32::try_from(p.len()).unwrap_or(u32::MAX));
+        let newest = self.log(channel).last();
+        ChannelHead {
+            workspace_id: workspace,
+            channel_id: channel,
+            last_seq,
+            last_message_seq: newest.map_or(0, |m| m.seq),
+            last_message_id: newest.map(|m| m.id),
+            last_message_at_ms: newest.map_or(0, |m| m.created_at_ms),
+            pin_count,
+        }
+    }
+
     /// Adds a message by `author` to `channel`'s, the next in order.
     pub(super) fn write(
         &mut self,
@@ -122,17 +180,48 @@ impl MockBackend {
     ) -> ChatMessage {
         let id = new_id(&mut self.rng);
         let created_at_ms = self.now_ms;
-        let log = self.log(channel);
-        let message = ChatMessage {
-            channel_id: channel,
-            id,
-            seq: log.len() as u64 + 1,
-            author_id: author,
-            kind,
-            created_at_ms,
-        };
-        log.push(message.clone());
+        let seq = self.next_seq(channel);
+        let message = ChatMessage::new(channel, id, seq, author, kind, created_at_ms);
+        self.log(channel).push(message.clone());
         message
+    }
+
+    /// Message `id` of `channel` as it is now.
+    pub(super) fn message(&mut self, channel: ChannelId, id: MessageId) -> Option<ChatMessage> {
+        self.log(channel).iter().find(|m| m.id == id).cloned()
+    }
+
+    /// Changes message `id` of `channel` in place; it as it is now, or
+    /// `None` if there is none.
+    pub(super) fn amend(
+        &mut self,
+        channel: ChannelId,
+        id: MessageId,
+        change: impl FnOnce(&mut ChatMessage),
+    ) -> Option<ChatMessage> {
+        let m = self.log(channel).iter_mut().find(|m| m.id == id)?;
+        change(m);
+        Some(m.clone())
+    }
+
+    /// The originals `list`'s replies quote that aren't in it, each once.
+    pub(super) fn quotes(&mut self, channel: ChannelId, list: &[ChatMessage]) -> Vec<ChatMessage> {
+        let mut out: Vec<ChatMessage> = Vec::new();
+        for original in list.iter().filter_map(|m| m.reply_to) {
+            let have = list.iter().chain(&out).any(|m| m.id == original);
+            if !have && let Some(m) = self.message(channel, original) {
+                out.push(m);
+            }
+        }
+        out
+    }
+
+    /// The summaries of the threads under `list`'s messages.
+    pub(super) fn summaries(&self, list: &[ChatMessage]) -> Vec<ThreadSummary> {
+        list.iter()
+            .filter_map(|m| m.thread)
+            .filter_map(|t| self.kept.summaries.get(&t).cloned())
+            .collect()
     }
 
     /// A page of `channel`'s messages, as the server reads them.
@@ -142,14 +231,14 @@ impl MockBackend {
         anchor: &HistoryAnchor,
         limit: u32,
     ) -> Result<MessagingReply, ApiError> {
-        if self.visible(channel).is_none() {
+        if self.place(channel).is_none() {
             return Err(forbidden(messages::CANNOT_READ));
         }
         let max = messages::HISTORY_PAGE_MAX;
         let limit = if limit == 0 { max } else { limit.min(max) } as usize;
+        let last_seq = self.last_seq(channel);
         let log = self.log(channel);
         let len = log.len();
-        let index = |seq: u64| usize::try_from(seq).unwrap_or(usize::MAX).min(len);
         let around = |at: usize| {
             let end = (at.saturating_sub(limit / 2) + limit).min(len);
             (end.saturating_sub(limit), end)
@@ -162,32 +251,42 @@ impl MockBackend {
                 messages: Vec::new(),
                 more_before: false,
                 more_after: false,
-                last_seq: 0,
+                last_seq,
+                quoted: Vec::new(),
+                threads: Vec::new(),
             }));
         }
-        // Indexes: seq n is at n - 1.
         let (lo, hi) = match anchor {
             HistoryAnchor::Latest => (len.saturating_sub(limit), len),
             HistoryAnchor::Before(seq) => {
-                let end = index(seq.saturating_sub(1));
+                let end = log.partition_point(|m| m.seq < *seq);
                 (end.saturating_sub(limit), end)
             }
             HistoryAnchor::After(seq) => {
-                let start = index(*seq);
+                let start = log.partition_point(|m| m.seq <= *seq);
                 (start, (start + limit).min(len))
             }
-            // As the server: a seq past either end is the nearest one.
-            HistoryAnchor::AroundSeq(seq) => around(index((*seq).max(1)).saturating_sub(1)),
+            // As the server: a seq past either end (or in a gap a change
+            // left) is the nearest message after it, or the last.
+            HistoryAnchor::AroundSeq(seq) => around(
+                log.partition_point(|m| m.seq < *seq)
+                    .min(len.saturating_sub(1)),
+            ),
             HistoryAnchor::AroundId(id) => {
                 around(log.iter().position(|m| m.id == *id).ok_or_else(gone)?)
             }
         };
+        // lo ≤ hi ≤ len by construction; empty if that ever broke.
+        let page = log.get(lo..hi).unwrap_or_default().to_vec();
+        let quoted = self.quotes(channel, &page);
+        let threads = self.summaries(&page);
         Ok(MessagingReply::History(History {
-            // lo ≤ hi ≤ len by construction; empty if that ever broke.
-            messages: log.get(lo..hi).unwrap_or_default().to_vec(),
+            messages: page,
             more_before: lo > 0,
             more_after: hi < len,
-            last_seq: len as u64,
+            last_seq,
+            quoted,
+            threads,
         }))
     }
 }
@@ -213,15 +312,15 @@ fn seeded(channel: ChannelId, n: u64, now_ms: i64, rng: &mut fastrand::Rng) -> V
         .map(|seq| {
             let i = usize::try_from(seq).unwrap_or(0);
             let back = i64::try_from(n - seq).unwrap_or(i64::MAX / STEP);
-            ChatMessage {
-                channel_id: channel,
-                id: new_id(rng),
+            ChatMessage::new(
+                channel,
+                new_id(rng),
                 seq,
                 // `nth` is `None` only for an empty list (these are fixed).
-                author_id: person_id(nth(people, i).map_or(crate::mock::ME, |p| p.id)),
-                kind: MessageKind::Text(nth(&SAID, i * 5).unwrap_or_default().to_owned()),
-                created_at_ms: now_ms - 60_000 - back * STEP,
-            }
+                person_id(nth(people, i).map_or(crate::mock::ME, |p| p.id)),
+                MessageKind::Text(nth(&SAID, i * 5).unwrap_or_default().to_owned()),
+                now_ms - 60_000 - back * STEP,
+            )
         })
         .collect()
 }

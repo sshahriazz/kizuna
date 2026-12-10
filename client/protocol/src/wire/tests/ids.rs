@@ -114,6 +114,7 @@ fn a_bad_id_is_an_error_at_the_edge() {
         let send = Command::Messaging(MessagingCommand::SendMessage {
             channel: Id::from_bytes(good),
             text: "hi".into(),
+            options: Default::default(),
         });
         assert_eq!(
             result(

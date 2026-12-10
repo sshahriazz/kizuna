@@ -437,7 +437,10 @@ impl MockBackend {
         let general = structure_of(&mut self.channels, &mut self.rng, &w).general();
         if let Some(general) = general {
             let before = self.fresh.len();
-            self.post(workspace, general.id, joiner, MessageKind::Joined);
+            let joined = self.post(general.id, Some(workspace), MessageKind::Joined, |m| {
+                m.author_id = joiner;
+            });
+            self.deliver(&joined, Some(workspace), None);
             // Heard now, not with the next answer.
             for push in self.fresh.split_off(before) {
                 self.pushes.push((Moment::ZERO, push));

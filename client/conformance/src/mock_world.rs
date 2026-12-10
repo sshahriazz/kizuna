@@ -8,9 +8,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use kizuna_client_core::backend::{
-    Backend, ChannelId, Command, CommandId, Event, Id, Invite, MOCK_EPOCH_MS, MockBackend, Moment,
-    PersonId, PersonalInvite, Simulation, Status, Workspace, WorkspaceAbout, WorkspaceId,
-    WorkspaceKind, WorkspaceVisibility,
+    Backend, Command, CommandId, Event, Id, Invite, MOCK_EPOCH_MS, MockBackend, Moment, PersonId,
+    PersonalInvite, Simulation, Status, Workspace, WorkspaceAbout, WorkspaceId, WorkspaceKind,
+    WorkspaceVisibility,
 };
 use kizuna_client_core::mock::{ME_ID, person_id, person_with_id};
 use kizuna_contract_directory::invites::code_from;
@@ -248,10 +248,13 @@ impl World for MockWorld {
         Ok(Listed { workspace, name })
     }
 
-    fn forum_post(&mut self, forum: ChannelId, title: &str) -> Result<ChannelId, Failure> {
-        self.mock
-            .borrow_mut()
-            .add_forum_post(forum, title)
-            .ok_or_else(|| Failure::new(format!("{forum} isn't a forum the mock person sees")))
+    fn hold_words(&mut self, _theirs: &Theirs, words: &[&str]) -> Result<(), Failure> {
+        // The mock holds them in every workspace it screens.
+        self.mock.borrow_mut().hold_words(words);
+        Ok(())
+    }
+
+    fn searches(&self) -> bool {
+        true
     }
 }

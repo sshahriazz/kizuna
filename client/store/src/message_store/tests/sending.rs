@@ -19,7 +19,10 @@ fn messages_keep_the_channel_s_order_and_arrive_once() {
     let (mut s, _) = opened(&c);
     s.take_changed();
     for (id, seq) in [("c", 3), ("a", 1), ("b", 2), ("c", 3)] {
-        s.pushed(&Push::MessagePosted(message("general", id, seq)));
+        s.pushed(&Push::MessagePosted(
+            Box::new(message("general", id, seq)),
+            None,
+        ));
     }
     assert_eq!(seqs(&s, "general"), [1, 2, 3]);
     assert!(s.get(ch("random")).is_empty());
@@ -36,7 +39,10 @@ fn messages_keep_the_channel_s_order_and_arrive_once() {
     let local = s.asked_send(7, ch("general"), "mine".into(), me(), 5);
     assert!(s.sending_to(ch("general")));
     s.replied(7, &sent("d", 4));
-    s.pushed(&Push::MessagePosted(message("general", "d", 4)));
+    s.pushed(&Push::MessagePosted(
+        Box::new(message("general", "d", 4)),
+        None,
+    ));
     assert_eq!(seqs(&s, "general"), [1, 2, 3, 4]);
     let d = &s.get(ch("general"))[3];
     assert_eq!(
@@ -85,7 +91,10 @@ fn a_send_shows_at_once_then_becomes_the_message() {
     assert_eq!(s.take_sent(), [(ch("general"), local, mid("m3"))]);
     assert!(s.take_failed().is_empty());
     // Its push, after: still once.
-    s.pushed(&Push::MessagePosted(message("general", "m3", 3)));
+    s.pushed(&Push::MessagePosted(
+        Box::new(message("general", "m3", 3)),
+        None,
+    ));
     assert_eq!(seqs(&s, "general"), [1, 2, 3]);
     assert!(s.take_changed().is_empty());
 }
@@ -103,7 +112,7 @@ fn your_push_before_the_reply_is_kept_once() {
     let mut mine = message("general", "m1", 1);
     mine.author_id = me();
     mine.kind = MessageKind::Text("hi".into());
-    s.pushed(&Push::MessagePosted(mine));
+    s.pushed(&Push::MessagePosted(Box::new(mine), None));
     s.take_changed();
     s.replied(7, &sent("m1", 1));
     assert_eq!(seqs(&s, "general"), [1]);

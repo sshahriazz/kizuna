@@ -1,0 +1,112 @@
+//! Catching up on a reconnect (C22): one resync from where each channel
+//! is, so new messages come back with the edits, deletes and threads made
+//! while away; a gap the server can't give as deltas (too long, or older
+//! than its log), or a resync that failed, catches up by pages after the
+//! run, as before deltas.
+
+use kizuna_client_core::backend::{ApiError, ErrorCode, HistoryAnchor};
+
+use super::*;
+
+/// Welcomed again: the resync asked (its id and cursors), and the history
+/// pages asked with it.
+fn reconnect(e: &mut Engine, script: &Script, now: u64) -> (CommandId, Vec<HistoryAnchor>) {
+    script.say(Event::Welcome(welcome(true)));
+    e.poll(at(now));
+    let mut resync = None;
+    let mut pages = Vec::new();
+    for (id, command) in script.take_sent() {
+        match command {
+            Command::Messaging(MessagingCommand::FetchChannelDeltas { cursors }) => {
+                assert_eq!(
+                    cursors,
+                    [ChannelCursor {
+                        channel: ch("general"),
+                        last_seq: 3,
+                        open: true,
+                    }],
+                    "from the end of the run"
+                );
+                assert!(resync.replace(id).is_none(), "one resync");
+            }
+            Command::Messaging(MessagingCommand::FetchHistory { anchor, .. }) => pages.push(anchor),
+            _ => {}
+        }
+    }
+    (resync.expect("a resync"), pages)
+}
+
+/// The history pages asked since last asked.
+fn pages(script: &Script) -> Vec<HistoryAnchor> {
+    script
+        .take_sent()
+        .into_iter()
+        .filter_map(|(_, c)| match c {
+            Command::Messaging(MessagingCommand::FetchHistory { anchor, .. }) => Some(anchor),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_reconnect_resyncs_and_brings_back_what_changed_meanwhile() {
+    let (mut e, script) = opened();
+    let general = ch("general");
+    let (resync, asked) = reconnect(&mut e, &script, 2);
+    assert!(asked.is_empty(), "no pages: {asked:?}");
+
+    let mut edited = message("general", 1, id("mei"));
+    edited.kind = MessageKind::Text("edited while away".into());
+    let deltas = ChannelDeltas {
+        channels: vec![ChannelDelta {
+            head: head("general", 5),
+            messages: vec![message("general", 5, id("mei"))],
+            reload: false,
+            quoted: Vec::new(),
+            updated: vec![edited],
+            threads: Vec::new(),
+        }],
+        refused: Vec::new(),
+    };
+    script.say(Event::Reply(resync, answer(MessagingReply::Deltas(deltas))));
+    let topics = e.poll(at(3)).topics;
+    assert!(topics.contains(&Topic::Messages(general)), "{topics:?}");
+    let seqs: Vec<u64> = e.messages().get(general).iter().map(|m| m.seq).collect();
+    assert_eq!(seqs, [1, 2, 3, 5]);
+    assert_eq!(
+        e.messages().get(general)[0].text(),
+        Some("edited while away")
+    );
+    assert!(pages(&script).is_empty(), "the run reaches the head");
+}
+
+#[test]
+fn a_gap_too_big_for_deltas_catches_up_by_pages() {
+    let (mut e, script) = opened();
+    let (resync, _) = reconnect(&mut e, &script, 2);
+    // More happened than a page: the server says reload, with the head.
+    let deltas = ChannelDeltas {
+        channels: vec![ChannelDelta {
+            head: head("general", 400),
+            messages: Vec::new(),
+            reload: true,
+            quoted: Vec::new(),
+            updated: Vec::new(),
+            threads: Vec::new(),
+        }],
+        refused: Vec::new(),
+    };
+    script.say(Event::Reply(resync, answer(MessagingReply::Deltas(deltas))));
+    e.poll(at(3));
+    assert_eq!(pages(&script), [HistoryAnchor::After(3)]);
+}
+
+#[test]
+fn a_failed_resync_catches_up_by_pages() {
+    let (mut e, script) = opened();
+    let (resync, _) = reconnect(&mut e, &script, 2);
+    let refused = ApiError::new(ErrorCode::Invalid, messages::TOO_MANY_CHANNELS);
+    script.say(Event::Reply(resync, Err(refused.into())));
+    e.poll(at(3));
+    assert_eq!(pages(&script), [HistoryAnchor::After(3)]);
+}

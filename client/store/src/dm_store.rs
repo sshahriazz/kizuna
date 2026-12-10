@@ -213,6 +213,7 @@ mod tests {
             last_message_seq: 7,
             last_message_id: None,
             last_message_at_ms: at_ms,
+            pin_count: 0,
         })
     }
 

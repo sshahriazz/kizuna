@@ -58,6 +58,12 @@ impl Session {
                 Topic::Dms => SessionEvent::Dms,
                 Topic::Threads => SessionEvent::Threads,
                 Topic::Forum(forum) => SessionEvent::Forum { forum },
+                Topic::Pins(channel) => SessionEvent::Pins { channel },
+                Topic::Saved => SessionEvent::Saved,
+                Topic::Scheduled => SessionEvent::Scheduled,
+                Topic::Drafts => SessionEvent::Drafts,
+                Topic::Held(workspace) => SessionEvent::Held { workspace },
+                Topic::Typing(channel) => SessionEvent::Typing { channel },
             };
             cx.emit(event);
             self.notify_topic(topic, cx);

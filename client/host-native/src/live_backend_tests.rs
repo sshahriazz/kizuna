@@ -15,7 +15,7 @@ use super::test_gateway::{
 use super::*;
 use crate::clock::at_now;
 use kizuna_client_core::backend::{
-    ApiError, BackendError, Id, MessagingCommand, MessagingReply, Reply, ServerInfo,
+    ApiError, BackendError, Id, MessagingCommand, MessagingReply, Reply, SendOptions, ServerInfo,
 };
 use kizuna_client_protocol::connection::PING_BIT;
 
@@ -106,6 +106,7 @@ async fn a_refused_send_is_retried_with_its_own_key() {
     let send = Command::Messaging(MessagingCommand::SendMessage {
         channel: Id::from_bytes([4u8; 16]),
         text: "hello".to_owned(),
+        options: SendOptions::default(),
     });
     let id = backend.send(send.clone(), at_now());
     let other = backend.send(Command::Ping, at_now());
@@ -174,6 +175,8 @@ async fn a_refused_send_is_retried_with_its_own_key() {
                 id: Id::from_bytes([3u8; 16]),
                 seq: 7,
                 created_at_ms: 1_700,
+                channel: Id::from_bytes([4u8; 16]),
+                next_post_at_ms: None,
             }))
         ))
     );
@@ -272,10 +275,7 @@ async fn rate_limited_and_failed_commands_say_why() {
     admit(&mut ws, 25_000).await;
     let limited = backend.send(Command::Ping, at_now());
     let unavailable = backend.send(
-        Command::Messaging(MessagingCommand::Post {
-            conversation: "c".to_owned(),
-            text: "hi".to_owned(),
-        }),
+        Command::Messaging(MessagingCommand::FetchScheduled),
         at_now(),
     );
     for (id, code, retry_after_ms) in [
@@ -418,6 +418,7 @@ async fn a_server_that_stops_reading_is_left_and_come_back_to() {
         let send = Command::Messaging(MessagingCommand::SendMessage {
             channel: Id::from_bytes([4u8; 16]),
             text: big.clone(),
+            options: SendOptions::default(),
         });
         backend.send(send, at_now());
     }

@@ -1,7 +1,6 @@
 //! Conversation's commands about forums: a forum's posts, its tags, and
-//! changing a post. Posts are made by their first message, which the
-//! client can't send yet (C22): the world makes them
-//! ([`World::forum_post`]).
+//! changing a post. Posts are made by their first message
+//! ([`forum_post`]: `messaging.send_message` with the post's title).
 
 use kizuna_client_core::backend::{
     ChannelId, ChannelKind, ConversationCommand, ConversationReply, ErrorCode, ForumPage,
@@ -9,7 +8,7 @@ use kizuna_client_core::backend::{
 };
 use kizuna_contract_conversation::forums;
 
-use super::{channel_named, channels, create, sorted, unknown};
+use super::{channel_named, channels, create, forum_post, sorted, unknown};
 use crate::Failure;
 use crate::world::World;
 use crate::{Scenario, ensure, same, want};
@@ -91,8 +90,8 @@ fn fetch_forum_posts(w: &mut dyn World) -> Result<(), Failure> {
         ForumPage::default(),
         "a new forum: no posts, no tags"
     );
-    let dark = w.forum_post(forum, "Dark mode")?;
-    let offline = w.forum_post(forum, "Offline")?;
+    let dark = forum_post(w, forum, "Dark mode")?;
+    let offline = forum_post(w, forum, "Offline")?;
     let all = page(w, ForumQuery::first(forum))?;
     same!(
         (sorted(posts(&all)), all.next),
@@ -226,7 +225,7 @@ fn update_forum_post(w: &mut dyn World) -> Result<(), Failure> {
         [bug, idea] => (bug.id, idea.id),
         other => return Err(Failure::new(format!("two tags, got {other:?}"))),
     };
-    let post = w.forum_post(forum, "Dark mode")?;
+    let post = forum_post(w, forum, "Dark mode")?;
     let mut change = ForumPostChange::of(post);
     change.title = Some("  Dark theme ".into());
     change.tags = Some(vec![idea, bug]);

@@ -184,3 +184,26 @@ fn a_named_wait_is_at_least_the_backoff_base() {
         Some(Duration::from_millis(200))
     );
 }
+
+/// A channel's slow mode (10.4) names when the channel takes the send:
+/// believed however long, past [`HOLD_MAX`]; only for kinds that go again.
+#[test]
+fn slow_mode_s_wait_is_believed_however_long() {
+    let slowed: BackendError = ApiError::new(
+        ErrorCode::RateLimited,
+        kizuna_client_core::backend::messaging::limits::SLOWED,
+    )
+    .with_retry_after(Duration::from_secs(600))
+    .into();
+    assert!(slowed.is_slowed() && slowed.is_rate_limited());
+    assert_eq!(
+        wait(&slowed, Kind::Keyed, 0, Duration::from_secs(29)),
+        Some(Duration::from_secs(600))
+    );
+    assert_eq!(wait(&slowed, Kind::NotRetried, 0, Duration::ZERO), None);
+    let elsewhere: BackendError = ApiError::new(ErrorCode::RateLimited, "Slow down")
+        .with_retry_after(Duration::from_secs(600))
+        .into();
+    assert!(!elsewhere.is_slowed());
+    assert_eq!(wait(&elsewhere, Kind::Keyed, 0, Duration::ZERO), None);
+}

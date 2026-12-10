@@ -186,6 +186,16 @@ impl BackendError {
     pub fn is_rate_limited(&self) -> bool {
         self.code() == Some(ServerCode::Known(ErrorCode::RateLimited))
     }
+
+    /// Whether the channel's slow mode refused a send of yours (10.4): too
+    /// soon after your last message there. The server paces each channel
+    /// apart, so it is that channel's wait ([`ApiError::retry_after`]),
+    /// not going too fast everywhere.
+    #[must_use]
+    pub fn is_slowed(&self) -> bool {
+        matches!(self, Self::Api(e) if self.is_rate_limited()
+            && e.message == super::messaging::limits::SLOWED)
+    }
 }
 
 impl From<ApiError> for BackendError {

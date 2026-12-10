@@ -192,14 +192,14 @@ pub fn welcome(signed_in: bool) -> ServerInfo {
 
 /// Message `seq` in `channel`, by `author`.
 pub fn message(channel: &str, seq: u64, author: PersonId) -> ChatMessage {
-    ChatMessage {
-        channel_id: ch(channel),
-        id: id(&format!("{channel}-{seq}")),
+    ChatMessage::new(
+        ch(channel),
+        id(&format!("{channel}-{seq}")),
         seq,
-        author_id: author,
-        kind: MessageKind::Text(format!("message {seq}")),
-        created_at_ms: 1,
-    }
+        author,
+        MessageKind::Text(format!("message {seq}")),
+        1,
+    )
 }
 
 /// `channel`'s head at `seq`.
@@ -211,6 +211,7 @@ pub fn head(channel: &str, seq: u64) -> ChannelHead {
         last_message_seq: seq,
         last_message_id: Some(id(&format!("{channel}-{seq}"))),
         last_message_at_ms: 1,
+        pin_count: 0,
     }
 }
 

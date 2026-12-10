@@ -4,12 +4,13 @@
 use std::time::Duration;
 
 use kizuna_client_core::backend::{
-    CommandId, Moment, Network, ServerInfo, SignedOutReason, Status,
+    ChannelId, CommandId, Moment, Network, ServerInfo, SignedOutReason, Status,
 };
 use kizuna_client_core::vault::StoredSession;
 use kizuna_client_store::{
-    Channels, DeviceSessions, Dms, Forums, Invitations, Layout, Messages, People, Presences,
-    Settings, Threads, Workspaces,
+    Channels, DeviceSessions, Dms, Drafts, Forums, HeldMessages, Invitations, Layout, Messages,
+    People, Pins, Presences, Saved, Scheduled, Settings, Threads, TypingLine, TypingNow,
+    Workspaces,
 };
 
 use crate::{Engine, UpdateRequired};
@@ -172,5 +173,48 @@ impl Engine {
     #[must_use]
     pub fn forums(&self) -> &Forums {
         &self.forums
+    }
+
+    /// Each pins panel opened ([`crate::Topic::Pins`]).
+    #[must_use]
+    pub fn pins(&self) -> &Pins {
+        &self.pins
+    }
+
+    /// The person's saved messages ([`crate::Topic::Saved`]).
+    #[must_use]
+    pub fn saved(&self) -> &Saved {
+        &self.saved
+    }
+
+    /// The person's scheduled messages ([`crate::Topic::Scheduled`]).
+    #[must_use]
+    pub fn scheduled(&self) -> &Scheduled {
+        &self.scheduled
+    }
+
+    /// The person's drafts ([`crate::Topic::Drafts`]).
+    #[must_use]
+    pub fn drafts(&self) -> &Drafts {
+        &self.drafts
+    }
+
+    /// Each held queue opened ([`crate::Topic::Held`]).
+    #[must_use]
+    pub fn held_messages(&self) -> &HeldMessages {
+        &self.held_messages
+    }
+
+    /// Who is typing where ([`crate::Topic::Typing`]).
+    #[must_use]
+    pub fn typing(&self) -> &TypingNow {
+        &self.typing
+    }
+
+    /// Who else is typing in `channel` at `now`, as its line shows them
+    /// ([`crate::Topic::Typing`]; `None`: nobody else).
+    #[must_use]
+    pub fn typing_line(&self, channel: ChannelId, now: Moment) -> Option<TypingLine> {
+        self.typing.typing_line(channel, self.me_id(), now)
     }
 }

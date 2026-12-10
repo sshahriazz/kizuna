@@ -53,6 +53,7 @@ fn the_latest_subscribe_answer_and_head_win() {
         last_message_seq: seq,
         last_message_id: Some(mid(&format!("m{seq}"))),
         last_message_at_ms: 1,
+        pin_count: 0,
     };
     s.pushed(&Push::ChannelHeadAdvanced(head(5)));
     s.pushed(&Push::ChannelHeadAdvanced(head(4)));
@@ -68,7 +69,10 @@ fn the_latest_subscribe_answer_and_head_win() {
     assert_eq!(s.head_channels().collect::<Vec<_>>(), [ch("general")]);
 
     s.opened(ch("general"));
-    s.pushed(&Push::MessagePosted(message("general", "a", 1)));
+    s.pushed(&Push::MessagePosted(
+        Box::new(message("general", "a", 1)),
+        None,
+    ));
     assert_eq!(s.clear(), [ch("general")]);
     assert!(s.get(ch("general")).is_empty() && s.head(ch("general")).is_none());
     assert_eq!(s.head_channels().count(), 0);

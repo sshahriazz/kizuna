@@ -9,8 +9,8 @@ use super::{
 };
 use crate::backend::{
     ApiError, Backend, BackendError, Command, CommandId, ConversationCommand, ConversationReply,
-    DirectoryCommand, DirectoryReply, ErrorCode, Event, IdentityCommand, IdentityReply,
-    MessagingCommand, MessagingReply, Push, Refusal, Reply, RevokeTarget, Status,
+    DirectoryCommand, DirectoryReply, ErrorCode, Event, IdentityCommand, IdentityReply, Push,
+    Refusal, Reply, RevokeTarget, Status,
 };
 
 impl MockBackend {
@@ -22,12 +22,8 @@ impl MockBackend {
         let fails = self.network == Network::Flaky && self.dispatched.is_multiple_of(FLAKY_EVERY);
         // Sending is rate-limited, as the server's is; nothing else is.
         let limited = match &command {
-            Command::Messaging(
-                MessagingCommand::Post { .. } | MessagingCommand::SendMessage { .. },
-            ) => self.sends.take(now).err(),
-            Command::Messaging(
-                MessagingCommand::SubscribeChannels { .. } | MessagingCommand::FetchHistory { .. },
-            )
+            Command::Messaging(c) if super::answers::is_send(c) => self.sends.take(now).err(),
+            Command::Messaging(_)
             | Command::Ping
             | Command::Identity(_)
             | Command::Directory(_)
@@ -233,31 +229,6 @@ impl MockBackend {
             ConversationCommand::FetchForumPosts(query) => self.forum_posts(query),
             ConversationCommand::SetForumTags { forum, tags } => self.set_forum_tags(*forum, tags),
             ConversationCommand::UpdateForumPost(change) => self.update_forum_post(change),
-        }
-    }
-
-    fn serve_messaging(
-        &mut self,
-        id: CommandId,
-        command: &MessagingCommand,
-    ) -> Result<MessagingReply, ApiError> {
-        match command {
-            MessagingCommand::Post { .. } => {
-                let seq = *self.posted.entry(id).or_insert_with(|| {
-                    self.seq += 1;
-                    self.seq
-                });
-                Ok(MessagingReply::Posted { seq })
-            }
-            MessagingCommand::SubscribeChannels { channels } => self.subscribe(channels),
-            MessagingCommand::SendMessage { channel, text } => {
-                self.send_message(id, *channel, text)
-            }
-            MessagingCommand::FetchHistory {
-                channel,
-                anchor,
-                limit,
-            } => self.fetch_history(*channel, anchor, *limit),
         }
     }
 }

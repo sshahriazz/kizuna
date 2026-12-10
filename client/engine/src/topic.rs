@@ -81,6 +81,23 @@ pub enum Topic {
     /// One forum's posts and tags, with loading and failure
     /// (`engine.forums().posts(forum)`).
     Forum(ChannelId),
+    /// One channel's pins panel, with loading and failure
+    /// (`engine.pins().get(channel)`).
+    Pins(ChannelId),
+    /// The person's saved messages, with loading and failure
+    /// ([`crate::Engine::saved`]).
+    Saved,
+    /// The person's scheduled messages, with loading and failure
+    /// ([`crate::Engine::scheduled`]).
+    Scheduled,
+    /// The person's drafts: where each is, and each one's updates
+    /// ([`crate::Engine::drafts`]).
+    Drafts,
+    /// One workspace's held messages, with loading and failure
+    /// (`engine.held_messages().get(workspace)`).
+    Held(WorkspaceId),
+    /// Who is typing in one conversation (`engine.typing().typing_line(…)`).
+    Typing(ChannelId),
 }
 
 /// How many times a topic has changed, as the engine-wide count of

@@ -1,12 +1,13 @@
-//! Messaging's commands: subscribing to channels, sending, and pages of
-//! history.
+//! Messaging's commands: subscribing to channels, sending, pages of
+//! history, and what changed since (resync).
 
 use kizuna_client_core::backend::{
-    ChannelId, ErrorCode, History, HistoryAnchor, MessagingCommand, MessagingReply, Push, Reply,
+    ChannelCursor, ChannelDelta, ChannelDeltas, ChannelId, ErrorCode, History, HistoryAnchor,
+    MessagingCommand, MessagingReply, Push, Reply,
 };
 use kizuna_contract_messaging as messaging;
 
-use super::{general_of_a_team, numbered, unknown};
+use super::{general_of_a_team, numbered, say, send, subscribe, unknown};
 use crate::Failure;
 use crate::world::World;
 use crate::{Scenario, same, want};
@@ -27,18 +28,12 @@ pub(super) const SCENARIOS: &[Scenario] = &[
         covers: &[messaging::FETCH_HISTORY],
         run: fetch_history,
     },
+    Scenario {
+        name: "fetch_channel_deltas",
+        covers: &[messaging::FETCH_CHANNEL_DELTAS],
+        run: fetch_channel_deltas,
+    },
 ];
-
-fn subscribe(channels: Vec<ChannelId>) -> MessagingCommand {
-    MessagingCommand::SubscribeChannels { channels }
-}
-
-fn send(channel: ChannelId, text: &str) -> MessagingCommand {
-    MessagingCommand::SendMessage {
-        channel,
-        text: text.into(),
-    }
-}
 
 fn subscribe_channels(w: &mut dyn World) -> Result<(), Failure> {
     let general = general_of_a_team(w)?;
@@ -73,7 +68,7 @@ fn send_message(w: &mut dyn World) -> Result<(), Failure> {
     same!(seq, 1, "the channel's first message");
     // The sender's own subscribed connection hears it, and the head.
     let posted = w.me().expect_push("message_posted", |p| match p {
-        Push::MessagePosted(m) if m.id == sent => Some(m.clone()),
+        Push::MessagePosted(m, _) if m.id == sent => Some(m.clone()),
         _ => None,
     })?;
     same!(
@@ -104,7 +99,7 @@ fn send_message(w: &mut dyn World) -> Result<(), Failure> {
     );
     same!((again_id, again_seq), (sent, 1), "sent again: the same");
     w.me().expect_quiet("message_posted again", |p| {
-        matches!(p, Push::MessagePosted(_))
+        matches!(p, Push::MessagePosted(..))
     })?;
     w.me().refused(
         send(general, " \n "),
@@ -197,5 +192,84 @@ fn fetch_history(w: &mut dyn World) -> Result<(), Failure> {
         },
         ErrorCode::Forbidden,
         messaging::CANNOT_READ,
+    )
+}
+
+fn cursor(channel: ChannelId, last_seq: u64, open: bool) -> ChannelCursor {
+    ChannelCursor {
+        channel,
+        last_seq,
+        open,
+    }
+}
+
+fn deltas(w: &mut dyn World, cursors: Vec<ChannelCursor>) -> Result<ChannelDeltas, Failure> {
+    let got = w
+        .me()
+        .messaging(MessagingCommand::FetchChannelDeltas { cursors })?;
+    Ok(want!(got, MessagingReply::Deltas(d) => d))
+}
+
+/// A delta's head (where it is now), its new messages' words and its
+/// changed ones' words, and whether to load afresh.
+fn summed(d: &ChannelDelta) -> (u64, Vec<&str>, Vec<&str>, bool) {
+    (
+        d.head.last_seq,
+        d.messages.iter().filter_map(|m| m.text()).collect(),
+        d.updated.iter().filter_map(|m| m.text()).collect(),
+        d.reload,
+    )
+}
+
+fn fetch_channel_deltas(w: &mut dyn World) -> Result<(), Failure> {
+    let general = general_of_a_team(w)?;
+    let nobody: ChannelId = unknown();
+    same!(
+        deltas(w, vec![cursor(general, 0, true)])?,
+        ChannelDeltas::default(),
+        "a channel never written in: left out"
+    );
+    let one = say(w, general, "one")?;
+    for text in ["two", "three"] {
+        say(w, general, text)?;
+    }
+    let got = deltas(w, vec![cursor(general, 1, true), cursor(nobody, 0, true)])?;
+    same!(
+        (
+            got.channels.iter().map(summed).collect::<Vec<_>>(),
+            got.refused
+        ),
+        (vec![(3, vec!["two", "three"], vec![], false)], vec![nobody]),
+        "what came after 1; the unknown one refused"
+    );
+    w.me().messaging(MessagingCommand::EditMessage {
+        channel: general,
+        message: one,
+        text: "one!".into(),
+    })?;
+    let got = deltas(w, vec![cursor(general, 3, true)])?;
+    same!(
+        got.channels.iter().map(summed).collect::<Vec<_>>(),
+        [(4, vec![], vec!["one!"], false)],
+        "an older message changed: as it is now"
+    );
+    let closed = deltas(w, vec![cursor(general, 0, false)])?;
+    same!(
+        closed.channels.iter().map(summed).collect::<Vec<_>>(),
+        [(4, vec![], vec![], false)],
+        "a closed channel: its head alone"
+    );
+    same!(
+        deltas(w, vec![cursor(general, 4, true)])?,
+        ChannelDeltas::default(),
+        "up to date: left out"
+    );
+    let too_many = (1..=messaging::DELTAS_CURSORS_MAX + 1)
+        .map(|n| cursor(numbered(n), 0, false))
+        .collect();
+    w.me().refused(
+        MessagingCommand::FetchChannelDeltas { cursors: too_many },
+        ErrorCode::Invalid,
+        messaging::TOO_MANY_CHANNELS,
     )
 }

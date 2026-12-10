@@ -125,7 +125,7 @@ impl Backend for Tapped {
                         ))),
                     ));
                 }
-                Event::Pushed(Push::MessagePosted(m)) if gone.contains(&m.id) => {}
+                Event::Pushed(Push::MessagePosted(m, _)) if gone.contains(&m.id) => {}
                 other => events.push(other),
             }
         }

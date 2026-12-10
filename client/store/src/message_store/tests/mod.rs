@@ -1,14 +1,16 @@
 //! The messages store's tests: shared helpers (a channel as the server
 //! keeps it, and a stand-in for the caller that sends what the store
 //! wants), then by subject: `history` (pages and live messages),
-//! `sending` (your messages on their way) and `subscribing`.
+//! `sending` (your messages on their way), `subscribing`, and `changes`
+//! (edits, reactions, pins, threads, held sends, slow mode, resync).
 
-use kizuna_client_core::backend::{History, MessageKind};
+use kizuna_client_core::backend::{History, HistoryAnchor, MessageKind, Push};
 
 use crate::test_id as id;
 
 use super::*;
 
+mod changes;
 mod history;
 mod sending;
 mod subscribing;
@@ -36,14 +38,14 @@ fn server(name: &str) -> MessageKey {
 }
 
 fn message(channel: &str, name: &str, seq: u64) -> ChatMessage {
-    ChatMessage {
-        channel_id: ch(channel),
-        id: id(name),
+    ChatMessage::new(
+        ch(channel),
+        id(name),
         seq,
-        author_id: id(&format!("author-{}", seq % 3)),
-        kind: MessageKind::Text(format!("message {seq}")),
-        created_at_ms: 1,
-    }
+        id(&format!("author-{}", seq % 3)),
+        MessageKind::Text(format!("message {seq}")),
+        1,
+    )
 }
 
 /// A channel as the server keeps it: `seq` n is message `m{n}`.
@@ -75,6 +77,8 @@ impl Channel {
             more_before: lo > 1,
             more_after: hi < len,
             last_seq: len,
+            quoted: Vec::new(),
+            threads: Vec::new(),
         }))
     }
 }
@@ -129,12 +133,14 @@ fn opened(c: &Channel) -> (Messages, CommandId) {
     (s, next)
 }
 
-/// The reply to a send: message `message`, `seq`.
+/// The reply to a send to #general: message `message`, `seq`.
 fn sent(message: &str, seq: u64) -> Result<Reply, BackendError> {
     Ok(Reply::Messaging(MessagingReply::MessageSent {
         id: id::<ChatMessage>(message),
         seq,
         created_at_ms: 9,
+        channel: ch("general"),
+        next_post_at_ms: None,
     }))
 }
 

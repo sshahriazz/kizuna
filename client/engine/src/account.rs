@@ -143,6 +143,7 @@ impl Engine {
             self.topics.mark(Topic::Invitations);
         }
         self.forget_conversation();
+        self.forget_messaging();
         // Nothing goes again for them.
         self.stop_retrying();
     }

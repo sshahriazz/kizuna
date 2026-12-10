@@ -124,14 +124,9 @@ fn loaded(h: &Host, channel: ChannelId) -> (u64, u64, usize) {
 
 /// Message `id` (as a number) posted live to `channel` by `author`.
 fn posted(channel: ChannelId, id: u128, seq: u64, author: &str, text: &str) -> Event {
-    Event::Pushed(Push::MessagePosted(ChatMessage {
-        channel_id: channel,
-        id: Id::from_u128(id),
-        seq,
-        author_id: person(author),
-        kind: MessageKind::Text(text.into()),
-        created_at_ms: 1,
-    }))
+    let kind = MessageKind::Text(text.into());
+    let m = ChatMessage::new(channel, Id::from_u128(id), seq, person(author), kind, 1);
+    Event::Pushed(Push::MessagePosted(Box::new(m), None))
 }
 
 /// The channel sets subscribed to, in order.

@@ -95,8 +95,11 @@ impl Engine {
         let send = self.retrying.is_send(id);
         let episode = self.slow_down(now).is_some() || self.retrying.lane_busy(Class::Sends);
         self.retrying.lane_answered(id);
+        // A channel's slow mode isn't going too fast: that channel's sends
+        // wait for its countdown (the store's, below), the rest go.
         if let Err(e @ BackendError::Api(api)) = &result
             && e.is_rate_limited()
+            && !e.is_slowed()
             && send
         {
             // No wait named: the next command may go at once.
@@ -106,6 +109,10 @@ impl Engine {
                 !episode,
             );
         }
+        // Slow mode (C22): the channel's countdown, from a send's answer
+        // or its refusal, before the policy holds it or the store lets it
+        // go.
+        self.messages.slow_mode(id, &result, now);
         // A failure the policy retries: still unanswered, it goes again
         // when due (`releasing`); only the last answer comes here.
         if self.held(id, &result, now) {
@@ -167,6 +174,7 @@ impl Engine {
             self.topics.mark(Topic::Invitations);
         }
         self.conversation_answered(id, &result, now);
+        self.messaging_answered(id, &result, now);
         self.notices.push(Notice::Replied(id, result.clone()));
         for older in carried {
             self.answered(older, result.clone(), now);
@@ -194,6 +202,7 @@ impl Engine {
             self.fetch_my_invites(now);
         }
         self.conversation_welcomed(now);
+        self.messaging_welcomed(now);
         // The server forgot whose presence this device watches: the set
         // goes again (at settle).
         self.presences.reconnected();
@@ -201,10 +210,15 @@ impl Engine {
         for workspace in asked {
             self.ask_channels(workspace, now);
         }
-        // Catching up on what came meanwhile (the pages go at settle), and
-        // those whose names weren't known are asked for again.
+        // Catching up on what came meanwhile: live again first, then one
+        // resync from where each channel is (new messages, and edits,
+        // deletes and threads too; a gap too big for deltas, or a resync
+        // that failed, catches up by pages), and the newest page for
+        // windows without one (pages go at settle). Those whose names
+        // weren't known are asked for again.
         self.subscribe(now);
         self.messages.reconnected();
+        self.resync(now);
         self.people.forget_unknown();
         let authors: Vec<PersonId> = self
             .messages
@@ -246,7 +260,10 @@ impl Engine {
             self.topics.mark(Topic::Invitations);
         }
         self.conversation_pushed(&push, now);
-        // Messages and heads: the store says, at settle.
+        self.messaging_pushed(&push, now);
+        // Messages and heads: the store says, at settle (your reactions
+        // are marked yours).
+        self.messages.set_me(self.me_id());
         self.messages.pushed(&push);
     }
 

@@ -208,12 +208,8 @@ fn team_with_general(
 
 /// Message `id` (as a number) posted live to `channel` by `author`.
 fn posted(channel: ChannelId, id: u128, seq: u64, author: &str, text: &str) -> Event {
-    Event::Pushed(Push::MessagePosted(ChatMessage {
-        channel_id: channel,
-        id: Id::from_u128(id),
-        seq,
-        author_id: kizuna_client_core::mock::person_id(author),
-        kind: MessageKind::Text(text.into()),
-        created_at_ms: 1,
-    }))
+    let author = kizuna_client_core::mock::person_id(author);
+    let kind = MessageKind::Text(text.into());
+    let m = ChatMessage::new(channel, Id::from_u128(id), seq, author, kind, 1);
+    Event::Pushed(Push::MessagePosted(Box::new(m), None))
 }

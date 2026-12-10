@@ -290,7 +290,7 @@ impl Workspaces {
             | Push::InviteReceived(_)
             | Push::ChannelCreated(_)
             | Push::CategoryCreated(_)
-            | Push::MessagePosted(_)
+            | Push::MessagePosted(..)
             | Push::ChannelHeadAdvanced(_)
             | Push::ChannelUpdated(_)
             | Push::ChannelArchived(_)
@@ -302,7 +302,21 @@ impl Workspaces {
             | Push::ThreadFollowing(_)
             | Push::ForumPostCreated(_)
             | Push::ForumPostUpdated(_)
-            | Push::ForumTagsUpdated(_) => false,
+            | Push::ForumTagsUpdated(_)
+            | Push::MessageEdited(_)
+            | Push::MessageDeleted(_)
+            | Push::ReactionAdded(_)
+            | Push::ReactionRemoved(_)
+            | Push::MessagePinned(_)
+            | Push::MessageUnpinned(_)
+            | Push::SavedUpdated(_)
+            | Push::ScheduledUpdated(_)
+            | Push::HeldMessageUpdated(_)
+            | Push::ThreadStarted(_)
+            | Push::ThreadUpdated(_)
+            | Push::TypingStarted(_)
+            | Push::DraftUpdated(_)
+            | Push::LinkCardsUpdated(_) => false,
         }
     }
 }

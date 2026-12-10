@@ -36,23 +36,42 @@
 //!   so with the same idempotency key (a send that did commit, its answer
 //!   lost, comes back as that same message), and a failed one can be
 //!   discarded ([`Messages::discard`]). In memory only: the offline outbox
-//!   that survives a restart is slice 6.7.
+//!   that survives a restart is slice 6.7. A send may carry a reply, a
+//!   thread copy or a new forum post
+//!   ([`SendOptions`](kizuna_client_core::backend::SendOptions)); one held for
+//!   review waits as [`Delivery::Held`] until a moderator decides.
+//! - **Changes (C22):** edits, deletes, reactions, pins, link cards and
+//!   threads, pushed or answered, change the loaded message in place
+//!   (`live`); your own are answered with their seq, which closes the gap
+//!   they left in the channel's seqs (`changes`). Pages and pushes bring
+//!   the originals replies quote ([`Messages::quoted`]) and the threads
+//!   under messages ([`Messages::thread`]).
+//! - **Slow mode (10.4):** a send's answer, or its refusal, says when the
+//!   channel takes your next message ([`Messages::slow_mode_remaining`]).
 //! - Signing out or in forgets it all.
 //!
-//! The parts: [`Window`] and how pages change it (`window`), your messages
-//! on their way (`outbox`), and here the store itself.
+//! The parts: [`Window`] and how pages change it (`window`), pages asked
+//! and answered (`paging`), what the server pushes (`live`), your changes
+//! and slow mode (`changes`), your messages on their way (`outbox`), and
+//! here the store itself.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::time::Duration;
 
 use kizuna_client_core::backend::{
-    BackendError, ChannelHead, ChannelId, ChatMessage, CommandId, HistoryAnchor, MessageId,
-    MessagingReply, PersonId, Push, Reply, messages,
+    BackendError, ChannelHead, ChannelId, ChatMessage, CommandId, MessageId, MessagingReply,
+    Moment, PersonId, Reply, ThreadSummary, messages,
 };
 
+use self::changes::Change;
+pub use self::changes::MessageChange;
 pub use self::outbox::{Delivery, LOCAL_PREFIX, LocalId, MessageKey, NOT_SENT, Outgoing};
 pub use self::window::Window;
 
+mod changes;
+mod live;
 mod outbox;
+mod paging;
 mod window;
 
 /// How many recently opened channels stay subscribed besides the open one
@@ -98,6 +117,8 @@ pub struct Messages {
     refused: Vec<ChannelId>,
     /// The subscribe request on its way.
     subscribing: Option<CommandId>,
+    /// The resync on its way (2.4).
+    resyncing: Option<CommandId>,
     /// Your messages on their way or failed, in the order written.
     outbox: Vec<Outgoing>,
     /// The last local id given.
@@ -118,6 +139,17 @@ pub struct Messages {
     authors: BTreeSet<PersonId>,
     /// Channels whose head moved since [`Messages::take_heads`].
     moved: BTreeSet<ChannelId>,
+    /// The originals replies quote, by id (7.2): kept while a window
+    /// shows a reply to one it hasn't loaded.
+    quoted: HashMap<MessageId, ChatMessage>,
+    /// The threads under messages, by their root (9.3).
+    threads: HashMap<MessageId, ThreadSummary>,
+    /// Slow mode (10.4): when each channel takes your next message.
+    slow_until: HashMap<ChannelId, Moment>,
+    /// Your changes to messages on their way, by command (C22).
+    changes: HashMap<CommandId, Change>,
+    /// The signed-in person: their reactions pushed are theirs ("me").
+    me: Option<PersonId>,
 }
 
 impl Messages {
@@ -137,6 +169,45 @@ impl Messages {
     #[must_use]
     pub fn head(&self, channel: ChannelId) -> Option<&ChannelHead> {
         self.heads.get(&channel)
+    }
+
+    /// The original that a loaded reply quotes, when it isn't loaded
+    /// itself (7.2; the window's own message otherwise).
+    #[must_use]
+    pub fn quoted(&self, original: MessageId) -> Option<&ChatMessage> {
+        self.quoted.get(&original)
+    }
+
+    /// The catalog's `thread_summary`: the thread under message `root`,
+    /// as its list row shows it ("12 replies · last 3m ago" and who
+    /// replied), when known (a page, a resync or a push brought it).
+    #[must_use]
+    pub fn thread(&self, root: MessageId) -> Option<&ThreadSummary> {
+        self.threads.get(&root)
+    }
+
+    /// The catalog's `channel_pin_count`: the messages pinned in `channel`
+    /// (its head's; the header shows it when above 0).
+    #[must_use]
+    pub fn pin_count(&self, channel: ChannelId) -> u32 {
+        self.heads.get(&channel).map_or(0, |h| h.pin_count)
+    }
+
+    /// The catalog's `slow_mode_remaining`: how long until `channel` takes
+    /// your next message (`None`: it does now; the server says, with a
+    /// send's answer or its refusal, and doesn't slow its moderators).
+    #[must_use]
+    pub fn slow_mode_remaining(&self, channel: ChannelId, now: Moment) -> Option<Duration> {
+        self.slow_until
+            .get(&channel)
+            .map(|until| *until - now)
+            .filter(|left| !left.is_zero())
+    }
+
+    /// The signed-in person, whose reactions pushed are marked theirs
+    /// (the engine keeps it current).
+    pub fn set_me(&mut self, me: Option<PersonId>) {
+        self.me = me;
     }
 
     /// The channels whose head is known (what [`Messages::clear`] forgets
@@ -247,59 +318,21 @@ impl Messages {
     }
 
     /// On every signed-in connection: the newest page for windows without
-    /// one, and what came after for those at the newest (catching up).
-    /// Pages still on their way are sent again by the backend.
+    /// one. The rest catch up by a resync ([`Messages::resync_cursors`]:
+    /// edits, deletes and threads come back too), or by pages where the
+    /// server can't give the gap as deltas. Pages still on their way are
+    /// sent again by the backend.
     pub fn reconnected(&mut self) {
-        let mut catch_up = Vec::new();
-        for (channel, w) in &mut self.windows {
-            if w.newer.is_some() {
-                continue;
-            }
-            if !w.loaded {
-                w.error = None;
-                catch_up.push((*channel, Page::Latest));
-            } else if w.at_latest {
-                catch_up.push((*channel, Page::Newer));
-            }
+        let mut unloaded: Vec<ChannelId> = self
+            .windows
+            .iter()
+            .filter(|(_, w)| !w.loaded)
+            .map(|(c, _)| *c)
+            .collect();
+        unloaded.sort();
+        for channel in unloaded {
+            self.catch_up(channel);
         }
-        catch_up.sort();
-        for (channel, page) in catch_up {
-            self.want(channel, page);
-        }
-    }
-
-    /// The pages wanted since last asked, each as the command to send.
-    pub fn take_pages(&mut self) -> Vec<(ChannelId, Page, HistoryAnchor)> {
-        let wanted = std::mem::take(&mut self.wanted_pages);
-        wanted
-            .into_iter()
-            .filter_map(|(channel, page)| {
-                let w = self.windows.get(&channel)?;
-                let anchor = match page {
-                    Page::Latest => HistoryAnchor::Latest,
-                    Page::Older => HistoryAnchor::Before(w.first_seq()),
-                    Page::Newer => HistoryAnchor::After(w.hi),
-                };
-                Some((channel, page, anchor))
-            })
-            .collect()
-    }
-
-    /// Page `id` of `channel` is on its way.
-    pub fn asked_page(&mut self, id: CommandId, channel: ChannelId, page: Page) {
-        let Some(w) = self.windows.get_mut(&channel) else {
-            return;
-        };
-        let at = match page {
-            Page::Latest => 0,
-            Page::Older => w.first_seq(),
-            Page::Newer => w.hi,
-        };
-        match page {
-            Page::Older => w.older = Some(id),
-            Page::Latest | Page::Newer => w.newer = Some(id),
-        }
-        self.asked.insert(id, Asked { channel, page, at });
     }
 
     /// The subscribe request on its way (the latest asked), if any.
@@ -332,134 +365,17 @@ impl Messages {
             self.paged(id, &asked, result);
             return false;
         }
+        if self.resyncing == Some(id) {
+            self.resyncing = None;
+            self.resync_answered(result);
+            return false;
+        }
+        if let Some(change) = self.changes.remove(&id) {
+            self.change_answered(&change, result);
+            return false;
+        }
         self.send_answered(id, result);
         false
-    }
-
-    /// A page arrived (or failed).
-    fn paged(&mut self, id: CommandId, asked: &Asked, result: &Result<Reply, BackendError>) {
-        let Some(w) = self.windows.get_mut(&asked.channel) else {
-            return;
-        };
-        let slot = match asked.page {
-            Page::Older => &mut w.older,
-            Page::Latest | Page::Newer => &mut w.newer,
-        };
-        // A later request for the same side is the one waited for.
-        if *slot == Some(id) {
-            *slot = None;
-        }
-        let page = match result {
-            Ok(Reply::Messaging(MessagingReply::History(page))) => page,
-            Ok(_) => {
-                w.error = Some((asked.page, BackendError::NotUnderstood.message().to_owned()));
-                self.changed.entry(asked.channel).or_default();
-                return;
-            }
-            Err(e) => {
-                w.error = Some((asked.page, e.message().to_owned()));
-                self.changed.entry(asked.channel).or_default();
-                return;
-            }
-        };
-        // A page for a window that moved on meanwhile (jumped, or dropped
-        // that end) no longer fits it.
-        let fits = match asked.page {
-            Page::Latest => true,
-            Page::Older => w.loaded && w.first_seq() == asked.at,
-            Page::Newer => w.loaded && w.hi == asked.at,
-        };
-        if !fits {
-            return;
-        }
-        if w.error.as_ref().is_some_and(|(p, _)| *p == asked.page) {
-            w.error = None;
-        }
-        w.take(asked.page, page);
-        let behind = w.behind();
-        self.authors
-            .extend(page.messages.iter().map(|m| m.author_id));
-        self.changed.entry(asked.channel).or_default();
-        if behind {
-            self.want(asked.channel, Page::Newer);
-        }
-    }
-
-    /// Something the server pushed.
-    pub fn pushed(&mut self, push: &Push) {
-        match push {
-            Push::MessagePosted(m) => self.live(m.clone()),
-            Push::ChannelHeadAdvanced(head) => {
-                let newer = self
-                    .heads
-                    .get(&head.channel_id)
-                    .is_none_or(|have| head.last_seq > have.last_seq);
-                if newer {
-                    self.heads.insert(head.channel_id, head.clone());
-                    self.moved.insert(head.channel_id);
-                }
-                if let Some(w) = self.windows.get_mut(&head.channel_id) {
-                    w.last_seq = w.last_seq.max(head.last_seq);
-                }
-            }
-            Push::SessionOpened(_)
-            | Push::SessionRevoked { .. }
-            | Push::PreferencesUpdated(_)
-            | Push::WorkspaceCreated(_)
-            | Push::LayoutUpdated(_)
-            | Push::ProfileUpdated(_)
-            | Push::PresenceChanged(_)
-            | Push::WorkspaceUpdated(_)
-            | Push::WorkspacesReordered(_)
-            | Push::MemberLeft(_)
-            | Push::InviteReceived(_)
-            | Push::WorkspaceJoined(_)
-            | Push::ChannelCreated(_)
-            | Push::CategoryCreated(_)
-            | Push::ChannelUpdated(_)
-            | Push::ChannelArchived(_)
-            | Push::ChannelJoined(_)
-            | Push::ChannelLeft(_)
-            | Push::ChannelHidden(_)
-            | Push::DmUpdated(_)
-            | Push::DmLeft { .. }
-            | Push::ThreadFollowing(_)
-            | Push::ForumPostCreated(_)
-            | Push::ForumPostUpdated(_)
-            | Push::ForumTagsUpdated(_) => {}
-        }
-    }
-
-    /// A message that just arrived (pushed, or the reply to a send): added
-    /// while the window reaches the newest (or before its first page),
-    /// otherwise counted as unseen. A gap behind it wants what's missing.
-    fn live(&mut self, m: ChatMessage) {
-        let channel = m.channel_id;
-        let Some(w) = self.windows.get_mut(&channel) else {
-            return;
-        };
-        w.last_seq = w.last_seq.max(m.seq);
-        if w.loaded && !w.at_latest {
-            if m.seq > w.hi {
-                w.unseen += 1;
-                self.changed.entry(channel).or_default();
-            }
-            return;
-        }
-        let (id, author) = (m.id, m.author_id);
-        if !w.insert(m) {
-            return;
-        }
-        w.absorb();
-        let behind = w.behind();
-        self.authors.insert(author);
-        self.changed
-            .entry(channel)
-            .or_default()
-            .push(MessageKey::Server(id));
-        if behind {
-            self.want(channel, Page::Newer);
-        }
     }
 
     /// `channel`'s window changed (a page went out: it is loading).
@@ -489,10 +405,12 @@ impl Messages {
     pub fn clear(&mut self) -> Vec<ChannelId> {
         let mut had: BTreeSet<ChannelId> = self.windows.keys().copied().collect();
         had.extend(self.outbox.iter().map(|o| o.channel));
-        // Local ids stay unique for the run.
-        let last_local = self.last_local;
+        // Local ids stay unique for the run; who is signed in is the
+        // engine's to say.
+        let (last_local, me) = (self.last_local, self.me);
         *self = Self {
             last_local,
+            me,
             ..Self::default()
         };
         had.into_iter().collect()

@@ -2,12 +2,12 @@
 //! following it, and the threads the person follows.
 
 use kizuna_client_core::backend::{
-    ChannelId, ConversationCommand, ConversationReply, ErrorCode, MessageId, MessagingCommand,
-    MessagingReply, Thread, ThreadFollowing, ThreadsQuery,
+    ChannelId, ConversationCommand, ConversationReply, ErrorCode, MessageId, Thread,
+    ThreadFollowing, ThreadsQuery,
 };
 use kizuna_contract_conversation::threads;
 
-use super::{general_of_a_team, unknown};
+use super::{general_of_a_team, say, unknown};
 use crate::Failure;
 use crate::world::World;
 use crate::{Scenario, ensure, same, want};
@@ -29,15 +29,6 @@ pub(super) const SCENARIOS: &[Scenario] = &[
         run: fetch_followed_threads,
     },
 ];
-
-/// The person says `text` in `channel`; the message's id.
-fn say(w: &mut dyn World, channel: ChannelId, text: &str) -> Result<MessageId, Failure> {
-    let sent = w.me().messaging(MessagingCommand::SendMessage {
-        channel,
-        text: text.into(),
-    })?;
-    Ok(want!(sent, MessagingReply::MessageSent { id, .. } => id))
-}
 
 fn create(channel: ChannelId, message: MessageId) -> ConversationCommand {
     ConversationCommand::CreateThread { channel, message }

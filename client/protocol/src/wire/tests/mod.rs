@@ -13,9 +13,12 @@ mod discover;
 mod forums;
 mod identity;
 mod ids;
+mod keeping;
 mod members;
+mod message_changes;
 mod messaging;
 mod people;
+mod resync;
 mod talk;
 mod workspace_settings;
 
@@ -94,27 +97,9 @@ fn a_bad_id_names_the_answer() {
     );
 }
 
-/// The simulation's post (the sample workspaces') has no command at the
-/// server: it goes as a type the server refuses (`UNAVAILABLE`), and is
-/// never a yes.
+/// An event of a context this build doesn't know is skipped.
 #[test]
-fn the_simulations_post_is_never_a_yes() {
-    use kizuna_client_core::backend::MessagingCommand;
-
-    let post = Command::Messaging(MessagingCommand::Post {
-        conversation: "c".into(),
-        text: "hi".into(),
-    });
-    assert_eq!(super::request(&post).r#type, "messaging.send");
-    assert_eq!(
-        result(
-            &post,
-            Some(reply::Result::Ok(kizuna_contract_envelope::Any::default()))
-        ),
-        Err(BackendError::NotUnderstood),
-        "never a yes"
-    );
-    // An event of a context this build doesn't know is skipped.
+fn events_of_unknown_contexts_are_skipped() {
     assert_eq!(pushed("something.newer", &[]), None);
     assert_eq!(pushed("no-dot", &[]), None);
 }

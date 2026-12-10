@@ -301,7 +301,10 @@ fn a_message_pushed_to_an_open_channel_shows_and_asks_for_its_author() {
     e.poll(at(1));
     script.take_sent();
     let posted = message("general", 1, id("mei"));
-    script.say(Event::Pushed(Push::MessagePosted(posted.clone())));
+    script.say(Event::Pushed(Push::MessagePosted(
+        Box::new(posted.clone()),
+        None,
+    )));
     let update = e.poll(at(2));
     assert_eq!(
         update.topics,

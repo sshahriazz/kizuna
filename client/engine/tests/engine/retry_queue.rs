@@ -51,6 +51,8 @@ fn sent(seq: u64) -> Result<Reply, BackendError> {
         id: id(&format!("m{seq}")),
         seq,
         created_at_ms: 50,
+        channel: ch("general"),
+        next_post_at_ms: None,
     }))
 }
 

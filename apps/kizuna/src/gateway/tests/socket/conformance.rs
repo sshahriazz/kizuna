@@ -22,12 +22,11 @@ use kizuna_client_conformance::{
     Conn, Failure, Gap, Invited, Listed, Person, Theirs, World, ensure, run_all, want,
 };
 use kizuna_client_core::backend::{
-    ChannelId, DirectoryCommand, DirectoryReply, Id, PersonId, WorkspaceChange, WorkspaceId,
-    WorkspaceKind,
+    DirectoryCommand, DirectoryReply, Id, PersonId, WorkspaceChange, WorkspaceId, WorkspaceKind,
 };
 use kizuna_client_host_native::LiveBackend;
+use kizuna_contract_access::moderation;
 use kizuna_contract_envelope::WS_PATH;
-use kizuna_contract_messaging as messaging;
 
 use super::DbNode;
 
@@ -307,32 +306,30 @@ impl World for LiveWorld {
         })
     }
 
-    fn forum_post(&mut self, forum: ChannelId, title: &str) -> Result<ChannelId, Failure> {
-        // What the app will send (C22): the first message, with the post.
-        let asked = messaging::SendMessage {
-            channel_id: uuid_of(forum).as_bytes().to_vec(),
-            body: Some(messaging::Body {
-                text: format!("About {title}."),
-                rich: None,
-            }),
-            new_post: Some(messaging::NewForumPost {
-                title: title.to_owned(),
-                tag_ids: Vec::new(),
-            }),
-            ..messaging::SendMessage::default()
+    fn hold_words(&mut self, theirs: &Theirs, words: &[&str]) -> Result<(), Failure> {
+        // What their Moderation settings would send (`access.update_automod`).
+        let asked = moderation::UpdateAutomod {
+            workspace_id: uuid_of(theirs.workspace).as_bytes().to_vec(),
+            word_filter_enabled: Some(true),
+            set_words: true,
+            words: words.iter().map(|w| (*w).to_owned()).collect(),
+            ..moderation::UpdateAutomod::default()
         };
-        let posted = self
-            .server
+        self.server
             .rt
             .block_on(
                 self.server
                     .node
                     .workspaces
-                    .send_message(uuid_of(self.who.id), &asked),
+                    .update_automod(uuid_of(theirs.owner), &asked),
             )
-            .map_err(|e| Failure::new(format!("posting {title} in {forum}: {e:?}")))?;
-        self.server.settle();
-        Ok(Id::from_bytes(*posted.channel.as_bytes()))
+            .map_err(|e| Failure::new(format!("holding {words:?} in {}: {e:?}", theirs.name)))?;
+        Ok(())
+    }
+
+    fn searches(&self) -> bool {
+        // The test node has no search index (OpenSearch): it refuses.
+        false
     }
 }
 

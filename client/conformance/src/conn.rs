@@ -212,9 +212,7 @@ impl Conn {
         command: impl Into<Command>,
     ) -> Result<(CommandId, Answer), Failure> {
         let command = command.into();
-        if let Some(name) = crate::command_name(&command) {
-            self.sent.insert(name);
-        }
+        self.sent.insert(crate::command_name(&command));
         if let Some(settle) = &mut self.settle {
             settle();
         }

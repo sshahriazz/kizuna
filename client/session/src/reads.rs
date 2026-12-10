@@ -3,12 +3,14 @@
 
 use std::time::{Duration, Instant};
 
-use kizuna_client_core::backend::{CommandId, Network, ServerInfo, SignedOutReason, Status};
+use kizuna_client_core::backend::{
+    ChannelId, CommandId, Network, ServerInfo, SignedOutReason, Status,
+};
 use kizuna_client_core::vault::StoredSession;
 use kizuna_client_engine::{Engine, UpdateRequired};
 use kizuna_client_store::{
-    Channels, DeviceSessions, Dms, Forums, Invitations, Layout, Messages, People, Presences,
-    Settings, Threads, Workspaces,
+    Channels, DeviceSessions, Dms, Drafts, Forums, HeldMessages, Invitations, Layout, Messages,
+    People, Pins, Presences, Saved, Scheduled, Settings, Threads, TypingLine, Workspaces,
 };
 
 use crate::{Announcement, ScreenState, Session, screen_state};
@@ -94,6 +96,42 @@ impl Session {
     #[must_use]
     pub fn forums(&self) -> &Forums {
         self.engine.forums()
+    }
+
+    /// Each pins panel opened.
+    #[must_use]
+    pub fn pins(&self) -> &Pins {
+        self.engine.pins()
+    }
+
+    /// The person's saved messages (once asked for).
+    #[must_use]
+    pub fn saved(&self) -> &Saved {
+        self.engine.saved()
+    }
+
+    /// The person's scheduled messages (once asked for).
+    #[must_use]
+    pub fn scheduled(&self) -> &Scheduled {
+        self.engine.scheduled()
+    }
+
+    /// The person's drafts (once asked for).
+    #[must_use]
+    pub fn drafts(&self) -> &Drafts {
+        self.engine.drafts()
+    }
+
+    /// Each held queue opened (a workspace's moderators).
+    #[must_use]
+    pub fn held_messages(&self) -> &HeldMessages {
+        self.engine.held_messages()
+    }
+
+    /// Who else is typing in `channel` at `now` (`None`: nobody else).
+    #[must_use]
+    pub fn typing_line(&self, channel: ChannelId, now: Instant) -> Option<TypingLine> {
+        self.engine.typing_line(channel, self.clock.moment(now))
     }
 
     /// Who is signed in (live; `None` signed out, or the simulation).

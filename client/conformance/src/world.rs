@@ -4,7 +4,7 @@
 //! their own connections, and the server's own test doors (its relay, its
 //! roles, its clock in the database).
 
-use kizuna_client_core::backend::{ChannelId, PersonId, WorkspaceId, WorkspaceKind};
+use kizuna_client_core::backend::{PersonId, WorkspaceId, WorkspaceKind};
 
 use crate::{Conn, Failure};
 
@@ -117,11 +117,14 @@ pub trait World {
     /// It couldn't be made or listed.
     fn listed_community(&mut self) -> Result<Listed, Failure>;
 
-    /// The person starts a post titled `title` in `forum` (a forum they
-    /// can post in), as its first message does; the client can't send one
-    /// yet (C22). The post's id (its thread's).
+    /// The owner of `theirs` has its word filter hold messages with any
+    /// of `words` (the client can't set it yet).
     ///
     /// # Errors
-    /// It couldn't be posted.
-    fn forum_post(&mut self, forum: ChannelId, title: &str) -> Result<ChannelId, Failure>;
+    /// It couldn't be set.
+    fn hold_words(&mut self, theirs: &Theirs, words: &[&str]) -> Result<(), Failure>;
+
+    /// Whether messages can be searched: the test server runs without a
+    /// search index, and refuses every search alike.
+    fn searches(&self) -> bool;
 }

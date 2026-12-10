@@ -59,6 +59,11 @@
 //!   hiding, details, common channels and search (`channels`); DMs and
 //!   group DMs (`dms`); threads and forums (`threads`), each checked and
 //!   worded as the server does.
+//! - **Messaging** (C22): sends with replies, thread copies and forum
+//!   posts, slow mode and held words (`sending`); edits, deletes,
+//!   reactions and pins (`changes`); saved and scheduled messages and
+//!   drafts (`keeping`); held messages, numbers, typing, search and
+//!   resync (`moderation`), routed by `answers`.
 //! - **History** (slice 6.2): each channel keeps its messages; pages are
 //!   read from the newest, before or after a seq, or around a seq or a
 //!   message, at most [`crate::backend::messages::HISTORY_PAGE_MAX`] at
@@ -87,14 +92,19 @@ use crate::backend::{
     WorkspacePolicy,
 };
 
+mod answers;
+mod changes;
 mod channels;
 mod clock;
 mod directory;
 mod discover;
 mod dms;
+mod keeping;
 mod members;
 mod messaging;
+mod moderation;
 mod people;
+mod sending;
 mod serve;
 #[cfg(test)]
 mod tests;
@@ -231,11 +241,6 @@ pub struct MockBackend {
     next_id: CommandId,
     /// Commands dispatched (Flaky fails every third).
     dispatched: u64,
-    /// The last post's place, per server.
-    seq: u64,
-    /// Where each post went: sent again (its id is the idempotency key),
-    /// it gets the same answer and isn't posted twice.
-    posted: HashMap<CommandId, u64>,
     /// The posting allowance.
     sends: Bucket,
     /// Sessions signed out so far.
@@ -263,6 +268,9 @@ pub struct MockBackend {
     channels: HashMap<WorkspaceId, Structure>,
     /// DMs, threads and forums (C21).
     talk: dms::Talk,
+    /// Messaging beyond the logs: seqs, changes, pins, saved, drafts…
+    /// (C22).
+    kept: keeping::Kept,
     /// The channels this connection receives (slice 6.1).
     subscribed: Vec<ChannelId>,
     /// Each channel's messages, oldest first (by channel id): a message's
@@ -322,8 +330,6 @@ impl MockBackend {
             events: Vec::new(),
             next_id: 1,
             dispatched: 0,
-            seq: 1000,
-            posted: HashMap::new(),
             sends: Bucket::default(),
             revoked: HashSet::new(),
             preferences: Preferences::default(),
@@ -340,6 +346,7 @@ impl MockBackend {
             people: people::People::default(),
             channels: HashMap::new(),
             talk: dms::Talk::default(),
+            kept: keeping::Kept::default(),
             subscribed: Vec::new(),
             log: HashMap::new(),
             history: 0,

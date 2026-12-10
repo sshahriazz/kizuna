@@ -1,7 +1,8 @@
 //! The client's stores: workspaces, channels, DMs, threads and forums,
-//! messages, people and their presence, the person's sessions,
-//! preferences, layout and the invites to them, as the server last said
-//! them (ADR 038).
+//! messages, pins, who is typing, people and their presence, the person's
+//! sessions, preferences, layout, saved and scheduled messages, drafts and
+//! the invites to them, and the held messages moderators review, as the
+//! server last said them (ADR 038).
 //!
 //! - **Plain Rust:** no GPUI and no clock reads; time comes from the
 //!   caller.
@@ -14,31 +15,43 @@
 
 mod channel_store;
 mod dm_store;
+mod draft_store;
 mod forum_store;
+mod held_store;
 mod invitations;
 mod layout_store;
 mod message_store;
 mod people_store;
+mod pin_store;
 mod presences;
+mod saved_store;
+mod scheduled_store;
 mod sessions;
 mod settings;
 mod thread_store;
+mod typing_store;
 mod workspaces;
 
 pub use channel_store::Channels;
 pub use dm_store::Dms;
+pub use draft_store::Drafts;
 pub use forum_store::Forums;
+pub use held_store::HeldMessages;
 pub use invitations::Invitations;
 pub use layout_store::Layout;
 pub use message_store::{
-    Delivery, KEEP, LOCAL_PREFIX, LocalId, MessageKey, Messages, NOT_SENT, Outgoing, Page, RECENT,
-    Window,
+    Delivery, KEEP, LOCAL_PREFIX, LocalId, MessageChange, MessageKey, Messages, NOT_SENT, Outgoing,
+    Page, RECENT, Window,
 };
 pub use people_store::People;
+pub use pin_store::Pins;
 pub use presences::Presences;
+pub use saved_store::Saved;
+pub use scheduled_store::Scheduled;
 pub use sessions::{DeviceSessions, SessionsAnswer};
 pub use settings::Settings;
 pub use thread_store::Threads;
+pub use typing_store::{TypingLine, TypingNow};
 pub use workspaces::Workspaces;
 
 /// A test's id named `name`: its letters as the id's bytes (zeros after),

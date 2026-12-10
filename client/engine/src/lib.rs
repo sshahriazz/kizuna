@@ -52,7 +52,10 @@
 //!   (`directory`): changing, ordering and leaving workspaces, members,
 //!   personal invites and Discover (C19); conversation (`conversation`):
 //!   a channel's settings, joining and details, search, DMs and groups,
-//!   threads and forums (C21);
+//!   threads and forums (C21); messaging (`messaging`): replies, thread
+//!   copies and forum posts, edits, deletes, reactions and pins, saved
+//!   and scheduled messages, held messages, typing, drafts, a
+//!   workspace's numbers, message search and resync (C22);
 //! - signing in and out, and the server ending a sign-in (`account`);
 //!   PKCE's secrets and the nonce check for the host's browser flow
 //!   ([`sign_in`]).
@@ -61,7 +64,8 @@
 //! [`Outcome`] (`intent`), [`Update`], [`Effect`] and [`Notice`]
 //! (`output`), what views read (`reads`), backend events applied
 //! (`events`), what the stores want sent after each poll (`settle`), and
-//! the commands the engine builds (`requests`, the one place naming them).
+//! the commands the engine builds (`requests`, the one place naming them;
+//! `kinds` says how each may go again).
 //!
 //! **Tests** (`tests/engine`, C15): plain Rust on a fake clock, no window.
 //! A scripted backend shows exactly what each intent and event marks; the
@@ -77,6 +81,7 @@ mod intent;
 mod intents;
 mod kinds;
 mod messages;
+mod messaging;
 mod output;
 mod reads;
 mod releasing;
@@ -92,18 +97,19 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use kizuna_client_core::backend::{
-    Backend, Command, CommandId, Moment, Network, ServerInfo, SignedOutReason, Status,
+    Backend, Command, CommandId, Moment, Network, SendOptions, ServerInfo, SignedOutReason, Status,
 };
 use kizuna_client_core::vault::StoredSession;
 use kizuna_client_store::{
-    Channels, DeviceSessions, Dms, Forums, Invitations, Layout, Messages, People, Presences,
-    Settings, Threads, Workspaces,
+    Channels, DeviceSessions, Dms, Drafts, Forums, HeldMessages, Invitations, Layout, Messages,
+    People, Pins, Presences, Saved, Scheduled, Settings, Threads, TypingNow, Workspaces,
 };
 
 pub use conversation::ConversationIntent;
 pub use directory::DirectoryIntent;
 pub use identity::IdentityIntent;
 pub use intent::{Intent, Outcome};
+pub use messaging::MessagingIntent;
 pub use output::{Effect, Notice, Update};
 pub use topic::{Revision, Topic};
 
@@ -168,6 +174,12 @@ pub struct Engine {
     dms: Dms,
     threads: Threads,
     forums: Forums,
+    pins: Pins,
+    saved: Saved,
+    scheduled: Scheduled,
+    drafts: Drafts,
+    held_messages: HeldMessages,
+    typing: TypingNow,
     topics: Topics,
     /// For the next poll's [`Update`].
     effects: Vec<Effect>,
@@ -210,6 +222,12 @@ impl Engine {
             dms: Dms::default(),
             threads: Threads::default(),
             forums: Forums::default(),
+            pins: Pins::default(),
+            saved: Saved::default(),
+            scheduled: Scheduled::default(),
+            drafts: Drafts::default(),
+            held_messages: HeldMessages::default(),
+            typing: TypingNow::default(),
             topics: Topics::default(),
             effects: Vec::new(),
             notices: Vec::new(),
@@ -234,7 +252,14 @@ impl Engine {
                 channel,
                 text,
                 written_at_ms,
-            } => self.send_message(workspace, channel, &text, written_at_ms, now),
+            } => self.send_message(
+                workspace,
+                channel,
+                &text,
+                SendOptions::default(),
+                written_at_ms,
+                now,
+            ),
             Intent::RetryMessage { local } => self.retry_message(local, now),
             Intent::DiscardMessage { local } => done(self.messages.discard(local)),
             Intent::FetchChannels { workspace } => self.fetch_channels(workspace, now),
@@ -275,6 +300,7 @@ impl Engine {
             Intent::Identity(intent) => self.identity(intent, now),
             Intent::Directory(intent) => self.directory(intent, now),
             Intent::Conversation(intent) => self.conversation(intent, now),
+            Intent::Messaging(intent) => self.messaging(intent, now),
             Intent::RetryNow => {
                 self.backend.retry_now(now);
                 Outcome::Done
@@ -294,6 +320,8 @@ impl Engine {
             self.apply(event, now);
         }
         self.slow_down_ends(now);
+        self.messages.slow_modes_end(now);
+        self.typing_ends(now);
         self.release(now);
         self.settle(now);
         Update {
@@ -305,14 +333,16 @@ impl Engine {
     }
 
     /// When to poll next if nothing else happens first: the backend's next
-    /// event, the end of "Slow down", or a failed command going again
-    /// ([`retry`]).
+    /// event, the end of "Slow down", a failed command going again
+    /// ([`retry`]) or a send waiting for its channel's slow mode, or
+    /// someone's typing signal ending.
     #[must_use]
     pub fn next_wake(&self) -> Option<Moment> {
         [
             self.backend.next_wake(),
             self.slow_until,
             self.next_release(),
+            self.typing.next_expiry(),
         ]
         .into_iter()
         .flatten()

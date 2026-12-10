@@ -1,7 +1,7 @@
 //! DMs and group DMs (slices 9.1, 9.2), as the server answers them (C21):
 //! the mock person may message anyone who shares a workspace with them;
 //! opening a DM again gives the same one. Messages in DMs are
-//! messaging's (C22).
+//! messaging's (`sending`, C22).
 
 use std::collections::HashMap;
 
@@ -85,6 +85,8 @@ impl MockBackend {
             name: String::new(),
         };
         self.talk.dms.push(dm.clone());
+        // A new channel: no starting history.
+        self.log.entry(dm.channel).or_default();
         Ok(ConversationReply::Dm(dm))
     }
 

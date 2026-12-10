@@ -158,6 +158,18 @@ pub enum SessionEvent {
     /// `forum`'s posts or tags changed (loaded, failed, one made or
     /// changed, or forgotten): [`Session::forums`].
     Forum { forum: ChannelId },
+    /// `channel`'s pins panel changed: [`Session::pins`].
+    Pins { channel: ChannelId },
+    /// The person's saved messages changed: [`Session::saved`].
+    Saved,
+    /// The person's scheduled messages changed: [`Session::scheduled`].
+    Scheduled,
+    /// The person's drafts changed: [`Session::drafts`].
+    Drafts,
+    /// `workspace`'s held messages changed: [`Session::held_messages`].
+    Held { workspace: WorkspaceId },
+    /// Who is typing in `channel` changed: [`Session::typing_line`].
+    Typing { channel: ChannelId },
 }
 
 /// Something screen readers should hear now.

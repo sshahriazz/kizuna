@@ -1,11 +1,12 @@
 //! The scenarios, one per command the client speaks (each named after it
 //! and covering it), by context; and what several share: a workspace of
 //! the person's, an invite link to it, someone in it with them, its
-//! channels, ids and codes nobody has.
+//! channels, messages and forum posts, ids and codes nobody has.
 
 use kizuna_client_core::backend::{
     ChannelId, ConversationCommand, ConversationReply, DirectoryCommand, DirectoryReply, Id,
-    Invite, Workspace, WorkspaceChannels, WorkspaceId, WorkspaceKind,
+    Invite, MessageId, MessagingCommand, MessagingReply, NewPost, SendOptions, Workspace,
+    WorkspaceChannels, WorkspaceId, WorkspaceKind,
 };
 use kizuna_contract_directory::invites::{Parsed, code_from, parse};
 
@@ -18,11 +19,16 @@ mod channels;
 mod conversation;
 mod discover;
 mod dms;
+mod drafts;
 mod forums;
 mod identity;
 mod invites;
 mod joining;
+mod keeping;
+mod message_changes;
 mod messaging;
+mod moderation;
+mod pins;
 mod threads;
 mod workspaces;
 
@@ -38,6 +44,11 @@ pub(crate) fn all() -> Vec<Scenario> {
         joining::SCENARIOS,
         dms::SCENARIOS,
         messaging::SCENARIOS,
+        message_changes::SCENARIOS,
+        pins::SCENARIOS,
+        keeping::SCENARIOS,
+        drafts::SCENARIOS,
+        moderation::SCENARIOS,
         threads::SCENARIOS,
         forums::SCENARIOS,
     ]
@@ -150,4 +161,46 @@ pub(crate) fn channel_named(list: &WorkspaceChannels, name: &str) -> Result<Chan
 pub(crate) fn general_of_a_team(w: &mut dyn World) -> Result<ChannelId, Failure> {
     let team = create(w, "Studio", WorkspaceKind::Team)?;
     channel_named(&channels(w, team.id)?, "general")
+}
+
+/// Receive these channels' messages live.
+pub(crate) fn subscribe(channels: Vec<ChannelId>) -> MessagingCommand {
+    MessagingCommand::SubscribeChannels { channels }
+}
+
+/// A plain message: `text` to `channel`.
+pub(crate) fn send(channel: ChannelId, text: &str) -> MessagingCommand {
+    MessagingCommand::SendMessage {
+        channel,
+        text: text.into(),
+        options: SendOptions::default(),
+    }
+}
+
+/// The person says `text` in `channel`; the message's id.
+pub(crate) fn say(w: &mut dyn World, channel: ChannelId, text: &str) -> Result<MessageId, Failure> {
+    let sent = w.me().messaging(send(channel, text))?;
+    Ok(want!(sent, MessagingReply::MessageSent { id, .. } => id))
+}
+
+/// The person starts a post titled `title` in `forum` (a forum they can
+/// post in) with its first message, as the app does. The post's id (its
+/// thread's).
+pub(crate) fn forum_post(
+    w: &mut dyn World,
+    forum: ChannelId,
+    title: &str,
+) -> Result<ChannelId, Failure> {
+    let sent = w.me().messaging(MessagingCommand::SendMessage {
+        channel: forum,
+        text: format!("About {title}."),
+        options: SendOptions {
+            new_post: Some(NewPost {
+                title: title.into(),
+                tags: Vec::new(),
+            }),
+            ..SendOptions::default()
+        },
+    })?;
+    Ok(want!(sent, MessagingReply::MessageSent { channel, .. } => channel))
 }

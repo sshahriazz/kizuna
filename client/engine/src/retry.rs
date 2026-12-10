@@ -9,6 +9,7 @@
 //! | Failure | Again by itself, for | Wait | Shown |
 //! |---|---|---|---|
 //! | `RATE_LIMITED` | keyed, read-only, latest-wins (still the latest) | the server's `retry_after` (else [`BACKOFF_BASE`] doubling) | [`Shown::SlowDown`] (your sends; the rest wait quietly) |
+//! | `RATE_LIMITED` `SLOWED` (a channel's slow mode) | keyed (your sends) | the server's `retry_after`, however long | the channel's countdown (`slow_mode_remaining`); no "Slow down" |
 //! | `UNAVAILABLE` | keyed, read-only, latest-wins (still the latest) | the server's `retry_after`, at least [`BACKOFF_BASE`]; else [`BACKOFF_BASE`] doubling | [`Shown::TryAgain`] |
 //! | `INTERNAL` | keyed, read-only | as `UNAVAILABLE` | [`Shown::TryAgain`] |
 //! | `UNAUTHENTICATED` | never | | [`Shown::SignIn`] |
@@ -56,6 +57,13 @@
 //!   wait, quietly, and never holds a send back. "Slow down" and its
 //!   countdown are your sends': said once per episode; a send refused
 //!   again only moves the countdown.
+//! - **Slow mode is the channel's** (10.4): the server paces each channel
+//!   apart, so a send it refused as too soon there
+//!   ([`BackendError::is_slowed`]) waits for that channel's countdown
+//!   alone, however long (it isn't a failure: the server named when it
+//!   takes it), and goes then; your sends to that channel wait for the
+//!   countdown, never sent to be refused, and those to other channels go
+//!   as ever. "Slow down" stays for every other `RATE_LIMITED`.
 //! - **Your messages stay in order.** While a send to a channel has failed
 //!   and waits to go again, later sends to that channel wait behind it,
 //!   and go in the order written.
@@ -242,6 +250,8 @@ pub fn wait(
         return None;
     }
     let wait = match named_wait(error) {
+        // Slow mode: the channel takes it then, however long that is.
+        Some(named) if error.is_slowed() => return Some(named),
         // Going too fast: its queue paces it. Otherwise a floor.
         Some(named) if error.is_rate_limited() => named,
         Some(named) => named.max(BACKOFF_BASE),

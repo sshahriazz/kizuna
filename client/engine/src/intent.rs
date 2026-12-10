@@ -9,7 +9,7 @@ use kizuna_client_core::sign_in::Principal;
 use kizuna_client_core::vault::StoredSession;
 use kizuna_client_store::LocalId;
 
-use crate::{ConversationIntent, DirectoryIntent, IdentityIntent};
+use crate::{ConversationIntent, DirectoryIntent, IdentityIntent, MessagingIntent};
 
 /// Something the person or the app wants. Plain `Send` data: no closures,
 /// no references into the stores, no GPUI types (ADR 038).
@@ -103,7 +103,7 @@ pub enum Intent {
     /// ([`Outcome::Refused`] if the patch breaks one), then sent.
     UpdatePreferences { patch: PreferencesPatch },
 
-    // ── Identity, the directory (C19) and conversation (C21) ─────────────
+    // ── Identity, the directory (C19), conversation (C21), messaging (C22) ─
     /// The person's profile, status, layout and presence; whose presence
     /// shows; finding people ([`IdentityIntent`]).
     Identity(IdentityIntent),
@@ -113,6 +113,11 @@ pub enum Intent {
     /// A channel's settings, joining and details; search; DMs and groups;
     /// threads and forums (C21, [`ConversationIntent`]).
     Conversation(ConversationIntent),
+    /// Replies, thread copies and forum posts; edits, deletes, reactions
+    /// and pins; saved and scheduled messages; held messages; typing;
+    /// drafts; a workspace's numbers; message search; resync (C22,
+    /// [`MessagingIntent`]).
+    Messaging(MessagingIntent),
 
     // ── The connection ──────────────────────────────────────────────────
     /// Connect now instead of waiting for the next attempt (Retry; also

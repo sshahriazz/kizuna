@@ -22,7 +22,9 @@
 //! sessions; `workspace`, `channel`, `message`; `id`: typed ids, C8;
 //! `people`, `layout` and `directory`: the rest of identity and the
 //! directory, C19; `conversation`: channel settings, DMs, threads and
-//! forums, C21), all re-exported here.
+//! forums, C21; `messaging`: what a send carries, edits, reactions, pins,
+//! saved and scheduled messages, drafts, held messages, typing, search and
+//! resync, C22), all re-exported here.
 
 use std::sync::Arc;
 
@@ -46,6 +48,15 @@ pub use self::error::*;
 pub use self::id::*;
 pub use self::layout::{LayoutPatch, LayoutState};
 pub use self::message::*;
+pub use self::messaging::{
+    ChannelCursor, ChannelDelta, ChannelDeltas, Draft, DraftChange, DraftHead, DraftPushed,
+    DraftUpdate, HeldId, HeldMessage, HeldPage, HeldQuery, HeldStatus, LinkCard, LinkCards,
+    MessageGone, MessageHit, MessageMatches, MessageRevision, NewPost, Pin, PinChange,
+    ReactionChange, ReactionCount, Reactors, ReactorsQuery, Revisions, RevisionsQuery, SavedChange,
+    SavedEntry, SavedItem, SavedPage, SavedQuery, SavedUpdate, ScheduledId, ScheduledMessage,
+    ScheduledStatus, SearchQuery, SendOptions, ThreadStart, ThreadSummary, Typing, WorkspaceStats,
+    check_emoji, check_reschedule_at, check_send_at,
+};
 pub use self::people::{
     CustomStatus, PersonFound, Presence, PresenceChange, PresenceState, ProfilePatch, people_query,
     presence_label,
@@ -74,6 +85,7 @@ mod error;
 mod id;
 pub mod layout;
 mod message;
+pub mod messaging;
 pub mod people;
 pub mod preferences;
 mod workspace;

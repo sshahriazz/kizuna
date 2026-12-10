@@ -1,8 +1,9 @@
 //! Threads (slices 9.3, 9.4) and forums (9.5), as the server answers them
 //! (C21). A thread is made under a message the mock person may reply to,
-//! once; its maker follows it. A forum's posts are made by their first
-//! message (messaging's, C22): until then a test adds them
-//! ([`MockBackend::add_forum_post`]). Replies and votes are messaging's.
+//! once; its maker follows it, and the message has it from then on
+//! (`messaging.thread_started`, C22). A forum's posts are made by their
+//! first message (messaging's sending, C22); a test may add one at once
+//! ([`MockBackend::add_forum_post`]). Replies are messaging's.
 
 use kizuna_contract_conversation::{forums, threads};
 
@@ -12,16 +13,16 @@ use super::messaging::new_id;
 use crate::backend::{
     ApiError, ChannelId, ChannelKind, ConversationReply, ErrorCode, FollowedThread,
     FollowedThreads, ForumPage, ForumPost, ForumPostChange, ForumPostUpdated, ForumQuery, ForumTag,
-    ForumTagId, ForumTags, LastMessage, MessageId, MessageKind, TagDraft, Thread, ThreadFollowing,
-    ThreadsQuery, conversation::check_tags,
+    ForumTagId, ForumTags, LastMessage, MessageId, MessageKind, Push, TagDraft, Thread,
+    ThreadFollowing, ThreadStart, ThreadsQuery, conversation::check_tags,
 };
 use crate::mock::ME_ID;
 
 /// A forum's tags and posts.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Forum {
-    tags: Vec<ForumTag>,
-    posts: Vec<ForumPost>,
+    pub(super) tags: Vec<ForumTag>,
+    pub(super) posts: Vec<ForumPost>,
 }
 
 fn not_found(why: &str) -> ApiError {
@@ -70,6 +71,21 @@ impl MockBackend {
             following: true,
         };
         self.talk.threads.push(thread.clone());
+        // A new channel: no starting history; the message has it now.
+        self.log.entry(thread.id).or_default();
+        // The root changed (it has a thread now): a change, for resync.
+        let seq = self.next_seq(channel);
+        self.kept.changes.push((channel, seq, message));
+        let id = thread.id;
+        self.amend(channel, message, |m| m.thread = Some(id));
+        if self.subscribed.contains(&channel) {
+            self.fresh.push(Push::ThreadStarted(ThreadStart {
+                channel,
+                message,
+                thread: id,
+                seq,
+            }));
+        }
         Ok(ConversationReply::Thread(thread))
     }
 
@@ -289,8 +305,8 @@ impl MockBackend {
     }
 
     /// Tests: a post by the mock person titled `title` in `forum` (a forum
-    /// channel they can see), until posts are made by their first message
-    /// (C22). Its thread's id; `None` if `forum` isn't one.
+    /// channel they can see), without a first message. Its thread's id;
+    /// `None` if `forum` isn't one.
     pub fn add_forum_post(&mut self, forum: ChannelId, title: &str) -> Option<ChannelId> {
         let (w, c, _) = self.visible(forum)?;
         if c.kind != ChannelKind::Forum {

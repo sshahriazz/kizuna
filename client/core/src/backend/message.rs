@@ -1,7 +1,8 @@
 //! Messages, pages of history, channel heads and the people who wrote
 //! them.
 
-use super::{ChannelId, CustomStatus, MessageId, PersonId, WorkspaceId};
+use super::messaging::{LinkCard, ReactionCount, ThreadSummary};
+use super::{ChannelId, CustomStatus, MessageId, PersonId, RoleId, WorkspaceId};
 
 /// A page of a channel's messages
 /// ([`MessagingReply::History`](super::MessagingReply::History)).
@@ -15,23 +16,49 @@ pub struct History {
     pub more_after: bool,
     /// The channel's head when the page was read (0: no messages yet).
     pub last_seq: u64,
+    /// The originals this page's replies quote that aren't in `messages`
+    /// (7.2), each once.
+    pub quoted: Vec<ChatMessage>,
+    /// The summaries of the threads under this page's messages (9.3), each
+    /// once.
+    pub threads: Vec<ThreadSummary>,
 }
 
 /// What a message says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MessageKind {
-    /// Written by a person: plain text in 6.1 (trimmed, 1 to
-    /// [`messages::BODY_MAX`](super::messages::BODY_MAX) characters).
+    /// Written by a person: its plain text (trimmed, 1 to
+    /// [`messages::BODY_MAX`](super::messages::BODY_MAX) characters; the
+    /// server writes it from a formatted body, whose blocks are C31's).
     Text(String),
     /// A system message: the author joined the workspace by invite
     /// ("Ada joined #general.").
     Joined,
+    /// A system message: the author pinned `message` of the channel (7.5;
+    /// it may have been unpinned or deleted since).
+    Pinned { message: MessageId },
     /// Its key was destroyed, so nobody can read it any more (slice 6.2):
     /// shown as a muted "This message can't be shown."
     Unreadable,
+    /// Deleted (7.1): a tombstone in its place, its author, time and the
+    /// message it replied to kept, without words, mentions, reactions or
+    /// files.
+    Deleted,
 }
 
-/// A message in a channel (the catalog's `Message`; 6.1's fields).
+/// Whom a message mentions (7.4), as the server kept them from its words:
+/// only these ping.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Mentions {
+    pub people: Vec<PersonId>,
+    pub roles: Vec<RoleId>,
+    /// @channel or @everyone.
+    pub everyone: bool,
+    /// @here.
+    pub here: bool,
+}
+
+/// A message in a channel (the catalog's `Message`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChatMessage {
     pub channel_id: ChannelId,
@@ -44,15 +71,99 @@ pub struct ChatMessage {
     pub kind: MessageKind,
     /// Unix milliseconds.
     pub created_at_ms: i64,
+    /// The message of the same channel it replies to (7.2).
+    pub reply_to: Option<MessageId>,
+    /// Whom it mentions (7.4).
+    pub mentions: Mentions,
+    /// Its reactions, in the order they first came (7.3).
+    pub reactions: Vec<ReactionCount>,
+    /// When its words were last edited (7.1): "(edited)".
+    pub edited_at_ms: Option<i64>,
+    /// The thread under it (9.3); its summary is the store's.
+    pub thread: Option<ChannelId>,
+    /// A thread reply also sent to the channel: the thread it came from.
+    pub from_thread: Option<ChannelId>,
+    /// Pinned in its channel (7.5).
+    pub pinned: bool,
+    /// Cards for its first links (11.3).
+    pub link_cards: Vec<LinkCard>,
 }
 
 impl ChatMessage {
-    /// The text a person wrote (`None`: a system message).
+    /// Message `id` at `seq` of `channel_id` by `author_id`, saying `kind`
+    /// at `created_at_ms`: not a reply, mentioning nobody, with no
+    /// reactions, thread, pin or link cards, never edited.
+    #[must_use]
+    pub fn new(
+        channel_id: ChannelId,
+        id: MessageId,
+        seq: u64,
+        author_id: PersonId,
+        kind: MessageKind,
+        created_at_ms: i64,
+    ) -> Self {
+        Self {
+            channel_id,
+            id,
+            seq,
+            author_id,
+            kind,
+            created_at_ms,
+            reply_to: None,
+            mentions: Mentions::default(),
+            reactions: Vec::new(),
+            edited_at_ms: None,
+            thread: None,
+            from_thread: None,
+            pinned: false,
+            link_cards: Vec::new(),
+        }
+    }
+
+    /// The text a person wrote (`None`: a system message, or one deleted
+    /// or that can't be read).
     #[must_use]
     pub fn text(&self) -> Option<&str> {
         match &self.kind {
             MessageKind::Text(t) => Some(t),
-            MessageKind::Joined | MessageKind::Unreadable => None,
+            MessageKind::Joined
+            | MessageKind::Pinned { .. }
+            | MessageKind::Unreadable
+            | MessageKind::Deleted => None,
+        }
+    }
+
+    /// Emptied to a tombstone (7.1): its words, mentions, reactions, pin
+    /// and cards gone; its place, author, time and reply kept.
+    pub fn delete(&mut self) {
+        self.kind = MessageKind::Deleted;
+        self.mentions = Mentions::default();
+        self.reactions.clear();
+        self.pinned = false;
+        self.link_cards.clear();
+    }
+
+    /// `emoji`'s count on it is `count` now (0: gone), and whether the
+    /// person is one of them when `me` says; a new emoji goes last.
+    pub fn set_reaction(&mut self, emoji: &str, count: u32, me: Option<bool>) {
+        match self.reactions.iter().position(|r| r.emoji == emoji) {
+            Some(at) if count == 0 => {
+                self.reactions.remove(at);
+            }
+            Some(at) => {
+                if let Some(r) = self.reactions.get_mut(at) {
+                    r.count = count;
+                    if let Some(me) = me {
+                        r.me = me;
+                    }
+                }
+            }
+            None if count > 0 => self.reactions.push(ReactionCount {
+                emoji: emoji.to_owned(),
+                count,
+                me: me.unwrap_or(false),
+            }),
+            None => {}
         }
     }
 }
@@ -72,6 +183,8 @@ pub struct ChannelHead {
     pub last_message_id: Option<MessageId>,
     /// Unix milliseconds.
     pub last_message_at_ms: i64,
+    /// Messages pinned in it (7.5): the header shows it when above 0.
+    pub pin_count: u32,
 }
 
 /// A person as others see them (the catalog's `Profile`): 6.1's names,
@@ -146,5 +259,46 @@ mod tests {
         assert_eq!(p("ada", "Ada Okafor").name(), "Ada Okafor");
         assert_eq!(p("ada", "  ").name(), "@ada");
         assert_eq!(p("", "").name(), SOMEONE);
+    }
+
+    #[test]
+    fn reactions_count_and_a_delete_leaves_a_tombstone() {
+        let mut m = ChatMessage::new(
+            Id::from_u128(1),
+            Id::from_u128(2),
+            7,
+            Id::from_u128(3),
+            MessageKind::Text("hi".into()),
+            1_700,
+        );
+        m.set_reaction("👍", 1, Some(true));
+        m.set_reaction("🎉", 2, None);
+        m.set_reaction("👍", 2, None);
+        assert_eq!(
+            m.reactions,
+            [
+                ReactionCount {
+                    emoji: "👍".into(),
+                    count: 2,
+                    me: true
+                },
+                ReactionCount {
+                    emoji: "🎉".into(),
+                    count: 2,
+                    me: false
+                },
+            ],
+            "first come first; me kept when not said"
+        );
+        m.set_reaction("👍", 0, Some(false));
+        m.set_reaction("🙂", 0, None);
+        assert_eq!(m.reactions.len(), 1, "0 takes it off; nothing new at 0");
+        m.pinned = true;
+        m.reply_to = Some(Id::from_u128(9));
+        m.delete();
+        assert_eq!(m.kind, MessageKind::Deleted);
+        assert_eq!(m.text(), None);
+        assert!(m.reactions.is_empty() && !m.pinned);
+        assert_eq!(m.reply_to, Some(Id::from_u128(9)), "the reply is kept");
     }
 }

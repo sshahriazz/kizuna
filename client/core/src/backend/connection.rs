@@ -5,9 +5,11 @@ use std::time::Duration;
 
 use super::{
     BackendError, Category, Channel, ChannelGone, ChannelHead, ChannelId, ChannelUpdate,
-    ChatMessage, CommandId, DeviceSessionId, Dm, ForumPost, ForumPostUpdated, ForumTags,
-    LayoutState, MemberLeft, Moment, PersonId, PersonalInvite, Platform, Preferences, Presence,
-    Profile, Reply, ThreadFollowing, Workspace, WorkspaceId,
+    ChatMessage, CommandId, DeviceSessionId, Dm, DraftPushed, ForumPost, ForumPostUpdated,
+    ForumTags, HeldMessage, LayoutState, LinkCards, MemberLeft, MessageGone, Moment, PersonId,
+    PersonalInvite, PinChange, Platform, Preferences, Presence, Profile, ReactionChange, Reply,
+    SavedUpdate, ScheduledMessage, ThreadFollowing, ThreadStart, ThreadSummary, Typing, Workspace,
+    WorkspaceId,
 };
 /// One place the person is signed in (the catalog's `Session`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -100,10 +102,50 @@ pub enum Push {
     /// A forum's tags, whole (`conversation.forum_tags_updated`).
     ForumTagsUpdated(ForumTags),
     /// A message in a channel this connection subscribes to (slice 6.1);
-    /// the sender's other sessions hear their own messages here too.
-    MessagePosted(ChatMessage),
-    /// A channel the person can see moved on (no body).
+    /// the sender's other sessions hear their own messages here too. A
+    /// reply comes with its original (7.2), when it can be read. Boxed, as
+    /// every big push: the rest stay small.
+    MessagePosted(Box<ChatMessage>, Option<Box<ChatMessage>>),
+    /// A channel the person can see moved on (no body; its pin count,
+    /// 7.5).
     ChannelHeadAdvanced(ChannelHead),
+    /// A message's words changed (`messaging.message_edited`, slice 7.1):
+    /// the message now.
+    MessageEdited(Box<ChatMessage>),
+    /// A message was deleted (`messaging.message_deleted`).
+    MessageDeleted(MessageGone),
+    /// Someone reacted (`messaging.reaction_added`, slice 7.3).
+    ReactionAdded(ReactionChange),
+    /// Someone took their reaction back (`messaging.reaction_removed`).
+    ReactionRemoved(ReactionChange),
+    /// A message was pinned (`messaging.message_pinned`, slice 7.5).
+    MessagePinned(PinChange),
+    /// A message was unpinned (`messaging.message_unpinned`).
+    MessageUnpinned(PinChange),
+    /// The person saved, unsaved or finished a message on another device,
+    /// or a reminder came due (`messaging.saved_updated`).
+    SavedUpdated(SavedUpdate),
+    /// One of the person's scheduled messages changed: on another device,
+    /// or sent, or failed (`messaging.scheduled_updated`).
+    ScheduledUpdated(ScheduledMessage),
+    /// A held message was decided: the author's, or one the person
+    /// reviewed on another device (`messaging.held_message_updated`, slice
+    /// 10.4).
+    HeldMessageUpdated(Box<HeldMessage>),
+    /// A thread was made under a message (`messaging.thread_started`,
+    /// slice 9.3).
+    ThreadStarted(ThreadStart),
+    /// A thread has a new reply (`messaging.thread_updated`): its summary
+    /// now.
+    ThreadUpdated(ThreadSummary),
+    /// Someone is typing (`messaging.typing_started`, slice 8.2).
+    TypingStarted(Typing),
+    /// The person's draft changed on another device
+    /// (`messaging.draft_updated`, slice 6.4).
+    DraftUpdated(DraftPushed),
+    /// A message's link cards came (`messaging.link_cards_updated`, slice
+    /// 11.3).
+    LinkCardsUpdated(LinkCards),
 }
 
 /// What the server said about itself when the connection opened

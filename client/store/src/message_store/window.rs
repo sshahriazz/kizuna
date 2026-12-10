@@ -112,6 +112,16 @@ impl Window {
         }
     }
 
+    /// A change (an edit, a reaction, a pin…) took `seq` (C22): no message
+    /// will come there, so one right after the run doesn't leave a gap.
+    pub(super) fn covered(&mut self, seq: u64) {
+        self.last_seq = self.last_seq.max(seq);
+        if self.loaded && seq == self.hi + 1 {
+            self.hi = seq;
+            self.absorb();
+        }
+    }
+
     /// Wants the page after `hi`: at the newest, but behind the channel.
     pub(super) fn behind(&self) -> bool {
         self.loaded && self.at_latest && self.newer.is_none() && self.last_seq > self.hi

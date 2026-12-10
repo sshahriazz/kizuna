@@ -3,7 +3,7 @@
 //! again under its own id.
 
 use kizuna_client_core::backend::{
-    BackendError, Id, MessagingCommand, MessagingReply, Refusal, Reply,
+    BackendError, Id, MessagingCommand, MessagingReply, Refusal, Reply, SendOptions,
 };
 use kizuna_contract_envelope::{Error, ErrorCode, Message as _};
 use kizuna_contract_messaging as messaging;
@@ -14,6 +14,7 @@ fn send_message() -> Command {
     Command::Messaging(MessagingCommand::SendMessage {
         channel: Id::from_bytes([4u8; 16]),
         text: "hello".to_owned(),
+        options: SendOptions::default(),
     })
 }
 
@@ -130,6 +131,8 @@ fn a_refused_send_is_retried_with_its_own_key() {
                 id: Id::from_bytes([3u8; 16]),
                 seq: 7,
                 created_at_ms: 1_700,
+                channel: Id::from_bytes([4u8; 16]),
+                next_post_at_ms: None,
             }))
         )]
     );

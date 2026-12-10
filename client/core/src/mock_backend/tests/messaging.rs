@@ -60,7 +60,7 @@ fn messages_are_sent_sequenced_and_pushed_to_subscribers() {
     else {
         panic!("sent: {events:?}")
     };
-    let Event::Pushed(Push::MessagePosted(m)) = &events[1] else {
+    let Event::Pushed(Push::MessagePosted(m, _)) = &events[1] else {
         panic!("posted after the reply: {events:?}")
     };
     assert_eq!(

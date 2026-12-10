@@ -99,6 +99,8 @@ fn a_send_shows_at_once_and_becomes_the_message() {
         id: id("m1"),
         seq: 1,
         created_at_ms: 50,
+        channel: ch("general"),
+        next_post_at_ms: None,
     };
     script.say(Event::Reply(1, Ok(Reply::Messaging(sent))));
     let update = e.poll(at(2));
@@ -244,6 +246,8 @@ fn a_send_refused_for_going_too_fast_says_slow_down_and_goes_again_by_itself() {
         id: id("m1"),
         seq: 1,
         created_at_ms: 50,
+        channel: ch("general"),
+        next_post_at_ms: None,
     };
     script.say(Event::Reply(1, Ok(Reply::Messaging(sent))));
     let update = e.poll(at(2_003));
@@ -284,6 +288,8 @@ fn older_pages_load_on_asking_and_only_when_there_are_some() {
         more_before: true,
         more_after: false,
         last_seq: 6,
+        quoted: Vec::new(),
+        threads: Vec::new(),
     };
     script.say(Event::Reply(
         latest,

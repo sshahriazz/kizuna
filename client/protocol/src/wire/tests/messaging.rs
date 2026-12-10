@@ -2,7 +2,8 @@
 //! wire.
 
 use kizuna_client_core::backend::{
-    ChannelHead, ChatMessage, History, HistoryAnchor, MessageKind, MessagingCommand, MessagingReply,
+    ChannelHead, ChatMessage, History, HistoryAnchor, MessageKind, MessagingCommand,
+    MessagingReply, SendOptions,
 };
 use kizuna_contract_envelope::{Any, Body, Error, Message as _};
 
@@ -67,6 +68,7 @@ fn messages_are_read_from_the_wire() {
     let send = Command::Messaging(MessagingCommand::SendMessage {
         channel: id(&general),
         text: "hello\nthere".into(),
+        options: SendOptions::default(),
     });
     let Some(Body::Command(cmd)) = wire(2, Some(vec![1, 2]), &send).body else {
         panic!("a command")
@@ -103,6 +105,8 @@ fn messages_are_read_from_the_wire() {
             id: id(&message),
             seq: 42,
             created_at_ms: 1_700,
+            channel: id(&general),
+            next_post_at_ms: None,
         }))
     );
     assert!(
@@ -151,14 +155,17 @@ fn messages_are_read_from_the_wire() {
     };
     assert_eq!(
         posted(wire_message.clone()),
-        Some(Push::MessagePosted(ChatMessage {
-            channel_id: id(&general),
-            id: id(&message),
-            seq: 42,
-            author_id: id(&ada),
-            kind: MessageKind::Text("hi".into()),
-            created_at_ms: 1_700,
-        }))
+        Some(Push::MessagePosted(
+            Box::new(ChatMessage::new(
+                id(&general),
+                id(&message),
+                42,
+                id(&ada),
+                MessageKind::Text("hi".into()),
+                1_700,
+            )),
+            None
+        ))
     );
     let joined = messaging::ChatMessage {
         kind: messaging::MessageKind::System.into(),
@@ -170,10 +177,7 @@ fn messages_are_read_from_the_wire() {
     };
     assert!(matches!(
         posted(joined),
-        Some(Push::MessagePosted(ChatMessage {
-            kind: MessageKind::Joined,
-            ..
-        }))
+        Some(Push::MessagePosted(m, None)) if m.kind == MessageKind::Joined
     ));
     // What this build can't show is skipped.
     for unknown in [
@@ -218,6 +222,7 @@ fn messages_are_read_from_the_wire() {
             last_message_seq: 42,
             last_message_id: Some(id(&message)),
             last_message_at_ms: 1_700,
+            pin_count: 0,
         }))
     );
     // A DM's (or group DM's) head: no workspace, empty on the wire.
@@ -234,6 +239,7 @@ fn messages_are_read_from_the_wire() {
             last_message_seq: 42,
             last_message_id: Some(id(&message)),
             last_message_at_ms: 1_700,
+            pin_count: 0,
         }))
     );
 }
@@ -323,13 +329,8 @@ fn history_is_asked_for_and_read_from_the_wire() {
             value,
         }))
     };
-    let message_at = |seq: u64, kind: MessageKind| ChatMessage {
-        channel_id: id(&general),
-        id: id(&message),
-        seq,
-        author_id: id(&ada),
-        kind,
-        created_at_ms: 1_700,
+    let message_at = |seq: u64, kind: MessageKind| {
+        ChatMessage::new(id(&general), id(&message), seq, id(&ada), kind, 1_700)
     };
     assert_eq!(
         result(&fetch, ok(messaging::HISTORY_TYPE, page.encode_to_vec())),
@@ -341,6 +342,8 @@ fn history_is_asked_for_and_read_from_the_wire() {
             more_before: true,
             more_after: false,
             last_seq: 9,
+            quoted: Vec::new(),
+            threads: Vec::new(),
         })))
     );
     assert!(result(&fetch, ok(messaging::SUBSCRIBED_TYPE, Vec::new())).is_err());

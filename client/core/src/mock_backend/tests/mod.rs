@@ -19,9 +19,12 @@ mod clock;
 mod conversation;
 mod directory;
 mod discover;
+mod keeping;
 mod members;
+mod message_changes;
 mod messaging;
 mod people;
+mod sending;
 mod talk;
 
 /// The id of someone else's workspace (made by the test, not the mock):
@@ -32,11 +35,21 @@ fn foreign_id<T>(n: u32) -> Id<T> {
     Id::from_u128((n << 96) | 0x0000_7000_8000_0000_0000_0000 | n)
 }
 
-fn post(text: &str) -> Command {
-    Command::Messaging(MessagingCommand::Post {
-        conversation: "design".into(),
-        text: text.into(),
-    })
+/// #general of a team made for the test.
+fn general(b: &mut MockBackend) -> ChannelId {
+    let w = make(b, "Acme", WorkspaceKind::Team);
+    fetch(b, w.id)
+        .channel_named("general")
+        .map(|c| c.id)
+        .expect("#general")
+}
+
+/// The replies among `events`.
+fn replies_among(events: Vec<Event>) -> Vec<Event> {
+    events
+        .into_iter()
+        .filter(|e| matches!(e, Event::Reply(..)))
+        .collect()
 }
 
 fn ms(n: u64) -> Duration {
@@ -54,16 +67,10 @@ fn it_connects_then_answers_after_a_round_trip() {
         [Event::Status(Status::Connected { rtt: BASE_RTT })]
     );
     let at = t + CONNECT;
-    let id = b.send(post("hi"), at);
+    let id = b.send(Command::Ping, at);
     assert!(b.poll(at).is_empty(), "not yet");
     assert_eq!(b.next_wake(), Some(at + BASE_RTT));
-    assert_eq!(
-        b.poll(at + BASE_RTT),
-        [Event::Reply(
-            id,
-            Ok(Reply::Messaging(MessagingReply::Posted { seq: 1001 }))
-        )]
-    );
+    assert_eq!(b.poll(at + BASE_RTT), [Event::Reply(id, Ok(Reply::Pong))]);
     assert_eq!(b.next_wake(), None, "nothing pending");
 }
 
@@ -73,8 +80,8 @@ fn offline_commands_wait_and_go_out_in_order_when_back() {
     let mut b = MockBackend::connected();
     assert!(b.simulate(Simulation::Network(Network::Offline), t));
     assert_eq!(b.poll(t), [Event::Status(Status::Offline)]);
-    let first = b.send(post("one"), t);
-    let second = b.send(post("two"), t);
+    let first = b.send(Command::Ping, t);
+    let second = b.send(Command::Ping, t);
     assert_eq!(b.poll(t), [Event::Queued(first), Event::Queued(second)]);
     assert_eq!(b.queued(), 2);
     assert_eq!(b.next_wake(), None, "offline: nothing until it's back");
@@ -89,14 +96,8 @@ fn offline_commands_wait_and_go_out_in_order_when_back() {
     assert_eq!(
         b.poll(up + BASE_RTT),
         [
-            Event::Reply(
-                first,
-                Ok(Reply::Messaging(MessagingReply::Posted { seq: 1001 }))
-            ),
-            Event::Reply(
-                second,
-                Ok(Reply::Messaging(MessagingReply::Posted { seq: 1002 }))
-            ),
+            Event::Reply(first, Ok(Reply::Pong)),
+            Event::Reply(second, Ok(Reply::Pong)),
         ]
     );
 }
@@ -123,7 +124,7 @@ fn flaky_fails_every_third_command() {
     let t = Moment::ZERO;
     let mut b = MockBackend::connected();
     b.simulate(Simulation::Network(Network::Flaky), t);
-    let ids: Vec<_> = (0..6).map(|i| b.send(post(&i.to_string()), t)).collect();
+    let ids: Vec<_> = (0..6).map(|_| b.send(Command::Ping, t)).collect();
     let failed: Vec<CommandId> = b
         .poll(t + BASE_RTT)
         .into_iter()
@@ -139,7 +140,7 @@ fn flaky_fails_every_third_command() {
 fn a_restart_backs_off_then_reconnects_and_resends() {
     let t = Moment::ZERO;
     let mut b = MockBackend::connected();
-    let id = b.send(post("in flight"), t);
+    let id = b.send(Command::Ping, t);
     b.simulate(Simulation::RestartServer, t);
     assert_eq!(
         b.poll(t),
@@ -163,10 +164,7 @@ fn a_restart_backs_off_then_reconnects_and_resends() {
     );
     assert_eq!(
         b.poll(t + ms(3000) + BASE_RTT),
-        [Event::Reply(
-            id,
-            Ok(Reply::Messaging(MessagingReply::Posted { seq: 1001 }))
-        )],
+        [Event::Reply(id, Ok(Reply::Pong))],
         "answered once"
     );
 }
@@ -175,8 +173,9 @@ fn a_restart_backs_off_then_reconnects_and_resends() {
 fn posts_past_the_send_limit_are_refused_with_a_wait() {
     let t = Moment::ZERO;
     let mut b = MockBackend::connected();
+    let general = general(&mut b);
     let ids: Vec<_> = (0..=SEND_BURST)
-        .map(|i| b.send(post(&i.to_string()), t))
+        .map(|i| b.send(say(general, &i.to_string()), t))
         .collect();
     let replies = b.poll(t + BASE_RTT);
     let limited: Vec<_> = replies
@@ -195,14 +194,12 @@ fn posts_past_the_send_limit_are_refused_with_a_wait() {
     );
     // 200 ms later one more goes through.
     let later = t + ms(200);
-    let id = b.send(post("later"), later);
-    assert_eq!(
-        b.poll(later + BASE_RTT),
-        [Event::Reply(
-            id,
-            Ok(Reply::Messaging(MessagingReply::Posted { seq: 1011 }))
-        )]
-    );
+    let id = b.send(say(general, "later"), later);
+    assert!(matches!(
+        replies_among(b.poll(later + BASE_RTT)).as_slice(),
+        [Event::Reply(got, Ok(Reply::Messaging(MessagingReply::MessageSent { seq: 11, .. })))]
+            if *got == id
+    ));
     // Pings are never limited by posts.
     let ping = b.send(Command::Ping, later);
     assert_eq!(
@@ -215,8 +212,9 @@ fn posts_past_the_send_limit_are_refused_with_a_wait() {
 fn hitting_the_rate_limit_refuses_posts_for_a_while() {
     let t = Moment::ZERO;
     let mut b = MockBackend::connected();
+    let general = general(&mut b);
     assert!(b.simulate(Simulation::RateLimit, t));
-    let id = b.send(post("too soon"), t);
+    let id = b.send(say(general, "too soon"), t);
     assert_eq!(
         answered(b.poll(t + BASE_RTT)),
         [Event::Reply(
@@ -227,8 +225,10 @@ fn hitting_the_rate_limit_refuses_posts_for_a_while() {
         )]
     );
     let after = t + RATE_LIMIT_FOR;
-    let id = b.send(post("fine now"), after);
-    assert!(matches!(b.poll(after + BASE_RTT)[..], [Event::Reply(i, Ok(_))] if i == id));
+    let id = b.send(say(general, "fine now"), after);
+    assert!(
+        matches!(replies_among(b.poll(after + BASE_RTT))[..], [Event::Reply(i, Ok(_))] if i == id)
+    );
 }
 
 #[test]
@@ -348,5 +348,6 @@ fn say(channel: ChannelId, text: &str) -> Command {
     Command::Messaging(MessagingCommand::SendMessage {
         channel,
         text: text.into(),
+        options: crate::backend::SendOptions::default(),
     })
 }

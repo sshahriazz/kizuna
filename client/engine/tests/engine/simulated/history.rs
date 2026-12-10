@@ -92,12 +92,18 @@ fn history_loads_page_by_page_and_catches_up() {
     assert_eq!(history_asked(&wire).len(), 3, "#random's newest only");
     assert_eq!(loaded(&h, general).2, 240);
 
-    // A reconnect: what came after, for each window at the newest.
+    // A reconnect: one resync from where each window is; nothing came
+    // meanwhile, so no page.
     wire.inject([Event::Welcome(welcome(true))]);
     h.poll();
     h.wait(20);
+    let resynced = wire.sent().into_iter().any(|c| {
+        matches!(c, Command::Messaging(MessagingCommand::FetchChannelDeltas { cursors })
+            if cursors.iter().any(|c| c.channel == general && c.last_seq == 500 && c.open))
+    });
+    assert!(resynced, "a resync from #general's newest");
     let asked = history_asked(&wire);
-    assert!(asked[3..].contains(&HistoryAnchor::After(500)), "{asked:?}");
+    assert_eq!(asked.len(), 3, "{asked:?}");
     assert_eq!(loaded(&h, general), (261, 500, 240));
     assert!(h.messages().window(general).unwrap().at_latest());
     // Nothing more to jump to.

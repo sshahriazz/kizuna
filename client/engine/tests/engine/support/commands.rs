@@ -3,7 +3,7 @@
 
 use kizuna_client_core::backend::{
     ChannelId, Command, DirectoryCommand, HistoryAnchor, IdentityCommand, MessagingCommand,
-    PersonId, PreferencesPatch, RevokeTarget, WorkspaceId,
+    PersonId, PreferencesPatch, RevokeTarget, SendOptions, WorkspaceId,
 };
 
 /// `directory.fetch_my_workspaces`.
@@ -35,6 +35,7 @@ pub fn send_message(channel: ChannelId, text: &str) -> Command {
     Command::Messaging(MessagingCommand::SendMessage {
         channel,
         text: text.to_owned(),
+        options: SendOptions::default(),
     })
 }
 

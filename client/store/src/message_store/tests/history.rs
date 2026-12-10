@@ -1,8 +1,42 @@
 //! Pages of history and live messages (slices 6.1, 6.2).
 
-use kizuna_client_core::backend::{ApiError, ErrorCode};
+use kizuna_client_core::backend::{
+    ApiError, ChannelDelta, ChannelDeltas, ChannelHead, ErrorCode, MessagingReply,
+};
 
 use super::*;
+
+/// A reconnect whose resync (`id`) the server answers for `c`: `reload`
+/// (too far behind for deltas), else nothing moved.
+fn reconnect(s: &mut Messages, c: &Channel, id: CommandId, reload: bool) {
+    s.reconnected();
+    s.asked_resync(id);
+    let head = ChannelHead {
+        workspace_id: None,
+        channel_id: ch(c.name),
+        last_seq: c.last,
+        last_message_seq: c.last,
+        last_message_id: None,
+        last_message_at_ms: 1,
+        pin_count: 0,
+    };
+    let channels = reload
+        .then(|| ChannelDelta {
+            head,
+            messages: Vec::new(),
+            reload: true,
+            quoted: Vec::new(),
+            updated: Vec::new(),
+            threads: Vec::new(),
+        })
+        .into_iter()
+        .collect();
+    let deltas = ChannelDeltas {
+        channels,
+        refused: Vec::new(),
+    };
+    s.replied(id, &Ok(Reply::Messaging(MessagingReply::Deltas(deltas))));
+}
 
 #[test]
 fn opening_loads_the_newest_page_once() {
@@ -109,8 +143,8 @@ fn live_messages_append_at_the_newest_and_are_counted_away_from_it() {
     let (mut s, mut next) = opened(&c);
     s.take_changed();
     c.last = 501;
-    s.pushed(&Push::MessagePosted(c.message(501)));
-    s.pushed(&Push::MessagePosted(c.message(501)));
+    s.pushed(&Push::MessagePosted(Box::new(c.message(501)), None));
+    s.pushed(&Push::MessagePosted(Box::new(c.message(501)), None));
     assert_eq!(*seqs(&s, "general").last().unwrap(), 501);
     assert_eq!(s.take_changed()[&ch("general")], [server("m501")], "once");
     assert!(s.take_pages().is_empty(), "no gap");
@@ -125,8 +159,8 @@ fn live_messages_append_at_the_newest_and_are_counted_away_from_it() {
     let before = seqs(&s, "general");
     s.take_changed();
     c.last = 503;
-    s.pushed(&Push::MessagePosted(c.message(502)));
-    s.pushed(&Push::MessagePosted(c.message(503)));
+    s.pushed(&Push::MessagePosted(Box::new(c.message(502)), None));
+    s.pushed(&Push::MessagePosted(Box::new(c.message(503)), None));
     assert_eq!(seqs(&s, "general"), before);
     let w = window(&s, "general");
     assert_eq!((w.unseen(), w.last_seq()), (2, 503));
@@ -150,16 +184,16 @@ fn a_gap_or_a_reconnect_catches_up_until_the_newest() {
     let (mut s, mut next) = opened(&c);
     // Missed 301..=310 (say, while the connection was down).
     c.last = 311;
-    s.pushed(&Push::MessagePosted(c.message(311)));
+    s.pushed(&Push::MessagePosted(Box::new(c.message(311)), None));
     assert_eq!(*seqs(&s, "general").last().unwrap(), 311, "kept meanwhile");
     assert_eq!(serve(&mut s, &c, &mut next), [HistoryAnchor::After(300)]);
     assert_eq!(span(&s, "general"), (181, 311, PAGE + 11));
     assert!(s.take_pages().is_empty());
 
-    // A reconnect: what came while away, a page at a time, then the window
-    // is the newest three pages.
+    // A reconnect too far behind for deltas: what came while away, a page
+    // at a time, then the window is the newest three pages.
     c.last = 700;
-    s.reconnected();
+    reconnect(&mut s, &c, 10_000, true);
     assert_eq!(
         serve(&mut s, &c, &mut next),
         [
@@ -172,12 +206,12 @@ fn a_gap_or_a_reconnect_catches_up_until_the_newest() {
     assert_eq!(span(&s, "general"), (341, 700, KEEP));
     let w = window(&s, "general");
     assert!(w.at_latest() && w.more_before());
-    // Nothing new: a reconnect asks once and is done.
-    s.reconnected();
-    assert_eq!(serve(&mut s, &c, &mut next), [HistoryAnchor::After(700)]);
+    // Nothing new: the resync says so, and no page goes.
+    reconnect(&mut s, &c, 10_001, false);
+    assert!(serve(&mut s, &c, &mut next).is_empty());
     // Heard of a message the server doesn't have (yet): asked once, then
     // the server's word stands; catching up never loops.
-    s.pushed(&Push::MessagePosted(c.message(702)));
+    s.pushed(&Push::MessagePosted(Box::new(c.message(702)), None));
     assert_eq!(serve(&mut s, &c, &mut next), [HistoryAnchor::After(700)]);
     assert!(s.take_pages().is_empty());
     assert_eq!(window(&s, "general").last_seq(), 702);
@@ -249,7 +283,7 @@ fn messages_pushed_before_the_first_page_are_kept_with_it() {
     // Read at 200; 201 is pushed before the page arrives.
     let page = c.page(&sent[0].1);
     c.last = 201;
-    s.pushed(&Push::MessagePosted(c.message(201)));
+    s.pushed(&Push::MessagePosted(Box::new(c.message(201)), None));
     s.replied(sent[0].0, &Ok(page));
     assert_eq!(span(&s, "general"), (81, 201, PAGE + 1));
     assert!(s.take_pages().is_empty(), "nothing missing");

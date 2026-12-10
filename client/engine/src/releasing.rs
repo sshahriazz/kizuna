@@ -2,9 +2,9 @@
 //! failure the policy retries is held, unanswered, and goes again under
 //! its own id when due; what going too fast refused goes again oldest
 //! first, one at a time, in its class's queue (your sends, or the rest:
-//! the server limits them apart); your sends wait behind "Slow down" and
-//! behind an earlier failed send to the same channel, and go in the order
-//! written; a preferences change a newer one carries is answered as that
+//! the server limits them apart); your sends wait behind "Slow down",
+//! behind their channel's slow mode, and behind an earlier failed send to
+//! the same channel, and go in the order written; a preferences change a newer one carries is answered as that
 //! one is. Only the last answer reaches the stores and views.
 
 use std::collections::BTreeSet;
@@ -100,7 +100,8 @@ impl Engine {
 
     /// When the next held command may go: one not in a queue at its time;
     /// each queue's oldest at its time (your sends' once "Slow down" is
-    /// over), never while one of it is on its way (its answer wakes it).
+    /// over), never while one of it is on its way (its answer wakes it);
+    /// a send waiting for its channel's slow mode as it ends.
     pub(crate) fn next_release(&self) -> Option<Moment> {
         let queue = |class: Class| {
             if self.retrying.lane_moving(class) {
@@ -112,10 +113,16 @@ impl Engine {
                 _ => due,
             })
         };
+        let slow_mode = self
+            .retrying
+            .waiting_channels()
+            .filter_map(|channel| self.messages.slow_mode_ends(channel))
+            .min();
         [
             self.retrying.next_due(),
             queue(Class::Sends),
             queue(Class::Other),
+            slow_mode,
         ]
         .into_iter()
         .flatten()
@@ -149,10 +156,17 @@ impl Engine {
     }
 
     /// Your send to `channel` must wait now (`Some`: whether it waits for
-    /// "Slow down"), or may go (`None`).
+    /// "Slow down"), or may go (`None`). The channel's slow mode holds
+    /// only it.
     pub(crate) fn send_waits(&self, channel: ChannelId, now: Moment) -> Option<bool> {
         let behind_limit = self.slow_down(now).is_some() || self.retrying.lane_busy(Class::Sends);
-        (behind_limit || self.retrying.channel_held(channel)).then_some(behind_limit)
+        (behind_limit || self.slow_mode_holds(channel, now) || self.retrying.channel_held(channel))
+            .then_some(behind_limit)
+    }
+
+    /// `channel`'s slow mode holds your sends to it at `now`.
+    fn slow_mode_holds(&self, channel: ChannelId, now: Moment) -> bool {
+        self.messages.slow_mode_remaining(channel, now).is_some()
     }
 
     /// Your send `local` to `channel` waits to go (`command`: Retry by
@@ -175,8 +189,9 @@ impl Engine {
     }
 
     /// Your sends that may go now, in the order written: not while one
-    /// before them to the same channel failed or still waits; those
-    /// waiting for "Slow down" one at a time, once its queue is empty.
+    /// before them to the same channel failed or still waits, nor while
+    /// its slow mode runs; those waiting for "Slow down" one at a time,
+    /// once its queue is empty.
     ///
     /// The order kept is the order of what hasn't gone yet. Two cases it
     /// can't keep: a later send already on its way when an earlier one to
@@ -191,6 +206,7 @@ impl Engine {
         for w in self.retrying.take_waiting() {
             let held_back = stuck.contains(&w.channel)
                 || self.retrying.channel_failed(w.channel)
+                || self.slow_mode_holds(w.channel, now)
                 || (w.behind_limit && !queue_open);
             if held_back {
                 stuck.insert(w.channel);
@@ -202,7 +218,7 @@ impl Engine {
                 self.topics.mark(Topic::Outbox);
                 continue;
             };
-            let command = requests::send_message(o.channel, o.text.clone());
+            let command = requests::send_message(o.channel, o.text.clone(), o.options.clone());
             let id = match w.command {
                 Some(id) => {
                     self.resend(id, command, now);

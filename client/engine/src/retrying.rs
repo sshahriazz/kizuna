@@ -154,7 +154,8 @@ impl Retrying {
         kept.held = Some(Held {
             due: now + wait,
             error: error.clone(),
-            limited: error.is_rate_limited(),
+            // Slow mode: its channel's wait, not the queue's.
+            limited: error.is_rate_limited() && !error.is_slowed(),
         });
         true
     }
@@ -332,6 +333,11 @@ impl Retrying {
     /// Your send `local` waits to go.
     pub(crate) fn wait_send(&mut self, waiting: Waiting) {
         self.waiting.push(waiting);
+    }
+
+    /// The channels your waiting sends go to (repeats included).
+    pub(crate) fn waiting_channels(&self) -> impl Iterator<Item = ChannelId> + '_ {
+        self.waiting.iter().map(|w| w.channel)
     }
 
     /// How many of your sends wait their turn.

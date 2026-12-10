@@ -1,12 +1,14 @@
 //! Your messages on their way (slice 6.3): shown at once by a local id,
 //! sending or queued; the reply makes each the real message, a refusal
-//! keeps it failed for Retry or discarding.
+//! keeps it failed for Retry or discarding. One held for review (10.4)
+//! waits until a moderator decides: approved, it arrives as a message;
+//! rejected, it stays with why until discarded.
 
 use std::fmt;
 
 use kizuna_client_core::backend::{
-    BackendError, ChannelId, ChatMessage, CommandId, MessageId, MessageKind, MessagingReply,
-    PersonId, Reply,
+    BackendError, ChannelId, ChatMessage, CommandId, HeldId, HeldMessage, HeldStatus, MessageId,
+    MessageKind, MessagingReply, PersonId, Reply, SendOptions,
 };
 
 use super::Messages;
@@ -21,9 +23,16 @@ pub enum Delivery {
     Queued,
     /// The server couldn't take it (why, in its words): Retry, or discard.
     Failed(BackendError),
+    /// The server holds it for review (a workspace's word filter, 10.4):
+    /// nobody sees it until a moderator approves it.
+    Held(HeldId),
+    /// A moderator rejected it (why, if they said): discard it.
+    Rejected(String),
 }
 
-/// A message of yours not in the channel yet: on its way, or failed.
+/// A message of yours not in the channel yet: on its way, or failed (the
+/// catalog's `Outbox`, one entry: its command, whose id is the idempotency
+/// key, and its delivery).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Outgoing {
     /// Its id here until the server gives it one; never a server id.
@@ -32,6 +41,8 @@ pub struct Outgoing {
     /// As it is sent (checked with
     /// [`messages::body`](kizuna_client_core::backend::messages::body)).
     pub text: String,
+    /// A reply, a thread copy or a new forum post (C22).
+    pub options: SendOptions,
     /// The signed-in person.
     pub author: PersonId,
     /// When it was written (ms since the epoch).
@@ -82,9 +93,9 @@ impl Messages {
     /// A message of yours on its way to `channel` (sending or queued).
     #[must_use]
     pub fn sending_to(&self, channel: ChannelId) -> bool {
-        self.outbox
-            .iter()
-            .any(|o| o.channel == channel && !matches!(o.delivery, Delivery::Failed(_)))
+        self.outbox.iter().any(|o| {
+            o.channel == channel && matches!(o.delivery, Delivery::Sending | Delivery::Queued)
+        })
     }
 
     /// Your messages in `channel` the server doesn't have yet (on their
@@ -109,7 +120,39 @@ impl Messages {
         author: PersonId,
         written_at_ms: i64,
     ) -> LocalId {
-        self.outgoing_now(Some(command), channel, text, author, written_at_ms)
+        let options = SendOptions::default();
+        self.asked_send_with(Some(command), channel, text, options, author, written_at_ms)
+    }
+
+    /// As [`Messages::asked_send`] (or, with no command yet,
+    /// [`Messages::asked_waiting_send`]) for a send with `options` (C22):
+    /// a reply, a thread reply also sent to the channel, a new forum post.
+    pub fn asked_send_with(
+        &mut self,
+        command: Option<CommandId>,
+        channel: ChannelId,
+        text: String,
+        options: SendOptions,
+        author: PersonId,
+        written_at_ms: i64,
+    ) -> LocalId {
+        self.last_local += 1;
+        let local_id = LocalId(self.last_local);
+        self.outbox.push(Outgoing {
+            local_id,
+            channel,
+            text,
+            options,
+            author,
+            written_at_ms,
+            delivery: Delivery::Sending,
+            command,
+        });
+        self.changed
+            .entry(channel)
+            .or_default()
+            .push(MessageKey::Local(local_id));
+        local_id
     }
 
     /// `author` wrote `text` (checked) to `channel`, and it waits to be
@@ -123,7 +166,8 @@ impl Messages {
         author: PersonId,
         written_at_ms: i64,
     ) -> LocalId {
-        self.outgoing_now(None, channel, text, author, written_at_ms)
+        let options = SendOptions::default();
+        self.asked_send_with(None, channel, text, options, author, written_at_ms)
     }
 
     /// Your message `local_id`, waiting, went as command `command`; false
@@ -138,32 +182,6 @@ impl Messages {
         };
         o.command = Some(command);
         true
-    }
-
-    fn outgoing_now(
-        &mut self,
-        command: Option<CommandId>,
-        channel: ChannelId,
-        text: String,
-        author: PersonId,
-        written_at_ms: i64,
-    ) -> LocalId {
-        self.last_local += 1;
-        let local_id = LocalId(self.last_local);
-        self.outbox.push(Outgoing {
-            local_id,
-            channel,
-            text,
-            author,
-            written_at_ms,
-            delivery: Delivery::Sending,
-            command,
-        });
-        self.changed
-            .entry(channel)
-            .or_default()
-            .push(MessageKey::Local(local_id));
-        local_id
     }
 
     /// Command `command` waits for the connection: a send of yours shows
@@ -204,14 +222,13 @@ impl Messages {
         Some(o)
     }
 
-    /// Discards failed message `local_id` (never sent); false if it isn't
-    /// a failed one.
+    /// Discards failed (or rejected) message `local_id`, never sent; false
+    /// if it isn't one.
     pub fn discard(&mut self, local_id: LocalId) -> bool {
-        let Some(at) = self
-            .outbox
-            .iter()
-            .position(|o| o.local_id == local_id && matches!(o.delivery, Delivery::Failed(_)))
-        else {
+        let Some(at) = self.outbox.iter().position(|o| {
+            o.local_id == local_id
+                && matches!(o.delivery, Delivery::Failed(_) | Delivery::Rejected(_))
+        }) else {
             return false;
         };
         let o = self.outbox.remove(at);
@@ -233,11 +250,9 @@ impl Messages {
     /// The answer to command `id`, if it carried a message of yours on
     /// its way (one already failed waits for Retry).
     pub(super) fn send_answered(&mut self, id: CommandId, result: &Result<Reply, BackendError>) {
-        let Some(at) = self
-            .outbox
-            .iter()
-            .position(|o| o.command == Some(id) && !matches!(o.delivery, Delivery::Failed(_)))
-        else {
+        let Some(at) = self.outbox.iter().position(|o| {
+            o.command == Some(id) && matches!(o.delivery, Delivery::Sending | Delivery::Queued)
+        }) else {
             return;
         };
         let why = match result {
@@ -245,20 +260,32 @@ impl Messages {
                 id,
                 seq,
                 created_at_ms,
+                channel,
+                next_post_at_ms: _,
             })) => {
                 let out = self.outbox.remove(at);
                 self.sent.push((out.channel, out.local_id, *id));
                 // Shown in its place now (its push, if it came first,
-                // already is: kept once).
+                // already is: kept once). A new forum post's is in the
+                // post (`channel`), not the forum.
                 self.changed.entry(out.channel).or_default();
-                self.live(ChatMessage {
-                    channel_id: out.channel,
-                    id: *id,
-                    seq: *seq,
-                    author_id: out.author,
-                    kind: MessageKind::Text(out.text),
-                    created_at_ms: *created_at_ms,
-                });
+                let mut m = ChatMessage::new(
+                    *channel,
+                    *id,
+                    *seq,
+                    out.author,
+                    MessageKind::Text(out.text),
+                    *created_at_ms,
+                );
+                m.reply_to = out.options.reply_to;
+                self.live(m);
+                return;
+            }
+            Ok(Reply::Messaging(MessagingReply::MessageHeld { id, .. })) => {
+                if let Some(o) = self.outbox.get_mut(at) {
+                    o.delivery = Delivery::Held(*id);
+                    self.changed.entry(o.channel).or_default();
+                }
                 return;
             }
             Ok(_) => BackendError::NotUnderstood,
@@ -270,5 +297,30 @@ impl Messages {
             self.changed.entry(o.channel).or_default();
         }
         self.failed.push(why);
+    }
+
+    /// A moderator decided on a message held for review: approved, it
+    /// arrives as a message (pushed) and leaves the outbox; rejected, it
+    /// stays with why until discarded.
+    pub(super) fn held_decided(&mut self, held: &HeldMessage) {
+        let Some(at) = self
+            .outbox
+            .iter()
+            .position(|o| o.delivery == Delivery::Held(held.id))
+        else {
+            return;
+        };
+        let channel = match held.status {
+            HeldStatus::Pending => return,
+            HeldStatus::Approved => self.outbox.remove(at).channel,
+            HeldStatus::Rejected => match self.outbox.get_mut(at) {
+                Some(o) => {
+                    o.delivery = Delivery::Rejected(held.reason.clone());
+                    o.channel
+                }
+                None => return,
+            },
+        };
+        self.changed.entry(channel).or_default();
     }
 }

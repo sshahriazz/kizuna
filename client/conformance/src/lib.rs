@@ -52,7 +52,10 @@ use kizuna_contract_conversation::{
 };
 use kizuna_contract_directory::{self as directory, discover};
 use kizuna_contract_identity::{people, preferences, presence, profiles, sessions, status};
-use kizuna_contract_messaging as messaging;
+use kizuna_contract_messaging::{
+    self as messaging, drafts, edits, held, pins, reactions, saved, scheduled,
+    search as message_search, stats, typing,
+};
 
 /// One scenario: what it is called, the commands it is about, and what it
 /// does with a fresh world.
@@ -71,9 +74,8 @@ pub fn scenarios() -> Vec<Scenario> {
 }
 
 /// Every command the client speaks to a server, by its wire name: each
-/// must be sent by some scenario. [`MessagingCommand::Post`] is not one:
-/// the simulation's alone, the server has no such command.
-pub const COMMANDS: [&str; 58] = [
+/// must be sent by some scenario.
+pub const COMMANDS: [&str; 82] = [
     "gateway.ping",
     sessions::FETCH_SESSIONS,
     sessions::REVOKE_SESSION,
@@ -132,15 +134,38 @@ pub const COMMANDS: [&str; 58] = [
     messaging::SUBSCRIBE_CHANNELS,
     messaging::SEND_MESSAGE,
     messaging::FETCH_HISTORY,
+    messaging::FETCH_CHANNEL_DELTAS,
+    edits::EDIT_MESSAGE,
+    edits::DELETE_MESSAGE,
+    edits::FETCH_REVISIONS,
+    reactions::ADD_REACTION,
+    reactions::REMOVE_REACTION,
+    reactions::FETCH_REACTIONS,
+    pins::PIN_MESSAGE,
+    pins::UNPIN_MESSAGE,
+    pins::FETCH_PINS,
+    saved::SET_SAVED,
+    saved::FETCH_SAVED,
+    scheduled::SCHEDULE_MESSAGE,
+    scheduled::RESCHEDULE_MESSAGE,
+    scheduled::CANCEL_SCHEDULED_MESSAGE,
+    scheduled::FETCH_SCHEDULED,
+    held::FETCH_HELD_MESSAGES,
+    held::REVIEW_HELD_MESSAGE,
+    typing::START_TYPING,
+    drafts::UPDATE_DRAFT,
+    drafts::FETCH_DRAFTS,
+    drafts::FETCH_DRAFT,
+    stats::FETCH_WORKSPACE_STATS,
+    message_search::SEARCH_MESSAGES,
 ];
 
-/// `command`'s wire name; `None` for the simulation's own
-/// ([`MessagingCommand::Post`]). Every variant is named here, so a new
-/// command fails to compile until it is (and, through [`COMMANDS`], until a
+/// `command`'s wire name. Every variant is named here, so a new command
+/// fails to compile until it is (and, through [`COMMANDS`], until a
 /// scenario sends it).
 #[must_use]
-pub fn command_name(command: &Command) -> Option<&'static str> {
-    Some(match command {
+pub fn command_name(command: &Command) -> &'static str {
+    match command {
         Command::Ping => "gateway.ping",
         Command::Identity(c) => match c {
             IdentityCommand::FetchSessions => sessions::FETCH_SESSIONS,
@@ -202,13 +227,41 @@ pub fn command_name(command: &Command) -> Option<&'static str> {
             ConversationCommand::SetForumTags { .. } => forums::SET_FORUM_TAGS,
             ConversationCommand::UpdateForumPost(_) => forums::UPDATE_FORUM_POST,
         },
-        Command::Messaging(c) => match c {
-            MessagingCommand::Post { .. } => return None,
-            MessagingCommand::SubscribeChannels { .. } => messaging::SUBSCRIBE_CHANNELS,
-            MessagingCommand::SendMessage { .. } => messaging::SEND_MESSAGE,
-            MessagingCommand::FetchHistory { .. } => messaging::FETCH_HISTORY,
-        },
-    })
+        Command::Messaging(c) => messaging_name(c),
+    }
+}
+
+fn messaging_name(command: &MessagingCommand) -> &'static str {
+    use MessagingCommand as C;
+    match command {
+        C::SubscribeChannels { .. } => messaging::SUBSCRIBE_CHANNELS,
+        C::SendMessage { .. } => messaging::SEND_MESSAGE,
+        C::FetchHistory { .. } => messaging::FETCH_HISTORY,
+        C::FetchChannelDeltas { .. } => messaging::FETCH_CHANNEL_DELTAS,
+        C::EditMessage { .. } => edits::EDIT_MESSAGE,
+        C::DeleteMessage { .. } => edits::DELETE_MESSAGE,
+        C::FetchRevisions(_) => edits::FETCH_REVISIONS,
+        C::AddReaction { .. } => reactions::ADD_REACTION,
+        C::RemoveReaction { .. } => reactions::REMOVE_REACTION,
+        C::FetchReactions(_) => reactions::FETCH_REACTIONS,
+        C::PinMessage { .. } => pins::PIN_MESSAGE,
+        C::UnpinMessage { .. } => pins::UNPIN_MESSAGE,
+        C::FetchPins { .. } => pins::FETCH_PINS,
+        C::SetSaved(_) => saved::SET_SAVED,
+        C::FetchSaved(_) => saved::FETCH_SAVED,
+        C::ScheduleMessage { .. } => scheduled::SCHEDULE_MESSAGE,
+        C::RescheduleMessage { .. } => scheduled::RESCHEDULE_MESSAGE,
+        C::CancelScheduledMessage { .. } => scheduled::CANCEL_SCHEDULED_MESSAGE,
+        C::FetchScheduled => scheduled::FETCH_SCHEDULED,
+        C::FetchHeldMessages(_) => held::FETCH_HELD_MESSAGES,
+        C::ReviewHeldMessage { .. } => held::REVIEW_HELD_MESSAGE,
+        C::StartTyping { .. } => typing::START_TYPING,
+        C::UpdateDraft(_) => drafts::UPDATE_DRAFT,
+        C::FetchDrafts => drafts::FETCH_DRAFTS,
+        C::FetchDraft { .. } => drafts::FETCH_DRAFT,
+        C::FetchWorkspaceStats { .. } => stats::FETCH_WORKSPACE_STATS,
+        C::SearchMessages(_) => message_search::SEARCH_MESSAGES,
+    }
 }
 
 /// What a run found: each scenario's result, and which commands were sent.

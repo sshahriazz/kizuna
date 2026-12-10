@@ -202,7 +202,7 @@ impl Channels {
             | Push::PreferencesUpdated(_)
             | Push::WorkspaceCreated(_)
             | Push::WorkspaceJoined(_)
-            | Push::MessagePosted(_)
+            | Push::MessagePosted(..)
             | Push::LayoutUpdated(_)
             | Push::ProfileUpdated(_)
             | Push::PresenceChanged(_)
@@ -216,7 +216,21 @@ impl Channels {
             | Push::ThreadFollowing(_)
             | Push::ForumPostCreated(_)
             | Push::ForumPostUpdated(_)
-            | Push::ForumTagsUpdated(_) => None,
+            | Push::ForumTagsUpdated(_)
+            | Push::MessageEdited(_)
+            | Push::MessageDeleted(_)
+            | Push::ReactionAdded(_)
+            | Push::ReactionRemoved(_)
+            | Push::MessagePinned(_)
+            | Push::MessageUnpinned(_)
+            | Push::SavedUpdated(_)
+            | Push::ScheduledUpdated(_)
+            | Push::HeldMessageUpdated(_)
+            | Push::ThreadStarted(_)
+            | Push::ThreadUpdated(_)
+            | Push::TypingStarted(_)
+            | Push::DraftUpdated(_)
+            | Push::LinkCardsUpdated(_) => None,
         }
     }
 
