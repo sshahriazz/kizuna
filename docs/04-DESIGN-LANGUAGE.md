@@ -2176,7 +2176,7 @@ Tags never truncate. Motion: none. Icons: none.
 
 #### Key cap
 
-Minimum width and height `size-badge`, padding `space-1` at the sides, `radius-xs`, `bg-control` with a `line-text` edge in `border-subtle`; `micro` in `text-secondary`. Keys are written the way each OS writes them (§11.2) and spoken as words ("Command K"). Used in tooltips, the shortcut sheet, field triggers and the quick switcher's footer. Built in K16 (`shortcuts::KeyCap`): where its control carries the keys (`aria-keyshortcuts`: tooltips, field triggers) a cap is only drawn; where nothing else names them (the shortcut sheet's rows) it is a label spoken as words (`KeyCap::spoken`).
+Minimum width and height `size-badge`, padding `space-1` at the sides, `radius-xs`, `bg-control` with a `line-text` edge in `border-subtle`; `micro` in `text-secondary`. Keys are written the way each OS writes them (§11.2) and spoken as words ("Command K"). Used in tooltips, the shortcut sheet, field triggers and the quick switcher's footer. Built in K16 (`shortcuts::KeyCap`): where its control carries the keys (`aria-keyshortcuts`: tooltips, field triggers) a cap is only drawn; where nothing else names them it is a label spoken as words (`KeyCap::spoken`). The shortcut sheet's rows are options named with their keys in words ("Show keyboard shortcuts, Command Slash"), so their caps are only drawn (K23, 2026-12-10).
 
 #### Chips
 
