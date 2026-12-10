@@ -153,6 +153,7 @@ Columns: result, foreground, background, foreground hex, background hex, ratio, 
  PASS danger-text          bg-raised                          #b62a12 #fefdff   6.22  4.5
  PASS danger-text          bg-overlay                         #b62a12 #ffffff   6.31  4.5
  PASS danger-text          bg-hover@danger-bg                 #b62a12 #f1dad9   4.74  4.5
+ PASS danger-text          bg-hover@bg-overlay                #b62a12 #f1eef2   5.48  4.5
  PASS danger-solid         bg-app                             #c8331a #fdfbff   5.18  3.0
  PASS danger-solid         bg-sidebar                         #c8331a #f8f4fc   4.90  3.0
  PASS danger-solid         bg-raised                          #c8331a #fefdff   5.25  3.0
@@ -280,6 +281,7 @@ Columns: result, foreground, background, foreground hex, background hex, ratio, 
  PASS focus-ring           bg-overlay                         #cc1182 #ffffff   5.29  3.0
  PASS focus-ring           bg-selected                        #cc1182 #ffdcea   4.20  3.0
  PASS focus-ring           mention-bg                         #cc1182 #fff2f7   4.86  3.0
+ PASS focus-ring           bg-hover@bg-overlay                #cc1182 #f1eef2   4.60  3.0
  PASS accent-solid         bg-app                             #cc1182 #fdfbff   5.14  3.0
  PASS accent-solid         bg-rail                            #cc1182 #f2ecf6   4.56  3.0
  PASS accent-solid         bg-sidebar                         #cc1182 #f8f4fc   4.87  3.0
@@ -308,7 +310,7 @@ Columns: result, foreground, background, foreground hex, background hex, ratio, 
  PASS presence-offline     bg-app                             #857c8c #fdfbff   3.88  3.0
  PASS presence-offline     bg-raised                          #857c8c #fefdff   3.94  3.0
  PASS presence-offline     bg-overlay                         #857c8c #ffffff   3.99  3.0
-Light                  301 of 301 pass
+Light                  303 of 303 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #f7ebff #110a15  16.96  4.5
@@ -457,6 +459,7 @@ Light                  301 of 301 pass
  PASS danger-text          bg-raised                          #fca391 #221d25   8.49  4.5
  PASS danger-text          bg-overlay                         #fca391 #29242d   7.79  4.5
  PASS danger-text          bg-hover@danger-bg                 #fca391 #4a1b15   7.39  4.5
+ PASS danger-text          bg-hover@bg-overlay                #fca391 #38333c   6.32  4.5
  PASS danger-solid         bg-app                             #cd422a #1a161c   3.75  3.0
  PASS danger-solid         bg-sidebar                         #cd422a #131114   3.94  3.0
  PASS danger-solid         bg-raised                          #cd422a #221d25   3.47  3.0
@@ -584,6 +587,7 @@ Light                  301 of 301 pass
  PASS focus-ring           bg-overlay                         #f978b6 #29242d   6.06  3.0
  PASS focus-ring           bg-selected                        #f978b6 #4a012c   6.30  3.0
  PASS focus-ring           mention-bg                         #f978b6 #2f041b   7.27  3.0
+ PASS focus-ring           bg-hover@bg-overlay                #f978b6 #38333c   4.92  3.0
  PASS accent-solid         bg-app                             #f978b6 #1a161c   7.14  3.0
  PASS accent-solid         bg-rail                            #f978b6 #110a15   7.78  3.0
  PASS accent-solid         bg-sidebar                         #f978b6 #131114   7.50  3.0
@@ -612,7 +616,7 @@ Light                  301 of 301 pass
  PASS presence-offline     bg-app                             #8b8292 #1a161c   4.85  3.0
  PASS presence-offline     bg-raised                          #8b8292 #221d25   4.49  3.0
  PASS presence-offline     bg-overlay                         #8b8292 #29242d   4.12  3.0
-Dark                   301 of 301 pass
+Dark                   303 of 303 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #0f0813 #f8f4fc  18.17  7.0
@@ -761,6 +765,7 @@ Dark                   301 of 301 pass
  PASS danger-text          bg-raised                          #861501 #ffffff   9.90  7.0
  PASS danger-text          bg-overlay                         #861501 #ffffff   9.90  7.0
  PASS danger-text          bg-hover@danger-bg                 #861501 #eed6d7   7.18  7.0
+ PASS danger-text          bg-hover@bg-overlay                #861501 #eeeaef   8.32  7.0
  PASS danger-solid         bg-app                             #971d08 #ffffff   8.42  4.5
  PASS danger-solid         bg-sidebar                         #971d08 #fdfbff   8.18  4.5
  PASS danger-solid         bg-raised                          #971d08 #ffffff   8.42  4.5
@@ -888,6 +893,7 @@ Dark                   301 of 301 pass
  PASS focus-ring           bg-overlay                         #810850 #ffffff  10.08  4.5
  PASS focus-ring           bg-selected                        #810850 #ffe7f0   8.61  4.5
  PASS focus-ring           mention-bg                         #810850 #fff2f7   9.26  4.5
+ PASS focus-ring           bg-hover@bg-overlay                #810850 #eeeaef   8.47  4.5
  PASS accent-solid         bg-app                             #8b0657 #ffffff   9.29  4.5
  PASS accent-solid         bg-rail                            #8b0657 #f8f4fc   8.55  4.5
  PASS accent-solid         bg-sidebar                         #8b0657 #fdfbff   9.03  4.5
@@ -916,7 +922,7 @@ Dark                   301 of 301 pass
  PASS presence-offline     bg-app                             #56505b #ffffff   7.79  4.5
  PASS presence-offline     bg-raised                          #56505b #ffffff   7.79  4.5
  PASS presence-offline     bg-overlay                         #56505b #ffffff   7.79  4.5
-High contrast light    301 of 301 pass
+High contrast light    303 of 303 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -1065,6 +1071,7 @@ High contrast light    301 of 301 pass
  PASS danger-text          bg-raised                          #ffbfb2 #150e19  12.04  7.0
  PASS danger-text          bg-overlay                         #ffbfb2 #1c1521  11.32  7.0
  PASS danger-text          bg-hover@danger-bg                 #ffbfb2 #542722   7.90  7.0
+ PASS danger-text          bg-hover@bg-overlay                #ffbfb2 #37303c   8.09  7.0
  PASS danger-solid         bg-app                             #ff9782 #0a050d   9.61  4.5
  PASS danger-solid         bg-sidebar                         #ff9782 #000000  10.00  4.5
  PASS danger-solid         bg-raised                          #ff9782 #150e19   9.02  4.5
@@ -1192,6 +1199,7 @@ High contrast light    301 of 301 pass
  PASS focus-ring           bg-overlay                         #ffbfda #1c1521  11.64  4.5
  PASS focus-ring           bg-selected                        #ffbfda #501f37   8.61  4.5
  PASS focus-ring           mention-bg                         #ffbfda #310f20  11.25  4.5
+ PASS focus-ring           bg-hover@bg-overlay                #ffbfda #37303c   8.31  4.5
  PASS accent-solid         bg-app                             #ffafd1 #0a050d  11.83  4.5
  PASS accent-solid         bg-rail                            #ffafd1 #000000  12.30  4.5
  PASS accent-solid         bg-sidebar                         #ffafd1 #000000  12.30  4.5
@@ -1220,9 +1228,9 @@ High contrast light    301 of 301 pass
  PASS presence-offline     bg-app                             #b5aebb #0a050d   9.36  4.5
  PASS presence-offline     bg-raised                          #b5aebb #150e19   8.78  4.5
  PASS presence-offline     bg-overlay                         #b5aebb #1c1521   8.26  4.5
-High contrast dark     301 of 301 pass
+High contrast dark     303 of 303 pass
 
-matsuri: 1204 of 1204 pairs pass; 83 tokens, 4 themes; 0 fail.
+matsuri: 1212 of 1212 pairs pass; 83 tokens, 4 themes; 0 fail.
 
 ######## washi
 
@@ -1373,6 +1381,7 @@ matsuri: 1204 of 1204 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS danger-text          bg-raised                          #a8372e #fffdfa   6.36  4.5
  PASS danger-text          bg-overlay                         #a8372e #fffffe   6.46  4.5
  PASS danger-text          bg-hover@danger-bg                 #a8372e #f4e0db   5.09  4.5
+ PASS danger-text          bg-hover@bg-overlay                #a8372e #f4f3f2   5.83  4.5
  PASS danger-solid         bg-app                             #bd3931 #fefaf7   5.33  3.0
  PASS danger-solid         bg-sidebar                         #bd3931 #faf5ef   5.11  3.0
  PASS danger-solid         bg-raised                          #bd3931 #fffdfa   5.45  3.0
@@ -1500,6 +1509,7 @@ matsuri: 1204 of 1204 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS focus-ring           bg-overlay                         #007c79 #fffffe   5.05  3.0
  PASS focus-ring           bg-selected                        #007c79 #cff0ee   4.17  3.0
  PASS focus-ring           mention-bg                         #007c79 #eaf9f8   4.67  3.0
+ PASS focus-ring           bg-hover@bg-overlay                #007c79 #f4f3f2   4.56  3.0
  PASS accent-solid         bg-app                             #007c79 #fefaf7   4.86  3.0
  PASS accent-solid         bg-rail                            #007c79 #f4eee7   4.38  3.0
  PASS accent-solid         bg-sidebar                         #007c79 #faf5ef   4.66  3.0
@@ -1528,7 +1538,7 @@ matsuri: 1204 of 1204 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS presence-offline     bg-app                             #877f75 #fefaf7   3.80  3.0
  PASS presence-offline     bg-raised                          #877f75 #fffdfa   3.89  3.0
  PASS presence-offline     bg-overlay                         #877f75 #fffffe   3.94  3.0
-Light                  301 of 301 pass
+Light                  303 of 303 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #f2ece4 #0e0c09  16.64  4.5
@@ -1677,6 +1687,7 @@ Light                  301 of 301 pass
  PASS danger-text          bg-raised                          #f8a59a #211d18   8.65  4.5
  PASS danger-text          bg-overlay                         #f8a59a #28241e   7.96  4.5
  PASS danger-text          bg-hover@danger-bg                 #f8a59a #411c18   7.72  4.5
+ PASS danger-text          bg-hover@bg-overlay                #f8a59a #34302a   6.77  4.5
  PASS danger-solid         bg-app                             #c0453b #191512   3.59  3.0
  PASS danger-solid         bg-sidebar                         #c0453b #12100e   3.76  3.0
  PASS danger-solid         bg-raised                          #c0453b #211d18   3.32  3.0
@@ -1804,6 +1815,7 @@ Light                  301 of 301 pass
  PASS focus-ring           bg-overlay                         #48c7c3 #28241e   7.52  3.0
  PASS focus-ring           bg-selected                        #48c7c3 #002b2a   7.42  3.0
  PASS focus-ring           mention-bg                         #48c7c3 #011b1a   8.72  3.0
+ PASS focus-ring           bg-hover@bg-overlay                #48c7c3 #34302a   6.39  3.0
  PASS accent-solid         bg-app                             #48c7c3 #191512   8.84  3.0
  PASS accent-solid         bg-rail                            #48c7c3 #0e0c09   9.52  3.0
  PASS accent-solid         bg-sidebar                         #48c7c3 #12100e   9.25  3.0
@@ -1832,7 +1844,7 @@ Light                  301 of 301 pass
  PASS presence-offline     bg-app                             #877f75 #191512   4.60  3.0
  PASS presence-offline     bg-raised                          #877f75 #211d18   4.25  3.0
  PASS presence-offline     bg-overlay                         #877f75 #28241e   3.91  3.0
-Dark                   301 of 301 pass
+Dark                   303 of 303 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #0e0b07 #faf5ef  18.11  7.0
@@ -1981,6 +1993,7 @@ Dark                   301 of 301 pass
  PASS danger-text          bg-raised                          #791a16 #ffffff  10.65  7.0
  PASS danger-text          bg-overlay                         #791a16 #ffffff  10.65  7.0
  PASS danger-text          bg-hover@danger-bg                 #791a16 #ebd7d2   7.70  7.0
+ PASS danger-text          bg-hover@bg-overlay                #791a16 #ebe9e8   8.80  7.0
  PASS danger-solid         bg-app                             #94221d #ffffff   8.38  4.5
  PASS danger-solid         bg-sidebar                         #94221d #fefaf7   8.07  4.5
  PASS danger-solid         bg-raised                          #94221d #ffffff   8.38  4.5
@@ -2108,6 +2121,7 @@ Dark                   301 of 301 pass
  PASS focus-ring           bg-overlay                         #005351 #ffffff   8.91  4.5
  PASS focus-ring           bg-selected                        #005351 #dcf5f4   7.81  4.5
  PASS focus-ring           mention-bg                         #005351 #eaf9f8   8.24  4.5
+ PASS focus-ring           bg-hover@bg-overlay                #005351 #ebe9e8   7.37  4.5
  PASS accent-solid         bg-app                             #005351 #ffffff   8.91  4.5
  PASS accent-solid         bg-rail                            #005351 #faf5ef   8.22  4.5
  PASS accent-solid         bg-sidebar                         #005351 #fefaf7   8.59  4.5
@@ -2136,7 +2150,7 @@ Dark                   301 of 301 pass
  PASS presence-offline     bg-app                             #56524d #ffffff   7.75  4.5
  PASS presence-offline     bg-raised                          #56524d #ffffff   7.75  4.5
  PASS presence-offline     bg-overlay                         #56524d #ffffff   7.75  4.5
-High contrast light    301 of 301 pass
+High contrast light    303 of 303 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -2285,6 +2299,7 @@ High contrast light    301 of 301 pass
  PASS danger-text          bg-raised                          #ffbfb6 #14110e  11.99  7.0
  PASS danger-text          bg-overlay                         #ffbfb6 #181512  11.59  7.0
  PASS danger-text          bg-hover@danger-bg                 #ffbfb6 #4e2b27   7.88  7.0
+ PASS danger-text          bg-hover@bg-overlay                #ffbfb6 #33302d   8.35  7.0
  PASS danger-solid         bg-app                             #fb998c #090705   9.61  4.5
  PASS danger-solid         bg-sidebar                         #fb998c #000000  10.04  4.5
  PASS danger-solid         bg-raised                          #fb998c #14110e   8.99  4.5
@@ -2412,6 +2427,7 @@ High contrast light    301 of 301 pass
  PASS focus-ring           bg-overlay                         #81ede8 #181512  13.17  4.5
  PASS focus-ring           bg-selected                        #81ede8 #023634   9.63  4.5
  PASS focus-ring           mention-bg                         #81ede8 #02201f  12.38  4.5
+ PASS focus-ring           bg-hover@bg-overlay                #81ede8 #33302d   9.50  4.5
  PASS accent-solid         bg-app                             #7be6e2 #090705  13.66  4.5
  PASS accent-solid         bg-rail                            #7be6e2 #000000  14.26  4.5
  PASS accent-solid         bg-sidebar                         #7be6e2 #000000  14.26  4.5
@@ -2440,9 +2456,9 @@ High contrast light    301 of 301 pass
  PASS presence-offline     bg-app                             #b5b0aa #090705   9.34  4.5
  PASS presence-offline     bg-raised                          #b5b0aa #14110e   8.74  4.5
  PASS presence-offline     bg-overlay                         #b5b0aa #181512   8.45  4.5
-High contrast dark     301 of 301 pass
+High contrast dark     303 of 303 pass
 
-washi: 1204 of 1204 pairs pass; 83 tokens, 4 themes; 0 fail.
+washi: 1212 of 1212 pairs pass; 83 tokens, 4 themes; 0 fail.
 
 ######## sumi
 
@@ -2593,6 +2609,7 @@ washi: 1204 of 1204 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS danger-text          bg-raised                          #af2938 #fefeff   6.52  4.5
  PASS danger-text          bg-overlay                         #af2938 #ffffff   6.57  4.5
  PASS danger-text          bg-hover@danger-bg                 #af2938 #f1dfdf   5.12  4.5
+ PASS danger-text          bg-hover@bg-overlay                #af2938 #f1f1f1   5.82  4.5
  PASS danger-solid         bg-app                             #c1253b #fcfeff   5.77  3.0
  PASS danger-solid         bg-sidebar                         #c1253b #f6f8fa   5.49  3.0
  PASS danger-solid         bg-raised                          #c1253b #fefeff   5.80  3.0
@@ -2720,6 +2737,7 @@ washi: 1204 of 1204 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS focus-ring           bg-overlay                         #a84800 #ffffff   5.85  3.0
  PASS focus-ring           bg-selected                        #a84800 #e1e3e5   4.54  3.0
  PASS focus-ring           mention-bg                         #a84800 #fff6f1   5.49  3.0
+ PASS focus-ring           bg-hover@bg-overlay                #a84800 #f1f1f1   5.18  3.0
  PASS accent-solid         bg-app                             #de6100 #fcfeff   3.57  3.0
  PASS accent-solid         bg-rail                            #de6100 #eff1f3   3.19  3.0
  PASS accent-solid         bg-sidebar                         #de6100 #f6f8fa   3.39  3.0
@@ -2748,7 +2766,7 @@ washi: 1204 of 1204 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS presence-offline     bg-app                             #838789 #fcfeff   3.58  3.0
  PASS presence-offline     bg-raised                          #838789 #fefeff   3.60  3.0
  PASS presence-offline     bg-overlay                         #838789 #ffffff   3.63  3.0
-Light                  301 of 301 pass
+Light                  303 of 303 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #eceff1 #070708  17.43  4.5
@@ -2897,6 +2915,7 @@ Light                  301 of 301 pass
  PASS danger-text          bg-raised                          #f98e8f #161718   7.94  4.5
  PASS danger-text          bg-overlay                         #f98e8f #1c1e1f   7.41  4.5
  PASS danger-text          bg-hover@danger-bg                 #f98e8f #38171a   7.12  4.5
+ PASS danger-text          bg-hover@bg-overlay                #f98e8f #292b2c   6.30  4.5
  PASS danger-solid         bg-app                             #c83846 #101112   3.70  3.0
  PASS danger-solid         bg-sidebar                         #c83846 #0a0b0c   3.86  3.0
  PASS danger-solid         bg-raised                          #c83846 #161718   3.51  3.0
@@ -3024,6 +3043,7 @@ Light                  301 of 301 pass
  PASS focus-ring           bg-overlay                         #f7721a #1c1e1f   5.88  3.0
  PASS focus-ring           bg-selected                        #f7721a #2b2d2e   4.86  3.0
  PASS focus-ring           mention-bg                         #f7721a #210900   6.68  3.0
+ PASS focus-ring           bg-hover@bg-overlay                #f7721a #292b2c   5.00  3.0
  PASS accent-solid         bg-app                             #f7721a #101112   6.64  3.0
  PASS accent-solid         bg-rail                            #f7721a #070708   7.07  3.0
  PASS accent-solid         bg-sidebar                         #f7721a #0a0b0c   6.92  3.0
@@ -3052,7 +3072,7 @@ Light                  301 of 301 pass
  PASS presence-offline     bg-app                             #838789 #101112   5.21  3.0
  PASS presence-offline     bg-raised                          #838789 #161718   4.95  3.0
  PASS presence-offline     bg-overlay                         #838789 #1c1e1f   4.62  3.0
-Dark                   301 of 301 pass
+Dark                   303 of 303 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #000000 #f6f8fa  19.73  7.0
@@ -3201,6 +3221,7 @@ Dark                   301 of 301 pass
  PASS danger-text          bg-raised                          #860f23 #ffffff   9.97  7.0
  PASS danger-text          bg-overlay                         #860f23 #ffffff   9.97  7.0
  PASS danger-text          bg-hover@danger-bg                 #860f23 #e7d6d5   7.11  7.0
+ PASS danger-text          bg-hover@bg-overlay                #860f23 #e7e7e7   8.06  7.0
  PASS danger-solid         bg-app                             #97182b #ffffff   8.46  4.5
  PASS danger-solid         bg-sidebar                         #97182b #fcfeff   8.37  4.5
  PASS danger-solid         bg-raised                          #97182b #ffffff   8.46  4.5
@@ -3328,6 +3349,7 @@ Dark                   301 of 301 pass
  PASS focus-ring           bg-overlay                         #753000 #ffffff   9.64  4.5
  PASS focus-ring           bg-selected                        #753000 #d7d9db   6.81  4.5
  PASS focus-ring           mention-bg                         #753000 #fff6f1   9.04  4.5
+ PASS focus-ring           bg-hover@bg-overlay                #753000 #e7e7e7   7.79  4.5
  PASS accent-solid         bg-app                             #863800 #ffffff   8.14  4.5
  PASS accent-solid         bg-rail                            #863800 #f6f8fa   7.65  4.5
  PASS accent-solid         bg-sidebar                         #863800 #fcfeff   8.05  4.5
@@ -3356,7 +3378,7 @@ Dark                   301 of 301 pass
  PASS presence-offline     bg-app                             #505355 #ffffff   7.75  4.5
  PASS presence-offline     bg-raised                          #505355 #ffffff   7.75  4.5
  PASS presence-offline     bg-overlay                         #505355 #ffffff   7.75  4.5
-High contrast light    301 of 301 pass
+High contrast light    303 of 303 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -3505,6 +3527,7 @@ High contrast light    301 of 301 pass
  PASS danger-text          bg-raised                          #ffb4b3 #0e1011  11.29  7.0
  PASS danger-text          bg-overlay                         #ffb4b3 #151617  10.73  7.0
  PASS danger-text          bg-hover@danger-bg                 #ffb4b3 #492b2e   7.45  7.0
+ PASS danger-text          bg-hover@bg-overlay                #ffb4b3 #353637   7.17  7.0
  PASS danger-solid         bg-app                             #f98e8f #000000   9.29  4.5
  PASS danger-solid         bg-sidebar                         #f98e8f #000000   9.29  4.5
  PASS danger-solid         bg-raised                          #f98e8f #0e1011   8.44  4.5
@@ -3632,6 +3655,7 @@ High contrast light    301 of 301 pass
  PASS focus-ring           bg-overlay                         #ffb895 #151617  10.82  4.5
  PASS focus-ring           bg-selected                        #ffb895 #313335   7.58  4.5
  PASS focus-ring           mention-bg                         #ffb895 #2b1307  10.46  4.5
+ PASS focus-ring           bg-hover@bg-overlay                #ffb895 #353637   7.23  4.5
  PASS accent-solid         bg-app                             #ffa477 #000000  10.83  4.5
  PASS accent-solid         bg-rail                            #ffa477 #000000  10.83  4.5
  PASS accent-solid         bg-sidebar                         #ffa477 #000000  10.83  4.5
@@ -3660,6 +3684,6 @@ High contrast light    301 of 301 pass
  PASS presence-offline     bg-app                             #afb1b3 #000000   9.76  4.5
  PASS presence-offline     bg-raised                          #afb1b3 #0e1011   8.87  4.5
  PASS presence-offline     bg-overlay                         #afb1b3 #151617   8.42  4.5
-High contrast dark     301 of 301 pass
+High contrast dark     303 of 303 pass
 
-sumi: 1204 of 1204 pairs pass; 83 tokens, 4 themes; 0 fail.
+sumi: 1212 of 1212 pairs pass; 83 tokens, 4 themes; 0 fail.

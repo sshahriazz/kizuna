@@ -221,6 +221,9 @@ def checks():
         c += [(f"{s}-text", bg, TEXT) for bg in (f"{s}-bg", "bg-app", "bg-raised", "bg-overlay")]
         if s == "danger":  # a failed message: "Couldn't send." on its hovered tint
             c += [("danger-text", "bg-hover@danger-bg", TEXT)]
+            # A destructive menu row, highlighted or pressed: it keeps bg-hover while pressed, as
+            # danger-text on bg-pressed misses 7:1 in high-contrast dark (§9.9 Menu).
+            c += [("danger-text", "bg-hover@bg-overlay", TEXT)]
         c += [(f"{s}-solid", bg, UI) for bg in ("bg-app", "bg-sidebar", "bg-raised")]
         if s == "danger":  # a text field's error edge, on the field's own surface (§10.3)
             c += [("danger-solid", "bg-sunken", UI)]
@@ -233,6 +236,8 @@ def checks():
     c += [(f"name-{k}", bg, TEXT) for k in keys for bg in MESSAGE]
     c += [("border-control", bg, UI) for bg in SURFACES] + [("text-header-glyph", "bg-app", UI)]
     c += [("focus-ring", bg, UI) for bg in SURFACES + ["bg-selected", "mention-bg"]]
+    # The ring inside a menu's or list box's highlighted row (§9.9 Menu, §10.3 Rows).
+    c += [("focus-ring", "bg-hover@bg-overlay", UI)]
     c += [("accent-solid", bg, UI) for bg in ("bg-app", "bg-rail", "bg-sidebar", "bg-raised", "mention-bg")]
     c += [("unread-dot", bg, UI) for bg in ("bg-rail", "bg-sidebar", "bg-selected")]
     c += [("badge-text", "badge-bg", TEXT)] + [("badge-bg", bg, UI) for bg in ("bg-rail", "bg-sidebar", "bg-selected")]

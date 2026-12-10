@@ -55,6 +55,7 @@ pub struct Layer {
     container: FocusHandle,
     on_dismiss: OnDismiss,
     outside_closes: bool,
+    nested: bool,
     place: Place,
     role: Option<(Role, SharedString)>,
     panel: Option<AnyElement>,
@@ -78,6 +79,7 @@ impl Layer {
             container: container.clone(),
             on_dismiss,
             outside_closes: true,
+            nested: false,
             place: Place::Centred,
             role: None,
             panel: None,
@@ -95,6 +97,15 @@ impl Layer {
     #[must_use]
     pub const fn keep_on_outside_press(mut self) -> Self {
         self.outside_closes = false;
+        self
+    }
+
+    /// Drawn over an open overlay whose layer already holds the window (a submenu over its
+    /// menu): no layer of its own, so the overlay under it keeps its hover and its presses, and
+    /// a press outside both reaches that one's layer, which closes it (and this with it).
+    #[must_use]
+    pub const fn within_overlay(mut self) -> Self {
+        self.nested = true;
         self
     }
 
@@ -121,7 +132,7 @@ impl Layer {
         if stage.is_gone() || self.shown.is_gone() {
             return Empty.into_any_element();
         }
-        let blocks = self.kind.takes_focus() && stage.open;
+        let blocks = self.kind.takes_focus() && stage.open && !self.nested;
         let panel = self.panel.take();
         let wrapper = self.wrapper(panel, stage);
         let content = match self.place {

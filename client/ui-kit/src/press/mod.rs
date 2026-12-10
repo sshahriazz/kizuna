@@ -75,6 +75,16 @@ type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 type OnHover = Box<dyn Fn(&bool, &mut Window, &mut App)>;
 type A11yChildren = Box<dyn FnOnce(&mut A11ySubtreeBuilder)>;
 
+/// What a control opens ([`Press::popup`]): a menu (a menu button) or a list box.
+///
+/// GPUI 0.3.16 has no `aria-haspopup` (AccessKit's `has_popup` isn't reachable from an
+/// element), so the kind is not announced yet; the control is heard collapsed or expanded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Popup {
+    Menu,
+    ListBox,
+}
+
 /// What every interactive component holds besides its look: its focus, its states and its
 /// handlers. Components implement the shared traits by handing the value on to it.
 #[derive(Default)]
@@ -85,6 +95,9 @@ pub struct Press {
     focusable_when_disabled: bool,
     /// Its looks and ring are drawn on a part inside it ([`part`]), not on itself.
     on_part: bool,
+    shows_focus: bool,
+    popup: Option<Popup>,
+    expanded: bool,
     selected: Option<bool>,
     toggle: Option<ToggleState>,
     on_click: Option<OnClick>,
@@ -117,6 +130,31 @@ impl Press {
     #[must_use]
     pub const fn ring_on_part(mut self) -> Self {
         self.on_part = true;
+        self
+    }
+
+    /// Draws the keyboard focus ring at rest although focus sits on an ancestor that names
+    /// this control its active descendant: a list box's current option, whose list keeps focus
+    /// (§10.3, *Rows*: the ring inside the row). Pass whether focus came from the keyboard.
+    /// Disabled removes it, as it removes every ring.
+    #[must_use]
+    pub const fn shows_focus(mut self, shows: bool) -> Self {
+        self.shows_focus = shows;
+        self
+    }
+
+    /// It opens `popup` (a menu button): screen readers hear it collapsed, or expanded while
+    /// the popup is open ([`Press::expanded`]).
+    #[must_use]
+    pub const fn popup(mut self, popup: Popup) -> Self {
+        self.popup = Some(popup);
+        self
+    }
+
+    /// Its popup ([`Press::popup`]) is open.
+    #[must_use]
+    pub const fn expanded(mut self, expanded: bool) -> Self {
+        self.expanded = expanded;
         self
     }
 

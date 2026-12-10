@@ -189,7 +189,7 @@ New in v2: `bg-highlight`, `text-selection`, `accent-border`, `accent-edge`, `me
 
 ### 2.3 Rules
 
-- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 301 pairs per theme in each identity (1,204 an identity) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
+- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 303 pairs per theme in each identity (1,212 an identity) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
 - **Every surface a message sits on** is checked for `text-primary`, `text-secondary`, `text-muted`, `accent-text` and every `name-*`: `bg-app`, `bg-raised`, `bg-highlight`, `mention-bg`, `accent-subtle` and `danger-bg`, each plain and hovered (`bg-hover` over it). That covers the plain message, the hovered one, the one you jumped to, the one that mentions you, the thread pane on either `bg-app` or `bg-raised`, your message while it is pending or queued and a message that has just arrived (the fresh tint, `accent-subtle`), and your message that failed (`danger-bg`, where `danger-text` is checked on the hovered tint too).
 - **Tags** (`text-secondary` and `text-muted` on a `bg-control` fill, §9.7) are checked on `bg-sidebar`, `bg-overlay` and every message surface. On a hovered, pressed or selected row (sidebar, menu or list) and on a hovered tinted message (mention, highlight, fresh or failed) a tag drops its fill and keeps its text, so those pairs are the row's or the message's own.
 - **Hover moves away from the text.** `accent-solid-hover` and `danger-solid-hover` change in the direction that makes the text on them stronger: deeper under light text, lighter under dark text. Contrast never drops on hover.
@@ -1625,7 +1625,7 @@ Every tab has the same weight, so selecting one never shifts the others; colour 
 | Chevron | `chevron` at `size-icon-md`, `text-muted`, at the end, `space-2` from the value |
 | List | A menu (9.9) under the trigger, at least as wide as it, the current choice marked with `check` |
 
-Named "Label: value" for screen readers. Elevation: `shadow-button`; the list level 3. Density: `size-control` is **D**. Motion: row 10. Icons: `chevron`, `check`.
+Named "Label: value" for screen readers. While its list is open, focus is on the list (a list box) rather than the trigger: GPUI 0.3.16 announces an active descendant only under the focused node, and the list is drawn outside the trigger; it goes back to the trigger on close. Elevation: `shadow-button`; the list level 3. Density: `size-control` is **D**. Motion: row 10. Icons: `chevron`, `check`.
 
 #### Slider (borrowed, later)
 
@@ -2311,7 +2311,7 @@ The control is disabled (§10), a neutral tag "Coming soon" follows its label (`
 | Second line (optional) | `small`, `text-muted` (the row becomes tall) |
 | Shortcut | At the row's end in `caption`, `text-muted` (plain text, not key caps) |
 | Submenu | `chevron-right` at `size-icon-sm` in `text-muted` at the end; it opens beside its row and fades without moving |
-| Destructive row | Label and icon `danger-text` |
+| Destructive row | Label and icon `danger-text`; highlighted and pressed it stays `bg-hover` (`danger-text` on `bg-pressed` misses 7:1 in high-contrast dark) |
 | Separator | A `line-divider` rule in `border-subtle` with `space-1` above and below, as wide as the rows |
 | Group heading | `caption`, `text-muted`, inset `space-row-x` |
 | Highlighted row | `bg-hover`; ↑ ↓ keep it in view while the menu scrolls itself |

@@ -549,7 +549,7 @@
     }
    },
    "contrast": {
-    "pairs_per_theme": 301,
+    "pairs_per_theme": 303,
     "minimums": {
      "text": 4.5,
      "ui": 3.0,
@@ -1658,6 +1658,10 @@
    "rules": {
     "composer_max_fraction": 0.4,
     "overlay_window_margin": 8,
+    "menu_min_width": 220,
+    "menu_max_width": 320,
+    "menu_list_width": 280,
+    "menu_max_height": 320,
     "toast_window_margin": 16,
     "compact_dialog_margin": 16,
     "compact_sheet_height_fraction": 0.85,
@@ -5737,7 +5741,7 @@
      }
     },
     "contrast": {
-     "pairs": 1204,
+     "pairs": 1212,
      "failures": 0
     }
    },
@@ -9206,7 +9210,7 @@
      }
     },
     "contrast": {
-     "pairs": 1204,
+     "pairs": 1212,
      "failures": 0
     }
    },
@@ -12719,7 +12723,7 @@
      }
     },
     "contrast": {
-     "pairs": 1204,
+     "pairs": 1212,
      "failures": 0
     }
    },

@@ -1,0 +1,21 @@
+Group "List box"
+  ListBox "Sort by" · focusable
+    ListBoxOption "Newest first" · selected · 1 of 4
+    ListBoxOption "Oldest first" · 2 of 4
+    ListBoxOption "Most replies" · 3 of 4
+    ListBoxOption "Most reactions" · 4 of 4
+  ListBox "Language" · focusable
+    ListBoxOption "Deutsch" · 1 of 14
+    ListBoxOption "English (UK)" · 2 of 14
+    ListBoxOption "English (US)" · selected · 3 of 14
+    ListBoxOption "Español" · 4 of 14
+    ListBoxOption "Français" · 5 of 14
+    ListBoxOption "Italiano" · 6 of 14
+    ListBoxOption "Nederlands" · 7 of 14
+    ListBoxOption "Polski" · 8 of 14
+    ListBoxOption "Português" · 9 of 14
+    ListBoxOption "Svenska" · 10 of 14
+    ListBoxOption "Türkçe" · 11 of 14
+    ListBoxOption "Ελληνικά" · 12 of 14
+    ListBoxOption "中文" · 13 of 14
+    ListBoxOption "日本語" · 14 of 14

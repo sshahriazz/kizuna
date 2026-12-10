@@ -382,6 +382,14 @@ pub struct Layout {
     pub composer_max_fraction: f32,
     /// Layout rule `list overdraw`.
     pub list_overdraw: Pixels,
+    /// Layout rule `menu list width`.
+    pub menu_list_width: Pixels,
+    /// Layout rule `menu max height`.
+    pub menu_max_height: Pixels,
+    /// Layout rule `menu max width`.
+    pub menu_max_width: Pixels,
+    /// Layout rule `menu min width`.
+    pub menu_min_width: Pixels,
     /// Layout rule `overlay window margin`.
     pub overlay_window_margin: Pixels,
     /// Layout rule `rail active pill height fraction`.
@@ -430,6 +438,10 @@ impl Layout {
             compact_sheet_height_fraction: 0.85,
             composer_max_fraction: 0.4,
             list_overdraw: px(800.0),
+            menu_list_width: px(280.0),
+            menu_max_height: px(320.0),
+            menu_max_width: px(320.0),
+            menu_min_width: px(220.0),
             overlay_window_margin: px(8.0),
             rail_active_pill_height_fraction: 0.62,
             rail_top: px(12.0),

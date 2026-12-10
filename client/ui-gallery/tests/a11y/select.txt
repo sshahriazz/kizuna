@@ -1,0 +1,8 @@
+Group "Select"
+  ComboBox "Sort: Newest first" · collapsed · focusable
+  ComboBox "Language" · collapsed · focusable
+  ComboBox "Clear after" · collapsed · focusable
+  ComboBox "Sort: Newest first" · collapsed
+  Image "Sort: Newest first, Hover"
+  Image "Sort: Newest first, Pressed"
+  Image "Sort: Newest first, Focus"

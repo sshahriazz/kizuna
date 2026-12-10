@@ -11,8 +11,9 @@
 //! [`card`], [`layout`], [`scroll`]); buttons, icon buttons, links, toolbars and the action
 //! bar ([`button`], [`link`], [`toolbar`]); checkboxes, radio groups, switches, segmented
 //! controls and tabs ([`choice`]); text fields, form fields, hints, the rules checklist,
-//! setting rows and field triggers ([`form`]). Screens read tokens only, through
-//! `cx.theme()`; nothing outside [`tokens`] knows which identity is active.
+//! setting rows and field triggers ([`form`]); menus, list boxes and selects ([`menu`]).
+//! Screens read tokens only, through `cx.theme()`; nothing outside [`tokens`] knows which
+//! identity is active.
 
 pub mod a11y;
 pub mod button;
@@ -27,6 +28,7 @@ pub mod heading;
 pub mod icon;
 pub mod layout;
 pub mod link;
+pub mod menu;
 pub mod motion;
 pub mod overlay;
 pub mod prelude;
@@ -67,4 +69,5 @@ pub fn init(preferences: theme::Preferences, cx: &mut gpui::App) {
     shortcuts::init(cx);
     text_editor::init(cx);
     shell::init(cx);
+    menu::init(cx);
 }

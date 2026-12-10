@@ -222,8 +222,12 @@ OVERLAYS = [
     {"surface": "wide-dialog", "width": "size-dialog-lg", "height": {"max_fraction": 0.85}, "padding": "24"},
     {"surface": "sheet", "width": "size-sheet", "height": "full", "padding": "24"},
 ]
+_MENU = next(o for o in OVERLAYS if o["surface"] == "menu")
 LAYOUT_RULES = {
     "composer_max_fraction": 0.40, "overlay_window_margin": 8,
+    # A menu's width and height (§5, OVERLAYS above): lists (a select's options) are one width.
+    "menu_min_width": _MENU["width"]["min"], "menu_max_width": _MENU["width"]["max"],
+    "menu_list_width": _MENU["width"]["list"], "menu_max_height": _MENU["height"]["max"],
     "toast_window_margin": 16, "compact_dialog_margin": 16, "compact_sheet_height_fraction": 0.85,
     "splitter_grab": 8, "splitter_key_step": 8, "splitter_collapse_fraction": 0.5, "rail_top": 12,
     "list_overdraw": 800,  # laid out above and below a virtual list's viewport (§9.6 Message list)

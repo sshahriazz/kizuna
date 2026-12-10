@@ -140,6 +140,21 @@ impl IconButton {
         self
     }
 
+    /// It opens `popup` (a message's "More" menu): screen readers hear it collapsed, or
+    /// expanded while the popup is open ([`IconButton::expanded`]).
+    #[must_use]
+    pub fn popup(mut self, popup: super::Popup) -> Self {
+        self.press = self.press.popup(popup);
+        self
+    }
+
+    /// Its popup ([`IconButton::popup`]) is open.
+    #[must_use]
+    pub fn expanded(mut self, expanded: bool) -> Self {
+        self.press = self.press.expanded(expanded);
+        self
+    }
+
     /// Stays reachable by its toolbar's arrow keys while disabled, so it can be read, but does
     /// nothing (as in menus and tabs, §10.3).
     #[must_use]

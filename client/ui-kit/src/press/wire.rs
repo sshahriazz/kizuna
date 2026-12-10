@@ -28,6 +28,9 @@ impl Press {
             busy,
             focusable_when_disabled,
             on_part,
+            shows_focus,
+            popup,
+            expanded,
             selected,
             toggle,
             on_click,
@@ -35,7 +38,10 @@ impl Press {
             a11y_children,
         } = self;
         let theme = std::sync::Arc::clone(cx.theme());
-        let looks = layers.resolve(status, &theme);
+        let mut looks = layers.resolve(status, &theme);
+        if shows_focus && !disabled {
+            looks.rest = looks.rest.focused(&theme);
+        }
         let mut el = el;
         debug_assert!(
             el.style().background.is_none() && el.style().box_shadow.is_none(),
@@ -47,6 +53,9 @@ impl Press {
         }
         if let Some(toggle) = toggle {
             el = el.aria_toggled(toggle.accessible());
+        }
+        if popup.is_some() {
+            el = el.aria_expanded(expanded);
         }
         el = a11y_slot(el, disabled, busy, a11y_children);
         if disabled {

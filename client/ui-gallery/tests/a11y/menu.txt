@@ -1,0 +1,14 @@
+Group "Menu"
+  Button "Channel actions" · collapsed · focusable
+  Button "Mika Tanaka" · collapsed · focusable
+  Image "Mark as read, at rest"
+  Image "Copy link, highlighted"
+  Image "Copy link, Hover"
+  Image "Copy link, Pressed"
+  Image "Copy link, Focus"
+  Image "Notifications, opens a submenu"
+  Image "Keyboard shortcuts, with its shortcut"
+  Image "Mentions only, chosen"
+  Image "Archive channel, disabled"
+  Image "Leave channel, destructive"
+  Image "Leave channel, Pressed"

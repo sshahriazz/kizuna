@@ -14,6 +14,8 @@
 //! - **Loading** ([`Button::loading`]): the label stays laid out but invisible, so the width
 //!   holds; the button is busy (announced), keeps focus and hover, ignores presses at once, and
 //!   shows `loader` in the label's colour only after `delay-pending`.
+//! - **Menu button** ([`Button::popup`]): heard collapsed, or expanded while its menu or list
+//!   box is open ([`Button::expanded`]).
 //! - **No movement**: pressing flattens the shadow and deepens the fill; nothing sinks.
 //!
 //! An **icon button** ([`icon_button`]) is square with no fill or edge at rest; the send button
@@ -24,7 +26,7 @@ mod icon_button;
 mod joined;
 mod pending;
 pub(crate) mod preview;
-mod style;
+pub(crate) mod style;
 
 use std::sync::Arc;
 
@@ -38,6 +40,9 @@ use gpui::{
 pub use icon_button::{IconButton, IconButtonSize, icon_button};
 pub use joined::{Joint, joined};
 pub use style::ButtonStyle;
+
+/// What a button opens ([`Button::popup`], [`IconButton::popup`]).
+pub use crate::press::Popup;
 
 use crate::icon::{Icon, IconMoment, IconSize, glyph};
 use crate::motion::icon::Pose;
@@ -153,6 +158,21 @@ impl Button {
     #[must_use]
     pub const fn held(mut self, held: Held) -> Self {
         self.held = Some(held);
+        self
+    }
+
+    /// It opens `popup` (a menu button): screen readers hear it collapsed, or expanded while
+    /// the popup is open ([`Button::expanded`]).
+    #[must_use]
+    pub fn popup(mut self, popup: Popup) -> Self {
+        self.press = self.press.popup(popup);
+        self
+    }
+
+    /// Its popup ([`Button::popup`]) is open.
+    #[must_use]
+    pub fn expanded(mut self, expanded: bool) -> Self {
+        self.press = self.press.expanded(expanded);
         self
     }
 }
