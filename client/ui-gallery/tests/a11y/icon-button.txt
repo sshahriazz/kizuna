@@ -1,0 +1,15 @@
+Group "Icon button"
+  Button "Mute" · focusable
+  Image "Mute, Hover"
+  Image "Mute, Pressed"
+  Image "Mute, Focus"
+  Button "Mute"
+  Button "Members" · focusable
+  Button "Attach a file" · focusable
+  Button "Reply" · focusable
+  Button "Save" · toggled false · focusable
+  Button "Save" · toggled true · focusable
+  Button "Pin" · toggled false · focusable
+  Button "Copy link" · focusable
+  Button "Send" · focusable
+  Button "Send"

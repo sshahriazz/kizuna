@@ -196,6 +196,14 @@ def checks():
     # the layer, §9.8) holds a title and a description only, never muted text.
     c += [(fg, "bg-pressed@bg-raised", TEXT) for fg in ("text-primary", "text-secondary", "text-muted")]
     c += [(fg, "bg-pressed@accent-subtle", TEXT) for fg in ("text-primary", "text-secondary")]
+    # Buttons, icon buttons and links (§9.1, §10.3): a ghost or icon button pressed on the page
+    # (text-primary), a link pressed on it (its accent behind bg-pressed); a soft button hovered
+    # (bg-pressed where its bg-control was) and pressed (bg-hover over that), on the page and on
+    # raised surfaces; a toggle button that is on, hovered and pressed (text-primary over the
+    # selected fill).
+    c += [("text-primary", "bg-pressed@bg-app", TEXT), ("accent-text", "bg-pressed@bg-app", TEXT)]
+    c += [("text-primary", f"bg-hover@bg-pressed@{s}", TEXT) for s in ("bg-app", "bg-raised")]
+    c += [("text-primary", f"{layer}@bg-selected", TEXT) for layer in ("bg-hover", "bg-pressed")]
     c += [("accent-text", bg, TEXT) for bg in dict.fromkeys(MESSAGE + SURFACES + ["accent-subtle", "bg-selected"])]
     c += [("text-on-accent", "accent-solid", TEXT), ("text-on-accent", "accent-solid-hover", TEXT),
           ("mention-pill-text", "mention-pill-bg", TEXT),

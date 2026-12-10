@@ -1,48 +1,24 @@
 //! The press core's specimen: a labelled plate built the way every kit component is (design
 //! rule 4), taking every shared state. It is no screen's control. The Gallery's Foundation page
-//! shows the core's states with it, and the Gallery's own switches use it until the kit's
-//! buttons and segmented control arrive (K12, K13).
+//! shows the core's states with it, and the Gallery's switches and page list use it until the
+//! kit's segmented control and nav items arrive (K13, K17).
 //!
 //! A transient state (hover, pressed, keyboard focus) can also be [`Held`] still: the plate is
-//! then a picture of that state, painted from the same resolved [`Looks`](super::Looks), and
-//! takes no input.
+//! then a [`picture`] of that state, painted from the same resolved [`Looks`](super::Looks),
+//! and takes no input.
 
 use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, FocusHandle, InteractiveElement as _, IntoElement,
-    ParentElement as _, Refineable as _, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, div,
+    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Window, div,
 };
 
-use super::{Layers, Paint, Press, Shadow, Status, wire};
+use super::{Held, Layers, Paint, Press, Shadow, picture};
 use crate::registry::{self, Component, Scope};
 use crate::traits::{Clickable, Disableable, Selectable, Sizable, Size, ToggleState, Toggleable};
 use crate::{ActiveTheme as _, Theme, TypographyExt as _};
-
-/// A transient state shown still.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Held {
-    /// The pointer over it.
-    Hover,
-    /// The pointer (or Space or Enter) down on it.
-    Pressed,
-    /// Keyboard focus: the focus ring.
-    Focus,
-}
-
-impl Held {
-    pub const ALL: [Self; 3] = [Self::Hover, Self::Pressed, Self::Focus];
-
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Hover => "Hover",
-            Self::Pressed => "Pressed",
-            Self::Focus => "Focus",
-        }
-    }
-}
 
 /// A labelled pressable plate: rest, hover, pressed, focus, disabled, busy, selected and
 /// toggled (on or mixed), at either [`Size`].
@@ -174,23 +150,10 @@ impl RenderOnce for Specimen {
             let el = el.role(Role::Button).aria_label(self.label);
             return self.press.wire(el, &layers, window, cx).into_any_element();
         };
-        let status = if self.press.is_disabled() {
-            Status::Disabled
-        } else {
-            Status::Ready
-        };
-        let looks = layers.resolve(status, &theme);
-        let look = match held {
-            Held::Hover => looks.hover,
-            Held::Pressed => looks.pressed,
-            Held::Focus => looks.focus,
-        }
-        .unwrap_or(looks.rest);
-        let mut el = el
-            .role(Role::Image)
-            .aria_label(format!("{}, {}", self.label, held.name()));
-        el.style().refine(&wire::rest_style(&look, &theme));
-        el.into_any_element()
+        let disabled = self.press.is_disabled();
+        picture(el, &self.label, &layers, held, disabled, &theme)
+            .0
+            .into_any_element()
     }
 }
 

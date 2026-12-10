@@ -8,10 +8,12 @@
 //! ([`text_editor`]) and the clipboard it reads and writes ([`clipboard`]); and the overlay stack
 //! that menus, popovers, dialogs, sheets, toasts and tooltips sit on ([`overlay`]); text roles,
 //! headings, cards, panels, dividers, page bodies and scroll areas ([`text`], [`heading`],
-//! [`card`], [`layout`], [`scroll`]). Screens read
+//! [`card`], [`layout`], [`scroll`]); buttons, icon buttons, links, toolbars and the action
+//! bar ([`button`], [`link`], [`toolbar`]). Screens read
 //! tokens only, through `cx.theme()`; nothing outside [`tokens`] knows which identity is active.
 
 pub mod a11y;
+pub mod button;
 pub mod card;
 pub mod clipboard;
 pub mod contrast;
@@ -20,6 +22,7 @@ pub mod fonts;
 pub mod heading;
 pub mod icon;
 pub mod layout;
+pub mod link;
 pub mod motion;
 pub mod overlay;
 pub mod prelude;
@@ -33,6 +36,7 @@ pub mod text;
 pub mod text_editor;
 pub mod theme;
 pub mod tokens;
+pub mod toolbar;
 pub mod traits;
 pub mod typography;
 mod vendored;

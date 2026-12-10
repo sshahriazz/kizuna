@@ -6,7 +6,7 @@ use gpui::{
     accesskit, transparent_black,
 };
 
-use super::{A11yChildren, Layers, Look, Press, Shadow, Status, held};
+use super::{A11yChildren, Layers, Look, Press, Shadow, held};
 use crate::{ActiveTheme as _, Theme};
 
 impl Press {
@@ -21,6 +21,7 @@ impl Press {
         window: &mut Window,
         cx: &mut App,
     ) -> Stateful<Div> {
+        let status = self.status(window, cx);
         let Self {
             focus,
             disabled,
@@ -32,15 +33,6 @@ impl Press {
             on_hover,
             a11y_children,
         } = self;
-        let status = if disabled {
-            Status::Disabled
-        } else if busy {
-            Status::Busy
-        } else if focus.as_ref().is_some_and(|f| held::is_held(f, window, cx)) {
-            Status::Held
-        } else {
-            Status::Ready
-        };
         let theme = std::sync::Arc::clone(cx.theme());
         let looks = layers.resolve(status, &theme);
         let mut el = el;
@@ -69,7 +61,9 @@ impl Press {
             }
         }
         if let Some(look) = looks.hover {
-            el = el.hover(|s| state_style(s, &look, &theme));
+            el = el
+                .group(super::GROUP)
+                .hover(|s| state_style(s, &look, &theme));
         }
         if let Some(look) = looks.pressed {
             el = el.active(|s| state_style(s, &look, &theme));

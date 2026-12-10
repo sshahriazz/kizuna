@@ -1,0 +1,47 @@
+Group "Button"
+  Button "Primary" · focusable
+  Image "Primary, Hover"
+  Image "Primary, Pressed"
+  Image "Primary, Focus"
+  Button "Primary"
+  Button "Primary" · focusable
+  Button "Secondary" · focusable
+  Image "Secondary, Hover"
+  Image "Secondary, Pressed"
+  Image "Secondary, Focus"
+  Button "Secondary"
+  Button "Secondary" · focusable
+  Button "Soft" · focusable
+  Image "Soft, Hover"
+  Image "Soft, Pressed"
+  Image "Soft, Focus"
+  Button "Soft"
+  Button "Soft" · focusable
+  Button "Ghost" · focusable
+  Image "Ghost, Hover"
+  Image "Ghost, Pressed"
+  Image "Ghost, Focus"
+  Button "Ghost"
+  Button "Ghost" · focusable
+  Button "Danger" · focusable
+  Image "Danger, Hover"
+  Image "Danger, Pressed"
+  Image "Danger, Focus"
+  Button "Danger"
+  Button "Danger" · focusable
+  Button "Primary" · focusable
+  Button "Secondary" · focusable
+  Button "Soft" · focusable
+  Button "Ghost" · focusable
+  Button "Danger" · focusable
+  Button "New channel" · focusable
+  Button "Open in browser" · focusable
+  Button "Try again" · focusable
+  Button "Members" · toggled false · focusable
+  Button "Members" · toggled true · focusable
+  Button "Members" · toggled false · focusable
+  Button "Members" · toggled true · focusable
+  Group "Day"
+    Button "Previous" · focusable
+    Button "Today" · focusable
+    Button "Next" · focusable

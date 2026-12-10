@@ -12,7 +12,9 @@
 //!   identity whose sizes change what is shown, as a virtual list's visible rows; `just
 //!   a11y-accept` rewrites them);
 //! - a focus walk: Tab reaches every focusable control of every preview, and every Tab stop it
-//!   lands on is in the tree with a name;
+//!   lands on is in the tree with a name. A composite widget (toolbar, tab list, menu, radio
+//!   group, list box, grid, tree) is one Tab stop with roving focus inside (docs/04 §11.2), so
+//!   Tab reaching one of its items counts for all; its arrows are its kit tests' to drive;
 //! - every Gallery page, without problems.
 //!
 //! The focus walk is T2's part of docs/04 §11.4.1's "focus-order walks and keyboard-only drives
@@ -99,12 +101,7 @@ fn tab_reaches_every_control_of_every_preview_and_each_stop_is_named(cx: &mut Te
             ));
             continue;
         };
-        let controls: Vec<String> = preview
-            .walk()
-            .into_iter()
-            .filter(|(_, node)| node.focusable)
-            .map(|(_, node)| key(node))
-            .collect();
+        let controls = controls(preview);
         // Once round the window: every Tab stop it has.
         let mut reached = Vec::new();
         for step in 1..=tree.tab_stops {
@@ -131,7 +128,15 @@ fn tab_reaches_every_control_of_every_preview_and_each_stop_is_named(cx: &mut Te
                 reached.push(key(node));
             }
         }
-        for control in controls.iter().filter(|c| !reached.contains(c)) {
+        let missed = controls.iter().filter(|(control, composite)| {
+            !reached.contains(control)
+                && composite.is_none_or(|group| {
+                    !controls
+                        .iter()
+                        .any(|(other, g)| *g == Some(group) && reached.contains(other))
+                })
+        });
+        for (control, _) in missed {
             failures.push(format!(
                 "{}: Tab never reaches {control} ({} of {} controls reached)",
                 entry.name,
@@ -141,6 +146,45 @@ fn tab_reaches_every_control_of_every_preview_and_each_stop_is_named(cx: &mut Te
         }
     }
     support::assert_none("the focus walk", &failures);
+}
+
+/// Roles of composite widgets: one Tab stop, arrows inside (docs/04 §11.2).
+const COMPOSITES: [&str; 8] = [
+    "Toolbar",
+    "TabList",
+    "Menu",
+    "MenuBar",
+    "RadioGroup",
+    "ListBox",
+    "Grid",
+    "Tree",
+];
+
+/// Every focusable control under `root`, with the composite widget it sits in (numbered in
+/// tree order), if any.
+fn controls(root: &kizuna_ui_kit::a11y::Node) -> Vec<(String, Option<usize>)> {
+    fn visit(
+        node: &kizuna_ui_kit::a11y::Node,
+        composite: Option<usize>,
+        next: &mut usize,
+        out: &mut Vec<(String, Option<usize>)>,
+    ) {
+        let composite = if COMPOSITES.contains(&node.role.as_str()) {
+            *next += 1;
+            Some(*next)
+        } else {
+            composite
+        };
+        if node.focusable {
+            out.push((key(node), composite));
+        }
+        for child in &node.children {
+            visit(child, composite, next, out);
+        }
+    }
+    let mut out = Vec::new();
+    visit(root, None, &mut 0, &mut out);
+    out
 }
 
 /// A control, by its element id (debug builds record it) and what a screen reader says.

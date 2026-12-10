@@ -1,0 +1,12 @@
+Group "Toolbar"
+  Toolbar "Format"
+    Button "Add link" · focusable
+    Button "Copy" · focusable
+    Button "Pin" · focusable
+    Button "Delete" · focusable
+  Toolbar "Message actions"
+    Button "Add reaction"
+    Button "Reply"
+    Button "Reply in thread"
+    Button "Edit"
+    Button "More actions"

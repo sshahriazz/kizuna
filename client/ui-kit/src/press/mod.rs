@@ -42,11 +42,16 @@
 //!
 //! A text field is focusable but never pressed: it takes the core through
 //! [`Press::wire_field`] (`press/field.rs`), with no hover, pressed or held state.
+//!
+//! Icons inside a control follow its content colour through [`follow`] (GPUI paints an SVG in
+//! its own colour, never an inherited one), and the Gallery shows a transient state still with
+//! [`picture`] (`press/picture.rs`).
 
 mod field;
 mod held;
 mod modal;
 mod paint;
+mod picture;
 mod specimen;
 mod wire;
 
@@ -54,7 +59,8 @@ use gpui::{A11ySubtreeBuilder, App, ClickEvent, FocusHandle, Window};
 
 pub use modal::modal;
 pub use paint::{Layers, Look, Looks, Paint, Shadow, Status};
-pub use specimen::{Held, Specimen};
+pub use picture::{GROUP, Held, follow, picture};
+pub use specimen::Specimen;
 pub use wire::FocusRing;
 
 use crate::traits::{Clickable, Disableable, Selectable, ToggleState, Toggleable};
@@ -137,6 +143,26 @@ impl Press {
     #[must_use]
     pub fn is_selected(&self) -> bool {
         self.selected.unwrap_or(false)
+    }
+
+    /// Where the control stands now, beyond the pointer: what [`Layers::resolve`] paints for.
+    /// A component that paints parts of its own (its icons, through [`follow`]) resolves its
+    /// layers with it, as [`Press::wire`] does.
+    #[must_use]
+    pub fn status(&self, window: &Window, cx: &mut App) -> Status {
+        if self.disabled {
+            Status::Disabled
+        } else if self.busy {
+            Status::Busy
+        } else if self
+            .focus
+            .as_ref()
+            .is_some_and(|f| held::is_held(f, window, cx))
+        {
+            Status::Held
+        } else {
+            Status::Ready
+        }
     }
 
     /// The toggle's value (off for a component that isn't one).

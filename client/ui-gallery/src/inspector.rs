@@ -19,8 +19,8 @@ use gpui::{
     Styled as _, Window, div,
 };
 use kizuna_ui_kit::a11y::{self, Node, Snapshot};
+use kizuna_ui_kit::button::button;
 use kizuna_ui_kit::prelude::Clickable as _;
-use kizuna_ui_kit::press::Specimen;
 use kizuna_ui_kit::{ActiveTheme as _, Theme, TypographyExt as _};
 
 /// The inspector's landmark name (a `Complementary` region).
@@ -29,11 +29,12 @@ pub const LANDMARK: &str = "Accessibility inspector";
 /// How many frames to look for the tree after asking for it: it turns on asynchronously.
 const WAIT_FRAMES: usize = 60;
 
-/// The text-size controls: id, name, and the step (0 goes back to the system's size).
-const TEXT_SIZE: [(&str, &str, i8); 3] = [
-    ("text-smaller", "Smaller text", -1),
-    ("text-bigger", "Bigger text", 1),
-    ("text-reset", "System text size", 0),
+/// The text-size controls: id, name, the step (0 goes back to the system's size) and the
+/// shortcut that does the same.
+const TEXT_SIZE: [(&str, &str, i8, &str); 3] = [
+    ("text-smaller", "Smaller text", -1, "kit.text-smaller"),
+    ("text-bigger", "Bigger text", 1, "kit.text-bigger"),
+    ("text-reset", "System text size", 0, "kit.text-reset"),
 ];
 
 /// What the inspector says while the platform can't turn the tree on.
@@ -122,8 +123,9 @@ impl Inspector {
         let controls = TEXT_SIZE
             .iter()
             .zip(&self.focus)
-            .map(|(&(id, name, step), focus)| {
-                Specimen::new(id, name)
+            .map(|(&(id, name, step, keys), focus)| {
+                button(id, name)
+                    .shortcut(keys)
                     .focusable(focus)
                     .on_click(move |_, _, cx| {
                         if step == 0 {
@@ -152,7 +154,7 @@ impl Inspector {
                 return para("tree-off", OFF, theme).into_any_element();
             }
             let turn_on = self.focus.last().map(|focus| {
-                Specimen::new("tree-turn-on", "Turn the tree on")
+                button("tree-turn-on", "Turn the tree on")
                     .focusable(focus)
                     .on_click(cx.listener(|view, _, window, cx| {
                         view.activate(window, cx);

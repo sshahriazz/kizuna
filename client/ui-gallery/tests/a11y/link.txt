@@ -1,0 +1,10 @@
+Group "Link"
+  Link "the welcome guide" · focusable
+  Link "View full profile" · focusable
+  Link "Open-source licences" · focusable
+  Link "Aiko Tanaka" · focusable
+  Link "Read the guide" · focusable
+  Image "Read the guide, Hover"
+  Image "Read the guide, Pressed"
+  Image "Read the guide, Focus"
+  Link "Read the guide"

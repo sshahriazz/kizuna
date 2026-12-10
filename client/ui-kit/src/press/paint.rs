@@ -53,6 +53,11 @@ pub struct Paint {
     pub shadow: Option<Shadow>,
     /// Text underlined (`line-text`): a link on hover (§10.3); `Some(false)` takes it away.
     pub underline: Option<bool>,
+    /// A state layer whose fill stands *instead of* the fill below it, laid straight on the
+    /// surface under the control rather than over the control's own fill: the soft button's
+    /// hover is `bg-pressed` where its `bg-control` was (docs/04 §9.1). Only
+    /// [`Paint::layer`] reads it; set it with [`Paint::replacing`].
+    pub replaces: bool,
 }
 
 impl Paint {
@@ -63,6 +68,7 @@ impl Paint {
         content: None,
         shadow: None,
         underline: None,
+        replaces: false,
     };
 
     #[must_use]
@@ -105,6 +111,16 @@ impl Paint {
         }
     }
 
+    /// A state layer whose fill replaces the control's own instead of lying over it (see
+    /// [`Paint::replaces`]).
+    #[must_use]
+    pub const fn replacing(self) -> Self {
+        Self {
+            replaces: true,
+            ..self
+        }
+    }
+
     /// `above` painted over this: what it sets replaces what is here. The rule for the value
     /// state and for disabled.
     #[must_use]
@@ -115,16 +131,18 @@ impl Paint {
             content: above.content.or(self.content),
             shadow: above.shadow.or(self.shadow),
             underline: above.underline.or(self.underline),
+            replaces: above.replaces || self.replaces,
         }
     }
 
     /// A state layer laid over this: its fill is composited over the fill below (a
-    /// translucent `bg-hover` shows on any fill; an opaque `-hover` fill replaces it), and
-    /// the rest replace.
+    /// translucent `bg-hover` shows on any fill; an opaque `-hover` fill replaces it), or
+    /// stands in its place when the layer says [`Paint::replacing`]; the rest replace.
     #[must_use]
     pub fn layer(self, state: Self) -> Self {
         Self {
             fill: match state.fill {
+                Some(layer) if state.replaces => Some(layer),
                 Some(layer) => Some(over(self.fill, layer)),
                 None => self.fill,
             },
@@ -313,6 +331,12 @@ mod tests {
             base.layer(Paint::CLEAR),
             base,
             "an empty layer changes nothing"
+        );
+        let instead = base.layer(Paint::CLEAR.fill(shade).replacing());
+        assert_eq!(
+            instead.fill,
+            Some(shade),
+            "an instead layer stands in the fill's place, on the surface under the control"
         );
     }
 }

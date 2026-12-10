@@ -1,0 +1,6 @@
+Group "Action bar"
+  Label "Changes apply to everyone in this workspace."
+  Button "Cancel" · focusable
+  Button "Save changes" · focusable
+  Button "Keep channel" · focusable
+  Button "Delete channel" · focusable

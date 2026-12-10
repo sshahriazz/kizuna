@@ -189,7 +189,7 @@ New in v2: `bg-highlight`, `text-selection`, `accent-border`, `accent-edge`, `me
 
 ### 2.3 Rules
 
-- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 289 pairs per theme in each identity (1,156 an identity) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
+- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 295 pairs per theme in each identity (1,180 an identity) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
 - **Every surface a message sits on** is checked for `text-primary`, `text-secondary`, `text-muted`, `accent-text` and every `name-*`: `bg-app`, `bg-raised`, `bg-highlight`, `mention-bg`, `accent-subtle` and `danger-bg`, each plain and hovered (`bg-hover` over it). That covers the plain message, the hovered one, the one you jumped to, the one that mentions you, the thread pane on either `bg-app` or `bg-raised`, your message while it is pending or queued and a message that has just arrived (the fresh tint, `accent-subtle`), and your message that failed (`danger-bg`, where `danger-text` is checked on the hovered tint too).
 - **Tags** (`text-secondary` and `text-muted` on a `bg-control` fill, §9.7) are checked on `bg-sidebar`, `bg-overlay` and every message surface. On a hovered, pressed or selected row (sidebar, menu or list) and on a hovered tinted message (mention, highlight, fresh or failed) a tag drops its fill and keeps its text, so those pairs are the row's or the message's own.
 - **Hover moves away from the text.** `accent-solid-hover` and `danger-solid-hover` change in the direction that makes the text on them stronger: deeper under light text, lighter under dark text. Contrast never drops on hover.
@@ -1551,6 +1551,7 @@ Pressed: a `bg-pressed` layer behind the text, `radius-xs`. No visited colour. E
 - **Hover toolbar tools,** in order: `add-reaction`, `reply`, `threads`, `pencil` (your own messages), `dots` (more).
 - It appears at once when the row is hovered or is the keyboard's place (§7 row 39: hover is instant), and goes at once.
 - Its tools are not Tab stops: the keyboard uses the message's shortcuts (+ react, R reply, T thread, E edit, Enter for the actions menu), which their tooltips name (v1, as built).
+- **A floating toolbar** (one that isn't a hover toolbar) is one Tab stop with roving focus: ← → move between its tools, and Home and End jump to the first and last. A disabled tool stays reachable by the arrows so it can be read, but does nothing, as in menus and tabs (§10.3) and the WAI-ARIA toolbar pattern.
 
 Elevation: level 2. Density: none (`size-tool` is fixed). Motion: rows 39–41. Icons: `add-reaction`, `reply`, `threads`, `pencil`, `dots`.
 
@@ -2531,8 +2532,8 @@ What each state looks like in each family. "Layer" means the `bg-hover` or `bg-p
 | Family | Hover | Pressed | Focus | Selected or on | Disabled | Loading | Error | Read-only |
 |---|---|---|---|---|---|---|---|---|
 | Primary and danger buttons | `accent-solid-hover` / `danger-solid-hover` | Same fill; `shadow-pressed` | Ring | n/a | `bg-control`, `text-disabled`, no shadow | Label hidden; `loader` in `text-on-accent` / `text-on-danger` | n/a | n/a |
-| Secondary button, select | Layer | Layer; `shadow-pressed` | Ring | Toggle: `bg-selected`, `accent-text` | `bg-raised`, edge `border-subtle`, `text-disabled`, no shadow | As above; `loader` in `text-primary` | Select: edge `danger-solid` | n/a |
-| Soft and ghost buttons, icon buttons | Layer; content `text-primary` | Layer | Ring | Toggle: `bg-selected`, `accent-text` | `text-disabled`, no layer | As above | n/a | n/a |
+| Secondary button, select | Layer | Layer; `shadow-pressed` | Ring | Toggle: `bg-selected`, `accent-text`; under the pointer, content `text-primary` | `bg-raised`, edge `border-subtle`, `text-disabled`, no shadow | As above; `loader` in `text-primary` | Select: edge `danger-solid` | n/a |
+| Soft and ghost buttons, icon buttons | Layer; content `text-primary`. Soft: `bg-pressed` replaces the fill | Layer. Soft: `bg-hover` over `bg-pressed` | Ring | Toggle: `bg-selected`, `accent-text`; under the pointer, content `text-primary` | `text-disabled`, no layer | As above | n/a | n/a |
 | Links | Underline | `bg-pressed` behind the text | Ring in the `space-1` gutter | n/a | `text-disabled`, no underline | n/a | n/a | n/a |
 | Text fields, field triggers | None (the I-beam cursor); triggers: edge `border-strong` | None | Ring; edge `focus-ring` | n/a | `bg-sunken`, edge `border-subtle`, text `text-disabled` | Search sway | Edge `danger-solid`; error line | Edge `border-subtle`; selectable |
 | Composer | None | None | Ring; edge `focus-ring`; stays `shadow-2` | n/a | Send only (empty, slow mode) | Upload tiles' bars | Upload tile errors | The read-only strip |
@@ -2545,7 +2546,8 @@ What each state looks like in each family. "Layer" means the `bg-hover` or `bg-p
 | Chips and reaction chips | `bg-pressed` (filter chips) / layer (reactions); edge `border-strong` | `bg-pressed` with the layer | Ring | `accent-subtle`, `accent-border` (your reaction `accent-edge`), `accent-text` | `text-disabled` | n/a | n/a | n/a |
 | Rail tiles | Layer on the tile | `bg-pressed` layer | Ring inside the tile | `accent-solid` (initials) and the active pill | n/a | n/a | n/a | n/a |
 
-- **Disabled controls** are skipped by Tab and ignore the pointer, but screen readers list them as unavailable, and a tooltip on hover says why when permissions or a missing server part are the reason (v1, as built). Inside menus, list boxes and tabs, a disabled item stays reachable by the arrow keys so it can be read, but does nothing.
+- **Disabled controls** are skipped by Tab and ignore the pointer, but screen readers list them as unavailable, and a tooltip on hover says why when permissions or a missing server part are the reason (v1, as built). Inside menus, list boxes, tabs and toolbars, a disabled item stays reachable by the arrow keys so it can be read, but does nothing.
+- **Soft button and toggles: contrast decides (K12, 2026-12-10).** A soft button's hover and pressed states don't layer over `bg-control`: laid over it, pressed text falls to about 6.2–6.8:1 in high-contrast dark, under its 7:1. Hover replaces the fill with `bg-pressed` and pressed lays `bg-hover` over that, which passes in every theme. A toggle that is on shows `accent-text` at rest, but under the pointer its content is `text-primary`, because `accent-text` over a layer on `bg-selected` fails in several themes.
 - **Loading** never blocks the whole window: there is no full-screen spinner.
 - **Errors** are announced assertively, and always say what happened and what to do (§12).
 

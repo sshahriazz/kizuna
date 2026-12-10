@@ -15,7 +15,7 @@
 
 use std::time::{Duration, Instant};
 
-use gpui::{App, Context, IntoElement, Render, Task, Window};
+use gpui::{App, Context, InteractiveElement as _, IntoElement, Render, Styled as _, Task, Window};
 
 use super::element::glyph;
 use super::{Icon, IconColor, IconSize};
@@ -35,6 +35,9 @@ pub struct IconMoment {
     shown: Icon,
     size: IconSize,
     color: IconColor,
+    /// The colour while the pointer is on the control around it (its press group), if it
+    /// changes then: an icon button's `text-primary` (§8.3).
+    hover: Option<IconColor>,
     /// The colour while copied (`success-text`).
     tone: Option<IconColor>,
     active: bool,
@@ -59,6 +62,7 @@ impl IconMoment {
             shown: icon,
             size: IconSize::default(),
             color: IconColor::default(),
+            hover: None,
             tone: None,
             active: false,
             still: false,
@@ -122,6 +126,16 @@ impl IconMoment {
     pub fn set_color(&mut self, color: IconColor, cx: &mut Context<Self>) {
         if self.color != color {
             self.color = color;
+            cx.notify();
+        }
+    }
+
+    /// Repaints it in `hover` while the pointer is on the control around it (the press core's
+    /// group), as a still icon inside a control does ([`crate::press::follow`]). A control that
+    /// holds a moment keeps this in step with its look.
+    pub fn set_hover(&mut self, hover: Option<IconColor>, cx: &mut Context<Self>) {
+        if self.hover != hover {
+            self.hover = hover;
             cx.notify();
         }
     }
@@ -287,5 +301,16 @@ fn draw(moment: &IconMoment, sample: Option<(Pose, f32)>, cx: &App) -> impl Into
         base
     };
     let size = moment.size.of(theme);
-    glyph(moment.shown, moment.active, size, color, pose, theme)
+    let glyph = glyph(moment.shown, moment.active, size, color, pose, theme);
+    // The copied check keeps its tone, and the reduced tint its accent, under the pointer.
+    match moment
+        .hover
+        .filter(|_| moment.tone.is_none() && tint <= 0.0)
+    {
+        Some(hover) => {
+            let hover = hover.of(theme);
+            glyph.group_hover(crate::press::GROUP, move |s| s.text_color(hover))
+        }
+        None => glyph,
+    }
 }

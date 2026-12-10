@@ -23,6 +23,7 @@ mod preview;
 mod style;
 
 pub use assets::{Assets, LICENCE, SHIPPED};
+pub(crate) use element::glyph;
 pub use element::{IconElement, icon};
 pub use moment::IconMoment;
 pub use style::{IconColor, IconSize};

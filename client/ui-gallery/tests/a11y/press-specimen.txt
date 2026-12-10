@@ -1,17 +1,17 @@
 Group "Press specimen"
   Button "Rest" · focusable
-  Image "Hover, Hover"
-  Image "Pressed, Pressed"
-  Image "Focus, Focus"
+  Image "Hover"
+  Image "Pressed"
+  Image "Focus"
   Button "Disabled"
   Button "Busy" · focusable
   Button "Selected" · selected · focusable
   Button "On" · toggled true · focusable
   Button "Mixed" · toggled mixed · focusable
   Button "Rest" · focusable
-  Image "Hover, Hover"
-  Image "Pressed, Pressed"
-  Image "Focus, Focus"
+  Image "Hover"
+  Image "Pressed"
+  Image "Focus"
   Button "Disabled"
   Button "Busy" · focusable
   Button "Selected" · selected · focusable

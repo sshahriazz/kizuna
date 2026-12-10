@@ -130,6 +130,118 @@ pub const DECLARED: &[(&str, &[Pair])] = &[
         ],
     ),
     (
+        "Button",
+        &[
+            // The captions, on the page.
+            text("text-muted", PAGE),
+            // Primary and danger at rest, and under the pointer or pressed (their -hover fill).
+            text("text-on-accent", "accent-solid"),
+            text("text-on-accent", "accent-solid-hover"),
+            text("text-on-danger", "danger-solid"),
+            text("text-on-danger", "danger-solid-hover"),
+            // Secondary at rest, hovered and pressed (joined buttons are secondary).
+            text("text-primary", "bg-raised"),
+            text("text-primary", "bg-hover@bg-raised"),
+            text("text-primary", "bg-pressed@bg-raised"),
+            // Soft at rest, hovered (bg-pressed where its bg-control was) and pressed.
+            text("text-primary", "bg-control@bg-app"),
+            text("text-primary", "bg-pressed@bg-app"),
+            text("text-primary", "bg-hover@bg-pressed@bg-app"),
+            // Ghost at rest and hovered (pressed is soft's hover stack).
+            text("text-secondary", PAGE),
+            text("text-primary", "bg-hover@bg-app"),
+            // A toggle that is on.
+            text("accent-text", "bg-selected"),
+            // Disabled: primary and danger on bg-control, secondary on its own fill, the rest
+            // on the page.
+            text("text-disabled", "bg-control@bg-app"),
+            text("text-disabled", "bg-raised"),
+            text("text-disabled", PAGE),
+            // The filled buttons' edges, at rest and under the pointer, and the focus ring's
+            // edge on a bordered button.
+            ui("accent-solid", PAGE),
+            ui("danger-solid", PAGE),
+            ui("focus-ring", PAGE),
+            decor("accent-solid-hover", PAGE),
+            decor("danger-solid-hover", PAGE),
+            // Secondary's edge, and every disabled edge.
+            decor("border-strong", PAGE),
+            decor("border-subtle", PAGE),
+        ],
+    ),
+    (
+        "Icon button",
+        &[
+            // The captions, on the page.
+            text("text-muted", PAGE),
+            // At rest, hovered and pressed (icons are held to the text minimum here).
+            text("text-secondary", PAGE),
+            text("text-primary", "bg-hover@bg-app"),
+            text("text-primary", "bg-pressed@bg-app"),
+            // A toggle that is on, and the copied check.
+            text("accent-text", "bg-selected"),
+            text("success-text", PAGE),
+            // The send button, and with nothing to send.
+            text("text-on-accent", "accent-solid"),
+            ui("accent-solid", PAGE),
+            text("text-disabled", "bg-control@bg-app"),
+            decor("border-subtle", PAGE),
+            // Disabled on the page.
+            text("text-disabled", PAGE),
+        ],
+    ),
+    (
+        "Link",
+        &[
+            // The captions, and the sentence a link sits in.
+            text("text-muted", PAGE),
+            text("text-primary", PAGE),
+            // Accent links at rest and pressed (bg-pressed behind the text); a plain link in
+            // secondary text.
+            text("accent-text", PAGE),
+            text("accent-text", "bg-pressed@bg-app"),
+            text("text-secondary", PAGE),
+            text("text-disabled", PAGE),
+            // The ring in the focus gutter.
+            ui("focus-ring", PAGE),
+            // The preview's frame.
+            decor("border-subtle", PAGE),
+        ],
+    ),
+    (
+        "Toolbar",
+        &[
+            // The captions, on the page.
+            text("text-muted", PAGE),
+            // Tools at rest, hovered, pressed and disabled on the toolbar's raised fill.
+            text("text-muted", "bg-raised"),
+            text("text-primary", "bg-hover@bg-raised"),
+            text("text-primary", "bg-pressed@bg-raised"),
+            text("text-disabled", "bg-raised"),
+            // The ring of the tool with keyboard focus.
+            ui("focus-ring", "bg-raised"),
+            // The toolbar's edge, and the preview's frame.
+            decor("border-strong", PAGE),
+            decor("border-subtle", PAGE),
+        ],
+    ),
+    (
+        "Action bar",
+        &[
+            // The captions and the note, on the page.
+            text("text-muted", PAGE),
+            // Its buttons: secondary, primary and danger.
+            text("text-primary", "bg-raised"),
+            text("text-on-accent", "accent-solid"),
+            text("text-on-danger", "danger-solid"),
+            ui("accent-solid", PAGE),
+            ui("danger-solid", PAGE),
+            decor("border-strong", PAGE),
+            // The rule above it.
+            decor("border-subtle", PAGE),
+        ],
+    ),
+    (
         "Text editor",
         &[
             // The captions above the fields, on the page.
