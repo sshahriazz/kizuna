@@ -149,7 +149,11 @@ jobs:
       # the Gallery, whose tests run in the `ui` job: its accessibility
       # snapshots are accepted on macOS and name macOS's keys (a shortcut
       # reads Meta+/ there and Control+/ here).
-      - run: >-
+      # Timing budgets (the server's history paging) are reported here, not
+      # judged: a shared runner's numbers don't compare with the owner's.
+      - env:
+          KIZUNA_TIMING_BUDGETS: "off"
+        run: >-
           cargo nextest run --workspace --exclude kizuna-ui-gallery --profile ci
           -E 'not (package(kizuna-client-conformance)
           | (package(kizuna-server) & test(/^gateway::tests::socket::conformance::/)))'
