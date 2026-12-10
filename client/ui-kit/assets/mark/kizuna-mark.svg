@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<!-- The Kizuna mark (B, Tied K; owner 2026-12-11). Made by docs/design/identity/mark.py: edit that, not this. -->
+<defs><mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+<rect width="64" height="64" fill="#fff"/>
+<path d="M19 38 C27 39 37 46 47 55" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="#000" stroke-width="11"/>
+</mask></defs>
+<g mask="url(#gap)">
+<path d="M47 9 C38 17 31 25 22 30" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" stroke-width="6"/>
+<path d="M22 30 C14 32 13 37 19 38" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" stroke-width="6"/>
+<rect x="17" y="7" width="9" height="50" rx="4.5" fill="currentColor"/>
+</g>
+<path d="M19 38 C27 39 37 46 47 55" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" stroke-width="6"/>
+</svg>
