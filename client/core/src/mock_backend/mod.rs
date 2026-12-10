@@ -77,6 +77,10 @@
 //!   people: [`MockBackend::someone_joins`], [`MockBackend::make_admin`],
 //!   [`MockBackend::invite_me`], [`MockBackend::add_invite_to`] and
 //!   [`MockBackend::list_community`].
+//! - **Read state** (C23): marks, every conversation's position and
+//!   mention count (`readstate`), the inbox and the notification
+//!   preferences (`inbox`), as the server keeps them; someone mentioning
+//!   the person is [`MockBackend::someone_mentions_me`].
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::Duration;
@@ -99,11 +103,13 @@ mod clock;
 mod directory;
 mod discover;
 mod dms;
+mod inbox;
 mod keeping;
 mod members;
 mod messaging;
 mod moderation;
 mod people;
+mod readstate;
 mod sending;
 mod serve;
 #[cfg(test)]
@@ -271,6 +277,8 @@ pub struct MockBackend {
     /// Messaging beyond the logs: seqs, changes, pins, saved, drafts…
     /// (C22).
     kept: keeping::Kept,
+    /// Read state, the inbox and notification preferences (C23).
+    reads: readstate::Reads,
     /// The channels this connection receives (slice 6.1).
     subscribed: Vec<ChannelId>,
     /// Each channel's messages, oldest first (by channel id): a message's
@@ -347,6 +355,7 @@ impl MockBackend {
             channels: HashMap::new(),
             talk: dms::Talk::default(),
             kept: keeping::Kept::default(),
+            reads: readstate::Reads::default(),
             subscribed: Vec::new(),
             log: HashMap::new(),
             history: 0,

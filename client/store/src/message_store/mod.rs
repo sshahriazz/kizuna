@@ -119,6 +119,9 @@ pub struct Messages {
     subscribing: Option<CommandId>,
     /// The resync on its way (2.4).
     resyncing: Option<CommandId>,
+    /// Heads asked for (C23: where each conversation is, for unread),
+    /// with the channels each asks about.
+    heading: HashMap<CommandId, Vec<ChannelId>>,
     /// Your messages on their way or failed, in the order written.
     outbox: Vec<Outgoing>,
     /// The last local id given.
@@ -368,6 +371,10 @@ impl Messages {
         if self.resyncing == Some(id) {
             self.resyncing = None;
             self.resync_answered(result);
+            return false;
+        }
+        if self.heading.remove(&id).is_some() {
+            self.heads_answered(result);
             return false;
         }
         if let Some(change) = self.changes.remove(&id) {

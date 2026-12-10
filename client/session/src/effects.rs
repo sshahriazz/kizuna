@@ -64,6 +64,9 @@ impl Session {
                 Topic::Drafts => SessionEvent::Drafts,
                 Topic::Held(workspace) => SessionEvent::Held { workspace },
                 Topic::Typing(channel) => SessionEvent::Typing { channel },
+                Topic::ReadStates => SessionEvent::ReadStates,
+                Topic::Inbox => SessionEvent::Inbox,
+                Topic::NotificationPrefs => SessionEvent::NotificationPrefs,
             };
             cx.emit(event);
             self.notify_topic(topic, cx);
@@ -79,6 +82,7 @@ impl Session {
                     release_url: u.release_url,
                 },
                 Notice::SignedOut(reason) => SessionEvent::SignedOut(reason),
+                Notice::Alerted(alert) => SessionEvent::Alert(alert),
             };
             cx.emit(event);
         }

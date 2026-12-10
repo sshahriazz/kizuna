@@ -230,7 +230,8 @@ impl Channels {
             | Push::ThreadUpdated(_)
             | Push::TypingStarted(_)
             | Push::DraftUpdated(_)
-            | Push::LinkCardsUpdated(_) => None,
+            | Push::LinkCardsUpdated(_)
+            | Push::ReadState(_) => None,
         }
     }
 

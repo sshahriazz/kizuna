@@ -2,6 +2,7 @@
 //! effects the host runs, the notices views may want, and when to poll
 //! next.
 
+use kizuna_client_core::backend::Alert;
 use kizuna_client_core::backend::{
     BackendError, ChannelId, CommandId, MessageId, Moment, Reply, ServerInfo, SignedOutReason,
 };
@@ -89,4 +90,9 @@ pub enum Notice {
     /// of the person are forgotten; sign in again (also
     /// [`crate::Engine::signed_out`], [`Topic::Account`]).
     SignedOut(SignedOutReason),
+    /// The server says this device may post an OS notification
+    /// (`readstate.alert`): post it if [`crate::Engine::should_notify`]
+    /// agrees. What it is about is in [`Topic::Inbox`] and
+    /// [`Topic::ReadStates`] too.
+    Alerted(Box<Alert>),
 }

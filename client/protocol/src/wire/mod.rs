@@ -11,6 +11,7 @@ mod gateway;
 mod identity;
 mod ids;
 mod messaging;
+mod readstate;
 
 use kizuna_client_core::backend::{BackendError, Command, IdError, Push, Reply};
 use kizuna_contract_envelope::v1::reply;
@@ -69,6 +70,7 @@ pub fn request(command: &Command) -> Request {
         Command::Directory(c) => directory::request(c),
         Command::Conversation(c) => conversation::request(c),
         Command::Messaging(c) => messaging::request(c),
+        Command::ReadState(c) => readstate::request(c),
     }
 }
 
@@ -121,6 +123,7 @@ fn answered(command: &Command, any: &Any) -> Result<Reply, Fault> {
         Command::Directory(c) => directory::reply(c, any).map(Reply::Directory),
         Command::Conversation(c) => conversation::reply(c, any).map(Reply::Conversation),
         Command::Messaging(c) => messaging::reply(c, any).map(Reply::Messaging),
+        Command::ReadState(c) => readstate::reply(c, any).map(Reply::ReadState),
     }
 }
 
@@ -137,6 +140,7 @@ pub fn push(kind: &str, payload: &[u8]) -> Result<Option<Push>, IdError> {
         Some("directory") => directory::push(kind, payload),
         Some("conversation") => conversation::push(kind, payload),
         Some("messaging") => messaging::push(kind, payload),
+        Some("readstate") => readstate::push(kind, payload),
         _ => Ok(None),
     }
 }

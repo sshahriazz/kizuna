@@ -3970,6 +3970,7 @@ dependencies = [
  "kizuna-contract-directory",
  "kizuna-contract-identity",
  "kizuna-contract-messaging",
+ "kizuna-contract-readstate",
 ]
 
 [[package]]
@@ -3982,6 +3983,7 @@ dependencies = [
  "kizuna-contract-envelope",
  "kizuna-contract-identity",
  "kizuna-contract-messaging",
+ "kizuna-contract-readstate",
  "serde",
  "tokio",
 ]
@@ -4037,6 +4039,7 @@ dependencies = [
  "kizuna-contract-envelope",
  "kizuna-contract-identity",
  "kizuna-contract-messaging",
+ "kizuna-contract-readstate",
 ]
 
 [[package]]

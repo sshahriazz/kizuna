@@ -19,8 +19,9 @@ use super::notify_levels::{
 };
 use super::{Error, MALFORMED, Workspaces, unavailable};
 
-/// Refused: a workspace or channel the person isn't in or can't see.
-pub const CANT_MUTE: &str = "You can't mute that.";
+/// Refused: a workspace or channel the person isn't in or can't see (the
+/// contract's words, which the app shows too).
+pub use contract::CANT_MUTE;
 
 fn to_contract(p: &Pref) -> contract::NotificationPref {
     let (kind, id) = scope_to_contract(p.scope);

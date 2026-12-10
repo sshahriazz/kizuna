@@ -19,6 +19,8 @@
 //! - `wire/messaging/`: subscribing, sending, history and resync, edits,
 //!   reactions and pins, saved and scheduled messages, drafts, held
 //!   messages, a workspace's numbers, typing and search;
+//! - `wire/readstate/`: marks and read positions, the inbox and alerts,
+//!   notification preferences (C23);
 //! - `wire/gateway.rs`: the connection's own (`Hello`, `gateway.ping`, `Welcome`,
 //!   `Control.SignedOut`'s reason);
 //! - `wire/error.rs`: the server's error frame as core's `ApiError`;

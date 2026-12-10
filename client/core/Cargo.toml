@@ -27,6 +27,9 @@ kizuna-contract-envelope.workspace = true
 kizuna-contract-identity.workspace = true
 # Messages (slice 6.1).
 kizuna-contract-messaging.workspace = true
+# Read state, the inbox and notification preferences (slices 8.3, 13.x;
+# C23): their limits, words and the schedule's check.
+kizuna-contract-readstate.workspace = true
 serde.workspace = true
 # Backend::news hands out a Notify: Tokio's sync only (no runtime, no
 # sockets). Not inherited: the workspace's Tokio adds rt-multi-thread, net

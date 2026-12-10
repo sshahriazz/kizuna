@@ -22,7 +22,8 @@ use kizuna_client_conformance::{
     Conn, Failure, Gap, Invited, Listed, Person, Theirs, World, ensure, run_all, want,
 };
 use kizuna_client_core::backend::{
-    DirectoryCommand, DirectoryReply, Id, PersonId, WorkspaceChange, WorkspaceId, WorkspaceKind,
+    ChannelId, DirectoryCommand, DirectoryReply, Id, PersonId, WorkspaceChange, WorkspaceId,
+    WorkspaceKind,
 };
 use kizuna_client_host_native::LiveBackend;
 use kizuna_contract_access::moderation;
@@ -330,6 +331,42 @@ impl World for LiveWorld {
     fn searches(&self) -> bool {
         // The test node has no search index (OpenSearch): it refuses.
         false
+    }
+
+    fn mentions_me(
+        &mut self,
+        workspace: WorkspaceId,
+        code: &str,
+        channel: ChannelId,
+    ) -> Result<Person, Failure> {
+        use kizuna_client_core::backend::{MessagingCommand, MessagingReply, SendOptions};
+        let joiner = self.server.sign_in("kai", false)?;
+        let mut conn = connect(&self.server, &joiner.name, &joiner)?;
+        let joined = conn.directory(DirectoryCommand::AcceptInvite {
+            code: code.to_owned(),
+        })?;
+        let joined = want!(joined, DirectoryReply::Joined(w) => w);
+        ensure!(
+            joined.id == workspace,
+            "{} joined {} with {code}, not {workspace}",
+            joiner.name,
+            joined.id
+        );
+        // As the app sends it (C22): the person's mention token.
+        let text = format!(
+            "Over to you, {}.",
+            kizuna_contract_messaging::mentions::user_token(self.who.id.as_bytes())
+        );
+        let sent = conn.messaging(MessagingCommand::SendMessage {
+            channel,
+            text,
+            options: SendOptions::default(),
+        })?;
+        want!(sent, MessagingReply::MessageSent { .. } => ());
+        Ok(Person {
+            id: joiner.id,
+            find: joiner.name,
+        })
     }
 }
 

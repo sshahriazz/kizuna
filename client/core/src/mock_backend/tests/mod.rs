@@ -24,6 +24,7 @@ mod members;
 mod message_changes;
 mod messaging;
 mod people;
+mod readstate;
 mod sending;
 mod talk;
 

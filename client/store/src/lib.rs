@@ -1,7 +1,8 @@
 //! The client's stores: workspaces, channels, DMs, threads and forums,
-//! messages, pins, who is typing, people and their presence, the person's
-//! sessions, preferences, layout, saved and scheduled messages, drafts and
-//! the invites to them, and the held messages moderators review, as the
+//! messages, pins, who is typing, read state and notifications, people and
+//! their presence, the person's sessions, preferences, layout, saved and
+//! scheduled messages, drafts and the invites to them, and the held
+//! messages moderators review, as the
 //! server last said them (ADR 038).
 //!
 //! - **Plain Rust:** no GPUI and no clock reads; time comes from the
@@ -21,9 +22,11 @@ mod held_store;
 mod invitations;
 mod layout_store;
 mod message_store;
+mod notification_store;
 mod people_store;
 mod pin_store;
 mod presences;
+mod read_state_store;
 mod saved_store;
 mod scheduled_store;
 mod sessions;
@@ -43,9 +46,11 @@ pub use message_store::{
     Delivery, KEEP, LOCAL_PREFIX, LocalId, MessageChange, MessageKey, Messages, NOT_SENT, Outgoing,
     Page, RECENT, Window,
 };
+pub use notification_store::{AlertContext, Changed as NotificationsChanged, Notifications};
 pub use people_store::People;
 pub use pin_store::Pins;
 pub use presences::Presences;
+pub use read_state_store::{MARK_AFTER, ReadStates};
 pub use saved_store::Saved;
 pub use scheduled_store::Scheduled;
 pub use sessions::{DeviceSessions, SessionsAnswer};

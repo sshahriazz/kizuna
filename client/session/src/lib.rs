@@ -170,6 +170,16 @@ pub enum SessionEvent {
     Held { workspace: WorkspaceId },
     /// Who is typing in `channel` changed: [`Session::typing_line`].
     Typing { channel: ChannelId },
+    /// Where conversations are read up to, their mentions or the "New
+    /// messages" divider changed: [`Session::read_states`].
+    ReadStates,
+    /// The inbox or its unread counts changed: [`Session::notifications`].
+    Inbox,
+    /// The notification preferences changed: [`Session::notifications`].
+    NotificationPrefs,
+    /// The server says this device may post an OS notification: post it
+    /// if [`Engine::should_notify`] agrees.
+    Alert(Box<kizuna_client_core::backend::Alert>),
 }
 
 /// Something screen readers should hear now.

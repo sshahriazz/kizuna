@@ -241,3 +241,11 @@ impl MockBackend {
         ))
     }
 }
+
+impl People {
+    /// The mock person's presence as they see it (C23: an alert skips do
+    /// not disturb).
+    pub(super) fn mine(&self) -> Presence {
+        self.presence
+    }
+}

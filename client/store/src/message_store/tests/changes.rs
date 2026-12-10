@@ -1,6 +1,6 @@
 //! Changes to loaded messages (C22): pushed or answered, applied in place,
 //! their seqs accounted for; quotes, threads and link cards; held sends;
-//! slow mode; resync.
+//! slow mode; resync; heads not known yet (C23).
 
 use kizuna_client_core::backend::messaging::limits;
 use kizuna_client_core::backend::{
@@ -360,4 +360,60 @@ fn a_failed_resync_catches_up_by_pages() {
         .map(|(_, a)| a)
         .collect();
     assert_eq!(asked, [HistoryAnchor::After(2)]);
+}
+
+/// C23: the heads of conversations not known yet are asked for from
+/// nothing, heads only, at most a request's worth at a time; not again
+/// while on their way; failed, they may be asked again.
+#[test]
+fn heads_not_known_are_asked_for() {
+    let head = |name: &str, seq: u64| ChannelHead {
+        workspace_id: None,
+        channel_id: ch(name),
+        last_seq: seq,
+        last_message_seq: seq,
+        last_message_id: None,
+        last_message_at_ms: 1,
+        pin_count: 0,
+    };
+    let cursor = |name: &str| ChannelCursor {
+        channel: ch(name),
+        last_seq: 0,
+        open: false,
+    };
+    let mut s = Messages::default();
+    s.pushed(&Push::ChannelHeadAdvanced(head("known", 3)));
+    s.take_heads();
+    let mut both = vec![cursor("a"), cursor("b")];
+    both.sort_by_key(|c| c.channel);
+    let asked = s.missing_heads([ch("known"), ch("a"), ch("b"), ch("a")]);
+    assert_eq!(asked, [both.clone()]);
+    s.asked_heads(7, &both);
+    assert!(
+        s.missing_heads([ch("a"), ch("b")]).is_empty(),
+        "on their way"
+    );
+    s.replied(7, &Err(BackendError::NotUnderstood));
+    assert_eq!(s.missing_heads([ch("a"), ch("b")]), [both.clone()]);
+
+    s.asked_heads(8, &both);
+    let deltas = ChannelDeltas {
+        channels: vec![ChannelDelta {
+            head: head("a", 4),
+            messages: Vec::new(),
+            reload: false,
+            quoted: Vec::new(),
+            updated: Vec::new(),
+            threads: Vec::new(),
+        }],
+        refused: Vec::new(),
+    };
+    s.replied(8, &reply(MessagingReply::Deltas(deltas)));
+    assert_eq!(s.head(ch("a")).map(|h| h.last_message_seq), Some(4));
+    assert_eq!(s.take_heads().into_iter().collect::<Vec<_>>(), [ch("a")]);
+    assert_eq!(s.missing_heads([ch("a"), ch("b")]), [vec![cursor("b")]]);
+
+    let many = (0..=limits::DELTAS_CURSORS_MAX).map(|n| ch(&format!("c{n}")));
+    let sizes: Vec<usize> = s.missing_heads(many).iter().map(Vec::len).collect();
+    assert_eq!(sizes, [limits::DELTAS_CURSORS_MAX, 1]);
 }

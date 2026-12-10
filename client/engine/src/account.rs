@@ -144,6 +144,7 @@ impl Engine {
         }
         self.forget_conversation();
         self.forget_messaging();
+        self.forget_readstate();
         // Nothing goes again for them.
         self.stop_retrying();
     }

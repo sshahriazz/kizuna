@@ -24,7 +24,8 @@
 //! directory, C19; `conversation`: channel settings, DMs, threads and
 //! forums, C21; `messaging`: what a send carries, edits, reactions, pins,
 //! saved and scheduled messages, drafts, held messages, typing, search and
-//! resync, C22), all re-exported here.
+//! resync, C22; `readstate`: read state, the inbox and notification
+//! preferences, C23), all re-exported here.
 
 use std::sync::Arc;
 
@@ -62,6 +63,12 @@ pub use self::people::{
     presence_label,
 };
 pub use self::preferences::{Preferences, PreferencesPatch};
+pub use self::readstate::{
+    Alert, AlertKind, AlertSummary, DndSchedule, EmailDigest, InboxCounts, Level, LevelPref,
+    LocalTime, Notification, NotificationId, NotificationKind, NotificationPref, NotificationPrefs,
+    NotificationTarget, NotificationsPage, NotificationsQuery, NotificationsUpdated, PrefScope,
+    ReadMark, ReadState, ReadStatePush,
+};
 pub use self::workspace::*;
 pub use crate::time::Moment;
 
@@ -88,6 +95,7 @@ mod message;
 pub mod messaging;
 pub mod people;
 pub mod preferences;
+pub mod readstate;
 mod workspace;
 
 /// Channel and category names, limits and the server's refusals (the

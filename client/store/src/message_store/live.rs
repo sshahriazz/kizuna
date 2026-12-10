@@ -60,7 +60,8 @@ impl Messages {
             | Push::SavedUpdated(_)
             | Push::ScheduledUpdated(_)
             | Push::TypingStarted(_)
-            | Push::DraftUpdated(_) => {}
+            | Push::DraftUpdated(_)
+            | Push::ReadState(_) => {}
         }
     }
 

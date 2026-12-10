@@ -50,5 +50,7 @@ impl Engine {
         }
         // Whose presence shows, if that changed (or reconnected).
         self.subscribe_presence(now);
+        // The read marks due go together.
+        self.send_marks(now);
     }
 }

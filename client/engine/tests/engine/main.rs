@@ -2,7 +2,7 @@
 //! no window. One test binary.
 //!
 //! - **Scripted** (`account`, `conversation`, `directory`, `events`, `identity`,
-//!   `intents`, `messaging`, `retry`, `retry_kinds`, `retry_queue`,
+//!   `intents`, `messaging`, `readstate`, `retry`, `retry_kinds`, `retry_queue`,
 //!   `revisions`, `sending`, `settings`): a
 //!   scripted backend records what the engine sends and hands it the
 //!   events a test queues, so each test sees exactly what an intent or an
@@ -36,6 +36,8 @@ mod identity;
 mod intents;
 #[cfg(test)]
 mod messaging;
+#[cfg(test)]
+mod readstate;
 #[cfg(test)]
 mod retry;
 #[cfg(test)]

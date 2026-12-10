@@ -1,7 +1,10 @@
 //! History pages: which are wanted, each on its way, and each answered (or
 //! failed), with the originals its replies quote and the threads under its
 //! messages; and resync (2.4, `messaging.fetch_channel_deltas`): what
-//! changed in each channel since the app last had it.
+//! changed in each channel since the app last had it; and, with the same
+//! command, the heads of conversations not seen yet (C23).
+
+use std::collections::BTreeSet;
 
 use kizuna_client_core::backend::messaging::limits;
 use kizuna_client_core::backend::{
@@ -142,6 +145,52 @@ impl Messages {
         out.extend(heads);
         out.truncate(limits::DELTAS_CURSORS_MAX);
         out
+    }
+
+    /// Cursors asking for the heads of those of `channels` whose head
+    /// isn't known or asked for yet (C23: a conversation's unread needs
+    /// its newest message): from nothing, heads only; in requests of at
+    /// most [`limits::DELTAS_CURSORS_MAX`]. Send each and say so with
+    /// [`Messages::asked_heads`].
+    #[must_use]
+    pub fn missing_heads(
+        &self,
+        channels: impl IntoIterator<Item = ChannelId>,
+    ) -> Vec<Vec<ChannelCursor>> {
+        let asking: BTreeSet<ChannelId> = self.heading.values().flatten().copied().collect();
+        let missing: BTreeSet<ChannelId> = channels
+            .into_iter()
+            .filter(|c| !self.heads.contains_key(c) && !asking.contains(c))
+            .collect();
+        let cursors: Vec<ChannelCursor> = missing
+            .into_iter()
+            .map(|channel| ChannelCursor {
+                channel,
+                last_seq: 0,
+                open: false,
+            })
+            .collect();
+        cursors
+            .chunks(limits::DELTAS_CURSORS_MAX)
+            .map(<[ChannelCursor]>::to_vec)
+            .collect()
+    }
+
+    /// Heads request `id`, with `cursors`, is on its way.
+    pub fn asked_heads(&mut self, id: CommandId, cursors: &[ChannelCursor]) {
+        self.heading
+            .insert(id, cursors.iter().map(|c| c.channel).collect());
+    }
+
+    /// A heads request answered: each head said (a channel with no message
+    /// yet has none, nor does one refused); failed, they may be asked
+    /// again.
+    pub(super) fn heads_answered(&mut self, result: &Result<Reply, BackendError>) {
+        if let Ok(Reply::Messaging(MessagingReply::Deltas(deltas))) = result {
+            for delta in &deltas.channels {
+                self.head_advanced(&delta.head);
+            }
+        }
     }
 
     /// Resync `id` is on its way (an older one is superseded).

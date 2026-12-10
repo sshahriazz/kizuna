@@ -175,6 +175,7 @@ impl Engine {
         }
         self.conversation_answered(id, &result, now);
         self.messaging_answered(id, &result, now);
+        self.readstate_answered(id, &result, now);
         self.notices.push(Notice::Replied(id, result.clone()));
         for older in carried {
             self.answered(older, result.clone(), now);
@@ -203,6 +204,7 @@ impl Engine {
         }
         self.conversation_welcomed(now);
         self.messaging_welcomed(now);
+        self.readstate_welcomed(now);
         // The server forgot whose presence this device watches: the set
         // goes again (at settle).
         self.presences.reconnected();
@@ -261,6 +263,7 @@ impl Engine {
         }
         self.conversation_pushed(&push, now);
         self.messaging_pushed(&push, now);
+        self.readstate_pushed(&push);
         // Messages and heads: the store says, at settle (your reactions
         // are marked yours).
         self.messages.set_me(self.me_id());

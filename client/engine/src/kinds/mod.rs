@@ -7,10 +7,12 @@
 //! `commands_discover.rs`; `archive_channel` in
 //! `commands_channel_settings.rs`). A mutation the gateway doesn't key
 //! never goes again by itself: it may have landed (C19, C21, C22: of
-//! messaging's, only `send_message` is keyed).
+//! messaging's, only `send_message` is keyed; read state's three, C23,
+//! are unkeyed too).
 
 use kizuna_client_core::backend::{
     ChannelId, Command, ConversationCommand, DirectoryCommand, IdentityCommand, MessagingCommand,
+    ReadStateCommand,
 };
 
 use crate::retry::Kind;
@@ -128,6 +130,14 @@ pub(crate) fn kind(command: &Command) -> Kind {
             | MessagingCommand::ReviewHeldMessage { .. }
             | MessagingCommand::StartTyping { .. }
             | MessagingCommand::UpdateDraft(_) => Kind::NotRetried,
+        },
+        Command::ReadState(c) => match c {
+            ReadStateCommand::FetchReadStates { .. }
+            | ReadStateCommand::FetchNotifications(_)
+            | ReadStateCommand::FetchNotificationPrefs => Kind::ReadOnly,
+            ReadStateCommand::MarkRead { .. }
+            | ReadStateCommand::SetNotificationsRead { .. }
+            | ReadStateCommand::SetNotificationPrefs(_) => Kind::NotRetried,
         },
     }
 }

@@ -12,6 +12,7 @@ use kizuna_client_store::{
     Channels, DeviceSessions, Dms, Drafts, Forums, HeldMessages, Invitations, Layout, Messages,
     People, Pins, Presences, Saved, Scheduled, Settings, Threads, TypingLine, Workspaces,
 };
+use kizuna_client_store::{Notifications, ReadStates};
 
 use crate::{Announcement, ScreenState, Session, screen_state};
 
@@ -132,6 +133,19 @@ impl Session {
     #[must_use]
     pub fn typing_line(&self, channel: ChannelId, now: Instant) -> Option<TypingLine> {
         self.engine.typing_line(channel, self.clock.moment(now))
+    }
+
+    /// Where each conversation is read up to, its mentions and the "New
+    /// messages" divider (once asked for).
+    #[must_use]
+    pub fn read_states(&self) -> &ReadStates {
+        self.engine.read_states()
+    }
+
+    /// The inbox and the notification preferences (each once asked for).
+    #[must_use]
+    pub fn notifications(&self) -> &Notifications {
+        self.engine.notifications()
     }
 
     /// Who is signed in (live; `None` signed out, or the simulation).

@@ -46,6 +46,7 @@ pub use world::{Gap, Invited, Listed, Person, Theirs, World};
 
 use kizuna_client_core::backend::{
     Command, ConversationCommand, DirectoryCommand, IdentityCommand, MessagingCommand,
+    ReadStateCommand,
 };
 use kizuna_contract_conversation::{
     self as conversation, details, forums, group_dms, joining, search, settings, threads,
@@ -56,6 +57,7 @@ use kizuna_contract_messaging::{
     self as messaging, drafts, edits, held, pins, reactions, saved, scheduled,
     search as message_search, stats, typing,
 };
+use kizuna_contract_readstate as readstate;
 
 /// One scenario: what it is called, the commands it is about, and what it
 /// does with a fresh world.
@@ -75,7 +77,7 @@ pub fn scenarios() -> Vec<Scenario> {
 
 /// Every command the client speaks to a server, by its wire name: each
 /// must be sent by some scenario.
-pub const COMMANDS: [&str; 82] = [
+pub const COMMANDS: [&str; 88] = [
     "gateway.ping",
     sessions::FETCH_SESSIONS,
     sessions::REVOKE_SESSION,
@@ -158,6 +160,12 @@ pub const COMMANDS: [&str; 82] = [
     drafts::FETCH_DRAFT,
     stats::FETCH_WORKSPACE_STATS,
     message_search::SEARCH_MESSAGES,
+    readstate::MARK_READ,
+    readstate::FETCH_READ_STATES,
+    readstate::FETCH_NOTIFICATIONS,
+    readstate::SET_NOTIFICATIONS_READ,
+    readstate::FETCH_NOTIFICATION_PREFS,
+    readstate::SET_NOTIFICATION_PREFS,
 ];
 
 /// `command`'s wire name. Every variant is named here, so a new command
@@ -228,6 +236,7 @@ pub fn command_name(command: &Command) -> &'static str {
             ConversationCommand::UpdateForumPost(_) => forums::UPDATE_FORUM_POST,
         },
         Command::Messaging(c) => messaging_name(c),
+        Command::ReadState(c) => readstate_name(c),
     }
 }
 
@@ -261,6 +270,18 @@ fn messaging_name(command: &MessagingCommand) -> &'static str {
         C::FetchDraft { .. } => drafts::FETCH_DRAFT,
         C::FetchWorkspaceStats { .. } => stats::FETCH_WORKSPACE_STATS,
         C::SearchMessages(_) => message_search::SEARCH_MESSAGES,
+    }
+}
+
+fn readstate_name(command: &ReadStateCommand) -> &'static str {
+    use ReadStateCommand as C;
+    match command {
+        C::MarkRead { .. } => readstate::MARK_READ,
+        C::FetchReadStates { .. } => readstate::FETCH_READ_STATES,
+        C::FetchNotifications(_) => readstate::FETCH_NOTIFICATIONS,
+        C::SetNotificationsRead { .. } => readstate::SET_NOTIFICATIONS_READ,
+        C::FetchNotificationPrefs => readstate::FETCH_NOTIFICATION_PREFS,
+        C::SetNotificationPrefs(_) => readstate::SET_NOTIFICATION_PREFS,
     }
 }
 

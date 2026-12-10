@@ -4,7 +4,7 @@
 //! their own connections, and the server's own test doors (its relay, its
 //! roles, its clock in the database).
 
-use kizuna_client_core::backend::{PersonId, WorkspaceId, WorkspaceKind};
+use kizuna_client_core::backend::{ChannelId, PersonId, WorkspaceId, WorkspaceKind};
 
 use crate::{Conn, Failure};
 
@@ -127,4 +127,17 @@ pub trait World {
     /// Whether messages can be searched: the test server runs without a
     /// search index, and refuses every search alike.
     fn searches(&self) -> bool;
+
+    /// Someone new joins the person's `workspace` with its invite `code`
+    /// (one the person made) and says "Over to you, @person." in `channel`
+    /// of it, mentioning them (C23). Who.
+    ///
+    /// # Errors
+    /// They couldn't join or say it.
+    fn mentions_me(
+        &mut self,
+        workspace: WorkspaceId,
+        code: &str,
+        channel: ChannelId,
+    ) -> Result<Person, Failure>;
 }

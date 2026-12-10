@@ -2,18 +2,21 @@
 //! ([`Reply`]; failures are [`super::BackendError`]), split by the
 //! server's context (C12): each context's commands and replies are one
 //! enum pair in their own file (`identity`, `directory`, `conversation`,
-//! `messaging`), so adding a command never edits a shared `match`. Their
+//! `messaging`, `readstate`), so adding a command never edits a shared
+//! `match`. Their
 //! wire mapping is the same context's file in `kizuna-client-protocol`.
 
 mod conversation;
 mod directory;
 mod identity;
 mod messaging;
+mod readstate;
 
 pub use self::conversation::*;
 pub use self::directory::*;
 pub use self::identity::*;
 pub use self::messaging::*;
+pub use self::readstate::*;
 
 /// What the app asks the server to do, by context.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,6 +31,8 @@ pub enum Command {
     Conversation(ConversationCommand),
     /// Messages: subscribing, sending, history.
     Messaging(MessagingCommand),
+    /// Read state, the inbox and notification preferences (C23).
+    ReadState(ReadStateCommand),
 }
 
 /// The server's answer to a command that worked, by context: a
@@ -40,4 +45,5 @@ pub enum Reply {
     Directory(DirectoryReply),
     Conversation(ConversationReply),
     Messaging(MessagingReply),
+    ReadState(ReadStateReply),
 }

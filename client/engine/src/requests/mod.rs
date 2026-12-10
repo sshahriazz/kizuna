@@ -17,6 +17,7 @@ use kizuna_client_core::backend::{
 };
 
 pub(crate) use self::messaging::*;
+pub(crate) mod readstate;
 
 /// `directory.fetch_my_workspaces`.
 pub(crate) fn my_workspaces() -> Command {

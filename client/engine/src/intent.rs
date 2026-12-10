@@ -9,7 +9,9 @@ use kizuna_client_core::sign_in::Principal;
 use kizuna_client_core::vault::StoredSession;
 use kizuna_client_store::LocalId;
 
-use crate::{ConversationIntent, DirectoryIntent, IdentityIntent, MessagingIntent};
+use crate::{
+    ConversationIntent, DirectoryIntent, IdentityIntent, MessagingIntent, ReadStateIntent,
+};
 
 /// Something the person or the app wants. Plain `Send` data: no closures,
 /// no references into the stores, no GPUI types (ADR 038).
@@ -118,6 +120,9 @@ pub enum Intent {
     /// drafts; a workspace's numbers; message search; resync (C22,
     /// [`MessagingIntent`]).
     Messaging(MessagingIntent),
+    /// Marking read, the read states, the inbox and the notification
+    /// preferences (C23, [`ReadStateIntent`]).
+    ReadState(ReadStateIntent),
 
     // ── The connection ──────────────────────────────────────────────────
     /// Connect now instead of waiting for the next attempt (Retry; also

@@ -56,6 +56,9 @@
 //!   copies and forum posts, edits, deletes, reactions and pins, saved
 //!   and scheduled messages, held messages, typing, drafts, a
 //!   workspace's numbers, message search and resync (C22);
+//! - read state (`readstate`, C23): marks shown at once and sent together,
+//!   unread and mentions, the "New messages" divider, the inbox, alerts
+//!   and the notification preferences;
 //! - signing in and out, and the server ending a sign-in (`account`);
 //!   PKCE's secrets and the nonce check for the host's browser flow
 //!   ([`sign_in`]).
@@ -84,6 +87,7 @@ mod messages;
 mod messaging;
 mod output;
 mod reads;
+mod readstate;
 mod releasing;
 mod requests;
 pub mod retry;
@@ -104,6 +108,7 @@ use kizuna_client_store::{
     Channels, DeviceSessions, Dms, Drafts, Forums, HeldMessages, Invitations, Layout, Messages,
     People, Pins, Presences, Saved, Scheduled, Settings, Threads, TypingNow, Workspaces,
 };
+use kizuna_client_store::{Notifications, ReadStates};
 
 pub use conversation::ConversationIntent;
 pub use directory::DirectoryIntent;
@@ -111,6 +116,7 @@ pub use identity::IdentityIntent;
 pub use intent::{Intent, Outcome};
 pub use messaging::MessagingIntent;
 pub use output::{Effect, Notice, Update};
+pub use readstate::ReadStateIntent;
 pub use topic::{Revision, Topic};
 
 use retrying::Retrying;
@@ -180,6 +186,9 @@ pub struct Engine {
     drafts: Drafts,
     held_messages: HeldMessages,
     typing: TypingNow,
+    /// Read state, the inbox and the notification preferences (C23).
+    read_states: ReadStates,
+    notifications: Notifications,
     topics: Topics,
     /// For the next poll's [`Update`].
     effects: Vec<Effect>,
@@ -228,6 +237,8 @@ impl Engine {
             drafts: Drafts::default(),
             held_messages: HeldMessages::default(),
             typing: TypingNow::default(),
+            read_states: ReadStates::default(),
+            notifications: Notifications::default(),
             topics: Topics::default(),
             effects: Vec::new(),
             notices: Vec::new(),
@@ -301,6 +312,7 @@ impl Engine {
             Intent::Directory(intent) => self.directory(intent, now),
             Intent::Conversation(intent) => self.conversation(intent, now),
             Intent::Messaging(intent) => self.messaging(intent, now),
+            Intent::ReadState(intent) => self.readstate(intent, now),
             Intent::RetryNow => {
                 self.backend.retry_now(now);
                 Outcome::Done
@@ -334,8 +346,8 @@ impl Engine {
 
     /// When to poll next if nothing else happens first: the backend's next
     /// event, the end of "Slow down", a failed command going again
-    /// ([`retry`]) or a send waiting for its channel's slow mode, or
-    /// someone's typing signal ending.
+    /// ([`retry`]), a send waiting for its channel's slow mode,
+    /// someone's typing signal ending, or the read marks waiting to go.
     #[must_use]
     pub fn next_wake(&self) -> Option<Moment> {
         [
@@ -343,6 +355,7 @@ impl Engine {
             self.slow_until,
             self.next_release(),
             self.typing.next_expiry(),
+            self.read_states.due(),
         ]
         .into_iter()
         .flatten()

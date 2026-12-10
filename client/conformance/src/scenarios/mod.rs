@@ -28,7 +28,9 @@ mod keeping;
 mod message_changes;
 mod messaging;
 mod moderation;
+mod notify_prefs;
 mod pins;
+mod readstate;
 mod threads;
 mod workspaces;
 
@@ -51,6 +53,8 @@ pub(crate) fn all() -> Vec<Scenario> {
         moderation::SCENARIOS,
         threads::SCENARIOS,
         forums::SCENARIOS,
+        readstate::SCENARIOS,
+        notify_prefs::SCENARIOS,
     ]
     .concat()
 }

@@ -81,6 +81,9 @@ pub const ALL_DAYS: u32 = 0b111_1111;
 pub const TIMEZONE_MAX: usize = 64;
 /// A schedule's times, days or time zone out of shape (13.3).
 pub const BAD_SCHEDULE: &str = "Choose times, days and a time zone from the lists.";
+/// A mute or level for a workspace the person isn't in, or a channel they
+/// can't see: refused alike (`FORBIDDEN`), so ids can't be probed.
+pub const CANT_MUTE: &str = "You can't mute that.";
 /// The digest's unsubscribe link, on the server's public address (13.4):
 /// `GET` shows a page with one button, `POST` (the button, or a mail
 /// client's one-click unsubscribe, RFC 8058) turns the digest off. `t` is

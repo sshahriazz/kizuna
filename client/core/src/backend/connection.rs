@@ -146,6 +146,9 @@ pub enum Push {
     /// A message's link cards came (`messaging.link_cards_updated`, slice
     /// 11.3).
     LinkCardsUpdated(LinkCards),
+    /// Read state, the inbox, alerts and notification preferences
+    /// (`readstate.*`, C23).
+    ReadState(super::readstate::ReadStatePush),
 }
 
 /// What the server said about itself when the connection opened

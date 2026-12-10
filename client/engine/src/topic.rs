@@ -98,6 +98,17 @@ pub enum Topic {
     Held(WorkspaceId),
     /// Who is typing in one conversation (`engine.typing().typing_line(…)`).
     Typing(ChannelId),
+    /// Where each conversation is read up to, its mentions and the "New
+    /// messages" divider, with loading and failure
+    /// ([`crate::Engine::read_states`]): unread and badges.
+    ReadStates,
+    /// The inbox and its unread counts, with loading and failure
+    /// ([`crate::Engine::notifications`]).
+    Inbox,
+    /// The notification preferences (mutes, levels, the do not disturb
+    /// schedule, the email digest), with loading and failure
+    /// ([`crate::Engine::notifications`]).
+    NotificationPrefs,
 }
 
 /// How many times a topic has changed, as the engine-wide count of

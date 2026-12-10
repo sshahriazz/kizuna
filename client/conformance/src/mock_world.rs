@@ -8,9 +8,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use kizuna_client_core::backend::{
-    Backend, Command, CommandId, Event, Id, Invite, MOCK_EPOCH_MS, MockBackend, Moment, PersonId,
-    PersonalInvite, Simulation, Status, Workspace, WorkspaceAbout, WorkspaceId, WorkspaceKind,
-    WorkspaceVisibility,
+    Backend, ChannelId, Command, CommandId, Event, Id, Invite, MOCK_EPOCH_MS, MockBackend, Moment,
+    PersonId, PersonalInvite, Simulation, Status, Workspace, WorkspaceAbout, WorkspaceId,
+    WorkspaceKind, WorkspaceVisibility,
 };
 use kizuna_client_core::mock::{ME_ID, person_id, person_with_id};
 use kizuna_contract_directory::invites::code_from;
@@ -256,5 +256,27 @@ impl World for MockWorld {
 
     fn searches(&self) -> bool {
         true
+    }
+
+    fn mentions_me(
+        &mut self,
+        workspace: WorkspaceId,
+        code: &str,
+        channel: ChannelId,
+    ) -> Result<Person, Failure> {
+        let id = self
+            .mock
+            .borrow_mut()
+            .someone_mentions_me(code, channel)
+            .ok_or_else(|| {
+                Failure::new(format!(
+                    "nobody could mention the person in {channel} of {workspace}"
+                ))
+            })?;
+        let p = person_with_id(id).ok_or_else(|| Failure::new("mentioned: not a mock person"))?;
+        Ok(Person {
+            id,
+            find: p.username.to_owned(),
+        })
     }
 }

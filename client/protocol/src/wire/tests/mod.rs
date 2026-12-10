@@ -18,6 +18,7 @@ mod members;
 mod message_changes;
 mod messaging;
 mod people;
+mod readstate;
 mod resync;
 mod talk;
 mod workspace_settings;

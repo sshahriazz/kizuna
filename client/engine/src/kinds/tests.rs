@@ -54,7 +54,8 @@ fn each_command_has_its_kind() {
         .into_iter()
         .chain(c19_rows(team))
         .chain(c21_rows(team, general))
-        .chain(c22_rows(team, general));
+        .chain(c22_rows(team, general))
+        .chain(c23_rows(general));
     for (command, want) in rows {
         assert_eq!(kind(&command), want, "{command:?}");
         assert_eq!(
@@ -286,5 +287,37 @@ fn c22_rows(
         ),
         (requests::start_typing(general), Kind::NotRetried),
         (requests::update_draft(draft), Kind::NotRetried),
+    ]
+}
+
+/// Read state's (C23): queries read only; the rest not again by
+/// themselves (the gateway doesn't key them).
+fn c23_rows(general: ChannelId) -> Vec<(Command, Kind)> {
+    use crate::requests::readstate as r;
+    use kizuna_client_core::backend::{
+        NotificationPrefs, NotificationTarget, NotificationsQuery, ReadMark,
+    };
+    vec![
+        (r::fetch_read_states(), Kind::ReadOnly),
+        (
+            r::fetch_notifications(NotificationsQuery::default()),
+            Kind::ReadOnly,
+        ),
+        (r::fetch_notification_prefs(), Kind::ReadOnly),
+        (
+            r::mark_read(vec![ReadMark {
+                channel: general,
+                seq: 1,
+            }]),
+            Kind::NotRetried,
+        ),
+        (
+            r::set_notifications_read(NotificationTarget::All, true),
+            Kind::NotRetried,
+        ),
+        (
+            r::set_notification_prefs(NotificationPrefs::default()),
+            Kind::NotRetried,
+        ),
     ]
 }
