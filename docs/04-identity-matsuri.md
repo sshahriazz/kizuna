@@ -130,6 +130,8 @@ Avatars are pastel stickers with dark initials (`text-on-avatar`), names are str
 
 State layers are plum ink in the light themes and plum-white in the dark ones. `shadow-ink` is a deep plum in light (the page's `rgb(70 20 90)`) and black in dark. `bg-highlight` is a warm marker yellow. There is no rim. Code blocks sit on a dark plum card in both themes, as on the page, in `code-text` (P1). Inline code stays light, by the owner's decision: in light it is a pale plum chip (`bg-sunken`) in `text-primary`, like Matsuri's other surfaces; in dark it shares the block's card, as it did before P1. The block's language label, its copy icon at rest and its hovered scroll thumb are `code-muted`, the comment colour, so they stay readable on the card (7.7:1 in light); the copy icon turns `code-text` on hover, which is what shows the hover in light, because the plum-ink `bg-hover` barely tints a dark card.
 
+**Presence marks** take their own lightness where the colour they followed (the status solid, or `neutral.9` for offline) fell under 3:1 (4.5:1 in high contrast) on a ground a mark's ring is cut into, a hovered, pressed or selected row included (docs/04 §10.3, *Presence marks: contrast decides*; K18, 2026-12-10). Only the lightness moves, by the least that passes on every ground (the hardest is a pressed selected row); hue and chroma are kept: light `presence-online` L 0.580 → 0.535 (`#009163` → `#008258`) and `presence-idle` 0.640 → 0.555 (`#be7c00` → `#9d6500`); high-contrast light `presence-online` 0.450 → 0.445 (`#006644` → `#006443`) and `presence-idle` 0.470 → 0.460 (`#7d5002` → `#794d00`); dark `presence-dnd` 0.575 → 0.650 (`#cd422a` → `#e85b42`), high-contrast dark 0.780 → 0.830 (`#ff9782` → `#ffb1a1`); `presence-offline` light 0.600 → 0.555 (`#857c8c` → `#786f7e`), dark 0.620 → 0.635 (`#8b8292` → `#908696`), high-contrast dark 0.760 → 0.825 (`#b5aebb` → `#cac2cf`). Every other presence value follows its status solid, as before.
+
 | Token | Light | Dark | HC light | HC dark |
 |---|---|---|---|---|
 | `bg-rail` | `#f2ecf6` | `#110a15` | `#f8f4fc` | `#000000` |
@@ -196,10 +198,10 @@ State layers are plum ink in the light themes and plum-white in the dark ones. `
 | `info-border` | `#85ccf7` | `#004b6c` | `#85ccf7` | `#004b6c` |
 | `info-text` | `#006894` | `#90d4fe` | `#004868` | `#a5ddff` |
 | `info-solid` | `#0084ba` | `#5cbcf3` | `#005c83` | `#73c9fb` |
-| `presence-online` | `#009163` | `#3ed196` | `#006644` | `#5cdda5` |
-| `presence-idle` | `#be7c00` | `#ffb346` | `#7d5002` | `#ffbc63` |
-| `presence-dnd` | `#c8331a` | `#cd422a` | `#971d08` | `#ff9782` |
-| `presence-offline` | `#857c8c` | `#8b8292` | `#56505b` | `#b5aebb` |
+| `presence-online` | `#008258` | `#3ed196` | `#006443` | `#5cdda5` |
+| `presence-idle` | `#9d6500` | `#ffb346` | `#794d00` | `#ffbc63` |
+| `presence-dnd` | `#c8331a` | `#e85b42` | `#971d08` | `#ffb1a1` |
+| `presence-offline` | `#786f7e` | `#908696` | `#56505b` | `#cac2cf` |
 | `text-on-avatar` | `#241b2a` | `#1b1220` | `#0f0813` | `#000000` |
 | `avatar-1` | `#ffc5af` | `#ec9979` | `#ffd3c2` | `#ffbca2` |
 | `avatar-2` | `#f4ce90` | `#d6a95b` | `#f7daaa` | `#edc889` |
@@ -232,7 +234,7 @@ Which of Matsuri's tokens sit on which step (docs/04 §2.1 gives each step's rol
 | 6 | `border-subtle` |
 | 7 | `border-strong` and `border-edge` (dark), `accent-border`, status `-border` |
 | 8 | `border-strong` and `border-edge` (light), `text-disabled` |
-| 9 | `accent-solid`, `accent-edge`, `focus-ring`, `unread-dot`, `border-control`, `presence-offline`, status `-solid` |
+| 9 | `accent-solid`, `accent-edge`, `focus-ring`, `unread-dot`, `border-control`, status `-solid` |
 | 10 | `accent-solid-hover`, `danger-solid-hover` |
 | 11 | `text-muted` (light), `text-secondary` (dark), `accent-text`, status `-text` |
 | 12 | `text-primary`, `mention-pill-text` |

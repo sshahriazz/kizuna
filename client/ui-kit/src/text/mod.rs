@@ -259,10 +259,33 @@ impl RenderOnce for Text {
     }
 }
 
+/// `n` with its thousands grouped ("1,284"): a count in full, as a pane header shows it and
+/// screen readers hear a reaction's. The one place the kit groups digits.
+#[must_use]
+pub(crate) fn grouped(n: usize) -> String {
+    let digits = n.to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (i, d) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(d);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::tokens::{Density, Identity, Variant};
+
+    #[test]
+    fn counts_group_their_thousands() {
+        assert_eq!(grouped(0), "0");
+        assert_eq!(grouped(999), "999");
+        assert_eq!(grouped(1284), "1,284");
+        assert_eq!(grouped(1_000_000), "1,000,000");
+    }
 
     #[test]
     fn roles_name_what_text_is_and_the_theme_draws_it() {

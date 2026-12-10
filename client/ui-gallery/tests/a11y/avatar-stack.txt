@@ -1,0 +1,2 @@
+Group "Avatar stack"
+  Group "Members, 12"

@@ -1,0 +1,20 @@
+Group "Rail tile"
+  Button "Direct messages, 2 unread" · focusable
+  Button "Acme Studio, 3 mentions" · focusable
+  Button "Kizuna Core, unread" · selected · focusable
+  Button "North Star" · focusable
+  Button "Lost Signal" · focusable
+  Button "Discover" · focusable
+  Button "Add a workspace" · focusable
+  Image "Acme Studio, Hover"
+  Image "Acme Studio, Pressed"
+  Image "Acme Studio, Focus"
+  Image "Direct messages, Hover"
+  Image "Direct messages, Pressed"
+  Image "Direct messages, Focus"
+  Image "Add a workspace, Hover"
+  Image "Add a workspace, Pressed"
+  Image "Add a workspace, Focus"
+  Image "Acme Studio, Focus"
+  Image "North Star, Focus"
+  Button "Acme Studio, 120 mentions"

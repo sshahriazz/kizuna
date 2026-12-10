@@ -1,0 +1,8 @@
+Group "Avatar button"
+  Button "Mei Chen, online" · focusable
+  Button "Your account, do not disturb" · collapsed · focusable
+  Button "Mei Chen" · focusable
+  Image "Mei Chen, online, Hover"
+  Image "Mei Chen, online, Pressed"
+  Image "Mei Chen, online, Focus"
+  Button "Mei Chen"

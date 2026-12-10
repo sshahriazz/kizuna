@@ -1,0 +1,20 @@
+Group "Chip"
+  Button "Has file" · toggled true · focusable
+  Button "Mentions me" · toggled false · focusable
+  Button "This week" · toggled false · focusable
+  Button "🐛 Bug" · toggled true · focusable
+  Button "Remove Mei Chen" · focusable
+  Button "Remove Aiko Tanaka" · focusable
+  Button "Remove Mateo Ruiz" · focusable
+  Image "Has file, Hover"
+  Image "Has file, Pressed"
+  Image "Has file, Focus"
+  Image "Has file, Hover"
+  Image "Has file, Pressed"
+  Image "Has file, Focus"
+  Image "Remove Mei Chen, Hover"
+  Image "Remove Mei Chen, Pressed"
+  Image "Remove Mei Chen, Focus"
+  Button "Mentions me" · toggled false
+  Button "Has file" · toggled true
+  Button "Remove Mei Chen"

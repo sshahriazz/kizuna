@@ -109,10 +109,10 @@ for _s in ("success", "warning", "danger", "info"):
 VALUES.update({
     "danger-solid-hover": ("danger.10", "danger.10"),
     "text-on-danger": ("#ffffff", "#ffffff"),
-    "presence-online": ("@success-solid", "@success-solid"),
-    "presence-idle": ("@warning-solid", "@warning-solid"),
-    "presence-dnd": ("@danger-solid", "@danger-solid"),
-    "presence-offline": ("neutral.9", "neutral.9"),
+    "presence-online": ([0.555, 0.130, 145], "@success-solid"),
+    "presence-idle": ([0.575, 0.135, 70], "@warning-solid"),
+    "presence-dnd": ("@danger-solid", [0.645, 0.160, 28]),
+    "presence-offline": ([0.570, 0.018, 72], [0.625, 0.018, 72]),
     "text-on-avatar": ("#ffffff", "#ffffff"),
 })
 
@@ -134,6 +134,7 @@ HC = {
         "success-solid": [0.440, 0.110, 145], "warning-solid": [0.460, 0.100, 70],
         "danger-solid": [0.440, 0.150, 28], "info-solid": [0.440, 0.130, 248],
         "danger-solid-hover": [0.380, 0.130, 28], "presence-offline": [0.440, 0.010, 72],
+        "presence-online": "@success-solid", "presence-idle": "@warning-solid",
         "code-bg": "@bg-sunken", "code-keyword": [0.360, 0.075, 192], "code-string": [0.360, 0.090, 145],
         "code-comment": [0.340, 0.012, 72],
     },
@@ -155,7 +156,8 @@ HC = {
         "success-solid": [0.800, 0.150, 145], "warning-solid": [0.840, 0.140, 70],
         "danger-solid": [0.780, 0.120, 28], "info-solid": [0.800, 0.110, 248],
         "danger-solid-hover": [0.860, 0.090, 28], "text-on-danger": "#000000",
-        "presence-offline": [0.760, 0.010, 72],
+        "presence-offline": [0.820, 0.010, 72],
+        "presence-online": [0.805, 0.150, 145], "presence-dnd": [0.830, 0.120, 28],
         "code-bg": "#000000", "code-keyword": [0.880, 0.080, 192], "code-string": [0.880, 0.110, 145],
         "code-comment": [0.840, 0.010, 72],
     },

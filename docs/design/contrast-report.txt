@@ -182,6 +182,10 @@ Columns: result, foreground, background, foreground hex, background hex, ratio, 
  PASS text-on-avatar       avatar-5                           #241b2a #bbd6ff  11.20  4.5
  PASS text-on-avatar       avatar-6                           #241b2a #dacbff  11.04  4.5
  PASS text-on-avatar       avatar-self                        #241b2a #ffbfda  10.84  4.5
+ PASS text-primary         bg-hover@bg-rail                   #221927 #e5dcea  12.74  3.0
+ PASS text-primary         bg-pressed@bg-rail                 #221927 #dbd1e1  11.50  3.0
+ PASS text-primary         bg-control@bg-overlay              #221927 #ebe8ed  13.99  4.5
+ PASS text-primary         bg-hover@bg-pressed@bg-overlay     #221927 #d9d2dd  11.50  4.5
  PASS name-1               bg-app                             #9d3900 #fdfbff   6.76  4.5
  PASS name-1               bg-hover@bg-app                    #9d3900 #efeaf2   5.87  4.5
  PASS name-1               bg-highlight                       #9d3900 #fdf1c3   6.14  4.5
@@ -298,23 +302,67 @@ Columns: result, foreground, background, foreground hex, background hex, ratio, 
  PASS badge-bg             bg-rail                            #cc1182 #f2ecf6   4.56  3.0
  PASS badge-bg             bg-sidebar                         #cc1182 #f8f4fc   4.87  3.0
  PASS badge-bg             bg-selected                        #cc1182 #ffdcea   4.20  3.0
- PASS presence-online      bg-sidebar                         #009163 #f8f4fc   3.70  3.0
- PASS presence-online      bg-app                             #009163 #fdfbff   3.90  3.0
- PASS presence-online      bg-raised                          #009163 #fefdff   3.96  3.0
- PASS presence-online      bg-overlay                         #009163 #ffffff   4.02  3.0
- PASS presence-idle        bg-sidebar                         #be7c00 #f8f4fc   3.18  3.0
- PASS presence-idle        bg-app                             #be7c00 #fdfbff   3.36  3.0
- PASS presence-idle        bg-raised                          #be7c00 #fefdff   3.41  3.0
- PASS presence-idle        bg-overlay                         #be7c00 #ffffff   3.46  3.0
- PASS presence-dnd         bg-sidebar                         #c8331a #f8f4fc   4.90  3.0
+ PASS presence-online      bg-app                             #008258 #fdfbff   4.71  3.0
+ PASS presence-online      bg-sidebar                         #008258 #f8f4fc   4.46  3.0
+ PASS presence-online      bg-raised                          #008258 #fefdff   4.78  3.0
+ PASS presence-online      bg-overlay                         #008258 #ffffff   4.85  3.0
+ PASS presence-online      bg-selected                        #008258 #ffdcea   3.85  3.0
+ PASS presence-online      bg-hover@bg-app                    #008258 #efeaf2   4.09  3.0
+ PASS presence-online      bg-hover@bg-sidebar                #008258 #eae4ef   3.89  3.0
+ PASS presence-online      bg-hover@bg-raised                 #008258 #f0ecf2   4.15  3.0
+ PASS presence-online      bg-hover@bg-overlay                #008258 #f1eef2   4.21  3.0
+ PASS presence-online      bg-hover@bg-selected               #008258 #f1cedf   3.38  3.0
+ PASS presence-online      bg-pressed@bg-app                  #008258 #e4dee8   3.67  3.0
+ PASS presence-online      bg-pressed@bg-sidebar              #008258 #e0d8e6   3.49  3.0
+ PASS presence-online      bg-pressed@bg-raised               #008258 #e5e0e8   3.73  3.0
+ PASS presence-online      bg-pressed@bg-overlay              #008258 #e6e1e8   3.76  3.0
+ PASS presence-online      bg-pressed@bg-selected             #008258 #e6c3d6   3.03  3.0
+ PASS presence-idle        bg-app                             #9d6500 #fdfbff   4.75  3.0
+ PASS presence-idle        bg-sidebar                         #9d6500 #f8f4fc   4.50  3.0
+ PASS presence-idle        bg-raised                          #9d6500 #fefdff   4.82  3.0
+ PASS presence-idle        bg-overlay                         #9d6500 #ffffff   4.89  3.0
+ PASS presence-idle        bg-selected                        #9d6500 #ffdcea   3.88  3.0
+ PASS presence-idle        bg-hover@bg-app                    #9d6500 #efeaf2   4.13  3.0
+ PASS presence-idle        bg-hover@bg-sidebar                #9d6500 #eae4ef   3.92  3.0
+ PASS presence-idle        bg-hover@bg-raised                 #9d6500 #f0ecf2   4.19  3.0
+ PASS presence-idle        bg-hover@bg-overlay                #9d6500 #f1eef2   4.25  3.0
+ PASS presence-idle        bg-hover@bg-selected               #9d6500 #f1cedf   3.41  3.0
+ PASS presence-idle        bg-pressed@bg-app                  #9d6500 #e4dee8   3.70  3.0
+ PASS presence-idle        bg-pressed@bg-sidebar              #9d6500 #e0d8e6   3.52  3.0
+ PASS presence-idle        bg-pressed@bg-raised               #9d6500 #e5e0e8   3.76  3.0
+ PASS presence-idle        bg-pressed@bg-overlay              #9d6500 #e6e1e8   3.80  3.0
+ PASS presence-idle        bg-pressed@bg-selected             #9d6500 #e6c3d6   3.06  3.0
  PASS presence-dnd         bg-app                             #c8331a #fdfbff   5.18  3.0
+ PASS presence-dnd         bg-sidebar                         #c8331a #f8f4fc   4.90  3.0
  PASS presence-dnd         bg-raised                          #c8331a #fefdff   5.25  3.0
  PASS presence-dnd         bg-overlay                         #c8331a #ffffff   5.32  3.0
- PASS presence-offline     bg-sidebar                         #857c8c #f8f4fc   3.68  3.0
- PASS presence-offline     bg-app                             #857c8c #fdfbff   3.88  3.0
- PASS presence-offline     bg-raised                          #857c8c #fefdff   3.94  3.0
- PASS presence-offline     bg-overlay                         #857c8c #ffffff   3.99  3.0
-Light                  307 of 307 pass
+ PASS presence-dnd         bg-selected                        #c8331a #ffdcea   4.23  3.0
+ PASS presence-dnd         bg-hover@bg-app                    #c8331a #efeaf2   4.49  3.0
+ PASS presence-dnd         bg-hover@bg-sidebar                #c8331a #eae4ef   4.27  3.0
+ PASS presence-dnd         bg-hover@bg-raised                 #c8331a #f0ecf2   4.56  3.0
+ PASS presence-dnd         bg-hover@bg-overlay                #c8331a #f1eef2   4.63  3.0
+ PASS presence-dnd         bg-hover@bg-selected               #c8331a #f1cedf   3.71  3.0
+ PASS presence-dnd         bg-pressed@bg-app                  #c8331a #e4dee8   4.03  3.0
+ PASS presence-dnd         bg-pressed@bg-sidebar              #c8331a #e0d8e6   3.84  3.0
+ PASS presence-dnd         bg-pressed@bg-raised               #c8331a #e5e0e8   4.10  3.0
+ PASS presence-dnd         bg-pressed@bg-overlay              #c8331a #e6e1e8   4.13  3.0
+ PASS presence-dnd         bg-pressed@bg-selected             #c8331a #e6c3d6   3.33  3.0
+ PASS presence-offline     bg-app                             #786f7e #fdfbff   4.67  3.0
+ PASS presence-offline     bg-sidebar                         #786f7e #f8f4fc   4.42  3.0
+ PASS presence-offline     bg-raised                          #786f7e #fefdff   4.73  3.0
+ PASS presence-offline     bg-overlay                         #786f7e #ffffff   4.80  3.0
+ PASS presence-offline     bg-selected                        #786f7e #ffdcea   3.81  3.0
+ PASS presence-offline     bg-hover@bg-app                    #786f7e #efeaf2   4.05  3.0
+ PASS presence-offline     bg-hover@bg-sidebar                #786f7e #eae4ef   3.85  3.0
+ PASS presence-offline     bg-hover@bg-raised                 #786f7e #f0ecf2   4.11  3.0
+ PASS presence-offline     bg-hover@bg-overlay                #786f7e #f1eef2   4.17  3.0
+ PASS presence-offline     bg-hover@bg-selected               #786f7e #f1cedf   3.35  3.0
+ PASS presence-offline     bg-pressed@bg-app                  #786f7e #e4dee8   3.64  3.0
+ PASS presence-offline     bg-pressed@bg-sidebar              #786f7e #e0d8e6   3.46  3.0
+ PASS presence-offline     bg-pressed@bg-raised               #786f7e #e5e0e8   3.69  3.0
+ PASS presence-offline     bg-pressed@bg-overlay              #786f7e #e6e1e8   3.73  3.0
+ PASS presence-offline     bg-pressed@bg-selected             #786f7e #e6c3d6   3.00  3.0
+Light                  355 of 355 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #f7ebff #110a15  16.96  4.5
@@ -492,6 +540,10 @@ Light                  307 of 307 pass
  PASS text-on-avatar       avatar-5                           #1b1220 #85b3f7   8.48  4.5
  PASS text-on-avatar       avatar-6                           #1b1220 #b9a2ee   8.20  4.5
  PASS text-on-avatar       avatar-self                        #1b1220 #e793b8   8.03  4.5
+ PASS text-primary         bg-hover@bg-rail                   #f7ebff #211a25  14.75  3.0
+ PASS text-primary         bg-pressed@bg-rail                 #f7ebff #2d2631  12.76  3.0
+ PASS text-primary         bg-control@bg-overlay              #f7ebff #3c3740  10.09  4.5
+ PASS text-primary         bg-hover@bg-pressed@bg-overlay     #f7ebff #4f4a53   7.50  4.5
  PASS name-1               bg-app                             #ffad8d #1a161c   9.88  4.5
  PASS name-1               bg-hover@bg-app                    #ffad8d #2a262c   8.22  4.5
  PASS name-1               bg-highlight                       #ffad8d #37290a   7.83  4.5
@@ -608,23 +660,67 @@ Light                  307 of 307 pass
  PASS badge-bg             bg-rail                            #f978b6 #110a15   7.78  3.0
  PASS badge-bg             bg-sidebar                         #f978b6 #131114   7.50  3.0
  PASS badge-bg             bg-selected                        #f978b6 #4a012c   6.30  3.0
- PASS presence-online      bg-sidebar                         #3ed196 #131114   9.63  3.0
  PASS presence-online      bg-app                             #3ed196 #1a161c   9.16  3.0
+ PASS presence-online      bg-sidebar                         #3ed196 #131114   9.63  3.0
  PASS presence-online      bg-raised                          #3ed196 #221d25   8.47  3.0
  PASS presence-online      bg-overlay                         #3ed196 #29242d   7.78  3.0
- PASS presence-idle        bg-sidebar                         #ffb346 #131114  10.54  3.0
+ PASS presence-online      bg-selected                        #3ed196 #4a012c   8.08  3.0
+ PASS presence-online      bg-hover@bg-app                    #3ed196 #2a262c   7.62  3.0
+ PASS presence-online      bg-hover@bg-sidebar                #3ed196 #232124   8.19  3.0
+ PASS presence-online      bg-hover@bg-raised                 #3ed196 #312c34   6.99  3.0
+ PASS presence-online      bg-hover@bg-overlay                #3ed196 #38333c   6.31  3.0
+ PASS presence-online      bg-hover@bg-selected               #3ed196 #56123b   6.97  3.0
+ PASS presence-online      bg-pressed@bg-app                  #3ed196 #353137   6.54  3.0
+ PASS presence-online      bg-pressed@bg-sidebar              #3ed196 #2f2c30   7.06  3.0
+ PASS presence-online      bg-pressed@bg-raised               #3ed196 #3c373f   5.95  3.0
+ PASS presence-online      bg-pressed@bg-overlay              #3ed196 #423d46   5.42  3.0
+ PASS presence-online      bg-pressed@bg-selected             #3ed196 #5f1e45   6.12  3.0
  PASS presence-idle        bg-app                             #ffb346 #1a161c  10.03  3.0
+ PASS presence-idle        bg-sidebar                         #ffb346 #131114  10.54  3.0
  PASS presence-idle        bg-raised                          #ffb346 #221d25   9.28  3.0
  PASS presence-idle        bg-overlay                         #ffb346 #29242d   8.51  3.0
- PASS presence-dnd         bg-sidebar                         #cd422a #131114   3.94  3.0
- PASS presence-dnd         bg-app                             #cd422a #1a161c   3.75  3.0
- PASS presence-dnd         bg-raised                          #cd422a #221d25   3.47  3.0
- PASS presence-dnd         bg-overlay                         #cd422a #29242d   3.18  3.0
- PASS presence-offline     bg-sidebar                         #8b8292 #131114   5.10  3.0
- PASS presence-offline     bg-app                             #8b8292 #1a161c   4.85  3.0
- PASS presence-offline     bg-raised                          #8b8292 #221d25   4.49  3.0
- PASS presence-offline     bg-overlay                         #8b8292 #29242d   4.12  3.0
-Dark                   307 of 307 pass
+ PASS presence-idle        bg-selected                        #ffb346 #4a012c   8.85  3.0
+ PASS presence-idle        bg-hover@bg-app                    #ffb346 #2a262c   8.35  3.0
+ PASS presence-idle        bg-hover@bg-sidebar                #ffb346 #232124   8.97  3.0
+ PASS presence-idle        bg-hover@bg-raised                 #ffb346 #312c34   7.65  3.0
+ PASS presence-idle        bg-hover@bg-overlay                #ffb346 #38333c   6.91  3.0
+ PASS presence-idle        bg-hover@bg-selected               #ffb346 #56123b   7.63  3.0
+ PASS presence-idle        bg-pressed@bg-app                  #ffb346 #353137   7.16  3.0
+ PASS presence-idle        bg-pressed@bg-sidebar              #ffb346 #2f2c30   7.74  3.0
+ PASS presence-idle        bg-pressed@bg-raised               #ffb346 #3c373f   6.51  3.0
+ PASS presence-idle        bg-pressed@bg-overlay              #ffb346 #423d46   5.93  3.0
+ PASS presence-idle        bg-pressed@bg-selected             #ffb346 #5f1e45   6.70  3.0
+ PASS presence-dnd         bg-app                             #e85b42 #1a161c   5.11  3.0
+ PASS presence-dnd         bg-sidebar                         #e85b42 #131114   5.37  3.0
+ PASS presence-dnd         bg-raised                          #e85b42 #221d25   4.73  3.0
+ PASS presence-dnd         bg-overlay                         #e85b42 #29242d   4.34  3.0
+ PASS presence-dnd         bg-selected                        #e85b42 #4a012c   4.51  3.0
+ PASS presence-dnd         bg-hover@bg-app                    #e85b42 #2a262c   4.25  3.0
+ PASS presence-dnd         bg-hover@bg-sidebar                #e85b42 #232124   4.57  3.0
+ PASS presence-dnd         bg-hover@bg-raised                 #e85b42 #312c34   3.90  3.0
+ PASS presence-dnd         bg-hover@bg-overlay                #e85b42 #38333c   3.52  3.0
+ PASS presence-dnd         bg-hover@bg-selected               #e85b42 #56123b   3.89  3.0
+ PASS presence-dnd         bg-pressed@bg-app                  #e85b42 #353137   3.65  3.0
+ PASS presence-dnd         bg-pressed@bg-sidebar              #e85b42 #2f2c30   3.94  3.0
+ PASS presence-dnd         bg-pressed@bg-raised               #e85b42 #3c373f   3.32  3.0
+ PASS presence-dnd         bg-pressed@bg-overlay              #e85b42 #423d46   3.02  3.0
+ PASS presence-dnd         bg-pressed@bg-selected             #e85b42 #5f1e45   3.42  3.0
+ PASS presence-offline     bg-app                             #908696 #1a161c   5.14  3.0
+ PASS presence-offline     bg-sidebar                         #908696 #131114   5.40  3.0
+ PASS presence-offline     bg-raised                          #908696 #221d25   4.75  3.0
+ PASS presence-offline     bg-overlay                         #908696 #29242d   4.36  3.0
+ PASS presence-offline     bg-selected                        #908696 #4a012c   4.53  3.0
+ PASS presence-offline     bg-hover@bg-app                    #908696 #2a262c   4.27  3.0
+ PASS presence-offline     bg-hover@bg-sidebar                #908696 #232124   4.59  3.0
+ PASS presence-offline     bg-hover@bg-raised                 #908696 #312c34   3.92  3.0
+ PASS presence-offline     bg-hover@bg-overlay                #908696 #38333c   3.54  3.0
+ PASS presence-offline     bg-hover@bg-selected               #908696 #56123b   3.91  3.0
+ PASS presence-offline     bg-pressed@bg-app                  #908696 #353137   3.67  3.0
+ PASS presence-offline     bg-pressed@bg-sidebar              #908696 #2f2c30   3.96  3.0
+ PASS presence-offline     bg-pressed@bg-raised               #908696 #3c373f   3.33  3.0
+ PASS presence-offline     bg-pressed@bg-overlay              #908696 #423d46   3.04  3.0
+ PASS presence-offline     bg-pressed@bg-selected             #908696 #5f1e45   3.43  3.0
+Dark                   355 of 355 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #0f0813 #f8f4fc  18.17  7.0
@@ -802,6 +898,10 @@ Dark                   307 of 307 pass
  PASS text-on-avatar       avatar-5                           #0f0813 #cae0ff  14.67  7.0
  PASS text-on-avatar       avatar-6                           #0f0813 #e2d7ff  14.47  7.0
  PASS text-on-avatar       avatar-self                        #0f0813 #ffcee2  14.26  7.0
+ PASS text-primary         bg-hover@bg-rail                   #0f0813 #e7e0ed  15.30  4.5
+ PASS text-primary         bg-pressed@bg-rail                 #0f0813 #dad1e1  13.33  4.5
+ PASS text-primary         bg-control@bg-overlay              #0f0813 #f0edf1  16.99  7.0
+ PASS text-primary         bg-hover@bg-pressed@bg-overlay     #0f0813 #d1c9d6  12.25  7.0
  PASS name-1               bg-app                             #6e2500 #ffffff  10.89  7.0
  PASS name-1               bg-hover@bg-app                    #6e2500 #eeeaef   9.16  7.0
  PASS name-1               bg-highlight                       #6e2500 #fcebae   9.15  7.0
@@ -918,23 +1018,67 @@ Dark                   307 of 307 pass
  PASS badge-bg             bg-rail                            #8b0657 #f8f4fc   8.55  4.5
  PASS badge-bg             bg-sidebar                         #8b0657 #fdfbff   9.03  4.5
  PASS badge-bg             bg-selected                        #8b0657 #ffe7f0   7.93  4.5
- PASS presence-online      bg-sidebar                         #006644 #fdfbff   6.84  4.5
- PASS presence-online      bg-app                             #006644 #ffffff   7.04  4.5
- PASS presence-online      bg-raised                          #006644 #ffffff   7.04  4.5
- PASS presence-online      bg-overlay                         #006644 #ffffff   7.04  4.5
- PASS presence-idle        bg-sidebar                         #7d5002 #fdfbff   6.76  4.5
- PASS presence-idle        bg-app                             #7d5002 #ffffff   6.95  4.5
- PASS presence-idle        bg-raised                          #7d5002 #ffffff   6.95  4.5
- PASS presence-idle        bg-overlay                         #7d5002 #ffffff   6.95  4.5
- PASS presence-dnd         bg-sidebar                         #971d08 #fdfbff   8.18  4.5
+ PASS presence-online      bg-app                             #006443 #ffffff   7.23  4.5
+ PASS presence-online      bg-sidebar                         #006443 #fdfbff   7.03  4.5
+ PASS presence-online      bg-raised                          #006443 #ffffff   7.23  4.5
+ PASS presence-online      bg-overlay                         #006443 #ffffff   7.23  4.5
+ PASS presence-online      bg-selected                        #006443 #ffe7f0   6.18  4.5
+ PASS presence-online      bg-hover@bg-app                    #006443 #eeeaef   6.08  4.5
+ PASS presence-online      bg-hover@bg-sidebar                #006443 #ece7ef   5.94  4.5
+ PASS presence-online      bg-hover@bg-raised                 #006443 #eeeaef   6.08  4.5
+ PASS presence-online      bg-hover@bg-overlay                #006443 #eeeaef   6.08  4.5
+ PASS presence-online      bg-hover@bg-selected               #006443 #eed5e2   5.25  4.5
+ PASS presence-online      bg-pressed@bg-app                  #006443 #e0dae3   5.27  4.5
+ PASS presence-online      bg-pressed@bg-sidebar              #006443 #ded7e3   5.14  4.5
+ PASS presence-online      bg-pressed@bg-raised               #006443 #e0dae3   5.27  4.5
+ PASS presence-online      bg-pressed@bg-overlay              #006443 #e0dae3   5.27  4.5
+ PASS presence-online      bg-pressed@bg-selected             #006443 #e0c6d6   4.55  4.5
+ PASS presence-idle        bg-app                             #794d00 #ffffff   7.31  4.5
+ PASS presence-idle        bg-sidebar                         #794d00 #fdfbff   7.10  4.5
+ PASS presence-idle        bg-raised                          #794d00 #ffffff   7.31  4.5
+ PASS presence-idle        bg-overlay                         #794d00 #ffffff   7.31  4.5
+ PASS presence-idle        bg-selected                        #794d00 #ffe7f0   6.24  4.5
+ PASS presence-idle        bg-hover@bg-app                    #794d00 #eeeaef   6.14  4.5
+ PASS presence-idle        bg-hover@bg-sidebar                #794d00 #ece7ef   6.00  4.5
+ PASS presence-idle        bg-hover@bg-raised                 #794d00 #eeeaef   6.14  4.5
+ PASS presence-idle        bg-hover@bg-overlay                #794d00 #eeeaef   6.14  4.5
+ PASS presence-idle        bg-hover@bg-selected               #794d00 #eed5e2   5.31  4.5
+ PASS presence-idle        bg-pressed@bg-app                  #794d00 #e0dae3   5.33  4.5
+ PASS presence-idle        bg-pressed@bg-sidebar              #794d00 #ded7e3   5.20  4.5
+ PASS presence-idle        bg-pressed@bg-raised               #794d00 #e0dae3   5.33  4.5
+ PASS presence-idle        bg-pressed@bg-overlay              #794d00 #e0dae3   5.33  4.5
+ PASS presence-idle        bg-pressed@bg-selected             #794d00 #e0c6d6   4.60  4.5
  PASS presence-dnd         bg-app                             #971d08 #ffffff   8.42  4.5
+ PASS presence-dnd         bg-sidebar                         #971d08 #fdfbff   8.18  4.5
  PASS presence-dnd         bg-raised                          #971d08 #ffffff   8.42  4.5
  PASS presence-dnd         bg-overlay                         #971d08 #ffffff   8.42  4.5
- PASS presence-offline     bg-sidebar                         #56505b #fdfbff   7.58  4.5
+ PASS presence-dnd         bg-selected                        #971d08 #ffe7f0   7.19  4.5
+ PASS presence-dnd         bg-hover@bg-app                    #971d08 #eeeaef   7.07  4.5
+ PASS presence-dnd         bg-hover@bg-sidebar                #971d08 #ece7ef   6.91  4.5
+ PASS presence-dnd         bg-hover@bg-raised                 #971d08 #eeeaef   7.07  4.5
+ PASS presence-dnd         bg-hover@bg-overlay                #971d08 #eeeaef   7.07  4.5
+ PASS presence-dnd         bg-hover@bg-selected               #971d08 #eed5e2   6.11  4.5
+ PASS presence-dnd         bg-pressed@bg-app                  #971d08 #e0dae3   6.13  4.5
+ PASS presence-dnd         bg-pressed@bg-sidebar              #971d08 #ded7e3   5.99  4.5
+ PASS presence-dnd         bg-pressed@bg-raised               #971d08 #e0dae3   6.13  4.5
+ PASS presence-dnd         bg-pressed@bg-overlay              #971d08 #e0dae3   6.13  4.5
+ PASS presence-dnd         bg-pressed@bg-selected             #971d08 #e0c6d6   5.30  4.5
  PASS presence-offline     bg-app                             #56505b #ffffff   7.79  4.5
+ PASS presence-offline     bg-sidebar                         #56505b #fdfbff   7.58  4.5
  PASS presence-offline     bg-raised                          #56505b #ffffff   7.79  4.5
  PASS presence-offline     bg-overlay                         #56505b #ffffff   7.79  4.5
-High contrast light    307 of 307 pass
+ PASS presence-offline     bg-selected                        #56505b #ffe7f0   6.66  4.5
+ PASS presence-offline     bg-hover@bg-app                    #56505b #eeeaef   6.55  4.5
+ PASS presence-offline     bg-hover@bg-sidebar                #56505b #ece7ef   6.40  4.5
+ PASS presence-offline     bg-hover@bg-raised                 #56505b #eeeaef   6.55  4.5
+ PASS presence-offline     bg-hover@bg-overlay                #56505b #eeeaef   6.55  4.5
+ PASS presence-offline     bg-hover@bg-selected               #56505b #eed5e2   5.66  4.5
+ PASS presence-offline     bg-pressed@bg-app                  #56505b #e0dae3   5.68  4.5
+ PASS presence-offline     bg-pressed@bg-sidebar              #56505b #ded7e3   5.54  4.5
+ PASS presence-offline     bg-pressed@bg-raised               #56505b #e0dae3   5.68  4.5
+ PASS presence-offline     bg-pressed@bg-overlay              #56505b #e0dae3   5.68  4.5
+ PASS presence-offline     bg-pressed@bg-selected             #56505b #e0c6d6   4.91  4.5
+High contrast light    355 of 355 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -1112,6 +1256,10 @@ High contrast light    307 of 307 pass
  PASS text-on-avatar       avatar-5                           #000000 #b0d0ff  13.31  7.0
  PASS text-on-avatar       avatar-6                           #000000 #d4c2ff  12.96  7.0
  PASS text-on-avatar       avatar-self                        #000000 #fdb6d4  12.82  7.0
+ PASS text-primary         bg-hover@bg-rail                   #ffffff #1e1e1f  16.66  4.5
+ PASS text-primary         bg-pressed@bg-rail                 #ffffff #2d2c2d  13.91  4.5
+ PASS text-primary         bg-control@bg-overlay              #ffffff #322c37  13.54  7.0
+ PASS text-primary         bg-hover@bg-pressed@bg-overlay     #ffffff #5a535e   7.41  7.0
  PASS name-1               bg-app                             #ffcab5 #0a050d  13.81  7.0
  PASS name-1               bg-hover@bg-app                    #ffcab5 #27222a  10.65  7.0
  PASS name-1               bg-highlight                       #ffcab5 #302100  10.70  7.0
@@ -1228,25 +1376,69 @@ High contrast light    307 of 307 pass
  PASS badge-bg             bg-rail                            #ffafd1 #000000  12.30  4.5
  PASS badge-bg             bg-sidebar                         #ffafd1 #000000  12.30  4.5
  PASS badge-bg             bg-selected                        #ffafd1 #501f37   7.73  4.5
- PASS presence-online      bg-sidebar                         #5cdda5 #000000  12.34  4.5
  PASS presence-online      bg-app                             #5cdda5 #0a050d  11.86  4.5
+ PASS presence-online      bg-sidebar                         #5cdda5 #000000  12.34  4.5
  PASS presence-online      bg-raised                          #5cdda5 #150e19  11.13  4.5
  PASS presence-online      bg-overlay                         #5cdda5 #1c1521  10.47  4.5
- PASS presence-idle        bg-sidebar                         #ffbc63 #000000  12.63  4.5
+ PASS presence-online      bg-selected                        #5cdda5 #501f37   7.75  4.5
+ PASS presence-online      bg-hover@bg-app                    #5cdda5 #27222a   9.15  4.5
+ PASS presence-online      bg-hover@bg-sidebar                #5cdda5 #1e1e1f   9.79  4.5
+ PASS presence-online      bg-hover@bg-raised                 #5cdda5 #312a34   8.17  4.5
+ PASS presence-online      bg-hover@bg-overlay                #5cdda5 #37303c   7.48  4.5
+ PASS presence-online      bg-hover@bg-selected               #5cdda5 #64394f   5.51  4.5
+ PASS presence-online      bg-pressed@bg-app                  #5cdda5 #353038   7.57  4.5
+ PASS presence-online      bg-pressed@bg-sidebar              #5cdda5 #2d2c2d   8.17  4.5
+ PASS presence-online      bg-pressed@bg-raised               #5cdda5 #3e3742   6.74  4.5
+ PASS presence-online      bg-pressed@bg-overlay              #5cdda5 #443d48   6.15  4.5
+ PASS presence-online      bg-pressed@bg-selected             #5cdda5 #6e455a   4.64  4.5
  PASS presence-idle        bg-app                             #ffbc63 #0a050d  12.13  4.5
+ PASS presence-idle        bg-sidebar                         #ffbc63 #000000  12.63  4.5
  PASS presence-idle        bg-raised                          #ffbc63 #150e19  11.39  4.5
  PASS presence-idle        bg-overlay                         #ffbc63 #1c1521  10.71  4.5
- PASS presence-dnd         bg-sidebar                         #ff9782 #000000  10.00  4.5
- PASS presence-dnd         bg-app                             #ff9782 #0a050d   9.61  4.5
- PASS presence-dnd         bg-raised                          #ff9782 #150e19   9.02  4.5
- PASS presence-dnd         bg-overlay                         #ff9782 #1c1521   8.49  4.5
- PASS presence-offline     bg-sidebar                         #b5aebb #000000   9.74  4.5
- PASS presence-offline     bg-app                             #b5aebb #0a050d   9.36  4.5
- PASS presence-offline     bg-raised                          #b5aebb #150e19   8.78  4.5
- PASS presence-offline     bg-overlay                         #b5aebb #1c1521   8.26  4.5
-High contrast dark     307 of 307 pass
+ PASS presence-idle        bg-selected                        #ffbc63 #501f37   7.93  4.5
+ PASS presence-idle        bg-hover@bg-app                    #ffbc63 #27222a   9.36  4.5
+ PASS presence-idle        bg-hover@bg-sidebar                #ffbc63 #1e1e1f  10.01  4.5
+ PASS presence-idle        bg-hover@bg-raised                 #ffbc63 #312a34   8.35  4.5
+ PASS presence-idle        bg-hover@bg-overlay                #ffbc63 #37303c   7.65  4.5
+ PASS presence-idle        bg-hover@bg-selected               #ffbc63 #64394f   5.64  4.5
+ PASS presence-idle        bg-pressed@bg-app                  #ffbc63 #353038   7.74  4.5
+ PASS presence-idle        bg-pressed@bg-sidebar              #ffbc63 #2d2c2d   8.36  4.5
+ PASS presence-idle        bg-pressed@bg-raised               #ffbc63 #3e3742   6.90  4.5
+ PASS presence-idle        bg-pressed@bg-overlay              #ffbc63 #443d48   6.29  4.5
+ PASS presence-idle        bg-pressed@bg-selected             #ffbc63 #6e455a   4.74  4.5
+ PASS presence-dnd         bg-app                             #ffb1a1 #0a050d  11.59  4.5
+ PASS presence-dnd         bg-sidebar                         #ffb1a1 #000000  12.06  4.5
+ PASS presence-dnd         bg-raised                          #ffb1a1 #150e19  10.87  4.5
+ PASS presence-dnd         bg-overlay                         #ffb1a1 #1c1521  10.23  4.5
+ PASS presence-dnd         bg-selected                        #ffb1a1 #501f37   7.57  4.5
+ PASS presence-dnd         bg-hover@bg-app                    #ffb1a1 #27222a   8.94  4.5
+ PASS presence-dnd         bg-hover@bg-sidebar                #ffb1a1 #1e1e1f   9.56  4.5
+ PASS presence-dnd         bg-hover@bg-raised                 #ffb1a1 #312a34   7.98  4.5
+ PASS presence-dnd         bg-hover@bg-overlay                #ffb1a1 #37303c   7.30  4.5
+ PASS presence-dnd         bg-hover@bg-selected               #ffb1a1 #64394f   5.38  4.5
+ PASS presence-dnd         bg-pressed@bg-app                  #ffb1a1 #353038   7.39  4.5
+ PASS presence-dnd         bg-pressed@bg-sidebar              #ffb1a1 #2d2c2d   7.99  4.5
+ PASS presence-dnd         bg-pressed@bg-raised               #ffb1a1 #3e3742   6.59  4.5
+ PASS presence-dnd         bg-pressed@bg-overlay              #ffb1a1 #443d48   6.01  4.5
+ PASS presence-dnd         bg-pressed@bg-selected             #ffb1a1 #6e455a   4.53  4.5
+ PASS presence-offline     bg-app                             #cac2cf #0a050d  11.66  4.5
+ PASS presence-offline     bg-sidebar                         #cac2cf #000000  12.13  4.5
+ PASS presence-offline     bg-raised                          #cac2cf #150e19  10.94  4.5
+ PASS presence-offline     bg-overlay                         #cac2cf #1c1521  10.29  4.5
+ PASS presence-offline     bg-selected                        #cac2cf #501f37   7.62  4.5
+ PASS presence-offline     bg-hover@bg-app                    #cac2cf #27222a   8.99  4.5
+ PASS presence-offline     bg-hover@bg-sidebar                #cac2cf #1e1e1f   9.62  4.5
+ PASS presence-offline     bg-hover@bg-raised                 #cac2cf #312a34   8.03  4.5
+ PASS presence-offline     bg-hover@bg-overlay                #cac2cf #37303c   7.35  4.5
+ PASS presence-offline     bg-hover@bg-selected               #cac2cf #64394f   5.41  4.5
+ PASS presence-offline     bg-pressed@bg-app                  #cac2cf #353038   7.44  4.5
+ PASS presence-offline     bg-pressed@bg-sidebar              #cac2cf #2d2c2d   8.03  4.5
+ PASS presence-offline     bg-pressed@bg-raised               #cac2cf #3e3742   6.63  4.5
+ PASS presence-offline     bg-pressed@bg-overlay              #cac2cf #443d48   6.04  4.5
+ PASS presence-offline     bg-pressed@bg-selected             #cac2cf #6e455a   4.56  4.5
+High contrast dark     355 of 355 pass
 
-matsuri: 1228 of 1228 pairs pass; 83 tokens, 4 themes; 0 fail.
+matsuri: 1420 of 1420 pairs pass; 83 tokens, 4 themes; 0 fail.
 
 ######## washi
 
@@ -1426,6 +1618,10 @@ matsuri: 1228 of 1228 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS text-on-avatar       avatar-5                           #ffffff #765997   5.76  4.5
  PASS text-on-avatar       avatar-6                           #ffffff #934f71   5.84  4.5
  PASS text-on-avatar       avatar-self                        #ffffff #007976   5.25  4.5
+ PASS text-primary         bg-hover@bg-rail                   #24201a #eae3dc  12.74  3.0
+ PASS text-primary         bg-pressed@bg-rail                 #24201a #dfd9d1  11.56  3.0
+ PASS text-primary         bg-control@bg-overlay              #24201a #f0efed  14.09  4.5
+ PASS text-primary         bg-hover@bg-pressed@bg-overlay     #24201a #dfdeda  12.03  4.5
  PASS name-1               bg-app                             #8b3c31 #fefaf7   7.26  4.5
  PASS name-1               bg-hover@bg-app                    #8b3c31 #f3efeb   6.58  4.5
  PASS name-1               bg-highlight                       #8b3c31 #feefcb   6.61  4.5
@@ -1542,23 +1738,67 @@ matsuri: 1228 of 1228 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS badge-bg             bg-rail                            #007c79 #f4eee7   4.38  3.0
  PASS badge-bg             bg-sidebar                         #007c79 #faf5ef   4.66  3.0
  PASS badge-bg             bg-selected                        #007c79 #cff0ee   4.17  3.0
- PASS presence-online      bg-sidebar                         #3b8841 #faf5ef   4.05  3.0
- PASS presence-online      bg-app                             #3b8841 #fefaf7   4.23  3.0
- PASS presence-online      bg-raised                          #3b8841 #fffdfa   4.32  3.0
- PASS presence-online      bg-overlay                         #3b8841 #fffffe   4.39  3.0
- PASS presence-idle        bg-sidebar                         #bf7b0f #faf5ef   3.20  3.0
- PASS presence-idle        bg-app                             #bf7b0f #fefaf7   3.34  3.0
- PASS presence-idle        bg-raised                          #bf7b0f #fffdfa   3.42  3.0
- PASS presence-idle        bg-overlay                         #bf7b0f #fffffe   3.47  3.0
- PASS presence-dnd         bg-sidebar                         #bd3931 #faf5ef   5.11  3.0
+ PASS presence-online      bg-app                             #39863f #fefaf7   4.35  3.0
+ PASS presence-online      bg-sidebar                         #39863f #faf5ef   4.16  3.0
+ PASS presence-online      bg-raised                          #39863f #fffdfa   4.44  3.0
+ PASS presence-online      bg-overlay                         #39863f #fffffe   4.51  3.0
+ PASS presence-online      bg-selected                        #39863f #cff0ee   3.73  3.0
+ PASS presence-online      bg-hover@bg-app                    #39863f #f3efeb   3.94  3.0
+ PASS presence-online      bg-hover@bg-sidebar                #39863f #efeae3   3.77  3.0
+ PASS presence-online      bg-hover@bg-raised                 #39863f #f4f1ee   4.01  3.0
+ PASS presence-online      bg-hover@bg-overlay                #39863f #f4f3f2   4.07  3.0
+ PASS presence-online      bg-hover@bg-selected               #39863f #c7e5e3   3.38  3.0
+ PASS presence-online      bg-pressed@bg-app                  #39863f #e8e3df   3.54  3.0
+ PASS presence-online      bg-pressed@bg-sidebar              #39863f #e5dfd8   3.41  3.0
+ PASS presence-online      bg-pressed@bg-raised               #39863f #e9e6e2   3.63  3.0
+ PASS presence-online      bg-pressed@bg-overlay              #39863f #e9e8e5   3.68  3.0
+ PASS presence-online      bg-pressed@bg-selected             #39863f #bedad7   3.05  3.0
+ PASS presence-idle        bg-app                             #a76900 #fefaf7   4.34  3.0
+ PASS presence-idle        bg-sidebar                         #a76900 #faf5ef   4.15  3.0
+ PASS presence-idle        bg-raised                          #a76900 #fffdfa   4.43  3.0
+ PASS presence-idle        bg-overlay                         #a76900 #fffffe   4.50  3.0
+ PASS presence-idle        bg-selected                        #a76900 #cff0ee   3.72  3.0
+ PASS presence-idle        bg-hover@bg-app                    #a76900 #f3efeb   3.94  3.0
+ PASS presence-idle        bg-hover@bg-sidebar                #a76900 #efeae3   3.76  3.0
+ PASS presence-idle        bg-hover@bg-raised                 #a76900 #f4f1ee   4.00  3.0
+ PASS presence-idle        bg-hover@bg-overlay                #a76900 #f4f3f2   4.06  3.0
+ PASS presence-idle        bg-hover@bg-selected               #a76900 #c7e5e3   3.38  3.0
+ PASS presence-idle        bg-pressed@bg-app                  #a76900 #e8e3df   3.53  3.0
+ PASS presence-idle        bg-pressed@bg-sidebar              #a76900 #e5dfd8   3.40  3.0
+ PASS presence-idle        bg-pressed@bg-raised               #a76900 #e9e6e2   3.62  3.0
+ PASS presence-idle        bg-pressed@bg-overlay              #a76900 #e9e8e5   3.67  3.0
+ PASS presence-idle        bg-pressed@bg-selected             #a76900 #bedad7   3.04  3.0
  PASS presence-dnd         bg-app                             #bd3931 #fefaf7   5.33  3.0
+ PASS presence-dnd         bg-sidebar                         #bd3931 #faf5ef   5.11  3.0
  PASS presence-dnd         bg-raised                          #bd3931 #fffdfa   5.45  3.0
  PASS presence-dnd         bg-overlay                         #bd3931 #fffffe   5.53  3.0
- PASS presence-offline     bg-sidebar                         #877f75 #faf5ef   3.64  3.0
- PASS presence-offline     bg-app                             #877f75 #fefaf7   3.80  3.0
- PASS presence-offline     bg-raised                          #877f75 #fffdfa   3.89  3.0
- PASS presence-offline     bg-overlay                         #877f75 #fffffe   3.94  3.0
-Light                  307 of 307 pass
+ PASS presence-dnd         bg-selected                        #bd3931 #cff0ee   4.57  3.0
+ PASS presence-dnd         bg-hover@bg-app                    #bd3931 #f3efeb   4.84  3.0
+ PASS presence-dnd         bg-hover@bg-sidebar                #bd3931 #efeae3   4.63  3.0
+ PASS presence-dnd         bg-hover@bg-raised                 #bd3931 #f4f1ee   4.92  3.0
+ PASS presence-dnd         bg-hover@bg-overlay                #bd3931 #f4f3f2   5.00  3.0
+ PASS presence-dnd         bg-hover@bg-selected               #bd3931 #c7e5e3   4.15  3.0
+ PASS presence-dnd         bg-pressed@bg-app                  #bd3931 #e8e3df   4.35  3.0
+ PASS presence-dnd         bg-pressed@bg-sidebar              #bd3931 #e5dfd8   4.19  3.0
+ PASS presence-dnd         bg-pressed@bg-raised               #bd3931 #e9e6e2   4.45  3.0
+ PASS presence-dnd         bg-pressed@bg-overlay              #bd3931 #e9e8e5   4.52  3.0
+ PASS presence-dnd         bg-pressed@bg-selected             #bd3931 #bedad7   3.74  3.0
+ PASS presence-offline     bg-app                             #7e766c #fefaf7   4.31  3.0
+ PASS presence-offline     bg-sidebar                         #7e766c #faf5ef   4.13  3.0
+ PASS presence-offline     bg-raised                          #7e766c #fffdfa   4.41  3.0
+ PASS presence-offline     bg-overlay                         #7e766c #fffffe   4.47  3.0
+ PASS presence-offline     bg-selected                        #7e766c #cff0ee   3.70  3.0
+ PASS presence-offline     bg-hover@bg-app                    #7e766c #f3efeb   3.91  3.0
+ PASS presence-offline     bg-hover@bg-sidebar                #7e766c #efeae3   3.74  3.0
+ PASS presence-offline     bg-hover@bg-raised                 #7e766c #f4f1ee   3.98  3.0
+ PASS presence-offline     bg-hover@bg-overlay                #7e766c #f4f3f2   4.04  3.0
+ PASS presence-offline     bg-hover@bg-selected               #7e766c #c7e5e3   3.35  3.0
+ PASS presence-offline     bg-pressed@bg-app                  #7e766c #e8e3df   3.51  3.0
+ PASS presence-offline     bg-pressed@bg-sidebar              #7e766c #e5dfd8   3.38  3.0
+ PASS presence-offline     bg-pressed@bg-raised               #7e766c #e9e6e2   3.60  3.0
+ PASS presence-offline     bg-pressed@bg-overlay              #7e766c #e9e8e5   3.65  3.0
+ PASS presence-offline     bg-pressed@bg-selected             #7e766c #bedad7   3.02  3.0
+Light                  355 of 355 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #f2ece4 #0e0c09  16.64  4.5
@@ -1736,6 +1976,10 @@ Light                  307 of 307 pass
  PASS text-on-avatar       avatar-5                           #ffffff #6f558c   6.26  4.5
  PASS text-on-avatar       avatar-6                           #ffffff #894d6a   6.30  4.5
  PASS text-on-avatar       avatar-self                        #ffffff #007270   5.77  4.5
+ PASS text-primary         bg-hover@bg-rail                   #f2ece4 #1c1a16  14.80  3.0
+ PASS text-primary         bg-pressed@bg-rail                 #f2ece4 #2b2825  12.49  3.0
+ PASS text-primary         bg-control@bg-overlay              #f2ece4 #38342e  10.53  4.5
+ PASS text-primary         bg-hover@bg-pressed@bg-overlay     #f2ece4 #4c4842   7.74  4.5
  PASS name-1               bg-app                             #f2a89b #191512   9.37  4.5
  PASS name-1               bg-hover@bg-app                    #f2a89b #26221f   8.15  4.5
  PASS name-1               bg-highlight                       #f2a89b #31240e   7.81  4.5
@@ -1852,23 +2096,67 @@ Light                  307 of 307 pass
  PASS badge-bg             bg-rail                            #48c7c3 #0e0c09   9.52  3.0
  PASS badge-bg             bg-sidebar                         #48c7c3 #12100e   9.25  3.0
  PASS badge-bg             bg-selected                        #48c7c3 #002b2a   7.42  3.0
- PASS presence-online      bg-sidebar                         #5bb661 #12100e   7.51  3.0
  PASS presence-online      bg-app                             #5bb661 #191512   7.18  3.0
+ PASS presence-online      bg-sidebar                         #5bb661 #12100e   7.51  3.0
  PASS presence-online      bg-raised                          #5bb661 #211d18   6.63  3.0
  PASS presence-online      bg-overlay                         #5bb661 #28241e   6.10  3.0
- PASS presence-idle        bg-sidebar                         #f0a646 #12100e   9.26  3.0
+ PASS presence-online      bg-selected                        #5bb661 #002b2a   6.03  3.0
+ PASS presence-online      bg-hover@bg-app                    #5bb661 #26221f   6.24  3.0
+ PASS presence-online      bg-hover@bg-sidebar                #5bb661 #201d1b   6.63  3.0
+ PASS presence-online      bg-hover@bg-raised                 #5bb661 #2e2a25   5.64  3.0
+ PASS presence-online      bg-hover@bg-overlay                #5bb661 #34302a   5.19  3.0
+ PASS presence-online      bg-hover@bg-selected               #5bb661 #0f3736   5.13  3.0
+ PASS presence-online      bg-pressed@bg-app                  #5bb661 #34302d   5.17  3.0
+ PASS presence-online      bg-pressed@bg-sidebar              #5bb661 #2e2c29   5.51  3.0
+ PASS presence-online      bg-pressed@bg-raised               #5bb661 #3b3732   4.67  3.0
+ PASS presence-online      bg-pressed@bg-overlay              #5bb661 #413d37   4.27  3.0
+ PASS presence-online      bg-pressed@bg-selected             #5bb661 #1e4342   4.29  3.0
  PASS presence-idle        bg-app                             #f0a646 #191512   8.85  3.0
+ PASS presence-idle        bg-sidebar                         #f0a646 #12100e   9.26  3.0
  PASS presence-idle        bg-raised                          #f0a646 #211d18   8.17  3.0
  PASS presence-idle        bg-overlay                         #f0a646 #28241e   7.53  3.0
- PASS presence-dnd         bg-sidebar                         #c0453b #12100e   3.76  3.0
- PASS presence-dnd         bg-app                             #c0453b #191512   3.59  3.0
- PASS presence-dnd         bg-raised                          #c0453b #211d18   3.32  3.0
- PASS presence-dnd         bg-overlay                         #c0453b #28241e   3.05  3.0
- PASS presence-offline     bg-sidebar                         #877f75 #12100e   4.81  3.0
- PASS presence-offline     bg-app                             #877f75 #191512   4.60  3.0
- PASS presence-offline     bg-raised                          #877f75 #211d18   4.25  3.0
- PASS presence-offline     bg-overlay                         #877f75 #28241e   3.91  3.0
-Dark                   307 of 307 pass
+ PASS presence-idle        bg-selected                        #f0a646 #002b2a   7.43  3.0
+ PASS presence-idle        bg-hover@bg-app                    #f0a646 #26221f   7.70  3.0
+ PASS presence-idle        bg-hover@bg-sidebar                #f0a646 #201d1b   8.18  3.0
+ PASS presence-idle        bg-hover@bg-raised                 #f0a646 #2e2a25   6.95  3.0
+ PASS presence-idle        bg-hover@bg-overlay                #f0a646 #34302a   6.40  3.0
+ PASS presence-idle        bg-hover@bg-selected               #f0a646 #0f3736   6.33  3.0
+ PASS presence-idle        bg-pressed@bg-app                  #f0a646 #34302d   6.38  3.0
+ PASS presence-idle        bg-pressed@bg-sidebar              #f0a646 #2e2c29   6.79  3.0
+ PASS presence-idle        bg-pressed@bg-raised               #f0a646 #3b3732   5.76  3.0
+ PASS presence-idle        bg-pressed@bg-overlay              #f0a646 #413d37   5.26  3.0
+ PASS presence-idle        bg-pressed@bg-selected             #f0a646 #1e4342   5.29  3.0
+ PASS presence-dnd         bg-app                             #de6054 #191512   5.10  3.0
+ PASS presence-dnd         bg-sidebar                         #de6054 #12100e   5.34  3.0
+ PASS presence-dnd         bg-raised                          #de6054 #211d18   4.71  3.0
+ PASS presence-dnd         bg-overlay                         #de6054 #28241e   4.34  3.0
+ PASS presence-dnd         bg-selected                        #de6054 #002b2a   4.28  3.0
+ PASS presence-dnd         bg-hover@bg-app                    #de6054 #26221f   4.44  3.0
+ PASS presence-dnd         bg-hover@bg-sidebar                #de6054 #201d1b   4.71  3.0
+ PASS presence-dnd         bg-hover@bg-raised                 #de6054 #2e2a25   4.01  3.0
+ PASS presence-dnd         bg-hover@bg-overlay                #de6054 #34302a   3.69  3.0
+ PASS presence-dnd         bg-hover@bg-selected               #de6054 #0f3736   3.65  3.0
+ PASS presence-dnd         bg-pressed@bg-app                  #de6054 #34302d   3.68  3.0
+ PASS presence-dnd         bg-pressed@bg-sidebar              #de6054 #2e2c29   3.92  3.0
+ PASS presence-dnd         bg-pressed@bg-raised               #de6054 #3b3732   3.32  3.0
+ PASS presence-dnd         bg-pressed@bg-overlay              #de6054 #413d37   3.03  3.0
+ PASS presence-dnd         bg-pressed@bg-selected             #de6054 #1e4342   3.05  3.0
+ PASS presence-offline     bg-app                             #8f867c #191512   5.07  3.0
+ PASS presence-offline     bg-sidebar                         #8f867c #12100e   5.31  3.0
+ PASS presence-offline     bg-raised                          #8f867c #211d18   4.68  3.0
+ PASS presence-offline     bg-overlay                         #8f867c #28241e   4.31  3.0
+ PASS presence-offline     bg-selected                        #8f867c #002b2a   4.26  3.0
+ PASS presence-offline     bg-hover@bg-app                    #8f867c #26221f   4.41  3.0
+ PASS presence-offline     bg-hover@bg-sidebar                #8f867c #201d1b   4.68  3.0
+ PASS presence-offline     bg-hover@bg-raised                 #8f867c #2e2a25   3.98  3.0
+ PASS presence-offline     bg-hover@bg-overlay                #8f867c #34302a   3.66  3.0
+ PASS presence-offline     bg-hover@bg-selected               #8f867c #0f3736   3.62  3.0
+ PASS presence-offline     bg-pressed@bg-app                  #8f867c #34302d   3.65  3.0
+ PASS presence-offline     bg-pressed@bg-sidebar              #8f867c #2e2c29   3.89  3.0
+ PASS presence-offline     bg-pressed@bg-raised               #8f867c #3b3732   3.30  3.0
+ PASS presence-offline     bg-pressed@bg-overlay              #8f867c #413d37   3.01  3.0
+ PASS presence-offline     bg-pressed@bg-selected             #8f867c #1e4342   3.03  3.0
+Dark                   355 of 355 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #0e0b07 #faf5ef  18.11  7.0
@@ -2046,6 +2334,10 @@ Dark                   307 of 307 pass
  PASS text-on-avatar       avatar-5                           #ffffff #4e3468  10.42  7.0
  PASS text-on-avatar       avatar-6                           #ffffff #642c49  10.51  7.0
  PASS text-on-avatar       avatar-self                        #ffffff #004d4b   9.71  7.0
+ PASS text-primary         bg-hover@bg-rail                   #0e0b07 #e6e0da  15.00  4.5
+ PASS text-primary         bg-pressed@bg-rail                 #0e0b07 #dbd5cd  13.47  4.5
+ PASS text-primary         bg-control@bg-overlay              #0e0b07 #f1f0ef  17.25  7.0
+ PASS text-primary         bg-hover@bg-pressed@bg-overlay     #0e0b07 #cecbc8  12.15  7.0
  PASS name-1               bg-app                             #68231b #ffffff  11.38  7.0
  PASS name-1               bg-hover@bg-app                    #68231b #ebe9e8   9.41  7.0
  PASS name-1               bg-highlight                       #68231b #fdeab6   9.55  7.0
@@ -2162,23 +2454,67 @@ Dark                   307 of 307 pass
  PASS badge-bg             bg-rail                            #005351 #faf5ef   8.22  4.5
  PASS badge-bg             bg-sidebar                         #005351 #fefaf7   8.59  4.5
  PASS badge-bg             bg-selected                        #005351 #dcf5f4   7.81  4.5
- PASS presence-online      bg-sidebar                         #236228 #fefaf7   7.10  4.5
  PASS presence-online      bg-app                             #236228 #ffffff   7.37  4.5
+ PASS presence-online      bg-sidebar                         #236228 #fefaf7   7.10  4.5
  PASS presence-online      bg-raised                          #236228 #ffffff   7.37  4.5
  PASS presence-online      bg-overlay                         #236228 #ffffff   7.37  4.5
- PASS presence-idle        bg-sidebar                         #7b4c00 #fefaf7   7.03  4.5
+ PASS presence-online      bg-selected                        #236228 #dcf5f4   6.46  4.5
+ PASS presence-online      bg-hover@bg-app                    #236228 #ebe9e8   6.09  4.5
+ PASS presence-online      bg-hover@bg-sidebar                #236228 #eae5e1   5.89  4.5
+ PASS presence-online      bg-hover@bg-raised                 #236228 #ebe9e8   6.09  4.5
+ PASS presence-online      bg-hover@bg-overlay                #236228 #ebe9e8   6.09  4.5
+ PASS presence-online      bg-hover@bg-selected               #236228 #cbe0de   5.35  4.5
+ PASS presence-online      bg-pressed@bg-app                  #236228 #dfdddb   5.44  4.5
+ PASS presence-online      bg-pressed@bg-sidebar              #236228 #ded9d4   5.26  4.5
+ PASS presence-online      bg-pressed@bg-raised               #236228 #dfdddb   5.44  4.5
+ PASS presence-online      bg-pressed@bg-overlay              #236228 #dfdddb   5.44  4.5
+ PASS presence-online      bg-pressed@bg-selected             #236228 #c1d5d1   4.81  4.5
  PASS presence-idle        bg-app                             #7b4c00 #ffffff   7.30  4.5
+ PASS presence-idle        bg-sidebar                         #7b4c00 #fefaf7   7.03  4.5
  PASS presence-idle        bg-raised                          #7b4c00 #ffffff   7.30  4.5
  PASS presence-idle        bg-overlay                         #7b4c00 #ffffff   7.30  4.5
- PASS presence-dnd         bg-sidebar                         #94221d #fefaf7   8.07  4.5
+ PASS presence-idle        bg-selected                        #7b4c00 #dcf5f4   6.40  4.5
+ PASS presence-idle        bg-hover@bg-app                    #7b4c00 #ebe9e8   6.03  4.5
+ PASS presence-idle        bg-hover@bg-sidebar                #7b4c00 #eae5e1   5.84  4.5
+ PASS presence-idle        bg-hover@bg-raised                 #7b4c00 #ebe9e8   6.03  4.5
+ PASS presence-idle        bg-hover@bg-overlay                #7b4c00 #ebe9e8   6.03  4.5
+ PASS presence-idle        bg-hover@bg-selected               #7b4c00 #cbe0de   5.30  4.5
+ PASS presence-idle        bg-pressed@bg-app                  #7b4c00 #dfdddb   5.39  4.5
+ PASS presence-idle        bg-pressed@bg-sidebar              #7b4c00 #ded9d4   5.21  4.5
+ PASS presence-idle        bg-pressed@bg-raised               #7b4c00 #dfdddb   5.39  4.5
+ PASS presence-idle        bg-pressed@bg-overlay              #7b4c00 #dfdddb   5.39  4.5
+ PASS presence-idle        bg-pressed@bg-selected             #7b4c00 #c1d5d1   4.77  4.5
  PASS presence-dnd         bg-app                             #94221d #ffffff   8.38  4.5
+ PASS presence-dnd         bg-sidebar                         #94221d #fefaf7   8.07  4.5
  PASS presence-dnd         bg-raised                          #94221d #ffffff   8.38  4.5
  PASS presence-dnd         bg-overlay                         #94221d #ffffff   8.38  4.5
- PASS presence-offline     bg-sidebar                         #56524d #fefaf7   7.47  4.5
+ PASS presence-dnd         bg-selected                        #94221d #dcf5f4   7.35  4.5
+ PASS presence-dnd         bg-hover@bg-app                    #94221d #ebe9e8   6.93  4.5
+ PASS presence-dnd         bg-hover@bg-sidebar                #94221d #eae5e1   6.70  4.5
+ PASS presence-dnd         bg-hover@bg-raised                 #94221d #ebe9e8   6.93  4.5
+ PASS presence-dnd         bg-hover@bg-overlay                #94221d #ebe9e8   6.93  4.5
+ PASS presence-dnd         bg-hover@bg-selected               #94221d #cbe0de   6.09  4.5
+ PASS presence-dnd         bg-pressed@bg-app                  #94221d #dfdddb   6.19  4.5
+ PASS presence-dnd         bg-pressed@bg-sidebar              #94221d #ded9d4   5.98  4.5
+ PASS presence-dnd         bg-pressed@bg-raised               #94221d #dfdddb   6.19  4.5
+ PASS presence-dnd         bg-pressed@bg-overlay              #94221d #dfdddb   6.19  4.5
+ PASS presence-dnd         bg-pressed@bg-selected             #94221d #c1d5d1   5.47  4.5
  PASS presence-offline     bg-app                             #56524d #ffffff   7.75  4.5
+ PASS presence-offline     bg-sidebar                         #56524d #fefaf7   7.47  4.5
  PASS presence-offline     bg-raised                          #56524d #ffffff   7.75  4.5
  PASS presence-offline     bg-overlay                         #56524d #ffffff   7.75  4.5
-High contrast light    307 of 307 pass
+ PASS presence-offline     bg-selected                        #56524d #dcf5f4   6.79  4.5
+ PASS presence-offline     bg-hover@bg-app                    #56524d #ebe9e8   6.40  4.5
+ PASS presence-offline     bg-hover@bg-sidebar                #56524d #eae5e1   6.20  4.5
+ PASS presence-offline     bg-hover@bg-raised                 #56524d #ebe9e8   6.40  4.5
+ PASS presence-offline     bg-hover@bg-overlay                #56524d #ebe9e8   6.40  4.5
+ PASS presence-offline     bg-hover@bg-selected               #56524d #cbe0de   5.63  4.5
+ PASS presence-offline     bg-pressed@bg-app                  #56524d #dfdddb   5.72  4.5
+ PASS presence-offline     bg-pressed@bg-sidebar              #56524d #ded9d4   5.53  4.5
+ PASS presence-offline     bg-pressed@bg-raised               #56524d #dfdddb   5.72  4.5
+ PASS presence-offline     bg-pressed@bg-overlay              #56524d #dfdddb   5.72  4.5
+ PASS presence-offline     bg-pressed@bg-selected             #56524d #c1d5d1   5.06  4.5
+High contrast light    355 of 355 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -2356,6 +2692,10 @@ High contrast light    307 of 307 pass
  PASS text-on-avatar       avatar-5                           #ffffff #4e3468  10.42  7.0
  PASS text-on-avatar       avatar-6                           #ffffff #642c49  10.51  7.0
  PASS text-on-avatar       avatar-self                        #ffffff #004d4b   9.71  7.0
+ PASS text-primary         bg-hover@bg-rail                   #ffffff #1e1e1d  16.68  4.5
+ PASS text-primary         bg-pressed@bg-rail                 #ffffff #2d2c2b  13.94  4.5
+ PASS text-primary         bg-control@bg-overlay              #ffffff #2f2c28  13.89  7.0
+ PASS text-primary         bg-hover@bg-pressed@bg-overlay     #ffffff #575350   7.61  7.0
  PASS name-1               bg-app                             #ffc9bf #090705  13.75  7.0
  PASS name-1               bg-hover@bg-app                    #ffc9bf #262421  10.58  7.0
  PASS name-1               bg-highlight                       #ffc9bf #2e1e01  11.03  7.0
@@ -2472,25 +2812,69 @@ High contrast light    307 of 307 pass
  PASS badge-bg             bg-rail                            #7be6e2 #000000  14.26  4.5
  PASS badge-bg             bg-sidebar                         #7be6e2 #000000  14.26  4.5
  PASS badge-bg             bg-selected                        #7be6e2 #023634   9.03  4.5
- PASS presence-online      bg-sidebar                         #7bd77f #000000  11.87  4.5
- PASS presence-online      bg-app                             #7bd77f #090705  11.37  4.5
- PASS presence-online      bg-raised                          #7bd77f #14110e  10.63  4.5
- PASS presence-online      bg-overlay                         #7bd77f #181512  10.28  4.5
- PASS presence-idle        bg-sidebar                         #ffbb69 #000000  12.56  4.5
+ PASS presence-online      bg-app                             #7dd881 #090705  11.50  4.5
+ PASS presence-online      bg-sidebar                         #7dd881 #000000  12.01  4.5
+ PASS presence-online      bg-raised                          #7dd881 #14110e  10.76  4.5
+ PASS presence-online      bg-overlay                         #7dd881 #181512  10.40  4.5
+ PASS presence-online      bg-selected                        #7dd881 #023634   7.60  4.5
+ PASS presence-online      bg-hover@bg-app                    #7dd881 #262421   8.85  4.5
+ PASS presence-online      bg-hover@bg-sidebar                #7dd881 #1e1e1d   9.54  4.5
+ PASS presence-online      bg-hover@bg-raised                 #7dd881 #302d29   7.83  4.5
+ PASS presence-online      bg-hover@bg-overlay                #7dd881 #33302d   7.50  4.5
+ PASS presence-online      bg-hover@bg-selected               #7dd881 #204d4b   5.40  4.5
+ PASS presence-online      bg-pressed@bg-app                  #7dd881 #34322f   7.31  4.5
+ PASS presence-online      bg-pressed@bg-sidebar              #7dd881 #2d2c2b   7.97  4.5
+ PASS presence-online      bg-pressed@bg-raised               #7dd881 #3d3a36   6.47  4.5
+ PASS presence-online      bg-pressed@bg-overlay              #7dd881 #413d3a   6.15  4.5
+ PASS presence-online      bg-pressed@bg-selected             #7dd881 #2f5856   4.53  4.5
  PASS presence-idle        bg-app                             #ffbb69 #090705  12.03  4.5
+ PASS presence-idle        bg-sidebar                         #ffbb69 #000000  12.56  4.5
  PASS presence-idle        bg-raised                          #ffbb69 #14110e  11.26  4.5
  PASS presence-idle        bg-overlay                         #ffbb69 #181512  10.88  4.5
- PASS presence-dnd         bg-sidebar                         #fb998c #000000  10.04  4.5
- PASS presence-dnd         bg-app                             #fb998c #090705   9.61  4.5
- PASS presence-dnd         bg-raised                          #fb998c #14110e   8.99  4.5
- PASS presence-dnd         bg-overlay                         #fb998c #181512   8.69  4.5
- PASS presence-offline     bg-sidebar                         #b5b0aa #000000   9.76  4.5
- PASS presence-offline     bg-app                             #b5b0aa #090705   9.34  4.5
- PASS presence-offline     bg-raised                          #b5b0aa #14110e   8.74  4.5
- PASS presence-offline     bg-overlay                         #b5b0aa #181512   8.45  4.5
-High contrast dark     307 of 307 pass
+ PASS presence-idle        bg-selected                        #ffbb69 #023634   7.95  4.5
+ PASS presence-idle        bg-hover@bg-app                    #ffbb69 #262421   9.26  4.5
+ PASS presence-idle        bg-hover@bg-sidebar                #ffbb69 #1e1e1d   9.98  4.5
+ PASS presence-idle        bg-hover@bg-raised                 #ffbb69 #302d29   8.20  4.5
+ PASS presence-idle        bg-hover@bg-overlay                #ffbb69 #33302d   7.85  4.5
+ PASS presence-idle        bg-hover@bg-selected               #ffbb69 #204d4b   5.65  4.5
+ PASS presence-idle        bg-pressed@bg-app                  #ffbb69 #34322f   7.65  4.5
+ PASS presence-idle        bg-pressed@bg-sidebar              #ffbb69 #2d2c2b   8.34  4.5
+ PASS presence-idle        bg-pressed@bg-raised               #ffbb69 #3d3a36   6.77  4.5
+ PASS presence-idle        bg-pressed@bg-overlay              #ffbb69 #413d3a   6.43  4.5
+ PASS presence-idle        bg-pressed@bg-selected             #ffbb69 #2f5856   4.74  4.5
+ PASS presence-dnd         bg-app                             #ffb0a5 #090705  11.50  4.5
+ PASS presence-dnd         bg-sidebar                         #ffb0a5 #000000  12.01  4.5
+ PASS presence-dnd         bg-raised                          #ffb0a5 #14110e  10.76  4.5
+ PASS presence-dnd         bg-overlay                         #ffb0a5 #181512  10.40  4.5
+ PASS presence-dnd         bg-selected                        #ffb0a5 #023634   7.60  4.5
+ PASS presence-dnd         bg-hover@bg-app                    #ffb0a5 #262421   8.85  4.5
+ PASS presence-dnd         bg-hover@bg-sidebar                #ffb0a5 #1e1e1d   9.54  4.5
+ PASS presence-dnd         bg-hover@bg-raised                 #ffb0a5 #302d29   7.83  4.5
+ PASS presence-dnd         bg-hover@bg-overlay                #ffb0a5 #33302d   7.50  4.5
+ PASS presence-dnd         bg-hover@bg-selected               #ffb0a5 #204d4b   5.40  4.5
+ PASS presence-dnd         bg-pressed@bg-app                  #ffb0a5 #34322f   7.31  4.5
+ PASS presence-dnd         bg-pressed@bg-sidebar              #ffb0a5 #2d2c2b   7.97  4.5
+ PASS presence-dnd         bg-pressed@bg-raised               #ffb0a5 #3d3a36   6.47  4.5
+ PASS presence-dnd         bg-pressed@bg-overlay              #ffb0a5 #413d3a   6.15  4.5
+ PASS presence-dnd         bg-pressed@bg-selected             #ffb0a5 #2f5856   4.53  4.5
+ PASS presence-offline     bg-app                             #c8c3bd #090705  11.49  4.5
+ PASS presence-offline     bg-sidebar                         #c8c3bd #000000  12.00  4.5
+ PASS presence-offline     bg-raised                          #c8c3bd #14110e  10.75  4.5
+ PASS presence-offline     bg-overlay                         #c8c3bd #181512  10.39  4.5
+ PASS presence-offline     bg-selected                        #c8c3bd #023634   7.59  4.5
+ PASS presence-offline     bg-hover@bg-app                    #c8c3bd #262421   8.84  4.5
+ PASS presence-offline     bg-hover@bg-sidebar                #c8c3bd #1e1e1d   9.53  4.5
+ PASS presence-offline     bg-hover@bg-raised                 #c8c3bd #302d29   7.83  4.5
+ PASS presence-offline     bg-hover@bg-overlay                #c8c3bd #33302d   7.49  4.5
+ PASS presence-offline     bg-hover@bg-selected               #c8c3bd #204d4b   5.39  4.5
+ PASS presence-offline     bg-pressed@bg-app                  #c8c3bd #34322f   7.30  4.5
+ PASS presence-offline     bg-pressed@bg-sidebar              #c8c3bd #2d2c2b   7.96  4.5
+ PASS presence-offline     bg-pressed@bg-raised               #c8c3bd #3d3a36   6.46  4.5
+ PASS presence-offline     bg-pressed@bg-overlay              #c8c3bd #413d3a   6.14  4.5
+ PASS presence-offline     bg-pressed@bg-selected             #c8c3bd #2f5856   4.53  4.5
+High contrast dark     355 of 355 pass
 
-washi: 1228 of 1228 pairs pass; 83 tokens, 4 themes; 0 fail.
+washi: 1420 of 1420 pairs pass; 83 tokens, 4 themes; 0 fail.
 
 ######## sumi
 
@@ -2670,6 +3054,10 @@ washi: 1228 of 1228 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS text-on-avatar       avatar-5                           #ffffff #4c6585   5.99  4.5
  PASS text-on-avatar       avatar-6                           #ffffff #6e5a7d   6.14  4.5
  PASS text-on-avatar       avatar-self                        #ffffff #805945   6.12  4.5
+ PASS text-primary         bg-hover@bg-rail                   #141618 #e2e4e6  14.23  3.0
+ PASS text-primary         bg-pressed@bg-rail                 #141618 #d7d9db  12.82  3.0
+ PASS text-primary         bg-control@bg-overlay              #141618 #eeefef  15.75  4.5
+ PASS text-primary         bg-hover@bg-pressed@bg-overlay     #141618 #d9d9da  12.86  4.5
  PASS name-1               bg-app                             #7b445a #fcfeff   7.37  4.5
  PASS name-1               bg-hover@bg-app                    #7b445a #eef0f1   6.52  4.5
  PASS name-1               bg-highlight                       #7b445a #e3f4ff   6.62  4.5
@@ -2786,23 +3174,67 @@ washi: 1228 of 1228 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS badge-bg             bg-rail                            #141618 #eff1f3  16.02  3.0
  PASS badge-bg             bg-sidebar                         #141618 #f6f8fa  17.04  3.0
  PASS badge-bg             bg-selected                        #141618 #e1e3e5  14.10  3.0
- PASS presence-online      bg-sidebar                         #218a45 #f6f8fa   4.12  3.0
- PASS presence-online      bg-app                             #218a45 #fcfeff   4.34  3.0
- PASS presence-online      bg-raised                          #218a45 #fefeff   4.35  3.0
- PASS presence-online      bg-overlay                         #218a45 #ffffff   4.39  3.0
- PASS presence-idle        bg-sidebar                         #977e0d #f6f8fa   3.72  3.0
- PASS presence-idle        bg-app                             #977e0d #fcfeff   3.91  3.0
- PASS presence-idle        bg-raised                          #977e0d #fefeff   3.93  3.0
- PASS presence-idle        bg-overlay                         #977e0d #ffffff   3.96  3.0
- PASS presence-dnd         bg-sidebar                         #c1253b #f6f8fa   5.49  3.0
+ PASS presence-online      bg-app                             #14833e #fcfeff   4.78  3.0
+ PASS presence-online      bg-sidebar                         #14833e #f6f8fa   4.54  3.0
+ PASS presence-online      bg-raised                          #14833e #fefeff   4.79  3.0
+ PASS presence-online      bg-overlay                         #14833e #ffffff   4.83  3.0
+ PASS presence-online      bg-selected                        #14833e #e1e3e5   3.76  3.0
+ PASS presence-online      bg-hover@bg-app                    #14833e #eef0f1   4.23  3.0
+ PASS presence-online      bg-hover@bg-sidebar                #14833e #e9ebed   4.04  3.0
+ PASS presence-online      bg-hover@bg-raised                 #14833e #f0f0f1   4.24  3.0
+ PASS presence-online      bg-hover@bg-overlay                #14833e #f1f1f1   4.28  3.0
+ PASS presence-online      bg-hover@bg-selected               #14833e #d5d7d9   3.35  3.0
+ PASS presence-online      bg-pressed@bg-app                  #14833e #e3e5e6   3.82  3.0
+ PASS presence-online      bg-pressed@bg-sidebar              #14833e #dddfe1   3.62  3.0
+ PASS presence-online      bg-pressed@bg-raised               #14833e #e4e5e6   3.83  3.0
+ PASS presence-online      bg-pressed@bg-overlay              #14833e #e5e5e6   3.84  3.0
+ PASS presence-online      bg-pressed@bg-selected             #14833e #caccce   3.00  3.0
+ PASS presence-idle        bg-app                             #867000 #fcfeff   4.79  3.0
+ PASS presence-idle        bg-sidebar                         #867000 #f6f8fa   4.55  3.0
+ PASS presence-idle        bg-raised                          #867000 #fefeff   4.81  3.0
+ PASS presence-idle        bg-overlay                         #867000 #ffffff   4.85  3.0
+ PASS presence-idle        bg-selected                        #867000 #e1e3e5   3.77  3.0
+ PASS presence-idle        bg-hover@bg-app                    #867000 #eef0f1   4.24  3.0
+ PASS presence-idle        bg-hover@bg-sidebar                #867000 #e9ebed   4.06  3.0
+ PASS presence-idle        bg-hover@bg-raised                 #867000 #f0f0f1   4.26  3.0
+ PASS presence-idle        bg-hover@bg-overlay                #867000 #f1f1f1   4.29  3.0
+ PASS presence-idle        bg-hover@bg-selected               #867000 #d5d7d9   3.36  3.0
+ PASS presence-idle        bg-pressed@bg-app                  #867000 #e3e5e6   3.84  3.0
+ PASS presence-idle        bg-pressed@bg-sidebar              #867000 #dddfe1   3.63  3.0
+ PASS presence-idle        bg-pressed@bg-raised               #867000 #e4e5e6   3.84  3.0
+ PASS presence-idle        bg-pressed@bg-overlay              #867000 #e5e5e6   3.85  3.0
+ PASS presence-idle        bg-pressed@bg-selected             #867000 #caccce   3.01  3.0
  PASS presence-dnd         bg-app                             #c1253b #fcfeff   5.77  3.0
+ PASS presence-dnd         bg-sidebar                         #c1253b #f6f8fa   5.49  3.0
  PASS presence-dnd         bg-raised                          #c1253b #fefeff   5.80  3.0
  PASS presence-dnd         bg-overlay                         #c1253b #ffffff   5.84  3.0
- PASS presence-offline     bg-sidebar                         #838789 #f6f8fa   3.41  3.0
- PASS presence-offline     bg-app                             #838789 #fcfeff   3.58  3.0
- PASS presence-offline     bg-raised                          #838789 #fefeff   3.60  3.0
- PASS presence-offline     bg-overlay                         #838789 #ffffff   3.63  3.0
-Light                  307 of 307 pass
+ PASS presence-dnd         bg-selected                        #c1253b #e1e3e5   4.54  3.0
+ PASS presence-dnd         bg-hover@bg-app                    #c1253b #eef0f1   5.11  3.0
+ PASS presence-dnd         bg-hover@bg-sidebar                #c1253b #e9ebed   4.89  3.0
+ PASS presence-dnd         bg-hover@bg-raised                 #c1253b #f0f0f1   5.13  3.0
+ PASS presence-dnd         bg-hover@bg-overlay                #c1253b #f1f1f1   5.17  3.0
+ PASS presence-dnd         bg-hover@bg-selected               #c1253b #d5d7d9   4.05  3.0
+ PASS presence-dnd         bg-pressed@bg-app                  #c1253b #e3e5e6   4.62  3.0
+ PASS presence-dnd         bg-pressed@bg-sidebar              #c1253b #dddfe1   4.37  3.0
+ PASS presence-dnd         bg-pressed@bg-raised               #c1253b #e4e5e6   4.63  3.0
+ PASS presence-dnd         bg-pressed@bg-overlay              #c1253b #e5e5e6   4.64  3.0
+ PASS presence-dnd         bg-pressed@bg-selected             #c1253b #caccce   3.63  3.0
+ PASS presence-offline     bg-app                             #6f7274 #fcfeff   4.79  3.0
+ PASS presence-offline     bg-sidebar                         #6f7274 #f6f8fa   4.55  3.0
+ PASS presence-offline     bg-raised                          #6f7274 #fefeff   4.81  3.0
+ PASS presence-offline     bg-overlay                         #6f7274 #ffffff   4.84  3.0
+ PASS presence-offline     bg-selected                        #6f7274 #e1e3e5   3.76  3.0
+ PASS presence-offline     bg-hover@bg-app                    #6f7274 #eef0f1   4.24  3.0
+ PASS presence-offline     bg-hover@bg-sidebar                #6f7274 #e9ebed   4.05  3.0
+ PASS presence-offline     bg-hover@bg-raised                 #6f7274 #f0f0f1   4.25  3.0
+ PASS presence-offline     bg-hover@bg-overlay                #6f7274 #f1f1f1   4.29  3.0
+ PASS presence-offline     bg-hover@bg-selected               #6f7274 #d5d7d9   3.36  3.0
+ PASS presence-offline     bg-pressed@bg-app                  #6f7274 #e3e5e6   3.83  3.0
+ PASS presence-offline     bg-pressed@bg-sidebar              #6f7274 #dddfe1   3.63  3.0
+ PASS presence-offline     bg-pressed@bg-raised               #6f7274 #e4e5e6   3.84  3.0
+ PASS presence-offline     bg-pressed@bg-overlay              #6f7274 #e5e5e6   3.85  3.0
+ PASS presence-offline     bg-pressed@bg-selected             #6f7274 #caccce   3.01  3.0
+Light                  355 of 355 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #eceff1 #070708  17.43  4.5
@@ -2980,6 +3412,10 @@ Light                  307 of 307 pass
  PASS text-on-avatar       avatar-5                           #ffffff #465f7f   6.55  4.5
  PASS text-on-avatar       avatar-6                           #ffffff #685477   6.72  4.5
  PASS text-on-avatar       avatar-self                        #ffffff #7a5340   6.69  4.5
+ PASS text-primary         bg-hover@bg-rail                   #eceff1 #151516  15.80  3.0
+ PASS text-primary         bg-pressed@bg-rail                 #eceff1 #242425  13.43  3.0
+ PASS text-primary         bg-control@bg-overlay              #eceff1 #2d2f30  11.65  4.5
+ PASS text-primary         bg-hover@bg-pressed@bg-overlay     #eceff1 #424445   8.48  4.5
  PASS name-1               bg-app                             #e3acc0 #101112   9.84  4.5
  PASS name-1               bg-hover@bg-app                    #e3acc0 #1e1f20   8.59  4.5
  PASS name-1               bg-highlight                       #e3acc0 #00283b   8.00  4.5
@@ -3096,23 +3532,67 @@ Light                  307 of 307 pass
  PASS badge-bg             bg-rail                            #eceff1 #070708  17.43  3.0
  PASS badge-bg             bg-sidebar                         #eceff1 #0a0b0c  17.06  3.0
  PASS badge-bg             bg-selected                        #eceff1 #2b2d2e  11.98  3.0
- PASS presence-online      bg-sidebar                         #4ac06c #0a0b0c   8.49  3.0
  PASS presence-online      bg-app                             #4ac06c #101112   8.14  3.0
+ PASS presence-online      bg-sidebar                         #4ac06c #0a0b0c   8.49  3.0
  PASS presence-online      bg-raised                          #4ac06c #161718   7.73  3.0
  PASS presence-online      bg-overlay                         #4ac06c #1c1e1f   7.21  3.0
- PASS presence-idle        bg-sidebar                         #f2cf3b #0a0b0c  12.91  3.0
+ PASS presence-online      bg-selected                        #4ac06c #2b2d2e   5.96  3.0
+ PASS presence-online      bg-hover@bg-app                    #4ac06c #1e1f20   7.11  3.0
+ PASS presence-online      bg-hover@bg-sidebar                #4ac06c #18191a   7.59  3.0
+ PASS presence-online      bg-hover@bg-raised                 #4ac06c #232425   6.70  3.0
+ PASS presence-online      bg-hover@bg-overlay                #4ac06c #292b2c   6.13  3.0
+ PASS presence-online      bg-hover@bg-selected               #4ac06c #37393a   5.00  3.0
+ PASS presence-online      bg-pressed@bg-app                  #4ac06c #2c2d2e   5.94  3.0
+ PASS presence-online      bg-pressed@bg-sidebar              #4ac06c #272829   6.36  3.0
+ PASS presence-online      bg-pressed@bg-raised               #4ac06c #313233   5.53  3.0
+ PASS presence-online      bg-pressed@bg-overlay              #4ac06c #37393a   5.00  3.0
+ PASS presence-online      bg-pressed@bg-selected             #4ac06c #444647   4.09  3.0
  PASS presence-idle        bg-app                             #f2cf3b #101112  12.39  3.0
+ PASS presence-idle        bg-sidebar                         #f2cf3b #0a0b0c  12.91  3.0
  PASS presence-idle        bg-raised                          #f2cf3b #161718  11.77  3.0
  PASS presence-idle        bg-overlay                         #f2cf3b #1c1e1f  10.97  3.0
- PASS presence-dnd         bg-sidebar                         #c83846 #0a0b0c   3.86  3.0
- PASS presence-dnd         bg-app                             #c83846 #101112   3.70  3.0
- PASS presence-dnd         bg-raised                          #c83846 #161718   3.51  3.0
- PASS presence-dnd         bg-overlay                         #c83846 #1c1e1f   3.28  3.0
- PASS presence-offline     bg-sidebar                         #838789 #0a0b0c   5.43  3.0
- PASS presence-offline     bg-app                             #838789 #101112   5.21  3.0
- PASS presence-offline     bg-raised                          #838789 #161718   4.95  3.0
- PASS presence-offline     bg-overlay                         #838789 #1c1e1f   4.62  3.0
-Dark                   307 of 307 pass
+ PASS presence-idle        bg-selected                        #f2cf3b #2b2d2e   9.07  3.0
+ PASS presence-idle        bg-hover@bg-app                    #f2cf3b #1e1f20  10.82  3.0
+ PASS presence-idle        bg-hover@bg-sidebar                #f2cf3b #18191a  11.54  3.0
+ PASS presence-idle        bg-hover@bg-raised                 #f2cf3b #232425  10.19  3.0
+ PASS presence-idle        bg-hover@bg-overlay                #f2cf3b #292b2c   9.32  3.0
+ PASS presence-idle        bg-hover@bg-selected               #f2cf3b #37393a   7.61  3.0
+ PASS presence-idle        bg-pressed@bg-app                  #f2cf3b #2c2d2e   9.04  3.0
+ PASS presence-idle        bg-pressed@bg-sidebar              #f2cf3b #272829   9.68  3.0
+ PASS presence-idle        bg-pressed@bg-raised               #f2cf3b #313233   8.42  3.0
+ PASS presence-idle        bg-pressed@bg-overlay              #f2cf3b #37393a   7.61  3.0
+ PASS presence-idle        bg-pressed@bg-selected             #f2cf3b #444647   6.22  3.0
+ PASS presence-dnd         bg-app                             #f36069 #101112   6.02  3.0
+ PASS presence-dnd         bg-sidebar                         #f36069 #0a0b0c   6.27  3.0
+ PASS presence-dnd         bg-raised                          #f36069 #161718   5.72  3.0
+ PASS presence-dnd         bg-overlay                         #f36069 #1c1e1f   5.33  3.0
+ PASS presence-dnd         bg-selected                        #f36069 #2b2d2e   4.41  3.0
+ PASS presence-dnd         bg-hover@bg-app                    #f36069 #1e1f20   5.26  3.0
+ PASS presence-dnd         bg-hover@bg-sidebar                #f36069 #18191a   5.61  3.0
+ PASS presence-dnd         bg-hover@bg-raised                 #f36069 #232425   4.95  3.0
+ PASS presence-dnd         bg-hover@bg-overlay                #f36069 #292b2c   4.53  3.0
+ PASS presence-dnd         bg-hover@bg-selected               #f36069 #37393a   3.70  3.0
+ PASS presence-dnd         bg-pressed@bg-app                  #f36069 #2c2d2e   4.39  3.0
+ PASS presence-dnd         bg-pressed@bg-sidebar              #f36069 #272829   4.70  3.0
+ PASS presence-dnd         bg-pressed@bg-raised               #f36069 #313233   4.09  3.0
+ PASS presence-dnd         bg-pressed@bg-overlay              #f36069 #37393a   3.70  3.0
+ PASS presence-dnd         bg-pressed@bg-selected             #f36069 #444647   3.02  3.0
+ PASS presence-offline     bg-app                             #8f9395 #101112   6.10  3.0
+ PASS presence-offline     bg-sidebar                         #8f9395 #0a0b0c   6.36  3.0
+ PASS presence-offline     bg-raised                          #8f9395 #161718   5.79  3.0
+ PASS presence-offline     bg-overlay                         #8f9395 #1c1e1f   5.40  3.0
+ PASS presence-offline     bg-selected                        #8f9395 #2b2d2e   4.46  3.0
+ PASS presence-offline     bg-hover@bg-app                    #8f9395 #1e1f20   5.33  3.0
+ PASS presence-offline     bg-hover@bg-sidebar                #8f9395 #18191a   5.68  3.0
+ PASS presence-offline     bg-hover@bg-raised                 #8f9395 #232425   5.02  3.0
+ PASS presence-offline     bg-hover@bg-overlay                #8f9395 #292b2c   4.59  3.0
+ PASS presence-offline     bg-hover@bg-selected               #8f9395 #37393a   3.75  3.0
+ PASS presence-offline     bg-pressed@bg-app                  #8f9395 #2c2d2e   4.45  3.0
+ PASS presence-offline     bg-pressed@bg-sidebar              #8f9395 #272829   4.77  3.0
+ PASS presence-offline     bg-pressed@bg-raised               #8f9395 #313233   4.14  3.0
+ PASS presence-offline     bg-pressed@bg-overlay              #8f9395 #37393a   3.75  3.0
+ PASS presence-offline     bg-pressed@bg-selected             #8f9395 #444647   3.06  3.0
+Dark                   355 of 355 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #000000 #f6f8fa  19.73  7.0
@@ -3290,6 +3770,10 @@ Dark                   307 of 307 pass
  PASS text-on-avatar       avatar-5                           #ffffff #2c4462   9.95  7.0
  PASS text-on-avatar       avatar-6                           #ffffff #4c395a  10.29  7.0
  PASS text-on-avatar       avatar-self                        #ffffff #5d3826  10.20  7.0
+ PASS text-primary         bg-hover@bg-rail                   #000000 #dfe1e3  16.02  4.5
+ PASS text-primary         bg-pressed@bg-rail                 #000000 #d2d4d6  14.13  4.5
+ PASS text-primary         bg-control@bg-overlay              #000000 #eeefef  18.23  7.0
+ PASS text-primary         bg-hover@bg-pressed@bg-overlay     #000000 #c5c6c6  12.27  7.0
  PASS name-1               bg-app                             #5d293f #ffffff  11.32  7.0
  PASS name-1               bg-hover@bg-app                    #5d293f #e7e7e7   9.16  7.0
  PASS name-1               bg-highlight                       #5d293f #e3f4ff  10.06  7.0
@@ -3406,23 +3890,67 @@ Dark                   307 of 307 pass
  PASS badge-bg             bg-rail                            #000000 #f6f8fa  19.73  4.5
  PASS badge-bg             bg-sidebar                         #000000 #fcfeff  20.76  4.5
  PASS badge-bg             bg-selected                        #000000 #d7d9db  14.84  4.5
- PASS presence-online      bg-sidebar                         #15632f #fcfeff   7.26  4.5
- PASS presence-online      bg-app                             #15632f #ffffff   7.35  4.5
- PASS presence-online      bg-raised                          #15632f #ffffff   7.35  4.5
- PASS presence-online      bg-overlay                         #15632f #ffffff   7.35  4.5
- PASS presence-idle        bg-sidebar                         #695700 #fcfeff   7.00  4.5
- PASS presence-idle        bg-app                             #695700 #ffffff   7.09  4.5
- PASS presence-idle        bg-raised                          #695700 #ffffff   7.09  4.5
- PASS presence-idle        bg-overlay                         #695700 #ffffff   7.09  4.5
- PASS presence-dnd         bg-sidebar                         #97182b #fcfeff   8.37  4.5
- PASS presence-dnd         bg-app                             #97182b #ffffff   8.46  4.5
- PASS presence-dnd         bg-raised                          #97182b #ffffff   8.46  4.5
- PASS presence-dnd         bg-overlay                         #97182b #ffffff   8.46  4.5
- PASS presence-offline     bg-sidebar                         #505355 #fcfeff   7.66  4.5
- PASS presence-offline     bg-app                             #505355 #ffffff   7.75  4.5
- PASS presence-offline     bg-raised                          #505355 #ffffff   7.75  4.5
- PASS presence-offline     bg-overlay                         #505355 #ffffff   7.75  4.5
-High contrast light    307 of 307 pass
+ PASS presence-online      bg-app                             #005725 #ffffff   8.79  4.5
+ PASS presence-online      bg-sidebar                         #005725 #fcfeff   8.69  4.5
+ PASS presence-online      bg-raised                          #005725 #ffffff   8.79  4.5
+ PASS presence-online      bg-overlay                         #005725 #ffffff   8.79  4.5
+ PASS presence-online      bg-selected                        #005725 #d7d9db   6.21  4.5
+ PASS presence-online      bg-hover@bg-app                    #005725 #e7e7e7   7.11  4.5
+ PASS presence-online      bg-hover@bg-sidebar                #005725 #e4e6e7   7.02  4.5
+ PASS presence-online      bg-hover@bg-raised                 #005725 #e7e7e7   7.11  4.5
+ PASS presence-online      bg-hover@bg-overlay                #005725 #e7e7e7   7.11  4.5
+ PASS presence-online      bg-hover@bg-selected               #005725 #c3c5c7   5.08  4.5
+ PASS presence-online      bg-pressed@bg-app                  #005725 #d9dada   6.27  4.5
+ PASS presence-online      bg-pressed@bg-sidebar              #005725 #d7d9da   6.20  4.5
+ PASS presence-online      bg-pressed@bg-raised               #005725 #d9dada   6.27  4.5
+ PASS presence-online      bg-pressed@bg-overlay              #005725 #d9dada   6.27  4.5
+ PASS presence-online      bg-pressed@bg-selected             #005725 #b8babc   4.51  4.5
+ PASS presence-idle        bg-app                             #594900 #ffffff   8.83  4.5
+ PASS presence-idle        bg-sidebar                         #594900 #fcfeff   8.73  4.5
+ PASS presence-idle        bg-raised                          #594900 #ffffff   8.83  4.5
+ PASS presence-idle        bg-overlay                         #594900 #ffffff   8.83  4.5
+ PASS presence-idle        bg-selected                        #594900 #d7d9db   6.24  4.5
+ PASS presence-idle        bg-hover@bg-app                    #594900 #e7e7e7   7.14  4.5
+ PASS presence-idle        bg-hover@bg-sidebar                #594900 #e4e6e7   7.05  4.5
+ PASS presence-idle        bg-hover@bg-raised                 #594900 #e7e7e7   7.14  4.5
+ PASS presence-idle        bg-hover@bg-overlay                #594900 #e7e7e7   7.14  4.5
+ PASS presence-idle        bg-hover@bg-selected               #594900 #c3c5c7   5.10  4.5
+ PASS presence-idle        bg-pressed@bg-app                  #594900 #d9dada   6.30  4.5
+ PASS presence-idle        bg-pressed@bg-sidebar              #594900 #d7d9da   6.24  4.5
+ PASS presence-idle        bg-pressed@bg-raised               #594900 #d9dada   6.30  4.5
+ PASS presence-idle        bg-pressed@bg-overlay              #594900 #d9dada   6.30  4.5
+ PASS presence-idle        bg-pressed@bg-selected             #594900 #b8babc   4.54  4.5
+ PASS presence-dnd         bg-app                             #941328 #ffffff   8.81  4.5
+ PASS presence-dnd         bg-sidebar                         #941328 #fcfeff   8.71  4.5
+ PASS presence-dnd         bg-raised                          #941328 #ffffff   8.81  4.5
+ PASS presence-dnd         bg-overlay                         #941328 #ffffff   8.81  4.5
+ PASS presence-dnd         bg-selected                        #941328 #d7d9db   6.23  4.5
+ PASS presence-dnd         bg-hover@bg-app                    #941328 #e7e7e7   7.13  4.5
+ PASS presence-dnd         bg-hover@bg-sidebar                #941328 #e4e6e7   7.04  4.5
+ PASS presence-dnd         bg-hover@bg-raised                 #941328 #e7e7e7   7.13  4.5
+ PASS presence-dnd         bg-hover@bg-overlay                #941328 #e7e7e7   7.13  4.5
+ PASS presence-dnd         bg-hover@bg-selected               #941328 #c3c5c7   5.09  4.5
+ PASS presence-dnd         bg-pressed@bg-app                  #941328 #d9dada   6.29  4.5
+ PASS presence-dnd         bg-pressed@bg-sidebar              #941328 #d7d9da   6.22  4.5
+ PASS presence-dnd         bg-pressed@bg-raised               #941328 #d9dada   6.29  4.5
+ PASS presence-dnd         bg-pressed@bg-overlay              #941328 #d9dada   6.29  4.5
+ PASS presence-dnd         bg-pressed@bg-selected             #941328 #b8babc   4.53  4.5
+ PASS presence-offline     bg-app                             #484b4d #ffffff   8.79  4.5
+ PASS presence-offline     bg-sidebar                         #484b4d #fcfeff   8.69  4.5
+ PASS presence-offline     bg-raised                          #484b4d #ffffff   8.79  4.5
+ PASS presence-offline     bg-overlay                         #484b4d #ffffff   8.79  4.5
+ PASS presence-offline     bg-selected                        #484b4d #d7d9db   6.21  4.5
+ PASS presence-offline     bg-hover@bg-app                    #484b4d #e7e7e7   7.11  4.5
+ PASS presence-offline     bg-hover@bg-sidebar                #484b4d #e4e6e7   7.02  4.5
+ PASS presence-offline     bg-hover@bg-raised                 #484b4d #e7e7e7   7.11  4.5
+ PASS presence-offline     bg-hover@bg-overlay                #484b4d #e7e7e7   7.11  4.5
+ PASS presence-offline     bg-hover@bg-selected               #484b4d #c3c5c7   5.08  4.5
+ PASS presence-offline     bg-pressed@bg-app                  #484b4d #d9dada   6.27  4.5
+ PASS presence-offline     bg-pressed@bg-sidebar              #484b4d #d7d9da   6.21  4.5
+ PASS presence-offline     bg-pressed@bg-raised               #484b4d #d9dada   6.27  4.5
+ PASS presence-offline     bg-pressed@bg-overlay              #484b4d #d9dada   6.27  4.5
+ PASS presence-offline     bg-pressed@bg-selected             #484b4d #b8babc   4.52  4.5
+High contrast light    355 of 355 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -3600,6 +4128,10 @@ High contrast light    307 of 307 pass
  PASS text-on-avatar       avatar-5                           #ffffff #2c4462   9.95  7.0
  PASS text-on-avatar       avatar-6                           #ffffff #4c395a  10.29  7.0
  PASS text-on-avatar       avatar-self                        #ffffff #5d3826  10.20  7.0
+ PASS text-primary         bg-hover@bg-rail                   #ffffff #232323  15.72  4.5
+ PASS text-primary         bg-pressed@bg-rail                 #ffffff #2d2d2d  13.77  4.5
+ PASS text-primary         bg-control@bg-overlay              #ffffff #2c2d2e  13.80  7.0
+ PASS text-primary         bg-hover@bg-pressed@bg-overlay     #ffffff #58595a   7.02  7.0
  PASS name-1               bg-app                             #f9c8d9 #000000  14.29  7.0
  PASS name-1               bg-hover@bg-app                    #f9c8d9 #232323  10.70  7.0
  PASS name-1               bg-highlight                       #f9c8d9 #012031  11.41  7.0
@@ -3716,22 +4248,66 @@ High contrast light    307 of 307 pass
  PASS badge-bg             bg-rail                            #ffffff #000000  21.00  4.5
  PASS badge-bg             bg-sidebar                         #ffffff #000000  21.00  4.5
  PASS badge-bg             bg-selected                        #ffffff #313335  12.68  4.5
- PASS presence-online      bg-sidebar                         #66da85 #000000  11.93  4.5
- PASS presence-online      bg-app                             #66da85 #000000  11.93  4.5
- PASS presence-online      bg-raised                          #66da85 #0e1011  10.84  4.5
- PASS presence-online      bg-overlay                         #66da85 #151617  10.30  4.5
- PASS presence-idle        bg-sidebar                         #f9d544 #000000  14.63  4.5
+ PASS presence-online      bg-app                             #71e48e #000000  13.19  4.5
+ PASS presence-online      bg-sidebar                         #71e48e #000000  13.19  4.5
+ PASS presence-online      bg-raised                          #71e48e #0e1011  11.98  4.5
+ PASS presence-online      bg-overlay                         #71e48e #151617  11.38  4.5
+ PASS presence-online      bg-selected                        #71e48e #313335   7.97  4.5
+ PASS presence-online      bg-hover@bg-app                    #71e48e #232323   9.87  4.5
+ PASS presence-online      bg-hover@bg-sidebar                #71e48e #232323   9.87  4.5
+ PASS presence-online      bg-hover@bg-raised                 #71e48e #2f3132   8.21  4.5
+ PASS presence-online      bg-hover@bg-overlay                #71e48e #353637   7.61  4.5
+ PASS presence-online      bg-hover@bg-selected               #71e48e #4d4f51   5.17  4.5
+ PASS presence-online      bg-pressed@bg-app                  #71e48e #2d2d2d   8.65  4.5
+ PASS presence-online      bg-pressed@bg-sidebar              #71e48e #2d2d2d   8.65  4.5
+ PASS presence-online      bg-pressed@bg-raised               #71e48e #383a3b   7.18  4.5
+ PASS presence-online      bg-pressed@bg-overlay              #71e48e #3e3f40   6.63  4.5
+ PASS presence-online      bg-pressed@bg-selected             #71e48e #555759   4.56  4.5
  PASS presence-idle        bg-app                             #f9d544 #000000  14.63  4.5
+ PASS presence-idle        bg-sidebar                         #f9d544 #000000  14.63  4.5
  PASS presence-idle        bg-raised                          #f9d544 #0e1011  13.29  4.5
  PASS presence-idle        bg-overlay                         #f9d544 #151617  12.62  4.5
- PASS presence-dnd         bg-sidebar                         #f98e8f #000000   9.29  4.5
- PASS presence-dnd         bg-app                             #f98e8f #000000   9.29  4.5
- PASS presence-dnd         bg-raised                          #f98e8f #0e1011   8.44  4.5
- PASS presence-dnd         bg-overlay                         #f98e8f #151617   8.02  4.5
- PASS presence-offline     bg-sidebar                         #afb1b3 #000000   9.76  4.5
- PASS presence-offline     bg-app                             #afb1b3 #000000   9.76  4.5
- PASS presence-offline     bg-raised                          #afb1b3 #0e1011   8.87  4.5
- PASS presence-offline     bg-overlay                         #afb1b3 #151617   8.42  4.5
-High contrast dark     307 of 307 pass
+ PASS presence-idle        bg-selected                        #f9d544 #313335   8.84  4.5
+ PASS presence-idle        bg-hover@bg-app                    #f9d544 #232323  10.95  4.5
+ PASS presence-idle        bg-hover@bg-sidebar                #f9d544 #232323  10.95  4.5
+ PASS presence-idle        bg-hover@bg-raised                 #f9d544 #2f3132   9.11  4.5
+ PASS presence-idle        bg-hover@bg-overlay                #f9d544 #353637   8.44  4.5
+ PASS presence-idle        bg-hover@bg-selected               #f9d544 #4d4f51   5.73  4.5
+ PASS presence-idle        bg-pressed@bg-app                  #f9d544 #2d2d2d   9.59  4.5
+ PASS presence-idle        bg-pressed@bg-sidebar              #f9d544 #2d2d2d   9.59  4.5
+ PASS presence-idle        bg-pressed@bg-raised               #f9d544 #383a3b   7.97  4.5
+ PASS presence-idle        bg-pressed@bg-overlay              #f9d544 #3e3f40   7.35  4.5
+ PASS presence-idle        bg-pressed@bg-selected             #f9d544 #555759   5.06  4.5
+ PASS presence-dnd         bg-app                             #ffbbba #000000  13.07  4.5
+ PASS presence-dnd         bg-sidebar                         #ffbbba #000000  13.07  4.5
+ PASS presence-dnd         bg-raised                          #ffbbba #0e1011  11.87  4.5
+ PASS presence-dnd         bg-overlay                         #ffbbba #151617  11.28  4.5
+ PASS presence-dnd         bg-selected                        #ffbbba #313335   7.89  4.5
+ PASS presence-dnd         bg-hover@bg-app                    #ffbbba #232323   9.78  4.5
+ PASS presence-dnd         bg-hover@bg-sidebar                #ffbbba #232323   9.78  4.5
+ PASS presence-dnd         bg-hover@bg-raised                 #ffbbba #2f3132   8.14  4.5
+ PASS presence-dnd         bg-hover@bg-overlay                #ffbbba #353637   7.54  4.5
+ PASS presence-dnd         bg-hover@bg-selected               #ffbbba #4d4f51   5.12  4.5
+ PASS presence-dnd         bg-pressed@bg-app                  #ffbbba #2d2d2d   8.57  4.5
+ PASS presence-dnd         bg-pressed@bg-sidebar              #ffbbba #2d2d2d   8.57  4.5
+ PASS presence-dnd         bg-pressed@bg-raised               #ffbbba #383a3b   7.12  4.5
+ PASS presence-dnd         bg-pressed@bg-overlay              #ffbbba #3e3f40   6.57  4.5
+ PASS presence-dnd         bg-pressed@bg-selected             #ffbbba #555759   4.52  4.5
+ PASS presence-offline     bg-app                             #caccce #000000  13.04  4.5
+ PASS presence-offline     bg-sidebar                         #caccce #000000  13.04  4.5
+ PASS presence-offline     bg-raised                          #caccce #0e1011  11.84  4.5
+ PASS presence-offline     bg-overlay                         #caccce #151617  11.25  4.5
+ PASS presence-offline     bg-selected                        #caccce #313335   7.88  4.5
+ PASS presence-offline     bg-hover@bg-app                    #caccce #232323   9.76  4.5
+ PASS presence-offline     bg-hover@bg-sidebar                #caccce #232323   9.76  4.5
+ PASS presence-offline     bg-hover@bg-raised                 #caccce #2f3132   8.12  4.5
+ PASS presence-offline     bg-hover@bg-overlay                #caccce #353637   7.52  4.5
+ PASS presence-offline     bg-hover@bg-selected               #caccce #4d4f51   5.11  4.5
+ PASS presence-offline     bg-pressed@bg-app                  #caccce #2d2d2d   8.55  4.5
+ PASS presence-offline     bg-pressed@bg-sidebar              #caccce #2d2d2d   8.55  4.5
+ PASS presence-offline     bg-pressed@bg-raised               #caccce #383a3b   7.10  4.5
+ PASS presence-offline     bg-pressed@bg-overlay              #caccce #3e3f40   6.55  4.5
+ PASS presence-offline     bg-pressed@bg-selected             #caccce #555759   4.51  4.5
+High contrast dark     355 of 355 pass
 
-sumi: 1228 of 1228 pairs pass; 83 tokens, 4 themes; 0 fail.
+sumi: 1420 of 1420 pairs pass; 83 tokens, 4 themes; 0 fail.

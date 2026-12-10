@@ -1,0 +1,7 @@
+Group "Status"
+  Label "Active"
+  Label "Paused"
+  Label "Revoked"
+  Label "Syncing"
+  Label "Invited"
+  Label "Draft"

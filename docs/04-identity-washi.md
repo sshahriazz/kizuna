@@ -104,6 +104,8 @@ Each theme uses one lightness and chroma for all avatar fills and one for all na
 
 State layers are warm ink in the light themes and warm white in the dark ones. `shadow-ink` is warm brown in light and black in dark. `bg-highlight` is a warm marker tint.
 
+**Presence marks** take their own lightness where the colour they followed (the status solid, or `neutral.9` for offline) fell under 3:1 (4.5:1 in high contrast) on a ground a mark's ring is cut into, a hovered, pressed or selected row included (docs/04 §10.3, *Presence marks: contrast decides*; K18, 2026-12-10). Only the lightness moves, by the least that passes on every ground (the hardest is a pressed selected row); hue and chroma are kept: light `presence-online` L 0.560 → 0.555 (`#3b8841` → `#39863f`) and `presence-idle` 0.640 → 0.575 (`#bf7b0f` → `#a76900`); high-contrast dark `presence-online` 0.800 → 0.805 (`#7bd77f` → `#7dd881`); dark `presence-dnd` 0.560 → 0.645 (`#c0453b` → `#de6054`), high-contrast dark 0.780 → 0.830 (`#fb998c` → `#ffb0a5`); `presence-offline` light 0.600 → 0.570 (`#877f75` → `#7e766c`), dark 0.600 → 0.625 (`#877f75` → `#8f867c`), high-contrast dark 0.760 → 0.820 (`#b5b0aa` → `#c8c3bd`). Every other presence value follows its status solid, as before.
+
 | Token | Light | Dark | HC light | HC dark |
 |---|---|---|---|---|
 | `bg-rail` | `#f4eee7` | `#0e0c09` | `#faf5ef` | `#000000` |
@@ -170,10 +172,10 @@ State layers are warm ink in the light themes and warm white in the dark ones. `
 | `info-border` | `#98ccfd` | `#134671` | `#98ccfd` | `#134671` |
 | `info-text` | `#13619d` | `#95cafc` | `#003f6d` | `#b2d9ff` |
 | `info-solid` | `#2376b9` | `#63aaec` | `#005590` | `#85c4ff` |
-| `presence-online` | `#3b8841` | `#5bb661` | `#236228` | `#7bd77f` |
-| `presence-idle` | `#bf7b0f` | `#f0a646` | `#7b4c00` | `#ffbb69` |
-| `presence-dnd` | `#bd3931` | `#c0453b` | `#94221d` | `#fb998c` |
-| `presence-offline` | `#877f75` | `#877f75` | `#56524d` | `#b5b0aa` |
+| `presence-online` | `#39863f` | `#5bb661` | `#236228` | `#7dd881` |
+| `presence-idle` | `#a76900` | `#f0a646` | `#7b4c00` | `#ffbb69` |
+| `presence-dnd` | `#bd3931` | `#de6054` | `#94221d` | `#ffb0a5` |
+| `presence-offline` | `#7e766c` | `#8f867c` | `#56524d` | `#c8c3bd` |
 | `text-on-avatar` | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` |
 | `avatar-1` | `#9a5146` | `#8f4e44` | `#6a2d24` | `#6a2d24` |
 | `avatar-2` | `#8a5f18` | `#815b1f` | `#5b3b00` | `#5b3b00` |

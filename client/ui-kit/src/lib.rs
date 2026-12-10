@@ -12,12 +12,17 @@
 //! bar ([`button`], [`link`], [`toolbar`]); checkboxes, radio groups, switches, segmented
 //! controls and tabs ([`choice`]); text fields, form fields, hints, the rules checklist,
 //! setting rows and field triggers ([`form`]); menus, list boxes and selects ([`menu`]); rows,
-//! section headers, unread marks and the jump pill ([`list_item`]). Screens read tokens only,
-//! through `cx.theme()`; nothing outside [`tokens`] knows which identity is active.
+//! section headers, unread marks and the jump pill ([`list_item`]); avatars, presence, avatar
+//! stacks and buttons and the rail's tiles ([`avatar`]), tags, status words, icon tiles and
+//! monograms ([`badge`]), and filter, removable and reaction chips ([`chip`]). Screens read
+//! tokens only, through `cx.theme()`; nothing outside [`tokens`] knows which identity is active.
 
 pub mod a11y;
+pub mod avatar;
+pub mod badge;
 pub mod button;
 pub mod card;
+pub mod chip;
 pub mod choice;
 pub mod clipboard;
 pub mod contrast;

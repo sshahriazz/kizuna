@@ -1,0 +1,8 @@
+Group "Icon tile and monogram"
+  Image "Document"
+  Image "Image"
+  Image "Approved"
+  Image "Needs review"
+  Image "Failed"
+  Image "Reminder"
+  Image "GitHub"

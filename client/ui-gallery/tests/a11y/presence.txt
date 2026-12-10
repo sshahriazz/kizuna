@@ -1,0 +1,5 @@
+Group "Presence"
+  Image "Online"
+  Image "Away"
+  Image "Do not disturb"
+  Image "Offline"

@@ -99,19 +99,6 @@ impl ParentElement for PaneHeader {
     }
 }
 
-/// `n` with thousands grouped ("1,284").
-fn grouped(n: usize) -> String {
-    let digits = n.to_string();
-    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
-    for (i, d) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(d);
-    }
-    out
-}
-
 impl RenderOnce for PaneHeader {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = Arc::clone(cx.theme());
@@ -121,7 +108,7 @@ impl RenderOnce for PaneHeader {
             TitleKind::Place => &theme.text.title,
             TitleKind::Pane => &theme.text.heading,
         };
-        let count = self.count.map(grouped);
+        let count = self.count.map(crate::text::grouped);
         let spoken: SharedString = match &count {
             Some(n) => format!("{}, {n}", self.title).into(),
             None => self.title.clone(),
@@ -218,18 +205,5 @@ impl Component for PaneHeader {
             )
             .child(pane_header("preview-header-plain", "Settings", 1))
             .into_any_element()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::grouped;
-
-    #[test]
-    fn counts_group_their_thousands() {
-        assert_eq!(grouped(0), "0");
-        assert_eq!(grouped(999), "999");
-        assert_eq!(grouped(1284), "1,284");
-        assert_eq!(grouped(1_000_000), "1,000,000");
     }
 }

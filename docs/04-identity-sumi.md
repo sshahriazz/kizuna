@@ -132,6 +132,7 @@ The D0 names map to the shared ones: `bg.mention` is `mention-bg`, `mention.bg` 
 - **Code blocks** are `neutral.2` in light and `neutral.1` in dark, D0's values, so a block keeps its tone on the white high-contrast page. Code is `text-primary` (`code-text`, D0's own `code.text`) and the block's quiet marks are `text-muted` (`code-muted`), the same as every other surface. Inline code is the block's pair too: `code-inline-bg` is `code-bg` and `code-inline-text` is `text-primary`.
 - **Unread** marks are orange (accent step 11 in light, step 9 in dark), as on D0; in high contrast they are black or white.
 - **Tuned from D0 to pass the checks:** light `text-muted` L 0.500 → 0.485 (`#616466` → `#5d5f62`, for muted text on pressed rows); dark `text-muted` L 0.700 → 0.720 (`#9c9fa1` → `#a2a5a7`); high-contrast light `accent-text` L 0.40 → 0.38 (`#753000` → `#6d2c00`, so the hovered tints reach 7:1) and `bg-selected` `neutral.4` → `neutral.6` (`#e8ebed` → `#d7d9db`, above); high-contrast dark `border-subtle` L 0.55 → 0.60 (`#6f7274` → `#7e8082`, 4.57:1 on `bg-overlay` and 5.30:1 on black); high-contrast dark `text-muted` L 0.87 → 0.90 (`#d2d4d6` → `#dcdee0`) and `accent-text` L 0.84 → 0.87 (`#ffb895` → `#ffc6aa`). Every other D0 colour is unchanged.
+- **Presence marks** take their own lightness where the colour they followed (the status solid, or `neutral.9` for offline) fell under 3:1 (4.5:1 in high contrast) on a ground a mark's ring is cut into, a hovered, pressed or selected row included (docs/04 §10.3, *Presence marks: contrast decides*; K18, 2026-12-10). Only the lightness moves, by the least that passes on every ground (the hardest is a pressed selected row); hue and chroma are kept: light `presence-online` L 0.560 → 0.535 (`#218a45` → `#14833e`) and `presence-idle` 0.600 → 0.550 (`#977e0d` → `#867000`); high-contrast light `presence-online` 0.440 → 0.400 (`#15632f` → `#005725`), `presence-idle` 0.460 → 0.410 (`#695700` → `#594900`) and `presence-dnd` 0.440 → 0.430 (`#97182b` → `#941328`); dark `presence-dnd` 0.560 → 0.680 (`#c83846` → `#f36069`); high-contrast dark `presence-online` 0.800 → 0.830 (`#66da85` → `#71e48e`) and `presence-dnd` 0.760 → 0.855 (`#f98e8f` → `#ffbbba`); `presence-offline` light 0.620 → 0.550 (`#838789` → `#6f7274`), dark 0.620 → 0.660 (`#838789` → `#8f9395`), high-contrast light 0.440 → 0.410 (`#505355` → `#484b4d`), high-contrast dark 0.760 → 0.845 (`#afb1b3` → `#caccce`). Every other presence value follows its status solid, as before.
 
 | Token | Light | Dark | HC light | HC dark |
 |---|---|---|---|---|
@@ -199,10 +200,10 @@ The D0 names map to the shared ones: `bg.mention` is `mention-bg`, `mention.bg` 
 | `info-border` | `#92d2f8` | `#003e59` | `#92d2f8` | `#003e59` |
 | `info-text` | `#00658e` | `#7ac8f5` | `#004867` | `#9ddafe` |
 | `info-solid` | `#007eb0` | `#4cb0e5` | `#005a7e` | `#71c9fa` |
-| `presence-online` | `#218a45` | `#4ac06c` | `#15632f` | `#66da85` |
-| `presence-idle` | `#977e0d` | `#f2cf3b` | `#695700` | `#f9d544` |
-| `presence-dnd` | `#c1253b` | `#c83846` | `#97182b` | `#f98e8f` |
-| `presence-offline` | `#838789` | `#838789` | `#505355` | `#afb1b3` |
+| `presence-online` | `#14833e` | `#4ac06c` | `#005725` | `#71e48e` |
+| `presence-idle` | `#867000` | `#f2cf3b` | `#594900` | `#f9d544` |
+| `presence-dnd` | `#c1253b` | `#f36069` | `#941328` | `#ffbbba` |
+| `presence-offline` | `#6f7274` | `#8f9395` | `#484b4d` | `#caccce` |
 | `text-on-avatar` | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` |
 | `avatar-1` | `#7f5565` | `#794f5f` | `#5b3444` | `#5b3444` |
 | `avatar-2` | `#6b643b` | `#655f35` | `#4a431a` | `#4a431a` |
@@ -233,7 +234,7 @@ Which of Sumi's tokens sit on which step (docs/04 §2.1 gives each step's role):
 | 6 | `border-subtle`, `bg-selected` (dark) |
 | 7 | `border-strong` and `border-edge`, `accent-border`, `accent-edge`, status `-border` |
 | 8 | `text-disabled` |
-| 9 | `accent-solid`, `border-control`, `presence-offline`, status `-solid`; `focus-ring` and `unread-dot` (dark) |
+| 9 | `accent-solid`, `border-control`, status `-solid`; `focus-ring` and `unread-dot` (dark) |
 | 10 | `accent-solid-hover`, `danger-solid-hover` |
 | 11 | `accent-text`, `code-keyword`, `code-string`, status `-text`, `text-secondary` (dark); `focus-ring` and `unread-dot` (light) |
 | 12 | `text-primary`, `mention-pill-text`, `text-on-accent` (light), `badge-bg` |

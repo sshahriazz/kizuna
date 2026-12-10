@@ -72,9 +72,13 @@ pub const EXEMPT: [&str; 1] = ["text-disabled"];
 pub const PAGE: &str = "bg-app";
 
 mod choices;
+mod join;
 mod lists;
 mod menus;
+mod people;
 mod text_entry;
+
+use join::concat;
 
 /// Every registered component's pairs, by its registry name (a family with many components
 /// keeps its own in a file beside this one; [`declared`] reads them all).
@@ -485,6 +489,7 @@ pub fn declared() -> impl Iterator<Item = &'static (&'static str, &'static [Pair
         .chain(text_entry::PAIRS)
         .chain(menus::PAIRS)
         .chain(lists::PAIRS)
+        .chain(people::PAIRS)
 }
 
 /// The pairs `component` declares.

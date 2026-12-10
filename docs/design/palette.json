@@ -471,7 +471,7 @@
    }
   },
   "contrast": {
-   "pairs_per_theme": 307,
+   "pairs_per_theme": 355,
    "minimums": {
     "text": 4.5,
     "ui": 3.0,
@@ -2136,30 +2136,30 @@
     {
      "name": "presence-online",
      "value": {
-      "light": "#009163",
+      "light": "#008258",
       "dark": "#3ed196",
-      "high-contrast-light": "#006644",
+      "high-contrast-light": "#006443",
       "high-contrast-dark": "#5cdda5"
      },
      "oklch": {
-      "light": "oklch(0.580 0.127 162)",
+      "light": "oklch(0.535 0.117 162)",
       "dark": "oklch(0.770 0.150 162)",
-      "high-contrast-light": "oklch(0.450 0.099 162)",
+      "high-contrast-light": "oklch(0.445 0.098 162)",
       "high-contrast-dark": "oklch(0.810 0.140 162)"
      }
     },
     {
      "name": "presence-idle",
      "value": {
-      "light": "#be7c00",
+      "light": "#9d6500",
       "dark": "#ffb346",
-      "high-contrast-light": "#7d5002",
+      "high-contrast-light": "#794d00",
       "high-contrast-dark": "#ffbc63"
      },
      "oklch": {
-      "light": "oklch(0.640 0.137 72)",
+      "light": "oklch(0.555 0.119 72)",
       "dark": "oklch(0.820 0.149 72)",
-      "high-contrast-light": "oklch(0.470 0.100 72)",
+      "high-contrast-light": "oklch(0.460 0.099 72)",
       "high-contrast-dark": "oklch(0.840 0.131 72)"
      }
     },
@@ -2167,30 +2167,30 @@
      "name": "presence-dnd",
      "value": {
       "light": "#c8331a",
-      "dark": "#cd422a",
+      "dark": "#e85b42",
       "high-contrast-light": "#971d08",
-      "high-contrast-dark": "#ff9782"
+      "high-contrast-dark": "#ffb1a1"
      },
      "oklch": {
       "light": "oklch(0.550 0.190 32)",
-      "dark": "oklch(0.575 0.180 32)",
+      "dark": "oklch(0.650 0.180 32)",
       "high-contrast-light": "oklch(0.440 0.160 32)",
-      "high-contrast-dark": "oklch(0.780 0.130 32)"
+      "high-contrast-dark": "oklch(0.830 0.095 32)"
      }
     },
     {
      "name": "presence-offline",
      "value": {
-      "light": "#857c8c",
-      "dark": "#8b8292",
+      "light": "#786f7e",
+      "dark": "#908696",
       "high-contrast-light": "#56505b",
-      "high-contrast-dark": "#b5aebb"
+      "high-contrast-dark": "#cac2cf"
      },
      "oklch": {
-      "light": "oklch(0.600 0.026 312)",
-      "dark": "oklch(0.620 0.026 312)",
+      "light": "oklch(0.555 0.026 312)",
+      "dark": "oklch(0.635 0.026 312)",
       "high-contrast-light": "oklch(0.440 0.020 312)",
-      "high-contrast-dark": "oklch(0.760 0.020 312)"
+      "high-contrast-dark": "oklch(0.825 0.020 312)"
      }
     },
     {
@@ -2420,7 +2420,7 @@
     }
    ],
    "contrast": {
-    "pairs": 1228,
+    "pairs": 1420,
     "failures": 0
    }
   },
@@ -4078,28 +4078,28 @@
     {
      "name": "presence-online",
      "value": {
-      "light": "#3b8841",
+      "light": "#39863f",
       "dark": "#5bb661",
       "high-contrast-light": "#236228",
-      "high-contrast-dark": "#7bd77f"
+      "high-contrast-dark": "#7dd881"
      },
      "oklch": {
-      "light": "oklch(0.560 0.130 145)",
+      "light": "oklch(0.555 0.130 145)",
       "dark": "oklch(0.700 0.150 145)",
       "high-contrast-light": "oklch(0.440 0.110 145)",
-      "high-contrast-dark": "oklch(0.800 0.150 145)"
+      "high-contrast-dark": "oklch(0.805 0.150 145)"
      }
     },
     {
      "name": "presence-idle",
      "value": {
-      "light": "#bf7b0f",
+      "light": "#a76900",
       "dark": "#f0a646",
       "high-contrast-light": "#7b4c00",
       "high-contrast-dark": "#ffbb69"
      },
      "oklch": {
-      "light": "oklch(0.640 0.135 70)",
+      "light": "oklch(0.575 0.125 70)",
       "dark": "oklch(0.780 0.140 70)",
       "high-contrast-light": "oklch(0.460 0.100 70)",
       "high-contrast-dark": "oklch(0.840 0.126 70)"
@@ -4109,30 +4109,30 @@
      "name": "presence-dnd",
      "value": {
       "light": "#bd3931",
-      "dark": "#c0453b",
+      "dark": "#de6054",
       "high-contrast-light": "#94221d",
-      "high-contrast-dark": "#fb998c"
+      "high-contrast-dark": "#ffb0a5"
      },
      "oklch": {
       "light": "oklch(0.540 0.170 28)",
-      "dark": "oklch(0.560 0.160 28)",
+      "dark": "oklch(0.645 0.160 28)",
       "high-contrast-light": "oklch(0.440 0.150 28)",
-      "high-contrast-dark": "oklch(0.780 0.120 28)"
+      "high-contrast-dark": "oklch(0.830 0.095 28)"
      }
     },
     {
      "name": "presence-offline",
      "value": {
-      "light": "#877f75",
-      "dark": "#877f75",
+      "light": "#7e766c",
+      "dark": "#8f867c",
       "high-contrast-light": "#56524d",
-      "high-contrast-dark": "#b5b0aa"
+      "high-contrast-dark": "#c8c3bd"
      },
      "oklch": {
-      "light": "oklch(0.600 0.018 72)",
-      "dark": "oklch(0.600 0.018 72)",
+      "light": "oklch(0.570 0.018 72)",
+      "dark": "oklch(0.625 0.018 72)",
       "high-contrast-light": "oklch(0.440 0.010 72)",
-      "high-contrast-dark": "oklch(0.760 0.010 72)"
+      "high-contrast-dark": "oklch(0.820 0.010 72)"
      }
     },
     {
@@ -4362,7 +4362,7 @@
     }
    ],
    "contrast": {
-    "pairs": 1228,
+    "pairs": 1420,
     "failures": 0
    }
   },
@@ -6020,30 +6020,30 @@
     {
      "name": "presence-online",
      "value": {
-      "light": "#218a45",
+      "light": "#14833e",
       "dark": "#4ac06c",
-      "high-contrast-light": "#15632f",
-      "high-contrast-dark": "#66da85"
+      "high-contrast-light": "#005725",
+      "high-contrast-dark": "#71e48e"
      },
      "oklch": {
-      "light": "oklch(0.560 0.140 150)",
+      "light": "oklch(0.535 0.140 150)",
       "dark": "oklch(0.720 0.160 150)",
-      "high-contrast-light": "oklch(0.440 0.110 150)",
-      "high-contrast-dark": "oklch(0.800 0.160 150)"
+      "high-contrast-light": "oklch(0.400 0.110 150)",
+      "high-contrast-dark": "oklch(0.830 0.160 150)"
      }
     },
     {
      "name": "presence-idle",
      "value": {
-      "light": "#977e0d",
+      "light": "#867000",
       "dark": "#f2cf3b",
-      "high-contrast-light": "#695700",
+      "high-contrast-light": "#594900",
       "high-contrast-dark": "#f9d544"
      },
      "oklch": {
-      "light": "oklch(0.600 0.120 95)",
+      "light": "oklch(0.550 0.113 95)",
       "dark": "oklch(0.860 0.160 95)",
-      "high-contrast-light": "oklch(0.460 0.094 95)",
+      "high-contrast-light": "oklch(0.410 0.084 95)",
       "high-contrast-dark": "oklch(0.880 0.160 95)"
      }
     },
@@ -6051,30 +6051,30 @@
      "name": "presence-dnd",
      "value": {
       "light": "#c1253b",
-      "dark": "#c83846",
-      "high-contrast-light": "#97182b",
-      "high-contrast-dark": "#f98e8f"
+      "dark": "#f36069",
+      "high-contrast-light": "#941328",
+      "high-contrast-dark": "#ffbbba"
      },
      "oklch": {
       "light": "oklch(0.530 0.190 20)",
-      "dark": "oklch(0.560 0.180 20)",
-      "high-contrast-light": "oklch(0.440 0.160 20)",
-      "high-contrast-dark": "oklch(0.760 0.130 20)"
+      "dark": "oklch(0.680 0.180 20)",
+      "high-contrast-light": "oklch(0.430 0.160 20)",
+      "high-contrast-dark": "oklch(0.855 0.079 20)"
      }
     },
     {
      "name": "presence-offline",
      "value": {
-      "light": "#838789",
-      "dark": "#838789",
-      "high-contrast-light": "#505355",
-      "high-contrast-dark": "#afb1b3"
+      "light": "#6f7274",
+      "dark": "#8f9395",
+      "high-contrast-light": "#484b4d",
+      "high-contrast-dark": "#caccce"
      },
      "oklch": {
-      "light": "oklch(0.620 0.005 240)",
-      "dark": "oklch(0.620 0.005 240)",
-      "high-contrast-light": "oklch(0.440 0.005 240)",
-      "high-contrast-dark": "oklch(0.760 0.004 240)"
+      "light": "oklch(0.550 0.005 240)",
+      "dark": "oklch(0.660 0.005 240)",
+      "high-contrast-light": "oklch(0.410 0.005 240)",
+      "high-contrast-dark": "oklch(0.845 0.004 240)"
      }
     },
     {
@@ -6304,7 +6304,7 @@
     }
    ],
    "contrast": {
-    "pairs": 1228,
+    "pairs": 1420,
     "failures": 0
    }
   }

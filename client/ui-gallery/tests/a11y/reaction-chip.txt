@@ -1,0 +1,22 @@
+Group "Reaction chip"
+  Button "party popper, 1,204, you reacted" · toggled true · focusable
+  Button "thumbs up, 2" · toggled false · focusable
+  Button "red heart, 12" · toggled false · focusable
+  Button "é, 1" · toggled false · focusable
+  Button "Add reaction" · focusable
+  Image "party popper, 4, Hover"
+  Image "party popper, 4, Pressed"
+  Image "party popper, 4, Focus"
+  Image "party popper, 4, you reacted, Hover"
+  Image "party popper, 4, you reacted, Pressed"
+  Image "party popper, 4, you reacted, Focus"
+  Image "Add reaction, Hover"
+  Image "Add reaction, Pressed"
+  Image "Add reaction, Focus"
+  Button "eyes, 999" · toggled false
+  Button "eyes, 1,000" · toggled false
+  Button "eyes, 1,204" · toggled false
+  Button "eyes, 9,999" · toggled false
+  Button "eyes, 12,345" · toggled false
+  Button "thumbs up, 2" · toggled false
+  Button "Add reaction" · focusable

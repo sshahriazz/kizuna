@@ -113,10 +113,10 @@ for _s in ("success", "warning", "danger", "info"):
 VALUES.update({
     "danger-solid-hover": ("danger.10", "danger.10"),
     "text-on-danger": ("#ffffff", "#ffffff"),
-    "presence-online": ("@success-solid", "@success-solid"),
-    "presence-idle": ("@warning-solid", "@warning-solid"),
-    "presence-dnd": ("@danger-solid", "@danger-solid"),
-    "presence-offline": ("neutral.9", "neutral.9"),
+    "presence-online": ([0.535, 0.140, 150], "@success-solid"),
+    "presence-idle": ([0.550, 0.120, 95], "@warning-solid"),
+    "presence-dnd": ("@danger-solid", [0.680, 0.180, 20]),
+    "presence-offline": ([0.550, 0.005, 240], [0.660, 0.005, 240]),
     "text-on-avatar": ("#ffffff", "#ffffff"),
 })
 
@@ -139,7 +139,8 @@ HC = {
         "danger-text": [0.400, 0.150, 20], "info-text": [0.380, 0.110, 235],
         "success-solid": [0.440, 0.110, 150], "warning-solid": [0.460, 0.095, 95],
         "danger-solid": [0.440, 0.160, 20], "info-solid": [0.440, 0.120, 235],
-        "danger-solid-hover": [0.380, 0.140, 20], "presence-offline": [0.440, 0.005, 240],
+        "danger-solid-hover": [0.380, 0.140, 20], "presence-offline": [0.410, 0.005, 240],
+        "presence-online": [0.400, 0.110, 150], "presence-idle": [0.410, 0.094, 95], "presence-dnd": [0.430, 0.160, 20],
         "code-keyword": [0.400, 0.120, 47], "code-string": [0.380, 0.110, 235], "code-comment": [0.330, 0.004, 240],
     },
     "high-contrast-dark": {
@@ -161,7 +162,8 @@ HC = {
         "success-solid": [0.800, 0.160, 150], "warning-solid": [0.880, 0.160, 95],
         "danger-solid": [0.760, 0.130, 20], "info-solid": [0.800, 0.110, 235],
         "danger-solid-hover": [0.840, 0.090, 20], "text-on-danger": "#000000",
-        "presence-offline": [0.760, 0.004, 240],
+        "presence-offline": [0.845, 0.004, 240],
+        "presence-online": [0.830, 0.160, 150], "presence-dnd": [0.855, 0.130, 20],
         "code-bg": "#000000", "code-keyword": [0.840, 0.120, 47], "code-string": [0.860, 0.080, 235],
         "code-comment": [0.840, 0.004, 240],
     },

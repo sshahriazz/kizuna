@@ -233,6 +233,14 @@ def checks():
     c += [("code-inline-text", "code-inline-bg", TEXT), ("code-inline-text", "text-selection@code-inline-bg", TEXT)]
     keys = [str(i) for i in range(1, PEOPLE_SLOTS + 1)] + ["self"]
     c += [("text-on-avatar", f"avatar-{k}", TEXT) for k in keys]
+    # Rail tiles (§9.5, K18): the DM, Discover and Add tiles' glyph (text-primary under the
+    # pointer, as an icon button's) on the rail's hovered and pressed layers. A workspace tile's
+    # monogram takes no layer: over its hue it falls under 7:1 in high-contrast dark (K18).
+    c += [("text-primary", f"{layer}@bg-rail", UI) for layer in ("bg-hover", "bg-pressed")]
+    # Chips (§9.7, K18) in the search overlay and the new-DM dialog: a chosen person's chip at
+    # rest (text-primary on bg-control) and pressed (bg-hover over bg-pressed, the soft button's
+    # rule). Hovered is a row's pressed layer, checked with the rows.
+    c += [("text-primary", f"{bg}@bg-overlay", TEXT) for bg in ("bg-control", "bg-hover@bg-pressed")]
     c += [(f"name-{k}", bg, TEXT) for k in keys for bg in MESSAGE]
     c += [("border-control", bg, UI) for bg in SURFACES] + [("text-header-glyph", "bg-app", UI)]
     c += [("focus-ring", bg, UI) for bg in SURFACES + ["bg-selected", "mention-bg"]]
@@ -246,8 +254,12 @@ def checks():
     # A row's actions (icon buttons) under the pointer, on the row's own hover layer (the inbox).
     c += [("text-primary", f"{layer}@bg-hover@bg-app", TEXT) for layer in ("bg-hover", "bg-pressed")]
     c += [("badge-text", "badge-bg", TEXT)] + [("badge-bg", bg, UI) for bg in ("bg-rail", "bg-sidebar", "bg-selected")]
-    c += [(f"presence-{p}", bg, UI) for p in ("online", "idle", "dnd", "offline")
-          for bg in ("bg-sidebar", "bg-app", "bg-raised", "bg-overlay")]
+    # Presence marks (§9.7, K18; contrast decides): each shape on every ground its ring is cut
+    # into, plain and under the row's hover and pressed layers (the ring follows the row's state
+    # through the press core's group), so a mark on a hovered, pressed or selected row holds too.
+    grounds = ["bg-app", "bg-sidebar", "bg-raised", "bg-overlay", "bg-selected"]
+    c += [(f"presence-{p}", f"{layer}{g}", UI) for p in ("online", "idle", "dnd", "offline")
+          for layer in ("", "bg-hover@", "bg-pressed@") for g in grounds]
     return c
 
 

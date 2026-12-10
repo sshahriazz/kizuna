@@ -1,7 +1,7 @@
 //! The pairs the choices draw (docs/04 §9.2): checkboxes, radio groups and their dot, switches,
 //! segmented controls and tabs. Kept apart from the other components' to keep each file short.
 
-use super::{PAGE, Pair, decor, text, ui};
+use super::{PAGE, Pair, concat, decor, text, ui};
 
 /// The box of a checkbox or the circle of a radio, in every state: its edge on the page, its
 /// state layers over its `bg-sunken`, the mark on `accent-solid` (and its `-hover`), the ring,
@@ -113,15 +113,3 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
         ],
     ),
 ];
-
-/// `a` then `b`, as one array of `N` pairs (`N` is their lengths added).
-const fn concat<const N: usize>(a: &[Pair], b: &[Pair]) -> [Pair; N] {
-    assert!(a.len() + b.len() == N, "N is the two lengths added");
-    let mut out = [text("", ""); N];
-    let mut i = 0;
-    while i < N {
-        out[i] = if i < a.len() { a[i] } else { b[i - a.len()] };
-        i += 1;
-    }
-    out
-}
