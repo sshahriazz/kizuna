@@ -17,7 +17,7 @@ use kizuna_contract_envelope::v1::reply;
 use kizuna_contract_envelope::{Any, Body, Frame, Message, frame};
 
 pub use self::error::api_error;
-pub use self::gateway::{server_info, signed_out_reason};
+pub use self::gateway::{ClientInfo, hello, server_info, signed_out_reason};
 
 /// A command as the gateway takes it: its type and payload.
 #[derive(Debug, Clone, PartialEq, Eq)]

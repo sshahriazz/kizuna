@@ -1,10 +1,11 @@
-//! The connection's own messages: `gateway.ping`, what `Welcome` says
-//! about the server, and why `Control.SignedOut` ended the sign-in.
+//! The connection's own messages: the `Hello` that opens it,
+//! `gateway.ping`, what `Welcome` says about the server, and why
+//! `Control.SignedOut` ended the sign-in.
 
 use std::time::Duration;
 
 use kizuna_client_core::backend::{IdError, ServerInfo, SignedOutReason};
-use kizuna_contract_envelope::Welcome;
+use kizuna_contract_envelope::{Body, Device, Frame, Hello, Welcome, frame};
 
 use super::Request;
 use super::ids::maybe_id;
@@ -14,6 +15,37 @@ const PING: &str = "gateway.ping";
 
 /// The heartbeat interval when the server names none.
 const DEFAULT_HEARTBEAT: Duration = Duration::from_secs(25);
+
+/// What this build tells the server about itself in `Hello` (shown in
+/// session lists; never used for auth). The host knows it: portable code
+/// doesn't ask the OS.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClientInfo {
+    /// This build's version (semver), which the server compares with its
+    /// minimum.
+    pub client_version: String,
+    /// The OS it runs on (`macos`, `windows`, `linux`, …).
+    pub platform: String,
+    /// The release channel (`dev`, `prod`).
+    pub channel: String,
+}
+
+/// The `Hello` that opens a connection: who this build is, and the
+/// session it signs in with (`None`: nobody, and the connection can only
+/// ping). The token is secret: it goes nowhere else.
+#[must_use]
+pub fn hello(client: &ClientInfo, session_token: Option<&str>) -> Frame {
+    frame(Body::Hello(Hello {
+        client_version: client.client_version.clone(),
+        session_token: session_token.unwrap_or_default().as_bytes().to_vec(),
+        device: Some(Device {
+            platform: client.platform.clone(),
+            os_version: String::new(),
+            channel: client.channel.clone(),
+        }),
+        ..Hello::default()
+    }))
+}
 
 pub(super) fn ping() -> Request {
     Request::bare(PING)

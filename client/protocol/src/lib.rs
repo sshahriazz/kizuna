@@ -5,6 +5,11 @@
 //! desktop) moves the bytes, and this crate builds for every host
 //! (wasm32 included, `just portable`).
 //!
+//! [`connection`] is the connection itself as a sans-IO state machine
+//! (C9): handshake, heartbeats, backoff, the outbox and sending again.
+//! The host opens and closes sockets when it says, passes in the bytes
+//! and the time, and hands its events to the app.
+//!
 //! [`wire`] holds one file per server context, as the contracts are split
 //! under `contracts/`:
 //!
@@ -12,7 +17,7 @@
 //! - `wire/directory.rs`: workspaces and invites;
 //! - `wire/conversation.rs`: channels and categories;
 //! - `wire/messaging.rs`: subscribing, sending, history;
-//! - `wire/gateway.rs`: the connection's own (`gateway.ping`, `Welcome`,
+//! - `wire/gateway.rs`: the connection's own (`Hello`, `gateway.ping`, `Welcome`,
 //!   `Control.SignedOut`'s reason);
 //! - `wire/error.rs`: the server's error frame as core's `ApiError`;
 //! - `wire/ids.rs`: typed ids in and out of the wire's bytes (C8).
@@ -50,4 +55,5 @@
 //!
 //! [`Command`]: kizuna_client_core::backend::Command
 
+pub mod connection;
 pub mod wire;

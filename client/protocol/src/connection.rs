@@ -1,0 +1,464 @@
+//! The connection to the server's gateway as a sans-IO state machine
+//! (ADR 038, plan step C3.2; docs/02 §9.2, §9.3): what the live
+//! backend's socket thread decides, without the socket, the clock or the
+//! thread. The host opens, writes and closes sockets when told, passes in
+//! what the socket did and the time (`now`), and wakes it at
+//! [`Connection::next_wake`].
+//!
+//! - **Connect:** [`Output::Open`]; once the socket is up
+//!   ([`Connection::opened`]) a `Hello` with this build and the session
+//!   token; `Welcome` brings [`Event::Welcome`] and `Connected` (the first
+//!   round trip is `Hello` → `Welcome`). No `Welcome` within
+//!   [`CONNECT_TIMEOUT`] of the `Open` is a lost attempt.
+//! - **Heartbeats:** every interval the server named, a `Heartbeat` and a
+//!   ping (the round trip shown in the status bar). A server silent for
+//!   2½ intervals at a beat is gone: reconnect.
+//! - **Reconnect:** full-jitter backoff ([`BACKOFF_BASE`] doubling, up to
+//!   [`BACKOFF_MAX`]); a server that says when (`Control.Reconnect`, HTTP
+//!   429 `Retry-After`) is believed. [`Connection::retry_now`] skips the
+//!   wait.
+//! - **Outbox:** commands sent while not connected are `Queued` and go out
+//!   once it is; commands without an answer when the connection dropped go
+//!   again, with the same idempotency key (the run's prefix ‖ the id).
+//! - **Retry** ([`Connection::resend`], slice 6.3): a command the server
+//!   refused goes again under its own id, so with its own key: a send that
+//!   did commit (its answer lost) is answered with its first result.
+//! - **Too old:** `Control.UpdateRequired` brings [`Event::UpdateRequired`]
+//!   and it stops trying until [`Connection::retry_now`].
+//! - **Signed in:** `Hello` carries the session token
+//!   ([`Connection::set_session`], which reconnects at once). A token the
+//!   server no longer takes (`Control.SignedOut`) brings
+//!   [`Event::SignedOut`], and it connects again signed out (ping only).
+//!
+//! Each socket it asks for has its own [`Socket`] id; what the host says
+//! about a socket it has already let go of is ignored.
+
+use std::collections::{BTreeMap, VecDeque};
+use std::fmt;
+use std::time::Duration;
+
+use kizuna_client_core::backend::{Command, CommandId, Event, Refusal, SignedOutReason, Status};
+use kizuna_client_core::time::Moment;
+use kizuna_contract_envelope::{Frame, encode};
+
+use self::jitter::Jitter;
+pub use self::jitter::{BACKOFF_BASE, BACKOFF_MAX, backoff_ceiling};
+use crate::wire::{self, ClientInfo};
+
+mod jitter;
+mod session;
+
+/// Opening a connection (TCP, TLS, upgrade, `Welcome`) gives up after this.
+pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// The connection's own pings (round trip) have this bit in their id, so
+/// they never meet the app's commands.
+pub const PING_BIT: u64 = 1 << 63;
+
+/// One socket the connection asked the host to open. Ids only grow, so a
+/// socket let go of is never confused with the next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Socket(u64);
+
+/// Randomness from the host (portable code has no source of its own).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Entropy {
+    /// With the command id, each command's idempotency key: random per
+    /// run, so two runs never share keys.
+    pub key_prefix: [u8; 8],
+    /// Seeds the waits' jitter.
+    pub jitter_seed: u64,
+}
+
+/// How a socket ended, as the host saw it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Closed {
+    /// It closed, broke, failed to open, or a write failed.
+    Lost,
+    /// The upgrade was refused with HTTP 429; `retry_after` is the
+    /// `Retry-After` header as text (`None`: none, or not text).
+    TooManyRequests { retry_after: Option<String> },
+}
+
+/// What the host does next, in order ([`Connection::poll_output`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Output {
+    /// Open a WebSocket to the server's gateway (TCP, TLS, upgrade), then
+    /// say [`Connection::opened`], or [`Connection::closed`] if it can't.
+    Open(Socket),
+    /// Write one binary message.
+    Write(Socket, Vec<u8>),
+    /// Say goodbye (a close frame), then let it go.
+    Close(Socket),
+    /// Let it go at once, no goodbye (or stop opening it).
+    Abandon(Socket),
+    /// For the app.
+    Event(Event),
+    /// For the host's log: what this build couldn't read, and why; never
+    /// its contents.
+    Warn(String),
+}
+
+/// How a connection (or an attempt at one) ended.
+#[derive(Debug)]
+enum End {
+    /// Gone; try again after this long (else back off).
+    Lost(Option<Duration>),
+    UpdateRequired {
+        min_client_version: String,
+        release_url: String,
+    },
+    /// The server no longer takes the session: go on signed out.
+    SignedOut(SignedOutReason),
+    /// Connect again now (the session changed).
+    Restart,
+}
+
+#[derive(Debug)]
+enum Phase {
+    /// Opening `socket`; lost at `deadline`. `hello_at`: when `Hello` went
+    /// (once the socket was up).
+    Opening {
+        socket: Socket,
+        deadline: Moment,
+        hello_at: Option<Moment>,
+    },
+    /// Welcomed.
+    Open(session::Session),
+    /// Lost; connecting again at `until`, or on Retry.
+    Waiting { until: Moment },
+    /// Too old: nothing until Retry (or a new session).
+    Stopped,
+    /// The app is gone ([`Connection::stop`]).
+    Done,
+}
+
+/// The connection's state; see the module docs.
+pub struct Connection {
+    client: ClientInfo,
+    /// Secret: only ever in `Hello`.
+    session_token: Option<String>,
+    phase: Phase,
+    /// Failed attempts in a row (the backoff's exponent).
+    attempt: u32,
+    /// Not sent yet, oldest first.
+    outbox: VecDeque<(CommandId, Command)>,
+    /// Sent and not answered: sent again on the next connection.
+    in_flight: BTreeMap<CommandId, Command>,
+    key_prefix: [u8; 8],
+    jitter: Jitter,
+    /// The last socket asked for.
+    last_socket: u64,
+    out: VecDeque<Output>,
+}
+
+impl fmt::Debug for Connection {
+    /// Neither the token nor the commands' contents.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Connection")
+            .field("phase", &self.phase)
+            .field("attempt", &self.attempt)
+            .field("signed_in", &self.session_token.is_some())
+            .field("outbox", &self.outbox.len())
+            .field("in_flight", &self.in_flight.len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Connection {
+    /// Starts connecting as `client`, signed in as `session_token`
+    /// (`None`: signed out): the first output is [`Output::Open`].
+    #[must_use]
+    pub fn new(
+        client: ClientInfo,
+        session_token: Option<String>,
+        entropy: Entropy,
+        now: Moment,
+    ) -> Self {
+        let mut connection = Self {
+            client,
+            session_token,
+            phase: Phase::Done,
+            attempt: 0,
+            outbox: VecDeque::new(),
+            in_flight: BTreeMap::new(),
+            key_prefix: entropy.key_prefix,
+            jitter: Jitter::new(entropy.jitter_seed),
+            last_socket: 0,
+            out: VecDeque::new(),
+        };
+        connection.connect(now);
+        connection
+    }
+
+    /// The next thing for the host to do, oldest first.
+    pub fn poll_output(&mut self) -> Option<Output> {
+        self.out.pop_front()
+    }
+
+    /// When to call [`Connection::tick`] next: the connect timeout, the
+    /// end of a wait, or the next heartbeat. `None`: nothing is timed.
+    #[must_use]
+    pub fn next_wake(&self) -> Option<Moment> {
+        match &self.phase {
+            Phase::Opening { deadline, .. } => Some(*deadline),
+            Phase::Open(session) => Some(session.next_beat()),
+            Phase::Waiting { until } => Some(*until),
+            Phase::Stopped | Phase::Done => None,
+        }
+    }
+
+    /// The time passed: a connect timeout, a wait over, a heartbeat due.
+    pub fn tick(&mut self, now: Moment) {
+        match &self.phase {
+            Phase::Opening {
+                socket, deadline, ..
+            } if now >= *deadline => {
+                let socket = *socket;
+                self.let_go(Output::Abandon(socket));
+                self.end(End::Lost(None), now);
+            }
+            Phase::Waiting { until } if now >= *until => self.connect(now),
+            Phase::Open(session) if now >= session.next_beat() => self.beat(now),
+            _ => {}
+        }
+    }
+
+    /// `socket` is up (upgraded): `Hello` goes.
+    pub fn opened(&mut self, socket: Socket, now: Moment) {
+        let Phase::Opening {
+            socket: opening,
+            hello_at,
+            ..
+        } = &mut self.phase
+        else {
+            return;
+        };
+        if *opening != socket || hello_at.is_some() {
+            return;
+        }
+        *hello_at = Some(now);
+        let hello = wire::hello(&self.client, self.session_token.as_deref());
+        self.write(socket, &hello);
+    }
+
+    /// A binary message arrived on `socket`.
+    pub fn received(&mut self, socket: Socket, bytes: &[u8], now: Moment) {
+        match &self.phase {
+            Phase::Opening {
+                socket: opening,
+                hello_at: Some(hello_at),
+                ..
+            } if *opening == socket => {
+                let hello_at = *hello_at;
+                self.answered(socket, hello_at, bytes, now);
+            }
+            Phase::Open(session) if session.socket() == socket => self.on_frame(bytes, now),
+            _ => {}
+        }
+    }
+
+    /// Anything else arrived on `socket` (text, a WebSocket ping or pong):
+    /// the server is there, nothing more.
+    pub fn heard(&mut self, socket: Socket, now: Moment) {
+        if let Phase::Open(session) = &mut self.phase
+            && session.socket() == socket
+        {
+            session.heard(now);
+        }
+    }
+
+    /// `socket` is gone (or never opened): back off and try again.
+    pub fn closed(&mut self, socket: Socket, how: Closed, now: Moment) {
+        let current = match &self.phase {
+            Phase::Opening { socket, .. } => *socket,
+            Phase::Open(session) => session.socket(),
+            _ => return,
+        };
+        if current != socket {
+            return;
+        }
+        // Writes to it can't happen any more.
+        self.out.retain(|o| o.socket() != Some(socket));
+        let after = match how {
+            Closed::Lost => None,
+            Closed::TooManyRequests { retry_after } => {
+                Some(self.jitter.retry_after(retry_after.as_deref()))
+            }
+        };
+        self.end(End::Lost(after), now);
+    }
+
+    /// Sends command `id`: now when connected, else it waits in the outbox
+    /// ([`Event::Queued`]). One already waiting or on its way is left to
+    /// its first answer. After [`Connection::stop`], refused at once.
+    pub fn send(&mut self, id: CommandId, command: Command) {
+        if self.waiting(id) && !matches!(self.phase, Phase::Done) {
+            return;
+        }
+        match &self.phase {
+            Phase::Open(session) => {
+                let socket = session.socket();
+                let frame = self.command_frame(id, &command);
+                self.in_flight.insert(id, command);
+                self.write(socket, &frame);
+            }
+            Phase::Done => self.emit(Event::Reply(id, Err(Refusal::NotConnected.into()))),
+            Phase::Opening { .. } | Phase::Waiting { .. } | Phase::Stopped => {
+                self.outbox.push_back((id, command));
+                self.emit(Event::Queued(id));
+            }
+        }
+    }
+
+    /// Retry (slice 6.3): command `id` again, under its own id, so with
+    /// its own idempotency key, as [`Connection::send`] does. That the id
+    /// was ever sent is the caller's to check (it numbers the commands).
+    pub fn resend(&mut self, id: CommandId, command: Command) {
+        self.send(id, command);
+    }
+
+    /// Connect as `token` from now on (`None`: signed out): an open
+    /// connection, or one opening, starts again at once.
+    pub fn set_session(&mut self, token: Option<String>, now: Moment) {
+        self.session_token = token;
+        match &self.phase {
+            Phase::Opening { socket, .. } => {
+                let socket = *socket;
+                self.let_go(Output::Abandon(socket));
+                self.end(End::Restart, now);
+            }
+            Phase::Open(session) => {
+                let socket = session.socket();
+                self.let_go(Output::Close(socket));
+                self.end(End::Restart, now);
+            }
+            Phase::Waiting { .. } => self.connect(now),
+            Phase::Stopped => self.start_again(now),
+            Phase::Done => {}
+        }
+    }
+
+    /// Retry: a wait ends now, and a build told it is too old tries again.
+    /// Connected or connecting, nothing changes.
+    pub fn retry_now(&mut self, now: Moment) {
+        match &self.phase {
+            Phase::Waiting { .. } => self.connect(now),
+            Phase::Stopped => self.start_again(now),
+            Phase::Opening { .. } | Phase::Open(_) | Phase::Done => {}
+        }
+    }
+
+    /// The app is gone: say goodbye to an open connection, stop opening
+    /// one, and do nothing more.
+    pub fn stop(&mut self) {
+        match &self.phase {
+            Phase::Opening { socket, .. } => {
+                let socket = *socket;
+                self.let_go(Output::Abandon(socket));
+            }
+            Phase::Open(session) => {
+                let socket = session.socket();
+                self.let_go(Output::Close(socket));
+            }
+            Phase::Waiting { .. } | Phase::Stopped | Phase::Done => {}
+        }
+        self.phase = Phase::Done;
+    }
+
+    /// A new socket, and `Open` for it.
+    fn connect(&mut self, now: Moment) {
+        self.last_socket = self.last_socket.wrapping_add(1);
+        let socket = Socket(self.last_socket);
+        self.phase = Phase::Opening {
+            socket,
+            deadline: now + CONNECT_TIMEOUT,
+            hello_at: None,
+        };
+        self.out.push_back(Output::Open(socket));
+    }
+
+    /// From a stop: `Connecting`, and a first attempt.
+    fn start_again(&mut self, now: Moment) {
+        self.attempt = 0;
+        self.emit(Event::Status(Status::Connecting));
+        self.connect(now);
+    }
+
+    /// What comes after a connection (or an attempt) ends; its socket is
+    /// already let go of.
+    fn end(&mut self, end: End, now: Moment) {
+        match end {
+            End::Restart => self.start_again(now),
+            End::SignedOut(reason) => {
+                self.session_token = None;
+                self.emit(Event::SignedOut(reason));
+                self.start_again(now);
+            }
+            End::UpdateRequired {
+                min_client_version,
+                release_url,
+            } => {
+                self.emit(Event::UpdateRequired {
+                    min_client_version,
+                    release_url,
+                });
+                self.phase = Phase::Stopped;
+            }
+            End::Lost(after) => {
+                self.attempt = self.attempt.saturating_add(1);
+                let delay = after.unwrap_or_else(|| self.jitter.backoff(self.attempt));
+                let until = now + delay;
+                self.emit(Event::Status(Status::Reconnecting {
+                    attempt: self.attempt,
+                    retry_at: until,
+                }));
+                self.phase = Phase::Waiting { until };
+            }
+        }
+    }
+
+    /// Waits for the connection: a command already waiting or on its way
+    /// (sent again under its id) is left to its first answer.
+    fn waiting(&self, id: CommandId) -> bool {
+        self.in_flight.contains_key(&id) || self.outbox.iter().any(|(queued, _)| *queued == id)
+    }
+
+    /// Command `id` on the wire, with its idempotency key.
+    fn command_frame(&self, id: CommandId, command: &Command) -> Frame {
+        let mut key = self.key_prefix.to_vec();
+        key.extend_from_slice(&id.to_be_bytes());
+        wire::command_frame(id, Some(key), command)
+    }
+
+    fn write(&mut self, socket: Socket, frame: &Frame) {
+        self.out.push_back(Output::Write(socket, encode(frame)));
+    }
+
+    /// Closes or abandons a socket.
+    fn let_go(&mut self, how: Output) {
+        self.out.push_back(how);
+    }
+
+    fn emit(&mut self, event: Event) {
+        self.out.push_back(Output::Event(event));
+    }
+
+    fn warn(&mut self, message: String) {
+        self.out.push_back(Output::Warn(message));
+    }
+}
+
+impl Output {
+    /// The socket it acts on, if any.
+    #[must_use]
+    pub fn socket(&self) -> Option<Socket> {
+        match self {
+            Self::Open(s) | Self::Write(s, _) | Self::Close(s) | Self::Abandon(s) => Some(*s),
+            Self::Event(_) | Self::Warn(_) => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

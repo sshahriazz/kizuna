@@ -1,0 +1,207 @@
+//! An open connection: the answer to `Hello`, then the session's frames
+//! (replies, control, pushes) and its heartbeats and pings.
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use kizuna_client_core::backend::{BackendError, Command, Event, Push, Reply, ServerInfo, Status};
+use kizuna_client_core::time::Moment;
+use kizuna_contract_envelope::v1::{control, reply};
+use kizuna_contract_envelope::{Body, Heartbeat, decode, frame};
+
+use super::jitter::Jitter;
+use super::{Connection, End, Output, PING_BIT, Phase, Socket};
+use crate::wire::{self, Unread};
+
+/// A beat this much past its time is late: the next is an interval from
+/// now, not from when it was due (Tokio's `MissedTickBehavior::Delay`,
+/// which the socket thread's interval used, has the same slack).
+const LATE: Duration = Duration::from_millis(5);
+
+/// The open connection's timing.
+#[derive(Debug)]
+pub(super) struct Session {
+    socket: Socket,
+    heartbeat: Duration,
+    next_beat: Moment,
+    last_heard: Moment,
+    /// Pings on their way, by id: when each went.
+    pings: BTreeMap<u64, Moment>,
+    next_ping: u64,
+}
+
+impl Session {
+    pub(super) const fn socket(&self) -> Socket {
+        self.socket
+    }
+
+    pub(super) const fn next_beat(&self) -> Moment {
+        self.next_beat
+    }
+
+    pub(super) const fn heard(&mut self, now: Moment) {
+        self.last_heard = now;
+    }
+
+    /// A server silent this long is gone (2½ intervals).
+    fn silence_limit(&self) -> Duration {
+        self.heartbeat.saturating_mul(5) / 2
+    }
+}
+
+impl Connection {
+    /// The server's answer to `Hello` (sent at `hello_at`) on `socket`.
+    /// Anything but `Welcome` or a `Control` it acts on is a lost
+    /// attempt.
+    pub(super) fn answered(&mut self, socket: Socket, hello_at: Moment, bytes: &[u8], now: Moment) {
+        let body = decode(bytes).ok().and_then(|f| f.body);
+        let end = match body {
+            Some(Body::Welcome(w)) => match wire::server_info(w) {
+                Ok(info) => return self.welcomed(socket, info, now - hello_at, now),
+                Err(e) => {
+                    self.warn(format!("a welcome with a bad principal id: {e}"));
+                    End::Lost(None)
+                }
+            },
+            Some(Body::Control(c)) => {
+                control_end(c.action, &mut self.jitter).unwrap_or(End::Lost(None))
+            }
+            _ => End::Lost(None),
+        };
+        self.let_go(Output::Abandon(socket));
+        self.end(end, now);
+    }
+
+    /// Welcomed: unanswered commands go again (same ids, same keys, in id
+    /// order), then the outbox's, and the heartbeats start.
+    fn welcomed(&mut self, socket: Socket, info: ServerInfo, rtt: Duration, now: Moment) {
+        self.attempt = 0;
+        let heartbeat = info.heartbeat_interval;
+        self.emit(Event::Welcome(info));
+        self.emit(Event::Status(Status::Connected { rtt }));
+        while let Some((id, command)) = self.outbox.pop_front() {
+            self.in_flight.insert(id, command);
+        }
+        let pending: Vec<_> = self
+            .in_flight
+            .iter()
+            .map(|(id, command)| self.command_frame(*id, command))
+            .collect();
+        for frame in &pending {
+            self.write(socket, frame);
+        }
+        self.phase = Phase::Open(Session {
+            socket,
+            heartbeat,
+            next_beat: now + heartbeat,
+            last_heard: now,
+            pings: BTreeMap::new(),
+            next_ping: PING_BIT,
+        });
+    }
+
+    /// A frame on the open connection.
+    pub(super) fn on_frame(&mut self, bytes: &[u8], now: Moment) {
+        let Phase::Open(session) = &mut self.phase else {
+            return;
+        };
+        session.heard(now);
+        let socket = session.socket;
+        let Ok(received) = decode(bytes) else {
+            self.let_go(Output::Close(socket));
+            return self.end(End::Lost(None), now);
+        };
+        match received.body {
+            Some(Body::Reply(answer)) if answer.req_id & PING_BIT != 0 => {
+                if let Some(sent) = session.pings.remove(&answer.req_id) {
+                    self.emit(Event::Status(Status::Connected { rtt: now - sent }));
+                }
+            }
+            Some(Body::Reply(answer)) => {
+                if let Some(command) = self.in_flight.remove(&answer.req_id) {
+                    let result = self.result(&command, answer.result);
+                    self.emit(Event::Reply(answer.req_id, result));
+                }
+            }
+            Some(Body::Control(c)) => {
+                if let Some(end) = control_end(c.action, &mut self.jitter) {
+                    self.let_go(Output::Close(socket));
+                    self.end(end, now);
+                }
+            }
+            Some(Body::Event(e)) => {
+                if let Some(push) = self.pushed(&e.r#type, &e.payload) {
+                    self.emit(Event::Pushed(push));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// A heartbeat is due: a server silent too long is gone; else a
+    /// `Heartbeat` and a ping go.
+    pub(super) fn beat(&mut self, now: Moment) {
+        let Phase::Open(session) = &mut self.phase else {
+            return;
+        };
+        let due = session.next_beat;
+        session.next_beat = if now > due + LATE {
+            now + session.heartbeat
+        } else {
+            due + session.heartbeat
+        };
+        let limit = session.silence_limit();
+        let socket = session.socket;
+        if now - session.last_heard >= limit {
+            self.let_go(Output::Abandon(socket));
+            return self.end(End::Lost(None), now);
+        }
+        session.next_ping = session.next_ping.wrapping_add(1) | PING_BIT;
+        session.pings.retain(|_, sent| now - *sent < limit);
+        session.pings.insert(session.next_ping, now);
+        let ping = wire::command_frame(session.next_ping, None, &Command::Ping);
+        self.write(socket, &frame(Body::Heartbeat(Heartbeat::default())));
+        self.write(socket, &ping);
+    }
+
+    /// The app's answer to `command` from the server's (the protocol's
+    /// reading). One that carries a bad id isn't understood, whole: an id
+    /// is never guessed or left out; the log says which answer, and why.
+    fn result(
+        &mut self,
+        command: &Command,
+        answer: Option<reply::Result>,
+    ) -> Result<Reply, BackendError> {
+        wire::reply(command, answer).map_err(|unread| {
+            if let Unread::BadId { type_url, error } = &unread {
+                self.warn(format!("an answer ({type_url}) with a bad id: {error}"));
+            }
+            unread.into()
+        })
+    }
+
+    /// A pushed event the app knows; others (from a newer server) are
+    /// skipped, and so is one this build can't read (undecodable, or with
+    /// a bad id, which the log names): nothing waits on a push, so there
+    /// is nobody to tell.
+    fn pushed(&mut self, kind: &str, payload: &[u8]) -> Option<Push> {
+        wire::push(kind, payload).unwrap_or_else(|e| {
+            self.warn(format!("a pushed {kind} with a bad id, skipped: {e}"));
+            None
+        })
+    }
+}
+
+/// What a `Control` frame ends, if anything (`None`: nothing this build
+/// acts on, `Resync` until its slice).
+fn control_end(action: Option<control::Action>, jitter: &mut Jitter) -> Option<End> {
+    match action? {
+        control::Action::Reconnect(r) => Some(End::Lost(Some(jitter.spread(r.after_ms)))),
+        control::Action::UpdateRequired(u) => Some(End::UpdateRequired {
+            min_client_version: u.min_client_version,
+            release_url: u.release_url,
+        }),
+        control::Action::SignedOut(s) => Some(End::SignedOut(wire::signed_out_reason(s.reason()))),
+        control::Action::Resync(_) | control::Action::RateLimited(_) => None,
+    }
+}
