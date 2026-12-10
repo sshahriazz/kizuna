@@ -208,6 +208,11 @@ jobs:
   bench:
     runs-on: macos-15
     timeout-minutes: 60
+    # Informational: a shared macOS VM can push a few frames past the 8 ms
+    # budget (5 of 1001 frames at 9-12 ms on 2026-12-10, its GPU copy-back
+    # alone 23 ms median), as T3 found on a busy machine. Its result shows
+    # here but doesn't fail CI; the owner's runs judge the budget and the floor.
+    continue-on-error: true
     env:
       KIZUNA_BENCH_FLOOR: "off"
     steps:
