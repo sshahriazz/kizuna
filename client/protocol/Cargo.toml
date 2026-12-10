@@ -27,6 +27,11 @@ kizuna-contract-media.workspace = true
 kizuna-contract-audit.workspace = true
 kizuna-contract-compliance.workspace = true
 
+[dev-dependencies]
+# The composer's model, for the round trip from the editor to the wire to
+# the render form (C31's tests).
+kizuna-rich-text.workspace = true
+
 # Spelled out, not `[lints] workspace = true`: Cargo refuses local lints
 # beside it, and portable crates add four. So this is [workspace.lints]
 # copied, plus the four; `cargo xtask check-boundaries` fails if the copy

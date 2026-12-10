@@ -33,7 +33,8 @@ pub(super) fn send(channel: ChannelId, text: &str, options: &SendOptions) -> Req
     )
 }
 
-/// Plain words as a body (formatting is C31's).
+/// Plain words as a body (sending formatted ones comes with the composer,
+/// V3.2; reading them is `rich`'s).
 pub(super) fn body(text: &str) -> messaging::Body {
     messaging::Body {
         text: text.to_owned(),
@@ -132,7 +133,7 @@ pub(super) fn chat_message(m: messaging::ChatMessage) -> Result<Option<ChatMessa
         _ if m.unreadable => MessageKind::Unreadable,
         _ if m.deleted => MessageKind::Deleted,
         messaging::MessageKind::Default | messaging::MessageKind::Reply => match &m.body {
-            Some(body) => MessageKind::Text(body.text.clone()),
+            Some(body) => MessageKind::Text(super::rich::body(body)),
             None => return Ok(None),
         },
         messaging::MessageKind::System => match m.system.as_ref().and_then(|s| s.event.as_ref()) {

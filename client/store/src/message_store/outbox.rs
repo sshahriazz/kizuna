@@ -274,7 +274,7 @@ impl Messages {
                     *id,
                     *seq,
                     out.author,
-                    MessageKind::Text(out.text),
+                    MessageKind::Text(out.text.into()),
                     *created_at_ms,
                 );
                 m.reply_to = out.options.reply_to;

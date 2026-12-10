@@ -261,7 +261,7 @@ impl MockBackend {
         let mention = kizuna_contract_messaging::mentions::user_token(ME_ID.as_bytes());
         let text = format!("Over to you, {mention}.");
         let before = self.fresh.len();
-        let message = self.write(channel, who, MessageKind::Text(text.clone()));
+        let message = self.write(channel, who, MessageKind::Text(text.as_str().into()));
         self.deliver(&message, Some(workspace), None);
         if let Some(counted) = self.count_mention(channel, Some(workspace), message.seq) {
             self.fresh

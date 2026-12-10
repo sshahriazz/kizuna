@@ -82,11 +82,14 @@
 //! - [`Tone`] and [`Glyph`] (`role`): what things are, for the kit to map.
 //! - [`ChannelListModel`] (`channel_list`): a workspace's channels in the
 //!   sidebar, the example every list model follows.
+//! - [`body`]: a message's words as rows draw them, the render form (C31),
+//!   built where the message was read and shared, never parsed here.
 //!
 //! [`Engine`]: kizuna_client_engine::Engine
 //! [`Topic`]: kizuna_client_engine::Topic
 //! [`Revision`]: kizuna_client_engine::Revision
 
+pub mod body;
 pub mod channel_list;
 mod model;
 mod role;

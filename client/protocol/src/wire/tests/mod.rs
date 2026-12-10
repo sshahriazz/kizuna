@@ -13,6 +13,7 @@ mod compliance;
 mod conversation;
 mod directory;
 mod discover;
+mod editor_round_trip;
 mod forums;
 mod identity;
 mod ids;
@@ -24,6 +25,7 @@ mod messaging;
 mod people;
 mod readstate;
 mod resync;
+mod rich_bodies;
 mod talk;
 mod workspace_settings;
 

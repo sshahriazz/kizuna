@@ -74,7 +74,7 @@ impl MockBackend {
             replaced_at_ms: now_ms,
         });
         let now = self.amend(channel, message, |m| {
-            m.kind = MessageKind::Text(text);
+            m.kind = MessageKind::Text(text.into());
             m.edited_at_ms = Some(now_ms);
         });
         let seq = self.changed(channel, message);

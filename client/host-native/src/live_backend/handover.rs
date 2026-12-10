@@ -113,6 +113,17 @@ impl Handover {
             event(from).is_some_and(|e| matches!(e, Event::Reply(answered, _) if *answered == id))
         })
     }
+
+    /// The events handed over and not taken yet, as the socket thread put
+    /// them (tests: what it made before the app's poll).
+    pub(super) fn held(&self) -> Vec<Event> {
+        self.lock()
+            .events
+            .iter()
+            .filter_map(event)
+            .cloned()
+            .collect()
+    }
 }
 
 #[cfg(test)]

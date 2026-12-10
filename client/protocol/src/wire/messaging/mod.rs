@@ -1,5 +1,6 @@
 //! Messaging on the wire: subscribing (slice 6.1) here; a message itself,
-//! sending, history (6.2) and resync (2.4: `messages`); edits, reactions
+//! sending, history (6.2) and resync (2.4: `messages`), its body read into
+//! its render form where the frame is decoded (C31: `rich`); edits, reactions
 //! and pins (7.1, 7.3, 7.5: `changes`); saved and scheduled messages and
 //! drafts (7.5, 6.4: `keeping`); held messages, a workspace's numbers,
 //! typing and search (10.4, 4.6, 8.2, 12.2: `moderation`). This file
@@ -9,6 +10,7 @@ mod changes;
 mod keeping;
 mod messages;
 mod moderation;
+mod rich;
 
 use kizuna_client_core::backend::{IdError, MessagingCommand, MessagingReply, Push};
 use kizuna_contract_envelope::{Any, Message as _};

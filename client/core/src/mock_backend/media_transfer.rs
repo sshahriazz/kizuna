@@ -272,7 +272,7 @@ impl MockBackend {
                     .map(|s| s.file.filename.clone())
             })
             .collect::<Option<_>>()?;
-        let message = self.write(channel, ME_ID, MessageKind::Text(names.join(", ")));
+        let message = self.write(channel, ME_ID, MessageKind::Text(names.join(", ").into()));
         let sent = Some((message.id, message.created_at_ms));
         for s in &mut self.media.list {
             let previewed = s.file.preview_of.is_some_and(|o| files.contains(&o));

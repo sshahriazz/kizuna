@@ -11,7 +11,9 @@
 //! - **The socket thread** (`driver`) runs a small Tokio runtime of its
 //!   own: it opens, reads, writes and closes the socket (`socket`) when
 //!   the connection says, passes in what happened and this computer's
-//!   time, and wakes it when it asks.
+//!   time, and wakes it when it asks. Frames are decoded there, message
+//!   bodies with them: their render form is built on this thread (C31),
+//!   never on the app's.
 //! - **The app's side** ([`LiveBackend`]) numbers the commands, hands them
 //!   over through a channel, and takes the events back at
 //!   [`Backend::poll`]; [`Backend::news`] wakes it when there are some. A
@@ -325,3 +327,7 @@ mod burst_tests;
 #[cfg(test)]
 #[path = "live_backend_lifecycle_tests.rs"]
 mod lifecycle_tests;
+
+#[cfg(test)]
+#[path = "live_backend_body_tests.rs"]
+mod body_tests;

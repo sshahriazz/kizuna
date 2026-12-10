@@ -1,9 +1,10 @@
 //! The crate's tests: plain Rust, no window. An engine runs on a scripted
 //! backend ([`Script`]) that answers only what a test says, so a test
 //! moves exactly the topics it means to. `rules` proves the crate docs'
-//! rules on the example model; `window` tests the window; each model's own
-//! tests sit beside it.
+//! rules on the example model; `window` tests the window; `body` the
+//! render form's rules; each model's own tests sit beside it.
 
+mod body;
 mod rules;
 mod window;
 

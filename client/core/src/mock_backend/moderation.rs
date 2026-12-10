@@ -86,7 +86,8 @@ impl MockBackend {
             let text = held.text.clone().unwrap_or_default();
             let reply_to = held.reply_to;
             let workspace = Some(held.workspace);
-            let message = self.post(held.channel, workspace, MessageKind::Text(text), |m| {
+            let kind = MessageKind::Text(text.into());
+            let message = self.post(held.channel, workspace, kind, |m| {
                 m.author_id = held.author;
                 m.reply_to = reply_to;
             });

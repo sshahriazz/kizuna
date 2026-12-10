@@ -1,6 +1,7 @@
 //! Messages, pages of history, channel heads and the people who wrote
 //! them.
 
+use super::body::Body;
 use super::messaging::{LinkCard, ReactionCount, ThreadSummary};
 use super::{ChannelId, CustomStatus, MessageId, PersonId, RoleId, WorkspaceId};
 
@@ -29,8 +30,9 @@ pub struct History {
 pub enum MessageKind {
     /// Written by a person: its plain text (trimmed, 1 to
     /// [`messages::BODY_MAX`](super::messages::BODY_MAX) characters; the
-    /// server writes it from a formatted body, whose blocks are C31's).
-    Text(String),
+    /// server writes it from a formatted body) and its render form, built
+    /// where it was read (C31).
+    Text(Body),
     /// A system message: the author joined the workspace by invite
     /// ("Ada joined #general.").
     Joined,
@@ -124,8 +126,15 @@ impl ChatMessage {
     /// or that can't be read).
     #[must_use]
     pub fn text(&self) -> Option<&str> {
+        self.body().map(Body::text)
+    }
+
+    /// What a person wrote, with its render form (`None` as for
+    /// [`ChatMessage::text`]).
+    #[must_use]
+    pub fn body(&self) -> Option<&Body> {
         match &self.kind {
-            MessageKind::Text(t) => Some(t),
+            MessageKind::Text(body) => Some(body),
             MessageKind::Joined
             | MessageKind::Pinned { .. }
             | MessageKind::Unreadable

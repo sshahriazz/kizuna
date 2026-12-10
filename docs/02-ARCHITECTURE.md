@@ -229,12 +229,12 @@ kizuna/
 ├─ modules/
 │  └─ identity/ …             # one per context; each has MODULE.md, migrations/, tests/
 ├─ client/
-│  ├─ core/                   # (Phase 1) portable (ADR 038): Backend trait and types, MockBackend, rules, sign-in link and codec, Vault trait
+│  ├─ core/                   # (Phase 1) portable (ADR 038): Backend trait and types (a message's body with its render form, C31), MockBackend, rules, sign-in link and codec, Vault trait
 │  ├─ engine/                 # (C13, C14) portable (ADR 038): intents in, poll(now), effects and changed topics out; the app's logic since C14
 │  ├─ host-native/            # (C1) the I/O: LiveBackend, gateway, health, sign-in HTTP and loopback, keychain, prefs, local DB (O3)
 │  ├─ protocol/               # (C12) portable (ADR 038): commands and replies to and from the wire, one file (or folder) per context (src/wire/*)
 │  ├─ store/                  # (C2) the stores (workspaces, channels, messages, people, presences, layout, invitations, DMs, threads, forums, pins, saved, scheduled, drafts, held messages, typing, read states, notifications, sessions, settings), plain Rust, no GPUI
-│  ├─ view/                   # (C30) portable view models: plain Send data for a visible window, rebuilt when a topic's revision moves
+│  ├─ view/                   # (C30) portable view models: plain Send data for a visible window, rebuilt when a topic's revision moves; the render form of bodies (C31)
 │  ├─ session/                # (1.11) the backend and the stores driven as one GPUI entity
 │  └─ rich-text/              # editor model, no GPUI (1.4): Loro document, selection, input rules, undo, IME composition, HTML + markdown import/export, clipboard decisions
 │                             # planned (ADR 038, §15.1): protocol's connection (C9); v2's ui-kit/ and ui-gallery/ (ADR 039)
@@ -1588,7 +1588,7 @@ flowchart TB
   - **Falling behind** (C11): past `HANDOVER_LIMIT` (1,024) events waiting, pushes are left out (never answers, nor the connection's own changes; a round trip replaces the one before it), and the next poll ends with one `Event::Resync`. The server's `Control.Resync` is the same event. The engine then fetches again everything a new signed-in connection does (below), on the same connection.
   - A view wakes only for the topics it shows (C16): it observes their watches, and a `Feed` rebuilds its view model (`client/view`) and redraws it only when the model changed. `RenderCounts` counts each region's renders in tests, so a screen's tests show a change redraws only the regions that show it.
 - **Rendering performance:** the kit's virtual list is built on GPUI's `list()`, keeps measured heights and remeasures a row that changes.
-  - Live message bodies are plain text today (`MessageKind::Text`) and are drawn as they come. **Planned:** rich bodies parsed on the socket thread, not the main thread (the v2 rendering rules in CLIENT-WORK.md; no task yet).
+  - **Built** (C31): a message's body is parsed once per version where its frame is decoded, on the socket thread, never on the main thread. `MessageKind::Text` holds a `Body`: the server's plain text and its render form (`client/core/src/backend/body/`, re-exported by `client/view`'s `body`): blocks (paragraphs, list items numbered per level, quotes, code blocks) of spans (text with its marks and links, mentions by id), and the emoji of a body of only emoji. The protocol reads the wire's `rich` blocks only when the contract's own `formatting::checked` takes them; anything else is shown as its plain text. A form holds at most `BODY_MAX` characters, line breaks and mentions (more is cut, never a panic), links are http, https or mailto only, and every copy of the message (the stores, a reply's quote, view models) shares the one form (`Arc`). The person's own send or edit shows its plain words, built when the server answers, until the server's copy arrives.
   - GPUI decodes images at full size. **Planned:** images scaled down off the main thread and freed from the atlas when they leave (the same rules; no task yet).
 - **Offline:** what is built is the connection's own outbox, in memory.
   - Commands sent while not connected are queued and go out once connected. Commands unanswered when the connection dropped go again with the same idempotency key, so the server runs each once.

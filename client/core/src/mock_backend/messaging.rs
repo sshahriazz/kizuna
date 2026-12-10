@@ -318,7 +318,7 @@ fn seeded(channel: ChannelId, n: u64, now_ms: i64, rng: &mut fastrand::Rng) -> V
                 seq,
                 // `nth` is `None` only for an empty list (these are fixed).
                 person_id(nth(people, i).map_or(crate::mock::ME, |p| p.id)),
-                MessageKind::Text(nth(&SAID, i * 5).unwrap_or_default().to_owned()),
+                MessageKind::Text(nth(&SAID, i * 5).unwrap_or_default().into()),
                 now_ms - 60_000 - back * STEP,
             )
         })

@@ -14,6 +14,7 @@ use kizuna_client_engine::{Intent, MessagingIntent, Notice, Outcome, Topic};
 
 use crate::support::*;
 
+mod bodies;
 mod kept;
 mod reconnect;
 mod slow_mode;

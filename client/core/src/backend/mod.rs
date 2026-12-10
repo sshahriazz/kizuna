@@ -19,7 +19,8 @@
 //! The types live in one file each by what they are about (`command`:
 //! commands and replies, split by the server's context, C12; `error`:
 //! why a command didn't work; `connection`: status, events, pushes and
-//! sessions; `workspace`, `channel`, `message`; `id`: typed ids, C8;
+//! sessions; `workspace`, `channel`, `message`; `body`: a message's words
+//! and the render form the kit draws, C31; `id`: typed ids, C8;
 //! `people`, `layout` and `directory`: the rest of identity and the
 //! directory, C19; `conversation`: channel settings, DMs, threads and
 //! forums, C21; `messaging`: what a send carries, edits, reactions, pins,
@@ -43,6 +44,7 @@ pub use self::access::{
     WorkspaceGrant,
 };
 pub use self::audit::{AuditEntry, AuditEntryId};
+pub use self::body::Body;
 pub use self::channel::*;
 pub use self::command::*;
 pub use self::compliance::{CompliancePush, DataRequest, DataRequestId};
@@ -99,6 +101,7 @@ pub const NOT_RESENT: &str = "That can't be sent again. Write it again.";
 
 pub mod access;
 pub mod audit;
+pub mod body;
 mod channel;
 mod command;
 pub mod compliance;

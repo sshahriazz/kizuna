@@ -76,7 +76,8 @@ impl MockBackend {
             Some(post) => self.start_post(channel, place.workspace, post)?,
             None => channel,
         };
-        let message = self.post(target, place.workspace, MessageKind::Text(text), |m| {
+        let kind = MessageKind::Text(text.into());
+        let message = self.post(target, place.workspace, kind, |m| {
             m.reply_to = options.reply_to;
         });
         self.deliver(&message, place.workspace, quoted);

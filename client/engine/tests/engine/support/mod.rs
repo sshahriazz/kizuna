@@ -204,7 +204,7 @@ pub fn message(channel: &str, seq: u64, author: PersonId) -> ChatMessage {
         id(&format!("{channel}-{seq}")),
         seq,
         author,
-        MessageKind::Text(format!("message {seq}")),
+        MessageKind::Text(format!("message {seq}").into()),
         1,
     )
 }

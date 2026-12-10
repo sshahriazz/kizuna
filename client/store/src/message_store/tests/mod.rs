@@ -43,7 +43,7 @@ fn message(channel: &str, name: &str, seq: u64) -> ChatMessage {
         id(name),
         seq,
         id(&format!("author-{}", seq % 3)),
-        MessageKind::Text(format!("message {seq}")),
+        MessageKind::Text(format!("message {seq}").into()),
         1,
     )
 }

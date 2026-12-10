@@ -75,7 +75,7 @@ impl Messages {
                 MessageChange::Edit(text),
             ) => {
                 self.amend(channel, message, |m| {
-                    m.kind = MessageKind::Text(text.clone());
+                    m.kind = MessageKind::Text(text.as_str().into());
                     m.edited_at_ms = Some(*edited_at_ms);
                 });
                 *seq
