@@ -4,15 +4,21 @@
 //! - Fetched (`identity.fetch_sessions`) when a screen asks, and again on
 //!   every signed-in connection once it has been asked for.
 //! - Signing others out takes them off at once; if the server refuses,
-//!   the list is fetched again (what is still signed in comes back).
+//!   the list is fetched again (what is still signed in comes back). A
+//!   fetch answered meanwhile (asked before the server signed them out)
+//!   doesn't bring them back (C14 review): they stay off until a fetch no
+//!   longer has them, or the revoke is refused.
 //! - Another device signing in or out (`identity.session_opened`,
 //!   `identity.session_revoked`) changes it at once. This device's own
 //!   session never leaves the list here: the server ending it signs this
 //!   app out instead.
 //! - Signing out or in forgets it all.
 
+use std::collections::BTreeMap;
+
 use kizuna_client_core::backend::{
-    BackendError, CommandId, DeviceSession, IdentityReply, Push, Reply, RevokeTarget,
+    BackendError, CommandId, DeviceSession, DeviceSessionId, IdentityReply, Push, Reply,
+    RevokeTarget,
 };
 
 /// The person's sessions.
@@ -26,6 +32,11 @@ pub struct DeviceSessions {
     error: Option<String>,
     /// Revokes on their way.
     revoking: Vec<CommandId>,
+    /// Sessions taken off here, each with the revoke that signs it out
+    /// (`None` until [`DeviceSessions::asked_revoke`] names it): kept off
+    /// a fetch's answer until one no longer has them, or that revoke is
+    /// refused.
+    off: BTreeMap<DeviceSessionId, Option<CommandId>>,
     /// Asked for since signing in: fetched again on each connection.
     wanted: bool,
 }
@@ -89,12 +100,19 @@ impl DeviceSessions {
         };
         let gone: Vec<DeviceSession> = self.list.iter().filter(|s| goes(s)).cloned().collect();
         self.list.retain(|s| !goes(s));
+        for s in &gone {
+            self.off.insert(s.id, None);
+        }
         gone
     }
 
-    /// Revoke `id` went (after [`DeviceSessions::revoke`]).
+    /// Revoke `id` went (after [`DeviceSessions::revoke`]): it signs out
+    /// the sessions that call took off.
     pub fn asked_revoke(&mut self, id: CommandId) {
         self.revoking.push(id);
+        for by in self.off.values_mut().filter(|by| by.is_none()) {
+            *by = Some(id);
+        }
     }
 
     /// Forgets everything (signed out, or someone else signed in).
@@ -112,7 +130,14 @@ impl DeviceSessions {
             self.fetching = None;
             let changed = match result {
                 Ok(Reply::Identity(IdentityReply::Sessions(list))) => {
-                    let mut list = list.clone();
+                    // Those taken off stay off; once the server no longer
+                    // has one, it needn't be remembered.
+                    self.off.retain(|off, _| list.iter().any(|s| s.id == *off));
+                    let mut list: Vec<DeviceSession> = list
+                        .iter()
+                        .filter(|s| !self.off.contains_key(&s.id))
+                        .cloned()
+                        .collect();
                     // Stable: the rest keep the server's order.
                     list.sort_by_key(|s| !s.is_current);
                     let changed = !self.loaded || self.error.is_some() || self.list != list;
@@ -131,6 +156,10 @@ impl DeviceSessions {
         }
         if let Some(at) = self.revoking.iter().position(|r| *r == id) {
             self.revoking.remove(at);
+            if result.is_err() {
+                // Refused: what it took off may come back (fetched again).
+                self.off.retain(|_, by| *by != Some(id));
+            }
             return SessionsAnswer {
                 changed: false,
                 fetch_again: result.is_err(),
@@ -242,6 +271,59 @@ mod tests {
             s.replied(3, &Ok(Reply::Identity(IdentityReply::SessionsRevoked(0)))),
             SessionsAnswer::default()
         );
+    }
+
+    /// C14 review: a fetch asked before a revoke, answered after it,
+    /// doesn't bring the revoked session back, whether the revoke's answer
+    /// came first or not; a refused revoke lets it come back.
+    #[test]
+    fn a_fetch_on_its_way_never_brings_a_revoked_session_back() {
+        let all = || {
+            sessions(vec![
+                session("mac", true),
+                session("phone", false),
+                session("tablet", false),
+            ])
+        };
+        let mut s = loaded();
+        assert!(s.asked(10));
+        let phone: DeviceSessionId = test_id("phone");
+        assert_eq!(s.revoke(&RevokeTarget::One(phone)).len(), 1);
+        s.asked_revoke(11);
+        // The fetch was asked before the revoke reached the server.
+        assert!(!s.replied(10, &all()).changed, "still off");
+        assert_eq!(names(&s), ["mac", "tablet"]);
+        assert_eq!(
+            s.replied(11, &Ok(Reply::Identity(IdentityReply::SessionsRevoked(1)))),
+            SessionsAnswer::default()
+        );
+        // A fetch answered after the revoke but asked before it.
+        assert!(s.asked(12));
+        assert!(!s.replied(12, &all()).changed);
+        assert_eq!(names(&s), ["mac", "tablet"]);
+        // Once the server no longer has it, it is forgotten.
+        assert!(s.asked(13));
+        s.replied(
+            13,
+            &sessions(vec![session("mac", true), session("tablet", false)]),
+        );
+        assert!(s.off.is_empty());
+
+        // Refused: it comes back with the next fetch.
+        let tablet: DeviceSessionId = test_id("tablet");
+        assert_eq!(s.revoke(&RevokeTarget::One(tablet)).len(), 1);
+        s.asked_revoke(14);
+        let refused = Err(BackendError::Api(ApiError::new(ErrorCode::Forbidden, "no")));
+        assert!(s.replied(14, &refused).fetch_again);
+        assert!(s.asked(15));
+        assert!(
+            s.replied(
+                15,
+                &sessions(vec![session("mac", true), session("tablet", false)])
+            )
+            .changed
+        );
+        assert_eq!(names(&s), ["mac", "tablet"]);
     }
 
     #[test]

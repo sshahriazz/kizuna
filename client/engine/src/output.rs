@@ -62,7 +62,9 @@ pub enum Effect {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Notice {
     /// The server answered command `CommandId` (every command, the
-    /// engine's own included: match by the id you were given).
+    /// engine's own included: match by the id you were given). Once per
+    /// command: a failure the retry policy sends again ([`crate::retry`])
+    /// is answered only when it lands or the last retry fails.
     Replied(CommandId, Result<Reply, BackendError>),
     /// Messages arrived live in `channel`, by what they are known by, in
     /// the order they came (a page is no notice: only [`Topic::Messages`]).

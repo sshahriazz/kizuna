@@ -30,6 +30,13 @@ pub(super) struct Driver {
     out: Out,
     /// The app is gone: the goodbye is carried out, then the thread ends.
     stopped: bool,
+    /// The token the connection says hello with (a copy: the connection
+    /// decides). Every `SignedOut` it emits is about the token it holds
+    /// then (frames from a socket it let go of are ignored, and its output
+    /// is carried out before the next new session is fed in), so the
+    /// app is told which session ended (C17: the app drops one about an
+    /// earlier session).
+    session: Option<String>,
 }
 
 /// What woke the driver.
@@ -56,7 +63,7 @@ impl Driver {
             key_prefix: fastrand::u64(..).to_be_bytes(),
             jitter_seed: fastrand::u64(..),
         };
-        let connection = Connection::new(client, session_token, entropy, clock.now());
+        let connection = Connection::new(client, session_token.clone(), entropy, clock.now());
         Self {
             url,
             connection,
@@ -65,6 +72,7 @@ impl Driver {
             rx,
             out,
             stopped: false,
+            session: session_token,
         }
     }
 
@@ -103,7 +111,10 @@ impl Driver {
             Woken::App(Some(ToConn::Send(id, command))) => connection.send(id, command),
             Woken::App(Some(ToConn::Resend(id, command))) => connection.resend(id, command),
             Woken::App(Some(ToConn::RetryNow)) => connection.retry_now(now),
-            Woken::App(Some(ToConn::Session(token))) => connection.set_session(token, now),
+            Woken::App(Some(ToConn::Session(token))) => {
+                self.session.clone_from(&token);
+                connection.set_session(token, now);
+            }
             Woken::Socket(News::Opened(socket)) => connection.opened(socket, now),
             Woken::Socket(News::Received(socket, bytes)) => {
                 connection.received(socket, &bytes, now)
@@ -143,12 +154,14 @@ impl Driver {
 
     /// An event to the app. A reconnect's time crosses over as an
     /// `Instant` on this computer's clock: the app's `Moment`s are its own
-    /// (`FromConn`).
-    fn hand_over(&self, event: Event) {
+    /// (`FromConn`). A sign-out goes with the token it was about, which
+    /// the connection has forgotten (it goes on signed out).
+    fn hand_over(&mut self, event: Event) {
         match event {
             Event::Status(Status::Reconnecting { attempt, retry_at }) => {
                 self.out.reconnecting(attempt, self.clock.instant(retry_at));
             }
+            Event::SignedOut(reason) => self.out.signed_out(reason, self.session.take()),
             event => self.out.emit(event),
         }
     }

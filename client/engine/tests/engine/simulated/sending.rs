@@ -233,10 +233,39 @@ fn live_with_nobody_signed_in_refuses_to_send() {
     assert!(h.messages().outgoing(general).next().is_none());
 }
 
+/// C17: a send whose answer was lost (`UNAVAILABLE`) goes again by
+/// itself, under its command id, so with the same idempotency key: the
+/// server (here the mock, which keeps each send by id) answers with the
+/// message it did commit: shown once, never posted twice, never failed.
+#[test]
+fn a_lost_answer_is_sent_again_by_itself_with_the_same_key() {
+    let (mut h, wire) = signed_in_live();
+    let (team, general, _) = team_with_channels(&mut h);
+    open(&mut h, general);
+    h.wait(20);
+
+    let local = posted_as(send(&mut h, team, general, "once"));
+    let command = wire.last_id().unwrap();
+    wire.lose(command, 2);
+    h.wait(20);
+    assert_eq!(delivery(&h, local), Some(Delivery::Sending), "held");
+    assert!(texts(&h, general).is_empty(), "nothing heard back");
+    // The policy's waits: 1 s, then 2 s.
+    h.wait(1_000);
+    assert_eq!(wire.resent(), [command]);
+    assert_eq!(delivery(&h, local), Some(Delivery::Sending));
+    h.wait(2_100);
+    assert_eq!(wire.resent(), [command, command]);
+    assert_eq!(delivery(&h, local), None, "the message now");
+    assert_eq!(texts(&h, general), [(1, "once".to_owned())]);
+    assert!(h.said() != Some(NOT_SENT), "never said it failed");
+}
+
 /// Slice 6.3: Retry sends a failed message again under its command id, so
 /// with the same idempotency key: the server (here the mock, which keeps
 /// each send by id) answers a send that did commit, its answer lost, with
-/// that same message: shown once, never posted twice.
+/// that same message: shown once, never posted twice. (Failed: its
+/// answer lost on the first try and on each of the policy's retries.)
 #[test]
 fn retry_sends_again_with_the_same_key() {
     let (mut h, wire) = signed_in_live();
@@ -246,9 +275,11 @@ fn retry_sends_again_with_the_same_key() {
 
     let local = posted_as(send(&mut h, team, general, "once"));
     let command = wire.last_id().unwrap();
-    wire.lose(command);
-    h.wait(20);
+    let tries = usize::try_from(kizuna_client_engine::retry::RETRIES).unwrap() + 1;
+    wire.lose(command, tries);
+    h.wait(10_000);
     assert!(matches!(delivery(&h, local), Some(Delivery::Failed(_))));
+    assert_eq!(wire.resent().len(), tries - 1, "the policy's retries");
     assert!(texts(&h, general).is_empty(), "nothing heard back");
     assert_eq!(h.said(), Some(NOT_SENT));
 
@@ -258,7 +289,7 @@ fn retry_sends_again_with_the_same_key() {
     assert_eq!(delivery(&h, local), Some(Delivery::Sending));
     assert_eq!(h.handle(retry), Outcome::Unchanged, "on its way");
     h.wait(20);
-    assert_eq!(wire.resent(), [command]);
+    assert_eq!(wire.resent(), vec![command; tries]);
     assert_eq!(delivery(&h, local), None, "the message now");
     assert_eq!(texts(&h, general), [(1, "once".to_owned())]);
     // Posted once: the next message is the second.

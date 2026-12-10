@@ -44,8 +44,9 @@ impl Engine {
         self.network
     }
 
-    /// How long until commands may go again after one was refused for
+    /// How long until your sends may go again after one was refused for
     /// going too fast (`None`: they may now; [`crate::Topic::SlowDown`]).
+    /// Other commands the server limits apart: theirs waits quietly.
     #[must_use]
     pub fn slow_down(&self, now: Moment) -> Option<Duration> {
         self.slow_until
@@ -53,10 +54,12 @@ impl Engine {
             .filter(|left| !left.is_zero())
     }
 
-    /// Commands waiting for the connection ([`crate::Topic::Outbox`]).
+    /// Commands waiting for the connection, and your sends waiting their
+    /// turn (behind "Slow down", or an earlier send to the channel): not
+    /// sent yet ([`crate::Topic::Outbox`]).
     #[must_use]
     pub fn waiting(&self) -> usize {
-        self.queued.len()
+        self.queued.len() + self.retrying.sends_waiting()
     }
 
     /// Command `id` waits for the connection (sent offline; it goes out on
@@ -67,11 +70,12 @@ impl Engine {
         self.queued.contains(&id)
     }
 
-    /// Commands sent and not yet answered, those waiting included
-    /// ([`crate::Topic::Outbox`]).
+    /// Commands sent and not yet answered, and your sends waiting their
+    /// turn: unsent work, those waiting included ([`crate::Topic::Outbox`]).
+    /// What a quit warning counts.
     #[must_use]
     pub fn unanswered(&self) -> usize {
-        self.pending.len()
+        self.pending.len() + self.retrying.sends_waiting()
     }
 
     /// Talking to a real server (else the simulation).

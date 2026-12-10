@@ -1,0 +1,186 @@
+//! The policy's table, row by row.
+
+use kizuna_client_core::backend::ApiError;
+
+use super::*;
+
+fn api(code: ErrorCode) -> BackendError {
+    ApiError::new(code, "no").into()
+}
+
+const ALL: [Kind; 4] = [
+    Kind::Keyed,
+    Kind::ReadOnly,
+    Kind::LatestWins,
+    Kind::NotRetried,
+];
+
+/// Every code the contract names has its row (by wire name, so a code the
+/// server adds shows up here first).
+#[test]
+fn every_code_has_a_row() {
+    let rows: Vec<(&str, Again, Shown)> = (1..=8)
+        .map(|raw| {
+            let code = ErrorCode::try_from(raw).unwrap();
+            let p = policy(&api(code));
+            (code.as_str_name(), p.again, p.shown)
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("ERROR_CODE_UNAUTHENTICATED", Again::Never, Shown::SignIn),
+            ("ERROR_CODE_FORBIDDEN", Again::Never, Shown::NotAllowed),
+            ("ERROR_CODE_NOT_FOUND", Again::Never, Shown::NotFound),
+            ("ERROR_CODE_INVALID", Again::Never, Shown::Invalid),
+            ("ERROR_CODE_CONFLICT", Again::Never, Shown::Conflict),
+            ("ERROR_CODE_RATE_LIMITED", Again::Retryable, Shown::SlowDown),
+            ("ERROR_CODE_UNAVAILABLE", Again::Retryable, Shown::TryAgain),
+            ("ERROR_CODE_INTERNAL", Again::SafeToRepeat, Shown::TryAgain),
+        ]
+    );
+    assert!(ErrorCode::try_from(9).is_err(), "a new code needs its row");
+}
+
+#[test]
+fn which_kinds_go_again() {
+    let allowed =
+        |again: Again| -> Vec<Kind> { ALL.into_iter().filter(|k| again.allows(*k)).collect() };
+    assert_eq!(allowed(Again::Never), []);
+    assert_eq!(
+        allowed(Again::Retryable),
+        [Kind::Keyed, Kind::ReadOnly, Kind::LatestWins]
+    );
+    assert_eq!(allowed(Again::SafeToRepeat), [Kind::Keyed, Kind::ReadOnly]);
+    let internal = api(ErrorCode::Internal);
+    assert!(wait(&internal, Kind::LatestWins, 1, Duration::ZERO).is_none());
+    assert!(wait(&internal, Kind::Keyed, 1, Duration::ZERO).is_some());
+    for kind in ALL {
+        assert_eq!(
+            wait(&api(ErrorCode::Unavailable), kind, 1, Duration::ZERO).is_some(),
+            kind != Kind::NotRetried,
+            "{kind:?}"
+        );
+    }
+}
+
+#[test]
+fn unknown_codes_and_none_show_try_again_and_are_not_retried() {
+    for raw in [0, 9, 42, -1] {
+        let e: BackendError = ApiError::new(ServerCode::from_wire(raw), "new").into();
+        assert_eq!(policy(&e), Policy::once(Shown::TryAgain), "{raw}");
+        assert_eq!(wait(&e, Kind::ReadOnly, 1, Duration::ZERO), None);
+    }
+}
+
+#[test]
+fn checks_made_here_and_unread_answers_are_never_retried() {
+    let rows = [
+        (Refusal::Invalid("x".into()).into(), Shown::Invalid),
+        (Refusal::Forbidden("x".into()).into(), Shown::NotAllowed),
+        (Refusal::NotSignedIn.into(), Shown::SignIn),
+        (Refusal::NotConnected.into(), Shown::TryAgain),
+        (Refusal::NotResent.into(), Shown::TryAgain),
+        (BackendError::NotUnderstood, Shown::TryAgain),
+    ];
+    for (e, shown) in rows {
+        assert_eq!(policy(&e), Policy::once(shown), "{e:?}");
+        assert_eq!(wait(&e, Kind::ReadOnly, 1, Duration::ZERO), None);
+    }
+}
+
+#[test]
+fn unavailable_backs_off_then_stops() {
+    let down = api(ErrorCode::Unavailable);
+    let waits: Vec<_> = (0..=RETRIES + 1)
+        .map(|n| wait(&down, Kind::ReadOnly, n, Duration::ZERO))
+        .collect();
+    assert_eq!(
+        waits,
+        [
+            None,
+            Some(Duration::from_secs(1)),
+            Some(Duration::from_secs(2)),
+            Some(Duration::from_secs(4)),
+            None,
+        ]
+    );
+    assert_eq!(backoff(40), HOLD_MAX, "capped");
+}
+
+/// A wait the server names is believed and doesn't count against
+/// [`RETRIES`]; the cap is the time since the first failure.
+#[test]
+fn the_server_s_wait_is_believed_until_the_hold_runs_out() {
+    let slow = |ms| -> BackendError {
+        ApiError::new(ErrorCode::RateLimited, "Slow down")
+            .with_retry_after(Duration::from_millis(ms))
+            .into()
+    };
+    let at = Duration::from_secs;
+    assert_eq!(
+        wait(&slow(1_500), Kind::Keyed, 0, at(0)),
+        Some(Duration::from_millis(1_500))
+    );
+    assert_eq!(
+        wait(&slow(1_500), Kind::Keyed, 0, at(20)),
+        Some(Duration::from_millis(1_500)),
+        "not counted: any number of times"
+    );
+    assert_eq!(
+        wait(&slow(1_500), Kind::Keyed, 0, at(29)),
+        None,
+        "past the hold"
+    );
+    assert_eq!(wait(&slow(30_000), Kind::Keyed, 0, at(0)), Some(HOLD_MAX));
+    assert_eq!(
+        wait(&slow(30_001), Kind::Keyed, 0, at(0)),
+        None,
+        "too long: shown"
+    );
+    // None named: the backoff, counted.
+    assert_eq!(
+        wait(&api(ErrorCode::RateLimited), Kind::Keyed, 2, at(0)),
+        Some(Duration::from_secs(2))
+    );
+    // A wait named with a code that isn't retried changes nothing.
+    let taken: BackendError = ApiError::new(ErrorCode::Conflict, "taken")
+        .with_retry_after(Duration::from_secs(1))
+        .into();
+    assert_eq!(wait(&taken, Kind::Keyed, 0, at(0)), None);
+}
+
+/// A wait the server names with `UNAVAILABLE` or `INTERNAL` is at least
+/// [`BACKOFF_BASE`]: a named 1 ms goes again once a second, so at most
+/// 31 times in [`HOLD_MAX`]. `RATE_LIMITED`'s is as named (its queue
+/// paces it).
+#[test]
+fn a_named_wait_is_at_least_the_backoff_base() {
+    let down: BackendError = ApiError::new(ErrorCode::Unavailable, "restarting")
+        .with_retry_after(Duration::from_millis(1))
+        .into();
+    assert_eq!(
+        wait(&down, Kind::Keyed, 0, Duration::ZERO),
+        Some(BACKOFF_BASE)
+    );
+    let (mut since, mut tries) = (Duration::ZERO, 1);
+    while let Some(next) = wait(&down, Kind::Keyed, 0, since) {
+        since += next;
+        tries += 1;
+    }
+    assert_eq!((tries, since), (31, HOLD_MAX));
+    let internal: BackendError = ApiError::new(ErrorCode::Internal, "oops")
+        .with_retry_after(Duration::from_millis(1))
+        .into();
+    assert_eq!(
+        wait(&internal, Kind::Keyed, 0, Duration::ZERO),
+        Some(BACKOFF_BASE)
+    );
+    let slow: BackendError = ApiError::new(ErrorCode::RateLimited, "Slow down")
+        .with_retry_after(Duration::from_millis(200))
+        .into();
+    assert_eq!(
+        wait(&slow, Kind::Keyed, 0, Duration::ZERO),
+        Some(Duration::from_millis(200))
+    );
+}

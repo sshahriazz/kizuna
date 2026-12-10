@@ -22,7 +22,8 @@ struct Tap {
     /// Every command sent, a resend's too, in order, with its id.
     sent: Vec<(CommandId, Command)>,
     /// Sends whose answers (and pushes) are lost on the way back, as if
-    /// the connection dropped after the server committed them.
+    /// the connection dropped after the server committed them: once per
+    /// entry (an id twice: its first two answers).
     lost: Vec<CommandId>,
     /// Commands sent again (Retry), by id.
     resent: Vec<CommandId>,
@@ -65,9 +66,13 @@ impl Wire {
         self.0.borrow().sent.last().map(|(id, _)| *id)
     }
 
-    /// Command `id`'s answer (and its push) will be lost.
-    pub fn lose(&self, id: CommandId) {
-        self.0.borrow_mut().lost.push(id);
+    /// Command `id`'s next `times` answers (and their pushes) will be lost:
+    /// each answered `UNAVAILABLE`, which the retry policy sends again.
+    pub fn lose(&self, id: CommandId, times: usize) {
+        self.0
+            .borrow_mut()
+            .lost
+            .extend(std::iter::repeat_n(id, times));
     }
 
     /// The commands sent again, by id.
@@ -108,7 +113,9 @@ impl Backend for Tapped {
                     id,
                     Ok(Reply::Messaging(MessagingReply::MessageSent { id: message, .. })),
                 ) if tap.lost.contains(&id) => {
-                    tap.lost.retain(|l| *l != id);
+                    if let Some(at) = tap.lost.iter().position(|l| *l == id) {
+                        tap.lost.remove(at);
+                    }
                     gone.push(message);
                     events.push(Event::Reply(
                         id,

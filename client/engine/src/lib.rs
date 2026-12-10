@@ -40,6 +40,10 @@
 //!   sessions list nor the preferences: their screens show the defaults;
 //! - messages: subscribing to the open and recent channels, history pages,
 //!   optimistic sends with Retry and Discard (`messages`);
+//! - the one retry policy (C17, [`retry`]): by the server's error code,
+//!   whether a failed command goes again by itself, after what wait, and
+//!   how the failure shows; each command's kind (`kinds`); applied to
+//!   every command (`retrying`, `releasing`);
 //! - workspaces and channels (`intents`); making them, and invites (one
 //!   command each, answered by its reply); the person's sessions and
 //!   preferences (`settings`);
@@ -62,10 +66,14 @@ mod account;
 mod events;
 mod intent;
 mod intents;
+mod kinds;
 mod messages;
 mod output;
 mod reads;
+mod releasing;
 mod requests;
+pub mod retry;
+mod retrying;
 mod settings;
 mod settle;
 pub mod sign_in;
@@ -84,6 +92,7 @@ pub use intent::{Intent, Outcome};
 pub use output::{Effect, Notice, Update};
 pub use topic::{Revision, Topic};
 
+use retrying::Retrying;
 use topic::Topics;
 
 /// Which server the engine talks to.
@@ -126,6 +135,8 @@ pub struct Engine {
     queued: BTreeSet<CommandId>,
     /// Refused for going too fast: nothing more until then.
     slow_until: Option<Moment>,
+    /// Every command on its way, kept to go again by the retry policy.
+    retrying: Retrying,
     /// Who is signed in (live).
     account: Option<StoredSession>,
     /// Why the server last ended the sign-in (until someone signs in).
@@ -163,6 +174,7 @@ impl Engine {
             pending: BTreeSet::new(),
             queued: BTreeSet::new(),
             slow_until: None,
+            retrying: Retrying::default(),
             account,
             signed_out: None,
             workspaces: Workspaces::default(),
@@ -252,6 +264,7 @@ impl Engine {
             self.apply(event, now);
         }
         self.slow_down_ends(now);
+        self.release(now);
         self.settle(now);
         Update {
             topics: self.topics.take(),
@@ -262,13 +275,18 @@ impl Engine {
     }
 
     /// When to poll next if nothing else happens first: the backend's next
-    /// event, or the end of "Slow down".
+    /// event, the end of "Slow down", or a failed command going again
+    /// ([`retry`]).
     #[must_use]
     pub fn next_wake(&self) -> Option<Moment> {
-        match (self.backend.next_wake(), self.slow_until) {
-            (Some(a), Some(b)) => Some(a.min(b)),
-            (a, b) => a.or(b),
-        }
+        [
+            self.backend.next_wake(),
+            self.slow_until,
+            self.next_release(),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
     }
 
     /// Notified whenever the backend has news no wake foretold (a live
@@ -290,9 +308,11 @@ impl Engine {
         self.live && self.account.is_some()
     }
 
-    /// Sends `command` and counts it as unanswered ([`Topic::Outbox`]).
+    /// Sends `command` and counts it as unanswered ([`Topic::Outbox`]);
+    /// kept until answered, to go again if the retry policy says so.
     fn send(&mut self, command: Command, now: Moment) -> CommandId {
-        let id = self.backend.send(command, now);
+        let id = self.backend.send(command.clone(), now);
+        self.retrying.sent(id, command);
         self.unanswered_now(id);
         id
     }

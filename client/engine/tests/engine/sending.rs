@@ -156,7 +156,8 @@ fn a_failed_send_is_heard_once_then_retried_under_its_id_or_discarded() {
         panic!("posted")
     };
     e.poll(at(1));
-    let refused = || Err(ApiError::new(ErrorCode::Unavailable, "down").into());
+    // Not retried by the policy: failed at once.
+    let refused = || Err(ApiError::new(ErrorCode::Forbidden, "down").into());
     script.say(Event::Reply(1, refused()));
     script.say(Event::Reply(2, refused()));
     let update = e.poll(at(2));
@@ -204,12 +205,13 @@ fn a_failed_send_is_heard_once_then_retried_under_its_id_or_discarded() {
 }
 
 #[test]
-fn a_send_refused_for_going_too_fast_says_slow_down_not_that_it_failed() {
+fn a_send_refused_for_going_too_fast_says_slow_down_and_goes_again_by_itself() {
     let (mut e, script) = signed_in();
     let Outcome::Posted(local) = say(&mut e, "general", "hi") else {
         panic!("posted")
     };
     e.poll(at(1));
+    script.take_sent();
     let mut refused = ApiError::new(ErrorCode::RateLimited, "Slow down.");
     refused.retry_after = Some(std::time::Duration::from_secs(2));
     script.say(Event::Reply(1, Err(refused.into())));
@@ -222,10 +224,31 @@ fn a_send_refused_for_going_too_fast_says_slow_down_not_that_it_failed() {
         }],
         "heard once, and not as {NOT_SENT:?}"
     );
-    assert!(matches!(
+    assert_eq!(
         e.messages().outgoing_message(local).map(|o| &o.delivery),
-        Some(Delivery::Failed(why)) if why.is_rate_limited()
-    ));
+        Some(&Delivery::Sending),
+        "still on its way"
+    );
+    assert_eq!(update.next_wake, Some(at(2_002)));
+    // When the wait is over: the same command, the same id.
+    e.poll(at(2_002));
+    assert_eq!(
+        script.take_sent(),
+        [(1, commands::send_message(ch("general"), "hi"))]
+    );
+    let sent = MessagingReply::MessageSent {
+        id: id("m1"),
+        seq: 1,
+        created_at_ms: 50,
+    };
+    script.say(Event::Reply(1, Ok(Reply::Messaging(sent))));
+    let update = e.poll(at(2_003));
+    assert!(update.notices.contains(&Notice::Sent {
+        channel: ch("general"),
+        local,
+        id: id("m1"),
+    }));
+    assert!(e.messages().outgoing_message(local).is_none());
 }
 
 #[test]

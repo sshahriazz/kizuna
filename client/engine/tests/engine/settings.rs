@@ -104,8 +104,9 @@ fn signing_others_out_shows_at_once_and_a_refusal_asks_again() {
         ),
         Outcome::Unchanged
     );
+    // Refused (not a failure the policy retries).
     let down = Err(BackendError::Api(ApiError::new(
-        ErrorCode::Unavailable,
+        ErrorCode::Forbidden,
         "down",
     )));
     script.say(Event::Reply(revoke, down));
@@ -120,6 +121,51 @@ fn signing_others_out_shows_at_once_and_a_refusal_asks_again() {
         [commands::sessions()],
         "what is still signed in comes back"
     );
+}
+
+/// C14 review: a revoke made while a fetch of the list is on its way;
+/// the fetch's answer (the server's list from before the revoke) doesn't
+/// bring the revoked session back.
+#[test]
+fn a_fetch_on_its_way_never_brings_a_revoked_session_back() {
+    let (mut e, script) = listed();
+    let Outcome::Sent(fetch) = e.handle(Intent::FetchSessions, at(3)) else {
+        panic!("sent")
+    };
+    let Outcome::Sent(revoke) = e.handle(
+        Intent::RevokeSessions {
+            target: RevokeTarget::One(id("phone")),
+        },
+        at(3),
+    ) else {
+        panic!("sent")
+    };
+    e.poll(at(3));
+    let names = |e: &Engine| -> Vec<String> {
+        e.sessions()
+            .list()
+            .iter()
+            .map(|s| s.device_name.clone())
+            .collect()
+    };
+    assert_eq!(names(&e), ["mac", "tablet"], "off at once");
+    script.say(Event::Reply(
+        fetch,
+        sessions(vec![
+            device("mac", true),
+            device("phone", false),
+            device("tablet", false),
+        ]),
+    ));
+    let update = e.poll(at(4));
+    assert_eq!(update.topics, [Topic::Outbox], "the list didn't change");
+    assert_eq!(names(&e), ["mac", "tablet"]);
+    script.say(Event::Reply(
+        revoke,
+        Ok(Reply::Identity(IdentityReply::SessionsRevoked(1))),
+    ));
+    e.poll(at(5));
+    assert_eq!(names(&e), ["mac", "tablet"]);
 }
 
 #[test]

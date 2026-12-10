@@ -1,7 +1,10 @@
 //! Sending (slices 6.1, 6.3): your message shows at once, sending (queued
 //! while not connected); the reply makes it the real message. A send the
 //! server refuses stays, failed, with why, until Retry (the same command
-//! id, so the same idempotency key) or Discard. History paging is the
+//! id, so the same idempotency key) or Discard; one that failed in a way
+//! that may pass goes again by itself first, staying *sending*
+//! ([`crate::retry`]). Sends written while "Slow down" is on, or while an
+//! earlier send to the channel waits to go again, wait their turn. History paging is the
 //! store's (`want_older`, …); its pages go at settle.
 
 use kizuna_client_core::backend::{ChannelId, Moment, Refusal, WorkspaceId, messages};
@@ -35,21 +38,40 @@ impl Engine {
         let Some(author) = self.me_id() else {
             return Outcome::Refused(Refusal::NotSignedIn);
         };
-        let id = self.send(requests::send_message(channel, text.clone()), now);
         // Shows at settle ([`crate::Topic::Messages`]).
+        if let Some(behind_limit) = self.send_waits(channel, now) {
+            // Behind "Slow down", or an earlier send to the channel that
+            // failed: it goes in turn (`releasing`).
+            let local = self
+                .messages
+                .asked_waiting_send(channel, text, author, written_at_ms);
+            self.wait_send(local, channel, None, behind_limit);
+            return Outcome::Posted(local);
+        }
+        let id = self.send(requests::send_message(channel, text.clone()), now);
         Outcome::Posted(
             self.messages
                 .asked_send(id, channel, text, author, written_at_ms),
         )
     }
 
-    /// [`crate::Intent::RetryMessage`].
+    /// [`crate::Intent::RetryMessage`]: the same command again, built here
+    /// (`requests`) from what the store kept, under its first id.
     pub(crate) fn retry_message(&mut self, local: LocalId, now: Moment) -> Outcome {
-        let Some((id, command)) = self.messages.retry(local) else {
+        let Some(o) = self.messages.retry(local) else {
             return Outcome::Unchanged;
         };
-        self.backend.resend(id, command, now);
-        self.unanswered_now(id);
+        // A failed one went before: it has its command.
+        let (Some(id), channel, text) = (o.command_id(), o.channel, o.text.clone()) else {
+            return Outcome::Unchanged;
+        };
+        // Like a new send: behind "Slow down", or an earlier send to the
+        // channel waiting to go again, it waits its turn.
+        if let Some(behind_limit) = self.send_waits(channel, now) {
+            self.wait_send(local, channel, Some(id), behind_limit);
+            return Outcome::Done;
+        }
+        self.resend(id, requests::send_message(channel, text), now);
         Outcome::Done
     }
 }

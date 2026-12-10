@@ -7,6 +7,7 @@ use kizuna_client_core::backend::{
     BackendError, CommandId, Event, Moment, PersonId, Push, Reply, ServerInfo, Status, WorkspaceId,
 };
 
+use crate::retrying::Class;
 use crate::{Engine, Notice, Topic, UpdateRequired};
 
 impl Engine {
@@ -56,7 +57,14 @@ impl Engine {
             }
             Status::Connected { .. } if self.was_down => {
                 self.was_down = false;
-                let text = match self.queued.len() {
+                // Your messages only: a fetch waiting isn't one.
+                let messages = self
+                    .queued
+                    .iter()
+                    .filter(|id| self.retrying.is_send(**id))
+                    .count()
+                    + self.retrying.sends_waiting();
+                let text = match messages {
                     0 => "Connected again.".to_owned(),
                     1 => "Connected again. Sending 1 waiting message.".to_owned(),
                     n => format!("Connected again. Sending {n} waiting messages."),
@@ -79,15 +87,45 @@ impl Engine {
     }
 
     fn replied(&mut self, id: CommandId, result: Result<Reply, BackendError>, now: Moment) {
+        // "Slow down" is your sends': the server limits them apart, and a
+        // refused fetch (mostly in the background, after a reconnect)
+        // waits quietly in its own queue. Said once per episode: not
+        // again while one runs (a send of its queue refused again only
+        // moves the countdown).
+        let send = self.retrying.is_send(id);
+        let episode = self.slow_down(now).is_some() || self.retrying.lane_busy(Class::Sends);
+        self.retrying.lane_answered(id);
+        if let Err(e @ BackendError::Api(api)) = &result
+            && e.is_rate_limited()
+            && send
+        {
+            // No wait named: the next command may go at once.
+            self.slowed(
+                api.retry_after.unwrap_or(Duration::from_millis(1)),
+                now,
+                !episode,
+            );
+        }
+        // A failure the policy retries: still unanswered, it goes again
+        // when due (`releasing`); only the last answer comes here.
+        if self.held(id, &result, now) {
+            return;
+        }
+        self.answered(id, result, now);
+    }
+
+    /// Command `id`'s answer, `result`, for the stores and views (once).
+    pub(crate) fn answered(
+        &mut self,
+        id: CommandId,
+        result: Result<Reply, BackendError>,
+        now: Moment,
+    ) {
+        // The changes it carried, whose own failure came: answered so too.
+        let carried = self.retrying.answered(id, &result);
         let was_pending = self.pending.remove(&id);
         if self.queued.remove(&id) || was_pending {
             self.topics.mark(Topic::Outbox);
-        }
-        if let Err(e @ BackendError::Api(api)) = &result
-            && e.is_rate_limited()
-        {
-            // No wait named: the next command may go at once.
-            self.slowed(api.retry_after.unwrap_or(Duration::from_millis(1)), now);
         }
         if self.workspaces.replied(id, &result) {
             self.topics.mark(Topic::Workspaces);
@@ -113,7 +151,10 @@ impl Engine {
         if self.settings.replied(id, &result) {
             self.topics.mark(Topic::Preferences);
         }
-        self.notices.push(Notice::Replied(id, result));
+        self.notices.push(Notice::Replied(id, result.clone()));
+        for older in carried {
+            self.answered(older, result.clone(), now);
+        }
     }
 
     /// A connection opened. Every signed-in one starts from the server's
@@ -171,17 +212,17 @@ impl Engine {
         self.messages.pushed(&push);
     }
 
-    /// A command was refused for going too fast: say so once, and wait
-    /// `retry_after` from `now` before saying commands may go again.
-    fn slowed(&mut self, retry_after: Duration, now: Moment) {
-        let already = self.slow_down(now).is_some();
+    /// A send was refused for going too fast: wait `retry_after` from
+    /// `now` before saying sends may go again, and say so if `announce`
+    /// (a new episode).
+    fn slowed(&mut self, retry_after: Duration, now: Moment, announce: bool) {
         let until = now + retry_after;
         let until = self.slow_until.map_or(until, |u| u.max(until));
         if self.slow_until != Some(until) {
             self.slow_until = Some(until);
             self.topics.mark(Topic::SlowDown);
         }
-        if !already {
+        if announce {
             let secs = crate::seconds(retry_after);
             let unit = if secs == 1 { "second" } else { "seconds" };
             self.announce(

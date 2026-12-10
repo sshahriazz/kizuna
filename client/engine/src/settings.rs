@@ -55,8 +55,14 @@ impl Engine {
             Ok(false) => Outcome::Unchanged,
             Ok(true) => {
                 self.topics.mark(Topic::Preferences);
-                let id = self.send(requests::update_preferences(patch), now);
-                self.settings.asked_update(id);
+                // With the changes before it not confirmed yet: one that
+                // failed and is superseded is never lost (C17).
+                let folded = self.settings.unconfirmed();
+                let sent = self.settings.to_send(&patch);
+                let id = self.send(requests::update_preferences(sent.clone()), now);
+                self.settings.asked_update(id, sent);
+                // Its answer is theirs too, if theirs fails.
+                self.retrying.carries(id, &folded);
                 Outcome::Sent(id)
             }
         }

@@ -5,13 +5,15 @@
 //! - A change made here shows at once ([`Settings::update`], by the
 //!   contract's rules) and goes to the server; its answer (all of them,
 //!   now) is kept. A refused change goes back to what the server last
-//!   said.
+//!   said. Each change goes with the earlier ones not confirmed yet
+//!   ([`Settings::to_send`]), so one that fails and is superseded while
+//!   it waits to go again is never lost (C17).
 //! - A change made on another device arrives whole
 //!   (`identity.preferences_updated`); the server's version decides which
 //!   is newer.
 //! - Signing out or in forgets them (the defaults show).
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use kizuna_client_core::backend::{
     BackendError, CommandId, IdentityReply, Preferences, PreferencesPatch, Push, Reply,
@@ -29,8 +31,12 @@ pub struct Settings {
     fetching: Option<CommandId>,
     /// The last fetch failed.
     error: Option<String>,
-    /// This device's changes on their way.
-    updating: BTreeSet<CommandId>,
+    /// This device's changes on their way, each as it went (with the
+    /// earlier ones not confirmed then).
+    updating: BTreeMap<CommandId, PreferencesPatch>,
+    /// The last change asked (each replaces what it sets: only the latest
+    /// may go again).
+    latest: Option<CommandId>,
 }
 
 impl Settings {
@@ -79,9 +85,37 @@ impl Settings {
         self.shown.apply(patch)
     }
 
-    /// Change `id` went (after [`Settings::update`]).
-    pub fn asked_update(&mut self, id: CommandId) {
-        self.updating.insert(id);
+    /// The changes on their way not confirmed yet: what
+    /// [`Settings::to_send`] folds in now.
+    #[must_use]
+    pub fn unconfirmed(&self) -> Vec<CommandId> {
+        self.updating.keys().copied().collect()
+    }
+
+    /// What goes for `patch` (after [`Settings::update`]): it, after
+    /// every change on its way not confirmed yet, as one change.
+    #[must_use]
+    pub fn to_send(&self, patch: &PreferencesPatch) -> PreferencesPatch {
+        let mut earlier = self.updating.values();
+        let Some(first) = earlier.next() else {
+            return patch.clone();
+        };
+        earlier
+            .fold(first.clone(), |sum, next| sum.then(next))
+            .then(patch)
+    }
+
+    /// Change `id` went as `sent` ([`Settings::to_send`]).
+    pub fn asked_update(&mut self, id: CommandId, sent: PreferencesPatch) {
+        self.updating.insert(id, sent);
+        self.latest = Some(id);
+    }
+
+    /// Change `id` is on its way and no change was asked after it: sent
+    /// again, it undoes nothing newer.
+    #[must_use]
+    pub fn is_latest_update(&self, id: CommandId) -> bool {
+        self.latest == Some(id) && self.updating.contains_key(&id)
     }
 
     /// Forgets them (signed out, or someone else signed in).
@@ -104,8 +138,10 @@ impl Settings {
                 Ok(_) => self.error = Some(BackendError::NotUnderstood.message().to_owned()),
                 Err(e) => self.error = Some(e.message().to_owned()),
             }
-        } else if self.updating.remove(&id) {
+        } else if self.updating.remove(&id).is_some() {
             if let Ok(Reply::Identity(IdentityReply::Preferences(p))) = result {
+                // It carried the changes before it: confirmed too.
+                self.updating.retain(|earlier, _| *earlier > id);
                 self.heard(p);
             }
             // Refused: nothing changed at the server; once nothing else
@@ -176,7 +212,8 @@ mod tests {
         assert_eq!(s.update(&compact()), Ok(true));
         assert_eq!(s.preferences().density(), Density::Compact);
         assert_eq!(s.update(&compact()), Ok(false), "already so");
-        s.asked_update(2);
+        assert_eq!(s.to_send(&compact()), compact(), "nothing before it");
+        s.asked_update(2, compact());
         assert!(s.updating());
         // The server's answer: the same, with its version.
         assert!(s.replied(2, &answer(&prefs(Density::Compact, 4))));
@@ -190,7 +227,7 @@ mod tests {
         s.asked(1);
         s.replied(1, &answer(&prefs(Density::Comfortable, 3)));
         s.update(&compact()).unwrap();
-        s.asked_update(2);
+        s.asked_update(2, compact());
         let refused = Err(BackendError::Api(ApiError::new(
             ErrorCode::Unavailable,
             "no",
@@ -217,9 +254,55 @@ mod tests {
         let mut patch = PreferencesPatch::default();
         patch.set.0.text_size_percent = Some(120);
         s.update(&patch).unwrap();
-        s.asked_update(2);
+        s.asked_update(2, patch);
         assert!(!s.pushed(&Push::PreferencesUpdated(prefs(Density::Compact, 6))));
         assert_eq!(s.preferences().text_size_percent, Some(120));
+    }
+
+    /// C17: only the last change asked may go again (an older one would
+    /// undo it), and only while it is on its way.
+    #[test]
+    fn only_the_latest_change_on_its_way_is_the_latest() {
+        let mut s = Settings::default();
+        assert!(!s.is_latest_update(1));
+        s.asked_update(1, compact());
+        assert!(s.is_latest_update(1));
+        s.asked_update(2, compact());
+        assert!(!s.is_latest_update(1) && s.is_latest_update(2));
+        s.replied(2, &answer(&prefs(Density::Compact, 4)));
+        assert!(!s.is_latest_update(2), "answered");
+        assert!(!s.is_latest_update(1), "still superseded");
+    }
+
+    /// C17: a change goes with those not confirmed before it; an answer
+    /// confirms it and those it carried, and a failure only itself.
+    #[test]
+    fn a_change_goes_with_those_not_confirmed_yet() {
+        let mut s = Settings::default();
+        s.asked(1);
+        s.replied(1, &answer(&prefs(Density::Comfortable, 3)));
+        s.update(&compact()).unwrap();
+        s.asked_update(2, compact());
+        let mut size = PreferencesPatch::default();
+        size.set.0.text_size_percent = Some(120);
+        s.update(&size).unwrap();
+        let both = s.to_send(&size);
+        assert_eq!(
+            (both.set.density(), both.set.text_size_percent),
+            (Density::Compact, Some(120))
+        );
+        assert_eq!(s.unconfirmed(), [2]);
+        s.asked_update(3, both.clone());
+        let failed = Err(BackendError::Api(ApiError::new(ErrorCode::Internal, "no")));
+        s.replied(2, &failed);
+        assert_eq!(s.to_send(&size), both, "3 still carries the first");
+        assert_eq!(s.preferences().density(), Density::Compact, "on its way");
+        let mut done = prefs(Density::Compact, 4);
+        done.0.text_size_percent = Some(120);
+        assert!(s.replied(3, &answer(&done)));
+        assert!(!s.updating());
+        assert_eq!(s.preferences(), &done);
+        assert_eq!(s.to_send(&compact()), compact(), "all confirmed");
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! Your messages on their way (slice 6.3).
 
-use kizuna_client_core::backend::{ApiError, Command, ErrorCode, MessagingCommand};
+use kizuna_client_core::backend::{ApiError, ErrorCode};
 
 use super::*;
 
@@ -152,17 +152,13 @@ fn a_failed_send_is_retried_under_its_command_or_discarded() {
     s.replied(7, &sent("x", 1));
     assert!(s.get(ch("general")).is_empty());
 
-    // Retry: the same command, the same request.
+    // Retry: the same command id, channel and text (the engine builds
+    // the command).
     s.take_changed();
     assert_eq!(
-        s.retry(first),
-        Some((
-            7,
-            Command::Messaging(MessagingCommand::SendMessage {
-                channel: ch("general"),
-                text: "one".into()
-            })
-        ))
+        s.retry(first)
+            .map(|o| (o.command_id(), o.channel, o.text.clone())),
+        Some((Some(7), ch("general"), "one".to_owned()))
     );
     assert_eq!(outgoing(&s, "general")[0].1, Delivery::Sending);
     assert!(s.take_changed().contains_key(&ch("general")));
@@ -238,4 +234,31 @@ fn queued_sends_go_out_on_connecting_and_signing_out_forgets_them() {
     // Local ids stay unique.
     let next = s.asked_send(8, ch("general"), "again".into(), me(), 1);
     assert_ne!(next, local);
+}
+
+/// C17: a send that waits to go shows at once, sending; once it goes it
+/// is answered like any other.
+#[test]
+fn a_waiting_send_shows_then_goes_as_its_command() {
+    let c = Channel {
+        name: "general",
+        last: 0,
+    };
+    let (mut s, _) = opened(&c);
+    s.take_changed();
+    let local = s.asked_waiting_send(ch("general"), "later".into(), me(), 1);
+    assert_eq!(
+        outgoing(&s, "general"),
+        [("later".to_owned(), Delivery::Sending)]
+    );
+    assert_eq!(s.outgoing_message(local).unwrap().command_id(), None);
+    assert!(s.take_changed().contains_key(&ch("general")));
+    // Answers to other commands don't touch it.
+    s.replied(9, &sent("x", 1));
+    assert_eq!(outgoing(&s, "general").len(), 1);
+    assert!(s.sent_as(local, 9));
+    assert!(!s.sent_as(local, 10), "goes once");
+    s.replied(9, &sent("m1", 1));
+    assert_eq!(seqs(&s, "general"), [1]);
+    assert!(s.outgoing(ch("general")).next().is_none());
 }

@@ -302,6 +302,12 @@ impl Messages {
         self.asked.insert(id, Asked { channel, page, at });
     }
 
+    /// The subscribe request on its way (the latest asked), if any.
+    #[must_use]
+    pub fn subscribing(&self) -> Option<CommandId> {
+        self.subscribing
+    }
+
     /// Subscribe request `id` is on its way (an older one is superseded).
     pub fn asked_subscribe(&mut self, id: CommandId) {
         self.subscribing = Some(id);

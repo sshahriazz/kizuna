@@ -25,8 +25,9 @@ fn announced(update: &Update) -> Vec<(&str, bool)> {
         .collect()
 }
 
+/// A failure the retry policy doesn't retry: the answer at once.
 fn down() -> Result<Reply, BackendError> {
-    Err(ApiError::new(ErrorCode::Unavailable, "down").into())
+    Err(ApiError::new(ErrorCode::NotFound, "down").into())
 }
 
 #[test]
@@ -79,6 +80,34 @@ fn losing_and_regaining_the_connection_is_heard() {
     quiet(&mut e, at(4));
 }
 
+/// Coming back online counts your messages waiting, not the fetches.
+#[test]
+fn back_online_counts_only_messages_waiting() {
+    let (mut e, script) = signed_in();
+    script.say(Event::Status(Status::Offline));
+    e.poll(at(1));
+    let Outcome::Sent(invites) = e.handle(
+        Intent::FetchInvites {
+            workspace: id("team"),
+        },
+        at(2),
+    ) else {
+        panic!("sent")
+    };
+    write(&mut e, at(2));
+    e.poll(at(2));
+    script.say(Event::Queued(invites));
+    script.say(Event::Queued(invites + 1));
+    e.poll(at(3));
+    assert_eq!(e.waiting(), 2);
+    script.say(Event::Status(connected()));
+    let update = e.poll(at(4));
+    assert_eq!(
+        announced(&update),
+        [("Connected again. Sending 1 waiting message.", false)]
+    );
+}
+
 #[test]
 fn commands_wait_offline_and_go_out_on_connecting() {
     let (mut e, script) = signed_in();
@@ -106,10 +135,8 @@ fn commands_wait_offline_and_go_out_on_connecting() {
     script.say(Event::Status(connected()));
     let update = e.poll(at(4));
     assert_eq!(update.topics, [Topic::Connection, Topic::Outbox]);
-    assert_eq!(
-        announced(&update),
-        [("Connected again. Sending 1 waiting message.", false)]
-    );
+    // A fetch waiting isn't a message.
+    assert_eq!(announced(&update), [("Connected again.", false)]);
     assert_eq!((e.waiting(), e.unanswered()), (0, 1));
     assert!(!e.is_waiting(invites), "on its way now");
 }
@@ -158,30 +185,50 @@ fn a_reply_to_nothing_asked_changes_nothing() {
 #[test]
 fn going_too_fast_says_slow_down_until_the_wait_is_over() {
     let (mut e, script) = signed_in();
-    e.handle(
-        Intent::FetchInvites {
-            workspace: id("team"),
-        },
-        at(0),
-    );
+    write(&mut e, at(0));
     e.poll(at(0));
     let mut refused = ApiError::new(ErrorCode::RateLimited, "Slow down.");
     refused.retry_after = Some(Duration::from_millis(1_500));
     script.say(Event::Reply(1, Err(refused.into())));
     let update = e.poll(at(100));
-    assert_eq!(update.topics, [Topic::SlowDown, Topic::Outbox]);
+    // Still unanswered: it goes again by itself when the wait ends.
+    assert_eq!(update.topics, [Topic::SlowDown]);
+    assert!(update.notices.is_empty());
     assert_eq!(
         announced(&update),
         [("Slow down. You can send again in 2 seconds.", true)]
     );
     assert_eq!(update.next_wake, Some(at(1_600)), "wakes when it ends");
     assert_eq!(e.slow_down(at(100)), Some(Duration::from_millis(1_500)));
+    assert_eq!(e.unanswered(), 1);
+    script.take_sent();
 
-    // Nothing changes until then; then it ends, by itself.
+    // Nothing changes until then; then it ends, by itself, and the
+    // command goes again under its id.
     quiet(&mut e, at(1_000));
     let update = e.poll(at(1_600));
     assert_eq!(update.topics, [Topic::SlowDown]);
     assert_eq!((e.slow_down(at(1_600)), update.next_wake), (None, None));
+    assert_eq!(
+        script.take_sent(),
+        [(1, commands::send_message(ch("general"), "hi"))]
+    );
+}
+
+/// Sends "hi" to `general`.
+fn write(e: &mut Engine, now: Moment) {
+    assert!(matches!(
+        e.handle(
+            Intent::SendMessage {
+                workspace: id("team"),
+                channel: ch("general"),
+                text: "hi".into(),
+                written_at_ms: 1,
+            },
+            now,
+        ),
+        Outcome::Posted(_)
+    ));
 }
 
 #[test]
@@ -312,12 +359,7 @@ fn the_next_wake_is_the_backends_or_the_end_of_slow_down_whichever_is_first() {
     let (mut e, script) = signed_in();
     script.set_wake(Some(at(900)));
     assert_eq!(e.poll(at(0)).next_wake, Some(at(900)));
-    e.handle(
-        Intent::FetchInvites {
-            workspace: id("team"),
-        },
-        at(0),
-    );
+    write(&mut e, at(0));
     let mut refused = ApiError::new(ErrorCode::RateLimited, "Slow down.");
     refused.retry_after = Some(Duration::from_millis(500));
     script.say(Event::Reply(1, Err(refused.into())));

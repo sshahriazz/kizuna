@@ -31,10 +31,9 @@ impl Engine {
         for (channel, local, id) in self.messages.take_sent() {
             self.notices.push(Notice::Sent { channel, local, id });
         }
-        // Heard once however many failed together; going too fast says
-        // "Slow down" itself.
-        let failed = self.messages.take_failed();
-        if failed.iter().any(|e| !e.is_rate_limited()) {
+        // Heard once however many failed together (a send refused for
+        // going too fast too: it was given up on).
+        if !self.messages.take_failed().is_empty() {
             self.announce(NOT_SENT, false);
         }
         for channel in self.messages.take_heads() {

@@ -119,6 +119,11 @@ pub trait Backend {
 
     /// Connects as this session from now on (`None`: signed out); a live
     /// connection reconnects with it at once. The simulation ignores it.
+    ///
+    /// From this call on, an [`Event::SignedOut`] is only ever about this
+    /// session: one about an earlier session (its connection ended by the
+    /// server, heard after this call) is dropped by the backend, which
+    /// knows the token each connection used (C17).
     fn set_session(&mut self, _token: Option<String>) {}
 
     /// Notified whenever [`Backend::poll`] has something that no

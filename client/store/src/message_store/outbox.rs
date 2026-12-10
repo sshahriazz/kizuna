@@ -5,8 +5,8 @@
 use std::fmt;
 
 use kizuna_client_core::backend::{
-    BackendError, ChannelId, ChatMessage, Command, CommandId, MessageId, MessageKind,
-    MessagingCommand, MessagingReply, PersonId, Reply,
+    BackendError, ChannelId, ChatMessage, CommandId, MessageId, MessageKind, MessagingReply,
+    PersonId, Reply,
 };
 
 use super::Messages;
@@ -38,8 +38,18 @@ pub struct Outgoing {
     pub written_at_ms: i64,
     pub delivery: Delivery,
     /// The command carrying it: its id is the idempotency key, so Retry
-    /// goes under it again.
-    pub(super) command: CommandId,
+    /// goes under it again. `None` while it waits to be sent
+    /// ([`Messages::asked_waiting_send`]).
+    pub(super) command: Option<CommandId>,
+}
+
+impl Outgoing {
+    /// The command carrying it: Retry sends it again under this id (its
+    /// idempotency key). `None` while it waits to be sent.
+    #[must_use]
+    pub fn command_id(&self) -> Option<CommandId> {
+        self.command
+    }
 }
 
 /// The id of a message of yours until the server gives it one: unique for
@@ -99,6 +109,45 @@ impl Messages {
         author: PersonId,
         written_at_ms: i64,
     ) -> LocalId {
+        self.outgoing_now(Some(command), channel, text, author, written_at_ms)
+    }
+
+    /// `author` wrote `text` (checked) to `channel`, and it waits to be
+    /// sent (behind "Slow down", or an earlier send to the channel that
+    /// failed): it shows at once, sending, as arrived live; its local id.
+    /// [`Messages::sent_as`] names its command once it goes.
+    pub fn asked_waiting_send(
+        &mut self,
+        channel: ChannelId,
+        text: String,
+        author: PersonId,
+        written_at_ms: i64,
+    ) -> LocalId {
+        self.outgoing_now(None, channel, text, author, written_at_ms)
+    }
+
+    /// Your message `local_id`, waiting, went as command `command`; false
+    /// if it isn't one waiting.
+    pub fn sent_as(&mut self, local_id: LocalId, command: CommandId) -> bool {
+        let Some(o) = self
+            .outbox
+            .iter_mut()
+            .find(|o| o.local_id == local_id && o.command.is_none())
+        else {
+            return false;
+        };
+        o.command = Some(command);
+        true
+    }
+
+    fn outgoing_now(
+        &mut self,
+        command: Option<CommandId>,
+        channel: ChannelId,
+        text: String,
+        author: PersonId,
+        written_at_ms: i64,
+    ) -> LocalId {
         self.last_local += 1;
         let local_id = LocalId(self.last_local);
         self.outbox.push(Outgoing {
@@ -123,7 +172,7 @@ impl Messages {
         if let Some(o) = self
             .outbox
             .iter_mut()
-            .find(|o| o.command == command && o.delivery == Delivery::Sending)
+            .find(|o| o.command == Some(command) && o.delivery == Delivery::Sending)
         {
             o.delivery = Delivery::Queued;
             self.changed.entry(o.channel).or_default();
@@ -141,22 +190,18 @@ impl Messages {
     }
 
     /// Retry: failed message `local_id` goes again, under its command (the
-    /// same idempotency key); the command to send again, or `None` if it
-    /// isn't a failed one.
-    pub fn retry(&mut self, local_id: LocalId) -> Option<(CommandId, Command)> {
+    /// same idempotency key); it shows sending, and is handed back for the
+    /// caller to send again ([`Outgoing::command_id`], its channel and
+    /// text), or `None` if it isn't a failed one. The command itself is the
+    /// caller's to build (the engine's `requests`).
+    pub fn retry(&mut self, local_id: LocalId) -> Option<&Outgoing> {
         let o = self
             .outbox
             .iter_mut()
             .find(|o| o.local_id == local_id && matches!(o.delivery, Delivery::Failed(_)))?;
         o.delivery = Delivery::Sending;
         self.changed.entry(o.channel).or_default();
-        Some((
-            o.command,
-            Command::Messaging(MessagingCommand::SendMessage {
-                channel: o.channel,
-                text: o.text.clone(),
-            }),
-        ))
+        Some(o)
     }
 
     /// Discards failed message `local_id` (never sent); false if it isn't
@@ -191,7 +236,7 @@ impl Messages {
         let Some(at) = self
             .outbox
             .iter()
-            .position(|o| o.command == id && !matches!(o.delivery, Delivery::Failed(_)))
+            .position(|o| o.command == Some(id) && !matches!(o.delivery, Delivery::Failed(_)))
         else {
             return;
         };

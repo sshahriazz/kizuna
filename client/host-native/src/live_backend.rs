@@ -16,6 +16,11 @@
 //!   over through a channel, and takes the events back at
 //!   [`Backend::poll`]; [`Backend::news`] wakes it when there are some. A
 //!   retried command with an id never sent is refused here.
+//! - **Signed out:** only the session last set is reported. A
+//!   `SignedOut` about an earlier token (the connection before a sign-in,
+//!   heard after it) is dropped here: only the connection knows which
+//!   token it said hello with, so the driver says it with the sign-out
+//!   (C17).
 //!
 //! **Time:** the thread keeps this computer's clock; the app's
 //! [`Moment`]s are its own. A reconnect's time crosses over at
@@ -30,7 +35,9 @@ use tokio::sync::{Notify, mpsc};
 
 use self::driver::Driver;
 use crate::gateway::{client_info, endpoint, ws_url};
-use kizuna_client_core::backend::{Backend, Command, CommandId, Event, Refusal, Status};
+use kizuna_client_core::backend::{
+    Backend, Command, CommandId, Event, Refusal, SignedOutReason, Status,
+};
 use kizuna_client_core::time::Moment;
 
 mod driver;
@@ -56,6 +63,9 @@ pub struct LiveBackend {
     next_id: CommandId,
     /// Answers made here (the thread is gone).
     local: Vec<Event>,
+    /// The session last set ([`Backend::set_session`]), until the server
+    /// ends it: a `SignedOut` about another is stale.
+    session: Option<String>,
 }
 
 impl LiveBackend {
@@ -95,7 +105,13 @@ impl LiveBackend {
             tx,
             news: news.clone(),
         };
-        let driver = Driver::new(url, client_info(client_version), session_token, rx, out);
+        let driver = Driver::new(
+            url,
+            client_info(client_version),
+            session_token.clone(),
+            rx,
+            out,
+        );
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -111,6 +127,7 @@ impl LiveBackend {
             status: Status::Connecting,
             next_id: 1,
             local: Vec::new(),
+            session: session_token,
         })
     }
 }
@@ -140,7 +157,10 @@ impl Backend for LiveBackend {
     fn poll(&mut self, now: Moment) -> Vec<Event> {
         let mut events = std::mem::take(&mut self.local);
         let read = Instant::now();
-        events.extend(self.events.try_iter().map(|from| from.at(now, read)));
+        let from_conn: Vec<FromConn> = self.events.try_iter().collect();
+        for from in from_conn {
+            events.extend(from.at(now, read, &mut self.session));
+        }
         for event in &events {
             if let Event::Status(status) = event {
                 self.status = *status;
@@ -162,6 +182,7 @@ impl Backend for LiveBackend {
     }
 
     fn set_session(&mut self, token: Option<String>) {
+        self.session.clone_from(&token);
         let _ = self.to_conn.send(ToConn::Session(token));
     }
 
@@ -170,22 +191,37 @@ impl Backend for LiveBackend {
     }
 }
 
-/// What the socket thread hands the app: an event, or the reconnect it
-/// waits for, timed on this computer's clock.
+/// What the socket thread hands the app: an event, the reconnect it
+/// waits for, timed on this computer's clock, or the server ending the
+/// session the connection used.
 enum FromConn {
     Event(Event),
-    Reconnecting { attempt: u32, retry_at: Instant },
+    Reconnecting {
+        attempt: u32,
+        retry_at: Instant,
+    },
+    /// `token`: the session the connection said hello with.
+    SignedOut {
+        reason: SignedOutReason,
+        token: Option<String>,
+    },
 }
 
 impl FromConn {
     /// The event, polled at the caller's `now` when this computer's clock
-    /// read `read`: a reconnect is due after the wait it has left.
-    fn at(self, now: Moment, read: Instant) -> Event {
+    /// read `read`: a reconnect is due after the wait it has left. A
+    /// sign-out is the app's only if it is about `session`, the one last
+    /// set (which it ends); one about an earlier session is `None`.
+    fn at(self, now: Moment, read: Instant, session: &mut Option<String>) -> Option<Event> {
         match self {
-            Self::Event(event) => event,
-            Self::Reconnecting { attempt, retry_at } => Event::Status(Status::Reconnecting {
+            Self::Event(event) => Some(event),
+            Self::Reconnecting { attempt, retry_at } => Some(Event::Status(Status::Reconnecting {
                 attempt,
                 retry_at: now + retry_at.saturating_duration_since(read),
+            })),
+            Self::SignedOut { reason, token } => (token == *session).then(|| {
+                *session = None;
+                Event::SignedOut(reason)
             }),
         }
     }
@@ -200,6 +236,12 @@ struct Out {
 impl Out {
     fn emit(&self, event: Event) {
         self.hand_over(FromConn::Event(event));
+    }
+
+    /// The server no longer takes `token`, the session this connection
+    /// said hello with.
+    fn signed_out(&self, reason: SignedOutReason, token: Option<String>) {
+        self.hand_over(FromConn::SignedOut { reason, token });
     }
 
     /// Lost; trying again (`attempt` from 1) at `retry_at`.

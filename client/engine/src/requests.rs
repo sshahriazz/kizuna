@@ -2,8 +2,10 @@
 //! the engine names no `Command` variant, the app hands the engine intents
 //! and never a command, and replies are matched by the stores
 //! (`kizuna-client-store`), so a change to the command enums touches this
-//! file only. The one other builder is the store's retry of a send
-//! (`Messages::retry`), which rebuilds it under its first id.
+//! file only. Retry, by hand or by the policy ([`crate::retry`]), sends
+//! the same command again under its first id: built here too. The one
+//! other place naming variants is `kinds.rs`, which only reads them to
+//! say how each command may go again.
 
 use kizuna_client_core::backend::{
     CategoryId, ChannelId, ChannelKind, Command, ConversationCommand, DirectoryCommand,
@@ -40,8 +42,8 @@ pub(crate) fn profiles(ids: Vec<PersonId>) -> Command {
     Command::Identity(IdentityCommand::FetchProfiles { ids })
 }
 
-/// `messaging.send_message`: `text` (checked) to `channel`. A retried
-/// send is the store's to rebuild (`Messages::retry`), under its first id.
+/// `messaging.send_message`: `text` (checked) to `channel`; Retry builds
+/// it again from what the store kept, and sends it under its first id.
 pub(crate) fn send_message(channel: ChannelId, text: String) -> Command {
     Command::Messaging(MessagingCommand::SendMessage { channel, text })
 }

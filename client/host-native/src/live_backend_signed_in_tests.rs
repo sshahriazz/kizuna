@@ -269,3 +269,38 @@ async fn a_welcome_with_a_bad_principal_is_lost() {
     write(&mut ws, welcome(25_000)).await;
     until(&mut backend, connected).await;
 }
+
+/// C14 review: the connection before a sign-in, ended by the server and
+/// heard only after the app set the new session, is about the old token:
+/// dropped, so the new account isn't forgotten. One about the session set
+/// is the app's, and ends it (another for the same token is then stale).
+#[test]
+fn a_sign_out_about_an_earlier_session_is_dropped() {
+    let (to_conn, _rx) = mpsc::unbounded_channel();
+    let (tx, events) = std_mpsc::channel();
+    let mut backend = LiveBackend {
+        to_conn,
+        events,
+        news: Arc::new(Notify::new()),
+        status: Status::Connecting,
+        next_id: 1,
+        local: Vec::new(),
+        session: Some("kzs_old".to_owned()),
+    };
+    let signed_out = |token: &str| FromConn::SignedOut {
+        reason: SignedOutReason::Revoked,
+        token: Some(token.to_owned()),
+    };
+    // The old connection's answer, then the app signs in as someone new.
+    tx.send(signed_out("kzs_old")).unwrap();
+    backend.set_session(Some("kzs_new".to_owned()));
+    assert_eq!(backend.poll(at_now()), [], "stale: dropped");
+
+    tx.send(signed_out("kzs_new")).unwrap();
+    assert_eq!(
+        backend.poll(at_now()),
+        [Event::SignedOut(SignedOutReason::Revoked)]
+    );
+    tx.send(signed_out("kzs_new")).unwrap();
+    assert_eq!(backend.poll(at_now()), [], "ended already");
+}

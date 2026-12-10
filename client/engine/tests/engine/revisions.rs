@@ -82,7 +82,7 @@ fn revisions_only_grow_and_only_for_the_topics_named() {
     step(&mut e, at(3), |_| {
         script.say(Event::Reply(
             fetch,
-            Err(ApiError::new(ErrorCode::Unavailable, "down").into()),
+            Err(ApiError::new(ErrorCode::NotFound, "down").into()),
         ));
     });
     step(&mut e, at(4), |_| {

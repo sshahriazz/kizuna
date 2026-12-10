@@ -27,8 +27,8 @@ pub enum Topic {
     /// [`crate::Engine::server`], [`crate::Engine::update_required`],
     /// [`crate::Engine::network`].
     Connection,
-    /// The "Slow down" countdown after a command was refused for going too
-    /// fast: it started or ended ([`crate::Engine::slow_down`]). The
+    /// The "Slow down" countdown after a send of yours was refused for
+    /// going too fast (a refused fetch waits quietly): it started or ended ([`crate::Engine::slow_down`]). The
     /// seconds in between are the view's to redraw.
     SlowDown,
     /// Commands sent and not yet answered, and those waiting for the

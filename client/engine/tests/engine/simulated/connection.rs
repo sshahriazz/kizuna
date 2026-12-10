@@ -5,6 +5,7 @@
 
 use kizuna_client_core::backend::{DirectoryReply, Network, Reply, Simulation};
 use kizuna_client_engine::{Notice, Outcome, Topic, UpdateRequired, seconds};
+use kizuna_client_store::{Delivery, NOT_SENT};
 
 use super::*;
 
@@ -62,10 +63,8 @@ fn offline_and_back() {
     h.forget();
     h.wait(300);
     assert_eq!(banner(&h), None);
-    assert_eq!(
-        h.said(),
-        Some("Connected again. Sending 1 waiting message.")
-    );
+    // A workspace being made isn't a message.
+    assert_eq!(h.said(), Some("Connected again."));
     assert!(!h.is_waiting(id), "went out");
     h.wait(12);
     assert!(matches!(
@@ -101,31 +100,28 @@ fn a_server_restart() {
 }
 
 /// Refused for going too fast: screen readers hear "Slow down" once (not
-/// that the message failed), and the countdown runs until sends may go
-/// again.
+/// that the message failed), the countdown runs until sends may go again,
+/// the refused message stays on its way and goes again by itself once
+/// it ends, and one written meanwhile waits behind it instead of being
+/// refused too (the retry policy, C17).
 #[test]
-fn going_too_fast_says_slow_down_and_counts_down() {
+fn going_too_fast_says_slow_down_counts_down_and_sends_after() {
     let mut h = sample_connected();
     let (team, general, _) = team_with_channels(&mut h);
     assert_eq!(simulate(&mut h, Simulation::RateLimit), Outcome::Done);
-    assert!(matches!(
-        send(&mut h, team, general, "hi"),
-        Outcome::Posted(_)
-    ));
+    let Outcome::Posted(first) = send(&mut h, team, general, "hi") else {
+        panic!("posted")
+    };
     h.forget();
     h.wait(20);
-    let answers: Vec<_> = h
-        .notices
-        .iter()
-        .filter_map(|n| match n {
-            Notice::Replied(_, result) => Some(result),
-            _ => None,
-        })
-        .collect();
-    assert!(matches!(
-        answers.as_slice(),
-        [Err(e)] if e.is_rate_limited()
-    ));
+    assert!(
+        !h.notices.iter().any(|n| matches!(n, Notice::Replied(..))),
+        "not answered yet: it goes again"
+    );
+    assert_eq!(
+        h.messages().outgoing_message(first).map(|o| &o.delivery),
+        Some(&Delivery::Sending)
+    );
     assert_eq!(h.heard(Topic::SlowDown), 1, "the countdown starts");
     assert_eq!(
         h.said(),
@@ -134,19 +130,44 @@ fn going_too_fast_says_slow_down_and_counts_down() {
     let left = |h: &Host| h.slow_down(h.now());
     assert_eq!(left(&h).map(seconds), Some(5));
 
-    // A second refusal while slowed isn't announced again.
-    assert!(matches!(
-        send(&mut h, team, general, "hi"),
-        Outcome::Posted(_)
-    ));
+    // Written while slowed: it waits, so nothing more is refused or said.
+    let Outcome::Posted(second) = send(&mut h, team, general, "hi again") else {
+        panic!("posted")
+    };
     h.wait(20);
     assert_eq!(h.all_said().len(), 1);
+    assert_eq!(h.heard(Topic::SlowDown), 1);
 
     h.wait(2000);
     assert_eq!(left(&h).map(seconds), Some(3));
     h.wait(3000);
-    assert_eq!(left(&h), None);
     assert!(h.heard(Topic::SlowDown) >= 2, "and it ends");
+    // When it ended the first went again and was taken; then the second,
+    // which the allowance (refilled by one only) may refuse once more,
+    // with a short wait of its own and no word.
+    assert!(
+        left(&h).is_none_or(|l| l < Duration::from_secs(1)),
+        "{:?}",
+        left(&h)
+    );
+    h.wait(1000);
+    assert_eq!(left(&h), None);
+    assert_eq!(h.all_said().len(), 1, "\"Slow down\" said once");
+    // Sent in the order written, nothing failed.
+    assert!(h.messages().outgoing(general).next().is_none());
+    let sent: Vec<_> = h
+        .notices
+        .iter()
+        .filter_map(|n| match n {
+            Notice::Sent { local, .. } => Some(*local),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sent, [first, second], "in the order written");
+    assert!(
+        !h.all_said().iter().any(|(text, _)| text == NOT_SENT),
+        "never said it failed"
+    );
 }
 
 /// A build too old for the server: said once, with what to show, and the

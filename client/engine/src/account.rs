@@ -69,9 +69,15 @@ impl Engine {
 
     /// The server no longer takes the session (the connection already went
     /// on signed out): forget it, and what this device kept of the person.
+    ///
+    /// It is always about the session the engine last handed the backend:
+    /// the backend drops one about an earlier session
+    /// ([`kizuna_client_core::backend::Backend::set_session`]; the live one
+    /// knows which token each connection used), so a late one from the
+    /// connection before a sign-in never forgets the new account (C14
+    /// review).
     pub(crate) fn server_signed_out(&mut self, reason: SignedOutReason) {
-        // Signed out here already (the old connection heard it late), or
-        // the simulation.
+        // Signed out here already, or the simulation: nothing to forget.
         if !self.live || self.account.is_none() {
             return;
         }
@@ -123,6 +129,8 @@ impl Engine {
             self.settings.clear();
             self.topics.mark(Topic::Preferences);
         }
+        // Nothing goes again for them.
+        self.stop_retrying();
     }
 
     /// The people store's idea of who is signed in follows the account.
