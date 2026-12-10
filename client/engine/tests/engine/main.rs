@@ -1,7 +1,7 @@
 //! The engine's tests (C15): plain Rust, a fake clock (moments made up),
 //! no window. One test binary.
 //!
-//! - **Scripted** (`account`, `directory`, `events`, `identity`,
+//! - **Scripted** (`account`, `conversation`, `directory`, `events`, `identity`,
 //!   `intents`, `retry`, `retry_kinds`, `retry_queue`, `revisions`,
 //!   `sending`, `settings`): a
 //!   scripted backend records what the engine sends and hands it the
@@ -24,6 +24,8 @@
 
 #[cfg(test)]
 mod account;
+#[cfg(test)]
+mod conversation;
 #[cfg(test)]
 mod directory;
 #[cfg(test)]

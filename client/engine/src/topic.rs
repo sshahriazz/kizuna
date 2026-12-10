@@ -72,6 +72,15 @@ pub enum Topic {
     /// The invites to the person, with loading and failure
     /// ([`crate::Engine::invitations`]).
     Invitations,
+    /// The person's DMs and groups, with loading and failure
+    /// ([`crate::Engine::dms`]).
+    Dms,
+    /// The threads inbox and the threads known by their root, with
+    /// loading and failure ([`crate::Engine::threads`]).
+    Threads,
+    /// One forum's posts and tags, with loading and failure
+    /// (`engine.forums().posts(forum)`).
+    Forum(ChannelId),
 }
 
 /// How many times a topic has changed, as the engine-wide count of

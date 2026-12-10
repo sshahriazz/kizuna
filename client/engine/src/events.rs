@@ -36,7 +36,7 @@ impl Engine {
                 self.notices.push(Notice::UpdateRequired(required));
             }
             Event::SignedOut(reason) => self.server_signed_out(reason),
-            Event::Pushed(push) => self.pushed(push),
+            Event::Pushed(push) => self.pushed(push, now),
         }
     }
 
@@ -166,6 +166,7 @@ impl Engine {
         if self.invitations.replied(id, &result) {
             self.topics.mark(Topic::Invitations);
         }
+        self.conversation_answered(id, &result, now);
         self.notices.push(Notice::Replied(id, result.clone()));
         for older in carried {
             self.answered(older, result.clone(), now);
@@ -192,6 +193,7 @@ impl Engine {
         if self.invitations.wanted() {
             self.fetch_my_invites(now);
         }
+        self.conversation_welcomed(now);
         // The server forgot whose presence this device watches: the set
         // goes again (at settle).
         self.presences.reconnected();
@@ -216,7 +218,7 @@ impl Engine {
         }
     }
 
-    fn pushed(&mut self, push: Push) {
+    fn pushed(&mut self, push: Push, now: Moment) {
         if self.workspaces.pushed(&push) {
             self.topics.mark(Topic::Workspaces);
         }
@@ -243,6 +245,7 @@ impl Engine {
         if self.invitations.pushed(&push) {
             self.topics.mark(Topic::Invitations);
         }
+        self.conversation_pushed(&push, now);
         // Messages and heads: the store says, at settle.
         self.messages.pushed(&push);
     }

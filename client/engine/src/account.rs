@@ -93,8 +93,8 @@ impl Engine {
 
     /// Forgets what was known of the person: workspaces, channels,
     /// messages (your own on their way too), people and their presence,
-    /// sessions, preferences, layout and invites (someone else, or nobody,
-    /// is signed in).
+    /// sessions, preferences, layout, invites, DMs, threads and forums
+    /// (someone else, or nobody, is signed in).
     pub(crate) fn forget_person(&mut self) {
         if self.workspaces != Workspaces::default() {
             self.workspaces.clear();
@@ -142,6 +142,7 @@ impl Engine {
             self.invitations.clear();
             self.topics.mark(Topic::Invitations);
         }
+        self.forget_conversation();
         // Nothing goes again for them.
         self.stop_retrying();
     }

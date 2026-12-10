@@ -174,5 +174,9 @@ pub(crate) fn channel(name: &str, category: Option<&str>, position: i32) -> Chan
         created_by: None,
         created_at_ms: 1,
         can_post: true,
+        can_mention_everyone: false,
+        joined: true,
+        hidden: false,
+        slowmode_seconds: 0,
     }
 }

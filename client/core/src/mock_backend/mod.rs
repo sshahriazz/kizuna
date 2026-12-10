@@ -51,6 +51,10 @@
 //!   nothing, so sent again it posts. Joining by invite moves #general on
 //!   (its "joined" message). Profiles are the mock people's
 //!   ([`crate::mock::PEOPLE`]).
+//! - **Conversation** (C21): a channel's settings, joining, leaving and
+//!   hiding, details, common channels and search (`channels`); DMs and
+//!   group DMs (`dms`); threads and forums (`threads`), each checked and
+//!   worded as the server does.
 //! - **History** (slice 6.2): each channel keeps its messages; pages are
 //!   read from the newest, before or after a seq, or around a seq or a
 //!   message, at most [`crate::backend::messages::HISTORY_PAGE_MAX`] at
@@ -73,15 +77,18 @@ use crate::backend::{
     WorkspacePolicy,
 };
 
+mod channels;
 mod clock;
 mod directory;
 mod discover;
+mod dms;
 mod members;
 mod messaging;
 mod people;
 mod serve;
 #[cfg(test)]
 mod tests;
+mod threads;
 
 /// Opening a connection takes this long.
 pub const CONNECT: Duration = Duration::from_millis(300);
@@ -241,6 +248,8 @@ pub struct MockBackend {
     /// Each workspace's channels and categories (by workspace id), and who
     /// may post in each channel.
     channels: HashMap<WorkspaceId, Structure>,
+    /// DMs, threads and forums (C21).
+    talk: dms::Talk,
     /// The channels this connection receives (slice 6.1).
     subscribed: Vec<ChannelId>,
     /// Each channel's messages, oldest first (by channel id): a message's
@@ -314,6 +323,7 @@ impl MockBackend {
             listings: discover::Listings::default(),
             people: people::People::default(),
             channels: HashMap::new(),
+            talk: dms::Talk::default(),
             subscribed: Vec::new(),
             log: HashMap::new(),
             history: 0,

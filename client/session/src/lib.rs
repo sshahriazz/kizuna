@@ -150,6 +150,14 @@ pub enum SessionEvent {
     Layout,
     /// The invites to the person changed: [`Session::invitations`].
     Invitations,
+    /// The person's DMs and groups changed: [`Session::dms`].
+    Dms,
+    /// The threads inbox, or a thread known by its root, changed:
+    /// [`Session::threads`].
+    Threads,
+    /// `forum`'s posts or tags changed (loaded, failed, one made or
+    /// changed, or forgotten): [`Session::forums`].
+    Forum { forum: ChannelId },
 }
 
 /// Something screen readers should hear now.

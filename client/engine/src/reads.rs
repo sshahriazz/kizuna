@@ -8,8 +8,8 @@ use kizuna_client_core::backend::{
 };
 use kizuna_client_core::vault::StoredSession;
 use kizuna_client_store::{
-    Channels, DeviceSessions, Invitations, Layout, Messages, People, Presences, Settings,
-    Workspaces,
+    Channels, DeviceSessions, Dms, Forums, Invitations, Layout, Messages, People, Presences,
+    Settings, Threads, Workspaces,
 };
 
 use crate::{Engine, UpdateRequired};
@@ -153,5 +153,24 @@ impl Engine {
     #[must_use]
     pub fn invitations(&self) -> &Invitations {
         &self.invitations
+    }
+
+    /// The person's DMs and groups ([`crate::Topic::Dms`]).
+    #[must_use]
+    pub fn dms(&self) -> &Dms {
+        &self.dms
+    }
+
+    /// The threads inbox, and threads by their root
+    /// ([`crate::Topic::Threads`]).
+    #[must_use]
+    pub fn threads(&self) -> &Threads {
+        &self.threads
+    }
+
+    /// Each forum opened: its posts and tags ([`crate::Topic::Forum`]).
+    #[must_use]
+    pub fn forums(&self) -> &Forums {
+        &self.forums
     }
 }

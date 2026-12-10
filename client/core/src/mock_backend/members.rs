@@ -37,6 +37,22 @@ impl MockBackend {
             .collect()
     }
 
+    /// The ids of the mock people in `w` (the mock person first).
+    pub(super) fn member_ids(&self, w: &Workspace) -> Vec<PersonId> {
+        self.members_of(w)
+            .into_iter()
+            .map(|p| person_id(p.id))
+            .collect()
+    }
+
+    /// Whether `person` shares a workspace with the mock person (whom they
+    /// may message: 9.1).
+    pub(super) fn shares_a_workspace(&self, person: PersonId) -> bool {
+        self.workspaces
+            .iter()
+            .any(|w| self.members_of(w).iter().any(|p| person_id(p.id) == person))
+    }
+
     /// `person` is a member of `workspace` (one of the mock person's).
     pub(super) fn is_member(&self, workspace: WorkspaceId, person: PersonId) -> bool {
         self.mine(workspace)

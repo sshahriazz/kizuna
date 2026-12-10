@@ -61,7 +61,7 @@ impl MockBackend {
     }
 
     /// The workspace the mock person is in, or the server's refusal.
-    fn member_of(&self, workspace: WorkspaceId) -> Result<&Workspace, ApiError> {
+    pub(super) fn member_of(&self, workspace: WorkspaceId) -> Result<&Workspace, ApiError> {
         self.workspaces
             .iter()
             .find(|w| w.id == workspace)
@@ -76,19 +76,19 @@ impl MockBackend {
         let w = self.member_of(workspace)?.clone();
         let admin = is_admin(&w);
         let structure = structure_of(&mut self.channels, &mut self.rng, &w);
+        let channel_list = ChannelList::default_for(w.kind);
         let mut list = WorkspaceChannels {
             workspace_id: w.id,
             categories: structure.categories.clone(),
+            // A team lists the channels joined (5.2); a community every one,
+            // the hidden flagged.
             channels: structure
                 .channels
                 .iter()
-                .map(|(c, posters)| Channel {
-                    member_count: w.member_count,
-                    can_post: admin || *posters == Posters::Everyone,
-                    ..c.clone()
-                })
+                .filter(|(c, _)| channel_list == ChannelList::All || c.joined)
+                .map(|(c, posters)| as_seen(&w, c, *posters))
                 .collect(),
-            channel_list: ChannelList::default_for(w.kind),
+            channel_list,
             may_create_channels: may_create_channels(&w),
             may_create_categories: admin,
         };
@@ -111,7 +111,8 @@ impl MockBackend {
         if !may_create_channels(&w) {
             return Err(forbidden(conversation::NO_CHANNELS));
         }
-        if !kind.is_offered() {
+        // The kinds the server creates (text, and forums: 9.5).
+        if !conversation::CREATABLE_KINDS.contains(&kind.to_wire()) {
             return Err(invalid(conversation::KIND_NOT_YET));
         }
         if private {
@@ -153,6 +154,11 @@ impl MockBackend {
             created_by: Some(ME_ID),
             created_at_ms: self.now_ms,
             can_post: true,
+            // As the server's reply says; the next fetch has the real one.
+            can_mention_everyone: false,
+            joined: true,
+            hidden: false,
+            slowmode_seconds: 0,
         };
         structure.channels.push((made.clone(), Posters::Everyone));
         Ok(ConversationReply::ChannelCreated(made))
@@ -356,6 +362,18 @@ fn may_create_channels(w: &Workspace) -> bool {
     is_admin(w) || w.kind == WorkspaceKind::Team
 }
 
+/// `c` of `w` as the mock person sees it: how many can see it, and what
+/// they may do there (an Admin posts and mentions everyone everywhere).
+pub(super) fn as_seen(w: &Workspace, c: &Channel, posters: Posters) -> Channel {
+    let admin = is_admin(w);
+    Channel {
+        member_count: w.member_count,
+        can_post: admin || posters == Posters::Everyone,
+        can_mention_everyone: admin,
+        ..c.clone()
+    }
+}
+
 impl Structure {
     /// `w`'s kind's template, made by its owner when it was made; its
     /// #general keeps the id the workspace already names; the others' ids
@@ -380,6 +398,10 @@ impl Structure {
             created_by: Some(w.owner_id),
             created_at_ms: w.created_at_ms,
             can_post: true,
+            can_mention_everyone: false,
+            joined: true,
+            hidden: false,
+            slowmode_seconds: 0,
         };
         let mut categories = Vec::new();
         let mut channels = Vec::new();

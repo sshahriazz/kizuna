@@ -50,7 +50,9 @@
 //! - identity (`identity`): the person's profile, status, layout and
 //!   presence, whose presence shows, finding people; the directory
 //!   (`directory`): changing, ordering and leaving workspaces, members,
-//!   personal invites and Discover (C19);
+//!   personal invites and Discover (C19); conversation (`conversation`):
+//!   a channel's settings, joining and details, search, DMs and groups,
+//!   threads and forums (C21);
 //! - signing in and out, and the server ending a sign-in (`account`);
 //!   PKCE's secrets and the nonce check for the host's browser flow
 //!   ([`sign_in`]).
@@ -67,6 +69,7 @@
 //! by the wakes the engine hands back.
 
 mod account;
+mod conversation;
 mod directory;
 mod events;
 mod identity;
@@ -93,10 +96,11 @@ use kizuna_client_core::backend::{
 };
 use kizuna_client_core::vault::StoredSession;
 use kizuna_client_store::{
-    Channels, DeviceSessions, Invitations, Layout, Messages, People, Presences, Settings,
-    Workspaces,
+    Channels, DeviceSessions, Dms, Forums, Invitations, Layout, Messages, People, Presences,
+    Settings, Threads, Workspaces,
 };
 
+pub use conversation::ConversationIntent;
 pub use directory::DirectoryIntent;
 pub use identity::IdentityIntent;
 pub use intent::{Intent, Outcome};
@@ -161,6 +165,9 @@ pub struct Engine {
     layout: Layout,
     presences: Presences,
     invitations: Invitations,
+    dms: Dms,
+    threads: Threads,
+    forums: Forums,
     topics: Topics,
     /// For the next poll's [`Update`].
     effects: Vec<Effect>,
@@ -200,6 +207,9 @@ impl Engine {
             layout: Layout::default(),
             presences: Presences::default(),
             invitations: Invitations::default(),
+            dms: Dms::default(),
+            threads: Threads::default(),
+            forums: Forums::default(),
             topics: Topics::default(),
             effects: Vec::new(),
             notices: Vec::new(),
@@ -264,6 +274,7 @@ impl Engine {
             Intent::UpdatePreferences { patch } => self.update_preferences(patch, now),
             Intent::Identity(intent) => self.identity(intent, now),
             Intent::Directory(intent) => self.directory(intent, now),
+            Intent::Conversation(intent) => self.conversation(intent, now),
             Intent::RetryNow => {
                 self.backend.retry_now(now);
                 Outcome::Done

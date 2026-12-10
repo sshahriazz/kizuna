@@ -187,6 +187,48 @@ impl MockBackend {
             ConversationCommand::CreateCategory { workspace, name } => {
                 self.create_category(*workspace, name)
             }
+            ConversationCommand::UpdateChannel(change) => self.update_channel(change),
+            ConversationCommand::ArchiveChannel { channel } => self.archive_channel(*channel),
+            ConversationCommand::BrowseChannels { workspace, query } => {
+                self.browse_channels(*workspace, query)
+            }
+            ConversationCommand::JoinChannel { channel } => {
+                self.membership(*channel, Some(true), None)
+            }
+            ConversationCommand::LeaveChannel { channel } => {
+                self.membership(*channel, Some(false), None)
+            }
+            ConversationCommand::HideChannel { channel, hidden } => {
+                self.membership(*channel, None, Some(*hidden))
+            }
+            ConversationCommand::FetchChannelDetails { channel } => self.channel_details(*channel),
+            ConversationCommand::FetchCommonChannels { workspace, person } => {
+                self.common_channels(*workspace, *person)
+            }
+            ConversationCommand::SearchChannels {
+                query,
+                workspace,
+                limit,
+            } => self.search_channels(query, *workspace, *limit),
+            ConversationCommand::OpenDm { people } => self.open_dm(people),
+            ConversationCommand::FetchDms(query) => self.fetch_dms(query),
+            ConversationCommand::AddToGroupDm { channel, people } => {
+                self.add_to_group_dm(*channel, people)
+            }
+            ConversationCommand::RenameGroupDm { channel, name } => {
+                self.rename_group_dm(*channel, name)
+            }
+            ConversationCommand::LeaveGroupDm { channel } => self.leave_group_dm(*channel),
+            ConversationCommand::CreateThread { channel, message } => {
+                self.create_thread(*channel, *message)
+            }
+            ConversationCommand::SetThreadFollowing { thread, following } => {
+                self.set_following(*thread, *following)
+            }
+            ConversationCommand::FetchFollowedThreads(query) => Ok(self.followed_threads(query)),
+            ConversationCommand::FetchForumPosts(query) => self.forum_posts(query),
+            ConversationCommand::SetForumTags { forum, tags } => self.set_forum_tags(*forum, tags),
+            ConversationCommand::UpdateForumPost(change) => self.update_forum_post(change),
         }
     }
 

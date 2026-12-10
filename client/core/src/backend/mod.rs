@@ -21,7 +21,8 @@
 //! why a command didn't work; `connection`: status, events, pushes and
 //! sessions; `workspace`, `channel`, `message`; `id`: typed ids, C8;
 //! `people`, `layout` and `directory`: the rest of identity and the
-//! directory, C19), all re-exported here.
+//! directory, C19; `conversation`: channel settings, DMs, threads and
+//! forums, C21), all re-exported here.
 
 use std::sync::Arc;
 
@@ -30,6 +31,12 @@ pub use kizuna_contract_identity::sessions::Platform;
 pub use self::channel::*;
 pub use self::command::*;
 pub use self::connection::*;
+pub use self::conversation::{
+    ChannelChange, ChannelDetails, ChannelGone, ChannelPlace, ChannelUpdate, Dm, DmPage, DmQuery,
+    FollowedThread, FollowedThreads, ForumCursor, ForumPage, ForumPost, ForumPostChange,
+    ForumPostUpdated, ForumQuery, ForumSort, ForumTag, ForumTagId, ForumTags, LastMessage,
+    PlacedChannel, TagDraft, Thread, ThreadFollowing, ThreadsQuery,
+};
 pub use self::directory::{
     Departure, DiscoverListing, DiscoverQuery, HiddenListing, InvitesSent, Member, MemberGroup,
     MemberLeft, MemberPage, MemberQuery, PersonalInvite, WorkspaceAbout, WorkspaceCategory,
@@ -61,6 +68,7 @@ pub const NOT_RESENT: &str = "That can't be sent again. Write it again.";
 mod channel;
 mod command;
 mod connection;
+pub mod conversation;
 pub mod directory;
 mod error;
 mod id;

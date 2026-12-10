@@ -55,6 +55,9 @@ impl Session {
                 Topic::Presence => SessionEvent::Presence,
                 Topic::Layout => SessionEvent::Layout,
                 Topic::Invitations => SessionEvent::Invitations,
+                Topic::Dms => SessionEvent::Dms,
+                Topic::Threads => SessionEvent::Threads,
+                Topic::Forum(forum) => SessionEvent::Forum { forum },
             };
             cx.emit(event);
             self.notify_topic(topic, cx);

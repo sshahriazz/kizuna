@@ -16,11 +16,13 @@ use crate::backend::{
 
 mod channels;
 mod clock;
+mod conversation;
 mod directory;
 mod discover;
 mod members;
 mod messaging;
 mod people;
+mod talk;
 
 /// The id of someone else's workspace (made by the test, not the mock):
 /// UUID-shaped literals, distinct from the ids the mock's seeded generator

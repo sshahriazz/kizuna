@@ -291,7 +291,18 @@ impl Workspaces {
             | Push::ChannelCreated(_)
             | Push::CategoryCreated(_)
             | Push::MessagePosted(_)
-            | Push::ChannelHeadAdvanced(_) => false,
+            | Push::ChannelHeadAdvanced(_)
+            | Push::ChannelUpdated(_)
+            | Push::ChannelArchived(_)
+            | Push::ChannelJoined(_)
+            | Push::ChannelLeft(_)
+            | Push::ChannelHidden(_)
+            | Push::DmUpdated(_)
+            | Push::DmLeft { .. }
+            | Push::ThreadFollowing(_)
+            | Push::ForumPostCreated(_)
+            | Push::ForumPostUpdated(_)
+            | Push::ForumTagsUpdated(_) => false,
         }
     }
 }

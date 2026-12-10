@@ -15,7 +15,7 @@ use crate::mock::{ME_ID, nth, person_id};
 impl MockBackend {
     /// A channel the mock person can see, with its workspace and whether
     /// they may post in it.
-    fn visible(&self, channel: ChannelId) -> Option<(&Workspace, &Channel, bool)> {
+    pub(super) fn visible(&self, channel: ChannelId) -> Option<(&Workspace, &Channel, bool)> {
         self.workspaces.iter().find_map(|w| {
             let (c, posters) = self
                 .channels
@@ -96,7 +96,7 @@ impl MockBackend {
 
     /// `channel`'s messages, oldest first (made with its starting history
     /// the first time they're needed).
-    fn log(&mut self, channel: ChannelId) -> &mut Vec<ChatMessage> {
+    pub(super) fn log(&mut self, channel: ChannelId) -> &mut Vec<ChatMessage> {
         let (n, now_ms) = (self.history, self.now_ms);
         self.log
             .entry(channel)

@@ -47,6 +47,10 @@ fn read_only_general(e: &mut Engine, script: &Script) {
         created_by: None,
         created_at_ms: 1,
         can_post: false,
+        can_mention_everyone: false,
+        joined: true,
+        hidden: false,
+        slowmode_seconds: 0,
     };
     let list = WorkspaceChannels {
         workspace_id: team(),

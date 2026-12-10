@@ -4,9 +4,10 @@
 use std::time::Duration;
 
 use super::{
-    BackendError, Category, Channel, ChannelHead, ChatMessage, CommandId, DeviceSessionId,
+    BackendError, Category, Channel, ChannelGone, ChannelHead, ChannelId, ChannelUpdate,
+    ChatMessage, CommandId, DeviceSessionId, Dm, ForumPost, ForumPostUpdated, ForumTags,
     LayoutState, MemberLeft, Moment, PersonId, PersonalInvite, Platform, Preferences, Presence,
-    Profile, Reply, Workspace, WorkspaceId,
+    Profile, Reply, ThreadFollowing, Workspace, WorkspaceId,
 };
 /// One place the person is signed in (the catalog's `Session`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,6 +66,39 @@ pub enum Push {
     ChannelCreated(Channel),
     /// Someone (not this connection) made a category.
     CategoryCreated(Category),
+    /// A channel's name, topic, slow mode or place changed, with every
+    /// channel a move shifted (`conversation.channel_updated`, slice 5.3).
+    ChannelUpdated(ChannelUpdate),
+    /// A channel was archived: it leaves every list
+    /// (`conversation.channel_archived`).
+    ChannelArchived(ChannelGone),
+    /// The person joined a channel on another device
+    /// (`conversation.channel_member_added`, slice 5.2).
+    ChannelJoined(Channel),
+    /// The person left a channel on another device
+    /// (`conversation.channel_member_removed`).
+    ChannelLeft(Channel),
+    /// The person hid a channel, or showed it again, on another device
+    /// (`conversation.channel_hidden`).
+    ChannelHidden(Channel),
+    /// A group DM changed (people added or gone, a new name), as the
+    /// person sees it; someone added learns of it so
+    /// (`conversation.dm_updated`, slice 9.2).
+    DmUpdated(Dm),
+    /// The person left a group DM on another device
+    /// (`conversation.dm_left`).
+    DmLeft { channel: ChannelId },
+    /// The person followed a thread, or stopped, on another device
+    /// (`conversation.channel_member_updated`, slice 9.3).
+    ThreadFollowing(ThreadFollowing),
+    /// A post was made in a forum this connection subscribes to
+    /// (`conversation.thread_created`, slice 9.5).
+    ForumPostCreated(Box<ForumPost>),
+    /// A post's title, tags or pin changed
+    /// (`conversation.forum_post_updated`).
+    ForumPostUpdated(ForumPostUpdated),
+    /// A forum's tags, whole (`conversation.forum_tags_updated`).
+    ForumTagsUpdated(ForumTags),
     /// A message in a channel this connection subscribes to (slice 6.1);
     /// the sender's other sessions hear their own messages here too.
     MessagePosted(ChatMessage),

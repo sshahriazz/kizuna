@@ -8,9 +8,10 @@
 //! say how each command may go again.
 
 use kizuna_client_core::backend::{
-    CategoryId, ChannelId, ChannelKind, Command, ConversationCommand, CustomStatus,
-    DirectoryCommand, DiscoverQuery, HistoryAnchor, IdentityCommand, LayoutPatch, MemberQuery,
-    MessagingCommand, PersonId, PreferencesPatch, PresenceChange, ProfilePatch, RevokeTarget,
+    CategoryId, ChannelChange, ChannelId, ChannelKind, Command, ConversationCommand, CustomStatus,
+    DirectoryCommand, DiscoverQuery, DmQuery, ForumPostChange, ForumQuery, HistoryAnchor,
+    IdentityCommand, LayoutPatch, MemberQuery, MessageId, MessagingCommand, PersonId,
+    PreferencesPatch, PresenceChange, ProfilePatch, RevokeTarget, TagDraft, ThreadsQuery,
     WorkspaceChange, WorkspaceId, WorkspaceKind,
 };
 
@@ -230,4 +231,118 @@ pub(crate) fn set_discover_hidden(workspace: WorkspaceId, hidden: bool) -> Comma
 /// `directory.fetch_discover_hidden`.
 pub(crate) fn discover_hidden(before: Option<(i64, WorkspaceId)>, limit: u32) -> Command {
     Command::Directory(DirectoryCommand::FetchDiscoverHidden { before, limit })
+}
+
+// ── Conversation (C21) ──────────────────────────────────────────────────
+
+fn conversation(command: ConversationCommand) -> Command {
+    Command::Conversation(command)
+}
+
+/// `conversation.update_channel`.
+pub(crate) fn update_channel(change: ChannelChange) -> Command {
+    conversation(ConversationCommand::UpdateChannel(change))
+}
+
+/// `conversation.archive_channel`.
+pub(crate) fn archive_channel(channel: ChannelId) -> Command {
+    conversation(ConversationCommand::ArchiveChannel { channel })
+}
+
+/// `conversation.browse_channels`.
+pub(crate) fn browse_channels(workspace: WorkspaceId, query: String) -> Command {
+    conversation(ConversationCommand::BrowseChannels { workspace, query })
+}
+
+/// `conversation.join_channel`.
+pub(crate) fn join_channel(channel: ChannelId) -> Command {
+    conversation(ConversationCommand::JoinChannel { channel })
+}
+
+/// `conversation.leave_channel`.
+pub(crate) fn leave_channel(channel: ChannelId) -> Command {
+    conversation(ConversationCommand::LeaveChannel { channel })
+}
+
+/// `conversation.hide_channel`.
+pub(crate) fn hide_channel(channel: ChannelId, hidden: bool) -> Command {
+    conversation(ConversationCommand::HideChannel { channel, hidden })
+}
+
+/// `conversation.fetch_channel_details`.
+pub(crate) fn channel_details(channel: ChannelId) -> Command {
+    conversation(ConversationCommand::FetchChannelDetails { channel })
+}
+
+/// `conversation.fetch_common_channels`.
+pub(crate) fn common_channels(workspace: WorkspaceId, person: PersonId) -> Command {
+    conversation(ConversationCommand::FetchCommonChannels { workspace, person })
+}
+
+/// `conversation.search_channels`.
+pub(crate) fn search_channels(
+    query: String,
+    workspace: Option<WorkspaceId>,
+    limit: u32,
+) -> Command {
+    conversation(ConversationCommand::SearchChannels {
+        query,
+        workspace,
+        limit,
+    })
+}
+
+/// `conversation.open_dm`.
+pub(crate) fn open_dm(people: Vec<PersonId>) -> Command {
+    conversation(ConversationCommand::OpenDm { people })
+}
+
+/// `conversation.fetch_dms`: a page of the list, or a search.
+pub(crate) fn fetch_dms(query: DmQuery) -> Command {
+    conversation(ConversationCommand::FetchDms(query))
+}
+
+/// `conversation.add_to_group_dm`.
+pub(crate) fn add_to_group_dm(channel: ChannelId, people: Vec<PersonId>) -> Command {
+    conversation(ConversationCommand::AddToGroupDm { channel, people })
+}
+
+/// `conversation.rename_group_dm`.
+pub(crate) fn rename_group_dm(channel: ChannelId, name: String) -> Command {
+    conversation(ConversationCommand::RenameGroupDm { channel, name })
+}
+
+/// `conversation.leave_group_dm`.
+pub(crate) fn leave_group_dm(channel: ChannelId) -> Command {
+    conversation(ConversationCommand::LeaveGroupDm { channel })
+}
+
+/// `conversation.create_thread`.
+pub(crate) fn create_thread(channel: ChannelId, message: MessageId) -> Command {
+    conversation(ConversationCommand::CreateThread { channel, message })
+}
+
+/// `conversation.set_thread_following`.
+pub(crate) fn set_thread_following(thread: ChannelId, following: bool) -> Command {
+    conversation(ConversationCommand::SetThreadFollowing { thread, following })
+}
+
+/// `conversation.fetch_followed_threads`: a page of the inbox.
+pub(crate) fn followed_threads(query: ThreadsQuery) -> Command {
+    conversation(ConversationCommand::FetchFollowedThreads(query))
+}
+
+/// `conversation.fetch_forum_posts`: a page of a forum.
+pub(crate) fn forum_posts(query: ForumQuery) -> Command {
+    conversation(ConversationCommand::FetchForumPosts(query))
+}
+
+/// `conversation.set_forum_tags`.
+pub(crate) fn set_forum_tags(forum: ChannelId, tags: Vec<TagDraft>) -> Command {
+    conversation(ConversationCommand::SetForumTags { forum, tags })
+}
+
+/// `conversation.update_forum_post`.
+pub(crate) fn update_forum_post(change: ForumPostChange) -> Command {
+    conversation(ConversationCommand::UpdateForumPost(change))
 }

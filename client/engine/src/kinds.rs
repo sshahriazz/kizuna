@@ -4,8 +4,9 @@
 //!
 //! Keyed are the mutations the gateway runs once per idempotency key
 //! (`apps/kizuna/src/gateway/session.rs`, slice 6.3; `join_workspace` in
-//! `commands_discover.rs`). A mutation the gateway doesn't key never goes
-//! again by itself: it may have landed (C19).
+//! `commands_discover.rs`; `archive_channel` in
+//! `commands_channel_settings.rs`). A mutation the gateway doesn't key
+//! never goes again by itself: it may have landed (C19, C21).
 
 use kizuna_client_core::backend::{
     ChannelId, Command, ConversationCommand, DirectoryCommand, IdentityCommand, MessagingCommand,
@@ -72,9 +73,29 @@ pub(crate) fn kind(command: &Command) -> Kind {
             | DirectoryCommand::SetDiscoverHidden { .. } => Kind::NotRetried,
         },
         Command::Conversation(c) => match c {
-            ConversationCommand::FetchChannels { .. } => Kind::ReadOnly,
+            ConversationCommand::FetchChannels { .. }
+            | ConversationCommand::BrowseChannels { .. }
+            | ConversationCommand::FetchChannelDetails { .. }
+            | ConversationCommand::FetchCommonChannels { .. }
+            | ConversationCommand::SearchChannels { .. }
+            | ConversationCommand::FetchDms(_)
+            | ConversationCommand::FetchFollowedThreads(_)
+            | ConversationCommand::FetchForumPosts(_) => Kind::ReadOnly,
             ConversationCommand::CreateChannel { .. }
-            | ConversationCommand::CreateCategory { .. } => Kind::Keyed,
+            | ConversationCommand::CreateCategory { .. }
+            | ConversationCommand::ArchiveChannel { .. } => Kind::Keyed,
+            ConversationCommand::UpdateChannel(_)
+            | ConversationCommand::JoinChannel { .. }
+            | ConversationCommand::LeaveChannel { .. }
+            | ConversationCommand::HideChannel { .. }
+            | ConversationCommand::OpenDm { .. }
+            | ConversationCommand::AddToGroupDm { .. }
+            | ConversationCommand::RenameGroupDm { .. }
+            | ConversationCommand::LeaveGroupDm { .. }
+            | ConversationCommand::CreateThread { .. }
+            | ConversationCommand::SetThreadFollowing { .. }
+            | ConversationCommand::SetForumTags { .. }
+            | ConversationCommand::UpdateForumPost(_) => Kind::NotRetried,
         },
         Command::Messaging(c) => match c {
             MessagingCommand::FetchHistory { .. } => Kind::ReadOnly,
@@ -166,7 +187,10 @@ mod tests {
                 Kind::NotRetried,
             ),
         ];
-        let rows = rows.into_iter().chain(c19_rows(team));
+        let rows = rows
+            .into_iter()
+            .chain(c19_rows(team))
+            .chain(c21_rows(team, general));
         for (command, want) in rows {
             assert_eq!(kind(&command), want, "{command:?}");
             assert_eq!(
@@ -236,6 +260,72 @@ mod tests {
             (requests::invite_members(team, vec![ada]), Kind::NotRetried),
             (requests::decline_invite("c".into()), Kind::NotRetried),
             (requests::set_discover_hidden(team, true), Kind::NotRetried),
+        ]
+    }
+
+    /// Conversation's (C21): queries read only; archiving keyed (the
+    /// gateway keys it); the rest not again by themselves (the gateway
+    /// doesn't key them).
+    fn c21_rows(
+        team: kizuna_client_core::backend::WorkspaceId,
+        general: ChannelId,
+    ) -> Vec<(Command, Kind)> {
+        use kizuna_client_core::backend::{
+            ChannelChange, DmQuery, ForumPostChange, ForumQuery, ThreadsQuery,
+        };
+        let ada = kizuna_client_core::backend::Id::from_u128(3);
+        let root = kizuna_client_core::backend::Id::from_u128(4);
+        vec![
+            (
+                requests::browse_channels(team, String::new()),
+                Kind::ReadOnly,
+            ),
+            (requests::channel_details(general), Kind::ReadOnly),
+            (requests::common_channels(team, ada), Kind::ReadOnly),
+            (
+                requests::search_channels("gen".into(), None, 0),
+                Kind::ReadOnly,
+            ),
+            (requests::fetch_dms(DmQuery::default()), Kind::ReadOnly),
+            (
+                requests::followed_threads(ThreadsQuery::default()),
+                Kind::ReadOnly,
+            ),
+            (
+                requests::forum_posts(ForumQuery::first(general)),
+                Kind::ReadOnly,
+            ),
+            (requests::archive_channel(general), Kind::Keyed),
+            (
+                requests::update_channel(ChannelChange::of(general)),
+                Kind::NotRetried,
+            ),
+            (requests::join_channel(general), Kind::NotRetried),
+            (requests::leave_channel(general), Kind::NotRetried),
+            (requests::hide_channel(general, true), Kind::NotRetried),
+            (requests::open_dm(vec![ada]), Kind::NotRetried),
+            (
+                requests::add_to_group_dm(general, vec![ada]),
+                Kind::NotRetried,
+            ),
+            (
+                requests::rename_group_dm(general, String::new()),
+                Kind::NotRetried,
+            ),
+            (requests::leave_group_dm(general), Kind::NotRetried),
+            (requests::create_thread(general, root), Kind::NotRetried),
+            (
+                requests::set_thread_following(general, false),
+                Kind::NotRetried,
+            ),
+            (
+                requests::set_forum_tags(general, Vec::new()),
+                Kind::NotRetried,
+            ),
+            (
+                requests::update_forum_post(ForumPostChange::of(general)),
+                Kind::NotRetried,
+            ),
         ]
     }
 }

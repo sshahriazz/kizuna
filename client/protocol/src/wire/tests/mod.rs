@@ -6,14 +6,17 @@ use kizuna_client_core::backend::{ApiError, BackendError, Command, ErrorCode, Id
 use kizuna_contract_envelope::Frame;
 use kizuna_contract_envelope::v1::reply;
 
+mod channel_settings;
 mod conversation;
 mod directory;
 mod discover;
+mod forums;
 mod identity;
 mod ids;
 mod members;
 mod messaging;
 mod people;
+mod talk;
 mod workspace_settings;
 
 /// The id these 16 bytes are, typed by where it goes.

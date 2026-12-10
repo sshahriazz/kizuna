@@ -415,7 +415,18 @@ impl Messages {
             | Push::InviteReceived(_)
             | Push::WorkspaceJoined(_)
             | Push::ChannelCreated(_)
-            | Push::CategoryCreated(_) => {}
+            | Push::CategoryCreated(_)
+            | Push::ChannelUpdated(_)
+            | Push::ChannelArchived(_)
+            | Push::ChannelJoined(_)
+            | Push::ChannelLeft(_)
+            | Push::ChannelHidden(_)
+            | Push::DmUpdated(_)
+            | Push::DmLeft { .. }
+            | Push::ThreadFollowing(_)
+            | Push::ForumPostCreated(_)
+            | Push::ForumPostUpdated(_)
+            | Push::ForumTagsUpdated(_) => {}
         }
     }
 

@@ -57,11 +57,14 @@ fn a_team_starts_with_general_and_random_and_makes_channels() {
             crate::backend::channels::NO_SUCH_CATEGORY
         )
     );
-    let forum = with(team.id, "ideas", ChannelKind::Forum, false, "");
+    // The server makes text channels and forums (9.5), not the rest yet.
+    let news = with(team.id, "news", ChannelKind::Announcement, false, "");
     assert_eq!(
-        answer(&mut b, forum),
+        answer(&mut b, news),
         refused(ErrorCode::Invalid, conversation::KIND_NOT_YET)
     );
+    let forum = with(team.id, "ideas", ChannelKind::Forum, false, "");
+    assert!(answer(&mut b, forum).is_ok());
     let private = with(team.id, "secret", ChannelKind::Text, true, "");
     assert_eq!(
         answer(&mut b, private),
@@ -75,7 +78,7 @@ fn a_team_starts_with_general_and_random_and_makes_channels() {
     );
     assert_eq!(
         names(&fetch(&mut b, team.id)),
-        ["general", "random", "plan-2027"]
+        ["general", "random", "plan-2027", "ideas"]
     );
 
     // Not a member: nothing.

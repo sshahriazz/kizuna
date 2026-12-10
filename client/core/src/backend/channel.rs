@@ -1,6 +1,6 @@
 //! Channels and categories, and how a workspace's sidebar lists them.
 
-use super::{CategoryId, ChannelId, PersonId, WorkspaceId, WorkspaceKind};
+use super::{CategoryId, ChannelId, ChannelUpdate, PersonId, WorkspaceId, WorkspaceKind};
 
 /// What a channel is for. Only [`ChannelKind::is_offered`] kinds can be
 /// created now (5.1: text); the others show as "Coming soon" (announcement
@@ -80,8 +80,9 @@ impl ChannelList {
     }
 }
 
-/// A shared, ordered group of channels in a workspace, made by Admins. It
-/// carries no permissions; collapsing one is personal.
+/// A shared, ordered group of channels in a workspace, made by Admins (the
+/// catalog's `Category`). It carries no permissions; collapsing one is
+/// personal.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Category {
     pub id: CategoryId,
@@ -92,7 +93,9 @@ pub struct Category {
     pub position: i32,
 }
 
-/// A channel the person can see.
+/// A channel the person can see (the catalog's `Channel`): a workspace's.
+/// DMs are [`super::Dm`]s, threads [`super::Thread`]s (ADR 011: each is a
+/// channel at the server).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Channel {
     pub id: ChannelId,
@@ -108,7 +111,8 @@ pub struct Channel {
     pub topic: String,
     /// Ascending within its category; ties by id.
     pub position: i32,
-    /// How many members can see it (the server counts; never the client).
+    /// How many members can see it (the catalog's `channel_member_count`:
+    /// the server counts, never the client).
     pub member_count: u32,
     /// Its access list keeps the base role out (private channels: 5.2).
     pub is_private: bool,
@@ -120,6 +124,17 @@ pub struct Channel {
     /// Moderators and Admins). A pushed channel carries the answer for the
     /// base role; a fetch gives the person's own.
     pub can_post: bool,
+    /// The person may mention @here, @channel and any role in it (7.4); a
+    /// pushed or just-made channel says false until the next fetch.
+    pub can_mention_everyone: bool,
+    /// In the person's sidebar by joining (5.2; a team's list): every
+    /// channel a team's fetch lists is; the browser says which are.
+    pub joined: bool,
+    /// Hidden by the person (5.2; a community's list): listed, and left out
+    /// of the sidebar until shown again ([`WorkspaceChannels::sidebar`]).
+    pub hidden: bool,
+    /// Slow mode (10.4): seconds each person waits between messages; 0 off.
+    pub slowmode_seconds: u32,
 }
 
 /// A workspace's channels the person can see and its categories, in the
@@ -161,12 +176,34 @@ impl WorkspaceChannels {
         self.categories.iter().find(|c| c.id == id)
     }
 
-    /// The sidebar's groups, in order: the uncategorised channels (`None`;
+    /// Every channel in the order every channel list and picker uses (the
+    /// catalog's `workspace_channels`): the uncategorised channels (`None`;
     /// only when there are any, and with any whose category isn't known
     /// here), then every category with its channels (empty ones too).
+    /// Hidden channels are in it; the sidebar leaves them out
+    /// ([`WorkspaceChannels::sidebar`]).
     #[must_use]
     pub fn sections(&self) -> Vec<(Option<&Category>, Vec<&Channel>)> {
-        let loose: Vec<&Channel> = self.channels.iter().filter(|c| self.rank(c) == 0).collect();
+        self.sections_of(|_| true)
+    }
+
+    /// [`WorkspaceChannels::sections`] as the sidebar shows them: those the
+    /// person hid left out (a category whose channels are all hidden stays,
+    /// empty).
+    #[must_use]
+    pub fn sidebar(&self) -> Vec<(Option<&Category>, Vec<&Channel>)> {
+        self.sections_of(|c| !c.hidden)
+    }
+
+    fn sections_of(
+        &self,
+        shown: impl Fn(&Channel) -> bool,
+    ) -> Vec<(Option<&Category>, Vec<&Channel>)> {
+        let loose: Vec<&Channel> = self
+            .channels
+            .iter()
+            .filter(|c| self.rank(c) == 0 && shown(c))
+            .collect();
         let mut out = Vec::with_capacity(self.categories.len() + 1);
         if !loose.is_empty() {
             out.push((None, loose));
@@ -175,7 +212,7 @@ impl WorkspaceChannels {
             let inside = self
                 .channels
                 .iter()
-                .filter(|c| c.category_id == Some(category.id))
+                .filter(|c| c.category_id == Some(category.id) && shown(c))
                 .collect();
             out.push((Some(category), inside));
         }
@@ -193,6 +230,68 @@ impl WorkspaceChannels {
             Some(have) if have == channel => return false,
             Some(have) => have.clone_from(channel),
             None => self.channels.push(channel.clone()),
+        }
+        self.sort();
+        true
+    }
+
+    /// `channel` as the person sees it now, if it is here (a fetched
+    /// detail, a hide): never adds one. False if nothing changed.
+    pub fn refresh_channel(&mut self, channel: &Channel) -> bool {
+        if !self.channels.iter().any(|c| c.id == channel.id) {
+            return false;
+        }
+        self.add_channel(channel)
+    }
+
+    /// `channel` as the person sees it after joining, leaving or hiding it
+    /// (here or on another device): listed if this list shows it (a
+    /// team's: joined; a community's: every one, but a private one left),
+    /// taken off if not. False if nothing changed.
+    pub fn apply_membership(&mut self, channel: &Channel) -> bool {
+        if channel.workspace_id != self.workspace_id {
+            return false;
+        }
+        let listed = match self.channel_list {
+            ChannelList::Joined => channel.joined,
+            ChannelList::All => channel.joined || !channel.is_private,
+        };
+        if listed {
+            self.add_channel(channel)
+        } else {
+            self.remove_channel(channel.id)
+        }
+    }
+
+    /// Takes channel `id` off the list (archived, or left in a team's
+    /// list). False if it wasn't here.
+    pub fn remove_channel(&mut self, id: ChannelId) -> bool {
+        let before = self.channels.len();
+        self.channels.retain(|c| c.id != id);
+        self.channels.len() != before
+    }
+
+    /// A channel's settings changed (`conversation.channel_updated`): its
+    /// name, topic and slow mode, and the place of every channel the move
+    /// shifted, those here. False if nothing here changed.
+    pub fn apply_update(&mut self, update: &ChannelUpdate) -> bool {
+        if update.workspace != self.workspace_id {
+            return false;
+        }
+        let before = self.channels.clone();
+        if let Some(c) = self.channels.iter_mut().find(|c| c.id == update.channel) {
+            c.name.clone_from(&update.name);
+            c.topic.clone_from(&update.topic);
+            c.slowmode_seconds = update.slowmode_seconds;
+        }
+        for placed in &update.places {
+            if let Some(c) = self.channels.iter_mut().find(|c| c.id == placed.channel) {
+                c.category_id = placed.category;
+                c.position = placed.position;
+            }
+        }
+        if before == self.channels {
+            return false;
         }
         self.sort();
         true

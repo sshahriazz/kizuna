@@ -1,6 +1,7 @@
-//! The client's stores: workspaces, channels, messages, people and their
-//! presence, the person's sessions, preferences, layout and the invites
-//! to them, as the server last said them (ADR 038).
+//! The client's stores: workspaces, channels, DMs, threads and forums,
+//! messages, people and their presence, the person's sessions,
+//! preferences, layout and the invites to them, as the server last said
+//! them (ADR 038).
 //!
 //! - **Plain Rust:** no GPUI and no clock reads; time comes from the
 //!   caller.
@@ -12,6 +13,8 @@
 //!   C1.1 and C1.2), which owns them.
 
 mod channel_store;
+mod dm_store;
+mod forum_store;
 mod invitations;
 mod layout_store;
 mod message_store;
@@ -19,9 +22,12 @@ mod people_store;
 mod presences;
 mod sessions;
 mod settings;
+mod thread_store;
 mod workspaces;
 
 pub use channel_store::Channels;
+pub use dm_store::Dms;
+pub use forum_store::Forums;
 pub use invitations::Invitations;
 pub use layout_store::Layout;
 pub use message_store::{
@@ -32,6 +38,7 @@ pub use people_store::People;
 pub use presences::Presences;
 pub use sessions::{DeviceSessions, SessionsAnswer};
 pub use settings::Settings;
+pub use thread_store::Threads;
 pub use workspaces::Workspaces;
 
 /// A test's id named `name`: its letters as the id's bytes (zeros after),
