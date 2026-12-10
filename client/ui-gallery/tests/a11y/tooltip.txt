@@ -1,0 +1,10 @@
+Group "Tooltip"
+  Button "Members" · focusable
+  Button "Pin message" · focusable
+  Button "Keyboard shortcuts" · keys Meta+/ · focusable
+  Button "Invite people"
+  Label "Design reviews every Thursday at three: bring the week's screens and one question you couldn't settle alone"
+  Tooltip "Members"
+  Tooltip "Keyboard shortcuts"
+  Tooltip "Invite people"
+  Tooltip "Design reviews every Thursday at three: bring the week's screens and one question you couldn't settle alone"

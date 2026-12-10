@@ -17,7 +17,7 @@ use gpui::{
 use super::Kind;
 use crate::ActiveTheme as _;
 use crate::motion::choreography::{self, Entrance};
-use crate::motion::{Presence, PresenceSample};
+use crate::motion::{Phase, Presence, PresenceSample};
 
 /// An overlay's presence, owned by the overlay and shared with its [`super::Slot`] (clones
 /// share it). It is open from the start, so its first render enters.
@@ -34,6 +34,9 @@ struct Inner {
     scrim: Presence,
     open: Cell<bool>,
     gone: Cell<bool>,
+    /// Drawn on the other side of its trigger last frame (GPUI flipped it): it enters moving
+    /// that way.
+    flipped: Cell<bool>,
     /// What had focus outside the overlay while it faded.
     outside: RefCell<Option<FocusHandle>>,
     /// Where focus goes if Tab reaches a fading overlay while nothing outside had focus (its
@@ -83,6 +86,26 @@ impl Stage {
     pub fn opacity(&self) -> f32 {
         self.panel.opacity()
     }
+
+    /// Open and shown, not moving: for a container whose parts enter and leave on their own
+    /// (the toast stack, each toast on its own [`Shown`]).
+    #[must_use]
+    pub const fn still() -> Self {
+        Self {
+            open: true,
+            panel: PresenceSample {
+                phase: Phase::Present,
+                progress: 1.0,
+                reduced: false,
+            },
+            scrim: None,
+            closer: Pixels::ZERO,
+            offset: Point {
+                x: Pixels::ZERO,
+                y: Pixels::ZERO,
+            },
+        }
+    }
 }
 
 impl Shown {
@@ -93,6 +116,7 @@ impl Shown {
             scrim: Presence::new(),
             open: Cell::new(true),
             gone: Cell::new(false),
+            flipped: Cell::new(false),
             outside: RefCell::new(None),
             fallback: RefCell::new(None),
         }))
@@ -123,6 +147,16 @@ impl Shown {
         self.0.panel.hide_now();
         self.0.scrim.hide_now();
         self.0.gone.set(true);
+    }
+
+    /// Whether it was drawn on the other side of its trigger last frame ([`super::Layer`]
+    /// records it).
+    pub(crate) fn flipped(&self) -> bool {
+        self.0.flipped.get()
+    }
+
+    pub(crate) fn set_flipped(&self, flipped: bool) {
+        self.0.flipped.set(flipped);
     }
 
     /// `handle` for one of the overlay's own controls: out of the Tab order once it closes.

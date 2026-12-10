@@ -19,8 +19,10 @@ use gpui::{
     Window, anchored, canvas, div, point, prelude::FluentBuilder as _,
 };
 
+use super::place::short_of;
 use super::{Kind, Shown, Side, Stage, attach};
 use crate::ActiveTheme as _;
+use crate::responsive::{SizeClass, WindowClass};
 use crate::shortcuts::actions::Dismiss;
 use crate::{focus, press};
 
@@ -40,10 +42,19 @@ pub fn dismisser<T: EventEmitter<DismissEvent>>(cx: &Context<T>) -> OnDismiss {
 /// Where the panel sits.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Place {
-    /// Next to a control ([`attach`]), moving away from it as it enters.
+    /// Next to a control ([`attach`]), moving away from it as it enters. GPUI decides the side
+    /// at its resting place, so an overlay that only overflows during its entrance never flips
+    /// mid-way; it moves away from its trigger on whichever side it is drawn.
     Attached { trigger: Bounds<Pixels>, side: Side },
     /// In the middle of the window, moving by its entrance's travel (a dialog rises).
     Centred,
+    /// A sheet (docs/04 §9.9 *Sheet*): against the window's right edge, full height and
+    /// `size-sheet` wide; in compact windows against its bottom edge, full width and
+    /// `compact-sheet-height-fraction` tall. It moves by the stage's offset (its slide).
+    Edge,
+    /// The toasts' corner (§9.9 *Toast*): bottom right, `toast-window-margin` in from the
+    /// window's edges.
+    Corner,
 }
 
 /// An overlay's layer and panel wrapper. Build it in the overlay's `render`, after
@@ -135,16 +146,45 @@ impl Layer {
         let blocks = self.kind.takes_focus() && stage.open && !self.nested;
         let panel = self.panel.take();
         let wrapper = self.wrapper(panel, stage);
+        let viewport = window.viewport_size();
+        let compact = WindowClass::of(window, cx).width == SizeClass::Compact;
         let content = match self.place {
-            Place::Attached { trigger, side } => attach(trigger, side, stage.closer, cx)
-                .child(wrapper)
-                .into_any_element(),
-            Place::Centred => wrapper
+            Place::Attached { trigger, side } => {
+                // Attached at its resting place (no `closer`), so GPUI's flip doesn't change as
+                // it enters; it is drawn short of that place on whichever side it landed.
+                let at = short_of(side.toward_when(self.shown.flipped()), stage.closer);
+                let shown = self.shown.clone();
+                let seen = canvas(
+                    move |bounds, _, _| shown.set_flipped(side.flipped(bounds, trigger)),
+                    |_, (), _, _| {},
+                )
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full();
+                attach(trigger, side, Pixels::ZERO, cx)
+                    .child(wrapper.top(at.y).left(at.x).child(seen))
+                    .into_any_element()
+            }
+            Place::Edge => {
+                let layout = &cx.theme().layout;
+                let sized = if compact {
+                    wrapper
+                        .w_full()
+                        .h(viewport.height * layout.compact_sheet_height_fraction)
+                } else {
+                    wrapper.h_full().w(cx.theme().size.sheet)
+                };
+                sized
+                    .top(stage.offset.y)
+                    .left(stage.offset.x)
+                    .into_any_element()
+            }
+            Place::Centred | Place::Corner => wrapper
                 .top(stage.offset.y)
                 .left(stage.offset.x)
                 .into_any_element(),
         };
-        let viewport = window.viewport_size();
         let theme = cx.theme();
         let scrim = stage.scrim.map(|scrim| {
             div()
@@ -160,8 +200,17 @@ impl Layer {
             .relative()
             .w(viewport.width)
             .h(viewport.height)
-            .when(self.place == Place::Centred, |d| {
-                d.flex().items_center().justify_center()
+            .map(|d| match self.place {
+                Place::Centred => d.flex().items_center().justify_center(),
+                Place::Edge if compact => d.flex().flex_col().justify_end(),
+                Place::Edge => d.flex().justify_end(),
+                Place::Corner => d
+                    .flex()
+                    .flex_col()
+                    .justify_end()
+                    .items_end()
+                    .p(theme.layout.toast_window_margin),
+                Place::Attached { .. } => d,
             })
             .children(scrim);
         if blocks {
@@ -191,6 +240,9 @@ impl Layer {
             "a modal overlay needs a role and a label (Layer::role)"
         );
         let selector = self.id.clone();
+        // A tooltip never takes the pointer: drawn over its trigger (flipped, or in a cramped
+        // window) it would unhover it, hide, and show again (docs/04 §9.9 *Tooltip*).
+        let passes_pointer = self.kind == Kind::Tooltip;
         let mut wrapper = div()
             .id(self.id.clone())
             .debug_selector(move || selector.to_string())
@@ -199,7 +251,9 @@ impl Layer {
             .opacity(stage.opacity())
             .children(panel)
             .map(|d| {
-                if stage.open {
+                if passes_pointer {
+                    d
+                } else if stage.open {
                     d.occlude()
                 } else {
                     d.block_mouse_except_scroll().child(Shown::cover())

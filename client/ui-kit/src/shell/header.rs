@@ -5,7 +5,8 @@
 //! it names a place, `heading` when it names a pane; it truncates), a count in `small`
 //! `text-muted` heard with the title ("Members, 14"), a subtitle in `small` `text-muted` after
 //! a `line-divider` divider with `space-2-5` before it (a channel's topic: it truncates
-//! first), and the actions at the end, `space-0-5` apart.
+//! first), and the actions at the end, `space-0-5` apart. A title or subtitle cut short shows
+//! its full text in a tooltip on hover (§9.9 *Tooltip*).
 
 use std::sync::Arc;
 
@@ -14,6 +15,7 @@ use gpui::{
     Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 
+use crate::overlay::truncated;
 use crate::registry::{self, Component, Scope};
 use crate::responsive::WindowClass;
 use crate::{ActiveTheme as _, TypographyExt as _};
@@ -113,6 +115,15 @@ impl RenderOnce for PaneHeader {
             Some(n) => format!("{}, {n}", self.title).into(),
             None => self.title.clone(),
         };
+        let title_id = ElementId::NamedChild(Arc::new(self.id.clone()), "title".into());
+        let title = div()
+            .id(title_id.clone())
+            .min_w_0()
+            .truncate()
+            .type_style(title_style)
+            .text_color(c.text_primary)
+            .child(self.title.clone());
+        let title = truncated(title, &title_id, self.title, window, cx);
         let heading = div()
             .id(self.id)
             .role(Role::Heading)
@@ -122,14 +133,7 @@ impl RenderOnce for PaneHeader {
             .flex()
             .items_baseline()
             .gap(s.s2)
-            .child(
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .type_style(title_style)
-                    .text_color(c.text_primary)
-                    .child(self.title),
-            )
+            .child(title)
             .children(count.map(|n| {
                 div()
                     .flex_none()
@@ -139,20 +143,28 @@ impl RenderOnce for PaneHeader {
             }));
         // The topic takes only the room left over (a zero basis), so it truncates first.
         let subtitle = self.subtitle.map(|(id, text)| {
-            div()
-                .id(id)
-                .role(Role::Label)
-                .aria_label(text.clone())
+            let line_id = ElementId::NamedChild(Arc::new(id.clone()), "text".into());
+            let line = div()
+                .id(line_id.clone())
                 .flex_1()
                 .min_w_0()
                 .truncate()
+                .child(text.clone());
+            let line = truncated(line, &line_id, text.clone(), window, cx);
+            div()
+                .id(id)
+                .role(Role::Label)
+                .aria_label(text)
+                .flex()
+                .flex_1()
+                .min_w_0()
                 .ml(s.s0_5)
                 .pl(s.s2_5)
                 .border_l(theme.line.divider)
                 .border_color(c.border_subtle)
                 .type_style(&theme.text.small)
                 .text_color(c.text_muted)
-                .child(text)
+                .child(line)
         });
         div()
             .flex_none()

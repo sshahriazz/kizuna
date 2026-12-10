@@ -5,8 +5,8 @@
 //! ([`TriggerPlace`]). Hover turns the edge `border-strong` (§10.3); pressed shows nothing
 //! more; keyboard focus draws the ring with a `focus-ring` edge.
 //!
-//! Its shortcut ([`FieldTrigger::shortcut`]) is heard (`aria-keyshortcuts`); the key cap that
-//! shows it at the end ("⌘F", 9.7) comes with K18.
+//! Its shortcut ([`FieldTrigger::shortcut`]) is heard (`aria-keyshortcuts`) and shown at its end
+//! as key caps ("⌘F", 9.7).
 
 use std::sync::Arc;
 
@@ -189,6 +189,8 @@ impl RenderOnce for FieldTrigger {
                 .truncate()
                 .child(self.placeholder.unwrap_or_else(|| self.label.clone())),
         );
+        let caps = self.shortcut.map(|id| shortcuts::key_caps(cx, id));
+        let el = el.children(caps.unwrap_or_default());
         if self.held.is_some() {
             return el.into_any_element();
         }

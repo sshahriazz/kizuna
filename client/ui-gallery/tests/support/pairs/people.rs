@@ -3,7 +3,8 @@
 //! words, icon tiles, chips and reaction chips. Kept apart so `pairs.rs` stays short. Read with
 //! the rest through [`super::declared`].
 
-use super::{PAGE, Pair, concat, decor, text, ui};
+use super::join::concat;
+use super::{PAGE, Pair, decor, text, ui};
 
 /// Initials on every person hue (a preview's people are spread over the hues, and a person's
 /// hue comes from a hash of their ID).

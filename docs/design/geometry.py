@@ -213,7 +213,7 @@ SIZE_CLASSES = [
 
 # Overlay and dialog widths (§5). Padding is as docs/04 writes it.
 OVERLAYS = [
-    {"surface": "tooltip", "width": {"max": 280}, "height": "content", "padding": "8 × 4"},
+    {"surface": "tooltip", "width": {"max": 280}, "height": "content", "padding": "4 × 8"},
     {"surface": "menu", "width": {"min": 220, "max": 320, "list": 280}, "height": {"max": 320}, "padding": "8"},
     {"surface": "popover", "width": {"min": 220, "max": 360}, "height": {"max_fraction": 0.85}, "padding": "12"},
     {"surface": "toast", "width": 360, "height": "content", "padding": "12 × 16"},
@@ -234,6 +234,17 @@ LAYOUT_RULES = {
     "rail_active_pill": {"width": "line-rail-pill", "height_fraction": 0.62},
     "rail_unread_pill": {"width": "line-rail-pill", "height": 8, "color": "unread-dot"},
 }
+# K16: the tooltip's, popover's and toast's widths, and how tall a popover or dialog stands
+# before it scrolls (§5, OVERLAYS above).
+_OVERLAY = {o["surface"]: o for o in OVERLAYS}
+LAYOUT_RULES.update({
+    "tooltip_max_width": _OVERLAY["tooltip"]["width"]["max"],
+    "popover_min_width": _OVERLAY["popover"]["width"]["min"],
+    "popover_max_width": _OVERLAY["popover"]["width"]["max"],
+    "toast_width": _OVERLAY["toast"]["width"],
+    "overlay_max_height_fraction": _OVERLAY["popover"]["height"]["max_fraction"],
+})
+assert _OVERLAY["dialog"]["height"]["max_fraction"] == LAYOUT_RULES["overlay_max_height_fraction"]
 GROUPS = ("space", "size", "layout")
 
 

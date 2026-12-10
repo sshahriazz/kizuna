@@ -189,7 +189,7 @@ New in v2: `bg-highlight`, `text-selection`, `accent-border`, `accent-edge`, `me
 
 ### 2.3 Rules
 
-- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 355 pairs per theme in each identity (1,420 an identity) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
+- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 379 pairs per theme in each identity (1,516 an identity) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
 - **Every surface a message sits on** is checked for `text-primary`, `text-secondary`, `text-muted`, `accent-text` and every `name-*`: `bg-app`, `bg-raised`, `bg-highlight`, `mention-bg`, `accent-subtle` and `danger-bg`, each plain and hovered (`bg-hover` over it). That covers the plain message, the hovered one, the one you jumped to, the one that mentions you, the thread pane on either `bg-app` or `bg-raised`, your message while it is pending or queued and a message that has just arrived (the fresh tint, `accent-subtle`), and your message that failed (`danger-bg`, where `danger-text` is checked on the hovered tint too).
 - **Tags** (`text-secondary` and `text-muted` on a `bg-control` fill, §9.7) are checked on `bg-sidebar`, `bg-overlay` and every message surface. On a hovered, pressed or selected row (sidebar, menu or list) and on a hovered tinted message (mention, highlight, fresh or failed) a tag drops its fill and keeps its text, so those pairs are the row's or the message's own.
 - **Presence marks** (§9.7) are checked on every ground a mark's ring is cut into: `bg-app`, `bg-sidebar`, `bg-raised`, `bg-overlay` and `bg-selected`, each plain, hovered and pressed (`bg-hover` or `bg-pressed` over it), because the ring follows the row's state layer.
@@ -552,7 +552,7 @@ Behaviour (as built in v1; kept for v2):
 
 | Surface | Width | Height | Padding |
 |---|---|---|---|
-| Tooltip | content, max 280 | content | 8 × 4 |
+| Tooltip | content, max 280 | content | 4 × 8 |
 | Menu | 220–320 (lists 280) | up to 320, then it scrolls | 8 |
 | Popover | 220–360 | up to 85 % of the window | 12 |
 | Toast | 360 | content | 12 × 16 |
@@ -2176,7 +2176,7 @@ Tags never truncate. Motion: none. Icons: none.
 
 #### Key cap
 
-Minimum width and height `size-badge`, padding `space-1` at the sides, `radius-xs`, `bg-control` with a `line-text` edge in `border-subtle`; `micro` in `text-secondary`. Keys are written the way each OS writes them (§11.2) and spoken as words ("Command K"). Used in tooltips, the shortcut sheet, field triggers and the quick switcher's footer.
+Minimum width and height `size-badge`, padding `space-1` at the sides, `radius-xs`, `bg-control` with a `line-text` edge in `border-subtle`; `micro` in `text-secondary`. Keys are written the way each OS writes them (§11.2) and spoken as words ("Command K"). Used in tooltips, the shortcut sheet, field triggers and the quick switcher's footer. Built in K16 (`shortcuts::KeyCap`): where its control carries the keys (`aria-keyshortcuts`: tooltips, field triggers) a cap is only drawn; where nothing else names them (the shortcut sheet's rows) it is a label spoken as words (`KeyCap::spoken`).
 
 #### Chips
 
@@ -2295,7 +2295,7 @@ The control is disabled (§10), a neutral tag "Coming soon" follows its label (`
 |---|---|---|---|---|---|---|---|
 | Menu | `bg-overlay` | `border-edge` | `radius-lg` | `shadow-3` | `space-2` | 220–320 (lists 280), up to 320 tall | 10 |
 | Popover | `bg-overlay` | `border-edge` | `radius-lg` | `shadow-3` | `space-3` | 220–360 | 9 |
-| Tooltip | `bg-overlay` | `border-edge` | `radius-xs` | `shadow-3` | `space-2` × `space-1` | up to 280 | 11 |
+| Tooltip | `bg-overlay` | `border-edge` | `radius-xs` | `shadow-3` | `space-1` × `space-2` | up to 280 | 11 |
 | Toast | `bg-overlay`, or a status's `-bg` | `border-edge`, or its `-border` | `radius-toast` | `shadow-3` | `space-3` × `space-4` | 360 | 12–13 |
 | Dialog | `bg-overlay` over `scrim` | `border-edge` | `radius-xl` | `shadow-4` | `space-6` | `size-dialog-sm`, `size-dialog-md`, `size-dialog-lg` | 6–7 |
 | Sheet | `bg-overlay` over `scrim` | `border-edge` on its inner edge | `radius-xl` on its inner corners | `shadow-4` | `space-6` | `size-sheet` | 5 |
@@ -2336,9 +2336,10 @@ The **profile popover**: an avatar at `size-avatar-64` with presence; the name i
 |---|---|
 | Text | `small`, `text-primary`, wraps within its width |
 | Shortcut | Key caps (9.7), `space-2` after the text |
+| Reason | A disabled control's: why it is disabled (§10.3), on a second line in `small` `text-secondary` |
 | Place | `space-1` below its control, centred; above it at the window's bottom |
 
-On pointer hover it shows after `delay-tooltip`; on keyboard focus it shows at once, with no delay (as in v1; §7 row 11). Moving to a neighbour within `delay-tooltip-swap` swaps it at once. Esc hides one; it never holds controls. Every icon-only button has one, and every truncated label's tooltip is its full text. Elevation: level 3. Motion: row 11.
+On pointer hover it shows after `delay-tooltip`; on keyboard focus it shows at once, with no delay (as in v1; §7 row 11). Moving to a neighbour within `delay-tooltip-swap` swaps it at once (the one it replaces goes at once too: one tooltip, never two). Esc hides one (WCAG 1.4.13: dismissible without moving the pointer or focus): the first Esc hides the tooltip and stops there, whether it came from the pointer or from keyboard focus, and the next Esc does what Esc does there (closes the dialog, sheet or menu). A press on its control hides it until the pointer and focus have both left. It never holds controls or takes the pointer. Screen readers don't hear the tooltip itself: its control already carries the same name, keys (`aria-keyshortcuts`) and reason (its description), so it is not an accessibility node. Every icon-only button has one, and every truncated label's tooltip is its full text. Elevation: level 3. Motion: row 11.
 
 #### Dialog and alert dialog
 
@@ -2552,6 +2553,7 @@ What each state looks like in each family. "Layer" means the `bg-hover` or `bg-p
 - **Switch: contrast decides (K13, 2026-12-10).** The off knob (`border-control`) must keep 3:1 against its track. Laid over the track's `bg-sunken`, the hover layer drops it under 3:1 in one identity's light theme, so an off switch's hover replaces the track's fill with `bg-hover` laid on the surface under it (as the soft button's hover does), which passes in every theme.
 - **Rail tiles and chips: contrast decides (K18, 2026-12-10).** A workspace tile's initials take no state layer: over its hue or `accent-solid`, `bg-hover` or `bg-pressed` drops them under their minimum in high-contrast dark, and in one identity's light theme when selected. So a workspace tile, picture or initials, shows hover by its tooltip alone, and pressing it only flattens its sticker (`shadow-pressed`); the DM, Discover and Add tiles take the layer, their glyph `text-primary`. A chip takes the soft button's rule (hover: `bg-pressed` in place of `bg-control`; pressed: `bg-hover` over that). A filter chip that is on lays one `bg-pressed` layer over `accent-subtle`, hovered and pressed alike: a second layer drops `text-primary` to about 6.97:1 in one identity's high-contrast dark. Under the pointer a chip's content, and that of your own reaction chip, is `text-primary`, because `accent-text` over `bg-pressed` on `accent-subtle` fails in several themes.
 - **Presence marks: contrast decides (K18, 2026-12-10).** Checked on every ground their ring is cut into, hovered and pressed rows included (§2.3), some presence colours fell under 3:1 (4.5:1 in high contrast), the hardest ground being a pressed selected row. Each moved by the least lightness that passes everywhere, keeping its hue and chroma (exact values in each identity part, §2): `presence-online` darker by 0.005–0.045 in light and high-contrast light, lighter by 0.005–0.03 in high-contrast dark; `presence-idle` darker by 0.05–0.085 in light and 0.01–0.05 in high-contrast light; `presence-dnd` lighter by 0.075–0.12 in dark and 0.05–0.095 in high-contrast dark, darker by 0.01 in one high-contrast light; `presence-offline` darker by 0.03–0.07 in light and 0.03 in one high-contrast light, lighter by 0.015–0.04 in dark and 0.06–0.085 in high-contrast dark (OKLCH L). Where a mark no longer matches its status solid, the mark wins.
+- **A soft button on a status fill keeps its hover fill when pressed (K16, owner, 2026-12-10).** On a toast's or banner's `-bg` (`Button::on_tone`), pressed stays `bg-pressed` over the fill instead of laying `bg-hover` over it: `text-primary` on `bg-pressed@<status>-bg` is a pair the tokens check, and on `bg-hover@bg-pressed@<status>-bg` it isn't.
 - **Loading** never blocks the whole window: there is no full-screen spinner.
 - **Errors** are announced assertively, and always say what happened and what to do (§12).
 

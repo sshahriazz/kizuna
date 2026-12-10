@@ -1,0 +1,6 @@
+Group "Dialog"
+  Button "Leave workspace…" · focusable
+  Button "Channel guidelines" · focusable
+  Group "An alert dialog, held still"
+    Button "Cancel"
+    Button "Leave workspace"

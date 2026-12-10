@@ -8,7 +8,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    Anchor, Anchored, App, Bounds, IntoElement, Pixels, Styled as _, anchored, canvas, point,
+    Anchor, Anchored, App, Bounds, IntoElement, Pixels, Point, Styled as _, anchored, canvas, point,
 };
 
 use crate::ActiveTheme as _;
@@ -39,6 +39,30 @@ impl Side {
         }
     }
 
+    /// Whether an overlay drawn at `panel` sits on the other side of `trigger` from this one
+    /// (GPUI flipped it for want of room).
+    #[must_use]
+    pub fn flipped(self, panel: Bounds<Pixels>, trigger: Bounds<Pixels>) -> bool {
+        let (p, t) = (panel.center(), trigger.center());
+        match self {
+            Self::Below | Self::BelowCentred => p.y < t.y,
+            Self::Above => p.y > t.y,
+            Self::After => p.x < t.x,
+        }
+    }
+
+    /// The way it moves as it enters, drawn `flipped` or not: always away from its trigger.
+    #[must_use]
+    pub const fn toward_when(self, flipped: bool) -> Toward {
+        match (self.toward(), flipped) {
+            (Toward::Down, true) => Toward::Up,
+            (Toward::Up, true) => Toward::Down,
+            (Toward::Right, true) => Toward::Left,
+            (Toward::Left, true) => Toward::Right,
+            (toward, false) => toward,
+        }
+    }
+
     /// `(the overlay's corner, the trigger's corner it sits on, the gap's direction)`.
     const fn corners(self) -> (Anchor, Anchor, [f32; 2]) {
         match self {
@@ -64,6 +88,18 @@ pub fn attach(trigger: Bounds<Pixels>, side: Side, closer: Pixels, cx: &App) -> 
         .attach(trigger, corner)
         .offset(point(gap * x, gap * y))
         .snap_to_window_with_margin(theme.layout.overlay_window_margin)
+}
+
+/// Where an entering overlay is drawn: `by` short of its resting place, back toward where it
+/// comes from (it moves `toward`).
+#[must_use]
+pub fn short_of(toward: Toward, by: Pixels) -> Point<Pixels> {
+    match toward {
+        Toward::Up => point(Pixels::ZERO, by),
+        Toward::Down => point(Pixels::ZERO, -by),
+        Toward::Left => point(by, Pixels::ZERO),
+        Toward::Right => point(-by, Pixels::ZERO),
+    }
 }
 
 /// Where a control was drawn last frame (window coordinates), so an overlay can open next to
@@ -113,5 +149,23 @@ mod tests {
                 "{side:?}: the gap runs along one axis"
             );
         }
+    }
+
+    #[test]
+    fn a_flipped_overlay_still_moves_away_from_its_trigger() {
+        use gpui::{px, size};
+        let trigger = Bounds::new(point(px(100.), px(300.)), size(px(80.), px(32.)));
+        let below = Bounds::new(point(px(100.), px(336.)), size(px(200.), px(120.)));
+        let above = Bounds::new(point(px(100.), px(176.)), size(px(200.), px(120.)));
+        assert!(!Side::Below.flipped(below, trigger));
+        assert!(Side::Below.flipped(above, trigger));
+        assert!(Side::Above.flipped(below, trigger));
+        assert_eq!(Side::Below.toward_when(true), Toward::Up);
+        assert_eq!(Side::After.toward_when(true), Toward::Left);
+        assert_eq!(Side::BelowCentred.toward_when(false), Toward::Down);
+        // Short of its place: below its trigger it starts higher, above it lower.
+        assert_eq!(short_of(Toward::Down, px(4.)).y, px(-4.));
+        assert_eq!(short_of(Toward::Up, px(4.)).y, px(4.));
+        assert_eq!(short_of(Toward::Right, px(4.)).x, px(-4.));
     }
 }

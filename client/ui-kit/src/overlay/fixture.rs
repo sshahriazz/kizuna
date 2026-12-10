@@ -72,7 +72,7 @@ impl OverlayFixture {
     fn entrance(&self, m: &Motion) -> Entrance {
         match self.place {
             Place::Attached { side, .. } => choreography::popover(m, side.toward()),
-            Place::Centred => choreography::dialog(m),
+            Place::Centred | Place::Edge | Place::Corner => choreography::dialog(m),
         }
     }
 

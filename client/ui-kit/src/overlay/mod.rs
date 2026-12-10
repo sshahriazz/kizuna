@@ -27,20 +27,38 @@
 //!   trigger is gone or not drawn: never to nowhere. If an action moved focus elsewhere first,
 //!   it stays there. Esc closes the topmost overlay only (the one holding focus).
 //! - **The scrim** ([`scrim`]) for a pane over the main pane, and inside modal layers.
+//!
+//! On it (K16, docs/04 §9.9): the [`Popover`], [`tooltip`]s ([`Tooltip`], and [`truncated`]
+//! for a label cut short), the [`Dialog`] and alert dialog, the [`Sheet`], and the
+//! [`Toaster`]'s toasts; and [`Aim`], with which a menu keeps a submenu open while the pointer
+//! heads into it.
 
+mod aim;
+mod dialog;
 mod fixture;
 mod layer;
 mod place;
+mod popover;
+mod sheet;
 mod shown;
 mod slot;
 mod stack;
+pub(crate) mod surface;
+mod toast;
+mod tooltip;
 
+pub use aim::{Aim, in_triangle};
+pub use dialog::{Dialog, DialogAction, DialogSize, Outcome, dialog_action};
 pub use fixture::OverlayFixture;
 pub use layer::{Layer, OnDismiss, Place, dismisser, lock_scroll, scrim};
 pub use place::{Side, TriggerBounds, attach};
+pub use popover::{Content, Popover};
+pub use sheet::Sheet;
 pub use shown::{Shown, Stage, tab_stop_unless};
 pub use slot::{Overlay, Slot};
 pub use stack::{TOASTS, TOOLTIPS, next_z, priority};
+pub use toast::{Toast, ToastId, ToastTone, Toaster, toast};
+pub use tooltip::{Tip, Tooltip, tip, tooltip, truncated};
 
 use crate::theme::Elevation;
 

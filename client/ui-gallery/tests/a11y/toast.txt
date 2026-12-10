@@ -1,0 +1,17 @@
+Group "Toast"
+  Button "Delete a message" · focusable
+  Button "Send an invite" · focusable
+  Button "Upload a file" · focusable
+  Status "Message deleted."
+    Button "Undo"
+    Button "Dismiss"
+  Status "Invite sent to 3 people."
+    Button "View"
+    Button "Dismiss"
+  Status "You're offline. Messages will send when you reconnect."
+    Button "Dismiss"
+  Alert "Couldn't upload "brief.pdf". Check your connection and try again."
+    Button "Try again"
+    Button "Dismiss"
+  Status "A new version is ready. It installs when you quit."
+    Button "Dismiss"

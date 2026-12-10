@@ -10,6 +10,7 @@
 //! `init`. Apps and features add theirs with [`register`], then call [`apply`] once.
 
 pub mod actions;
+mod key_cap;
 mod label;
 mod registry;
 #[cfg(test)]
@@ -17,7 +18,8 @@ mod tests;
 
 use gpui::App;
 
-pub use label::key_label;
+pub use key_cap::{KeyCap, key_cap, key_caps};
+pub use label::{key_label, spoken_label};
 pub use registry::{Conflict, RebindError, Shortcut, ShortcutRegistry};
 
 /// Registers the kit's shortcuts and binds them; a second call does nothing.

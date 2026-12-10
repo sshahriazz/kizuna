@@ -148,6 +148,8 @@ impl Render for Panel {
                 (Kind::Toast, _) => choreography::toast(m),
                 (_, Place::Attached { side, .. }) => choreography::popover(m, side.toward()),
                 (_, Place::Centred) => choreography::dialog(m),
+                (_, Place::Edge) => choreography::sheet(m),
+                (_, Place::Corner) => choreography::toast(m),
             }
         };
         let stage = self.shown.stage(self.spec.kind, &entrance, window, cx);

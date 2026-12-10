@@ -1,4 +1,4 @@
-//! How keys are written: on key caps for each OS, and for screen readers.
+//! How keys are written: on key caps for each OS, spoken as words, and for screen readers.
 
 use gpui::{Keystroke, OperatingSystem};
 
@@ -50,6 +50,58 @@ pub fn key_label(stroke: &Keystroke, os: OperatingSystem) -> String {
         parts.push(&key);
         parts.join("+")
     }
+}
+
+/// How one keystroke is spoken (docs/04 §9.7 *Key cap*): "Command K" and "Option Shift
+/// Escape" on macOS, "Control Shift F6" elsewhere. For a key cap where nothing around it
+/// carries `aria-keyshortcuts`.
+#[must_use]
+pub fn spoken_label(stroke: &Keystroke, os: OperatingSystem) -> String {
+    let mac = os == OperatingSystem::Mac;
+    let named = match stroke.key.as_str() {
+        "escape" => Some("Escape"),
+        "enter" if mac => Some("Return"),
+        "enter" => Some("Enter"),
+        "backspace" if mac => Some("Delete"),
+        "delete" if mac => Some("Forward Delete"),
+        "up" => Some("Up Arrow"),
+        "down" => Some("Down Arrow"),
+        "left" => Some("Left Arrow"),
+        "right" => Some("Right Arrow"),
+        "pageup" => Some("Page Up"),
+        "pagedown" => Some("Page Down"),
+        "/" => Some("Slash"),
+        "\\" => Some("Backslash"),
+        "," => Some("Comma"),
+        "." => Some("Period"),
+        ";" => Some("Semicolon"),
+        "'" => Some("Quote"),
+        "`" => Some("Backtick"),
+        "[" => Some("Left Bracket"),
+        "]" => Some("Right Bracket"),
+        "-" => Some("Minus"),
+        "=" => Some("Equals"),
+        _ => None,
+    };
+    let key = named.map_or_else(|| capitalise(&stroke.key), str::to_owned);
+    let m = &stroke.modifiers;
+    let (alt, platform) = if mac {
+        ("Option", "Command")
+    } else {
+        ("Alt", "Super")
+    };
+    let mut words: Vec<&str> = [
+        (m.function, "Fn"),
+        (m.control, "Control"),
+        (m.alt, alt),
+        (m.shift, "Shift"),
+        (m.platform, platform),
+    ]
+    .into_iter()
+    .filter_map(|(on, word)| on.then_some(word))
+    .collect();
+    words.push(&key);
+    words.join(" ")
 }
 
 /// `f6` → `F6`, `home` → `Home`, `/` → `/`, `q` → `Q`.

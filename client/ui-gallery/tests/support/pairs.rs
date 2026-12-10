@@ -75,10 +75,9 @@ mod choices;
 mod join;
 mod lists;
 mod menus;
+mod overlays;
 mod people;
 mod text_entry;
-
-use join::concat;
 
 /// Every registered component's pairs, by its registry name (a family with many components
 /// keeps its own in a file beside this one; [`declared`] reads them all).
@@ -490,6 +489,7 @@ pub fn declared() -> impl Iterator<Item = &'static (&'static str, &'static [Pair
         .chain(menus::PAIRS)
         .chain(lists::PAIRS)
         .chain(people::PAIRS)
+        .chain(overlays::PAIRS)
 }
 
 /// The pairs `component` declares.

@@ -549,7 +549,7 @@
     }
    },
    "contrast": {
-    "pairs_per_theme": 355,
+    "pairs_per_theme": 379,
     "minimums": {
      "text": 4.5,
      "ui": 3.0,
@@ -1595,7 +1595,7 @@
       "max": 280
      },
      "height": "content",
-     "padding": "8 × 4"
+     "padding": "4 × 8"
     },
     {
      "surface": "menu",
@@ -1678,7 +1678,12 @@
      "width": "line-rail-pill",
      "height": 8,
      "color": "unread-dot"
-    }
+    },
+    "tooltip_max_width": 280,
+    "popover_min_width": 220,
+    "popover_max_width": 360,
+    "toast_width": 360,
+    "overlay_max_height_fraction": 0.85
    }
   },
   "density": {
@@ -5741,7 +5746,7 @@
      }
     },
     "contrast": {
-     "pairs": 1420,
+     "pairs": 1516,
      "failures": 0
     }
    },
@@ -9210,7 +9215,7 @@
      }
     },
     "contrast": {
-     "pairs": 1420,
+     "pairs": 1516,
      "failures": 0
     }
    },
@@ -12723,7 +12728,7 @@
      }
     },
     "contrast": {
-     "pairs": 1420,
+     "pairs": 1516,
      "failures": 0
     }
    },

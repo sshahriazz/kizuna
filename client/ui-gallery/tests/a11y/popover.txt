@@ -1,0 +1,2 @@
+Group "Popover"
+  Button "Link details" · focusable

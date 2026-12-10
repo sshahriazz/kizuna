@@ -121,6 +121,19 @@ pub fn layers(style: ButtonStyle, on: bool, theme: &Theme) -> Layers {
     }
 }
 
+/// A button's layers on a status fill (a toast's, a banner's): a soft button keeps its hover
+/// fill (`bg-pressed`) while pressed, as a destructive menu row keeps its layer (docs/04
+/// §10.3): `bg-hover` laid over `bg-pressed` on a status `-bg` misses its minimum in some
+/// themes. Other styles are as anywhere.
+#[must_use]
+pub fn on_tone(style: ButtonStyle, on: bool, theme: &Theme) -> Layers {
+    let mut layers = layers(style, on, theme);
+    if style == ButtonStyle::Soft {
+        layers.pressed = Paint::CLEAR.fill(theme.colors.bg_pressed).replacing();
+    }
+    layers
+}
+
 /// A quiet pressable with no fill or edge at rest, its content in `rest` (a ghost button
 /// `text-secondary`; an icon button `text-secondary`, a toolbar's tool `text-muted`): the
 /// `bg-hover` layer with `text-primary` under the pointer, `bg-pressed` pressed,
@@ -241,6 +254,24 @@ mod tests {
             assert_eq!(
                 looks.pressed.and_then(|l| l.fill),
                 Some(over(Some(c.bg_pressed), c.bg_hover))
+            );
+        }
+    }
+
+    #[test]
+    fn a_soft_button_on_a_status_fill_keeps_its_hover_fill_pressed() {
+        for theme in themes() {
+            let c = &theme.colors;
+            let looks = on_tone(ButtonStyle::Soft, false, &theme).resolve(Status::Ready, &theme);
+            assert_eq!(looks.rest.fill, Some(c.bg_control));
+            assert_eq!(looks.hover.and_then(|l| l.fill), Some(c.bg_pressed));
+            let pressed = looks.pressed.unwrap_or_default();
+            assert_eq!(pressed.fill, Some(c.bg_pressed), "no bg-hover over it");
+            assert_eq!(pressed.content, Some(c.text_primary));
+            let primary = on_tone(ButtonStyle::Primary, false, &theme);
+            assert_eq!(
+                primary.resolve(Status::Ready, &theme),
+                layers(ButtonStyle::Primary, false, &theme).resolve(Status::Ready, &theme)
             );
         }
     }

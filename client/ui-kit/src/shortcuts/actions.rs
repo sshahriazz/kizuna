@@ -47,6 +47,9 @@ actions!(
 /// The ⌘/ sheet's shortcut id: the first of the kit's.
 pub const SHOW_SHORTCUTS: &str = "kit.shortcuts";
 
+/// Esc's shortcut id ([`Dismiss`]): a dialog's or sheet's × shows its keys.
+pub const DISMISS: &str = "kit.dismiss";
+
 /// The kit's shortcuts, in the order the ⌘/ sheet lists them.
 #[must_use]
 pub fn kit_shortcuts() -> Vec<Shortcut> {
@@ -68,7 +71,7 @@ pub fn kit_shortcuts() -> Vec<Shortcut> {
             "secondary-/",
             None,
         ),
-        Shortcut::new::<Dismiss>("kit.dismiss", "Close or go back", GENERAL, "escape", None),
+        Shortcut::new::<Dismiss>(DISMISS, "Close or go back", GENERAL, "escape", None),
         Shortcut::new::<OpenContextMenu>(
             "kit.context-menu",
             "Open the context menu",

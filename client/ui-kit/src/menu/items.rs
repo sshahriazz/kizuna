@@ -2,15 +2,16 @@
 //! with roving focus. ↑ ↓ move and wrap, Home and End jump, a typed letter finds the next item
 //! starting with it; the pointer moves the highlight too. → (or Enter, Space, a click, the
 //! pointer) opens a submenu beside its row, ← closes it. Moving the highlight keeps it in view
-//! while the menu scrolls itself.
+//! while the menu scrolls itself. On its way into an open submenu the pointer may cross other
+//! rows: they leave the submenu open while it heads into it ([`Aim`]).
 
 use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, ClickEvent, Context, InteractiveElement as _, IntoElement, KeyDownEvent,
-    ParentElement as _, Role, ScrollHandle, StatefulInteractiveElement as _, Styled as _, Window,
-    div,
+    AnyElement, App, ClickEvent, Context, InteractiveElement as _, IntoElement, KeyDownEvent,
+    MouseMoveEvent, ParentElement as _, Pixels, Point, Role, ScrollHandle,
+    StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 
 use super::entry::{Check, Does, MenuEntry, MenuItem};
@@ -20,7 +21,7 @@ use super::view::{Body, Chosen, Menu, Tabbed};
 use super::{CloseSubmenu, OpenSubmenu, after};
 use crate::ActiveTheme as _;
 use crate::focus::{RovingList, Step, typed_letter};
-use crate::overlay::{Kind, TriggerBounds};
+use crate::overlay::{Aim, Kind, TriggerBounds};
 use crate::press::Press;
 use crate::shortcuts::{
     self,
@@ -46,6 +47,10 @@ pub(crate) struct Items {
     pub scroll: ScrollHandle,
     /// The item whose submenu is open.
     pub open_sub: Option<usize>,
+    /// The row under the pointer.
+    pub under: Option<usize>,
+    /// Where the pointer was, to tell whether it heads into the open submenu.
+    pub aim: Aim,
 }
 
 impl Items {
@@ -140,9 +145,56 @@ impl Menu {
         }
     }
 
+    /// Whether the pointer, now at `at`, heads into the open submenu (it crosses other rows on
+    /// the way, which leave the submenu open).
+    fn aiming(&self, at: Point<Pixels>, cx: &App) -> bool {
+        let (Some(items), Some(sub)) = (self.items(), self.submenu.view()) else {
+            return false;
+        };
+        self.submenu.is_open() && items.aim.heading_into(at, sub.read(cx).drawn.get())
+    }
+
+    /// Every pointer move over the rows: a row the pointer stopped heading across (into the
+    /// submenu) takes over, then the move is noted.
+    fn pointer_moved(
+        &mut self,
+        event: &MouseMoveEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let waiting = self
+            .items()
+            .and_then(|items| items.under)
+            .filter(|&k| self.open_sub().is_some_and(|open| open != k));
+        if let Some(k) = waiting
+            && !self.aiming(event.position, cx)
+        {
+            self.hovered(k, window, cx);
+        }
+        if let Some(items) = self.items() {
+            items.aim.moved(event.position);
+        }
+    }
+
+    /// The pointer left item `k`.
+    fn unhovered(&mut self, k: usize) {
+        if let Some(items) = self.items_mut()
+            && items.under == Some(k)
+        {
+            items.under = None;
+        }
+    }
+
     /// The pointer came onto item `k`: it is highlighted and takes focus; a submenu row opens
-    /// its submenu, any other row closes one.
+    /// its submenu, any other row closes one, unless the pointer is on its way into it.
     fn hovered(&mut self, k: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(items) = self.items_mut() {
+            items.under = Some(k);
+        }
+        let crossing = self.open_sub().is_some_and(|open| open != k);
+        if crossing && self.aiming(window.mouse_position(), cx) {
+            return;
+        }
         let sub_open = self.sub_open(k);
         let Some(items) = self.items_mut() else {
             return;
@@ -306,6 +358,8 @@ impl Menu {
                 .on_hover(cx.listener(move |menu, on: &bool, window, cx| {
                     if *on {
                         menu.hovered(here, window, cx);
+                    } else {
+                        menu.unhovered(here);
                     }
                 }))
                 .on_click(cx.listener(move |menu, event: &ClickEvent, window, cx| {
@@ -335,6 +389,7 @@ impl Menu {
             .on_action(cx.listener(|m, _: &OpenSubmenu, w, cx| m.open_focused(w, cx)))
             .on_action(cx.listener(|m, _: &CloseSubmenu, w, cx| m.close_as_submenu(w, cx)))
             .on_key_down(cx.listener(Self::typed))
+            .on_mouse_move(cx.listener(Self::pointer_moved))
             .child(panel::rows(
                 "rows",
                 rows,

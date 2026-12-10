@@ -8,7 +8,7 @@ use gpui::{
     Action, App, Global, KeyBinding, KeyBindingContextPredicate, Keystroke, OperatingSystem,
 };
 
-use super::label::{aria_label, key_label};
+use super::label::{aria_label, key_label, spoken_label};
 
 /// One shortcut: what it does and which keys trigger it.
 #[derive(Clone)]
@@ -267,6 +267,20 @@ impl ShortcutRegistry {
     #[must_use]
     pub fn aria_keys(&self, id: &str, os: OperatingSystem) -> Option<String> {
         self.format(id, os, aria_label)
+    }
+
+    /// Each keystroke of `id` as written on its key cap and as spoken (`("⌘K", "Command K")`):
+    /// a sequence is one cap per keystroke.
+    #[must_use]
+    pub fn caps(&self, id: &str, os: OperatingSystem) -> Option<Vec<(String, String)>> {
+        self.keys(id)?
+            .split_whitespace()
+            .map(|k| {
+                Keystroke::parse_with_os(k, os)
+                    .ok()
+                    .map(|s| (key_label(&s, os), spoken_label(&s, os)))
+            })
+            .collect()
     }
 
     fn format(

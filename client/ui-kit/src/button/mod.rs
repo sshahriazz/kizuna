@@ -17,6 +17,8 @@
 //! - **Menu button** ([`Button::popup`]): heard collapsed, or expanded while its menu or list
 //!   box is open ([`Button::expanded`]).
 //! - **No movement**: pressing flattens the shadow and deepens the fill; nothing sinks.
+//! - **Tooltip** (docs/04 §9.9): a button with a shortcut shows its keys as key caps, and a
+//!   disabled one with a [`Button::reason`] says why on a second line.
 //!
 //! An **icon button** ([`icon_button`]) is square with no fill or edge at rest; the send button
 //! is the one filled icon button ([`IconButton::send`]). Every state comes from the press core
@@ -50,6 +52,7 @@ pub use crate::press::Popup;
 use crate::icon::{Icon, IconMoment, IconSize, glyph};
 use crate::motion::icon::Pose;
 use crate::motion::loops;
+use crate::overlay::{tip, tooltip};
 use crate::press::{Held, Press, follow, picture};
 use crate::shortcuts;
 use crate::traits::{Clickable, Disableable, Sizable, Size, ToggleState, Toggleable};
@@ -75,6 +78,10 @@ pub struct Button {
     joint: Joint,
     press: Press,
     held: Option<Held>,
+    /// Its Tab stop, for its tooltip (the press core keeps the one it tracks).
+    focus: Option<FocusHandle>,
+    reason: Option<SharedString>,
+    on_tone: bool,
 }
 
 /// A secondary button labelled `label` (sentence case, naming the action: "Send invite"), with
@@ -93,6 +100,9 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Butto
         joint: Joint::Alone,
         press: Press::default(),
         held: None,
+        focus: None,
+        reason: None,
+        on_tone: false,
     }
 }
 
@@ -131,6 +141,7 @@ impl Button {
     #[must_use]
     pub fn focusable(mut self, focus: &FocusHandle) -> Self {
         self.press = self.press.focusable(focus);
+        self.focus = Some(focus.clone());
         self
     }
 
@@ -143,10 +154,27 @@ impl Button {
     }
 
     /// The shortcut that does the same, by its id in the shortcut registry: screen readers
-    /// hear its keys (`aria-keyshortcuts`), and its tooltip shows them (K16).
+    /// hear its keys (`aria-keyshortcuts`), and its tooltip shows them as key caps.
     #[must_use]
     pub const fn shortcut(mut self, id: &'static str) -> Self {
         self.shortcut = Some(id);
+        self
+    }
+
+    /// Why it is disabled ("Only admins can invite people."), when permissions or a missing
+    /// server part are the reason (docs/04 §10.3): while disabled, its tooltip says it on a
+    /// second line and screen readers hear it as its description.
+    #[must_use]
+    pub fn reason(mut self, reason: impl Into<SharedString>) -> Self {
+        self.reason = Some(reason.into());
+        self
+    }
+
+    /// Drawn on a status fill (a toast's, a banner's): a soft button keeps its hover fill
+    /// while pressed (docs/04 §10.3).
+    #[must_use]
+    pub const fn on_tone(mut self, on_tone: bool) -> Self {
+        self.on_tone = on_tone;
         self
     }
 
@@ -220,9 +248,14 @@ impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = Arc::clone(cx.theme());
         let on = self.press.toggled() != ToggleState::Off;
-        let layers = style::layers(self.style, on, &theme);
+        let layers = if self.on_tone {
+            style::on_tone(self.style, on, &theme)
+        } else {
+            style::layers(self.style, on, &theme)
+        };
         let busy = self.press.is_busy() && self.held.is_none();
         let spinner = busy && pending::spinner_due(&self.id, window, cx);
+        let id = self.id.clone();
         let selector = self.id.clone();
         let spinner_selector = format!("{}-spinner", self.id);
         let el = div()
@@ -299,7 +332,7 @@ impl RenderOnce for Button {
             .gap(theme.space.s2)
             .when(busy, |c| c.invisible())
             .children(before)
-            .child(self.label)
+            .child(self.label.clone())
             .children(after);
         let el = el.child(content).when(spinner, |el| {
             let loader = loops::spinner(icon(Icon::Loader), cx);
@@ -321,6 +354,24 @@ impl RenderOnce for Button {
             Some(keys) => el.aria_keyshortcuts(keys),
             None => el,
         };
-        self.press.wire(el, &layers, window, cx).into_any_element()
+        let disabled = self.press.is_disabled();
+        let reason = self.reason.filter(|_| disabled);
+        let el = match &reason {
+            Some(reason) => el.aria_description(reason.clone()),
+            None => el,
+        };
+        let el = self.press.wire(el, &layers, window, cx);
+        // A labelled button's tooltip only adds its keys or why it is disabled.
+        if self.shortcut.is_none() && reason.is_none() {
+            return el.into_any_element();
+        }
+        let mut says = tip(self.label);
+        if let Some(shortcut) = self.shortcut {
+            says = says.shortcut(shortcut);
+        }
+        if let Some(reason) = reason {
+            says = says.reason(reason);
+        }
+        tooltip(el, &id, self.focus.as_ref(), says, window, cx).into_any_element()
     }
 }

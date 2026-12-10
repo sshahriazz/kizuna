@@ -126,6 +126,17 @@ pub fn tooltip(m: &Motion) -> Entrance {
     )
 }
 
+/// Row 5: a sheet slides in its full width from the window's edge (compact: its full height
+/// from the bottom) on the caller's [`Sprung::PaneOpen`] spring, so its presence comes in at
+/// once; it fades out with its scrim (`duration-large` exit, `ease-exit`). Reduced: the spring
+/// snaps and the sheet takes the reduced fade both ways.
+#[must_use]
+pub fn sheet(m: &Motion) -> Entrance {
+    let mut presence = fade(m, m.duration.large, Cost::Region);
+    presence.enter = Timing::INSTANT;
+    entrance(presence, None)
+}
+
 /// Rows 12–13: a toast rises `move-toast` from the bottom edge and fades in; it fades out
 /// where it is.
 #[must_use]
@@ -393,6 +404,22 @@ mod tests {
                 Reduced::Instant,
                 "it goes when its panel goes"
             );
+        });
+    }
+
+    #[test]
+    fn a_sheet_slides_in_on_its_spring_and_fades_out_with_its_scrim() {
+        each_motion(|m| {
+            let s = sheet(m);
+            assert!(s.presence.enter.is_instant(), "the spring moves it in");
+            assert_eq!(s.presence.exit, exit(m, m.duration.large), "row 5");
+            assert_eq!(s.travel, None);
+            assert_eq!(
+                s.presence.reduced_enter,
+                Reduced::Fade(m.duration.reduced.enter),
+                "reduced fade"
+            );
+            assert_eq!(modal_scrim(m, &s).presence.exit, s.presence.exit);
         });
     }
 

@@ -9,7 +9,8 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, Context, DismissEvent, Empty, Entity, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement as _, IntoElement, Pixels, Render, Role, ScrollHandle, SharedString, Window,
+    InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Render, Role, ScrollHandle,
+    SharedString, Styled as _, Window,
 };
 
 use super::entry::{MenuEntry, OnChoose};
@@ -20,7 +21,7 @@ use crate::ActiveTheme as _;
 use crate::focus::RovingList;
 use crate::motion::Toward;
 use crate::motion::choreography;
-use crate::overlay::{Kind, Layer, Overlay, Place, Shown, Slot, TriggerBounds, dismisser};
+use crate::overlay::{Aim, Kind, Layer, Overlay, Place, Shown, Slot, TriggerBounds, dismisser};
 use crate::shortcuts::actions::{FocusNext, FocusPrev};
 
 /// A submenu's item was chosen: its parent closes too, and the topmost menu runs the action.
@@ -57,6 +58,8 @@ pub struct Menu {
     pub(super) container: FocusHandle,
     /// The open submenu, if any.
     pub(super) submenu: Slot<Menu>,
+    /// Where its panel was drawn last frame: a parent menu's pointer aims at it.
+    pub(super) drawn: TriggerBounds,
 }
 
 impl EventEmitter<DismissEvent> for Menu {}
@@ -143,12 +146,15 @@ impl Menu {
                 highlight,
                 scroll: ScrollHandle::new(),
                 open_sub: None,
+                under: None,
+                aim: Aim::new(),
             }),
             place,
             nested,
             shown: Shown::new(),
             submenu: Slot::new(&container),
             container,
+            drawn: TriggerBounds::new(),
         }
     }
 
@@ -176,6 +182,7 @@ impl Menu {
             shown: Shown::new(),
             submenu: Slot::new(&container),
             container,
+            drawn: TriggerBounds::new(),
         }
     }
 
@@ -284,7 +291,7 @@ impl Render for Menu {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let toward = match self.place {
             Place::Attached { side, .. } => side.toward(),
-            Place::Centred => Toward::Down,
+            Place::Centred | Place::Edge | Place::Corner => Toward::Down,
         };
         let entrance = choreography::menu(&cx.theme().motion, toward, self.nested);
         let stage = self.shown.stage(Kind::Menu, &entrance, window, cx);
@@ -316,6 +323,8 @@ impl Render for Menu {
         }
         // Tab leaves every menu; this sits inside the layer's own Tab handling, so it wins.
         let surface = panel::surface(content, width, &theme)
+            .relative()
+            .child(self.drawn.track())
             .on_action(cx.listener(|m, _: &FocusNext, w, cx| m.leave(true, w, cx)))
             .on_action(cx.listener(|m, _: &FocusPrev, w, cx| m.leave(false, w, cx)));
         layer.child(surface).render(&stage, window, cx)

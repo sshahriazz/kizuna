@@ -1,7 +1,8 @@
 //! The icon button (docs/04 §9.1 "Icon button"): a square with no fill or edge at rest, its icon
 //! `text-secondary` at rest and `text-primary` under the pointer (§8.3), `radius-icon-button`.
-//! Its name is what it does; its tooltip (K16) shows that name and its shortcut, and screen
-//! readers hear the keys (`aria-keyshortcuts`).
+//! Its name is what it does; its tooltip (docs/04 §9.9) shows that name and its shortcut as
+//! key caps (and, disabled, why: [`IconButton::reason`]), and screen readers hear the keys
+//! (`aria-keyshortcuts`).
 //!
 //! - **Toggle on** (the open pane's button, pinned, saved): `bg-selected`, the icon
 //!   `accent-text`, in the fill weight where the icon has one (`pin`, `bookmark`).
@@ -22,6 +23,7 @@ use gpui::{
 use super::style::{primary, quiet};
 use crate::icon::{Icon, IconColor, IconMoment, IconSize, glyph};
 use crate::motion::icon::Pose;
+use crate::overlay::{tip, tooltip};
 use crate::press::{Held, Layers, Looks, Press, follow, picture};
 use crate::shortcuts;
 use crate::traits::{Clickable, Disableable, Sizable, Size, ToggleState, Toggleable};
@@ -84,6 +86,9 @@ pub struct IconButton {
     shortcut: Option<&'static str>,
     press: Press,
     held: Option<Held>,
+    /// Its Tab stop, for its tooltip (the press core keeps the one it tracks).
+    focus: Option<FocusHandle>,
+    reason: Option<SharedString>,
 }
 
 /// An icon button showing `icon`, named `label` for screen readers and its tooltip ("Members",
@@ -104,6 +109,8 @@ pub fn icon_button(
         shortcut: None,
         press: Press::default(),
         held: None,
+        focus: None,
+        reason: None,
     }
 }
 
@@ -143,6 +150,7 @@ impl IconButton {
     #[must_use]
     pub fn focusable(mut self, focus: &FocusHandle) -> Self {
         self.press = self.press.focusable(focus);
+        self.focus = Some(focus.clone());
         self
     }
 
@@ -180,6 +188,15 @@ impl IconButton {
     #[must_use]
     pub const fn shortcut(mut self, id: &'static str) -> Self {
         self.shortcut = Some(id);
+        self
+    }
+
+    /// Why it is disabled, when permissions or a missing server part are the reason: while
+    /// disabled, its tooltip says it on a second line and screen readers hear it as its
+    /// description (docs/04 §10.3).
+    #[must_use]
+    pub fn reason(mut self, reason: impl Into<SharedString>) -> Self {
+        self.reason = Some(reason.into());
         self
     }
 
@@ -276,6 +293,7 @@ impl RenderOnce for IconButton {
         let el = div()
             .id(self.id.clone())
             .debug_selector(move || selector.to_string())
+            .relative()
             .flex()
             .flex_none()
             .items_center()
@@ -330,7 +348,21 @@ impl RenderOnce for IconButton {
             Some(keys) => el.aria_keyshortcuts(keys),
             None => el,
         };
-        self.press.wire(el, &layers, window, cx).into_any_element()
+        let reason = self.reason.filter(|_| self.press.is_disabled());
+        let el = match &reason {
+            Some(reason) => el.aria_description(reason.clone()),
+            None => el,
+        };
+        let el = self.press.wire(el, &layers, window, cx);
+        // Every icon-only button has a tooltip: its name, its keys, and why it is disabled.
+        let mut says = tip(self.label);
+        if let Some(shortcut) = self.shortcut {
+            says = says.shortcut(shortcut);
+        }
+        if let Some(reason) = reason {
+            says = says.reason(reason);
+        }
+        tooltip(el, &self.id, self.focus.as_ref(), says, window, cx).into_any_element()
     }
 }
 

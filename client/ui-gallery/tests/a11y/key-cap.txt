@@ -1,0 +1,6 @@
+Group "Key cap"
+  Label "Command K"
+  Label "Control K"
+  Label "Shift F6"
+  Label "Escape"
+  Label "Page Up"

@@ -231,6 +231,16 @@ def checks():
     c += [("code-text", "code-bg", TEXT), ("code-text", "text-selection@code-bg", TEXT)]
     c += [("code-muted", "code-bg", TEXT), ("code-text", "bg-hover@code-bg", UI), ("code-text", "bg-pressed@code-bg", UI)]
     c += [("code-inline-text", "code-inline-bg", TEXT), ("code-inline-text", "text-selection@code-inline-bg", TEXT)]
+    # Toasts (§9.9 Toast, K16), neutral (bg-overlay) and on each status fill: the message; the
+    # Small soft action at rest (bg-control) and hovered (bg-pressed in its place); the close
+    # button at rest, hovered and pressed; the focus ring. Pressed, the soft action lays bg-hover
+    # over its hover on bg-overlay only: on a status fill that falls under 7:1 in high-contrast
+    # dark, so there it keeps its hover fill (`Button::on_tone`).
+    toasts = [("text-primary", "bg-hover@bg-pressed@bg-overlay", TEXT)]
+    for s in ("bg-overlay", "success-bg", "warning-bg", "danger-bg", "info-bg"):
+        toasts += [("text-primary", bg, TEXT) for bg in (s, f"bg-control@{s}", f"bg-pressed@{s}", f"bg-hover@{s}")]
+        toasts += [("text-secondary", s, TEXT), ("focus-ring", s, UI)]
+    c += [p for p in dict.fromkeys(toasts) if p not in c]
     keys = [str(i) for i in range(1, PEOPLE_SLOTS + 1)] + ["self"]
     c += [("text-on-avatar", f"avatar-{k}", TEXT) for k in keys]
     # Rail tiles (§9.5, K18): the DM, Discover and Add tiles' glyph (text-primary under the
