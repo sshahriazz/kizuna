@@ -68,6 +68,9 @@
 //!   reactions and pins (`changes`); saved and scheduled messages and
 //!   drafts (`keeping`); held messages, numbers, typing, search and
 //!   resync (`moderation`), routed by `answers`.
+//! - **Access** (C20): roles and grants, channel access and mutes, bans,
+//!   timeouts, automod, effective permissions and rules screening
+//!   (`access`), checked and worded as the server does.
 //! - **History** (slice 6.2): each channel keeps its messages; pages are
 //!   read from the newest, before or after a seq, or around a seq or a
 //!   message, at most [`crate::backend::messages::HISTORY_PAGE_MAX`] at
@@ -104,6 +107,7 @@ use crate::backend::{
     WorkspacePolicy,
 };
 
+mod access;
 mod answers;
 mod changes;
 mod channels;
@@ -270,9 +274,8 @@ pub struct MockBackend {
     invites: Vec<(Invite, Workspace)>,
     /// Who may create them (the mock person is a server admin).
     policy: WorkspacePolicy,
-    /// Others who hold a workspace's Admin role (C32: ownership can be
-    /// handed only to them), as [`MockBackend::make_admin`] named them.
-    admins: Vec<(WorkspaceId, crate::backend::PersonId)>,
+    /// Roles, grants, channel access, sanctions and screening (C20).
+    access: access::Access,
     /// Personal invites, sent and received (C19).
     invitations: members::Invitations,
     /// Others' communities on Discover, and the hidden (C19).
@@ -361,7 +364,7 @@ impl MockBackend {
                 admins_only: false,
                 may_create: true,
             },
-            admins: Vec::new(),
+            access: access::Access::default(),
             invitations: members::Invitations::default(),
             listings: discover::Listings::default(),
             people: people::People::default(),

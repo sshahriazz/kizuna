@@ -1,9 +1,9 @@
 //! The client's stores: workspaces, channels, DMs, threads and forums,
 //! messages, pins, who is typing, read state and notifications, people and
 //! their presence, the person's sessions, preferences, layout, saved and
-//! scheduled messages, drafts and the invites to them, and the held
-//! messages moderators review, as the
-//! server last said them (ADR 038).
+//! scheduled messages, drafts and the invites to them, the held messages
+//! moderators review, and access (roles, permissions, moderation,
+//! screening), as the server last said them (ADR 038).
 //!
 //! - **Plain Rust:** no GPUI and no clock reads; time comes from the
 //!   caller.
@@ -14,6 +14,7 @@
 //! - **Driven** by the engine (`kizuna-client-engine`; docs/CLIENT-WORK.md,
 //!   C1.1 and C1.2), which owns them.
 
+mod access_store;
 mod channel_files;
 mod channel_store;
 mod dm_store;
@@ -38,6 +39,7 @@ mod typing_store;
 mod uploads;
 mod workspaces;
 
+pub use access_store::{Access, Fetch, MEMBERS, MemberListGroup, member_list_groups};
 pub use channel_files::ChannelFiles;
 pub use channel_store::Channels;
 pub use dm_store::Dms;

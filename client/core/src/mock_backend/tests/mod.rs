@@ -14,6 +14,7 @@ use crate::backend::{
     WorkspaceKind,
 };
 
+mod access;
 mod channels;
 mod clock;
 mod conversation;
@@ -307,6 +308,7 @@ fn with(
         category: None,
         private,
         topic: topic.into(),
+        members: Vec::new(),
     })
 }
 
@@ -318,6 +320,7 @@ fn text(workspace: WorkspaceId, name: &str, category: Option<CategoryId>) -> Com
         category,
         private: false,
         topic: String::new(),
+        members: Vec::new(),
     })
 }
 

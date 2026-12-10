@@ -4,6 +4,7 @@
 //! exception is the gateway's own ping (`Command::Ping` / `Reply::Pong`),
 //! which belongs to no context (crate docs: how to add a command).
 
+mod access;
 mod conversation;
 mod directory;
 mod error;
@@ -74,6 +75,7 @@ pub fn request(command: &Command) -> Request {
         Command::Messaging(c) => messaging::request(c),
         Command::ReadState(c) => readstate::request(c),
         Command::Media(c) => media::request(c),
+        Command::Access(c) => access::request(c),
     }
 }
 
@@ -128,6 +130,7 @@ fn answered(command: &Command, any: &Any) -> Result<Reply, Fault> {
         Command::Messaging(c) => messaging::reply(c, any).map(Reply::Messaging),
         Command::ReadState(c) => readstate::reply(c, any).map(Reply::ReadState),
         Command::Media(c) => media::reply(c, any).map(Reply::Media),
+        Command::Access(c) => access::reply(c, any).map(Reply::Access),
     }
 }
 
@@ -145,6 +148,7 @@ pub fn push(kind: &str, payload: &[u8]) -> Result<Option<Push>, IdError> {
         Some("conversation") => conversation::push(kind, payload),
         Some("messaging") => messaging::push(kind, payload),
         Some("readstate") => readstate::push(kind, payload),
+        Some("access") => access::push(kind, payload),
         _ => Ok(None),
     }
 }

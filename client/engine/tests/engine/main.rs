@@ -1,9 +1,10 @@
 //! The engine's tests (C15): plain Rust, a fake clock (moments made up),
 //! no window. One test binary.
 //!
-//! - **Scripted** (`account`, `conversation`, `directory`, `events`, `identity`,
-//!   `intents`, `lifecycle`, `media`, `messaging`, `readstate`, `retry`,
-//!   `retry_kinds`, `retry_queue`, `revisions`, `sending`, `settings`): a
+//! - **Scripted** (`access`, `account`, `conversation`, `directory`,
+//!   `events`, `identity`, `intents`, `lifecycle`, `media`, `messaging`,
+//!   `readstate`, `retry`, `retry_kinds`, `retry_queue`, `revisions`,
+//!   `sending`, `settings`): a
 //!   scripted backend records what the engine sends and hands it the
 //!   events a test queues, so each test sees exactly what an intent or an
 //!   event marks. The rule under test (C2.1): each intent and
@@ -22,6 +23,8 @@
 //! (clippy.toml's `allow-*-in-tests` cover `#[test]` functions and
 //! `#[cfg(test)]` items only).
 
+#[cfg(test)]
+mod access;
 #[cfg(test)]
 mod account;
 #[cfg(test)]

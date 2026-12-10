@@ -16,6 +16,8 @@ portable = true
 # inherited: without `std`, fastrand's global, clock-seeded functions do
 # not exist here, so the mock can only draw from its own `Rng`.
 fastrand = { version = "2", default-features = false }
+# Roles, channel access, moderation and screening (C20; slices 10.1–10.6).
+kizuna-contract-access.workspace = true
 # Invites and workspaces (slices 4.1, 4.2).
 kizuna-contract-directory.workspace = true
 # Channels and categories (slice 5.1).

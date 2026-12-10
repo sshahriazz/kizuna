@@ -10,9 +10,10 @@ use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 use kizuna_client_core::backend::{
-    ApiError, Backend, BackendError, Command, CommandId, ConversationCommand, ConversationReply,
-    DirectoryCommand, DirectoryReply, ErrorCode, Event, IdentityCommand, IdentityReply,
-    MessagingCommand, MessagingReply, Moment, Push, Reply, SignedOutReason,
+    AccessCommand, AccessReply, ApiError, Backend, BackendError, Command, CommandId,
+    ConversationCommand, ConversationReply, DirectoryCommand, DirectoryReply, ErrorCode, Event,
+    IdentityCommand, IdentityReply, MessagingCommand, MessagingReply, Moment, Push, Reply,
+    SignedOutReason,
 };
 
 use crate::check::{Failure, is_refusal};
@@ -355,6 +356,18 @@ impl Conn {
         let command = Command::from(command);
         match self.ask(command.clone())? {
             Ok(Reply::Messaging(reply)) => Ok(reply),
+            other => Err(self.unexpected(&command, &other)),
+        }
+    }
+
+    /// Access's reply to `command` (C20).
+    ///
+    /// # Errors
+    /// As [`Conn::identity`].
+    pub fn access(&mut self, command: AccessCommand) -> Result<AccessReply, Failure> {
+        let command = Command::from(command);
+        match self.ask(command.clone())? {
+            Ok(Reply::Access(reply)) => Ok(reply),
             other => Err(self.unexpected(&command, &other)),
         }
     }

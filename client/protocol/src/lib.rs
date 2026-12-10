@@ -23,6 +23,8 @@
 //!   notification preferences (C23);
 //! - `wire/media.rs`: files, previews and pictures begun, download links,
 //!   a channel's files, and the upload endpoint's answer (C24);
+//! - `wire/access/`: roles, channel access, moderation, permissions and
+//!   screening (C20);
 //! - `wire/gateway.rs`: the connection's own (`Hello`, `gateway.ping`, `Welcome`,
 //!   `Control.SignedOut`'s reason);
 //! - `wire/error.rs`: the server's error frame as core's `ApiError`;

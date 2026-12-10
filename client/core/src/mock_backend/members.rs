@@ -138,7 +138,7 @@ impl MockBackend {
         if to == ME_ID {
             return Err(invalid(directory::TRANSFER_TO_YOURSELF));
         }
-        if !self.is_member(workspace, to) || !self.admins.contains(&(workspace, to)) {
+        if !self.is_member(workspace, to) || !self.manages(workspace, to) {
             return Err(invalid(directory::TRANSFER_TO_ADMIN));
         }
         let w = self
@@ -147,7 +147,12 @@ impl MockBackend {
             .find(|w| w.id == workspace)
             .ok_or_else(|| forbidden(directory::NOT_A_MEMBER))?;
         w.owner_id = to;
-        Ok(DirectoryReply::WorkspaceUpdated(w.clone()))
+        let w = w.clone();
+        // What the mock person may do there changed (C20).
+        self.fresh.push(crate::backend::Push::Access(
+            crate::backend::AccessPush::PermissionsChanged { workspace },
+        ));
+        Ok(DirectoryReply::WorkspaceUpdated(w))
     }
 
     /// `directory.reorder_workspaces`: those named, as named (ones the
@@ -194,6 +199,7 @@ impl MockBackend {
                 }
                 let w = self.workspaces.remove(at);
                 self.channels.remove(&w.id);
+                self.access.left(&w);
                 w.member_count.saturating_sub(1)
             }
         };
@@ -404,6 +410,7 @@ impl MockBackend {
             self.write(general, ME_ID, MessageKind::Joined);
         }
         self.workspaces.push(joined.clone());
+        self.access.joined(&joined);
         Some(DirectoryReply::Joined(joined))
     }
 
@@ -418,9 +425,7 @@ impl MockBackend {
     /// Tests (C32): `person` holds `workspace`'s Admin role from now on,
     /// so may manage it (ownership can be handed to them).
     pub fn make_admin(&mut self, workspace: WorkspaceId, person: PersonId) {
-        if !self.admins.contains(&(workspace, person)) {
-            self.admins.push((workspace, person));
-        }
+        self.hold_admin(workspace, person);
     }
 
     /// Tests (C32): someone else joins one of the mock person's

@@ -42,6 +42,7 @@ fn a_forum(w: &mut dyn World) -> Result<(ChannelId, ChannelId), Failure> {
         category: None,
         private: false,
         topic: String::new(),
+        members: Vec::new(),
     })?;
     let forum = want!(made, ConversationReply::ChannelCreated(c) => c.id);
     Ok((forum, channel_named(&channels(w, team.id)?, "general")?))

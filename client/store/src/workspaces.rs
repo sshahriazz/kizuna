@@ -317,7 +317,8 @@ impl Workspaces {
             | Push::TypingStarted(_)
             | Push::DraftUpdated(_)
             | Push::LinkCardsUpdated(_)
-            | Push::ReadState(_) => false,
+            | Push::ReadState(_)
+            | Push::Access(_) => false,
         }
     }
 }

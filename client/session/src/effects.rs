@@ -70,6 +70,7 @@ impl Session {
                 Topic::Uploads => SessionEvent::Uploads,
                 Topic::Downloads => SessionEvent::Downloads,
                 Topic::ChannelFiles(channel) => SessionEvent::ChannelFiles { channel },
+                Topic::Access(workspace) => SessionEvent::Access { workspace },
             };
             cx.emit(event);
             self.notify_topic(topic, cx);

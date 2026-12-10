@@ -112,6 +112,8 @@ fn a_team_s_channels_are_fetched_and_made() {
         name: "plan-2027".into(),
         category: None,
         topic: "Next year".into(),
+        private: false,
+        members: Vec::new(),
     });
     h.wait(20);
     assert!(matches!(
@@ -130,6 +132,8 @@ fn a_team_s_channels_are_fetched_and_made() {
         name: "plan-2027".into(),
         category: None,
         topic: String::new(),
+        private: false,
+        members: Vec::new(),
     });
     h.wait(20);
     let Some(Err(refused)) = h.replied(again) else {
@@ -178,6 +182,8 @@ fn a_community_s_categories_come_in_order() {
         name: "roadmap".into(),
         category: Some(projects),
         topic: String::new(),
+        private: false,
+        members: Vec::new(),
     });
     // Replies that land in one poll are one `Channels` topic; apart, each
     // change is heard.
@@ -187,6 +193,8 @@ fn a_community_s_categories_come_in_order() {
         name: "lobby".into(),
         category: None,
         topic: String::new(),
+        private: false,
+        members: Vec::new(),
     });
     h.wait(20);
     let sections: Vec<(Option<String>, Vec<String>)> = h

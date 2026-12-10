@@ -17,6 +17,7 @@ kizuna-client-core.workspace = true
 # The wire's side: the envelope (frames, Any, error frames) and each
 # context's contract.
 kizuna-contract-envelope.workspace = true
+kizuna-contract-access.workspace = true
 kizuna-contract-identity.workspace = true
 kizuna-contract-directory.workspace = true
 kizuna-contract-conversation.workspace = true

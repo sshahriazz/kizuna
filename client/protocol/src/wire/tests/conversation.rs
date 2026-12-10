@@ -148,6 +148,7 @@ fn channels_are_read_from_the_wire() {
         category: Some(id(&text)),
         private: false,
         topic: "Next year".into(),
+        members: Vec::new(),
     });
     let made = conversation::Channel {
         topic: "Next year".into(),
@@ -256,6 +257,7 @@ fn channels_are_read_from_the_wire() {
         category: None,
         private: true,
         topic: String::new(),
+        members: Vec::new(),
     });
     let Some(Body::Command(cmd)) = wire(10, None, &loose_create).body else {
         panic!("a command")

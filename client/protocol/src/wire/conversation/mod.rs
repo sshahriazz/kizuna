@@ -17,7 +17,7 @@ use kizuna_client_core::backend::{
 use kizuna_contract_conversation::{self as conversation, group_dms, joining, settings};
 use kizuna_contract_envelope::{Any, Message as _};
 
-use super::ids::{all, id, maybe_id, optional_id};
+use super::ids::{all, id, maybe_id, optional_id, to_wire};
 use super::{Fault, Request, decode};
 
 pub(super) fn request(command: &ConversationCommand) -> Request {
@@ -35,6 +35,7 @@ pub(super) fn request(command: &ConversationCommand) -> Request {
             category,
             private,
             topic,
+            members,
         } => Request::new(
             conversation::CREATE_CHANNEL,
             &conversation::CreateChannel {
@@ -44,8 +45,8 @@ pub(super) fn request(command: &ConversationCommand) -> Request {
                 category_id: optional_id(*category),
                 private: *private,
                 topic: topic.clone(),
-                // Who to add arrives with the desktop's private channels (5.2).
-                member_ids: Vec::new(),
+                // A private channel's first people (5.2, C20).
+                member_ids: to_wire(members),
             },
         ),
         ConversationCommand::CreateCategory { workspace, name } => Request::new(

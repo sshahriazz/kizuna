@@ -8,12 +8,12 @@ use kizuna_client_core::backend::{
 };
 use kizuna_client_core::vault::StoredSession;
 use kizuna_client_engine::{Engine, UpdateRequired};
+use kizuna_client_store::{Access, Notifications, ReadStates};
 use kizuna_client_store::{
     ChannelFiles, Channels, DeviceSessions, Dms, Downloads, Drafts, Forums, HeldMessages,
     Invitations, Layout, Messages, People, Pins, Presences, Saved, Scheduled, Settings, Threads,
     TypingLine, Uploads, Workspaces,
 };
-use kizuna_client_store::{Notifications, ReadStates};
 
 use crate::{Announcement, ScreenState, Session, screen_state};
 
@@ -166,6 +166,13 @@ impl Session {
     #[must_use]
     pub fn channel_files(&self) -> &ChannelFiles {
         self.engine.channel_files()
+    }
+
+    /// Access as loaded (C20): roles, what the person may do, moderation
+    /// and screening, per workspace.
+    #[must_use]
+    pub fn access(&self) -> &Access {
+        self.engine.access()
     }
 
     /// Who is signed in (live; `None` signed out, or the simulation).

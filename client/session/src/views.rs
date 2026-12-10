@@ -4,8 +4,8 @@
 
 use gpui::Context;
 use kizuna_client_core::backend::{
-    CategoryId, ChannelId, CommandId, PreferencesPatch, Refusal, RevokeTarget, Simulation,
-    WorkspaceId, WorkspaceKind,
+    CategoryId, ChannelId, CommandId, PersonId, PreferencesPatch, Refusal, RevokeTarget,
+    Simulation, WorkspaceId, WorkspaceKind,
 };
 use kizuna_client_engine::{Intent, Outcome};
 use kizuna_client_store::LocalId;
@@ -171,6 +171,30 @@ impl Session {
             name: name.into(),
             category,
             topic: topic.into(),
+            private: false,
+            members: Vec::new(),
+        };
+        sent(&self.handle(intent, cx))
+    }
+
+    /// As [`Session::create_channel`], a private one: only its maker and
+    /// `members` (members of the workspace) see and post in it.
+    pub fn create_private_channel(
+        &mut self,
+        workspace: WorkspaceId,
+        name: impl Into<String>,
+        category: Option<CategoryId>,
+        topic: impl Into<String>,
+        members: Vec<PersonId>,
+        cx: &mut Context<Self>,
+    ) -> Option<CommandId> {
+        let intent = Intent::CreateChannel {
+            workspace,
+            name: name.into(),
+            category,
+            topic: topic.into(),
+            private: true,
+            members,
         };
         sent(&self.handle(intent, cx))
     }

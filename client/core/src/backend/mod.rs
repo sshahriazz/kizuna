@@ -25,13 +25,21 @@
 //! forums, C21; `messaging`: what a send carries, edits, reactions, pins,
 //! saved and scheduled messages, drafts, held messages, typing, search and
 //! resync, C22; `readstate`: read state, the inbox and notification
-//! preferences, C23; `media`: files, previews and pictures, C24), all
+//! preferences, C23; `media`: files, previews and pictures, C24; `access`:
+//! roles, channel access, moderation, permissions and screening, C20), all
 //! re-exported here.
 
 use std::sync::Arc;
 
 pub use kizuna_contract_identity::sessions::Platform;
 
+pub use self::access::{
+    AccessLevel, Allowed, AutomodChange, AutomodRules, Ban, Bans, BansQuery, Because,
+    ChannelAccess, ChannelAccessChange, ChannelAccessEntry, ChannelMute, ChannelPermissions,
+    DeleteWindow, Denied, EffectivePermissions, HeldRole, MemberRoles, MuteFor, Role, RoleChange,
+    RoleDeleted, RoleDraft, Roles, RulesScreening, ScreeningChange, Subject, Timeout, TimeoutFor,
+    WorkspaceGrant,
+};
 pub use self::channel::*;
 pub use self::command::*;
 pub use self::connection::*;
@@ -85,6 +93,7 @@ pub type CommandId = u64;
 /// backend never sent).
 pub const NOT_RESENT: &str = "That can't be sent again. Write it again.";
 
+pub mod access;
 mod channel;
 mod command;
 mod connection;

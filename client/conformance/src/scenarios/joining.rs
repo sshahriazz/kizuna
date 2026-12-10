@@ -71,6 +71,7 @@ fn browse_channels(w: &mut dyn World) -> Result<(), Failure> {
         category: None,
         private: false,
         topic: String::new(),
+        members: Vec::new(),
     })?;
     let random = channel_named(&channels(w, team.id)?, "random")?;
     membership(w, leave(random))?;

@@ -20,8 +20,11 @@ pub enum ConversationCommand {
     /// `create_channels`). `name` is checked as
     /// [`channels::channel_name`](crate::backend::channels::channel_name)
     /// checks it; `category` is a category's id (`None`: uncategorised);
-    /// only [`ChannelKind::is_offered`] kinds and `private: false` are
-    /// accepted for now; `topic` may be empty.
+    /// only [`ChannelKind::is_offered`] kinds are made; `topic` may be
+    /// empty. A private one (5.2) starts with its maker and `members`
+    /// (members of the workspace, at most
+    /// [`PRIVATE_MEMBERS_MAX`](kizuna_contract_conversation::PRIVATE_MEMBERS_MAX);
+    /// C20), who post in it; a public one ignores them.
     CreateChannel {
         workspace: WorkspaceId,
         name: String,
@@ -29,6 +32,7 @@ pub enum ConversationCommand {
         category: Option<CategoryId>,
         private: bool,
         topic: String,
+        members: Vec<PersonId>,
     },
     /// Make a category in `workspace` (`conversation.create_category`;
     /// needs `manage_channels`, Admins). `name` as

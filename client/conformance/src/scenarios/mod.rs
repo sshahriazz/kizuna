@@ -15,6 +15,7 @@ use crate::Scenario;
 use crate::want;
 use crate::world::{Person, World};
 
+mod channel_access;
 mod channels;
 mod conversation;
 mod discover;
@@ -33,6 +34,10 @@ mod notify_prefs;
 mod pictures;
 mod pins;
 mod readstate;
+mod role_grants;
+mod roles;
+mod sanctions;
+mod screening;
 mod threads;
 mod workspaces;
 
@@ -59,6 +64,11 @@ pub(crate) fn all() -> Vec<Scenario> {
         notify_prefs::SCENARIOS,
         media::SCENARIOS,
         pictures::SCENARIOS,
+        roles::SCENARIOS,
+        role_grants::SCENARIOS,
+        channel_access::SCENARIOS,
+        sanctions::SCENARIOS,
+        screening::SCENARIOS,
     ]
     .concat()
 }

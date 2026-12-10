@@ -2,7 +2,8 @@
 //! the engine names no `Command` variant, the app hands the engine intents
 //! and never a command, and replies are matched by the stores
 //! (`kizuna-client-store`), so a change to the command enums touches this
-//! folder only (messaging's in `messaging`, media's in `media`). Retry, by hand or by the
+//! folder only (messaging's in `messaging`, media's in `media`, access's
+//! in `access`). Retry, by hand or by the
 //! policy ([`crate::retry`]), sends the same command again under its
 //! first id: built here too. The one other place naming variants is
 //! `kinds`, which only reads them to say how each command may go again.
@@ -19,6 +20,7 @@ use kizuna_client_core::backend::{
 
 pub(crate) use self::media::*;
 pub(crate) use self::messaging::*;
+pub(crate) mod access;
 pub(crate) mod readstate;
 
 /// `directory.fetch_my_workspaces`.
@@ -56,20 +58,24 @@ pub(crate) fn update_preferences(patch: PreferencesPatch) -> Command {
     Command::Identity(IdentityCommand::UpdatePreferences(patch))
 }
 
-/// `conversation.create_channel`: a public text channel.
+/// `conversation.create_channel`: a text channel, public or private (with
+/// `members`).
 pub(crate) fn create_channel(
     workspace: WorkspaceId,
     name: String,
     category: Option<CategoryId>,
     topic: String,
+    private: bool,
+    members: Vec<PersonId>,
 ) -> Command {
     Command::Conversation(ConversationCommand::CreateChannel {
         workspace,
         name,
         kind: ChannelKind::Text,
         category,
-        private: false,
+        private,
         topic,
+        members,
     })
 }
 

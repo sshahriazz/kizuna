@@ -118,6 +118,11 @@ pub enum Topic {
     /// One channel's files, with loading and failure
     /// (`engine.channel_files().files(channel)`).
     ChannelFiles(ChannelId),
+    /// One workspace's access: its roles and grants, what the person may
+    /// do there, its screening, automod, bans, the roles members hold and
+    /// its channels' lists, with loading and failure
+    /// ([`crate::Engine::access`], C20).
+    Access(WorkspaceId),
 }
 
 /// How many times a topic has changed, as the engine-wide count of

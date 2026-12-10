@@ -113,6 +113,7 @@ fn channel(
         category: None,
         private,
         topic: topic.into(),
+        members: Vec::new(),
     }
 }
 
@@ -181,6 +182,7 @@ fn create_channel(w: &mut dyn World) -> Result<(), Failure> {
             category: Some(unknown()),
             private: false,
             topic: String::new(),
+            members: Vec::new(),
         },
         ErrorCode::NotFound,
         conversation::NO_SUCH_CATEGORY,

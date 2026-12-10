@@ -18,19 +18,15 @@ use std::hash::{Hash, Hasher};
 use std::marker::PhantomData;
 use std::str::FromStr;
 
-use super::{BackendError, Category, Channel, ChatMessage, DeviceSession, Workspace};
+use super::{BackendError, Category, Channel, ChatMessage, DeviceSession, Role, Workspace};
 
 /// What a person's id names (a principal; ADR 027): someone as the server
 /// knows them. Their profile is [`Profile`](super::Profile).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Person {}
 
-/// What a role's id names (the access context's roles): a member holds
-/// some, and a member list groups by them (slice 4.3).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Role {}
-
-/// A role's id.
+/// A role's id (the access context's [`Role`], C20): a member holds some,
+/// and a member list groups by them (slice 4.3).
 pub type RoleId = Id<Role>;
 /// A workspace's id.
 pub type WorkspaceId = Id<Workspace>;

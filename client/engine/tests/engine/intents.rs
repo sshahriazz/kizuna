@@ -238,6 +238,8 @@ fn making_things_and_invites_each_send_their_one_command() {
                 name: "plan".into(),
                 category,
                 topic: "Next year".into(),
+                private: false,
+                members: Vec::new(),
             },
             Command::Conversation(ConversationCommand::CreateChannel {
                 workspace: team,
@@ -246,6 +248,26 @@ fn making_things_and_invites_each_send_their_one_command() {
                 category,
                 private: false,
                 topic: "Next year".into(),
+                members: Vec::new(),
+            }),
+        ),
+        (
+            Intent::CreateChannel {
+                workspace: team,
+                name: "budget".into(),
+                category: None,
+                topic: String::new(),
+                private: true,
+                members: vec![id("kenji")],
+            },
+            Command::Conversation(ConversationCommand::CreateChannel {
+                workspace: team,
+                name: "budget".into(),
+                kind: ChannelKind::Text,
+                category: None,
+                private: true,
+                topic: String::new(),
+                members: vec![id("kenji")],
             }),
         ),
         (

@@ -171,6 +171,7 @@ impl MockBackend {
         joined.member_count += 1;
         joined.joined_at_ms = self.now_ms;
         self.workspaces.push(joined.clone());
+        self.access.joined(&joined);
         let general = structure_of(&mut self.channels, &mut self.rng, &joined).general();
         if let Some(general) = general {
             self.write(general.id, ME_ID, MessageKind::Joined);

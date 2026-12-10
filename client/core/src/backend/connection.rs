@@ -5,12 +5,12 @@
 use std::time::Duration;
 
 use super::{
-    BackendError, Category, Channel, ChannelGone, ChannelHead, ChannelId, ChannelUpdate,
-    ChatMessage, CommandId, DeviceSessionId, Dm, DraftPushed, ForumPost, ForumPostUpdated,
-    ForumTags, HeldMessage, LayoutState, LinkCards, MemberLeft, MessageGone, Moment, PersonId,
-    PersonalInvite, PinChange, Platform, Preferences, Presence, Profile, ReactionChange, Reply,
-    SavedUpdate, ScheduledMessage, ThreadFollowing, ThreadStart, ThreadSummary, Typing, Workspace,
-    WorkspaceId,
+    AccessPush, BackendError, Category, Channel, ChannelGone, ChannelHead, ChannelId,
+    ChannelUpdate, ChatMessage, CommandId, DeviceSessionId, Dm, DraftPushed, ForumPost,
+    ForumPostUpdated, ForumTags, HeldMessage, LayoutState, LinkCards, MemberLeft, MessageGone,
+    Moment, PersonId, PersonalInvite, PinChange, Platform, Preferences, Presence, Profile,
+    ReactionChange, Reply, SavedUpdate, ScheduledMessage, ThreadFollowing, ThreadStart,
+    ThreadSummary, Typing, Workspace, WorkspaceId,
 };
 /// One place the person is signed in (the catalog's `Session`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -150,6 +150,9 @@ pub enum Push {
     /// Read state, the inbox, alerts and notification preferences
     /// (`readstate.*`, C23).
     ReadState(super::readstate::ReadStatePush),
+    /// Roles, channel access, moderation, screening, and the hint that
+    /// permissions changed (C20, [`AccessPush`]).
+    Access(AccessPush),
 }
 
 /// What the server said about itself when the connection opened

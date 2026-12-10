@@ -58,6 +58,7 @@ fn private(
         category: None,
         private: true,
         topic: String::new(),
+        members: Vec::new(),
     })?;
     Ok(want!(made, ConversationReply::ChannelCreated(c) => c.id))
 }

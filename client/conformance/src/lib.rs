@@ -45,8 +45,11 @@ pub use mock_world::MockWorld;
 pub use world::{Gap, Invited, Listed, Person, Theirs, World};
 
 use kizuna_client_core::backend::{
-    Command, ConversationCommand, DirectoryCommand, IdentityCommand, MediaCommand,
+    AccessCommand, Command, ConversationCommand, DirectoryCommand, IdentityCommand, MediaCommand,
     MessagingCommand, ReadStateCommand,
+};
+use kizuna_contract_access::{
+    self as access, channel_access, moderation, permissions, roles, screening,
 };
 use kizuna_contract_conversation::{
     self as conversation, details, forums, group_dms, joining, search, settings, threads,
@@ -78,7 +81,7 @@ pub fn scenarios() -> Vec<Scenario> {
 
 /// Every command the client speaks to a server, by its wire name: each
 /// must be sent by some scenario.
-pub const COMMANDS: [&str; 94] = [
+pub const COMMANDS: [&str; 118] = [
     "gateway.ping",
     sessions::FETCH_SESSIONS,
     sessions::REVOKE_SESSION,
@@ -173,6 +176,30 @@ pub const COMMANDS: [&str; 94] = [
     media::CANCEL_UPLOAD,
     media::AUTHORIZE_DOWNLOADS,
     media::FETCH_CHANNEL_FILES,
+    access::FETCH_ROLES,
+    roles::CREATE_ROLE,
+    roles::UPDATE_ROLE,
+    roles::REORDER_ROLES,
+    roles::DELETE_ROLE,
+    roles::SET_MEMBER_ROLES,
+    roles::GRANT,
+    roles::REVOKE,
+    access::SET_CHANNEL_ACCESS,
+    access::REMOVE_CHANNEL_ACCESS,
+    channel_access::FETCH_CHANNEL_ACCESS,
+    channel_access::MUTE_MEMBER,
+    channel_access::UNMUTE_MEMBER,
+    moderation::BAN_MEMBER,
+    moderation::UNBAN_MEMBER,
+    moderation::TIMEOUT_MEMBER,
+    moderation::END_TIMEOUT,
+    moderation::FETCH_BANS,
+    moderation::FETCH_AUTOMOD_RULES,
+    moderation::UPDATE_AUTOMOD,
+    permissions::FETCH_EFFECTIVE_PERMISSIONS,
+    screening::FETCH_RULES_SCREENING,
+    screening::UPDATE_RULES_SCREENING,
+    screening::AGREE_TO_RULES,
 ];
 
 /// `command`'s wire name. Every variant is named here, so a new command
@@ -245,6 +272,7 @@ pub fn command_name(command: &Command) -> &'static str {
         Command::Messaging(c) => messaging_name(c),
         Command::ReadState(c) => readstate_name(c),
         Command::Media(c) => media_name(c),
+        Command::Access(c) => access_name(c),
     }
 }
 
@@ -302,6 +330,36 @@ fn media_name(command: &MediaCommand) -> &'static str {
         C::CancelUpload { .. } => media::CANCEL_UPLOAD,
         C::AuthorizeDownloads { .. } => media::AUTHORIZE_DOWNLOADS,
         C::FetchChannelFiles(_) => media::FETCH_CHANNEL_FILES,
+    }
+}
+
+fn access_name(command: &AccessCommand) -> &'static str {
+    use AccessCommand as C;
+    match command {
+        C::FetchRoles { .. } => access::FETCH_ROLES,
+        C::CreateRole(_) => roles::CREATE_ROLE,
+        C::UpdateRole(_) => roles::UPDATE_ROLE,
+        C::ReorderRoles { .. } => roles::REORDER_ROLES,
+        C::DeleteRole { .. } => roles::DELETE_ROLE,
+        C::SetMemberRoles { .. } => roles::SET_MEMBER_ROLES,
+        C::Grant(_) => roles::GRANT,
+        C::Revoke { .. } => roles::REVOKE,
+        C::SetChannelAccess { .. } => access::SET_CHANNEL_ACCESS,
+        C::RemoveChannelAccess { .. } => access::REMOVE_CHANNEL_ACCESS,
+        C::FetchChannelAccess { .. } => channel_access::FETCH_CHANNEL_ACCESS,
+        C::MuteMember { .. } => channel_access::MUTE_MEMBER,
+        C::UnmuteMember { .. } => channel_access::UNMUTE_MEMBER,
+        C::BanMember { .. } => moderation::BAN_MEMBER,
+        C::UnbanMember { .. } => moderation::UNBAN_MEMBER,
+        C::TimeoutMember { .. } => moderation::TIMEOUT_MEMBER,
+        C::EndTimeout { .. } => moderation::END_TIMEOUT,
+        C::FetchBans(_) => moderation::FETCH_BANS,
+        C::FetchAutomodRules { .. } => moderation::FETCH_AUTOMOD_RULES,
+        C::UpdateAutomod(_) => moderation::UPDATE_AUTOMOD,
+        C::FetchEffectivePermissions { .. } => permissions::FETCH_EFFECTIVE_PERMISSIONS,
+        C::FetchRulesScreening { .. } => screening::FETCH_RULES_SCREENING,
+        C::UpdateRulesScreening(_) => screening::UPDATE_RULES_SCREENING,
+        C::AgreeToRules { .. } => screening::AGREE_TO_RULES,
     }
 }
 

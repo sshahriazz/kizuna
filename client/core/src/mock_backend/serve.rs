@@ -29,7 +29,8 @@ impl MockBackend {
             | Command::Directory(_)
             | Command::Conversation(_)
             | Command::ReadState(_)
-            | Command::Media(_) => None,
+            | Command::Media(_)
+            | Command::Access(_) => None,
         };
         let result = if let Some(retry_after) = limited {
             Err(ApiError::new(ErrorCode::RateLimited, "Slow down").with_retry_after(retry_after))
@@ -66,6 +67,7 @@ impl MockBackend {
             Command::Messaging(c) => self.serve_messaging(id, c).map(Reply::Messaging),
             Command::ReadState(c) => self.serve_readstate(c).map(Reply::ReadState),
             Command::Media(c) => self.serve_media(c).map(Reply::Media),
+            Command::Access(c) => self.serve_access(c).map(Reply::Access),
         }
     }
 
@@ -187,7 +189,11 @@ impl MockBackend {
                 category,
                 private,
                 topic,
-            } => self.create_channel(*workspace, name, *kind, *category, *private, topic),
+                members,
+            } => {
+                let private = private.then_some(members.as_slice());
+                self.create_channel(*workspace, name, *kind, *category, private, topic)
+            }
             ConversationCommand::CreateCategory { workspace, name } => {
                 self.create_category(*workspace, name)
             }

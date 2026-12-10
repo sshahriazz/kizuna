@@ -60,6 +60,10 @@
 //! - read state (`readstate`, C23): marks shown at once and sent together,
 //!   unread and mentions, the "New messages" divider, the inbox, alerts
 //!   and the notification preferences;
+//! - access (`access`, C20): roles and grants, the roles members hold,
+//!   channels' lists and mutes, bans, timeouts, automod, what the person
+//!   may do and why not (fetched again when the server says it changed),
+//!   rules screening, and the member list's groups;
 //! - signing in and out, and the server ending a sign-in (`account`);
 //!   PKCE's secrets and the nonce check for the host's browser flow
 //!   ([`sign_in`]).
@@ -76,6 +80,7 @@
 //! simulation (`MockBackend`) runs what views do end to end, driven only
 //! by the wakes the engine hands back.
 
+mod access;
 mod account;
 mod conversation;
 mod directory;
@@ -107,12 +112,13 @@ use kizuna_client_core::backend::{
     Backend, Command, CommandId, Moment, Network, SendOptions, ServerInfo, SignedOutReason, Status,
 };
 use kizuna_client_core::vault::StoredSession;
+use kizuna_client_store::{Access, Notifications, ReadStates};
 use kizuna_client_store::{
     Channels, DeviceSessions, Dms, Drafts, Forums, HeldMessages, Invitations, Layout, Messages,
     People, Pins, Presences, Saved, Scheduled, Settings, Threads, TypingNow, Workspaces,
 };
-use kizuna_client_store::{Notifications, ReadStates};
 
+pub use access::AccessIntent;
 pub use conversation::ConversationIntent;
 pub use directory::DirectoryIntent;
 pub use identity::IdentityIntent;
@@ -197,6 +203,8 @@ pub struct Engine {
     notifications: Notifications,
     /// Uploads, download links and channels' files (C24).
     media: media::Media,
+    /// Roles, permissions, moderation and screening (C20).
+    access: Access,
     topics: Topics,
     /// For the next poll's [`Update`].
     effects: Vec<Effect>,
@@ -249,6 +257,7 @@ impl Engine {
             read_states: ReadStates::default(),
             notifications: Notifications::default(),
             media: media::Media::default(),
+            access: Access::default(),
             topics: Topics::default(),
             effects: Vec::new(),
             notices: Vec::new(),
@@ -290,8 +299,10 @@ impl Engine {
                 name,
                 category,
                 topic,
+                private,
+                members,
             } => self.ask(
-                requests::create_channel(workspace, name, category, topic),
+                requests::create_channel(workspace, name, category, topic, private, members),
                 now,
             ),
             Intent::CreateCategory { workspace, name } => {
@@ -324,6 +335,7 @@ impl Engine {
             Intent::Messaging(intent) => self.messaging(intent, now),
             Intent::ReadState(intent) => self.readstate(intent, now),
             Intent::Media(intent) => self.media(intent, now),
+            Intent::Access(intent) => self.access_intent(intent, now),
             Intent::RetryNow => {
                 self.suspended = false;
                 self.backend.retry_now(now);

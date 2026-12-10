@@ -197,6 +197,10 @@ pub enum SessionEvent {
     /// `channel`'s files changed (a page arrived or failed, or the list
     /// was forgotten): [`Session::channel_files`].
     ChannelFiles { channel: ChannelId },
+    /// `workspace`'s access changed (roles, what the person may do,
+    /// moderation, screening, a channel's list; loaded, failed or
+    /// forgotten): [`Session::access`].
+    Access { workspace: WorkspaceId },
 }
 
 /// Something screen readers should hear now.

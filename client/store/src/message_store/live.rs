@@ -61,7 +61,8 @@ impl Messages {
             | Push::ScheduledUpdated(_)
             | Push::TypingStarted(_)
             | Push::DraftUpdated(_)
-            | Push::ReadState(_) => {}
+            | Push::ReadState(_)
+            | Push::Access(_) => {}
         }
     }
 

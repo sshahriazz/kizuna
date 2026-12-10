@@ -6,6 +6,7 @@ use kizuna_client_core::backend::{ApiError, BackendError, Command, ErrorCode, Id
 use kizuna_contract_envelope::Frame;
 use kizuna_contract_envelope::v1::reply;
 
+mod access;
 mod channel_settings;
 mod conversation;
 mod directory;

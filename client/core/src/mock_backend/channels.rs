@@ -225,11 +225,7 @@ impl MockBackend {
         let members = if everyone {
             Vec::new()
         } else if seen.is_private {
-            if seen.member_count > 0 {
-                vec![ME_ID]
-            } else {
-                Vec::new()
-            }
+            self.access.people_in(channel)
         } else {
             self.member_ids(&w)
         };

@@ -3966,6 +3966,7 @@ name = "kizuna-client-conformance"
 version = "0.1.0"
 dependencies = [
  "kizuna-client-core",
+ "kizuna-contract-access",
  "kizuna-contract-conversation",
  "kizuna-contract-directory",
  "kizuna-contract-identity",
@@ -3979,6 +3980,7 @@ name = "kizuna-client-core"
 version = "0.1.0"
 dependencies = [
  "fastrand",
+ "kizuna-contract-access",
  "kizuna-contract-conversation",
  "kizuna-contract-directory",
  "kizuna-contract-envelope",
@@ -4037,6 +4039,7 @@ name = "kizuna-client-protocol"
 version = "0.1.0"
 dependencies = [
  "kizuna-client-core",
+ "kizuna-contract-access",
  "kizuna-contract-conversation",
  "kizuna-contract-directory",
  "kizuna-contract-envelope",

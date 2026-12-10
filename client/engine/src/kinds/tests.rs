@@ -40,7 +40,7 @@ fn each_command_has_its_kind() {
         (requests::revoke_invite(team, "c".into()), Kind::Keyed),
         (requests::accept_invite("c".into()), Kind::Keyed),
         (
-            requests::create_channel(team, "x".into(), None, String::new()),
+            requests::create_channel(team, "x".into(), None, String::new(), false, Vec::new()),
             Kind::Keyed,
         ),
         (requests::create_category(team, "x".into()), Kind::Keyed),

@@ -25,6 +25,7 @@ fn ids_go_out_as_their_sixteen_bytes() {
             category,
             private: false,
             topic: String::new(),
+            members: Vec::new(),
         })
     };
     let sent = |command: &Command| {
@@ -97,6 +98,7 @@ fn a_bad_id_is_an_error_at_the_edge() {
             category: None,
             private: false,
             topic: String::new(),
+            members: Vec::new(),
         });
         assert_eq!(
             result(

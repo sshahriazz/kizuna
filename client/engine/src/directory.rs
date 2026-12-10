@@ -160,12 +160,14 @@ impl Engine {
         id
     }
 
-    /// The workspaces gone from the list: their channels are forgotten.
+    /// The workspaces gone from the list: their channels and access are
+    /// forgotten.
     pub(crate) fn forget_gone(&mut self) {
         for workspace in self.workspaces.take_gone() {
             if self.channels.forget(workspace) {
                 self.topics.mark(Topic::Channels(workspace));
             }
+            self.forget_access_of(workspace);
         }
     }
 }

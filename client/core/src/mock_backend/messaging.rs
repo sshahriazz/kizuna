@@ -7,7 +7,7 @@
 //! its place, with gaps where changes went.
 
 use super::MockBackend;
-use super::directory::{forbidden, invalid, is_admin, may_post, sees};
+use super::directory::{forbidden, invalid, may_post, sees};
 use crate::backend::{
     ApiError, Channel, ChannelHead, ChannelId, ChannelKind, ChatMessage, ErrorCode, History,
     HistoryAnchor, Id, MessageId, MessageKind, MessagingReply, PersonId, Thread, ThreadSummary,
@@ -37,7 +37,7 @@ impl MockBackend {
     /// The mock person is an Admin of `w`: its owner, or given the role
     /// ([`MockBackend::make_admin`]; messaging's checks see it).
     pub(super) fn admin_of(&self, w: &Workspace) -> bool {
-        is_admin(w) || self.admins.contains(&(w.id, ME_ID))
+        self.manages_now(w, ME_ID)
     }
 
     /// A channel the mock person can see, with its workspace and whether

@@ -99,16 +99,16 @@ impl MockBackend {
     }
 
     /// A channel made as the server makes one (text or forum; private:
-    /// the mock person's alone), at the end of its category. Checked in
-    /// the server's order: membership, permission, kind, name, topic,
-    /// category, taken.
+    /// the mock person's and its first people's), at the end of its
+    /// category. Checked in the server's order: membership, permission,
+    /// kind, private, name, topic, category, taken.
     pub(super) fn create_channel(
         &mut self,
         workspace: WorkspaceId,
         name: &str,
         kind: ChannelKind,
         category: Option<CategoryId>,
-        private: bool,
+        private: Option<&[crate::backend::PersonId]>,
         topic: &str,
     ) -> Result<ConversationReply, ApiError> {
         let w = self.member_of(workspace)?.clone();
@@ -119,6 +119,9 @@ impl MockBackend {
         if !conversation::CREATABLE_KINDS.contains(&kind.to_wire()) {
             return Err(invalid(conversation::KIND_NOT_YET));
         }
+        let people = private
+            .map(|named| self.first_people(&w, named))
+            .transpose()?;
         let name = conversation::channel_name(name).map_err(invalid)?;
         let topic = topic.trim();
         if topic.chars().count() > conversation::TOPIC_MAX {
@@ -151,10 +154,9 @@ impl MockBackend {
             name,
             topic: topic.to_owned(),
             position,
-            // A private channel's people: its maker alone (no first
-            // people asked for).
-            member_count: if private { 1 } else { w.member_count },
-            is_private: private,
+            // A private channel's people: its maker and first people.
+            member_count: people.as_ref().map_or(w.member_count, |p| p.count()),
+            is_private: people.is_some(),
             created_by: Some(ME_ID),
             created_at_ms: self.now_ms,
             can_post: true,
@@ -165,6 +167,7 @@ impl MockBackend {
             slowmode_seconds: 0,
         };
         structure.channels.push((made.clone(), Posters::Everyone));
+        self.access.made(made.id, ME_ID, people);
         Ok(ConversationReply::ChannelCreated(made))
     }
 
@@ -277,6 +280,7 @@ impl MockBackend {
         let mut joined = workspace.clone();
         joined.joined_at_ms = self.now_ms;
         self.workspaces.push(joined.clone());
+        self.access.joined(&joined);
         // The server writes "joined #general": that channel moves on. The
         // joiner subscribes to it only once it shows, so hears nothing.
         let general = structure_of(&mut self.channels, &mut self.rng, &joined).general();
