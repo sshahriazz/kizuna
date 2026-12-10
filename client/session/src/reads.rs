@@ -100,9 +100,10 @@ impl Session {
         self.engine.status()
     }
 
-    /// What screens show for the connection now ([`screen_state()`]):
-    /// populated, or offline or reconnecting with a banner over what was
-    /// saved.
+    /// What screens show for the connection now
+    /// ([`screen_state()`](fn@crate::screen_state), the function, not its
+    /// module): populated, or offline or reconnecting with a banner over
+    /// what was saved.
     #[must_use]
     pub fn screen_state(&self) -> ScreenState {
         screen_state(self.engine.status(), self.engine.was_down())

@@ -1,9 +1,13 @@
-//! The binding's tests (GPUI, no window): only the wiring. The engine's
-//! behaviour is tested in plain Rust on a fake clock
-//! (`client/engine/tests/engine`, C15); these check what the binding adds:
-//! topics and notices become [`SessionEvent`]s (`events`), the engine is
-//! polled at its next wake and the "Slow down" countdown redraws
-//! (`connection`), and effects run with what the host supplies (`guards`).
+//! The binding's tests: only the wiring. The engine's behaviour is tested
+//! in plain Rust on a fake clock (`client/engine/tests/engine`, C15); these
+//! check what the binding adds: topics and notices become
+//! [`SessionEvent`]s (`events`), each topic notifies only its own entity
+//! (`watches`), a change redraws only the views that show it, counted in a
+//! headless window on fixture regions (`render_counts`, `regions`), a
+//! countdown fed by a view model redraws once a shown second
+//! (`countdown`), the engine is polled at its next wake and the "Slow down"
+//! countdown's watch ticks (`connection`), and effects run with what the
+//! host supplies (`guards`).
 
 use std::time::Duration;
 
@@ -12,8 +16,12 @@ use gpui::TestAppContext;
 use super::*;
 
 mod connection;
+mod countdown;
 mod events;
 mod guards;
+mod regions;
+mod render_counts;
+mod watches;
 
 fn start(cx: &mut TestAppContext) -> Entity<Session> {
     cx.update(init_mock)
@@ -21,6 +29,20 @@ fn start(cx: &mut TestAppContext) -> Entity<Session> {
 
 fn wait(cx: &mut TestAppContext, ms: u64) {
     cx.executor().advance_clock(Duration::from_millis(ms));
+    cx.run_until_parked();
+}
+
+/// Lets the mock answer what is on its way, and what that asks in turn.
+fn settle(cx: &mut TestAppContext) {
+    for _ in 0..5 {
+        wait(cx, 20);
+    }
+}
+
+/// Polls the engine now (what a test slipped in arrives), with no time
+/// passing, and lets views catch up.
+fn poll(session: &Entity<Session>, cx: &mut TestAppContext) {
+    session.update(cx, |s, cx| s.pump(cx));
     cx.run_until_parked();
 }
 

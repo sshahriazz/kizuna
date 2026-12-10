@@ -40,8 +40,8 @@ fn announcements_count(cx: &mut TestAppContext) {
     assert_eq!((a.serial, a.urgent), (2, true));
 }
 
-/// Refused for going too fast: views hear the countdown start, the
-/// session redraws as the shown second changes, and stops once it ends.
+/// Refused for going too fast: views hear the countdown start, its watch
+/// is notified as the shown second changes, and stops once it ends.
 #[gpui::test]
 fn the_slow_down_countdown_redraws_until_it_ends(cx: &mut TestAppContext) {
     let session = connected_mock(cx);
@@ -68,9 +68,11 @@ fn the_slow_down_countdown_redraws_until_it_ends(cx: &mut TestAppContext) {
         session.read_with(cx, |s, cx| s.slow_down(cx.background_executor().now()))
     };
 
+    // The countdown's watch is notified each shown second.
     let redraws = std::rc::Rc::new(std::cell::Cell::new(0_usize));
     let counted = redraws.clone();
-    let _observe = cx.update(|cx| cx.observe(&session, move |_, _| counted.set(counted.get() + 1)));
+    let watch = session.update(cx, |s, cx| s.watch(Topic::SlowDown, cx));
+    let _observe = cx.update(|cx| cx.observe(&watch, move |_, _| counted.set(counted.get() + 1)));
     wait(cx, 2000);
     assert_eq!(left(cx).map(seconds), Some(3));
     assert!(redraws.get() >= 2, "each second: {}", redraws.get());

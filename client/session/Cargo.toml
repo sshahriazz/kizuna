@@ -1,6 +1,6 @@
 [package]
 name = "kizuna-session"
-description = "The client engine (kizuna-client-engine) as GPUI state: drives it from GPUI timers, turns its topics and notices into events for views, and runs its effects (announcements, the keychain, state files, HTTP)."
+description = "The client engine (kizuna-client-engine) as GPUI state: drives it from GPUI timers, notifies one small entity per changed topic, feeds view models to views, turns notices into events, and runs its effects (announcements, the keychain, state files, HTTP). Render counts for tests."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,6 +13,8 @@ kizuna-client-core.workspace = true
 # The logic it drives (C14), and the stores views read through it.
 kizuna-client-engine.workspace = true
 kizuna-client-store.workspace = true
+# View models, fed to views by topic (`Feed`).
+kizuna-client-view.workspace = true
 # The live connection, HTTP calls and the keychain (C1).
 kizuna-client-host-native.workspace = true
 

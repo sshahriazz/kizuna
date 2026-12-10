@@ -10,9 +10,16 @@
 //!   engine with the executor's clock as `now`.
 //! - **Polls.** After each intent, when the backend has news (the live
 //!   connection's frames) and at the engine's next wake (a GPUI timer).
-//! - **Changes out.** Each poll's changed topics and notices become
-//!   [`SessionEvent`]s (one per topic per poll), and the views that read
-//!   the session are notified once.
+//! - **Redraws by topic** (`watch`, plan step C2.2). Each [`Topic`] a view
+//!   shows has one small entity, a [`Watch`], notified when a poll reports
+//!   the topic changed; the session itself is never notified for a topic.
+//!   A view observes the watches of the topics it reads
+//!   ([`observe_topic`], which holds the watch), so a change wakes only the
+//!   views that show it; a [`Feed`] does this for a view model
+//!   (`kizuna_client_view`), redrawing only when the model changed.
+//! - **Events out.** Each poll's changed topics and notices also become
+//!   [`SessionEvent`]s (one per topic per poll), for code that waits on
+//!   what happened (a dialog for its reply).
 //! - **Effects run here** (`effects`): what screen readers should hear
 //!   ([`Session::announcement`], drawn by the app as a live region),
 //!   keeping and forgetting the session in the vault (the OS keychain),
@@ -23,16 +30,21 @@
 //!
 //! The backend is the simulated [`MockBackend`] ([`init_mock`]), or, when a
 //! server is configured, the real connection with the mock answering what
-//! the server can't yet ([`init_live`], slice 2.3), restoring the session
-//! kept in the keychain before it connects.
+//! the server can't yet ([`init_live`], `live`, slice 2.3), restoring the
+//! session kept in the keychain before it connects.
 //!
-//! C16 makes this binding thin: one small entity per topic.
+//! **Render counts** ([`RenderCounts`], [`rendered`], plan step C2.4): the
+//! harness v2's screen tests use to prove a change redraws only the views
+//! that show it.
 
 mod effects;
+mod feed;
 mod live;
 mod reads;
+mod render_count;
 mod screen_state;
 mod views;
+mod watch;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -42,6 +54,7 @@ pub use kizuna_client_store::{
     NOT_SENT, Outgoing, Page, People, RECENT, Settings, Window, Workspaces,
 };
 
+pub use feed::{Feed, FeedOf, Retime};
 use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Task};
 pub use kizuna_client_core::backend::invites::{InviteErrorCode, InvitePreview, Problem};
 pub use kizuna_client_core::backend::{
@@ -66,7 +79,11 @@ pub use kizuna_client_host_native::keychain::Keychain;
 pub use kizuna_client_host_native::prefs::Prefs;
 pub use kizuna_client_host_native::{HybridBackend, LiveBackend};
 pub use live::init_live;
+#[cfg(feature = "test-support")]
+pub use live::{init_as_server, init_as_server_at};
+pub use render_count::{RenderCounts, rendered};
 pub use screen_state::{ScreenState, screen_state};
+pub use watch::{Observed, Watch, observe_topic};
 
 /// What views hear from the session: a topic that changed (once per
 /// poll), or something that happened once.
@@ -153,7 +170,9 @@ struct Host {
     identity_host: Option<String>,
 }
 
-/// The engine, driven from GPUI.
+/// The engine, driven from GPUI. Notified itself only for what the binding
+/// keeps (the announcement, the identity host); topics notify their
+/// [`Watch`].
 pub struct Session {
     engine: Engine,
     /// The executor's clock as the engine's `now` (C6: the portable crates
@@ -165,10 +184,12 @@ pub struct Session {
     driver: Option<Task<()>>,
     /// Wakes the session when the live connection has news.
     listener: Option<Task<()>>,
-    /// Redraws the "Slow down" countdown each second.
+    /// Notifies the "Slow down" countdown's watch each shown second.
     slow_ticker: Option<Task<()>>,
     /// Keeping the session in the vault failed (since last asked).
     keep_failed: Option<String>,
+    /// Each topic's entity, while a view holds it.
+    watches: watch::Watches,
 }
 
 impl EventEmitter<SessionEvent> for Session {}
@@ -196,6 +217,7 @@ fn start(backend: Box<dyn Backend>, mode: Mode, host: Host, cx: &mut App) -> Ent
             listener: None,
             slow_ticker: None,
             keep_failed: None,
+            watches: watch::Watches::default(),
         };
         s.listen(cx);
         s.pump(cx);
@@ -203,47 +225,6 @@ fn start(backend: Box<dyn Backend>, mode: Mode, host: Host, cx: &mut App) -> Ent
     });
     cx.set_global(Current(session.clone()));
     session
-}
-
-/// Starts a session on `backend` standing in for a real server, signed in
-/// as a test person (tests of what live sessions do; never the app).
-#[cfg(feature = "test-support")]
-pub fn init_as_server(backend: Box<dyn Backend>, cx: &mut App) -> Entity<Session> {
-    // A closed port: anything that would reach it fails at once.
-    init_as_server_at(backend, "http://127.0.0.1:9", cx)
-}
-
-/// [`init_as_server`], with HTTP calls (the invite preview) going to
-/// `base_url` (a test's own little server).
-#[cfg(feature = "test-support")]
-pub fn init_as_server_at(
-    backend: Box<dyn Backend>,
-    base_url: &str,
-    cx: &mut App,
-) -> Entity<Session> {
-    let account = StoredSession {
-        token: "test".into(),
-        session_id: "test-session".into(),
-        device_id: "test-device".into(),
-        principal: kizuna_client_core::sign_in::Principal {
-            id: "00000000-0000-7000-8000-000000000001".into(),
-            username: "ada".into(),
-            username_confirmed: true,
-            display_name: "Ada".into(),
-        },
-    };
-    let host = Host {
-        base_url: Some(base_url.to_owned()),
-        ..Host::default()
-    };
-    start(
-        backend,
-        Mode::Live {
-            account: Some(account),
-        },
-        host,
-        cx,
-    )
 }
 
 /// Starts the app's session on the simulated server, connecting now (its
@@ -287,8 +268,10 @@ pub fn status(cx: &App) -> Status {
 }
 
 impl Session {
-    /// The engine's `now`: the executor's clock, as a [`Moment`].
-    fn now(&self, cx: &App) -> Moment {
+    /// The engine's `now`: the executor's clock, as a [`Moment`] (for a
+    /// view model's arguments that carry the time, [`Feed::new_timed`]).
+    #[must_use]
+    pub fn now(&self, cx: &App) -> Moment {
         self.clock.moment(cx.background_executor().now())
     }
 

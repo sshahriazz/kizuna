@@ -1,10 +1,11 @@
 //! The seven states every screen shows (software design §6.3), and which
 //! one the connection allows.
 //!
-//! A plain value: views read it from the [`Session`](crate::Session) they
-//! observe ([`Session::screen_state`](crate::Session::screen_state)), so a
-//! connection change wakes only the views that read the session, never
-//! every window.
+//! A plain value: views read it from the [`Session`](crate::Session)
+//! ([`Session::screen_state`](crate::Session::screen_state)) and observe
+//! [`Topic::Connection`](kizuna_client_engine::Topic::Connection)'s
+//! [`Watch`](crate::Watch), so a connection change wakes only the views
+//! that show it, never every window.
 
 use kizuna_client_core::backend::Status;
 

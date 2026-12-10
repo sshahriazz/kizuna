@@ -1,6 +1,7 @@
-//! A poll's [`Update`] in GPUI: topics and notices become
-//! [`SessionEvent`]s, and the engine's effects run here, with what the
-//! host supplies (the server's address, the vault, the state folder).
+//! A poll's [`Update`] in GPUI: each changed topic notifies its
+//! [`crate::Watch`] and becomes a [`SessionEvent`], notices become events,
+//! and the engine's effects run here, with what the host supplies (the
+//! server's address, the vault, the state folder).
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -13,8 +14,10 @@ use kizuna_client_store::MessageKey;
 use crate::{Announcement, Session, SessionEvent, log_warn};
 
 impl Session {
-    /// Tells views what `update` changed (each topic once, then what
-    /// happened once, in order) and runs its effects.
+    /// Tells views what `update` changed (each topic once: its watch is
+    /// notified and its event emitted; then what happened once, in order)
+    /// and runs its effects. The session itself is not notified: views
+    /// wake by topic.
     pub(crate) fn publish(&mut self, update: Update, cx: &mut Context<Self>) {
         let Update {
             topics,
@@ -22,7 +25,6 @@ impl Session {
             notices,
             next_wake: _,
         } = update;
-        let changed = !topics.is_empty() || !notices.is_empty() || !effects.is_empty();
         // What arrived live goes with its channel's change.
         let mut arrived: BTreeMap<ChannelId, Vec<MessageKey>> = BTreeMap::new();
         for notice in &notices {
@@ -52,6 +54,7 @@ impl Session {
                 Topic::Preferences => SessionEvent::Preferences,
             };
             cx.emit(event);
+            self.notify_topic(topic, cx);
         }
         for notice in notices {
             let event = match notice {
@@ -69,9 +72,6 @@ impl Session {
         }
         for effect in effects {
             self.run(effect, cx);
-        }
-        if changed {
-            cx.notify();
         }
     }
 
@@ -117,7 +117,8 @@ impl Session {
         }
     }
 
-    /// Tells screen readers `text` (`urgent`: interrupting).
+    /// Tells screen readers `text` (`urgent`: interrupting). The session is
+    /// notified: the live region observes it.
     pub fn announce(
         &mut self,
         text: impl Into<SharedString>,
@@ -133,33 +134,43 @@ impl Session {
         cx.notify();
     }
 
-    /// While "Slow down" lasts, redraws its countdown as the shown second
-    /// changes (the engine says when it starts and ends; the seconds in
-    /// between are the binding's to draw).
+    /// While "Slow down" lasts, notifies its watch each time the shown
+    /// second changes, after the start (the topic's own change) and before
+    /// the end (the engine's change again): the seconds in between are the
+    /// binding's to draw.
     fn tick_slow_down(&mut self, cx: &mut Context<Self>) {
-        if self.engine.slow_down(self.now(cx)).is_none() {
+        let Some(left) = self.engine.slow_down(self.now(cx)) else {
             self.slow_ticker = None;
             return;
-        }
+        };
         self.slow_ticker = Some(cx.spawn(async move |this, cx| {
+            let mut left = left;
             loop {
-                let left = this
+                cx.background_executor().timer(next_second(left)).await;
+                let still = this
                     .update(cx, |s, cx| {
-                        cx.notify();
-                        s.engine.slow_down(s.now(cx))
+                        let left = s.engine.slow_down(s.now(cx));
+                        if left.is_some() {
+                            s.notify_topic(Topic::SlowDown, cx);
+                        }
+                        left
                     })
                     .ok()
                     .flatten();
-                let Some(left) = left else { return };
-                // Wake as the shown second changes.
-                let step = Duration::from_nanos(u64::from(left.subsec_nanos()));
-                let step = if step.is_zero() {
-                    Duration::from_secs(1)
-                } else {
-                    step
-                };
-                cx.background_executor().timer(step).await;
+                let Some(still) = still else { return };
+                left = still;
             }
         }));
+    }
+}
+
+/// How long until the shown second (rounded up) changes, `left` before
+/// the end.
+fn next_second(left: Duration) -> Duration {
+    let step = Duration::from_nanos(u64::from(left.subsec_nanos()));
+    if step.is_zero() {
+        Duration::from_secs(1)
+    } else {
+        step
     }
 }

@@ -4500,6 +4500,7 @@ dependencies = [
  "kizuna-client-engine",
  "kizuna-client-host-native",
  "kizuna-client-store",
+ "kizuna-client-view",
 ]
 
 [[package]]

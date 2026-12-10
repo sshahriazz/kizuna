@@ -1,6 +1,7 @@
 //! A real server (slices 2.3, 3.1): starting on it with the session kept
 //! in the vault, the HTTP calls made beside the connection, and signing in
-//! and out (the engine decides; this runs what it asks).
+//! and out (the engine decides; this runs what it asks). Tests start a
+//! session standing in for one here too (`init_as_server`).
 
 use std::sync::Arc;
 
@@ -55,6 +56,50 @@ pub fn init_live(
         refresh_principal(&session, base_url, token, cx);
     }
     Ok(session)
+}
+
+/// Starts a session on `backend` standing in for a real server, signed in
+/// as a test person (tests of what live sessions do; never the app).
+#[cfg(feature = "test-support")]
+pub fn init_as_server(
+    backend: Box<dyn kizuna_client_core::backend::Backend>,
+    cx: &mut App,
+) -> Entity<Session> {
+    // A closed port: anything that would reach it fails at once.
+    init_as_server_at(backend, "http://127.0.0.1:9", cx)
+}
+
+/// [`init_as_server`], with HTTP calls (the invite preview) going to
+/// `base_url` (a test's own little server).
+#[cfg(feature = "test-support")]
+pub fn init_as_server_at(
+    backend: Box<dyn kizuna_client_core::backend::Backend>,
+    base_url: &str,
+    cx: &mut App,
+) -> Entity<Session> {
+    let account = StoredSession {
+        token: "test".into(),
+        session_id: "test-session".into(),
+        device_id: "test-device".into(),
+        principal: Principal {
+            id: "00000000-0000-7000-8000-000000000001".into(),
+            username: "ada".into(),
+            username_confirmed: true,
+            display_name: "Ada".into(),
+        },
+    };
+    let host = Host {
+        base_url: Some(base_url.to_owned()),
+        ..Host::default()
+    };
+    start(
+        backend,
+        Mode::Live {
+            account: Some(account),
+        },
+        host,
+        cx,
+    )
 }
 
 /// Where this server's people sign in (`GET /v1/identity/sign-in-config`),
