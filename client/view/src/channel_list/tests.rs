@@ -1,10 +1,20 @@
 //! The channel list's rows, grouping, words and states, on an engine with
 //! a scripted backend.
 
-use kizuna_client_core::backend::{ApiError, ChannelKind, ErrorCode, Event};
+use kizuna_client_core::backend::{ApiError, BackendError, ChannelKind, ErrorCode, Event};
+use kizuna_client_engine::retry::HOLD_MAX;
 
 use super::*;
 use crate::tests::{ask, category, channel, engine, id, list, load, now, open, ws};
+
+/// The server is down, with `words`, and names a wait longer than the
+/// engine holds a command to go again ([`HOLD_MAX`]): the engine doesn't
+/// send the fetch again by itself, so this is its answer at once.
+fn down(words: &str) -> BackendError {
+    ApiError::new(ErrorCode::Unavailable, words)
+        .with_retry_after(HOLD_MAX.saturating_mul(2))
+        .into()
+}
 
 fn model(engine: &Engine, window: Window) -> ChannelListModel {
     ChannelListModel::build(
@@ -203,10 +213,7 @@ fn before_the_first_answer_there_are_no_rows_and_a_note_says_why() {
     );
     assert_eq!(m.a11y_summary, LOADING);
 
-    s.say(Event::Reply(
-        fetch,
-        Err(ApiError::new(ErrorCode::Unavailable, "The server is down.").into()),
-    ));
+    s.say(Event::Reply(fetch, Err(down("The server is down."))));
     e.poll(now());
     let m = model(&e, Window::top(20));
     assert_eq!(m.state, ListState::Failed);
@@ -232,10 +239,7 @@ fn a_failed_refresh_keeps_the_rows_and_warns() {
     let m = model(&e, Window::top(20));
     assert!(m.refreshing);
     assert_eq!((m.state, m.note.as_ref()), (ListState::Ready, None));
-    s.say(Event::Reply(
-        fetch,
-        Err(ApiError::new(ErrorCode::Unavailable, "Down.").into()),
-    ));
+    s.say(Event::Reply(fetch, Err(down("Down."))));
     e.poll(now());
     let m = model(&e, Window::top(20));
     assert_eq!(m.state, ListState::Ready);
