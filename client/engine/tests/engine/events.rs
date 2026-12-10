@@ -261,6 +261,65 @@ fn a_signed_in_welcome_fetches_the_workspaces_and_preferences_again() {
     assert!(script.take_sent().is_empty());
 }
 
+/// C11: pushes were left out (the app fell behind, or the server said
+/// so). On the same connection, a resync asks for exactly what a new
+/// signed-in connection would, with no welcome.
+#[test]
+fn a_resync_fetches_again_what_a_signed_in_welcome_does() {
+    // Welcomed, with a channel open.
+    let opened = || {
+        let (mut e, script) = signed_in();
+        script.say(Event::Welcome(welcome(true)));
+        e.handle(
+            Intent::OpenChannel {
+                channel: ch("general"),
+            },
+            at(1),
+        );
+        e.poll(at(1));
+        script.take_sent();
+        (e, script)
+    };
+    let (mut e, script) = opened();
+    script.say(Event::Welcome(welcome(true)));
+    let welcomed = e.poll(at(2));
+    let after_welcome = script.take_sent();
+
+    let (mut e, script) = opened();
+    script.say(Event::Resync);
+    let resynced = e.poll(at(2));
+    assert!(!after_welcome.is_empty());
+    assert_eq!(script.take_sent(), after_welcome, "the same commands");
+    assert_eq!(welcomed.notices, [Notice::Welcomed(welcome(true))]);
+    assert!(resynced.notices.is_empty(), "no new connection");
+    let mut topics = welcomed.topics;
+    topics.retain(|t| *t != Topic::Connection);
+    assert_eq!(resynced.topics, topics);
+}
+
+/// Down, the next connection's welcome fetches it all; signed out, there
+/// is nothing to fetch: a resync then sends nothing.
+#[test]
+fn a_resync_while_down_or_signed_out_sends_nothing() {
+    let (mut e, script) = signed_in();
+    script.say(Event::Welcome(welcome(true)));
+    e.poll(at(1));
+    script.take_sent();
+    script.say(Event::Status(Status::Reconnecting {
+        attempt: 1,
+        retry_at: at(500),
+    }));
+    script.say(Event::Resync);
+    e.poll(at(2));
+    assert!(script.take_sent().is_empty());
+
+    let (mut e, script) = signed_out();
+    script.say(Event::Welcome(welcome(false)));
+    script.say(Event::Resync);
+    e.poll(at(1));
+    assert!(script.take_sent().is_empty());
+}
+
 #[test]
 fn update_required_shows_until_a_connection_is_taken() {
     let (mut e, script) = signed_out();

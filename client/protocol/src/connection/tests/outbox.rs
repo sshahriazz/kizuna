@@ -18,10 +18,6 @@ fn send_message() -> Command {
     })
 }
 
-fn ids(outputs: &[Output]) -> Vec<u64> {
-    commands(outputs).iter().map(|c| c.req_id).collect()
-}
-
 #[test]
 fn commands_wait_while_connecting_and_go_out_once_connected() {
     let mut rig = Rig::new();

@@ -1,0 +1,119 @@
+//! The socket thread's events on their way to the app (C11, plan step
+//! C3.4): a bounded queue that the app takes whole at each poll. When the
+//! app falls behind and the queue is full, pushes stop going in and the
+//! next take ends with [`Event::Resync`]: the engine asks the server again
+//! for what it holds, instead of the queue growing.
+//!
+//! Past [`HANDOVER_LIMIT`] events:
+//!
+//! - **Pushes are left out** ([`Event::Pushed`]). Each is a change to
+//!   something the server can be asked for again, and the resync asks for
+//!   all of it, as a new connection does. However many were left out, the
+//!   take ends with one resync.
+//! - **A round trip takes the place of the one before it:** a `Connected`
+//!   right after a `Connected` only carries a newer round trip.
+//! - **Everything else still goes in.** Answers ([`Event::Reply`], and
+//!   [`Event::Queued`] before one): the engine waits for each, and there
+//!   is one per command it sent (the connection holds at most
+//!   `MAX_UNANSWERED` unanswered). The connection's own changes (welcome,
+//!   reconnecting, update required, signed out): a few per reconnect, and
+//!   the engine acts on each one (an announcement, the outbox going out, an
+//!   account forgotten), so none may be merged away.
+//!
+//! The server's `Control.Resync` (the connection's [`Event::Resync`]) is
+//! the same news as falling behind: it marks the take and is never queued,
+//! so the two together still make one resync. Coming last, the resync's
+//! fetches are answered with the server's state after every push left out.
+
+use std::collections::VecDeque;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use kizuna_client_core::backend::{Event, Status};
+
+use super::{FromConn, HANDOVER_LIMIT};
+
+/// The queue, shared by the socket thread ([`Handover::put`]) and the app
+/// ([`Handover::take`]).
+#[derive(Default)]
+pub(super) struct Handover(Mutex<Queue>);
+
+#[derive(Default)]
+struct Queue {
+    /// Oldest first.
+    events: VecDeque<FromConn>,
+    /// The next take ends with a resync: pushes were left out since the
+    /// last one, or the server said so.
+    resync: bool,
+}
+
+impl Handover {
+    /// From the socket thread: `from`, unless it is left out (see the
+    /// module docs).
+    pub(super) fn put(&self, from: FromConn) {
+        self.lock().put(from);
+    }
+
+    /// For the app: everything handed over since the last take, oldest
+    /// first, and whether to resync after it.
+    pub(super) fn take(&self) -> (VecDeque<FromConn>, bool) {
+        let mut queue = self.lock();
+        let events = std::mem::take(&mut queue.events);
+        (events, std::mem::take(&mut queue.resync))
+    }
+
+    /// Each change under the lock is one whole put or take, so a panic
+    /// elsewhere while it was held leaves the queue as it should be.
+    fn lock(&self) -> MutexGuard<'_, Queue> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Queue {
+    fn put(&mut self, from: FromConn) {
+        let full = self.events.len() >= HANDOVER_LIMIT;
+        if is_resync(&from) || (full && is_push(&from)) {
+            self.resync = true;
+            return;
+        }
+        if full && is_round_trip(&from) && self.events.back().is_some_and(is_round_trip) {
+            self.events.pop_back();
+        }
+        self.events.push_back(from);
+    }
+}
+
+/// The event `from` carries, if it is one.
+fn event(from: &FromConn) -> Option<&Event> {
+    match from {
+        FromConn::Event(event) => Some(event),
+        FromConn::Reconnecting { .. } | FromConn::SignedOut { .. } => None,
+    }
+}
+
+fn is_resync(from: &FromConn) -> bool {
+    event(from).is_some_and(|e| matches!(e, Event::Resync))
+}
+
+fn is_push(from: &FromConn) -> bool {
+    event(from).is_some_and(|e| matches!(e, Event::Pushed(_)))
+}
+
+/// A round trip measured: connected, as before or newly.
+fn is_round_trip(from: &FromConn) -> bool {
+    event(from).is_some_and(|e| matches!(e, Event::Status(Status::Connected { .. })))
+}
+
+#[cfg(test)]
+impl Handover {
+    /// Whether the answer to command `id` is handed over and not taken
+    /// yet (tests: everything the server wrote before it is in by then,
+    /// or left out).
+    pub(super) fn holds_answer(&self, id: kizuna_client_core::backend::CommandId) -> bool {
+        self.lock().events.iter().any(|from| {
+            event(from).is_some_and(|e| matches!(e, Event::Reply(answered, _) if *answered == id))
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests;

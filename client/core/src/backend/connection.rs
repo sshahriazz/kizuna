@@ -221,4 +221,11 @@ pub enum Event {
     SignedOut(SignedOutReason),
     /// The server pushed something.
     Pushed(Push),
+    /// Pushes were left out: the app fell behind its connection (a live
+    /// backend holds a bounded number between polls), or the server's
+    /// queue for this session overflowed (`Control.Resync`). What the app
+    /// holds may be stale, so it asks the server again for all of it, as
+    /// on a new connection (C11). Answers are never left out; it comes
+    /// last in its poll, once however many pushes were.
+    Resync,
 }

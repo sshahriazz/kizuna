@@ -183,13 +183,15 @@ fn a_new_session_reconnects_at_once() {
     assert_eq!(reconnecting(&rig.lose()).0, 2);
 }
 
+/// C11: the server skipped events for this session (its queue was full);
+/// the app catches up, and the connection goes on as it was.
 #[test]
-fn resync_and_rate_limited_are_not_acted_on_yet() {
+fn resync_is_passed_on_and_rate_limited_is_not_acted_on_yet() {
     let mut rig = Rig::new();
     rig.admit();
-    assert!(
-        rig.say(control(control::Action::Resync(Resync::default())))
-            .is_empty()
+    assert_eq!(
+        rig.say(control(control::Action::Resync(Resync::default()))),
+        [Output::Event(Box::new(Event::Resync))]
     );
     let limited = control(control::Action::RateLimited(RateLimited::default()));
     assert!(rig.say(limited).is_empty());

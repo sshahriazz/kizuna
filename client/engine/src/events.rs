@@ -37,6 +37,7 @@ impl Engine {
             }
             Event::SignedOut(reason) => self.server_signed_out(reason),
             Event::Pushed(push) => self.pushed(push, now),
+            Event::Resync => self.resynced(now),
         }
     }
 
@@ -192,9 +193,30 @@ impl Engine {
         self.update_required = None;
         self.topics.mark(Topic::Connection);
         self.notices.push(Notice::Welcomed(info));
-        if !signed_in {
-            return;
+        if signed_in {
+            self.catch_up(now);
         }
+    }
+
+    /// Pushes were left out (C11: this app fell behind its connection, or
+    /// the server's queue for it overflowed): it starts from the server's
+    /// state again, as a new connection does. Only while signed in and
+    /// connected: signed out there is nothing to fetch, and while down the
+    /// next connection's welcome fetches it all anyway.
+    fn resynced(&mut self, now: Moment) {
+        let signed_in = self
+            .server
+            .as_ref()
+            .is_some_and(|s| s.principal_id.is_some());
+        if signed_in && self.status.is_connected() {
+            self.catch_up(now);
+        }
+    }
+
+    /// From the server's state again, on a signed-in connection (each new
+    /// one, and a resync): the lists this device holds are asked for
+    /// again, it is live again for what is open, and its channels catch up.
+    fn catch_up(&mut self, now: Moment) {
         self.fetch_workspaces(now);
         self.fetch_preferences(now);
         if self.sessions.wanted() {

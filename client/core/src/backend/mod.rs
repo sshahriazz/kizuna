@@ -141,7 +141,9 @@ pub trait Backend {
     /// ([`NOT_RESENT`]); one still on its way is left to its first answer.
     fn resend(&mut self, id: CommandId, command: Command, now: Moment);
 
-    /// What happened up to `now`, oldest first.
+    /// What happened up to `now`, oldest first. A live backend keeps a
+    /// bounded number of events between polls: past it, pushes are left
+    /// out and the poll ends with [`Event::Resync`] (C11).
     fn poll(&mut self, now: Moment) -> Vec<Event>;
 
     /// When [`Backend::poll`] next has something (a reply, a reconnect

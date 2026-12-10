@@ -14,6 +14,7 @@ use kizuna_contract_envelope::{
 use super::{Closed, Connection, Entropy, Output, PING_BIT, Socket};
 use crate::wire::ClientInfo;
 
+mod bounds;
 mod control_frames;
 mod opening;
 mod outbox;
@@ -192,6 +193,11 @@ fn commands(outputs: &[Output]) -> Vec<WireCommand> {
             _ => None,
         })
         .collect()
+}
+
+/// The ids of the app's commands written among `outputs`, in order.
+fn ids(outputs: &[Output]) -> Vec<u64> {
+    commands(outputs).iter().map(|c| c.req_id).collect()
 }
 
 /// The idempotency key command `id` goes with.

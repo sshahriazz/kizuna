@@ -1,0 +1,68 @@
+//! The app's commands: written now on an open connection, else waiting in
+//! the outbox; at most [`MAX_UNANSWERED`](super::MAX_UNANSWERED) of them
+//! unanswered, and one more refused at once (C11).
+
+use kizuna_client_core::backend::{Command, CommandId, Event, Refusal};
+use kizuna_contract_envelope::Frame;
+
+use super::{Connection, Phase};
+use crate::wire;
+
+impl Connection {
+    /// Sends command `id`: now when connected, else it waits in the outbox
+    /// ([`Event::Queued`]). One already waiting or on its way is left to
+    /// its first answer. Refused at once ([`Refusal::NotConnected`]) after
+    /// [`Connection::stop`], or when
+    /// [`MAX_UNANSWERED`](super::MAX_UNANSWERED) commands are unanswered
+    /// already.
+    pub fn send(&mut self, id: CommandId, command: Command) {
+        let full = self.outbox.len() + self.in_flight.len() >= self.max_unanswered;
+        match &self.phase {
+            Phase::Done => self.refuse(id),
+            _ if self.waiting(id) => {}
+            _ if full => self.refuse(id),
+            Phase::Open(session) => {
+                let socket = session.socket();
+                let frame = self.command_frame(id, &command);
+                self.in_flight.insert(id, command);
+                self.write(socket, &frame);
+            }
+            Phase::Opening { .. } | Phase::Waiting { .. } | Phase::Stopped => {
+                self.outbox.insert(id, command);
+                self.emit(Event::Queued(id));
+            }
+        }
+    }
+
+    /// Retry (slice 6.3): command `id` again, under its own id, so with
+    /// its own idempotency key, as [`Connection::send`] does. That the id
+    /// was ever sent is the caller's to check (it numbers the commands).
+    pub fn resend(&mut self, id: CommandId, command: Command) {
+        self.send(id, command);
+    }
+
+    /// Command `id` on the wire, with its idempotency key.
+    pub(super) fn command_frame(&self, id: CommandId, command: &Command) -> Frame {
+        let mut key = self.key_prefix.to_vec();
+        key.extend_from_slice(&id.to_be_bytes());
+        wire::command_frame(id, Some(key), command)
+    }
+
+    /// Lifts or lowers [`MAX_UNANSWERED`](super::MAX_UNANSWERED) (tests).
+    #[cfg(test)]
+    pub(super) fn set_max_unanswered(&mut self, max: usize) {
+        self.max_unanswered = max;
+    }
+
+    /// Waits for the connection: a command already waiting or on its way
+    /// (sent again under its id) is left to its first answer. Two lookups,
+    /// so a send costs the same however full the outbox is.
+    fn waiting(&self, id: CommandId) -> bool {
+        self.in_flight.contains_key(&id) || self.outbox.contains_key(&id)
+    }
+
+    /// Command `id` didn't go, and won't: nothing was sent.
+    fn refuse(&mut self, id: CommandId) {
+        self.emit(Event::Reply(id, Err(Refusal::NotConnected.into())));
+    }
+}

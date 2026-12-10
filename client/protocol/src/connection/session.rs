@@ -7,7 +7,7 @@ use std::time::Duration;
 use kizuna_client_core::backend::{BackendError, Command, Event, Push, Reply, ServerInfo, Status};
 use kizuna_client_core::time::Moment;
 use kizuna_contract_envelope::v1::{control, reply};
-use kizuna_contract_envelope::{Body, Heartbeat, decode, frame};
+use kizuna_contract_envelope::{Body, Control, Heartbeat, decode, frame};
 
 use super::jitter::Jitter;
 use super::{Connection, End, Output, PING_BIT, Phase, Socket};
@@ -76,16 +76,14 @@ impl Connection {
         self.end(end, now);
     }
 
-    /// Welcomed: unanswered commands go again (same ids, same keys, in id
-    /// order), then the outbox's, and the heartbeats start.
+    /// Welcomed: unanswered commands go again (same ids, same keys) with
+    /// the outbox's, all in id order, and the heartbeats start.
     fn welcomed(&mut self, socket: Socket, info: ServerInfo, rtt: Duration, now: Moment) {
         self.attempt = 0;
         let heartbeat = info.heartbeat_interval;
         self.emit(Event::Welcome(info));
         self.emit(Event::Status(Status::Connected { rtt }));
-        while let Some((id, command)) = self.outbox.pop_front() {
-            self.in_flight.insert(id, command);
-        }
+        self.in_flight.append(&mut self.outbox);
         let pending: Vec<_> = self
             .in_flight
             .iter()
@@ -127,6 +125,11 @@ impl Connection {
                     self.emit(Event::Reply(answer.req_id, result));
                 }
             }
+            // The server skipped events for this session: the app catches
+            // up; the connection goes on.
+            Some(Body::Control(Control {
+                action: Some(control::Action::Resync(_)),
+            })) => self.emit(Event::Resync),
             Some(Body::Control(c)) => {
                 if let Some(end) = control_end(c.action, &mut self.jitter) {
                     self.let_go(Output::Close(socket));
@@ -196,8 +199,9 @@ impl Connection {
     }
 }
 
-/// What a `Control` frame ends, if anything (`None`: nothing this build
-/// acts on, `Resync` until its slice).
+/// What a `Control` frame ends, if anything (`None`: nothing to end;
+/// `Resync` ends nothing, the open connection passes it on, and
+/// `RateLimited` isn't acted on yet).
 fn control_end(action: Option<control::Action>, jitter: &mut Jitter) -> Option<End> {
     match action? {
         control::Action::Reconnect(r) => Some(End::Lost(Some(jitter.spread(r.after_ms)))),

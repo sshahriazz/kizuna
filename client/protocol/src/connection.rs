@@ -19,7 +19,9 @@
 //!   wait.
 //! - **Outbox:** commands sent while not connected are `Queued` and go out
 //!   once it is; commands without an answer when the connection dropped go
-//!   again, with the same idempotency key (the run's prefix ‖ the id).
+//!   again, with the same idempotency key (the run's prefix ‖ the id). At
+//!   most [`MAX_UNANSWERED`] wait or are on their way: one more is refused
+//!   at once, never queued (C11).
 //! - **Retry** ([`Connection::resend`], slice 6.3): a command the server
 //!   refused goes again under its own id, so with its own key: a send that
 //!   did commit (its answer lost) is answered with its first result.
@@ -29,6 +31,9 @@
 //!   ([`Connection::set_session`], which reconnects at once). A token the
 //!   server no longer takes (`Control.SignedOut`) brings
 //!   [`Event::SignedOut`], and it connects again signed out (ping only).
+//! - **Resync:** the server's queue for this session overflowed and it
+//!   skipped events (`Control.Resync`): [`Event::Resync`], and the app
+//!   asks again for what it holds; the connection stays as it is.
 //!
 //! Each socket it asks for has its own [`Socket`] id; what the host says
 //! about a socket it has already let go of is ignored.
@@ -37,7 +42,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
 use std::time::Duration;
 
-use kizuna_client_core::backend::{Command, CommandId, Event, Refusal, SignedOutReason, Status};
+use kizuna_client_core::backend::{Command, CommandId, Event, SignedOutReason, Status};
 use kizuna_client_core::time::Moment;
 use kizuna_contract_envelope::{Frame, encode};
 
@@ -45,6 +50,7 @@ use self::jitter::Jitter;
 pub use self::jitter::{BACKOFF_BASE, BACKOFF_MAX, backoff_ceiling};
 use crate::wire::{self, ClientInfo};
 
+mod commands;
 mod jitter;
 mod session;
 
@@ -58,6 +64,21 @@ pub const GOODBYE_TIMEOUT: Duration = Duration::from_secs(1);
 /// The connection's own pings (round trip) have this bit in their id, so
 /// they never meet the app's commands.
 pub const PING_BIT: u64 = 1 << 63;
+
+/// The most commands the connection holds unanswered: waiting in its
+/// outbox, or sent and not answered yet. One more is refused at once by
+/// [`Connection::send`] (`Refusal::NotConnected`: nothing went, Retry
+/// offered), so the outbox can't grow without end while the connection is
+/// down or the server stops answering (C11).
+///
+/// What the engine has unanswered at once is a few dozen commands: on each
+/// signed-in connection its lists, each open workspace's channels, the
+/// subscription, the resync and a page per open channel; plus the sends
+/// written while offline, one every few seconds at most. 1,024 is far past
+/// that. A command is a few ids, except a send, which carries its body (at
+/// most `BODY_MAX`, 8,000 characters: ≤ 32 KB): typically well under 1 MB
+/// held, ~32 MB if every one were a send of the longest body.
+pub const MAX_UNANSWERED: usize = 1_024;
 
 /// One socket the connection asked the host to open. Ids only grow, so a
 /// socket let go of is never confused with the next.
@@ -145,10 +166,13 @@ pub struct Connection {
     phase: Phase,
     /// Failed attempts in a row (the backoff's exponent).
     attempt: u32,
-    /// Not sent yet, oldest first.
-    outbox: VecDeque<(CommandId, Command)>,
+    /// Not sent yet, by id: they go out with the unanswered, in id order.
+    /// Keyed, so "already waiting?" is a lookup, not a scan per send.
+    outbox: BTreeMap<CommandId, Command>,
     /// Sent and not answered: sent again on the next connection.
     in_flight: BTreeMap<CommandId, Command>,
+    /// [`MAX_UNANSWERED`]; tests lift it.
+    max_unanswered: usize,
     key_prefix: [u8; 8],
     jitter: Jitter,
     /// The last socket asked for.
@@ -184,8 +208,9 @@ impl Connection {
             session_token,
             phase: Phase::Done,
             attempt: 0,
-            outbox: VecDeque::new(),
+            outbox: BTreeMap::new(),
             in_flight: BTreeMap::new(),
+            max_unanswered: MAX_UNANSWERED,
             key_prefix: entropy.key_prefix,
             jitter: Jitter::new(entropy.jitter_seed),
             last_socket: 0,
@@ -313,35 +338,6 @@ impl Connection {
         self.end(End::Lost(after), now);
     }
 
-    /// Sends command `id`: now when connected, else it waits in the outbox
-    /// ([`Event::Queued`]). One already waiting or on its way is left to
-    /// its first answer. After [`Connection::stop`], refused at once.
-    pub fn send(&mut self, id: CommandId, command: Command) {
-        if self.waiting(id) && !matches!(self.phase, Phase::Done) {
-            return;
-        }
-        match &self.phase {
-            Phase::Open(session) => {
-                let socket = session.socket();
-                let frame = self.command_frame(id, &command);
-                self.in_flight.insert(id, command);
-                self.write(socket, &frame);
-            }
-            Phase::Done => self.emit(Event::Reply(id, Err(Refusal::NotConnected.into()))),
-            Phase::Opening { .. } | Phase::Waiting { .. } | Phase::Stopped => {
-                self.outbox.push_back((id, command));
-                self.emit(Event::Queued(id));
-            }
-        }
-    }
-
-    /// Retry (slice 6.3): command `id` again, under its own id, so with
-    /// its own idempotency key, as [`Connection::send`] does. That the id
-    /// was ever sent is the caller's to check (it numbers the commands).
-    pub fn resend(&mut self, id: CommandId, command: Command) {
-        self.send(id, command);
-    }
-
     /// Connect as `token` from now on (`None`: signed out): an open
     /// connection, or one opening, starts again at once.
     pub fn set_session(&mut self, token: Option<String>, now: Moment) {
@@ -440,19 +436,6 @@ impl Connection {
                 self.phase = Phase::Waiting { until };
             }
         }
-    }
-
-    /// Waits for the connection: a command already waiting or on its way
-    /// (sent again under its id) is left to its first answer.
-    fn waiting(&self, id: CommandId) -> bool {
-        self.in_flight.contains_key(&id) || self.outbox.iter().any(|(queued, _)| *queued == id)
-    }
-
-    /// Command `id` on the wire, with its idempotency key.
-    fn command_frame(&self, id: CommandId, command: &Command) -> Frame {
-        let mut key = self.key_prefix.to_vec();
-        key.extend_from_slice(&id.to_be_bytes());
-        wire::command_frame(id, Some(key), command)
     }
 
     fn write(&mut self, socket: Socket, frame: &Frame) {

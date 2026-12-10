@@ -16,6 +16,10 @@
 //!   over through a channel, and takes the events back at
 //!   [`Backend::poll`]; [`Backend::news`] wakes it when there are some. A
 //!   retried command with an id never sent is refused here.
+//! - **The way back is bounded** (`handover`, C11): at most
+//!   [`HANDOVER_LIMIT`] events wait for the app. Past it pushes are left
+//!   out, never answers, and the next poll ends with [`Event::Resync`], so
+//!   the engine asks the server again instead of the queue growing.
 //! - **Signed out:** only the session last set is reported. A
 //!   `SignedOut` about an earlier token (the connection before a sign-in,
 //!   heard after it) is dropped here: only the connection knows which
@@ -28,12 +32,13 @@
 //!
 //! [`Connection`]: kizuna_client_protocol::connection::Connection
 
-use std::sync::{Arc, mpsc as std_mpsc};
+use std::sync::Arc;
 use std::time::Instant;
 
 use tokio::sync::{Notify, mpsc};
 
 use self::driver::Driver;
+use self::handover::Handover;
 use crate::gateway::{client_info, endpoint, ws_url};
 use kizuna_client_core::backend::{
     Backend, Command, CommandId, Event, Refusal, SignedOutReason, Status,
@@ -41,7 +46,22 @@ use kizuna_client_core::backend::{
 use kizuna_client_core::time::Moment;
 
 mod driver;
+mod handover;
 mod socket;
+
+/// The most events waiting for the app ([`Backend::poll`]) before pushes
+/// are left out and the next poll resyncs (C11).
+///
+/// The app takes them all at each poll, so this is what arrives while the
+/// main thread is busy elsewhere: a very busy account hears tens of events
+/// a second, so 1,024 is many seconds of a stalled window, and a
+/// reconnect's answers come to a few dozen. A push is a few hundred bytes
+/// held (a message with its ids and words): ~0.5 MB when full, typically;
+/// the worst case, every one a message of the longest body quoting
+/// another, is ~64 MB. Past it, one resync costs the fetches of a
+/// reconnect, so erring small is cheap. (O1's resume replays up to 2,000
+/// events at once; revisit the number with it.)
+pub const HANDOVER_LIMIT: usize = 1_024;
 
 /// From the app to the socket thread.
 enum ToConn {
@@ -57,7 +77,7 @@ enum ToConn {
 /// and ends its thread.
 pub struct LiveBackend {
     to_conn: mpsc::UnboundedSender<ToConn>,
-    events: std_mpsc::Receiver<FromConn>,
+    handover: Arc<Handover>,
     news: Arc<Notify>,
     status: Status,
     next_id: CommandId,
@@ -99,10 +119,10 @@ impl LiveBackend {
         let url = ws_url(base_url)?;
         endpoint(&url)?;
         let (to_conn, rx) = mpsc::unbounded_channel();
-        let (tx, events) = std_mpsc::channel();
+        let handover = Arc::new(Handover::default());
         let news = Arc::new(Notify::new());
         let out = Out {
-            tx,
+            handover: handover.clone(),
             news: news.clone(),
         };
         let driver = Driver::new(
@@ -122,7 +142,7 @@ impl LiveBackend {
             .map_err(|e| format!("can't start the connection ({e})"))?;
         Ok(Self {
             to_conn,
-            events,
+            handover,
             news,
             status: Status::Connecting,
             next_id: 1,
@@ -157,9 +177,14 @@ impl Backend for LiveBackend {
     fn poll(&mut self, now: Moment) -> Vec<Event> {
         let mut events = std::mem::take(&mut self.local);
         let read = Instant::now();
-        let from_conn: Vec<FromConn> = self.events.try_iter().collect();
+        let (from_conn, resync) = self.handover.take();
         for from in from_conn {
             events.extend(from.at(now, read, &mut self.session));
+        }
+        // Pushes were left out (or the server said so): last, once, after
+        // every answer kept.
+        if resync {
+            events.push(Event::Resync);
         }
         for event in &events {
             if let Event::Status(status) = event {
@@ -231,7 +256,7 @@ impl FromConn {
 
 /// Events to the app, and the nudge to come and get them.
 struct Out {
-    tx: std_mpsc::Sender<FromConn>,
+    handover: Arc<Handover>,
     news: Arc<Notify>,
 }
 
@@ -252,8 +277,26 @@ impl Out {
     }
 
     fn hand_over(&self, from: FromConn) {
-        let _ = self.tx.send(from);
+        self.handover.put(from);
         self.news.notify_one();
+    }
+}
+
+#[cfg(test)]
+impl LiveBackend {
+    /// No thread: what the test puts in `handover` is what it polls, and
+    /// what it sends goes nowhere (refused). `session`: the one last set.
+    fn on(handover: Arc<Handover>, session: Option<String>) -> Self {
+        let (to_conn, _) = mpsc::unbounded_channel();
+        Self {
+            to_conn,
+            handover,
+            news: Arc::new(Notify::new()),
+            status: Status::Connecting,
+            next_id: 1,
+            local: Vec::new(),
+            session,
+        }
     }
 }
 
@@ -268,3 +311,7 @@ mod tests;
 #[cfg(test)]
 #[path = "live_backend_signed_in_tests.rs"]
 mod signed_in_tests;
+
+#[cfg(test)]
+#[path = "live_backend_burst_tests.rs"]
+mod burst_tests;

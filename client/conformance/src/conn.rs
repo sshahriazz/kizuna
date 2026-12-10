@@ -151,7 +151,9 @@ impl Conn {
                 Event::Pushed(push) => self.heard.push(push),
                 Event::SignedOut(reason) => self.signed_out = Some(reason),
                 Event::UpdateRequired { .. } => self.update_required = true,
-                Event::Status(_) | Event::Queued(_) | Event::Welcome(_) => {}
+                // `Resync`: pushes left out (C11). The harness polls far
+                // more often than the live backend's bound fills.
+                Event::Status(_) | Event::Queued(_) | Event::Welcome(_) | Event::Resync => {}
             }
         }
     }
