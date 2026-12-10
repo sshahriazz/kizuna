@@ -201,8 +201,8 @@ fn members_leave_and_are_kicked_like_the_server_s() {
     };
     assert_eq!(
         (gone.departure, gone.reason.as_str(), gone.member_count),
-        (Departure::Kicked, "Spam", 0),
-        "not a member: nothing counted"
+        (Departure::Kicked, "", 0),
+        "not a member: nothing changed, nothing counted (as the server)"
     );
 
     // Leaving: not the owner; the workspace goes from the list.

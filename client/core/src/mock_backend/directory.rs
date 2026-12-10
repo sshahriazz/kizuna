@@ -16,16 +16,16 @@ use crate::mock::ME_ID;
 
 impl MockBackend {
     /// A workspace made as the server would: the name checked the same
-    /// way, owned by the mock person, with #general.
+    /// way (before who may), owned by the mock person, with #general.
     pub(super) fn create_workspace(
         &mut self,
         name: &str,
         kind: WorkspaceKind,
     ) -> Result<DirectoryReply, ApiError> {
+        let name = kizuna_contract_directory::workspace_name(name).map_err(invalid)?;
         if !self.policy.may_create {
             return Err(forbidden(kizuna_contract_directory::ADMINS_ONLY));
         }
-        let name = kizuna_contract_directory::workspace_name(name).map_err(invalid)?;
         let now_ms = self.now_ms;
         let base =
             kizuna_contract_directory::slug_base(&name).unwrap_or_else(|| "workspace".into());
@@ -85,7 +85,9 @@ impl MockBackend {
             channels: structure
                 .channels
                 .iter()
-                .filter(|(c, _)| channel_list == ChannelList::All || c.joined)
+                .filter(|(c, posters)| {
+                    sees(admin, *posters) && (channel_list == ChannelList::All || c.joined)
+                })
                 .map(|(c, posters)| as_seen(&w, c, *posters))
                 .collect(),
             channel_list,
@@ -96,8 +98,10 @@ impl MockBackend {
         Ok(ConversationReply::Channels(list))
     }
 
-    /// A text channel made as the server makes one, at the end of its
-    /// category.
+    /// A channel made as the server makes one (text or forum; private:
+    /// the mock person's alone), at the end of its category. Checked in
+    /// the server's order: membership, permission, kind, name, topic,
+    /// category, taken.
     pub(super) fn create_channel(
         &mut self,
         workspace: WorkspaceId,
@@ -115,10 +119,8 @@ impl MockBackend {
         if !conversation::CREATABLE_KINDS.contains(&kind.to_wire()) {
             return Err(invalid(conversation::KIND_NOT_YET));
         }
-        if private {
-            return Err(invalid(conversation::NO_PRIVATE_YET));
-        }
         let name = conversation::channel_name(name).map_err(invalid)?;
+        let topic = topic.trim();
         if topic.chars().count() > conversation::TOPIC_MAX {
             return Err(invalid(crate::backend::channels::TOPIC_TOO_LONG));
         }
@@ -147,10 +149,12 @@ impl MockBackend {
             kind,
             category_id: category,
             name,
-            topic: topic.trim().to_owned(),
+            topic: topic.to_owned(),
             position,
-            member_count: w.member_count,
-            is_private: false,
+            // A private channel's people: its maker alone (no first
+            // people asked for).
+            member_count: if private { 1 } else { w.member_count },
+            is_private: private,
             created_by: Some(ME_ID),
             created_at_ms: self.now_ms,
             can_post: true,
@@ -177,12 +181,13 @@ impl MockBackend {
         let name = conversation::category_name(name).map_err(invalid)?;
         let structure = structure_of(&mut self.channels, &mut self.rng, &w);
         let folded = name.to_lowercase();
-        if let Some(have) = structure
+        if structure
             .categories
             .iter()
-            .find(|c| c.name.to_lowercase() == folded)
+            .any(|c| c.name.to_lowercase() == folded)
         {
-            return Err(invalid(&conversation::category_taken(&have.name)));
+            // In the asked words, as the server says it.
+            return Err(invalid(&conversation::category_taken(&name)));
         }
         let made = Category {
             id: new_id(&mut self.rng),
@@ -208,14 +213,15 @@ impl MockBackend {
         max_uses: u32,
     ) -> Result<DirectoryReply, ApiError> {
         use kizuna_contract_directory::invites::{EXPIRY_CHOICES, MAX_USES_CHOICES, code_from};
-        let Some(w) = self.workspaces.iter().find(|w| w.id == workspace).cloned() else {
-            return Err(forbidden(kizuna_contract_directory::NO_INVITES));
-        };
+        // The choices first, as the server checks them.
         if !EXPIRY_CHOICES.contains(&expires_in_s) || !MAX_USES_CHOICES.contains(&max_uses) {
             return Err(invalid(
                 "Choose how long the invite lasts and how many can use it from the lists.",
             ));
         }
+        let Some(w) = self.workspaces.iter().find(|w| w.id == workspace).cloned() else {
+            return Err(forbidden(kizuna_contract_directory::NO_INVITES));
+        };
         let now = self.now_ms;
         let made = Invite {
             code: code_from(self.rng.u64(..).to_le_bytes()),
@@ -251,6 +257,10 @@ impl MockBackend {
     /// must still work, and its use is counted.
     pub(super) fn accept_invite(&mut self, code: &str) -> Result<DirectoryReply, ApiError> {
         let code = canonical(code)?;
+        // A personal invite to the mock person is a code like any other.
+        if let Some(joined) = self.accept_personal(&code) {
+            return Ok(joined);
+        }
         let (invite, workspace) = self
             .invites
             .iter_mut()
@@ -308,7 +318,8 @@ pub(super) fn structure_of<'a>(
         .or_insert_with(|| Structure::template(w, rng))
 }
 
-fn canonical(code: &str) -> Result<String, ApiError> {
+/// `code` as the server keeps it, or its refusal (`INVALID`, why).
+pub(super) fn canonical(code: &str) -> Result<String, ApiError> {
     use kizuna_contract_directory::invites::{Parsed, parse};
     match parse(code) {
         Parsed::Code(c) => Ok(c),
@@ -357,6 +368,17 @@ pub(super) fn is_admin(w: &Workspace) -> bool {
     w.owner_id == ME_ID
 }
 
+/// Whether someone sees a channel whose posters are `posters`: a
+/// community's #moderators only Admins (and moderators) see.
+pub(super) fn sees(admin: bool, posters: Posters) -> bool {
+    admin || posters != Posters::ModeratorsOnly
+}
+
+/// Whether someone may post in a channel whose posters are `posters`.
+pub(super) fn may_post(admin: bool, posters: Posters) -> bool {
+    admin || posters == Posters::Everyone
+}
+
 /// Who holds `create_channels`: Admins; in a team, every member too.
 fn may_create_channels(w: &Workspace) -> bool {
     is_admin(w) || w.kind == WorkspaceKind::Team
@@ -367,9 +389,17 @@ fn may_create_channels(w: &Workspace) -> bool {
 pub(super) fn as_seen(w: &Workspace, c: &Channel, posters: Posters) -> Channel {
     let admin = is_admin(w);
     Channel {
-        member_count: w.member_count,
-        can_post: admin || posters == Posters::Everyone,
+        // A private channel counts its own members; the others, everyone.
+        member_count: if c.is_private {
+            c.member_count
+        } else {
+            w.member_count
+        },
+        can_post: may_post(admin, posters),
         can_mention_everyone: admin,
+        // Only a list of joined channels (a team's) says joined; a
+        // community's says none is (as the server's: C32).
+        joined: c.joined && ChannelList::default_for(w.kind) == ChannelList::Joined,
         ..c.clone()
     }
 }
@@ -423,6 +453,25 @@ impl Structure {
                         channels.push((channel(rng, name, Some(category.id), at), *posters));
                     }
                     categories.push(category);
+                }
+                // Its moderators' private channel, at the end of its
+                // category (5.2), with no members of its own: Admins
+                // and moderators see it by their role.
+                let (inside, (name, posters)) = conversation::COMMUNITY_PRIVATE;
+                if let Some(category) = categories.iter().find(|c| c.name == inside) {
+                    let at = channels
+                        .iter()
+                        .filter(|(c, _)| c.category_id == Some(category.id))
+                        .count();
+                    let mut private = channel(
+                        rng,
+                        name,
+                        Some(category.id),
+                        i32::try_from(at).unwrap_or(i32::MAX),
+                    );
+                    private.is_private = true;
+                    private.member_count = 0;
+                    channels.push((private, posters));
                 }
             }
         }

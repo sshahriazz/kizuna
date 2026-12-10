@@ -167,21 +167,22 @@ impl MockBackend {
     }
 
     /// `identity.subscribe_presence`: watch exactly these from now on;
-    /// the answer is each one's presence now (unknown ids left out).
+    /// the answer is each one's presence now, by id as the server lists
+    /// them (unknown ids left out). The limit counts what was asked.
     pub(super) fn subscribe_presence(
         &mut self,
         asked: &[PersonId],
     ) -> Result<IdentityReply, ApiError> {
+        if asked.len() > presence::WATCH_MAX {
+            return Err(invalid(presence::TOO_MANY_PEOPLE));
+        }
         let mut watched: Vec<PersonId> = Vec::new();
         for id in asked {
             if !watched.contains(id) {
                 watched.push(*id);
             }
         }
-        if watched.len() > presence::WATCH_MAX {
-            return Err(invalid(presence::TOO_MANY_PEOPLE));
-        }
-        let now: Vec<Presence> = watched
+        let mut now: Vec<Presence> = watched
             .iter()
             .filter_map(|id| {
                 if *id == self.people.me.id {
@@ -191,6 +192,7 @@ impl MockBackend {
                 }
             })
             .collect();
+        now.sort_by_key(|p| p.person);
         self.people.watched = watched;
         Ok(IdentityReply::Presences(now))
     }

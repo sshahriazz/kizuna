@@ -80,6 +80,12 @@ zeroize.workspace = true
 fastrand.workspace = true
 kizuna-contract-authz = { workspace = true, features = ["testing"] }
 kizuna-module-crypto = { workspace = true, features = ["testing"] }
+# The conformance harness (C32): the client's scenarios, run against this
+# server through the desktop's own live connection
+# (`gateway::tests::socket::conformance`).
+kizuna-client-conformance.workspace = true
+kizuna-client-core.workspace = true
+kizuna-client-host-native.workspace = true
 # Drafts as the apps write them, for the export's test.
 kizuna-rich-text.workspace = true
 opentelemetry_sdk.workspace = true

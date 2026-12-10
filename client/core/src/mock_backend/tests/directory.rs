@@ -205,12 +205,14 @@ fn sessions_are_listed_this_device_first_and_revoked() {
         Command::Identity(IdentityCommand::RevokeSessions(RevokeTarget::One(phone))),
         t,
     );
+    // This connection hears the session end (C32: as the server tells
+    // every session of the person's).
     assert_eq!(
         b.poll(t + BASE_RTT),
-        [Event::Reply(
-            one,
-            Ok(Reply::Identity(IdentityReply::SessionsRevoked(1)))
-        )]
+        [
+            Event::Reply(one, Ok(Reply::Identity(IdentityReply::SessionsRevoked(1)))),
+            Event::Pushed(crate::backend::Push::SessionRevoked { id: phone })
+        ]
     );
     let again = b.send(
         Command::Identity(IdentityCommand::RevokeSessions(RevokeTarget::One(phone))),
@@ -243,13 +245,19 @@ fn sessions_are_listed_this_device_first_and_revoked() {
         Command::Identity(IdentityCommand::RevokeSessions(RevokeTarget::AllOthers)),
         t,
     );
+    let events = b.poll(t + BASE_RTT);
     assert_eq!(
-        b.poll(t + BASE_RTT),
-        [Event::Reply(
+        events.first(),
+        Some(&Event::Reply(
             rest,
             Ok(Reply::Identity(IdentityReply::SessionsRevoked(3)))
-        )]
+        ))
     );
+    let ended: Vec<_> = all[2..]
+        .iter()
+        .map(|s| Event::Pushed(crate::backend::Push::SessionRevoked { id: s.id }))
+        .collect();
+    assert_eq!(events.get(1..), Some(ended.as_slice()), "each one heard");
     assert_eq!(fetch(&mut b, t).len(), 1);
 }
 

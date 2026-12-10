@@ -102,11 +102,17 @@ fn the_owner_renames_moves_and_slows_a_channel_and_archives_it() {
                 category: Some(info),
                 position: 0
             },
+            // Text channels numbered again: #moderators (C32) moves up.
+            PlacedChannel {
+                channel: channel_id(&list, "moderators"),
+                category: Some(text),
+                position: 0
+            },
         ]
     );
     assert_eq!(
         names(&fetch(&mut b, club.id)),
-        ["lobby", "rules", "announcements"]
+        ["lobby", "rules", "announcements", "moderators"]
     );
     // Checked as the server checks.
     let mut taken = ChannelChange::of(rules);
@@ -160,7 +166,10 @@ fn the_owner_renames_moves_and_slows_a_channel_and_archives_it() {
             }
         )))
     );
-    assert_eq!(names(&fetch(&mut b, club.id)), ["lobby", "announcements"]);
+    assert_eq!(
+        names(&fetch(&mut b, club.id)),
+        ["lobby", "announcements", "moderators"]
+    );
     assert_eq!(
         answer(
             &mut b,
@@ -284,12 +293,13 @@ fn a_team_joins_and_leaves_and_a_community_hides() {
                 hidden: true
             }
         ),
-        Ok((true, true))
+        // A community's list says no channel is joined (C32).
+        Ok((false, true))
     );
     let list = fetch(&mut b, club.id);
     assert_eq!(
         names(&list),
-        ["rules", "announcements", "general"],
+        ["rules", "announcements", "general", "moderators"],
         "still listed"
     );
     assert!(list.channel(rules).is_some_and(|c| c.hidden));

@@ -17,3 +17,10 @@ fail-fast = false
 [[profile.default.overrides]]
 filter = 'test(=workspaces::history::tests::a_long_channel_pages_in_milliseconds)'
 threads-required = "num-test-threads"
+
+# The conformance harness against a real server (C32): one test runs every
+# scenario in turn on this computer's clock, waiting out the server's rate
+# limits as the app does, so it takes longer than CI's two minutes.
+[[profile.default.overrides]]
+filter = 'package(kizuna-server) & test(/^gateway::tests::socket::conformance::/)'
+slow-timeout = { period = "60s", terminate-after = 5 }

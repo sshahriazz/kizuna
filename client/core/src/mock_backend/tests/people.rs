@@ -159,9 +159,12 @@ fn presence_is_set_and_watched_like_the_server_s() {
     )) else {
         panic!("presences")
     };
+    // By id, as the server lists them.
+    let mut want = vec![(mei, PresenceState::Online), (ME_ID, PresenceState::Dnd)];
+    want.sort_by_key(|(id, _)| *id);
     assert_eq!(
         now.iter().map(|p| (p.person, p.state)).collect::<Vec<_>>(),
-        [(mei, PresenceState::Online), (ME_ID, PresenceState::Dnd)]
+        want
     );
     let crowd = (0..=presence::WATCH_MAX)
         .map(|n| foreign_id(u32::try_from(n).unwrap_or(0) + 10))

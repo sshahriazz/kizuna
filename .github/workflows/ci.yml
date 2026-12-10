@@ -86,7 +86,19 @@ jobs:
       # matches the migrations (a fresh database from them, the macros online).
       - run: cargo xtask sqlx-prepare --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo nextest run --workspace --profile ci
+      # Everything but the conformance harness, which has its own step.
+      - run: >-
+          cargo nextest run --workspace --profile ci -E 'not (package(kizuna-client-conformance)
+          | (package(kizuna-server) & test(/^gateway::tests::socket::conformance::/)))'
+      # The conformance harness (C32, `just conformance`): the client's
+      # scenarios against the mock and against a real server (the Postgres
+      # and SpiceDB above). Here the server's side must run, not skip.
+      - name: Conformance (the mock against the server)
+        env:
+          KIZUNA_REQUIRE_CONFORMANCE: "1"
+        run: >-
+          cargo nextest run --workspace --profile ci -E 'package(kizuna-client-conformance)
+          | (package(kizuna-server) & test(/^gateway::tests::socket::conformance::/))'
 
   # Portable crates (ADR 038: core, store, rich-text; any crate marked
   # `[package.metadata.kizuna] portable = true`) lint clean for wasm32, each

@@ -3,6 +3,7 @@
 
 use kizuna_contract_directory::discover;
 
+use super::super::discover::LISTED_AFTER_MS;
 use super::*;
 use crate::backend::{
     DiscoverQuery, WorkspaceAbout, WorkspaceCategory, WorkspaceChange, WorkspaceVisibility,
@@ -23,14 +24,23 @@ fn search(query: &str) -> DirectoryCommand {
     })
 }
 
-/// The names Discover lists for `query`, and how many match in all.
-fn listed(b: &mut MockBackend, query: &str) -> (Vec<String>, u32) {
-    let DirectoryReply::Discovered { listings, total } =
-        directory(ask(b, search(query), Moment::ZERO))
-    else {
+/// The names Discover lists for `query` at `t`, and how many match in
+/// all.
+fn listed_at(b: &mut MockBackend, query: &str, t: Moment) -> (Vec<String>, u32) {
+    let DirectoryReply::Discovered { listings, total } = directory(ask(b, search(query), t)) else {
         panic!("discovered")
     };
     (listings.into_iter().map(|l| l.name).collect(), total)
+}
+
+/// [`listed_at`] at the mock's first moment.
+fn listed(b: &mut MockBackend, query: &str) -> (Vec<String>, u32) {
+    listed_at(b, query, Moment::ZERO)
+}
+
+/// A day (and a moment) on: old enough to be listed.
+fn a_day_on() -> Moment {
+    Moment::ZERO + Duration::from_millis(LISTED_AFTER_MS.unsigned_abs() + 1)
 }
 
 #[test]
@@ -47,8 +57,17 @@ fn communities_are_listed_previewed_and_joined_like_the_server_s() {
     )) else {
         panic!("made")
     };
-    // A community starts public, so listed; private, it isn't.
-    assert_eq!(listed(&mut b, ""), (vec!["Book club".to_owned()], 1));
+    // As the server lists them (C32): a public community with a
+    // description, a day old.
+    assert_eq!(listed(&mut b, ""), (Vec::new(), 0), "not described");
+    let mut describe = WorkspaceChange::of(club.id);
+    describe.description = Some("We read.".into());
+    directory(ask(&mut b, DirectoryCommand::UpdateWorkspace(describe), t));
+    assert_eq!(listed(&mut b, ""), (Vec::new(), 0), "not a day old");
+    let t = a_day_on();
+    assert_eq!(listed_at(&mut b, "", t), (vec!["Book club".to_owned()], 1));
+    let listed = |b: &mut MockBackend, query: &str| listed_at(b, query, t);
+    // Private, it isn't.
     let visible = |b: &mut MockBackend, visibility| {
         let mut change = WorkspaceChange::of(club.id);
         change.visibility = Some(visibility);
@@ -103,7 +122,8 @@ fn communities_are_listed_previewed_and_joined_like_the_server_s() {
         refused(ErrorCode::Invalid, discover::QUERY_TOO_LONG)
     );
 
-    // A preview: the card and its channels' names.
+    // A preview: the card, and the names of the channels everyone sees
+    // (not #moderators), in sidebar order; listed ones screen newcomers.
     let DirectoryReply::Preview(preview) = directory(ask(
         &mut b,
         DirectoryCommand::PreviewWorkspace {
@@ -114,7 +134,8 @@ fn communities_are_listed_previewed_and_joined_like_the_server_s() {
         panic!("a preview")
     };
     assert_eq!(preview.listing.description, "Plants and seeds.");
-    assert!(preview.channel_names.iter().any(|n| n == "general"));
+    assert_eq!(preview.channel_names, ["rules", "announcements", "general"]);
+    assert!(preview.rules_screening);
     assert_eq!(
         ask(
             &mut b,
@@ -133,7 +154,8 @@ fn communities_are_listed_previewed_and_joined_like_the_server_s() {
     let DirectoryReply::Joined(w) = directory(ask(&mut b, join.clone(), t)) else {
         panic!("joined")
     };
-    assert_eq!((w.member_count, w.joined_at_ms), (41, 500));
+    let day = i64::try_from(t.as_millis()).unwrap_or(i64::MAX);
+    assert_eq!((w.member_count, w.joined_at_ms), (41, 500 + day));
     assert!(matches!(
         directory(ask(&mut b, join, t)),
         DirectoryReply::Joined(again) if again.id == garden.id
@@ -165,7 +187,12 @@ fn a_server_admin_hides_communities_like_the_server_s() {
         kind: WorkspaceKind::Community,
         owner_id: person_id("mei"),
         visibility: WorkspaceVisibility::Public,
-        ..team
+        created_at_ms: 900 - LISTED_AFTER_MS,
+        about: WorkspaceAbout {
+            description: "Plants and seeds.".into(),
+            ..WorkspaceAbout::default()
+        },
+        ..team.clone()
     };
     b.list_community(garden.clone());
     let hide = |hidden| DirectoryCommand::SetDiscoverHidden {
@@ -223,5 +250,45 @@ fn a_server_admin_hides_communities_like_the_server_s() {
             t
         ),
         refused(ErrorCode::NotFound, discover::NOT_LISTED)
+    );
+    // A team is never on Discover; a private community may be hidden
+    // (C32: as the server).
+    assert_eq!(
+        ask(
+            &mut b,
+            DirectoryCommand::SetDiscoverHidden {
+                workspace: team.id,
+                hidden: true
+            },
+            t
+        ),
+        refused(ErrorCode::NotFound, discover::NOT_LISTED)
+    );
+    let DirectoryReply::WorkspaceCreated(club) = directory(ask(
+        &mut b,
+        DirectoryCommand::CreateWorkspace {
+            name: "Club".into(),
+            kind: WorkspaceKind::Community,
+        },
+        t,
+    )) else {
+        panic!("made")
+    };
+    let mut private = WorkspaceChange::of(club.id);
+    private.visibility = Some(WorkspaceVisibility::Private);
+    directory(ask(&mut b, DirectoryCommand::UpdateWorkspace(private), t));
+    assert_eq!(
+        directory(ask(
+            &mut b,
+            DirectoryCommand::SetDiscoverHidden {
+                workspace: club.id,
+                hidden: true
+            },
+            t
+        )),
+        DirectoryReply::DiscoverHidden {
+            workspace: club.id,
+            hidden: true
+        }
     );
 }

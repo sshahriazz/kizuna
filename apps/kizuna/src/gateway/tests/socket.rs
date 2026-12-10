@@ -8,6 +8,7 @@ mod audit_live;
 mod basics;
 mod channel_access;
 mod channel_settings;
+mod conformance;
 mod dms;
 mod drafts;
 mod edits;

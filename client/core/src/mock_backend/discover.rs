@@ -2,20 +2,26 @@
 //! previewing and joining one without an invite, and a server admin
 //! hiding one, as the server answers (the contract's rules and words).
 //!
-//! Listed: a public community the mock person is in, or one a test listed
-//! ([`MockBackend::list_community`]), unless hidden. The mock person is a
-//! server admin.
+//! Listed, as the server lists them (with its default rules): a public
+//! community the mock person is in, or one a test listed
+//! ([`MockBackend::list_community`]), with a description, made at least
+//! [`LISTED_AFTER_MS`] ago, unless hidden. The mock person is a server
+//! admin: they hide communities, public or private.
 
 use kizuna_contract_directory::discover;
 
 use super::MockBackend;
 use super::directory::{invalid, structure_of};
 use crate::backend::{
-    ApiError, DirectoryReply, DiscoverListing, DiscoverQuery, ErrorCode, HiddenListing,
+    ApiError, Channel, DirectoryReply, DiscoverListing, DiscoverQuery, ErrorCode, HiddenListing,
     MessageKind, Workspace, WorkspaceCategory, WorkspaceId, WorkspaceKind, WorkspacePreview,
     WorkspaceVisibility,
 };
 use crate::mock::ME_ID;
+
+/// How long after it was made a community is listed (the server's
+/// `[directory] discover_min_age_hours`, 24 by default).
+pub const LISTED_AFTER_MS: i64 = 24 * 3_600_000;
 
 /// Communities the mock person isn't in, and those hidden from Discover.
 #[derive(Debug, Clone, Default)]
@@ -55,21 +61,27 @@ impl MockBackend {
         self.listings.others.push(community);
     }
 
-    /// Every community (hidden or not) with whether the mock person is
-    /// in it.
+    /// Every community (public or private, hidden or not) with whether
+    /// the mock person is in it.
     fn communities(&self) -> impl Iterator<Item = (&Workspace, bool)> {
         self.workspaces
             .iter()
             .map(|w| (w, true))
             .chain(self.listings.others.iter().map(|w| (w, false)))
-            .filter(|(w, _)| {
-                w.kind == WorkspaceKind::Community && w.visibility == WorkspaceVisibility::Public
-            })
+            .filter(|(w, _)| w.kind == WorkspaceKind::Community)
     }
 
-    /// Listed: a public community, not hidden.
+    /// Listed: a public community with a description, old enough, not
+    /// hidden.
     fn listed(&self) -> impl Iterator<Item = (&Workspace, bool)> {
+        let made_by = self.now_ms.saturating_sub(LISTED_AFTER_MS);
         self.communities()
+            .filter(move |(w, _)| {
+                w.visibility == WorkspaceVisibility::Public
+                    && !w.about.description.trim().is_empty()
+                    && w.created_at_ms <= made_by
+                    && w.member_count >= 1
+            })
             .filter(|(w, _)| !self.listings.hidden.iter().any(|(id, _)| *id == w.id))
     }
 
@@ -104,24 +116,39 @@ impl MockBackend {
         Ok(DirectoryReply::Discovered { listings, total })
     }
 
-    /// `directory.preview_workspace`: a listed community's card and its
-    /// channels' names.
+    /// `directory.preview_workspace`: a listed community's card and the
+    /// names of the channels everyone there sees (none private), in
+    /// sidebar order. Every listed community screens newcomers by its
+    /// rules.
     pub(super) fn preview(&mut self, workspace: WorkspaceId) -> Result<DirectoryReply, ApiError> {
         let (w, joined) = self
             .listed()
             .find(|(w, _)| w.id == workspace)
             .map(|(w, joined)| (w.clone(), joined))
             .ok_or_else(not_listed)?;
-        let channel_names = structure_of(&mut self.channels, &mut self.rng, &w)
+        let structure = structure_of(&mut self.channels, &mut self.rng, &w);
+        let place = |c: &Channel| {
+            let category = c
+                .category_id
+                .and_then(|id| structure.categories.iter().find(|k| k.id == id));
+            (category.map(|k| (k.position, k.id)), c.position, c.id)
+        };
+        let mut public: Vec<&Channel> = structure
             .channels
             .iter()
-            .map(|(c, _)| c.name.clone())
+            .map(|(c, _)| c)
+            .filter(|c| !c.is_private)
+            .collect();
+        public.sort_by_key(|c| place(c));
+        let channel_names = public
+            .into_iter()
+            .map(|c| c.name.clone())
             .take(discover::PREVIEW_CHANNELS_MAX)
             .collect();
         Ok(DirectoryReply::Preview(WorkspacePreview {
             listing: listing(&w, joined),
             channel_names,
-            rules_screening: false,
+            rules_screening: true,
         }))
     }
 

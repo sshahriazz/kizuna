@@ -1,10 +1,8 @@
 //! Messages: subscribing, sending, each channel's log and its history
 //! pages, and the mock people's profiles.
 
-use kizuna_contract_conversation::Posters;
-
 use super::MockBackend;
-use super::directory::{forbidden, invalid, is_admin};
+use super::directory::{forbidden, invalid, is_admin, may_post, sees};
 use crate::backend::{
     ApiError, Channel, ChannelHead, ChannelId, ChatMessage, CommandId, ErrorCode, History,
     HistoryAnchor, Id, MessageKind, MessagingReply, PersonId, Push, Workspace, WorkspaceId,
@@ -23,17 +21,26 @@ impl MockBackend {
                 .channels
                 .iter()
                 .find(|(c, _)| c.id == channel)?;
-            Some((w, c, is_admin(w) || *posters == Posters::Everyone))
+            let admin = is_admin(w);
+            sees(admin, *posters).then_some((w, c, may_post(admin, *posters)))
         })
     }
 
-    /// Receives `channels` from now on: those the mock person can see.
+    /// Receives `channels` from now on: those the mock person can see, in
+    /// the order asked, each once (as the server: the limit counts what
+    /// was asked).
     pub(super) fn subscribe(&mut self, channels: &[ChannelId]) -> Result<MessagingReply, ApiError> {
         if channels.len() > messages::SUBSCRIBE_MAX {
             return Err(invalid(messages::TOO_MANY_CHANNELS));
         }
+        let mut once: Vec<ChannelId> = Vec::with_capacity(channels.len());
+        for c in channels {
+            if !once.contains(c) {
+                once.push(*c);
+            }
+        }
         let (seen, refused): (Vec<ChannelId>, Vec<ChannelId>) =
-            channels.iter().partition(|c| self.visible(**c).is_some());
+            once.into_iter().partition(|c| self.visible(*c).is_some());
         self.subscribed.clone_from(&seen);
         Ok(MessagingReply::Subscribed {
             channels: seen,
@@ -52,6 +59,9 @@ impl MockBackend {
         if let Some(reply) = self.sent.get(&id) {
             return Ok(reply.clone());
         }
+        // The body first, as the server checks it: an empty one is
+        // refused alike wherever it was going.
+        let text = messages::body(text).map_err(invalid)?;
         let Some((w, _, may_post)) = self.visible(channel) else {
             return Err(forbidden(messages::CANNOT_POST));
         };
@@ -59,8 +69,7 @@ impl MockBackend {
             return Err(forbidden(messages::CANNOT_POST));
         }
         let workspace = w.id;
-        let text = messages::body(text).map_err(invalid)?;
-        let message = self.post(workspace, channel, MessageKind::Text(text));
+        let message = self.post(workspace, channel, ME_ID, MessageKind::Text(text));
         let reply = MessagingReply::MessageSent {
             id: message.id,
             seq: message.seq,
@@ -70,16 +79,17 @@ impl MockBackend {
         Ok(reply)
     }
 
-    /// Writes a message by the mock person in `channel` of `workspace`:
-    /// the next in the channel, pushed to the subscribers (if this
-    /// connection is one) and the head to the members.
-    fn post(
+    /// Writes a message by `author` in `channel` of `workspace`: the next
+    /// in the channel, pushed to the subscribers (if this connection is
+    /// one) and the head to the members.
+    pub(super) fn post(
         &mut self,
         workspace: WorkspaceId,
         channel: ChannelId,
+        author: PersonId,
         kind: MessageKind,
     ) -> ChatMessage {
-        let message = self.write(channel, ME_ID, kind);
+        let message = self.write(channel, author, kind);
         if self.subscribed.contains(&channel) {
             self.fresh.push(Push::MessagePosted(message.clone()));
         }
@@ -145,6 +155,16 @@ impl MockBackend {
             (end.saturating_sub(limit), end)
         };
         let gone = || ApiError::new(ErrorCode::NotFound, messages::NO_SUCH_MESSAGE);
+        if len == 0 && !matches!(anchor, HistoryAnchor::AroundId(_)) {
+            // Nothing yet: an empty page, whatever the anchor (a message
+            // id is looked for first, so that one isn't found).
+            return Ok(MessagingReply::History(History {
+                messages: Vec::new(),
+                more_before: false,
+                more_after: false,
+                last_seq: 0,
+            }));
+        }
         // Indexes: seq n is at n - 1.
         let (lo, hi) = match anchor {
             HistoryAnchor::Latest => (len.saturating_sub(limit), len),
@@ -156,12 +176,8 @@ impl MockBackend {
                 let start = index(*seq);
                 (start, (start + limit).min(len))
             }
-            HistoryAnchor::AroundSeq(seq) => {
-                if *seq == 0 || index(*seq) < usize::try_from(*seq).unwrap_or(usize::MAX) {
-                    return Err(gone());
-                }
-                around(index(*seq) - 1)
-            }
+            // As the server: a seq past either end is the nearest one.
+            HistoryAnchor::AroundSeq(seq) => around(index((*seq).max(1)).saturating_sub(1)),
             HistoryAnchor::AroundId(id) => {
                 around(log.iter().position(|m| m.id == *id).ok_or_else(gone)?)
             }

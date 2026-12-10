@@ -25,19 +25,23 @@
 //!   [`ApiError`](crate::backend::ApiError) with the code the server
 //!   gives that refusal, its words and an error id.
 //! - **Sessions** (slice 3.3): the mock person's devices
-//!   ([`crate::mock::device_sessions`]); revoking takes them off the list.
-//!   Their "last active" times are counted back from the mock's wall
-//!   time when the list is asked for.
+//!   ([`crate::mock::device_sessions`]); revoking takes them off the list,
+//!   and this connection hears each one end (`identity.session_revoked`,
+//!   which the server tells every session of the person's). Their "last
+//!   active" times are counted back from the mock's wall time when the
+//!   list is asked for.
 //! - **Workspaces, invites** (slices 4.1, 4.2): made, listed and joined as
 //!   the server does.
 //! - **Channels and categories** (slice 5.1): every workspace starts from
 //!   its kind's template (a team #general and #random; a community the
-//!   Information and Text channels categories). Its owner (the mock person,
-//!   in what they made) is an Admin: may create channels and categories and
-//!   post everywhere. Elsewhere they hold the base role: in a team they may
+//!   Information and Text channels categories, and its private
+//!   #moderators). Its owner (the mock person, in what they made) is an
+//!   Admin: may create channels and categories, sees #moderators and posts
+//!   everywhere. Elsewhere they hold the base role: in a team they may
 //!   create channels, in a community neither; #rules and #announcements
-//!   are not theirs to post in. Names, kinds, privacy and categories are
-//!   checked as the server checks them.
+//!   are not theirs to post in, #moderators not theirs to see. Names,
+//!   kinds (text and forum), private channels (theirs alone) and
+//!   categories are checked as the server checks them.
 //! - **Messages** (slice 6.1): subscribing keeps the channels the mock
 //!   person can see (refusing the rest, and more than
 //!   [`crate::backend::messages::SUBSCRIBE_MAX`] at once). Sending checks
@@ -62,6 +66,12 @@
 //!   is refused.
 //!   [`MockBackend::with_history`] starts every channel with that many
 //!   messages by the mock people (tests and the frame bench).
+//! - **Conformance** (C32): `client/conformance` runs the same scenarios
+//!   against this mock and against a real server; where they disagree the
+//!   server is the spec and this is fixed. Its hooks stand in for other
+//!   people: [`MockBackend::someone_joins`], [`MockBackend::make_admin`],
+//!   [`MockBackend::invite_me`], [`MockBackend::add_invite_to`] and
+//!   [`MockBackend::list_community`].
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::Duration;
@@ -238,6 +248,9 @@ pub struct MockBackend {
     invites: Vec<(Invite, Workspace)>,
     /// Who may create them (the mock person is a server admin).
     policy: WorkspacePolicy,
+    /// Others who hold a workspace's Admin role (C32: ownership can be
+    /// handed only to them), as [`MockBackend::make_admin`] named them.
+    admins: Vec<(WorkspaceId, crate::backend::PersonId)>,
     /// Personal invites, sent and received (C19).
     invitations: members::Invitations,
     /// Others' communities on Discover, and the hidden (C19).
@@ -276,7 +289,9 @@ pub struct MockBackend {
 #[derive(Debug, Clone)]
 struct Structure {
     categories: Vec<Category>,
-    /// With who may post in each, besides Admins.
+    /// With who may post in each, besides Admins. A private channel the
+    /// mock person made is theirs (`Everyone`: they are in it); a
+    /// community's #moderators (`ModeratorsOnly`) only Admins see.
     channels: Vec<(Channel, Posters)>,
 }
 
@@ -319,6 +334,7 @@ impl MockBackend {
                 admins_only: false,
                 may_create: true,
             },
+            admins: Vec::new(),
             invitations: members::Invitations::default(),
             listings: discover::Listings::default(),
             people: people::People::default(),

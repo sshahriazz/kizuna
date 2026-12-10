@@ -340,23 +340,26 @@ fn history_is_read_in_pages_from_any_anchor() {
         page(&mut b, HistoryAnchor::AroundId(h.messages[0].id), 3),
         (Some(298), Some(300), 3, true, false, 300)
     );
-    for gone in [
-        HistoryAnchor::AroundSeq(0),
-        HistoryAnchor::AroundSeq(301),
-        HistoryAnchor::AroundId(foreign_id(1)),
-    ] {
-        assert_eq!(
-            answer(
-                &mut b,
-                Command::Messaging(MessagingCommand::FetchHistory {
-                    channel: general,
-                    anchor: gone,
-                    limit: 0,
-                })
-            ),
-            refused(ErrorCode::NotFound, messages::NO_SUCH_MESSAGE)
-        );
-    }
+    // A seq past either end is the nearest one (C32: as the server).
+    assert_eq!(
+        page(&mut b, HistoryAnchor::AroundSeq(0), 10),
+        (Some(1), Some(10), 10, false, true, 300)
+    );
+    assert_eq!(
+        page(&mut b, HistoryAnchor::AroundSeq(301), 10),
+        (Some(291), Some(300), 10, true, false, 300)
+    );
+    assert_eq!(
+        answer(
+            &mut b,
+            Command::Messaging(MessagingCommand::FetchHistory {
+                channel: general,
+                anchor: HistoryAnchor::AroundId(foreign_id(1)),
+                limit: 0,
+            })
+        ),
+        refused(ErrorCode::NotFound, messages::NO_SUCH_MESSAGE)
+    );
 
     // What's sent joins the history, after what was there.
     let (_, events) = exchange(&mut b, say(general, "newest"));

@@ -208,7 +208,12 @@ fn a_community_s_categories_come_in_order() {
             Some("Information".into()),
             vec!["rules".into(), "announcements".into()],
         ),
-        (Some("Text channels".into()), vec!["general".into()]),
+        // Its moderators' private channel, which its owner (an Admin)
+        // sees.
+        (
+            Some("Text channels".into()),
+            vec!["general".into(), "moderators".into()],
+        ),
         (Some("Projects".into()), vec!["roadmap".into()]),
     ];
     assert_eq!(sections, want);

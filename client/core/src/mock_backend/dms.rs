@@ -13,7 +13,6 @@ use super::messaging::new_id;
 use super::threads::Forum;
 use crate::backend::{
     ApiError, ChannelId, ConversationReply, Dm, DmPage, DmQuery, ErrorCode, PersonId, Thread,
-    conversation::group_people,
 };
 use crate::mock::{ME_ID, person_with_id};
 
@@ -37,14 +36,29 @@ fn no_dm() -> ApiError {
 }
 
 impl MockBackend {
-    /// `people` without the mock person, each once, in order; each must
-    /// share a workspace with them.
-    fn people_to_message(&self, people: &[PersonId]) -> Result<Vec<PersonId>, ApiError> {
+    /// `people` without the mock person, each once, in order, at most a
+    /// group's worth; each must share a workspace with them. Checked in
+    /// the server's order (C32): how many asked, then `nobody` left, then
+    /// how many are left, then who they are.
+    fn people_to_message(
+        &self,
+        people: &[PersonId],
+        nobody: &str,
+    ) -> Result<Vec<PersonId>, ApiError> {
+        if people.len() > group_dms::GROUP_DM_PEOPLE_MAX {
+            return Err(invalid(group_dms::TOO_MANY_PEOPLE));
+        }
         let mut others: Vec<PersonId> = Vec::new();
         for p in people {
             if *p != ME_ID && !others.contains(p) {
                 others.push(*p);
             }
+        }
+        if others.is_empty() {
+            return Err(invalid(nobody));
+        }
+        if others.len() >= group_dms::GROUP_DM_PEOPLE_MAX {
+            return Err(invalid(group_dms::TOO_MANY_PEOPLE));
         }
         if others.iter().any(|p| !self.shares_a_workspace(*p)) {
             return Err(forbidden(conversation::CANT_DM));
@@ -55,8 +69,7 @@ impl MockBackend {
     /// `conversation.open_dm`: the DM (or group) with exactly these
     /// people, made if there is none.
     pub(super) fn open_dm(&mut self, people: &[PersonId]) -> Result<ConversationReply, ApiError> {
-        group_people(people, Some(ME_ID)).map_err(invalid)?;
-        let others = self.people_to_message(people)?;
+        let others = self.people_to_message(people, conversation::ONE_PERSON)?;
         if let Some(dm) = self.talk.dms.iter().find(|d| d.is_with(&others)) {
             return Ok(ConversationReply::Dm(dm.clone()));
         }
@@ -124,16 +137,13 @@ impl MockBackend {
     }
 
     /// `conversation.add_to_group_dm`: those in it already are skipped.
+    /// The people are checked before the group, as the server does.
     pub(super) fn add_to_group_dm(
         &mut self,
         channel: ChannelId,
         people: &[PersonId],
     ) -> Result<ConversationReply, ApiError> {
-        self.group(channel)?;
-        if people.iter().all(|p| *p == ME_ID) {
-            return Err(invalid(group_dms::NOBODY_TO_ADD));
-        }
-        let others = self.people_to_message(people)?;
+        let others = self.people_to_message(people, group_dms::NOBODY_TO_ADD)?;
         let dm = self.group(channel)?;
         let mut now = dm.participants.clone();
         for p in others {
@@ -160,11 +170,20 @@ impl MockBackend {
     }
 
     /// `conversation.leave_group_dm`: gone from the mock person's list.
+    /// One they aren't in (any more): the same answer, as the server's
+    /// (C32).
     pub(super) fn leave_group_dm(
         &mut self,
         channel: ChannelId,
     ) -> Result<ConversationReply, ApiError> {
-        self.group(channel)?;
+        if self
+            .talk
+            .dms
+            .iter()
+            .any(|d| d.channel == channel && !d.group)
+        {
+            return Err(invalid(group_dms::NOT_A_GROUP));
+        }
         self.talk.dms.retain(|d| d.channel != channel);
         Ok(ConversationReply::LeftDm { channel })
     }

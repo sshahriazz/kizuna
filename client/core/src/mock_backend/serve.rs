@@ -10,7 +10,7 @@ use super::{
 use crate::backend::{
     ApiError, Backend, BackendError, Command, CommandId, ConversationCommand, ConversationReply,
     DirectoryCommand, DirectoryReply, ErrorCode, Event, IdentityCommand, IdentityReply,
-    MessagingCommand, MessagingReply, Refusal, Reply, RevokeTarget, Status,
+    MessagingCommand, MessagingReply, Push, Refusal, Reply, RevokeTarget, Status,
 };
 
 impl MockBackend {
@@ -84,6 +84,10 @@ impl MockBackend {
                     .map(|s| s.id)
                     .collect();
                 let n = u32::try_from(gone.len()).unwrap_or(u32::MAX);
+                // As the server: every session of the person's hears each
+                // one end, this one too (C32).
+                self.fresh
+                    .extend(gone.iter().map(|id| Push::SessionRevoked { id: *id }));
                 self.revoked.extend(gone);
                 Ok(IdentityReply::SessionsRevoked(n))
             }
@@ -157,7 +161,7 @@ impl MockBackend {
                 self.invite_members(*workspace, people)
             }
             DirectoryCommand::FetchMyInvites => Ok(self.my_invites()),
-            DirectoryCommand::DeclineInvite { code } => Ok(self.decline_invite(code)),
+            DirectoryCommand::DeclineInvite { code } => self.decline_invite(code),
             DirectoryCommand::DiscoverWorkspaces(query) => self.discover(query),
             DirectoryCommand::PreviewWorkspace { workspace } => self.preview(*workspace),
             DirectoryCommand::JoinWorkspace { workspace } => self.join(*workspace),

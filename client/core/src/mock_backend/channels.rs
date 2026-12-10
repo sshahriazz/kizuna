@@ -7,7 +7,7 @@
 
 use kizuna_contract_conversation::{self as conversation, joining, search, settings};
 
-use super::directory::{as_seen, forbidden, invalid, is_admin, structure_of};
+use super::directory::{as_seen, forbidden, invalid, is_admin, sees, structure_of};
 use super::{MockBackend, Structure};
 use crate::backend::{
     ApiError, Channel, ChannelChange, ChannelDetails, ChannelGone, ChannelId, ChannelList,
@@ -29,12 +29,13 @@ impl MockBackend {
         self.workspaces
             .iter()
             .find_map(|w| {
+                let admin = is_admin(w);
                 let at = self
                     .channels
                     .get(&w.id)?
                     .channels
                     .iter()
-                    .position(|(c, _)| c.id == channel)?;
+                    .position(|(c, posters)| c.id == channel && sees(admin, *posters))?;
                 Some((w.clone(), at))
             })
             .ok_or_else(no_channel)
@@ -150,6 +151,7 @@ impl MockBackend {
         query: &str,
     ) -> Result<ConversationReply, ApiError> {
         let w = self.member_of(workspace)?.clone();
+        let admin = is_admin(&w);
         let query = crate::backend::conversation::browse_query(query)
             .map_err(invalid)?
             .to_lowercase();
@@ -157,7 +159,7 @@ impl MockBackend {
             .structure(&w)
             .channels
             .iter()
-            .filter(|(c, _)| c.name.contains(&query))
+            .filter(|(c, posters)| sees(admin, *posters) && c.name.contains(&query))
             .map(|(c, posters)| as_seen(&w, c, *posters))
             .collect();
         channels.sort_by(|a, b| a.name.cmp(&b.name));
@@ -215,10 +217,19 @@ impl MockBackend {
     ) -> Result<ConversationReply, ApiError> {
         let (w, at) = self.locate(channel)?;
         let seen = self.seen(&w, at)?;
-        let everyone = ChannelList::default_for(w.kind) == ChannelList::All
-            || w.default_channel.as_ref().is_some_and(|d| d.id == channel);
+        // As the server: a private channel lists its own people (one the
+        // mock person made: them; a #moderators: nobody of its own).
+        let everyone = !seen.is_private
+            && (ChannelList::default_for(w.kind) == ChannelList::All
+                || w.default_channel.as_ref().is_some_and(|d| d.id == channel));
         let members = if everyone {
             Vec::new()
+        } else if seen.is_private {
+            if seen.member_count > 0 {
+                vec![ME_ID]
+            } else {
+                Vec::new()
+            }
         } else {
             self.member_ids(&w)
         };
@@ -239,8 +250,10 @@ impl MockBackend {
         })))
     }
 
-    /// `conversation.fetch_common_channels`: every channel of `workspace`
-    /// (they are all public), when `person` is a member too.
+    /// `conversation.fetch_common_channels`: the channels of `workspace`
+    /// both can see, when `person` is a member too (the other mock people
+    /// are base members: they see no private channel); asked about
+    /// themself, every one the mock person sees.
     pub(super) fn common_channels(
         &mut self,
         workspace: WorkspaceId,
@@ -250,12 +263,18 @@ impl MockBackend {
         if !self.member_ids(&w).contains(&person) {
             return Ok(ConversationReply::CommonChannels(Vec::new()));
         }
+        let admin = is_admin(&w);
         let structure = self.structure(&w);
         // In the sidebar's order.
         let mut list = crate::backend::WorkspaceChannels {
             workspace_id: w.id,
             categories: structure.categories.clone(),
-            channels: structure.channels.iter().map(|(c, _)| c.clone()).collect(),
+            channels: structure
+                .channels
+                .iter()
+                .filter(|(c, posters)| sees(admin, *posters) && (person == ME_ID || !c.is_private))
+                .map(|(c, _)| c.clone())
+                .collect(),
             channel_list: ChannelList::default_for(w.kind),
             may_create_channels: false,
             may_create_categories: false,
@@ -280,7 +299,11 @@ impl MockBackend {
         };
         let mut found: Vec<(u8, Channel)> = Vec::new();
         for w in &spaces {
+            let admin = is_admin(w);
             for (c, posters) in &self.structure(w).channels {
+                if !sees(admin, *posters) {
+                    continue;
+                }
                 if let Some(rank) = search::rank(&c.name, &c.topic, &query) {
                     found.push((rank, as_seen(w, c, *posters)));
                 }

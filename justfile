@@ -59,6 +59,12 @@ clippy:
 test:
     cargo nextest run --workspace
 
+# The conformance harness (C32; client/conformance): the client's scenarios against the mock and against a real server
+# (the server's own tests). The server's side needs Postgres (KIZUNA_TEST_DATABASE_URL) and the `spicedb` binary, as
+# `just test` does; without them it says so and skips, unless KIZUNA_REQUIRE_CONFORMANCE=1 (CI), which fails instead.
+conformance:
+    cargo nextest run --workspace -E 'package(kizuna-client-conformance) | (package(kizuna-server) & test(/^gateway::tests::socket::conformance::/))'
+
 # Licences, advisories, banned crates, trusted sources.
 deny:
     cargo deny --log-level error check

@@ -57,18 +57,34 @@ fn a_team_starts_with_general_and_random_and_makes_channels() {
             crate::backend::channels::NO_SUCH_CATEGORY
         )
     );
-    // The server makes text channels and forums (9.5), not the rest yet.
+    // The kinds the server creates (text and forum); not announcements
+    // yet.
     let news = with(team.id, "news", ChannelKind::Announcement, false, "");
     assert_eq!(
         answer(&mut b, news),
         refused(ErrorCode::Invalid, conversation::KIND_NOT_YET)
     );
-    let forum = with(team.id, "ideas", ChannelKind::Forum, false, "");
-    assert!(answer(&mut b, forum).is_ok());
-    let private = with(team.id, "secret", ChannelKind::Text, true, "");
+    let Ok(Reply::Conversation(ConversationReply::ChannelCreated(forum))) = answer(
+        &mut b,
+        with(team.id, "ideas", ChannelKind::Forum, false, ""),
+    ) else {
+        panic!("a forum")
+    };
+    assert_eq!(forum.kind, ChannelKind::Forum);
+    // A private channel: its maker's alone (C32: as the server).
+    let Ok(Reply::Conversation(ConversationReply::ChannelCreated(secret))) = answer(
+        &mut b,
+        with(team.id, "secret", ChannelKind::Text, true, " "),
+    ) else {
+        panic!("a private channel")
+    };
     assert_eq!(
-        answer(&mut b, private),
-        refused(ErrorCode::Invalid, conversation::NO_PRIVATE_YET)
+        (
+            secret.is_private,
+            secret.member_count,
+            secret.topic.as_str()
+        ),
+        (true, 1, "")
     );
     let topic = "a".repeat(conversation::TOPIC_MAX + 1);
     let long = with(team.id, "long", ChannelKind::Text, false, &topic);
@@ -78,7 +94,7 @@ fn a_team_starts_with_general_and_random_and_makes_channels() {
     );
     assert_eq!(
         names(&fetch(&mut b, team.id)),
-        ["general", "random", "plan-2027", "ideas"]
+        ["general", "random", "plan-2027", "ideas", "secret"]
     );
 
     // Not a member: nothing.
@@ -98,8 +114,9 @@ fn a_team_starts_with_general_and_random_and_makes_channels() {
 }
 
 /// Slice 5.1: a community is Discord-shaped: Information (#rules,
-/// #announcements) and Text channels (#general); categories are unique
-/// whatever their case, and new ones go last.
+/// #announcements) and Text channels (#general, and #moderators, private,
+/// which its Admins see); categories are unique whatever their case, and
+/// new ones go last.
 #[test]
 fn a_community_starts_with_its_categories_and_makes_more() {
     let mut b = MockBackend::connected();
@@ -121,9 +138,11 @@ fn a_community_starts_with_its_categories_and_makes_more() {
         sections,
         [
             (Some("Information"), vec!["rules", "announcements"]),
-            (Some("Text channels"), vec!["general"]),
+            (Some("Text channels"), vec!["general", "moderators"]),
         ]
     );
+    let moderators = list.channel_named("moderators").expect("its moderators'");
+    assert!(moderators.is_private);
     assert!(
         list.channels.iter().all(|c| c.can_post),
         "the owner posts everywhere"
@@ -149,8 +168,9 @@ fn a_community_starts_with_its_categories_and_makes_more() {
         ),
         refused(
             ErrorCode::Invalid,
-            &conversation::category_taken("Projects")
-        )
+            &conversation::category_taken("PROJECTS")
+        ),
+        "in the words asked"
     );
     assert_eq!(
         answer(
@@ -175,7 +195,15 @@ fn a_community_starts_with_its_categories_and_makes_more() {
     let list = fetch(&mut b, club.id);
     assert_eq!(
         names(&list),
-        ["lobby", "rules", "announcements", "faq", "general", "plans"]
+        [
+            "lobby",
+            "rules",
+            "announcements",
+            "faq",
+            "general",
+            "moderators",
+            "plans"
+        ]
     );
 }
 
@@ -227,6 +255,7 @@ fn a_member_sees_what_the_base_role_may_do() {
     .unwrap();
     let list = fetch(&mut b, community.id);
     assert!(!list.may_create_channels && !list.may_create_categories);
+    // #moderators isn't the base role's to see.
     let posts: Vec<(&str, bool, u32)> = list
         .channels
         .iter()

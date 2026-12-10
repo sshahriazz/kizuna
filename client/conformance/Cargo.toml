@@ -1,0 +1,23 @@
+[package]
+name = "kizuna-client-conformance"
+description = "The conformance harness (C32): one scenario per command the client speaks, run through the Backend trait against MockBackend (here) and against a real local server (the server's own tests). Where they disagree the server is the spec and the mock is fixed. Never shipped."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# Not portable (ADR 038): a scenario against a real server waits on this
+# computer's clock and sleeps between polls. Nothing ships it.
+
+[dependencies]
+# The Backend trait, the commands and replies, and the mock itself.
+kizuna-client-core.workspace = true
+# The contracts' limits, words and command names the scenarios check
+# answers against (the same the server and the mock use).
+kizuna-contract-conversation.workspace = true
+kizuna-contract-directory.workspace = true
+kizuna-contract-identity.workspace = true
+kizuna-contract-messaging.workspace = true
+
+[lints]
+workspace = true

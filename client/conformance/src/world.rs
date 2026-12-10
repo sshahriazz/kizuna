@@ -1,0 +1,127 @@
+//! What a scenario runs in ([`World`]): the person it acts as, on one
+//! connection, and the means to stand in for everyone else. On the mock
+//! those are its test hooks; on a real server, other people signed in on
+//! their own connections, and the server's own test doors (its relay, its
+//! roles, its clock in the database).
+
+use kizuna_client_core::backend::{ChannelId, PersonId, WorkspaceId, WorkspaceKind};
+
+use crate::{Conn, Failure};
+
+/// Someone else on the server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Person {
+    pub id: PersonId,
+    /// What finds them by name (a search, a member filter): their name or
+    /// @username, whole.
+    pub find: String,
+}
+
+/// Someone else's workspace, which the person isn't in, and an invite
+/// link to it that never ends.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Theirs {
+    pub workspace: WorkspaceId,
+    pub name: String,
+    pub owner: PersonId,
+    /// The invite's code, canonical.
+    pub code: String,
+}
+
+/// A personal invite to the person, from someone else to their
+/// workspace (a team of one, its owner).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Invited {
+    pub workspace: WorkspaceId,
+    pub name: String,
+    pub by: PersonId,
+}
+
+/// Someone else's community listed on Discover (described, old enough,
+/// public), which the person isn't in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listed {
+    pub workspace: WorkspaceId,
+    /// Unique on the server: searching for it finds it alone.
+    pub name: String,
+}
+
+/// A known disagreement the mock keeps for now (the server is the spec):
+/// scenarios check each side's answer, so closing one fails until it is
+/// taken out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Gap {
+    /// Profiles and presence of people who share no workspace with the
+    /// person: the server leaves them out; the mock answers for every mock
+    /// person (its sample screens show strangers' names). Closing it
+    /// needs the sample data to name only co-members.
+    StrangersShow,
+}
+
+/// A fresh world for one scenario: the person ([`World::me`]) is signed in
+/// on one connection, a server admin, in no workspace yet.
+pub trait World {
+    /// "mock", "server".
+    fn backend(&self) -> &'static str;
+
+    /// The person's connection.
+    fn me(&mut self) -> &mut Conn;
+
+    /// The person's id.
+    fn my_id(&self) -> PersonId;
+
+    /// Whether this backend still has `gap`.
+    fn has(&self, gap: Gap) -> bool;
+
+    /// Someone on the server who shares no workspace with the person.
+    ///
+    /// # Errors
+    /// They couldn't be made.
+    fn stranger(&mut self) -> Result<Person, Failure>;
+
+    /// The person signs in on another device too (one more session).
+    ///
+    /// # Errors
+    /// They couldn't.
+    fn sign_in_elsewhere(&mut self) -> Result<(), Failure>;
+
+    /// Someone else's new workspace of `kind`, with an invite link to it.
+    ///
+    /// # Errors
+    /// It couldn't be made.
+    fn their_workspace(&mut self, kind: WorkspaceKind) -> Result<Theirs, Failure>;
+
+    /// Someone new joins the person's `workspace` with its invite `code`
+    /// (one the person made). Who.
+    ///
+    /// # Errors
+    /// They couldn't join.
+    fn joins(&mut self, workspace: WorkspaceId, code: &str) -> Result<Person, Failure>;
+
+    /// `person`, a member of `workspace`, gets its Admin role (they may
+    /// manage it).
+    ///
+    /// # Errors
+    /// It couldn't be given.
+    fn make_admin(&mut self, workspace: WorkspaceId, person: PersonId) -> Result<(), Failure>;
+
+    /// Someone invites the person, by name, to their new team.
+    ///
+    /// # Errors
+    /// They couldn't.
+    fn invite_me(&mut self) -> Result<Invited, Failure>;
+
+    /// Someone else's community, listed on Discover.
+    ///
+    /// # Errors
+    /// It couldn't be made or listed.
+    fn listed_community(&mut self) -> Result<Listed, Failure>;
+
+    /// The person starts a post titled `title` in `forum` (a forum they
+    /// can post in), as its first message does; the client can't send one
+    /// yet (C22). The post's id (its thread's).
+    ///
+    /// # Errors
+    /// It couldn't be posted.
+    fn forum_post(&mut self, forum: ChannelId, title: &str) -> Result<ChannelId, Failure>;
+}

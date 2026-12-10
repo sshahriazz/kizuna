@@ -168,7 +168,10 @@ fn dms_open_once_and_groups_grow_rename_and_are_left() {
                 channel: group.channel
             })
         ),
-        refused(ErrorCode::NotFound, group_dms::NO_SUCH_DM)
+        Ok(Reply::Conversation(ConversationReply::LeftDm {
+            channel: group.channel
+        })),
+        "not in it any more: the same answer (C32)"
     );
 }
 
@@ -393,9 +396,12 @@ fn a_forum_s_tags_and_posts_change_as_the_server_s() {
     );
     let all = page(&mut b, ForumQuery::first(forum));
     assert_eq!(all.posts[0].tags, [bug]);
-    assert_eq!(
-        page_err(&mut b, forum, idea),
-        refused(ErrorCode::Invalid, forums::NO_SUCH_TAG)
+    assert!(
+        matches!(
+            page_err(&mut b, forum, idea),
+            Ok(Reply::Conversation(ConversationReply::ForumPosts(p))) if p.posts.is_empty()
+        ),
+        "a tag gone matches nothing (C32)"
     );
     assert_eq!(
         answer(

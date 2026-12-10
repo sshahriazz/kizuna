@@ -162,18 +162,12 @@ impl MockBackend {
     }
 
     /// `conversation.fetch_forum_posts`: pinned first, then by the sort.
+    /// A tag the forum hasn't matches nothing (as the server's: C32).
     pub(super) fn forum_posts(
         &mut self,
         query: &ForumQuery,
     ) -> Result<ConversationReply, ApiError> {
         let (_, forum) = self.forum(query.forum)?;
-        if query
-            .tags
-            .iter()
-            .any(|t| !forum.tags.iter().any(|have| have.id == *t))
-        {
-            return Err(invalid(forums::NO_SUCH_TAG));
-        }
         let mut posts: Vec<&ForumPost> = forum
             .posts
             .iter()
