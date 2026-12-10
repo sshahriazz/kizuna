@@ -1,6 +1,6 @@
-//! The client's stores: workspaces, channels, messages, people, the
-//! person's sessions and preferences, as the server last said them
-//! (ADR 038).
+//! The client's stores: workspaces, channels, messages, people and their
+//! presence, the person's sessions, preferences, layout and the invites
+//! to them, as the server last said them (ADR 038).
 //!
 //! - **Plain Rust:** no GPUI and no clock reads; time comes from the
 //!   caller.
@@ -12,18 +12,24 @@
 //!   C1.1 and C1.2), which owns them.
 
 mod channel_store;
+mod invitations;
+mod layout_store;
 mod message_store;
 mod people_store;
+mod presences;
 mod sessions;
 mod settings;
 mod workspaces;
 
 pub use channel_store::Channels;
+pub use invitations::Invitations;
+pub use layout_store::Layout;
 pub use message_store::{
     Delivery, KEEP, LOCAL_PREFIX, LocalId, MessageKey, Messages, NOT_SENT, Outgoing, Page, RECENT,
     Window,
 };
 pub use people_store::People;
+pub use presences::Presences;
 pub use sessions::{DeviceSessions, SessionsAnswer};
 pub use settings::Settings;
 pub use workspaces::Workspaces;

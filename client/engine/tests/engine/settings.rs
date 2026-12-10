@@ -201,14 +201,13 @@ fn preferences_change_at_once_and_take_the_server_s_answer() {
         .find(|(_, c)| *c == commands::preferences())
         .map(|(id, _)| id)
         .unwrap();
-    script.say(Event::Reply(
-        fetch,
-        Ok(Reply::Identity(IdentityReply::Preferences(prefs(
-            Density::Comfortable,
-            2,
-        )))),
-    ));
-    assert_eq!(e.poll(at(2)).topics, [Topic::Outbox, Topic::Preferences]);
+    script.say(Event::Reply(fetch, synced(prefs(Density::Comfortable, 2))));
+    // The layout comes with them.
+    assert_eq!(
+        e.poll(at(2)).topics,
+        [Topic::Outbox, Topic::Preferences, Topic::Layout]
+    );
+    assert!(e.layout().loaded());
     assert!(e.settings().loaded());
 
     let Outcome::Sent(update) = e.handle(Intent::UpdatePreferences { patch: compact() }, at(3))
@@ -270,20 +269,15 @@ fn signing_out_forgets_the_preferences() {
         .find(|(_, c)| *c == commands::preferences())
         .map(|(id, _)| id)
         .unwrap();
-    script.say(Event::Reply(
-        fetch,
-        Ok(Reply::Identity(IdentityReply::Preferences(prefs(
-            Density::Compact,
-            2,
-        )))),
-    ));
+    script.say(Event::Reply(fetch, synced(prefs(Density::Compact, 2))));
     e.poll(at(2));
     assert!(e.settings().loaded());
 
     assert_eq!(e.handle(Intent::SignOut, at(3)), Outcome::Done);
     let update = e.poll(at(3));
     assert!(update.topics.contains(&Topic::Preferences), "{update:?}");
-    assert!(!e.settings().loaded());
+    assert!(update.topics.contains(&Topic::Layout), "{update:?}");
+    assert!(!e.settings().loaded() && !e.layout().loaded());
     assert_eq!(e.settings().preferences(), &Preferences::default());
     // Signed out already: nothing more to forget.
     assert_eq!(e.handle(Intent::SignOut, at(4)), Outcome::Done);

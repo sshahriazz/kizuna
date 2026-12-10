@@ -24,6 +24,7 @@ fn invites_are_accepted_made_and_listed() {
         created_at_ms: 1,
         joined_at_ms: 1,
         visibility: WorkspaceVisibility::Private,
+        about: kizuna_client_core::backend::WorkspaceAbout::default(),
     };
     let mut backend = MockBackend::connected();
     backend.add_invite_to(

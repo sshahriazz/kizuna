@@ -1,14 +1,15 @@
 //! Identity on the wire: where the person is signed in (slice 3.3),
-//! people's profiles (6.1) and the person's preferences (3.6).
+//! people's profiles (6.1, 3.4) and status (8.4), the person's
+//! preferences and layout (3.6), presence (8.1) and finding people (4.7).
 
 use kizuna_client_core::backend::{
-    DeviceSession, IdError, IdentityCommand, IdentityReply, Preferences, Profile, Push,
-    RevokeTarget,
+    CustomStatus, DeviceSession, IdError, IdentityCommand, IdentityReply, LayoutState, PersonFound,
+    Preferences, Presence, PresenceState, Profile, Push, RevokeTarget,
 };
 use kizuna_contract_envelope::{Any, Message as _};
-use kizuna_contract_identity::{preferences, profiles, sessions};
+use kizuna_contract_identity::{people, preferences, presence, profiles, sessions, status};
 
-use super::ids::{all, id, to_wire};
+use super::ids::{all, id, optional_id, to_wire};
 use super::{Fault, Request, decode};
 
 pub(super) fn request(command: &IdentityCommand) -> Request {
@@ -38,6 +39,36 @@ pub(super) fn request(command: &IdentityCommand) -> Request {
         IdentityCommand::UpdatePreferences(patch) => {
             Request::new(preferences::UPDATE_PREFERENCES, &patch.to_wire())
         }
+        IdentityCommand::UpdateProfile(patch) => Request::new(profiles::UPDATE_PROFILE, &patch.0),
+        IdentityCommand::SetStatus(s) => Request::new(status::SET_STATUS, &s.to_wire()),
+        IdentityCommand::UpdateLayout(patch) => Request::new(preferences::UPDATE_LAYOUT, &patch.0),
+        IdentityCommand::SetPresence(change) => Request::new(
+            presence::SET_PRESENCE,
+            &presence::SetPresence {
+                state: change.state.unwrap_or(PresenceState::Unspecified).into(),
+                dnd_until_ms: change.dnd_until_ms.unwrap_or(0),
+                invisible: change.invisible,
+                away: change.away,
+            },
+        ),
+        IdentityCommand::SubscribePresence { people } => Request::new(
+            presence::SUBSCRIBE_PRESENCE,
+            &presence::SubscribePresence {
+                principal_ids: to_wire(people),
+            },
+        ),
+        IdentityCommand::SearchPeople {
+            query,
+            workspace,
+            limit,
+        } => Request::new(
+            people::SEARCH_PEOPLE,
+            &people::SearchPeople {
+                query: query.clone(),
+                workspace_id: optional_id(*workspace),
+                limit: *limit,
+            },
+        ),
     }
 }
 
@@ -58,11 +89,39 @@ pub(super) fn reply(command: &IdentityCommand, any: &Any) -> Result<IdentityRepl
         IdentityCommand::FetchPreferences => {
             let synced: preferences::SyncedPreferences = decode(any, preferences::SYNCED_TYPE)?;
             // Never changed: the defaults (the server sends them, version 0).
-            IdentityReply::Preferences(Preferences(synced.preferences.unwrap_or_default()))
+            IdentityReply::Synced {
+                preferences: Preferences(synced.preferences.unwrap_or_default()),
+                layout: LayoutState(synced.layout.unwrap_or_default()),
+            }
         }
         IdentityCommand::UpdatePreferences(_) => {
             let now: preferences::Preferences = decode(any, preferences::PREFERENCES_TYPE)?;
             IdentityReply::Preferences(Preferences(now))
+        }
+        IdentityCommand::UpdateProfile(_) | IdentityCommand::SetStatus(_) => {
+            let now: profiles::Profile = decode(any, profiles::PROFILE_TYPE)?;
+            IdentityReply::Profile(profile(now)?)
+        }
+        IdentityCommand::UpdateLayout(_) => {
+            let now: preferences::LayoutState = decode(any, preferences::LAYOUT_TYPE)?;
+            IdentityReply::Layout(LayoutState(now))
+        }
+        IdentityCommand::SetPresence(_) => {
+            let now: presence::Presence = decode(any, presence::PRESENCE_TYPE)?;
+            IdentityReply::Presence(presence_of(&now)?)
+        }
+        IdentityCommand::SubscribePresence { .. } => {
+            let now: presence::Presences = decode(any, presence::PRESENCES_TYPE)?;
+            IdentityReply::Presences(
+                now.presences
+                    .iter()
+                    .map(presence_of)
+                    .collect::<Result<_, _>>()?,
+            )
+        }
+        IdentityCommand::SearchPeople { .. } => {
+            let found: people::People = decode(any, people::PEOPLE_TYPE)?;
+            IdentityReply::People(all(found.people, person_found)?)
         }
     })
 }
@@ -85,6 +144,20 @@ pub(super) fn push(kind: &str, payload: &[u8]) -> Result<Option<Push>, IdError> 
             .ok()
             .and_then(|u| u.preferences)
             .map(|p| Push::PreferencesUpdated(Preferences(p))),
+        preferences::LAYOUT_UPDATED => preferences::LayoutUpdated::decode(payload)
+            .ok()
+            .and_then(|u| u.layout)
+            .map(|l| Push::LayoutUpdated(LayoutState(l))),
+        profiles::PROFILE_UPDATED => profiles::ProfileUpdated::decode(payload)
+            .ok()
+            .and_then(|u| u.profile)
+            .map(profile)
+            .transpose()?
+            .map(Push::ProfileUpdated),
+        presence::PRESENCE_CHANGED => match presence::Presence::decode(payload) {
+            Ok(p) => Some(Push::PresenceChanged(presence_of(&p)?)),
+            Err(_) => None,
+        },
         _ => None,
     })
 }
@@ -102,11 +175,42 @@ fn device_session(s: sessions::Session) -> Result<DeviceSession, IdError> {
     })
 }
 
-/// A profile as the app keeps it.
+/// A profile as the app keeps it: a status with nothing in it is none.
 fn profile(p: profiles::Profile) -> Result<Profile, IdError> {
+    let status = p
+        .status
+        .filter(|s| !s.emoji.is_empty() || !s.text.is_empty())
+        .map(|s| CustomStatus {
+            emoji: s.emoji,
+            text: s.text,
+            expires_at_ms: (s.expires_at_ms > 0).then_some(s.expires_at_ms),
+        });
     Ok(Profile {
-        id: id(&p.principal_id)?,
-        username: p.username,
-        display_name: p.display_name,
+        pronouns: p.pronouns,
+        title: p.title,
+        timezone: p.timezone,
+        picture_colour: p.picture_colour,
+        status,
+        ..Profile::new(id(&p.principal_id)?, p.username, p.display_name)
+    })
+}
+
+/// A presence as the app keeps it (0: no end).
+fn presence_of(p: &presence::Presence) -> Result<Presence, IdError> {
+    Ok(Presence {
+        person: id(&p.principal_id)?,
+        state: p.state(),
+        dnd_until_ms: (p.dnd_until_ms > 0).then_some(p.dnd_until_ms),
+        invisible: p.invisible,
+    })
+}
+
+/// Someone a search found.
+fn person_found(p: people::PersonFound) -> Result<PersonFound, IdError> {
+    Ok(PersonFound {
+        // A found person without a profile has no id: not understood.
+        profile: profile(p.profile.unwrap_or_default())?,
+        member: p.member,
+        invited: p.invited,
     })
 }

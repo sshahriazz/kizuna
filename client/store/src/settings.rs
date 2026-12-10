@@ -1,7 +1,8 @@
 //! The person's preferences (slice 3.6): appearance, accessibility and
 //! rebound shortcuts, synced to every device they use.
 //!
-//! - Fetched (`identity.fetch_preferences`) on every signed-in connection.
+//! - Fetched (`identity.fetch_preferences`) on every signed-in connection
+//!   (its answer carries the layout too: the layout store's).
 //! - A change made here shows at once ([`Settings::update`], by the
 //!   contract's rules) and goes to the server; its answer (all of them,
 //!   now) is kept. A refused change goes back to what the server last
@@ -130,7 +131,7 @@ impl Settings {
         if self.fetching == Some(id) {
             self.fetching = None;
             match result {
-                Ok(Reply::Identity(IdentityReply::Preferences(p))) => {
+                Ok(Reply::Identity(IdentityReply::Synced { preferences: p, .. })) => {
                     self.heard(p);
                     self.loaded = true;
                     self.error = None;
@@ -197,6 +198,14 @@ mod tests {
         Ok(Reply::Identity(IdentityReply::Preferences(p.clone())))
     }
 
+    /// The fetch's answer: the synced set.
+    fn synced(p: &Preferences) -> Result<Reply, BackendError> {
+        Ok(Reply::Identity(IdentityReply::Synced {
+            preferences: p.clone(),
+            layout: kizuna_client_core::backend::LayoutState::default(),
+        }))
+    }
+
     fn compact() -> PreferencesPatch {
         let mut patch = PreferencesPatch::default();
         patch.set.0.density = Some(Density::Compact.into());
@@ -207,7 +216,7 @@ mod tests {
     fn a_change_shows_at_once_and_the_answer_is_kept() {
         let mut s = Settings::default();
         assert!(s.asked(1));
-        assert!(s.replied(1, &answer(&prefs(Density::Comfortable, 3))));
+        assert!(s.replied(1, &synced(&prefs(Density::Comfortable, 3))));
         assert!(s.loaded());
         assert_eq!(s.update(&compact()), Ok(true));
         assert_eq!(s.preferences().density(), Density::Compact);
@@ -225,7 +234,7 @@ mod tests {
     fn a_refused_change_goes_back_and_a_broken_rule_never_goes() {
         let mut s = Settings::default();
         s.asked(1);
-        s.replied(1, &answer(&prefs(Density::Comfortable, 3)));
+        s.replied(1, &synced(&prefs(Density::Comfortable, 3)));
         s.update(&compact()).unwrap();
         s.asked_update(2, compact());
         let refused = Err(BackendError::Api(ApiError::new(
@@ -245,7 +254,7 @@ mod tests {
     fn another_device_s_change_arrives_whole_unless_older() {
         let mut s = Settings::default();
         s.asked(1);
-        s.replied(1, &answer(&prefs(Density::Comfortable, 3)));
+        s.replied(1, &synced(&prefs(Density::Comfortable, 3)));
         let newer = Push::PreferencesUpdated(prefs(Density::Compact, 5));
         assert!(s.pushed(&newer));
         assert!(!s.pushed(&Push::PreferencesUpdated(prefs(Density::Comfortable, 4))));
@@ -280,7 +289,7 @@ mod tests {
     fn a_change_goes_with_those_not_confirmed_yet() {
         let mut s = Settings::default();
         s.asked(1);
-        s.replied(1, &answer(&prefs(Density::Comfortable, 3)));
+        s.replied(1, &synced(&prefs(Density::Comfortable, 3)));
         s.update(&compact()).unwrap();
         s.asked_update(2, compact());
         let mut size = PreferencesPatch::default();

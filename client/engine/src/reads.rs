@@ -7,7 +7,10 @@ use kizuna_client_core::backend::{
     CommandId, Moment, Network, ServerInfo, SignedOutReason, Status,
 };
 use kizuna_client_core::vault::StoredSession;
-use kizuna_client_store::{Channels, DeviceSessions, Messages, People, Settings, Workspaces};
+use kizuna_client_store::{
+    Channels, DeviceSessions, Invitations, Layout, Messages, People, Presences, Settings,
+    Workspaces,
+};
 
 use crate::{Engine, UpdateRequired};
 
@@ -132,5 +135,23 @@ impl Engine {
     #[must_use]
     pub fn settings(&self) -> &Settings {
         &self.settings
+    }
+
+    /// Who is online, and whom the app watches ([`crate::Topic::Presence`]).
+    #[must_use]
+    pub fn presences(&self) -> &Presences {
+        &self.presences
+    }
+
+    /// The person's layout ([`crate::Topic::Layout`]).
+    #[must_use]
+    pub fn layout(&self) -> &Layout {
+        &self.layout
+    }
+
+    /// The invites to the person ([`crate::Topic::Invitations`]).
+    #[must_use]
+    pub fn invitations(&self) -> &Invitations {
+        &self.invitations
     }
 }

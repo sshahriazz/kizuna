@@ -39,7 +39,7 @@ impl Engine {
                 return true;
             }
             Some(Carrier::Answered(answer)) => {
-                self.answered(id, answer, now);
+                self.answered(id, *answer, now);
                 return true;
             }
             None => {}
@@ -62,6 +62,8 @@ impl Engine {
                 self.messages.subscribing() == Some(id) && !self.messages.wanted().is_empty()
             }
             Latest::Preferences => self.settings.is_latest_update(id),
+            Latest::Presence => self.presences.subscribing() == Some(id),
+            Latest::WorkspaceOrder => self.workspaces.is_latest_reorder(id),
         }
     }
 
@@ -128,7 +130,12 @@ impl Engine {
             Some(latest) if !self.is_latest(id, latest) => None,
             // The whole set, as wanted now.
             Some(Latest::Subscriptions) => Some(requests::subscribe(self.messages.wanted())),
-            Some(Latest::Preferences) | None => self.retrying.command(id).cloned(),
+            Some(Latest::Presence) => Some(requests::subscribe_presence(
+                self.presences.watching().to_vec(),
+            )),
+            Some(Latest::Preferences | Latest::WorkspaceOrder) | None => {
+                self.retrying.command(id).cloned()
+            }
         };
         let Some(command) = command else {
             if let Some(error) = self.retrying.last_failure(id) {

@@ -9,6 +9,8 @@ use kizuna_client_core::sign_in::Principal;
 use kizuna_client_core::vault::StoredSession;
 use kizuna_client_store::LocalId;
 
+use crate::{DirectoryIntent, IdentityIntent};
+
 /// Something the person or the app wants. Plain `Send` data: no closures,
 /// no references into the stores, no GPUI types (ADR 038).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -100,6 +102,14 @@ pub enum Intent {
     /// Change the preferences: shown at once, by the contract's rules
     /// ([`Outcome::Refused`] if the patch breaks one), then sent.
     UpdatePreferences { patch: PreferencesPatch },
+
+    // ── Identity and the directory (C19) ────────────────────────────────
+    /// The person's profile, status, layout and presence; whose presence
+    /// shows; finding people ([`IdentityIntent`]).
+    Identity(IdentityIntent),
+    /// Changing, ordering and leaving workspaces; members; personal
+    /// invites; Discover ([`DirectoryIntent`]).
+    Directory(DirectoryIntent),
 
     // ── The connection ──────────────────────────────────────────────────
     /// Connect now instead of waiting for the next attempt (Retry; also

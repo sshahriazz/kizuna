@@ -1,5 +1,5 @@
 //! After each poll's events: send what the stores want (history pages,
-//! the names of new authors), and turn what they say changed into topics
+//! the names of new authors, the presence set), and turn what they say changed into topics
 //! and notices.
 
 use kizuna_client_core::backend::Moment;
@@ -48,5 +48,7 @@ impl Engine {
             let id = self.send(requests::profiles(ids.clone()), now);
             self.people.asked(id, ids);
         }
+        // Whose presence shows, if that changed (or reconnected).
+        self.subscribe_presence(now);
     }
 }

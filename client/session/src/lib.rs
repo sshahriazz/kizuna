@@ -143,6 +143,13 @@ pub enum SessionEvent {
     Sessions,
     /// The person's preferences changed: [`Session::settings`].
     Preferences,
+    /// Someone watched is online, idle or away now, or whom is watched
+    /// changed: [`Session::presences`].
+    Presence,
+    /// The person's layout changed: [`Session::layout`].
+    Layout,
+    /// The invites to the person changed: [`Session::invitations`].
+    Invitations,
 }
 
 /// Something screen readers should hear now.

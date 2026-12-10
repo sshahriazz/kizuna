@@ -3,7 +3,9 @@
 //! one. With `requests.rs`, the only place naming `Command`'s variants.
 //!
 //! Keyed are the mutations the gateway runs once per idempotency key
-//! (`apps/kizuna/src/gateway/session.rs`, slice 6.3).
+//! (`apps/kizuna/src/gateway/session.rs`, slice 6.3; `join_workspace` in
+//! `commands_discover.rs`). A mutation the gateway doesn't key never goes
+//! again by itself: it may have landed (C19).
 
 use kizuna_client_core::backend::{
     ChannelId, Command, ConversationCommand, DirectoryCommand, IdentityCommand, MessagingCommand,
@@ -21,6 +23,12 @@ pub(crate) enum Latest {
     /// `identity.update_preferences`: goes again only while no newer
     /// change was asked.
     Preferences,
+    /// `identity.subscribe_presence`: the whole set; going again, it is
+    /// made afresh from the people watched now.
+    Presence,
+    /// `directory.reorder_workspaces`: goes again only while no newer move
+    /// was asked.
+    WorkspaceOrder,
 }
 
 /// `command`'s kind.
@@ -30,18 +38,38 @@ pub(crate) fn kind(command: &Command) -> Kind {
         Command::Identity(c) => match c {
             IdentityCommand::FetchSessions
             | IdentityCommand::FetchProfiles { .. }
-            | IdentityCommand::FetchPreferences => Kind::ReadOnly,
+            | IdentityCommand::FetchPreferences
+            | IdentityCommand::SearchPeople { .. } => Kind::ReadOnly,
             IdentityCommand::RevokeSessions(_) => Kind::Keyed,
-            IdentityCommand::UpdatePreferences(_) => Kind::LatestWins,
+            IdentityCommand::UpdatePreferences(_) | IdentityCommand::SubscribePresence { .. } => {
+                Kind::LatestWins
+            }
+            IdentityCommand::UpdateProfile(_)
+            | IdentityCommand::SetStatus(_)
+            | IdentityCommand::UpdateLayout(_)
+            | IdentityCommand::SetPresence(_) => Kind::NotRetried,
         },
         Command::Directory(c) => match c {
-            DirectoryCommand::FetchMyWorkspaces | DirectoryCommand::FetchInvites { .. } => {
-                Kind::ReadOnly
-            }
+            DirectoryCommand::FetchMyWorkspaces
+            | DirectoryCommand::FetchInvites { .. }
+            | DirectoryCommand::FetchMembers(_)
+            | DirectoryCommand::FetchMyInvites
+            | DirectoryCommand::DiscoverWorkspaces(_)
+            | DirectoryCommand::PreviewWorkspace { .. }
+            | DirectoryCommand::FetchDiscoverHidden { .. } => Kind::ReadOnly,
             DirectoryCommand::CreateWorkspace { .. }
             | DirectoryCommand::CreateInvite { .. }
             | DirectoryCommand::RevokeInvite { .. }
-            | DirectoryCommand::AcceptInvite { .. } => Kind::Keyed,
+            | DirectoryCommand::AcceptInvite { .. }
+            | DirectoryCommand::JoinWorkspace { .. } => Kind::Keyed,
+            DirectoryCommand::ReorderWorkspaces { .. } => Kind::LatestWins,
+            DirectoryCommand::UpdateWorkspace(_)
+            | DirectoryCommand::TransferOwnership { .. }
+            | DirectoryCommand::LeaveWorkspace { .. }
+            | DirectoryCommand::KickMember { .. }
+            | DirectoryCommand::InviteMembers { .. }
+            | DirectoryCommand::DeclineInvite { .. }
+            | DirectoryCommand::SetDiscoverHidden { .. } => Kind::NotRetried,
         },
         Command::Conversation(c) => match c {
             ConversationCommand::FetchChannels { .. } => Kind::ReadOnly,
@@ -65,6 +93,10 @@ pub(crate) fn latest(command: &Command) -> Option<Latest> {
             Some(Latest::Subscriptions)
         }
         Command::Identity(IdentityCommand::UpdatePreferences(_)) => Some(Latest::Preferences),
+        Command::Identity(IdentityCommand::SubscribePresence { .. }) => Some(Latest::Presence),
+        Command::Directory(DirectoryCommand::ReorderWorkspaces { .. }) => {
+            Some(Latest::WorkspaceOrder)
+        }
         _ => None,
     }
 }
@@ -134,6 +166,7 @@ mod tests {
                 Kind::NotRetried,
             ),
         ];
+        let rows = rows.into_iter().chain(c19_rows(team));
         for (command, want) in rows {
             assert_eq!(kind(&command), want, "{command:?}");
             assert_eq!(
@@ -147,5 +180,62 @@ mod tests {
             Some(general)
         );
         assert_eq!(sends_to(&requests::subscribe(vec![general])), None);
+    }
+
+    /// Identity's and the directory's (C19): queries read only; joining
+    /// keyed (the gateway keys it); the whole presence set and the rail's
+    /// order latest-wins; the rest not again by themselves.
+    fn c19_rows(team: kizuna_client_core::backend::WorkspaceId) -> Vec<(Command, Kind)> {
+        use kizuna_client_core::backend::{
+            CustomStatus, DiscoverQuery, LayoutPatch, MemberQuery, PresenceChange, ProfilePatch,
+            WorkspaceChange,
+        };
+        let ada = kizuna_client_core::backend::Id::from_u128(3);
+        vec![
+            (
+                requests::search_people("ad".into(), None, 0),
+                Kind::ReadOnly,
+            ),
+            (
+                requests::fetch_members(MemberQuery::everyone(team)),
+                Kind::ReadOnly,
+            ),
+            (requests::my_invites(), Kind::ReadOnly),
+            (requests::discover(DiscoverQuery::default()), Kind::ReadOnly),
+            (requests::preview_workspace(team), Kind::ReadOnly),
+            (requests::discover_hidden(None, 0), Kind::ReadOnly),
+            (requests::join_workspace(team), Kind::Keyed),
+            (requests::subscribe_presence(vec![ada]), Kind::LatestWins),
+            (requests::reorder_workspaces(vec![team]), Kind::LatestWins),
+            (
+                requests::update_profile(ProfilePatch::default()),
+                Kind::NotRetried,
+            ),
+            (
+                requests::set_status(CustomStatus::default()),
+                Kind::NotRetried,
+            ),
+            (
+                requests::update_layout(LayoutPatch::default()),
+                Kind::NotRetried,
+            ),
+            (
+                requests::set_presence(PresenceChange::default()),
+                Kind::NotRetried,
+            ),
+            (
+                requests::update_workspace(WorkspaceChange::of(team)),
+                Kind::NotRetried,
+            ),
+            (requests::transfer_ownership(team, ada), Kind::NotRetried),
+            (requests::leave_workspace(team), Kind::NotRetried),
+            (
+                requests::kick_member(team, ada, String::new()),
+                Kind::NotRetried,
+            ),
+            (requests::invite_members(team, vec![ada]), Kind::NotRetried),
+            (requests::decline_invite("c".into()), Kind::NotRetried),
+            (requests::set_discover_hidden(team, true), Kind::NotRetried),
+        ]
     }
 }

@@ -75,7 +75,10 @@ use crate::backend::{
 
 mod clock;
 mod directory;
+mod discover;
+mod members;
 mod messaging;
+mod people;
 mod serve;
 #[cfg(test)]
 mod tests;
@@ -228,6 +231,13 @@ pub struct MockBackend {
     invites: Vec<(Invite, Workspace)>,
     /// Who may create them (the mock person is a server admin).
     policy: WorkspacePolicy,
+    /// Personal invites, sent and received (C19).
+    invitations: members::Invitations,
+    /// Others' communities on Discover, and the hidden (C19).
+    listings: discover::Listings,
+    /// The mock person's profile, layout and presence, and whom this
+    /// connection watches (C19).
+    people: people::People,
     /// Each workspace's channels and categories (by workspace id), and who
     /// may post in each channel.
     channels: HashMap<WorkspaceId, Structure>,
@@ -300,6 +310,9 @@ impl MockBackend {
                 admins_only: false,
                 may_create: true,
             },
+            invitations: members::Invitations::default(),
+            listings: discover::Listings::default(),
+            people: people::People::default(),
             channels: HashMap::new(),
             subscribed: Vec::new(),
             log: HashMap::new(),

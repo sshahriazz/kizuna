@@ -1,8 +1,9 @@
 //! Workspaces, their invites and who may create them.
 
-use super::{ChannelId, PersonId, WorkspaceId};
+use super::{ChannelId, PersonId, WorkspaceAbout, WorkspaceId};
 
-/// An invite link, as people who manage invites see it.
+/// An invite link (the catalog's `Invite`), as people who manage invites
+/// see it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Invite {
     /// Canonical (12 characters); shown with [`invites::display_code`].
@@ -27,6 +28,14 @@ impl Invite {
             Some(max) => format!("{} / {max}", self.uses),
             None => format!("{} / ∞", self.uses),
         }
+    }
+
+    /// The link people share, `<server>/invite/ABCD-EFGH-JKMN` (the
+    /// catalog's `invite_link`): the same text in the invite modal, the
+    /// invites page and the revoke confirmation.
+    #[must_use]
+    pub fn link(&self, server: &str) -> String {
+        invites::invite_link(server, &self.code)
     }
 }
 
@@ -115,6 +124,8 @@ pub struct Workspace {
     pub joined_at_ms: i64,
     /// Who may get in (slice 5.1; no effect until 4.8).
     pub visibility: WorkspaceVisibility,
+    /// Its description, icon colour, category and language (4.6, 4.8).
+    pub about: WorkspaceAbout,
 }
 
 /// A channel's id and name, as the workspace list carries it.

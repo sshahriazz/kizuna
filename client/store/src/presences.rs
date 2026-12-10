@@ -1,0 +1,240 @@
+//! Who is online (slice 8.1): the presence of the people the app shows
+//! (the catalog's `Presence`), and the person's own.
+//!
+//! - The app says whom it shows ([`Presences::watch`]); the set goes to the
+//!   server whole (`identity.subscribe_presence`, at most
+//!   [`PRESENCE_WATCH_MAX`]), whose answer is each one's presence now; it
+//!   then pushes each change (`identity.presence_changed`). Only the
+//!   latest set's answer counts.
+//! - The server forgets the set when a connection closes: every signed-in
+//!   connection sends it again ([`Presences::reconnected`]).
+//! - The person's own, as they set it (`identity.set_presence`), is its
+//!   answer.
+//! - Someone not known shows offline ([`Presences::shown`]: the catalog's
+//!   `presence_indicator`, by [`Presence::shown`]).
+//! - Signing out or in forgets them.
+
+use std::collections::{BTreeSet, HashMap};
+
+use kizuna_client_core::backend::people::PRESENCE_WATCH_MAX;
+use kizuna_client_core::backend::{
+    BackendError, CommandId, IdentityReply, PersonId, Presence, PresenceState, Push, Reply,
+};
+
+/// The presence store.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Presences {
+    /// Whom the app shows, in the order it said (at most the server's
+    /// most).
+    watching: Vec<PersonId>,
+    /// The set changed since it last went.
+    unsent: bool,
+    /// The latest set on its way.
+    subscribing: Option<CommandId>,
+    /// As the server last said, by person.
+    known: HashMap<PersonId, Presence>,
+    /// The person's own changes on their way.
+    setting: BTreeSet<CommandId>,
+}
+
+impl Presences {
+    /// `person`'s presence as the server last said, if known.
+    #[must_use]
+    pub fn get(&self, person: PersonId) -> Option<&Presence> {
+        self.known.get(&person)
+    }
+
+    /// What shows for `person` at `now_ms` (the host's wall clock): the
+    /// catalog's `presence_indicator`; offline when not known.
+    #[must_use]
+    pub fn shown(&self, person: PersonId, now_ms: i64) -> PresenceState {
+        self.known
+            .get(&person)
+            .map_or(PresenceState::Offline, |p| p.shown(now_ms))
+    }
+
+    /// Whom the app shows.
+    #[must_use]
+    pub fn watching(&self) -> &[PersonId] {
+        &self.watching
+    }
+
+    /// The latest set on its way, if any.
+    #[must_use]
+    pub fn subscribing(&self) -> Option<CommandId> {
+        self.subscribing
+    }
+
+    /// Watch exactly `people` from now on (each once; past the server's
+    /// most, the rest are left out): true if the set changed. It goes with
+    /// [`Presences::take_subscribe`].
+    pub fn watch(&mut self, people: &[PersonId]) -> bool {
+        let mut set: Vec<PersonId> = Vec::new();
+        for person in people {
+            if set.len() == PRESENCE_WATCH_MAX {
+                break;
+            }
+            if !set.contains(person) {
+                set.push(*person);
+            }
+        }
+        if set == self.watching {
+            return false;
+        }
+        self.watching = set;
+        self.unsent = true;
+        true
+    }
+
+    /// The set to send now, if it changed since it last went.
+    pub fn take_subscribe(&mut self) -> Option<Vec<PersonId>> {
+        std::mem::take(&mut self.unsent).then(|| self.watching.clone())
+    }
+
+    /// The set went as `id`: the latest.
+    pub fn asked_subscribe(&mut self, id: CommandId) {
+        self.subscribing = Some(id);
+    }
+
+    /// The person's own change went as `id`.
+    pub fn asked_set(&mut self, id: CommandId) {
+        self.setting.insert(id);
+    }
+
+    /// A new signed-in connection: the server knows no set (sent again if
+    /// there is one), and an answer of the old one's isn't coming.
+    pub fn reconnected(&mut self) {
+        self.subscribing = None;
+        self.unsent = !self.watching.is_empty();
+    }
+
+    /// Forgets them (signed out, or someone else signed in).
+    pub fn clear(&mut self) {
+        *self = Self::default();
+    }
+
+    /// The server's answer to command `id`; true if anyone's presence
+    /// changed.
+    pub fn replied(&mut self, id: CommandId, result: &Result<Reply, BackendError>) -> bool {
+        let latest_set = self.subscribing == Some(id);
+        if latest_set {
+            self.subscribing = None;
+        }
+        let own = self.setting.remove(&id);
+        match result {
+            Ok(Reply::Identity(IdentityReply::Presences(now))) if latest_set => {
+                // No longer watched: no longer kept (pushes stopped).
+                let before = self.known.clone();
+                self.known
+                    .retain(|person, _| self.watching.contains(person));
+                for p in now {
+                    self.known.insert(p.person, *p);
+                }
+                self.known != before
+            }
+            Ok(Reply::Identity(IdentityReply::Presence(mine))) if own => self.heard(*mine),
+            _ => false,
+        }
+    }
+
+    /// Something the server pushed; true if anyone's presence changed.
+    pub fn pushed(&mut self, push: &Push) -> bool {
+        match push {
+            Push::PresenceChanged(p) => self.heard(*p),
+            _ => false,
+        }
+    }
+
+    fn heard(&mut self, p: Presence) -> bool {
+        self.known.insert(p.person, p) != Some(p)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use kizuna_client_core::backend::{ApiError, ErrorCode};
+
+    use super::*;
+    use crate::test_id as id;
+
+    fn presence(handle: &str, state: PresenceState) -> Presence {
+        Presence {
+            person: id(handle),
+            state,
+            dnd_until_ms: None,
+            invisible: false,
+        }
+    }
+
+    fn presences(list: Vec<Presence>) -> Result<Reply, BackendError> {
+        Ok(Reply::Identity(IdentityReply::Presences(list)))
+    }
+
+    #[test]
+    fn the_set_goes_whole_and_only_the_latest_answer_counts() {
+        let mut p = Presences::default();
+        assert!(p.take_subscribe().is_none(), "nothing to send");
+        assert!(p.watch(&[id("mei"), id("noah"), id("mei")]));
+        assert!(!p.watch(&[id("mei"), id("noah")]), "the same set");
+        assert_eq!(p.take_subscribe(), Some(vec![id("mei"), id("noah")]));
+        assert!(p.take_subscribe().is_none(), "sent");
+        p.asked_subscribe(1);
+        assert_eq!(p.shown(id("mei"), 0), PresenceState::Offline, "not known");
+        // A newer set went before the first answer: the first is old.
+        p.watch(&[id("mei")]);
+        p.take_subscribe();
+        p.asked_subscribe(2);
+        assert!(!p.replied(1, &presences(vec![presence("noah", PresenceState::Online)])));
+        assert!(p.replied(2, &presences(vec![presence("mei", PresenceState::Idle)])));
+        assert_eq!(p.shown(id("mei"), 0), PresenceState::Idle);
+        assert_eq!(p.subscribing(), None);
+
+        // Pushed as they change; DND that ended shows online.
+        let mut dnd = presence("mei", PresenceState::Dnd);
+        dnd.dnd_until_ms = Some(100);
+        assert!(p.pushed(&Push::PresenceChanged(dnd)));
+        assert!(!p.pushed(&Push::PresenceChanged(dnd)), "the same");
+        assert_eq!(p.shown(id("mei"), 50), PresenceState::Dnd);
+        assert_eq!(p.shown(id("mei"), 100), PresenceState::Online);
+
+        // Watching fewer: the others are forgotten with the answer.
+        p.watch(&[id("noah")]);
+        p.take_subscribe();
+        p.asked_subscribe(3);
+        assert!(p.replied(3, &presences(Vec::new())));
+        assert!(p.get(id("mei")).is_none());
+    }
+
+    #[test]
+    fn a_new_connection_sends_the_set_again_and_your_own_is_kept() {
+        let mut p = Presences::default();
+        p.reconnected();
+        assert!(p.take_subscribe().is_none(), "no set");
+        let crowd: Vec<PersonId> = (0..=PRESENCE_WATCH_MAX)
+            .map(|n| id(&format!("p{n}")))
+            .collect();
+        p.watch(&crowd);
+        assert_eq!(p.watching().len(), PRESENCE_WATCH_MAX);
+        p.take_subscribe();
+        p.asked_subscribe(1);
+        p.reconnected();
+        assert_eq!(p.subscribing(), None);
+        assert_eq!(
+            p.take_subscribe().map(|s| s.len()),
+            Some(PRESENCE_WATCH_MAX)
+        );
+        // Failed: nothing changes (the policy sends it again).
+        p.asked_subscribe(2);
+        assert!(!p.replied(
+            2,
+            &Err(ApiError::new(ErrorCode::Unavailable, "down").into())
+        ));
+
+        p.asked_set(3);
+        let mine = presence("me", PresenceState::Dnd);
+        assert!(p.replied(3, &Ok(Reply::Identity(IdentityReply::Presence(mine)))));
+        assert_eq!(p.get(id("me")), Some(&mine));
+        p.clear();
+        assert!(p.get(id("me")).is_none() && p.watching().is_empty());
+    }
+}

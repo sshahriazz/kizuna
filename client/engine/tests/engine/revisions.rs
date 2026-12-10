@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use kizuna_client_core::backend::{ApiError, ErrorCode, Push, WorkspaceId};
-use kizuna_client_engine::{Intent, Revision, Topic};
+use kizuna_client_engine::{DirectoryIntent, IdentityIntent, Intent, Revision, Topic};
 
 use crate::support::*;
 
@@ -23,6 +23,9 @@ fn all() -> Vec<Topic> {
         Topic::Head(ch("random")),
         Topic::Sessions,
         Topic::Preferences,
+        Topic::Presence,
+        Topic::Layout,
+        Topic::Invitations,
     ]
 }
 
@@ -90,6 +93,17 @@ fn revisions_only_grow_and_only_for_the_topics_named() {
     });
     step(&mut e, at(4), |e| {
         e.handle(Intent::FetchSessions, at(4));
+    });
+    step(&mut e, at(4), |e| {
+        e.handle(
+            Intent::Identity(IdentityIntent::WatchPresence {
+                people: vec![id("mei")],
+            }),
+            at(4),
+        );
+    });
+    step(&mut e, at(4), |e| {
+        e.handle(Intent::Directory(DirectoryIntent::FetchMyInvites), at(4));
     });
     // Nothing happens: nothing moves.
     assert!(step(&mut e, at(5), |_| {}).is_empty());

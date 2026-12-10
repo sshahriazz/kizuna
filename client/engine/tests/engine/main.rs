@@ -1,8 +1,9 @@
 //! The engine's tests (C15): plain Rust, a fake clock (moments made up),
 //! no window. One test binary.
 //!
-//! - **Scripted** (`account`, `events`, `intents`, `retry`,
-//!   `retry_kinds`, `retry_queue`, `revisions`, `sending`, `settings`): a
+//! - **Scripted** (`account`, `directory`, `events`, `identity`,
+//!   `intents`, `retry`, `retry_kinds`, `retry_queue`, `revisions`,
+//!   `sending`, `settings`): a
 //!   scripted backend records what the engine sends and hands it the
 //!   events a test queues, so each test sees exactly what an intent or an
 //!   event marks. The rule under test (C2.1): each intent and
@@ -24,7 +25,11 @@
 #[cfg(test)]
 mod account;
 #[cfg(test)]
+mod directory;
+#[cfg(test)]
 mod events;
+#[cfg(test)]
+mod identity;
 #[cfg(test)]
 mod intents;
 #[cfg(test)]

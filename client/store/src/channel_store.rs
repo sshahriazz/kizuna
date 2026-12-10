@@ -105,6 +105,12 @@ impl Channels {
         std::mem::take(&mut self.by_workspace).into_keys().collect()
     }
 
+    /// Forgets `workspace` (the person left it, or was removed): true if
+    /// anything was known of it. A fetch of it on its way is dropped too.
+    pub fn forget(&mut self, workspace: WorkspaceId) -> bool {
+        self.by_workspace.remove(&workspace).is_some()
+    }
+
     /// The server's answer to command `id`; the workspace it changed, if
     /// any.
     pub fn replied(
@@ -158,6 +164,13 @@ impl Channels {
             | Push::WorkspaceCreated(_)
             | Push::WorkspaceJoined(_)
             | Push::MessagePosted(_)
+            | Push::LayoutUpdated(_)
+            | Push::ProfileUpdated(_)
+            | Push::PresenceChanged(_)
+            | Push::WorkspaceUpdated(_)
+            | Push::WorkspacesReordered(_)
+            | Push::MemberLeft(_)
+            | Push::InviteReceived(_)
             | Push::ChannelHeadAdvanced(_) => None,
         }
     }
@@ -374,6 +387,11 @@ mod tests {
         assert_eq!(s.error(w()), None);
 
         assert_eq!(s.workspaces().collect::<Vec<_>>(), [w()]);
+        // Left: forgotten, and not fetched again on reconnecting.
+        assert!(s.forget(w()));
+        assert!(!s.forget(w()), "nothing left");
+        assert!(!s.loaded(w()) && s.workspaces().next().is_none());
+        s.asked(w(), 5);
         assert_eq!(s.clear(), [w()]);
         assert!(!s.loaded(w()) && s.workspaces().next().is_none());
     }

@@ -63,6 +63,15 @@ pub enum Topic {
     /// The person's preferences (appearance, accessibility, shortcuts),
     /// with loading and failure ([`crate::Engine::settings`]).
     Preferences,
+    /// Who is online: the presence of the people watched, and whom
+    /// ([`crate::Engine::presences`]).
+    Presence,
+    /// The person's layout: widths, what is collapsed, sidebar sections
+    /// ([`crate::Engine::layout`]).
+    Layout,
+    /// The invites to the person, with loading and failure
+    /// ([`crate::Engine::invitations`]).
+    Invitations,
 }
 
 /// How many times a topic has changed, as the engine-wide count of

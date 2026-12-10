@@ -31,3 +31,8 @@ pub(super) fn all<W, T>(
 pub(super) fn to_wire<T>(ids: &[Id<T>]) -> Vec<Vec<u8>> {
     ids.iter().map(|id| id.to_wire()).collect()
 }
+
+/// Ids the wire carries as a list, or the first bad one among them.
+pub(super) fn ids<T>(list: &[Vec<u8>]) -> Result<Vec<Id<T>>, IdError> {
+    list.iter().map(|bytes| Id::from_wire(bytes)).collect()
+}

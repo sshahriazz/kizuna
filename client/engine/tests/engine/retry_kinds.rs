@@ -31,10 +31,7 @@ fn loaded() -> (Engine, Script) {
     let mut p = Preferences::default();
     p.0.density = Some(Density::Comfortable.into());
     p.0.version = 1;
-    script.say(Event::Reply(
-        fetch,
-        Ok(Reply::Identity(IdentityReply::Preferences(p))),
-    ));
+    script.say(Event::Reply(fetch, synced(p)));
     e.poll(at(2));
     script.take_sent();
     (e, script)

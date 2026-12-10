@@ -29,8 +29,9 @@ pub(crate) enum Class {
 pub(crate) enum Carrier {
     /// It is on its way.
     By(CommandId),
-    /// It was answered so: the older one's answer, if its own fails.
-    Answered(Result<Reply, BackendError>),
+    /// It was answered so: the older one's answer, if its own fails
+    /// (boxed: an answer is large, an id small).
+    Answered(Box<Result<Reply, BackendError>>),
 }
 
 /// A command on its way, kept to send again.
@@ -190,7 +191,7 @@ impl Retrying {
             if self.awaiting.contains_key(older) {
                 now.push(*older);
             } else {
-                *carrier = Carrier::Answered(result.clone());
+                *carrier = Carrier::Answered(Box::new(result.clone()));
             }
         }
         for older in &now {
@@ -208,7 +209,7 @@ impl Retrying {
             let Some(kept) = self.kept.get_mut(id) else {
                 continue;
             };
-            if matches!(self.carried.get(id), Some(Carrier::Answered(Ok(_)))) {
+            if matches!(self.carried.get(id), Some(Carrier::Answered(answer)) if answer.is_ok()) {
                 continue;
             }
             self.carried.insert(*id, Carrier::By(newer));

@@ -406,6 +406,13 @@ impl Messages {
             | Push::SessionRevoked { .. }
             | Push::PreferencesUpdated(_)
             | Push::WorkspaceCreated(_)
+            | Push::LayoutUpdated(_)
+            | Push::ProfileUpdated(_)
+            | Push::PresenceChanged(_)
+            | Push::WorkspaceUpdated(_)
+            | Push::WorkspacesReordered(_)
+            | Push::MemberLeft(_)
+            | Push::InviteReceived(_)
             | Push::WorkspaceJoined(_)
             | Push::ChannelCreated(_)
             | Push::CategoryCreated(_) => {}

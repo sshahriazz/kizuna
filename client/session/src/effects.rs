@@ -52,6 +52,9 @@ impl Session {
                 Topic::Head(channel) => SessionEvent::ChannelHead { channel },
                 Topic::Sessions => SessionEvent::Sessions,
                 Topic::Preferences => SessionEvent::Preferences,
+                Topic::Presence => SessionEvent::Presence,
+                Topic::Layout => SessionEvent::Layout,
+                Topic::Invitations => SessionEvent::Invitations,
             };
             cx.emit(event);
             self.notify_topic(topic, cx);

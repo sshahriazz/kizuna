@@ -8,9 +8,13 @@ use kizuna_contract_envelope::v1::reply;
 
 mod conversation;
 mod directory;
+mod discover;
 mod identity;
 mod ids;
+mod members;
 mod messaging;
+mod people;
+mod workspace_settings;
 
 /// The id these 16 bytes are, typed by where it goes.
 fn id<T>(bytes: &[u8; 16]) -> Id<T> {
@@ -31,6 +35,22 @@ fn result(command: &Command, answer: Option<reply::Result>) -> Result<Reply, Bac
 /// A push, as the live backend hands it over (a bad id: skipped).
 fn pushed(kind: &str, payload: &[u8]) -> Option<Push> {
     super::push(kind, payload).unwrap_or(None)
+}
+
+/// What `command` puts on the wire, as the contract's message `M`, once
+/// its type is checked to be `r#type`.
+fn sent<M: kizuna_contract_envelope::Message + Default>(command: &Command, r#type: &str) -> M {
+    let request = super::request(command);
+    assert_eq!(request.r#type, r#type);
+    M::decode(request.payload.as_slice()).expect("the contract's message")
+}
+
+/// The server's yes: `message`, as `type_url`.
+fn yes(type_url: &str, message: &impl kizuna_contract_envelope::Message) -> Option<reply::Result> {
+    Some(reply::Result::Ok(kizuna_contract_envelope::Any {
+        type_url: type_url.into(),
+        value: message.encode_to_vec(),
+    }))
 }
 
 /// The frame for `command`.

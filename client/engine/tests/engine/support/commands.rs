@@ -62,3 +62,18 @@ pub fn preferences() -> Command {
 pub fn update_preferences(patch: PreferencesPatch) -> Command {
     Command::Identity(IdentityCommand::UpdatePreferences(patch))
 }
+
+/// `identity.subscribe_presence`: watch exactly `people`.
+pub fn subscribe_presence(people: Vec<PersonId>) -> Command {
+    Command::Identity(IdentityCommand::SubscribePresence { people })
+}
+
+/// `directory.fetch_my_invites`.
+pub fn my_invites() -> Command {
+    Command::Directory(DirectoryCommand::FetchMyInvites)
+}
+
+/// `directory.reorder_workspaces`: the whole rail.
+pub fn reorder_workspaces(order: Vec<WorkspaceId>) -> Command {
+    Command::Directory(DirectoryCommand::ReorderWorkspaces { order })
+}

@@ -130,6 +130,12 @@ impl Engine {
         if self.workspaces.replied(id, &result) {
             self.topics.mark(Topic::Workspaces);
         }
+        // Left: its channels go too; a move of the rail refused: the
+        // server's order comes back.
+        self.forget_gone();
+        if self.workspaces.take_stale() {
+            self.fetch_workspaces(now);
+        }
         if let Some(workspace) = self.channels.replied(id, &result) {
             self.topics.mark(Topic::Channels(workspace));
         }
@@ -150,6 +156,15 @@ impl Engine {
         }
         if self.settings.replied(id, &result) {
             self.topics.mark(Topic::Preferences);
+        }
+        if self.layout.replied(id, &result) {
+            self.topics.mark(Topic::Layout);
+        }
+        if self.presences.replied(id, &result) {
+            self.topics.mark(Topic::Presence);
+        }
+        if self.invitations.replied(id, &result) {
+            self.topics.mark(Topic::Invitations);
         }
         self.notices.push(Notice::Replied(id, result.clone()));
         for older in carried {
@@ -174,6 +189,12 @@ impl Engine {
         if self.sessions.wanted() {
             self.fetch_sessions(now);
         }
+        if self.invitations.wanted() {
+            self.fetch_my_invites(now);
+        }
+        // The server forgot whose presence this device watches: the set
+        // goes again (at settle).
+        self.presences.reconnected();
         let asked: Vec<WorkspaceId> = self.channels.workspaces().collect();
         for workspace in asked {
             self.ask_channels(workspace, now);
@@ -199,6 +220,8 @@ impl Engine {
         if self.workspaces.pushed(&push) {
             self.topics.mark(Topic::Workspaces);
         }
+        // Left elsewhere, or removed: its channels go too.
+        self.forget_gone();
         if let Some(workspace) = self.channels.pushed(&push) {
             self.topics.mark(Topic::Channels(workspace));
         }
@@ -207,6 +230,18 @@ impl Engine {
         }
         if self.settings.pushed(&push) {
             self.topics.mark(Topic::Preferences);
+        }
+        if self.people.pushed(&push) {
+            self.topics.mark(Topic::People);
+        }
+        if self.layout.pushed(&push) {
+            self.topics.mark(Topic::Layout);
+        }
+        if self.presences.pushed(&push) {
+            self.topics.mark(Topic::Presence);
+        }
+        if self.invitations.pushed(&push) {
+            self.topics.mark(Topic::Invitations);
         }
         // Messages and heads: the store says, at settle.
         self.messages.pushed(&push);

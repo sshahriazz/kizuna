@@ -227,3 +227,15 @@ pub fn quiet(engine: &mut Engine, now: Moment) {
         "not quiet"
     );
 }
+
+/// The preferences' fetch answered: the synced set, `preferences` with the
+/// layout never changed.
+pub fn synced(
+    preferences: kizuna_client_core::backend::Preferences,
+) -> Result<kizuna_client_core::backend::Reply, kizuna_client_core::backend::BackendError> {
+    use kizuna_client_core::backend::{IdentityReply, LayoutState, Reply};
+    Ok(Reply::Identity(IdentityReply::Synced {
+        preferences,
+        layout: LayoutState::default(),
+    }))
+}

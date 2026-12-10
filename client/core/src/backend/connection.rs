@@ -4,8 +4,9 @@
 use std::time::Duration;
 
 use super::{
-    BackendError, Category, Channel, ChannelHead, ChatMessage, CommandId, DeviceSessionId, Moment,
-    PersonId, Platform, Preferences, Reply, Workspace,
+    BackendError, Category, Channel, ChannelHead, ChatMessage, CommandId, DeviceSessionId,
+    LayoutState, MemberLeft, Moment, PersonId, PersonalInvite, Platform, Preferences, Presence,
+    Profile, Reply, Workspace, WorkspaceId,
 };
 /// One place the person is signed in (the catalog's `Session`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,10 +34,32 @@ pub enum Push {
     /// The person changed their preferences on another device: all of
     /// them, now (`identity.preferences_updated`).
     PreferencesUpdated(Preferences),
+    /// The person changed their layout on another device: all of it,
+    /// now (`identity.layout_updated`).
+    LayoutUpdated(LayoutState),
+    /// Someone's profile changed (yours on another device, or someone
+    /// watched: `identity.profile_updated`).
+    ProfileUpdated(Profile),
+    /// The presence of someone watched changed (yours as you see it:
+    /// `identity.presence_changed`).
+    PresenceChanged(Presence),
     /// The person made a workspace on another device.
     WorkspaceCreated(Workspace),
     /// The person joined a workspace on another device.
     WorkspaceJoined(Workspace),
+    /// One of the person's workspaces changed (renamed, a new colour, a
+    /// new owner…; `directory.workspace_updated`). It says nothing of the
+    /// person's own membership (its `joined_at_ms` is 0).
+    WorkspaceUpdated(Workspace),
+    /// The person reordered their rail on another device: all their
+    /// workspaces in rail order (`directory.workspaces_reordered`).
+    WorkspacesReordered(Vec<WorkspaceId>),
+    /// The person left, was kicked or banned (`directory.member_left`, to
+    /// every session of theirs).
+    MemberLeft(MemberLeft),
+    /// Someone invited the person (`directory.invite_received`, slice
+    /// 4.7): it shows in their Inbox.
+    InviteReceived(PersonalInvite),
     /// Someone (not this connection) made a channel the person can see
     /// (slice 5.1). Its `can_post` is the base role's answer.
     ChannelCreated(Channel),

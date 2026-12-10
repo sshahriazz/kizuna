@@ -16,8 +16,9 @@ pub use wire::{
     DEFAULT_IDENTITY, Density, Identity, Mode, TEXT_SIZE_MAX, TEXT_SIZE_MIN, TOO_MANY_SHORTCUTS,
 };
 
-/// The person's preferences as the server last said them (or as this
-/// device just changed them, on their way). A field not set is the app's
+/// The person's preferences (the catalog's `Preferences`) as the server
+/// last said them (or as this device just changed them, on their way).
+/// A field not set is the app's
 /// default (an OS setting, where the app follows one); `version` is
 /// bumped by the server on every change (0: never changed).
 #[derive(Debug, Clone, PartialEq, Default)]

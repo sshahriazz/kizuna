@@ -267,7 +267,9 @@ fn preferences_change_by_the_contract_s_rules() {
         }
     };
     let prefs = |result: Result<Reply, BackendError>| match result {
-        Ok(Reply::Identity(IdentityReply::Preferences(p))) => p,
+        Ok(Reply::Identity(
+            IdentityReply::Preferences(p) | IdentityReply::Synced { preferences: p, .. },
+        )) => p,
         other => panic!("preferences, got {other:?}"),
     };
     // Never changed: the defaults, version 0.

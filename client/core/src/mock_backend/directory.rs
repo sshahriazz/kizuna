@@ -51,6 +51,7 @@ impl MockBackend {
             created_at_ms: now_ms,
             joined_at_ms: now_ms,
             visibility: WorkspaceVisibility::default_for(kind),
+            about: crate::backend::WorkspaceAbout::default(),
         };
         let structure = Structure::template(&made, &mut self.rng);
         made.default_channel = structure.general();
@@ -291,7 +292,7 @@ impl MockBackend {
 /// The structure of `w` in `channels`, made from its template (ids from
 /// `rng`) the first time. A function of the two fields, not of the whole
 /// mock, so ids can be drawn while the structure is borrowed.
-fn structure_of<'a>(
+pub(super) fn structure_of<'a>(
     channels: &'a mut HashMap<WorkspaceId, Structure>,
     rng: &mut fastrand::Rng,
     w: &Workspace,
@@ -410,7 +411,7 @@ impl Structure {
     }
 
     /// Where the workspace opens: its #general.
-    fn general(&self) -> Option<ChannelRef> {
+    pub(super) fn general(&self) -> Option<ChannelRef> {
         self.channels
             .iter()
             .find(|(c, _)| c.name == conversation::GENERAL)

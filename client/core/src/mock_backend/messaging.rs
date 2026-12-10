@@ -7,10 +7,10 @@ use super::MockBackend;
 use super::directory::{forbidden, invalid, is_admin};
 use crate::backend::{
     ApiError, Channel, ChannelHead, ChannelId, ChatMessage, CommandId, ErrorCode, History,
-    HistoryAnchor, Id, IdentityReply, MessageKind, MessagingReply, PersonId, Profile, Push,
-    Workspace, WorkspaceId, messages, profiles,
+    HistoryAnchor, Id, MessageKind, MessagingReply, PersonId, Push, Workspace, WorkspaceId,
+    messages,
 };
-use crate::mock::{ME_ID, nth, person_id, person_with_id};
+use crate::mock::{ME_ID, nth, person_id};
 
 impl MockBackend {
     /// A channel the mock person can see, with its workspace and whether
@@ -176,27 +176,6 @@ impl MockBackend {
     }
 }
 
-/// The mock people asked for (each once; unknown ids left out), as the
-/// server answers `identity.fetch_profiles`.
-pub(super) fn fetch_profiles(ids: &[PersonId]) -> Result<IdentityReply, ApiError> {
-    if ids.len() > profiles::PROFILES_MAX {
-        return Err(invalid(profiles::TOO_MANY_PROFILES));
-    }
-    let mut out: Vec<Profile> = Vec::new();
-    for id in ids {
-        if out.iter().any(|p| p.id == *id) {
-            continue;
-        }
-        if let Some(p) = person_with_id(*id) {
-            out.push(Profile {
-                id: *id,
-                username: p.username.to_owned(),
-                display_name: p.name.to_owned(),
-            });
-        }
-    }
-    Ok(IdentityReply::Profiles(out))
-}
 /// What the mock people say in a channel's starting history.
 const SAID: [&str; 8] = [
     "Morning! Picking up the release notes today.",

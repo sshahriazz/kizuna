@@ -6,7 +6,10 @@ use std::time::{Duration, Instant};
 use kizuna_client_core::backend::{CommandId, Network, ServerInfo, SignedOutReason, Status};
 use kizuna_client_core::vault::StoredSession;
 use kizuna_client_engine::{Engine, UpdateRequired};
-use kizuna_client_store::{Channels, DeviceSessions, Messages, People, Settings, Workspaces};
+use kizuna_client_store::{
+    Channels, DeviceSessions, Invitations, Layout, Messages, People, Presences, Settings,
+    Workspaces,
+};
 
 use crate::{Announcement, ScreenState, Session, screen_state};
 
@@ -55,6 +58,24 @@ impl Session {
     #[must_use]
     pub fn settings(&self) -> &Settings {
         self.engine.settings()
+    }
+
+    /// The person's layout (it comes with the preferences).
+    #[must_use]
+    pub fn layout(&self) -> &Layout {
+        self.engine.layout()
+    }
+
+    /// Who is online, of the people watched.
+    #[must_use]
+    pub fn presences(&self) -> &Presences {
+        self.engine.presences()
+    }
+
+    /// The invites to the person (once asked for).
+    #[must_use]
+    pub fn invitations(&self) -> &Invitations {
+        self.engine.invitations()
     }
 
     /// Who is signed in (live; `None` signed out, or the simulation).

@@ -17,7 +17,10 @@ use crate::backend::{
 mod channels;
 mod clock;
 mod directory;
+mod discover;
+mod members;
 mod messaging;
+mod people;
 
 /// The id of someone else's workspace (made by the test, not the mock):
 /// UUID-shaped literals, distinct from the ids the mock's seeded generator
@@ -318,6 +321,20 @@ fn text(workspace: WorkspaceId, name: &str, category: Option<CategoryId>) -> Com
 fn refused(code: ErrorCode, why: &str) -> Result<Reply, BackendError> {
     Err(BackendError::Api(ApiError::new(code, why)))
 }
+/// `command`'s answer, a round trip after it is sent at `t`.
+fn ask(b: &mut MockBackend, command: impl Into<Command>, t: Moment) -> Result<Reply, BackendError> {
+    let id = b.send(command.into(), t);
+    let events = answered(b.poll(t + BASE_RTT));
+    for event in events {
+        if let Event::Reply(got, result) = event
+            && got == id
+        {
+            return result;
+        }
+    }
+    panic!("no answer to {id:?}")
+}
+
 /// Everything that arrives for `command` within a round trip.
 fn exchange(b: &mut MockBackend, command: Command) -> (CommandId, Vec<Event>) {
     let t = Moment::ZERO;

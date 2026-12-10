@@ -92,8 +92,9 @@ impl Engine {
     }
 
     /// Forgets what was known of the person: workspaces, channels,
-    /// messages (your own on their way too), people, sessions and
-    /// preferences (someone else, or nobody, is signed in).
+    /// messages (your own on their way too), people and their presence,
+    /// sessions, preferences, layout and invites (someone else, or nobody,
+    /// is signed in).
     pub(crate) fn forget_person(&mut self) {
         if self.workspaces != Workspaces::default() {
             self.workspaces.clear();
@@ -129,6 +130,18 @@ impl Engine {
             self.settings.clear();
             self.topics.mark(Topic::Preferences);
         }
+        if *self.layout() != Default::default() {
+            self.layout.clear();
+            self.topics.mark(Topic::Layout);
+        }
+        if *self.presences() != Default::default() {
+            self.presences.clear();
+            self.topics.mark(Topic::Presence);
+        }
+        if *self.invitations() != Default::default() {
+            self.invitations.clear();
+            self.topics.mark(Topic::Invitations);
+        }
         // Nothing goes again for them.
         self.stop_retrying();
     }
@@ -141,10 +154,16 @@ impl Engine {
         let me = match &self.account {
             None => None,
             Some(a) => match PersonId::parse(&a.principal.id) {
+                // The rest of their profile, if known, stays.
                 Ok(id) => Some(Profile {
-                    id,
                     username: a.principal.username.clone(),
                     display_name: a.principal.display_name.clone(),
+                    ..self
+                        .people
+                        .me()
+                        .filter(|me| me.id == id)
+                        .cloned()
+                        .unwrap_or_else(|| Profile::new(id, "", ""))
                 }),
                 Err(e) => {
                     self.effects

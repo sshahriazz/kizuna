@@ -1,7 +1,7 @@
 //! Messages, pages of history, channel heads and the people who wrote
 //! them.
 
-use super::{ChannelId, MessageId, PersonId, WorkspaceId};
+use super::{ChannelId, CustomStatus, MessageId, PersonId, WorkspaceId};
 
 /// A page of a channel's messages
 /// ([`MessagingReply::History`](super::MessagingReply::History)).
@@ -74,7 +74,9 @@ pub struct ChannelHead {
     pub last_message_at_ms: i64,
 }
 
-/// A person as others see them (the catalog's `Profile`; 6.1's fields).
+/// A person as others see them (the catalog's `Profile`): 6.1's names,
+/// and what they say of themselves (3.4) and their status (8.4). Their
+/// picture is C24's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Profile {
     pub id: PersonId,
@@ -82,12 +84,40 @@ pub struct Profile {
     pub username: String,
     /// May be empty.
     pub display_name: String,
+    /// Empty: not given.
+    pub pronouns: String,
+    /// What they do; empty: not given.
+    pub title: String,
+    /// An IANA time zone ("Asia/Taipei"); empty: not given.
+    pub timezone: String,
+    /// Their picture's colour, 0 to 15 of the palette; `None`: the app
+    /// picks one from the id.
+    pub picture_colour: Option<u32>,
+    /// Their custom status; `None` when none, or once it expired at the
+    /// server.
+    pub status: Option<CustomStatus>,
 }
 
 /// What a message's author is called when nothing is known about them.
 pub const SOMEONE: &str = "Someone";
 
 impl Profile {
+    /// Person `id` called `username` and `display_name`, saying nothing
+    /// more of themselves.
+    #[must_use]
+    pub fn new(id: PersonId, username: impl Into<String>, display_name: impl Into<String>) -> Self {
+        Self {
+            id,
+            username: username.into(),
+            display_name: display_name.into(),
+            pronouns: String::new(),
+            title: String::new(),
+            timezone: String::new(),
+            picture_colour: None,
+            status: None,
+        }
+    }
+
     /// What people see them called: their display name, else @username,
     /// else [`SOMEONE`].
     #[must_use]
@@ -110,10 +140,8 @@ mod tests {
 
     #[test]
     fn people_are_called_by_their_display_name_then_username() {
-        let p = |username: &str, display_name: &str| Profile {
-            id: Id::from_bytes([9u8; 16]),
-            username: username.into(),
-            display_name: display_name.into(),
+        let p = |username: &str, display_name: &str| {
+            Profile::new(Id::from_bytes([9u8; 16]), username, display_name)
         };
         assert_eq!(p("ada", "Ada Okafor").name(), "Ada Okafor");
         assert_eq!(p("ada", "  ").name(), "@ada");

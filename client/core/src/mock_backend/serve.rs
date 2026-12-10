@@ -4,7 +4,6 @@
 use crate::time::Moment;
 
 use super::directory::usable;
-use super::messaging::fetch_profiles;
 use super::{
     CONNECT, FLAKY_EVERY, InFlight, MockBackend, Network, RATE_LIMIT_FOR, RESTART_DOWN, Simulation,
 };
@@ -88,10 +87,11 @@ impl MockBackend {
                 self.revoked.extend(gone);
                 Ok(IdentityReply::SessionsRevoked(n))
             }
-            IdentityCommand::FetchProfiles { ids } => fetch_profiles(ids),
-            IdentityCommand::FetchPreferences => {
-                Ok(IdentityReply::Preferences(self.preferences.clone()))
-            }
+            IdentityCommand::FetchProfiles { ids } => self.fetch_profiles(ids),
+            IdentityCommand::FetchPreferences => Ok(IdentityReply::Synced {
+                preferences: self.preferences.clone(),
+                layout: self.layout(),
+            }),
             IdentityCommand::UpdatePreferences(patch) => {
                 // As the server: a patch that changes nothing writes nothing.
                 let changed = self
@@ -103,6 +103,16 @@ impl MockBackend {
                 }
                 Ok(IdentityReply::Preferences(self.preferences.clone()))
             }
+            IdentityCommand::UpdateProfile(patch) => self.update_profile(patch),
+            IdentityCommand::SetStatus(status) => self.set_custom_status(status),
+            IdentityCommand::UpdateLayout(patch) => self.update_layout(patch),
+            IdentityCommand::SetPresence(change) => self.set_presence(change),
+            IdentityCommand::SubscribePresence { people } => self.subscribe_presence(people),
+            IdentityCommand::SearchPeople {
+                query,
+                workspace,
+                limit,
+            } => self.search_people(query, *workspace, *limit),
         }
     }
 
@@ -131,6 +141,32 @@ impl MockBackend {
                 self.revoke_invite(*workspace, code)
             }
             DirectoryCommand::AcceptInvite { code } => self.accept_invite(code),
+            DirectoryCommand::UpdateWorkspace(change) => self.update_workspace(change),
+            DirectoryCommand::TransferOwnership { workspace, to } => {
+                self.transfer_ownership(*workspace, *to)
+            }
+            DirectoryCommand::ReorderWorkspaces { order } => self.reorder_workspaces(order),
+            DirectoryCommand::LeaveWorkspace { workspace } => self.leave_workspace(*workspace),
+            DirectoryCommand::KickMember {
+                workspace,
+                person,
+                reason,
+            } => self.kick_member(*workspace, *person, reason),
+            DirectoryCommand::FetchMembers(query) => self.fetch_members(query),
+            DirectoryCommand::InviteMembers { workspace, people } => {
+                self.invite_members(*workspace, people)
+            }
+            DirectoryCommand::FetchMyInvites => Ok(self.my_invites()),
+            DirectoryCommand::DeclineInvite { code } => Ok(self.decline_invite(code)),
+            DirectoryCommand::DiscoverWorkspaces(query) => self.discover(query),
+            DirectoryCommand::PreviewWorkspace { workspace } => self.preview(*workspace),
+            DirectoryCommand::JoinWorkspace { workspace } => self.join(*workspace),
+            DirectoryCommand::SetDiscoverHidden { workspace, hidden } => {
+                self.set_hidden(*workspace, *hidden)
+            }
+            DirectoryCommand::FetchDiscoverHidden { before, limit } => {
+                Ok(self.hidden(*before, *limit))
+            }
         }
     }
 

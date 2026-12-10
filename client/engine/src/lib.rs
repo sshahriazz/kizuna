@@ -47,6 +47,10 @@
 //! - workspaces and channels (`intents`); making them, and invites (one
 //!   command each, answered by its reply); the person's sessions and
 //!   preferences (`settings`);
+//! - identity (`identity`): the person's profile, status, layout and
+//!   presence, whose presence shows, finding people; the directory
+//!   (`directory`): changing, ordering and leaving workspaces, members,
+//!   personal invites and Discover (C19);
 //! - signing in and out, and the server ending a sign-in (`account`);
 //!   PKCE's secrets and the nonce check for the host's browser flow
 //!   ([`sign_in`]).
@@ -63,7 +67,9 @@
 //! by the wakes the engine hands back.
 
 mod account;
+mod directory;
 mod events;
+mod identity;
 mod intent;
 mod intents;
 mod kinds;
@@ -86,8 +92,13 @@ use kizuna_client_core::backend::{
     Backend, Command, CommandId, Moment, Network, ServerInfo, SignedOutReason, Status,
 };
 use kizuna_client_core::vault::StoredSession;
-use kizuna_client_store::{Channels, DeviceSessions, Messages, People, Settings, Workspaces};
+use kizuna_client_store::{
+    Channels, DeviceSessions, Invitations, Layout, Messages, People, Presences, Settings,
+    Workspaces,
+};
 
+pub use directory::DirectoryIntent;
+pub use identity::IdentityIntent;
 pub use intent::{Intent, Outcome};
 pub use output::{Effect, Notice, Update};
 pub use topic::{Revision, Topic};
@@ -147,6 +158,9 @@ pub struct Engine {
     people: People,
     sessions: DeviceSessions,
     settings: Settings,
+    layout: Layout,
+    presences: Presences,
+    invitations: Invitations,
     topics: Topics,
     /// For the next poll's [`Update`].
     effects: Vec<Effect>,
@@ -183,6 +197,9 @@ impl Engine {
             people: People::default(),
             sessions: DeviceSessions::default(),
             settings: Settings::default(),
+            layout: Layout::default(),
+            presences: Presences::default(),
+            invitations: Invitations::default(),
             topics: Topics::default(),
             effects: Vec::new(),
             notices: Vec::new(),
@@ -245,6 +262,8 @@ impl Engine {
                 .map_or(Outcome::Unchanged, Outcome::Sent),
             Intent::RevokeSessions { target } => self.revoke_sessions(target, now),
             Intent::UpdatePreferences { patch } => self.update_preferences(patch, now),
+            Intent::Identity(intent) => self.identity(intent, now),
+            Intent::Directory(intent) => self.directory(intent, now),
             Intent::RetryNow => {
                 self.backend.retry_now(now);
                 Outcome::Done

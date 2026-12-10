@@ -19,8 +19,9 @@
 //! The types live in one file each by what they are about (`command`:
 //! commands and replies, split by the server's context, C12; `error`:
 //! why a command didn't work; `connection`: status, events, pushes and
-//! sessions; `workspace`, `channel`, `message`; `id`: typed ids, C8), all
-//! re-exported here.
+//! sessions; `workspace`, `channel`, `message`; `id`: typed ids, C8;
+//! `people`, `layout` and `directory`: the rest of identity and the
+//! directory, C19), all re-exported here.
 
 use std::sync::Arc;
 
@@ -29,9 +30,19 @@ pub use kizuna_contract_identity::sessions::Platform;
 pub use self::channel::*;
 pub use self::command::*;
 pub use self::connection::*;
+pub use self::directory::{
+    Departure, DiscoverListing, DiscoverQuery, HiddenListing, InvitesSent, Member, MemberGroup,
+    MemberLeft, MemberPage, MemberQuery, PersonalInvite, WorkspaceAbout, WorkspaceCategory,
+    WorkspaceChange, WorkspacePreview,
+};
 pub use self::error::*;
 pub use self::id::*;
+pub use self::layout::{LayoutPatch, LayoutState};
 pub use self::message::*;
+pub use self::people::{
+    CustomStatus, PersonFound, Presence, PresenceChange, PresenceState, ProfilePatch, people_query,
+    presence_label,
+};
 pub use self::preferences::{Preferences, PreferencesPatch};
 pub use self::workspace::*;
 pub use crate::time::Moment;
@@ -50,9 +61,12 @@ pub const NOT_RESENT: &str = "That can't be sent again. Write it again.";
 mod channel;
 mod command;
 mod connection;
+pub mod directory;
 mod error;
 mod id;
+pub mod layout;
 mod message;
+pub mod people;
 pub mod preferences;
 mod workspace;
 

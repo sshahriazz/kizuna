@@ -8,12 +8,16 @@
 //! - Someone the server doesn't answer for (not visible, or gone) is
 //!   "Someone" until the next signed-in connection, when they are asked for
 //!   again.
+//! - A profile the server sends otherwise is kept too: the person's own
+//!   after they change it (`identity.update_profile`, `identity.set_status`),
+//!   anyone's changed (`identity.profile_updated`), and those a search
+//!   found (`identity.search_people`).
 //! - Signing out or in forgets them.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use kizuna_client_core::backend::{
-    BackendError, CommandId, IdentityReply, PersonId, Profile, Reply, SOMEONE, profiles,
+    BackendError, CommandId, IdentityReply, PersonId, Profile, Push, Reply, SOMEONE, profiles,
 };
 
 /// The people store.
@@ -90,11 +94,44 @@ impl People {
         self.asking.insert(id, ids);
     }
 
+    /// The server said who `p` is now; true if that changed anything.
+    fn learn(&mut self, p: &Profile) -> bool {
+        self.unknown.remove(&p.id);
+        match &mut self.me {
+            Some(me) if me.id == p.id => {
+                let changed = me != p;
+                me.clone_from(p);
+                changed
+            }
+            _ => self.known.insert(p.id, p.clone()).as_ref() != Some(p),
+        }
+    }
+
+    /// Something the server pushed; true if anyone changed.
+    pub fn pushed(&mut self, push: &Push) -> bool {
+        match push {
+            Push::ProfileUpdated(p) => self.learn(p),
+            _ => false,
+        }
+    }
+
     /// The server's answer to command `id`; true if anyone's name changed
     /// (or stopped being on its way).
     pub fn replied(&mut self, id: CommandId, result: &Result<Reply, BackendError>) -> bool {
         let Some(asked) = self.asking.remove(&id) else {
-            return false;
+            // Your own, changed; or those a search found.
+            return match result {
+                Ok(Reply::Identity(IdentityReply::Profile(p))) => self.learn(p),
+                Ok(Reply::Identity(IdentityReply::People(found))) => {
+                    // Each one learnt, whatever the others did.
+                    let mut changed = false;
+                    for f in found {
+                        changed |= self.learn(&f.profile);
+                    }
+                    changed
+                }
+                _ => false,
+            };
         };
         // A failure: asked for again when they next show up.
         if let Ok(Reply::Identity(IdentityReply::Profiles(found))) = result {
@@ -134,11 +171,7 @@ mod tests {
     use crate::test_id as id;
 
     fn profile(handle: &str, name: &str) -> Profile {
-        Profile {
-            id: id(handle),
-            username: handle.into(),
-            display_name: name.into(),
-        }
+        Profile::new(id(handle), handle, name)
     }
 
     #[test]
@@ -199,5 +232,42 @@ mod tests {
             (p.name(id("mei")), p.name(id("me"))),
             ("Someone".into(), "Ada".into())
         );
+    }
+
+    #[test]
+    fn profiles_sent_otherwise_are_kept() {
+        use kizuna_client_core::backend::{CustomStatus, PersonFound};
+        let mut p = People::default();
+        p.set_me(Some(profile("me", "Ada")));
+        // Your own, changed: its answer.
+        let mut renamed = profile("me", "Ada O.");
+        renamed.status = Some(CustomStatus {
+            emoji: "🍜".into(),
+            text: "Lunch".into(),
+            expires_at_ms: None,
+        });
+        assert!(p.replied(
+            1,
+            &Ok(Reply::Identity(IdentityReply::Profile(renamed.clone())))
+        ));
+        assert_eq!(p.me(), Some(&renamed));
+        // Someone's, pushed; again changes nothing.
+        let mei = profile("mei", "Mei Chen");
+        assert!(p.pushed(&Push::ProfileUpdated(mei.clone())));
+        assert!(!p.pushed(&Push::ProfileUpdated(mei)));
+        assert_eq!(p.name(id("mei")), "Mei Chen");
+        // Found by a search, no longer "not known".
+        p.want(id("noah"));
+        let batch = p.take_batches().remove(0);
+        p.asked(2, batch);
+        p.replied(2, &Ok(Reply::Identity(IdentityReply::Profiles(Vec::new()))));
+        let found = PersonFound {
+            profile: profile("noah", "Noah"),
+            member: true,
+            invited: false,
+        };
+        assert!(p.replied(3, &Ok(Reply::Identity(IdentityReply::People(vec![found])))));
+        assert_eq!(p.name(id("noah")), "Noah");
+        assert!(!p.replied(4, &Ok(Reply::Pong)));
     }
 }
