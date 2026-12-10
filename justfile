@@ -44,6 +44,7 @@ check-catalog:
 # Design tokens, palette and contrast pairs are fresh and match docs/04 (writes nothing).
 check-design:
     python3 docs/design/tokens.py --check
+    python3 -I docs/design/kit_icons.py --check
 
 clippy:
     cargo clippy --workspace --all-targets --message-format=short -- -D warnings

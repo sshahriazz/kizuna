@@ -94,6 +94,42 @@ pub const DECLARED: &[(&str, &[Pair])] = &[
         ],
     ),
     (
+        "Icon",
+        &[
+            // The captions, on the page.
+            text("text-muted", PAGE),
+            // Icons are UI graphics (docs/04 §8.3): every colour drawn on the page, and the
+            // two on solid fills (disabled is exempt).
+            ui("text-primary", PAGE),
+            ui("text-secondary", PAGE),
+            ui("text-muted", PAGE),
+            ui("accent-text", PAGE),
+            ui("success-text", PAGE),
+            ui("warning-text", PAGE),
+            ui("danger-text", PAGE),
+            ui("info-text", PAGE),
+            ui("text-disabled", PAGE),
+            ui("text-on-accent", "accent-solid"),
+            ui("text-on-danger", "danger-solid"),
+            // The preview's frame.
+            decor("border-subtle", PAGE),
+        ],
+    ),
+    (
+        "Icon moment",
+        &[
+            // The icons at rest, the copied check, and the reduced tint toward accent-text.
+            ui("text-secondary", PAGE),
+            ui("success-text", PAGE),
+            ui("accent-text", PAGE),
+            // The plates that play them: press specimens at rest on the page.
+            text("text-secondary", "bg-raised"),
+            decor("border-edge", PAGE),
+            // The preview's frame.
+            decor("border-subtle", PAGE),
+        ],
+    ),
+    (
         "Text editor",
         &[
             // The captions above the fields, on the page.

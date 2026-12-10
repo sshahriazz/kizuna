@@ -28,9 +28,10 @@ const BINARIES: &[(&str, &str, &str)] = &[(
 )];
 
 /// Non-crate software embedded in a binary: (binary, name, version, SPDX,
-/// licence name, source, licence file). The desktop's entries are v1's
-/// assets and go unread while the desktop is skipped ([`BINARIES`]); v2's
-/// app updates them to its kit's fonts and icons.
+/// licence name, source, licence file). The desktop's entries go unread
+/// while the desktop is skipped ([`BINARIES`]). The icons are v2's kit's
+/// (K10, docs/04 §8.5); the fonts are still v1's, and v2's app updates them
+/// to its kit's fonts.
 const BUNDLED: &[(&str, &str, &str, &str, &str, &str, &str)] = &[
     (
         "kizuna-desktop",
@@ -52,12 +53,12 @@ const BUNDLED: &[(&str, &str, &str, &str, &str, &str, &str)] = &[
     ),
     (
         "kizuna-desktop",
-        "Lucide (icons)",
-        "1.87.0",
-        "ISC",
-        "ISC License",
-        "https://github.com/lucide-icons/lucide",
-        "client/ui-kit/assets/icons/LICENSE.txt",
+        "Phosphor Icons (icons)",
+        "2.1.1",
+        "MIT",
+        "MIT License",
+        "https://github.com/phosphor-icons/core",
+        "client/ui-kit/assets/icons/LICENSE",
     ),
 ];
 

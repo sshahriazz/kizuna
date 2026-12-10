@@ -3,6 +3,7 @@
 mod colors;
 mod components;
 mod foundation;
+mod icons;
 mod shape;
 mod type_ramp;
 
@@ -19,6 +20,7 @@ pub fn page(page: Page, window: &mut Window, cx: &mut App) -> AnyElement {
     match page {
         Page::Foundation => foundation::page(window, cx),
         Page::Theme => theme(cx),
+        Page::Icons => icons::page(window, cx),
         Page::Registry => components::registry(window, cx),
         Page::Component(_) => page.entry().map_or_else(
             || div().into_any_element(),

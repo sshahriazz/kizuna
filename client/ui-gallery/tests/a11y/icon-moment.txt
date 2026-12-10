@@ -1,0 +1,9 @@
+Group "Icon moment"
+  Button "Send" · focusable
+  Button "Land in the inbox" · focusable
+  Button "Mute or unmute" · focusable
+  Button "Tick or untick" · focusable
+  Button "Copy" · focusable
+  Button "Collapse or expand" · focusable
+  Button "Pin or unpin" · focusable
+  Button "Save or unsave" · focusable

@@ -221,7 +221,7 @@ mod macos {
         let text = gpui_platform::current_platform(true).text_system();
         let mut cx = HeadlessAppContext::with_platform(
             text,
-            Arc::new(()),
+            Arc::new(kizuna_ui_kit::icon::Assets),
             gpui_platform::current_headless_renderer,
         );
         cx.update(kizuna_ui_gallery::init);

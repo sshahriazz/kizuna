@@ -1,4 +1,4 @@
-//! The Gallery's pages: three fixed ones, then one per registered component, in the
+//! The Gallery's pages: four fixed ones, then one per registered component, in the
 //! registry's order.
 
 use gpui::SharedString;
@@ -11,6 +11,8 @@ pub enum Page {
     Foundation,
     /// Every token of the active theme.
     Theme,
+    /// Every bundled icon in the identity's weight, and the icon moments (K10).
+    Icons,
     /// Every registered component, with its scope, status and preview.
     Registry,
     /// One registered component, by its index in the registry.
@@ -21,7 +23,7 @@ impl Page {
     /// Every page, in the sidebar's order.
     #[must_use]
     pub fn all() -> Vec<Self> {
-        [Self::Foundation, Self::Theme, Self::Registry]
+        [Self::Foundation, Self::Theme, Self::Icons, Self::Registry]
             .into_iter()
             .chain((0..COMPONENTS.len()).map(Self::Component))
             .collect()
@@ -32,7 +34,7 @@ impl Page {
     pub fn entry(self) -> Option<&'static Entry> {
         match self {
             Self::Component(index) => COMPONENTS.get(index),
-            Self::Foundation | Self::Theme | Self::Registry => None,
+            Self::Foundation | Self::Theme | Self::Icons | Self::Registry => None,
         }
     }
 
@@ -42,6 +44,7 @@ impl Page {
         match self {
             Self::Foundation => "Foundation",
             Self::Theme => "Theme",
+            Self::Icons => "Icons",
             Self::Registry => "Registry",
             Self::Component(_) => self.entry().map_or("", |entry| entry.name),
         }
@@ -61,7 +64,7 @@ mod tests {
     #[test]
     fn every_registered_component_has_a_page_and_ids_are_unique() {
         let pages = Page::all();
-        assert_eq!(pages.len(), 3 + COMPONENTS.len());
+        assert_eq!(pages.len(), 4 + COMPONENTS.len());
         for (index, entry) in COMPONENTS.iter().enumerate() {
             assert_eq!(
                 Page::Component(index).entry().map(|e| e.name),

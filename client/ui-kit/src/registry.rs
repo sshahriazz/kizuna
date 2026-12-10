@@ -163,6 +163,8 @@ impl std::fmt::Debug for Entry {
 /// Every kit component, by scope, then in the order the Gallery lists them.
 pub const COMPONENTS: &[Entry] = &[
     Entry::of::<Specimen>(),
+    Entry::of::<crate::icon::IconElement>(),
+    Entry::of::<crate::icon::IconMoment>(),
     Entry::of::<TextEditor>(),
     Entry::of::<crate::shell::Pane>(),
     Entry::of::<crate::shell::Splitter>(),
