@@ -2191,7 +2191,7 @@ Hover: `bg-pressed` and edge `border-strong` (§2.2, §4). A filter chip is a to
 
 #### Icon tile and monogram
 
-An **icon tile** is an icon centred on a rounded square: a status's `-text` on its `-bg`, or `text-secondary` on `bg-control` when neutral. Sizes `size-control-sm` or `size-control` (icon `size-icon-md`, `radius-sm`), 40 and up (icon `size-icon-lg`, `radius-md`), per §4. A **monogram** is letters on a colour (an integration or an agent with no picture): the avatar's initials on a rounded square, `radius-md`. Elevation: none.
+An **icon tile** is an icon centred on a rounded square: a status's `-text` on its `-bg`, or `text-secondary` on `bg-control` when neutral. Sizes `size-control-sm` or `size-control` (icon `size-icon-md`, `radius-sm`), 40 and up (icon `size-icon-lg`, `radius-md`), per §4. The size decides, not the token: where `size-control` is itself 40 px, a tile at it takes the large look (owner, 2026-12-10). A **monogram** is letters on a colour (an integration or an agent with no picture): the avatar's initials on a rounded square, `radius-md`. Elevation: none.
 
 ### 9.8 Surfaces and feedback (K11, K19)
 
