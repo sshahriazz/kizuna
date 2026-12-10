@@ -11,7 +11,7 @@ Written on 2026-12-10, when the owner moved to a new machine in the middle of th
    ```
 3. Sign in to `gh` (`gh auth login`).
 4. Sign in to the Dokploy CLI. Create a fresh API key in the Dokploy dashboard first; the old one is due to be rotated anyway. Never put the key in the repo.
-5. Optional: copy Claude's memory from the old machine. It lives in `~/.claude/projects/<repo path with / replaced by ->/memory/`. Everything an agent needs to continue is in this file and the plan; the memory only adds older background.
+5. Optional: copy Claude's memory from the old machine. It lives in `~/.claude/projects/<repo path with / replaced by ->/memory/`. A copy is on the temporary branch `handoff/memory`; its README has the commands, and the branch is deleted once copied. Everything an agent needs to continue is in this file and the plan; the memory only adds older background.
 
 Build folders (`target/agents/…`) aren't copied. The first build on the new machine is cold and takes about 15–30 minutes.
 
