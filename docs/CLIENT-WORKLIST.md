@@ -2,6 +2,15 @@
 
 The tasks of [CLIENT-WORK.md](CLIENT-WORK.md), cut small and ordered by what each one needs. **Status lives here;** the plan explains each step (the *Plan* column). When a task's status changes, update it in the same commit as the work.
 
+> **Paused 2026-12-18 (owner: "save all the work and stop, we continue later from here").** Main is at S4 (`e839061`). Work in flight is on pushed branches; resume in this order:
+>
+> 1. **S5 composer**, branch `wip/s5-composer` (local `s5-composer`, worktree `kizuna-s5`). The task commit `1fe3fde` is rebased on main, and a WIP commit on top holds compile fixes from a gate that didn't finish. Next: fold the WIP into the task commit, then rerun the full gate (the server socket conformance test needs the database environment), the 🔍 review and one re-check, then land it.
+> 2. **K25 strict contrast**, branch `wip/k25-contrast` (`f41b521`, on main, not compiled). Next: its gate (strict contrast test for every component), then land. The shots baselines need the owner's `just shots-accept`.
+> 3. **V4 batch: S8, S10, S12, S11 and S9** stacked in that order on main, ending at `wip/s9-threads` (`0dc380c`; worktree `kizuna-s9`). Every rebase conflict is resolved and nothing is compiled. Next: one integration build at the top of the stack, in `target/agents/batch` cloned from `s4`. File each fix into its owner's commit with `git commit --fixup` and autosquash. Generate the new a11y baselines. Then one independent review per task. The batch lands only after the owner's **S7** check.
+> 4. **Then:** S6 (motion, after S5), S7 (owner, on macOS), S13 (two-person check, dev releases again), S14–S19.
+>
+> Build folders kept: `target/agents/s4` (plus its clones `s5` and `k25`). The heat rule still holds: one cargo run at a time, CARGO_BUILD_JOBS=2, `nextest -j 2`, stop below 15 GB free. The dev server runs `a274e69` (O7), with all readiness checks ok.
+
 **Status:** ✅ Done · 🚧 In progress · ⬜ To do · ⏸ Blocked (reason in the row)  
 **Size:** S ≈ half a day of one agent · M ≈ one to two days  
 **🔍** = risky: an independent reviewer agent checks it before it merges
