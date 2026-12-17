@@ -95,6 +95,7 @@ pub struct RailTile {
     mentions_motion: Option<CountMotion>,
     unread: bool,
     label: Option<SharedString>,
+    expanded: Option<bool>,
     focus: Option<FocusHandle>,
     press: Press,
     held: Option<Held>,
@@ -112,6 +113,7 @@ pub fn rail_tile(id: impl Into<ElementId>, kind: TileKind) -> RailTile {
         mentions_motion: None,
         unread: false,
         label: None,
+        expanded: None,
         focus: None,
         press: Press::default(),
         held: None,
@@ -146,6 +148,14 @@ impl RailTile {
     #[must_use]
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
+        self
+    }
+
+    /// It also shows or hides something (the open workspace's tile and the sidebar over a
+    /// compact window's main pane): screen readers hear it expanded while that shows.
+    #[must_use]
+    pub const fn expanded(mut self, expanded: bool) -> Self {
+        self.expanded = Some(expanded);
         self
     }
 
@@ -354,7 +364,12 @@ impl RenderOnce for RailTile {
             }
             None => {
                 let looks = layers.resolve(self.press.status(window, cx), &theme);
-                (el.role(Role::Button).aria_label(name), looks)
+                let el = el.role(Role::Button).aria_label(name);
+                let el = match self.expanded {
+                    Some(expanded) => el.aria_expanded(expanded),
+                    None => el,
+                };
+                (el, looks)
             }
         };
         let (face, over_picture): (AnyElement, bool) = match &self.kind {

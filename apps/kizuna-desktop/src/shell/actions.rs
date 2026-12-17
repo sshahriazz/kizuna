@@ -1,0 +1,186 @@
+//! What the shell does when asked (docs/04 §5, §5.1, §11.2): show or hide the sidebar (⌘⇧D, or
+//! the open workspace's rail tile in a compact window) and the right panel (⌘., the Details
+//! button, its close button), close what is over the main pane (Esc), resize and save the
+//! panes, and where focus goes as they open and close.
+//!
+//! - The sidebar, shown in a compact window, takes focus on its open row ([`Shell::render`] sets
+//!   it as the region's entry each time it draws).
+//! - The right panel takes focus as it opens (on its close button) and, closing with focus in
+//!   it, gives focus back to where it was before, or to the main pane.
+
+use gpui::{Context, FocusHandle, WeakFocusHandle, Window};
+use kizuna_ui_kit::Dismiss;
+use kizuna_ui_kit::focus::Regions;
+use kizuna_ui_kit::prelude::*;
+use kizuna_ui_kit::responsive::SizeClass;
+use kizuna_ui_kit::shell::{Placement, ToggleRightPanel, ToggleSidebar};
+
+use super::Shell;
+use super::names::{DETAILS, MAIN, RAIL, SIDEBAR};
+use super::rail::RailEvent;
+
+impl Shell {
+    pub(super) fn class(window: &Window, cx: &App) -> SizeClass {
+        SizeClass::from_width(window.viewport_size().width, &cx.theme().layout)
+    }
+
+    /// The header's Details button follows the right panel.
+    pub(super) fn follow_right(&self, cx: &mut Context<Self>) {
+        let open = self.panes.sizes.right_open;
+        self.header.update(cx, |h, cx| h.set_details_open(open, cx));
+    }
+
+    /// Shows or hides the sidebar over a compact window's main pane; the rail's open tile
+    /// (its expanded state) follows.
+    pub(super) fn set_peek(&mut self, peek: bool, cx: &mut Context<Self>) {
+        self.panes.peek = peek;
+        self.rail.update(cx, |rail, cx| rail.set_peek(peek, cx));
+        cx.notify();
+    }
+
+    /// Opens or closes the right panel, saved in the account's layout. Opening moves focus into
+    /// it, onto its close button (docs/04 §5): not drawn yet, it draws with focus already in
+    /// it. Closing with focus in it gives focus back.
+    pub(super) fn set_right_open(
+        &mut self,
+        open: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let was = self.panes.sizes.right_open;
+        self.panes.sizes.right_open = open;
+        self.panes.save(&self.session, cx);
+        self.follow_right(cx);
+        if open && !was {
+            self.before_details = window.focused(cx).map(|h| h.downgrade());
+            window.focus(&self.details_entry, cx);
+        } else if was && !open {
+            self.leave_details(window, cx);
+        }
+        cx.notify();
+    }
+
+    /// The right panel closed. If focus was in it, it goes back to where it was before the
+    /// panel opened, if that is still on screen in another region, or else to the main pane.
+    fn leave_details(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let before = self
+            .before_details
+            .take()
+            .and_then(|h: WeakFocusHandle| h.upgrade());
+        let panel = self.regions.container(DETAILS).clone();
+        let inside = panel.contains_focused(window, cx) || self.details_entry.is_focused(window);
+        if !inside {
+            return;
+        }
+        let in_a_region = |h: &FocusHandle| {
+            [RAIL, SIDEBAR, MAIN]
+                .iter()
+                .any(|name| self.regions.container(name).contains(h, window))
+        };
+        match before.filter(|h| h.is_rendered(window) && in_a_region(h)) {
+            Some(handle) => window.focus(&handle, cx),
+            None => {
+                self.regions.focus(MAIN, window, cx);
+            }
+        }
+    }
+
+    pub(super) fn toggle_sidebar(
+        &mut self,
+        _: &ToggleSidebar,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if Self::class(window, cx) == SizeClass::Compact {
+            let peek = !self.panes.peek;
+            self.set_peek(peek, cx);
+            if peek {
+                self.regions.focus(SIDEBAR, window, cx);
+            }
+        } else {
+            self.panes.sizes.sidebar_collapsed = !self.panes.sizes.sidebar_collapsed;
+            self.panes.save(&self.session, cx);
+            cx.notify();
+        }
+    }
+
+    pub(super) fn toggle_right(
+        &mut self,
+        _: &ToggleRightPanel,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.set_right_open(!self.panes.sizes.right_open, window, cx);
+    }
+
+    /// The rail's open tile was pressed in a compact window.
+    pub(super) fn rail_asked(
+        &mut self,
+        event: &RailEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            RailEvent::ToggleSidebar => self.toggle_sidebar(&ToggleSidebar, window, cx),
+        }
+    }
+
+    /// Esc: whatever is over the main pane closes. The sidebar gives focus to the main pane;
+    /// the right panel gives it back as it does when it closes.
+    pub(super) fn dismiss(&mut self, _: &Dismiss, window: &mut Window, cx: &mut Context<Self>) {
+        let right_over = matches!(self.right.read(cx).placement(), Placement::Overlay(_));
+        if self.panes.peek {
+            self.set_peek(false, cx);
+            self.regions.focus(MAIN, window, cx);
+        } else if right_over {
+            self.set_right_open(false, window, cx);
+        }
+    }
+
+    pub(super) fn resize_sidebar(&mut self, width: Option<Pixels>, cx: &mut Context<Self>) {
+        match width {
+            Some(w) => {
+                self.panes.sizes.sidebar = Some(w);
+                self.panes.sizes.sidebar_collapsed = false;
+            }
+            None => self.panes.sizes.sidebar_collapsed = true,
+        }
+        cx.notify();
+    }
+
+    pub(super) fn resize_right(&mut self, width: Option<Pixels>, cx: &mut Context<Self>) {
+        if let Some(w) = width {
+            self.panes.sizes.right = Some(w);
+            cx.notify();
+        }
+    }
+
+    /// A drag or a nudge ended: the sizes go to the account's layout.
+    pub(super) fn save(&mut self, cx: &mut Context<Self>) {
+        self.panes.save(&self.session, cx);
+    }
+}
+
+pub(super) fn regions(shell: &mut Shell) -> &mut Regions {
+    &mut shell.regions
+}
+
+/// F6 landed in the hidden sidebar: a compact window opens it over the main pane; a wider one
+/// expands it again (saved, as ⌘⇧D would).
+pub(super) fn reveal(
+    shell: &mut Shell,
+    name: &'static str,
+    window: &mut Window,
+    cx: &mut Context<Shell>,
+) {
+    if name != SIDEBAR {
+        return;
+    }
+    if Shell::class(window, cx) == SizeClass::Compact {
+        shell.set_peek(true, cx);
+    } else {
+        shell.panes.sizes.sidebar_collapsed = false;
+        shell.panes.save(&shell.session, cx);
+        cx.notify();
+    }
+}

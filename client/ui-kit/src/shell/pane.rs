@@ -1,6 +1,6 @@
 //! A pane (the sidebar, the right panel) as its own small view, so its opening and closing ask
 //! for frames for it alone (docs/04 §7.3 "Region (the pane only)", §7.4). The pane's region is
-//! what animates: its content (a cached view, laid out at its full width so nothing reflows)
+//! what animates: its content (a cached view, [`a11y::cached`], laid out at its full width so nothing reflows)
 //! is drawn again while it moves, since GPUI keys a cached view on its bounds, clip and
 //! opacity. The shell's other regions keep their bounds, so their cached views are reused: the
 //! main pane lays out once.
@@ -26,10 +26,10 @@ use gpui::{
 };
 
 use super::{PaneFrame, PaneMotion, Placement};
-use crate::focus;
 use crate::registry::{self, Component, Scope};
 use crate::theme::Elevation;
 use crate::{ActiveTheme as _, Theme};
+use crate::{a11y, focus};
 
 /// Which window edge a pane belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -126,7 +126,7 @@ impl Pane {
     /// tab stop: only there to tell whether focus is in the pane). Over the main pane, and
     /// open, it is a non-modal overlay (§11.2): Tab past either end, or F6, closes it (its
     /// [`Self::on_dismiss`]) and focus goes to the fallback as it leaves.
-    fn content(&self, w: Pixels, frame: &PaneFrame) -> Div {
+    fn content(&self, w: Pixels, frame: &PaneFrame, window: &Window) -> Div {
         let style = StyleRefinement::default().size_full();
         let over = matches!(frame.placement, Placement::Overlay(_)) && frame.interactive;
         let wrapper = match self.on_dismiss.as_ref().filter(|_| over) {
@@ -139,14 +139,14 @@ impl Pane {
             .bottom_0()
             .w(w)
             .opacity(frame.content)
-            .child(self.content.clone().cached(style))
+            .child(a11y::cached(self.content.clone(), style, window))
             // On its way out it takes no clicks (§7.1 rule 4).
             .when(!frame.interactive, |d| {
                 d.child(div().absolute().top_0().bottom_0().w(w).occlude())
             })
     }
 
-    fn docked(&self, w: Pixels, frame: &PaneFrame, theme: &Theme) -> AnyElement {
+    fn docked(&self, w: Pixels, frame: &PaneFrame, theme: &Theme, window: &Window) -> AnyElement {
         let fill = match self.fill {
             PaneFill::Sidebar => theme.colors.bg_sidebar,
             PaneFill::App => theme.colors.bg_app,
@@ -163,7 +163,7 @@ impl Pane {
             .bg(fill)
             // The content's inner edge follows the surface's.
             .child(
-                self.content(w, frame)
+                self.content(w, frame, window)
                     .when(self.side == Side::Left, |d| d.left(-hidden)),
             );
         div()
@@ -176,7 +176,7 @@ impl Pane {
             .into_any_element()
     }
 
-    fn over(&self, w: Pixels, frame: &PaneFrame, theme: &Theme) -> AnyElement {
+    fn over(&self, w: Pixels, frame: &PaneFrame, theme: &Theme, window: &Window) -> AnyElement {
         let c = &theme.colors;
         let rail = theme.layout.rail;
         let hidden = w * (1.0 - frame.open);
@@ -192,7 +192,7 @@ impl Pane {
             .opacity(frame.opacity)
             .bg(c.bg_overlay)
             .shadow(theme.elevation(Elevation::Overlay).to_vec())
-            .child(self.content(w, frame));
+            .child(self.content(w, frame, window));
         if let Some(edge) = theme.edge(Elevation::Overlay) {
             surface = match self.side {
                 Side::Left => surface.border_r(theme.line.edge),
@@ -268,8 +268,8 @@ impl Render for Pane {
         };
         let theme = Arc::clone(cx.theme());
         match frame.placement {
-            Placement::Docked(w) => self.docked(w, &frame, &theme),
-            Placement::Overlay(w) => self.over(w, &frame, &theme),
+            Placement::Docked(w) => self.docked(w, &frame, &theme, window),
+            Placement::Overlay(w) => self.over(w, &frame, &theme, window),
             Placement::Hidden => div().into_any_element(),
         }
     }

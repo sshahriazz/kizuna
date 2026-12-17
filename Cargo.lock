@@ -4344,6 +4344,7 @@ dependencies = [
  "kizuna-client-core",
  "kizuna-client-engine",
  "kizuna-client-host-native",
+ "kizuna-client-view",
  "kizuna-notices",
  "kizuna-session",
  "kizuna-ui-kit",

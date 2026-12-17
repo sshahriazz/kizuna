@@ -25,6 +25,8 @@ kizuna-client-core.workspace = true
 kizuna-client-engine.workspace = true
 # The browser sign-in, the server's health and where it is (slice 3.1, C1).
 kizuna-client-host-native.workspace = true
+# The shell's view models (S2): the rail, the channel list, the header, the status bar.
+kizuna-client-view.workspace = true
 kizuna-notices.workspace = true
 kizuna-session.workspace = true
 kizuna-ui-kit.workspace = true

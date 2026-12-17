@@ -1,0 +1,28 @@
+//! The shell's names: F6 regions, debug selectors, what screen readers hear, and each view's
+//! name in the render counts.
+
+pub const RAIL: &str = "rail";
+pub const SIDEBAR: &str = "sidebar";
+pub const MAIN: &str = "main";
+pub const DETAILS: &str = "details";
+pub const HEADER: &str = "header";
+pub const MAIN_CONTENT: &str = "main-content";
+pub const BANNER: &str = "banner";
+pub const STATUS_BAR: &str = "status-bar";
+
+pub const SIDEBAR_LABEL: &str = "Sidebar";
+pub const MAIN_LABEL: &str = "Conversation";
+pub const DETAILS_LABEL: &str = "Details";
+pub const CHANNELS: &str = kizuna_client_view::channel_list::REGION;
+pub const SIDEBAR_WIDTH: &str = "Sidebar width";
+pub const DETAILS_WIDTH: &str = "Details width";
+
+pub const RAIL_VIEW: &str = "rail";
+pub const SIDEBAR_VIEW: &str = "sidebar";
+pub const HEADER_VIEW: &str = "header";
+pub const MAIN_VIEW: &str = "main";
+pub const DETAILS_VIEW: &str = "details";
+pub const BANNER_VIEW: &str = "banner";
+pub const STATUS_BAR_VIEW: &str = "status-bar";
+
+pub const TOGGLE_RIGHT_PANEL: &str = "shell.toggle-right-panel";

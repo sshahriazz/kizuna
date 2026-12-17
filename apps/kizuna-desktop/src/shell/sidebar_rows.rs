@@ -1,0 +1,191 @@
+//! The sidebar's rows, drawn from its models: the workspace's name, the Inbox and Threads
+//! shortcuts, the channel tree (categories and channels, docs/04 §9.5 "Sidebar" and §11.3
+//! "Tree") with the Direct messages section after them, the list's note (loading, a failure
+//! with Retry, empty), and the account strip.
+//!
+//! What the sample shows and the server can't do yet is shown, disabled, saying why (§9.8):
+//! the workspace menu, the Direct messages section (S8), your presence and status (S11).
+
+use gpui::{Context, FocusHandle};
+use kizuna_client_view::Glyph;
+use kizuna_client_view::channel_list::{CategoryRow, ChannelRow, Note};
+use kizuna_ui_kit::avatar::{AvatarSize, Person, Presence, avatar_button};
+use kizuna_ui_kit::button::{ButtonStyle, Popup, button, icon_button};
+use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::list_item::{ChannelKind, RowRole, nav_item, section_header};
+use kizuna_ui_kit::prelude::*;
+use kizuna_ui_kit::shell::pane_header;
+use kizuna_ui_kit::text::{self, Emphasis, muted, toned};
+
+use super::nav::Place;
+use super::sidebar::Sidebar;
+use super::tone;
+
+/// The kit's glyph for a channel's.
+const fn kind_of(glyph: Glyph) -> ChannelKind {
+    match glyph {
+        Glyph::ForumChannel => ChannelKind::Forum,
+        _ => ChannelKind::Text,
+    }
+}
+
+/// The Direct messages section's name and why it is disabled.
+pub const DMS: &str = "Direct messages";
+pub const DMS_SOON: &str = "Direct messages are coming soon.";
+/// Why the workspace menu is disabled.
+const MENU_SOON: &str = "The workspace menu is coming soon.";
+/// Why your avatar (the presence picker) is disabled, and the status line until then.
+const PRESENCE_SOON: &str = "Your presence and status are coming soon.";
+const STATUS_SOON: &str = "Status coming soon";
+
+/// The sidebar's head, as tall as the pane header (docs/04 §9.5 "Sidebar"): the workspace's
+/// name as its heading, in `title`, then the chevron the workspace menu opens from (S12): a
+/// menu button, disabled, saying why. Empty, it keeps its height.
+pub fn head(name: Option<&str>, cx: &App) -> AnyElement {
+    match name {
+        Some(name) => pane_header("sidebar-workspace", name.to_owned(), 2)
+            .child(
+                icon_button("sidebar-workspace-menu", Icon::Chevron, "Workspace menu")
+                    .popup(Popup::Menu)
+                    .disabled(true)
+                    .reason(MENU_SOON),
+            )
+            .into_any_element(),
+        None => {
+            let theme = cx.theme();
+            div()
+                .flex_none()
+                .h(theme.layout.header)
+                .border_b(theme.line.divider)
+                .border_color(theme.colors.border_subtle)
+                .into_any_element()
+        }
+    }
+}
+
+/// A shortcut to a place that isn't a channel (Inbox, Threads).
+pub fn shortcut(
+    place: Place,
+    glyph: Icon,
+    selected: bool,
+    focus: &FocusHandle,
+    cx: &mut Context<Sidebar>,
+) -> AnyElement {
+    nav_item(
+        SharedString::from(format!("shortcut-{}", place.title())),
+        place.title(),
+    )
+    .icon(glyph)
+    .selected(selected)
+    .focusable(focus)
+    .on_click(cx.listener(move |sidebar, _, _, cx| sidebar.open(place, cx)))
+    .into_any_element()
+}
+
+/// A category's header in the tree (shown expanded: collapsing comes with the preference).
+pub fn category(row: &CategoryRow, index: usize, focus: &FocusHandle) -> AnyElement {
+    section_header(("sidebar-category", index), row.label.clone())
+        .tree_item(1)
+        .focusable(focus)
+        .into_any_element()
+}
+
+/// A channel in the tree, under its category (level 2) or on its own (level 1).
+pub fn channel(
+    row: &ChannelRow,
+    index: usize,
+    selected: bool,
+    focus: &FocusHandle,
+    cx: &mut Context<Sidebar>,
+) -> AnyElement {
+    let id = row.id;
+    nav_item(("sidebar-channel", index), row.label.clone())
+        .role(RowRole::TreeItem)
+        .level(if row.indented { 2 } else { 1 })
+        .channel(kind_of(row.glyph), row.private)
+        .selected(selected)
+        .focusable(focus)
+        .on_click(cx.listener(move |sidebar, _, _, cx| {
+            sidebar.open(Place::Channel(id), cx);
+        }))
+        .into_any_element()
+}
+
+/// The Direct messages section's header, after the categories (§9.5 "Sections"): a tree item
+/// in the sidebar's list, disabled (still reachable by the arrow keys), saying why.
+pub fn dm_header(focus: &FocusHandle) -> AnyElement {
+    section_header("sidebar-dms", DMS)
+        .tree_item(1)
+        .focusable(focus)
+        .disabled(true)
+        .reason(DMS_SOON)
+        .into_any_element()
+}
+
+/// Where the Direct messages rows will be: the reason, in words.
+pub fn dm_note(cx: &App) -> Div {
+    let s = cx.theme().space;
+    div().px(s.sidebar_inset).py(s.s1).child(muted(DMS_SOON))
+}
+
+/// Loading, a failure (with Retry) or an empty list, where the rows would be.
+pub fn note(note: &Note, retry: &FocusHandle, cx: &mut Context<Sidebar>) -> AnyElement {
+    let s = cx.theme().space;
+    let words = match tone(note.tone) {
+        Tone::Neutral => muted(note.text.clone()),
+        toned_as => toned(toned_as, note.text.clone()),
+    };
+    div()
+        .id("sidebar-note")
+        .role(Role::Status)
+        .aria_label(SharedString::from(note.text.clone()))
+        .flex()
+        .flex_col()
+        .gap(s.s2)
+        .px(s.sidebar_inset)
+        .py(s.s2)
+        .child(words)
+        .children(note.detail.clone().map(muted))
+        .children(note.retry.then(|| {
+            button("sidebar-retry", "Try again")
+                .variant(ButtonStyle::Secondary)
+                .focusable(retry)
+                .on_click(cx.listener(|sidebar, _, _, cx| sidebar.retry(cx)))
+        }))
+        .into_any_element()
+}
+
+/// Who is signed in, at the sidebar's foot (§9.5 "Account strip"): your avatar with your
+/// presence, which opens the presence picker (S11; until then disabled, saying why), and your
+/// name over your status line.
+pub fn account(id: &str, name: &str, cx: &App) -> Div {
+    let theme = cx.theme();
+    let (c, s) = (&theme.colors, &theme.space);
+    let person = Person::new(id, name.to_owned());
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(s.s2_5)
+        .px(s.s3_5)
+        .py(s.s2_5)
+        .border_t(theme.line.divider)
+        .border_color(c.border_subtle)
+        .child(
+            avatar_button("sidebar-account", &person)
+                .avatar_size(AvatarSize::Row)
+                .presence(Presence::Online)
+                .popup(Popup::Menu)
+                .disabled(true)
+                .reason(PRESENCE_SOON),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .child(text::name(name.to_owned(), Emphasis::Normal))
+                .child(muted(STATUS_SOON).truncate()),
+        )
+}

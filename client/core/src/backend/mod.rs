@@ -62,7 +62,7 @@ pub use self::directory::{
 };
 pub use self::error::*;
 pub use self::id::*;
-pub use self::layout::{LayoutPatch, LayoutState};
+pub use self::layout::{LayoutPatch, LayoutState, PanesPatch};
 pub use self::media::{AttachmentId, MediaFile};
 pub use self::message::*;
 pub use self::messaging::{

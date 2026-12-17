@@ -10,11 +10,14 @@
 //! - [`text`]: text a screen reader can read on its own.
 //! - [`Snapshot`]: GPUI's AccessKit tree as plain data, for the Gallery's inspector and the
 //!   snapshot tests, with [`Snapshot::problems`].
+//! - [`cached`]: a cached region (a view drawn again only for its own changes) that a screen
+//!   reader keeps on a partial redraw: uncached while the tree is on.
 //!
 //! Live regions ("Copied", the connection's state) need an AccessKit property GPUI sets only
 //! through `a11y_synthetic_children`, which the press core owns (T1's rule 6): they go through
 //! [`crate::press::live`] (K16), as the status components and the copy field do (K19).
 
+mod cached;
 mod os;
 mod parse;
 mod prefs;
@@ -22,6 +25,7 @@ mod snapshot;
 
 use gpui::{ElementId, SharedString};
 
+pub use cached::cached;
 pub use os::{
     Activator, activate, platform_activate, platform_prefs, set_activator, use_os_settings,
 };

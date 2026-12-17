@@ -63,7 +63,7 @@ impl Render for EmojiPicker {
         }
         let viewport = window.viewport_size().height - theme.space.s4;
         let height = theme.size.emoji_picker_height.min(viewport);
-        let parts = self.parts(cx).elements(cx);
+        let parts = self.parts(cx).elements(window, cx);
         let variants = self.variants_at(window, cx);
         let said = self.live_words().map(|text| {
             press::live(

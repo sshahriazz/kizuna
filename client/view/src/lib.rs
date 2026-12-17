@@ -88,6 +88,9 @@
 //!   the list's edits for K7; [`TypingModel`], who else is typing.
 //! - [`body`]: a message's words as rows draw them, the render form (C31),
 //!   built where the message was read and shared, never parsed here.
+//! - [`shell`]: the shell's regions (S2): [`RailModel`] (the workspace
+//!   rail), [`ChannelHeaderModel`], [`StatusBarModel`] and [`BannerModel`]
+//!   (the connection, the round trip, syncing and slow down).
 //!
 //! [`Engine`]: kizuna_client_engine::Engine
 //! [`Topic`]: kizuna_client_engine::Topic
@@ -98,6 +101,7 @@ pub mod channel;
 pub mod channel_list;
 mod model;
 mod role;
+pub mod shell;
 mod window;
 
 #[cfg(test)]
@@ -107,4 +111,5 @@ pub use channel::{ChannelArgs, ChannelModel, ChannelView, TypingModel};
 pub use channel_list::{ChannelListArgs, ChannelListModel};
 pub use model::{Memo, Refresh, Stamp, ViewModel};
 pub use role::{Glyph, Tone};
+pub use shell::{BannerModel, ChannelHeaderModel, RailModel, StatusBarModel};
 pub use window::{Rows, Window};

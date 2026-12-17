@@ -11,6 +11,7 @@ use gpui::{
 };
 
 use super::{AvatarSize, Ground, Person, Presence, avatar};
+use crate::overlay::{tip, tooltip};
 use crate::press::{Held, Layers, Paint, Popup, Press, picture};
 use crate::traits::{Clickable, Disableable};
 use crate::{ActiveTheme as _, Theme};
@@ -24,6 +25,9 @@ pub struct AvatarButton {
     presence: Option<Presence>,
     ground: Ground,
     label: Option<SharedString>,
+    reason: Option<SharedString>,
+    /// Its Tab stop, for its tooltip (the press core keeps the one it tracks).
+    focus: Option<FocusHandle>,
     press: Press,
     held: Option<Held>,
 }
@@ -38,6 +42,8 @@ pub fn avatar_button(id: impl Into<ElementId>, person: &Person) -> AvatarButton 
         presence: None,
         ground: Ground::default(),
         label: None,
+        reason: None,
+        focus: None,
         press: Press::default(),
         held: None,
     }
@@ -75,6 +81,16 @@ impl AvatarButton {
     #[must_use]
     pub fn focusable(mut self, focus: &FocusHandle) -> Self {
         self.press = self.press.focusable(focus);
+        self.focus = Some(focus.clone());
+        self
+    }
+
+    /// Why it is disabled, when a missing server part is the reason ("Your presence and
+    /// status are coming soon."): while disabled, a tooltip says its name and why, and screen
+    /// readers hear it as its description (§10.3).
+    #[must_use]
+    pub fn reason(mut self, reason: impl Into<SharedString>) -> Self {
+        self.reason = Some(reason.into());
         self
     }
 
@@ -151,7 +167,7 @@ impl RenderOnce for AvatarButton {
             face = face.presence(presence);
         }
         let el = div()
-            .id(self.id)
+            .id(self.id.clone())
             .flex()
             .flex_none()
             .p(gutter)
@@ -163,8 +179,19 @@ impl RenderOnce for AvatarButton {
                 el.child(face).into_any_element()
             }
             None => {
-                let el = el.role(Role::Button).aria_label(name).child(face.in_row());
-                self.press.wire(el, &layers, window, cx).into_any_element()
+                let el = el
+                    .role(Role::Button)
+                    .aria_label(name.clone())
+                    .child(face.in_row());
+                let reason = self.reason.filter(|_| self.press.is_disabled());
+                let Some(reason) = reason else {
+                    return self.press.wire(el, &layers, window, cx).into_any_element();
+                };
+                let el = self
+                    .press
+                    .wire(el.aria_description(reason.clone()), &layers, window, cx);
+                let says = tip(name).reason(reason);
+                tooltip(el, &self.id, self.focus.as_ref(), says, window, cx).into_any_element()
             }
         }
     }

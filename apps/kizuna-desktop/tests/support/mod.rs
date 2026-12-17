@@ -5,7 +5,9 @@
 #![allow(dead_code)] // each test binary uses its own part of this
 #![allow(clippy::unwrap_used)] // test helpers outside #[test] functions
 
+pub mod baseline;
 pub mod oidc;
+pub mod world;
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -148,6 +150,15 @@ pub fn snapshot(cx: &mut VisualTestContext) -> Snapshot {
     cx.simulate_accessibility_activation();
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
+    let json = cx
+        .update(|window, _| window.debug_a11y_tree_json())
+        .expect("the tree is on");
+    Snapshot::parse(&json).expect("a tree")
+}
+
+/// The tree from the last frame drawn, without forcing a full redraw first: what a screen
+/// reader has after a partial redraw (`snapshot` refreshes, which redraws every view).
+pub fn tree_now(cx: &mut VisualTestContext) -> Snapshot {
     let json = cx
         .update(|window, _| window.debug_a11y_tree_json())
         .expect("the tree is on");

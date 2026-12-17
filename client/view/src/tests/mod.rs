@@ -6,6 +6,7 @@
 
 mod body;
 mod rules;
+mod shell;
 mod window;
 
 use std::cell::RefCell;

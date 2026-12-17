@@ -1,0 +1,21 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    Button "Direct messages" · focusable
+    Button "acme" · selected · collapsed · focusable
+    Button "Create a workspace" · focusable
+    Button "Discover communities" · focusable
+  Main "Conversation" · focusable
+    Heading "general" · level 1
+    Label "All about general"
+    Button "Members, 3"
+    Button "Pinned messages"
+    Button "Notifications"
+    Button "Call"
+    Button "Details" · toggled false · keys Meta+. · focusable
+    Heading "Signed in as Ada" · level 2
+    Label "Messages open here in the next version of this window."
+    Button "Sign out" · focusable
+  Status "Connected"
+    Label "Connected"
+    Label "10 ms"
+    Label "Syncing…"

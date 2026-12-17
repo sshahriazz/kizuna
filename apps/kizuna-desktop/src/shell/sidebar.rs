@@ -1,0 +1,272 @@
+//! The sidebar (docs/04 §9.5 "Sidebar"): the open workspace's name, the Inbox and Threads
+//! shortcuts, its channels as a tree, the Direct messages section, and who is signed in. A
+//! navigation landmark named "Sidebar"; its rows are one roving list (one Tab stop, ↑ ↓,
+//! type-ahead) whose active item is the open channel, so Tab and F6 land there, even while the
+//! sidebar is hidden ([`Sidebar::entry`]).
+//!
+//! It redraws when its channel list's model, the workspace's name, the account or the place
+//! open changes; never for the connection.
+//!
+//! Not yet: collapsing categories (a preference the list model doesn't read yet), unread and
+//! mention marks (read state), Direct messages' rows (S8), creating channels (S14).
+
+use gpui::{Context, Entity, FocusHandle, Subscription};
+use kizuna_client_view::channel_list::ChannelListRow;
+use kizuna_client_view::{ChannelListArgs, ChannelListModel, Window as RowWindow};
+use kizuna_session::{Feed, Intent, Observed, Session, Topic, observe_topic, rendered};
+use kizuna_ui_kit::focus::{self, Axis, RovingList};
+use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::prelude::*;
+use kizuna_ui_kit::scroll::scroll_area;
+
+use super::nav::{Nav, Place};
+use super::{names, sidebar_rows as rows};
+
+/// The shortcuts above the channels, in order.
+const SHORTCUTS: [(Place, Icon); 2] =
+    [(Place::Inbox, Icon::Inbox), (Place::Threads, Icon::Threads)];
+
+pub struct Sidebar {
+    session: Entity<Session>,
+    nav: Entity<Nav>,
+    container: FocusHandle,
+    retry: FocusHandle,
+    channels: Option<Feed<ChannelListModel>>,
+    workspace_name: Option<String>,
+    /// The signed-in person: their id (their avatar's colour) and name.
+    account: Option<(String, String)>,
+    place: Option<Place>,
+    rows: RovingList,
+    /// What the rows were last labelled from (the list's build, the place open), and the open
+    /// place's row then.
+    labelled: Option<(Option<u64>, Option<Place>)>,
+    open: Option<usize>,
+    _nav: Subscription,
+    _observed: [Observed; 2],
+}
+
+fn channels(sidebar: &mut Sidebar) -> &mut Feed<ChannelListModel> {
+    match &mut sidebar.channels {
+        Some(feed) => feed,
+        None => unreachable!("only observed while there is a list"),
+    }
+}
+
+fn rows_of(sidebar: &mut Sidebar) -> &mut RovingList {
+    &mut sidebar.rows
+}
+
+impl Sidebar {
+    pub fn new(
+        session: Entity<Session>,
+        nav: Entity<Nav>,
+        container: FocusHandle,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let observing = cx.observe(&nav, |sidebar: &mut Self, _, cx| sidebar.follow(cx));
+        let observed = [
+            observe_topic(&session, Topic::Workspaces, cx, |s: &mut Self, _, cx| {
+                s.names(cx);
+            }),
+            observe_topic(&session, Topic::Account, cx, |s: &mut Self, _, cx| {
+                s.names(cx);
+            }),
+        ];
+        let mut sidebar = Self {
+            session,
+            nav,
+            container,
+            retry: cx.focus_handle().tab_stop(true),
+            channels: None,
+            workspace_name: None,
+            account: None,
+            place: None,
+            rows: RovingList::new(Vec::new(), false, cx),
+            labelled: None,
+            open: None,
+            _nav: observing,
+            _observed: observed,
+        };
+        sidebar.follow(cx);
+        sidebar.names(cx);
+        sidebar
+    }
+
+    /// The workspace or place changed.
+    fn follow(&mut self, cx: &mut Context<Self>) {
+        let (workspace, place) = {
+            let nav = self.nav.read(cx);
+            (nav.workspace(), nav.place())
+        };
+        if let Some(workspace) = workspace {
+            let args = ChannelListArgs {
+                workspace,
+                window: RowWindow::top(RowWindow::MAX_ROWS),
+            };
+            match &mut self.channels {
+                Some(feed) => feed.set_args(args, channels, cx),
+                None => self.channels = Some(Feed::new(&self.session, args, channels, cx)),
+            }
+        }
+        self.names(cx);
+        if self.place != place {
+            self.place = place;
+            cx.notify();
+        }
+    }
+
+    /// The workspace's name and the account, redrawn only when they change.
+    fn names(&mut self, cx: &mut Context<Self>) {
+        let workspace = self.nav.read(cx).workspace();
+        let (workspace_name, account) = {
+            let s = self.session.read(cx);
+            let workspace_name = workspace
+                .and_then(|id| s.workspaces().get(id))
+                .map(|w| w.name.clone());
+            let account = s
+                .account()
+                .map(|a| (a.principal.id.to_string(), a.principal.display_name.clone()));
+            (workspace_name, account)
+        };
+        if (&workspace_name, &account) != (&self.workspace_name, &self.account) {
+            self.workspace_name = workspace_name;
+            self.account = account;
+            cx.notify();
+        }
+    }
+
+    /// Where F6 lands in the sidebar when focus wasn't there before: the open place's row (or
+    /// the list's active row). The shell sets it as the region's entry each time it draws, so
+    /// a hidden sidebar (collapsed, or a compact window's) opens with focus on that row.
+    pub fn entry(&mut self, cx: &mut Context<Self>) -> Option<FocusHandle> {
+        self.relabel(cx);
+        if self.rows.is_empty() {
+            return None;
+        }
+        Some(
+            self.rows
+                .handle(self.open.unwrap_or_else(|| self.rows.active())),
+        )
+    }
+
+    /// Opens `place` (a row was pressed).
+    pub fn open(&mut self, place: Place, cx: &mut Context<Self>) {
+        self.nav.update(cx, |nav, cx| nav.open(place, cx));
+    }
+
+    /// Retry on a list that failed to load.
+    pub fn retry(&mut self, cx: &mut Context<Self>) {
+        if let Some(workspace) = self.nav.read(cx).workspace() {
+            self.session.update(cx, |s, cx| {
+                s.handle(Intent::FetchChannels { workspace }, cx);
+            });
+        }
+    }
+
+    /// The rows' names for the roving list (shortcuts, the list's rows, Direct messages), and
+    /// which is the open place's; only when the list or the place changed.
+    fn relabel(&mut self, cx: &mut Context<Self>) {
+        let key = (
+            self.channels.as_ref().map(|f| f.memo().builds()),
+            self.place,
+        );
+        if self.labelled == Some(key) {
+            return;
+        }
+        self.labelled = Some(key);
+        let mut labels: Vec<SharedString> = SHORTCUTS
+            .iter()
+            .map(|(place, _)| SharedString::new_static(place.title()))
+            .collect();
+        let mut open = SHORTCUTS.iter().position(|(p, _)| Some(*p) == self.place);
+        if let Some(feed) = &self.channels {
+            for (_, row) in feed.model().rows.iter() {
+                match row {
+                    ChannelListRow::Category(c) => labels.push(c.label.clone().into()),
+                    ChannelListRow::Channel(c) => {
+                        if self.place == Some(Place::Channel(c.id)) {
+                            open = Some(labels.len());
+                        }
+                        labels.push(c.label.clone().into());
+                    }
+                }
+            }
+        }
+        labels.push(SharedString::new_static(rows::DMS));
+        self.rows.set_labels(labels, cx);
+        self.open = open;
+    }
+}
+
+impl Render for Sidebar {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        rendered(names::SIDEBAR_VIEW, cx);
+        self.rows.sync(window);
+        self.relabel(cx);
+        // The open place's row is the list's Tab stop, unless focus is in the list already.
+        if self.rows.focused(window).is_none()
+            && let Some(open) = self.open
+        {
+            self.rows.select(open);
+        }
+        let theme = cx.theme().clone();
+        let s = &theme.space;
+        let model = self.channels.as_ref().map(|f| f.model().clone());
+
+        let mut list = div().flex().flex_col().gap(s.s0_5).py(s.s2);
+        for (i, (place, glyph)) in SHORTCUTS.iter().enumerate() {
+            let handle = self.rows.handle(i);
+            let selected = self.place == Some(*place);
+            list = list.child(rows::shortcut(*place, *glyph, selected, &handle, cx));
+        }
+        let mut tree = div()
+            .id("sidebar-channels")
+            .role(Role::Tree)
+            .aria_label(SharedString::new_static(names::CHANNELS))
+            .flex()
+            .flex_col()
+            .gap(s.s0_5)
+            .pt(s.s3);
+        if let Some(model) = &model {
+            if let Some(note) = &model.note {
+                tree = tree.child(rows::note(note, &self.retry, cx));
+            }
+            for (i, row) in model.rows.iter() {
+                let handle = self.rows.handle(SHORTCUTS.len() + i);
+                tree = tree.child(match row {
+                    ChannelListRow::Category(c) => rows::category(c, i, &handle),
+                    ChannelListRow::Channel(c) => {
+                        let selected = self.place == Some(Place::Channel(c.id));
+                        rows::channel(c, i, selected, &handle, cx)
+                    }
+                });
+            }
+        }
+        let dms = self.rows.handle(self.rows.len() - 1);
+        tree = tree.child(rows::dm_header(&dms));
+        let scroller = focus::roving(
+            div().id("sidebar-rows").flex_1().min_h_0(),
+            Axis::Vertical,
+            rows_of,
+            |_, _, _, _| {},
+            cx,
+        );
+        div()
+            .id(names::SIDEBAR)
+            .track_focus(&self.container)
+            .role(Role::Navigation)
+            .aria_label(SharedString::new_static(names::SIDEBAR_LABEL))
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(rows::head(self.workspace_name.as_deref(), cx))
+            .child(scroller.child(
+                scroll_area("sidebar-scroll").child(list.child(tree).child(rows::dm_note(cx))),
+            ))
+            .children(
+                self.account
+                    .as_ref()
+                    .map(|(id, name)| rows::account(id, name, cx)),
+            )
+    }
+}

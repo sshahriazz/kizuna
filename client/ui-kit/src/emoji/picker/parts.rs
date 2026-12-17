@@ -18,6 +18,7 @@ use gpui::{
 };
 
 use super::EmojiPicker;
+use crate::a11y;
 
 /// Which part a [`Part`] draws.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,20 +105,22 @@ impl Parts {
 
     /// The parts as the panel's children: cached at their size (the grid filling the rest);
     /// the header and the footer drawn uncached until they have been measured.
-    pub(super) fn elements(&self, cx: &Context<EmojiPicker>) -> [AnyElement; 3] {
+    pub(super) fn elements(&self, window: &Window, cx: &Context<EmojiPicker>) -> [AnyElement; 3] {
         let fixed = |part: &Entity<Part>| {
             let height = part.read(cx).height.get();
             let view = AnyView::from(part.clone());
             if height > px(0.) {
-                view.cached(StyleRefinement::default().flex_none().w_full().h(height))
-                    .into_any_element()
+                let style = StyleRefinement::default().flex_none().w_full().h(height);
+                a11y::cached(view, style, window)
             } else {
                 div().flex_none().w_full().child(view).into_any_element()
             }
         };
-        let grid = AnyView::from(self.grid.clone())
-            .cached(StyleRefinement::default().flex_1().min_h_0().w_full())
-            .into_any_element();
+        let grid = a11y::cached(
+            self.grid.clone(),
+            StyleRefinement::default().flex_1().min_h_0().w_full(),
+            window,
+        );
         [fixed(&self.header), grid, fixed(&self.footer)]
     }
 

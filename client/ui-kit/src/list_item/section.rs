@@ -40,6 +40,7 @@ pub struct SectionHeader {
     add: Option<IconButton>,
     role: RowRole,
     level: Option<usize>,
+    reason: Option<SharedString>,
     focus: Option<FocusHandle>,
     press: Press,
     held: Option<Held>,
@@ -56,6 +57,7 @@ pub fn section_header(id: impl Into<ElementId>, label: impl Into<SharedString>) 
         add: None,
         role: RowRole::Button,
         level: None,
+        reason: None,
         focus: None,
         press: Press::default(),
         held: None,
@@ -100,6 +102,15 @@ impl SectionHeader {
     pub fn focusable(mut self, focus: &FocusHandle) -> Self {
         self.press = self.press.focusable(focus);
         self.focus = Some(focus.clone());
+        self
+    }
+
+    /// Why it is disabled (a section whose server part isn't built: "Direct messages are
+    /// coming soon."): while disabled, screen readers hear it as its description (§10.3). The
+    /// caller shows the words where the section's rows would be.
+    #[must_use]
+    pub fn reason(mut self, reason: impl Into<SharedString>) -> Self {
+        self.reason = Some(reason.into());
         self
     }
 
@@ -178,7 +189,10 @@ impl RenderOnce for SectionHeader {
                     .role(self.role.role())
                     .aria_label(self.label.clone())
                     .aria_expanded(!self.collapsed)
-                    .when_some(self.level, |d, level| d.aria_level(level));
+                    .when_some(self.level, |d, level| d.aria_level(level))
+                    .when_some(self.reason.clone().filter(|_| disabled), |d, reason| {
+                        d.aria_description(reason)
+                    });
                 (el, layers.resolve(self.press.status(window, cx), &theme))
             }
         };

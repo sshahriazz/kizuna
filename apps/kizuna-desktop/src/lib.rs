@@ -4,8 +4,9 @@
 //! ([`app_view::AppView`]). Screens come from `kizuna-ui-kit`; what they show and do comes from
 //! the client crates (`kizuna-session` and below).
 //!
-//! Window, launch, sign-in, updates, logging and licences are this crate's (task S1); the shell
-//! (S2) replaces the main view.
+//! Window, launch, sign-in, updates, logging and licences are this crate's (task S1); once the
+//! app is ready the window shows the shell (S2): its regions as cached views, live workspaces and
+//! channels.
 
 pub mod app_view;
 pub mod appearance;
@@ -17,6 +18,7 @@ pub mod logging;
 pub mod main_view;
 pub mod menus;
 pub mod onboarding;
+pub mod shell;
 pub mod timing;
 pub mod update;
 pub mod web;

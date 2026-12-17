@@ -4,10 +4,10 @@
 
 use gpui::Context;
 use kizuna_client_core::backend::{
-    CategoryId, ChannelId, CommandId, PersonId, PreferencesPatch, Refusal, RevokeTarget,
-    Simulation, WorkspaceId, WorkspaceKind,
+    CategoryId, ChannelId, CommandId, LayoutPatch, PersonId, PreferencesPatch, Refusal,
+    RevokeTarget, Simulation, WorkspaceId, WorkspaceKind,
 };
-use kizuna_client_engine::{Intent, Outcome};
+use kizuna_client_engine::{IdentityIntent, Intent, Outcome};
 use kizuna_client_store::LocalId;
 
 use crate::{Session, wall_clock_ms};
@@ -145,6 +145,24 @@ impl Session {
         cx: &mut Context<Self>,
     ) -> Result<Option<CommandId>, Refusal> {
         match self.handle(Intent::UpdatePreferences { patch }, cx) {
+            Outcome::Refused(why) => Err(why),
+            outcome => Ok(sent(&outcome)),
+        }
+    }
+
+    /// Changes the panes' layout (the shell's sizes): applied at once, then
+    /// sent; `Ok(None)` if it was so already, or the session keeps no
+    /// layout (the sample).
+    ///
+    /// # Errors
+    /// A width outside the contract's range: nothing changed.
+    pub fn update_layout(
+        &mut self,
+        patch: LayoutPatch,
+        cx: &mut Context<Self>,
+    ) -> Result<Option<CommandId>, Refusal> {
+        let intent = Intent::Identity(IdentityIntent::UpdateLayout { patch });
+        match self.handle(intent, cx) {
             Outcome::Refused(why) => Err(why),
             outcome => Ok(sent(&outcome)),
         }

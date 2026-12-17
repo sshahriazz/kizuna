@@ -1,0 +1,331 @@
+//! The shell (docs/04 §5, §9.5): the workspace rail, the sidebar, the main area (the connection
+//! banner across its top, the channel header, the content), the right panel and the status bar.
+//!
+//! Each region is a cached view that redraws only when what it shows changes: it observes its
+//! own topics through its model ([`kizuna_session::Feed`]), and where the window is through
+//! [`Nav`]. The shell's own render only arranges them (`shell::arrange`, §5.1, at every window
+//! size): it reads no topic, so a connection update redraws the status bar alone.
+//!
+//! - **F6 / Shift-F6** cycle rail → sidebar → main → right panel; a hidden sidebar (collapsed,
+//!   or a compact window's) is still a stop, and shows when F6 lands in it, with focus on the
+//!   open channel.
+//! - **⌘⇧D** shows or hides the sidebar (over the main pane in a compact window, where the open
+//!   workspace's rail tile does the same), **⌘.** the right panel; **Esc** closes whichever is
+//!   over the main pane.
+//! - **Splitters** drag or nudge (← →, announced in points) the panes' widths; the sizes are
+//!   the account's layout, sent when the pointer or key comes up ([`panes`]).
+//! - **Focus** follows the panes ([`actions`]): into the sidebar's open row and the right
+//!   panel as they open, back as they close.
+//!
+//! While a screen reader has the accessibility tree on, the regions are drawn uncached
+//! ([`kizuna_ui_kit::a11y::cached`]): GPUI keeps a reused cached view's nodes out of the tree.
+
+mod actions;
+mod banner;
+mod header;
+mod main_column;
+mod main_pane;
+pub mod names;
+mod nav;
+mod panes;
+mod rail;
+mod right_panel;
+mod sidebar;
+mod sidebar_rows;
+mod status_bar;
+
+use std::sync::Arc;
+
+use gpui::{
+    AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyUpEvent,
+    MouseButton, MouseUpEvent, StyleRefinement, Subscription, WeakFocusHandle,
+};
+use kizuna_session::{Observed, Session, Topic, observe_topic};
+use kizuna_ui_kit::a11y;
+use kizuna_ui_kit::focus::{self, Regions};
+use kizuna_ui_kit::prelude::*;
+use kizuna_ui_kit::responsive::SizeClass;
+use kizuna_ui_kit::shell::{Edge, Pane, PaneFill, Placement, Side, arrange, splitter};
+
+pub use self::nav::{Nav, Place};
+use self::panes::Panes;
+use crate::main_view::MainEvent;
+
+use names::{DETAILS, MAIN, RAIL, SIDEBAR};
+
+/// The kit's tone for a view model's.
+const fn tone(tone: kizuna_client_view::Tone) -> Tone {
+    use kizuna_client_view::Tone as T;
+    match tone {
+        T::Neutral => Tone::Neutral,
+        T::Accent => Tone::Accent,
+        T::Success => Tone::Success,
+        T::Warning => Tone::Warning,
+        T::Danger => Tone::Danger,
+        T::Info => Tone::Info,
+    }
+}
+
+pub struct Shell {
+    session: Entity<Session>,
+    root: FocusHandle,
+    regions: Regions,
+    panes: Panes,
+    nav: Entity<Nav>,
+    rail: Entity<rail::Rail>,
+    sidebar: Entity<Pane>,
+    /// The sidebar's content: its open row is where F6 lands while it is hidden.
+    sidebar_rows: Entity<sidebar::Sidebar>,
+    right: Entity<Pane>,
+    /// The right panel's close button: focus goes there as the panel opens.
+    details_entry: FocusHandle,
+    /// Where focus was as the right panel opened, to go back to as it closes.
+    before_details: Option<WeakFocusHandle>,
+    header: Entity<header::Header>,
+    column: Entity<main_column::MainColumn>,
+    status_bar: Entity<status_bar::StatusBar>,
+    sidebar_splitter: FocusHandle,
+    right_splitter: FocusHandle,
+    _layout: Observed,
+    _subscriptions: [Subscription; 2],
+}
+
+impl EventEmitter<MainEvent> for Shell {}
+
+impl Shell {
+    /// The shell on `session`; `note` is said once in the main pane.
+    pub fn new(
+        session: Entity<Session>,
+        note: Option<SharedString>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut regions = Regions::new(&[RAIL, SIDEBAR, MAIN, DETAILS], cx);
+        let nav = cx.new(|cx| Nav::new(session.clone(), cx));
+        let container = |name: &str| regions.container(name).clone();
+        let rail = {
+            let (session, nav, c) = (session.clone(), nav.clone(), container(RAIL));
+            cx.new(|cx| rail::Rail::new(session, nav, c, cx))
+        };
+        let rail_asked = cx.subscribe_in(&rail, window, |shell, _, event, window, cx| {
+            shell.rail_asked(event, window, cx);
+        });
+        let sidebar_rows = {
+            let (session, nav, c) = (session.clone(), nav.clone(), container(SIDEBAR));
+            cx.new(|cx| sidebar::Sidebar::new(session, nav, c, cx))
+        };
+        let details_entry = cx.focus_handle().tab_stop(true);
+        focus::name_with(
+            &details_entry,
+            || format!("button:{}", right_panel::CLOSE),
+            cx,
+        );
+        let details = {
+            let (c, close) = (container(DETAILS), details_entry.clone());
+            cx.new(|_| right_panel::RightPanel::new(c, close))
+        };
+        // A pane that closes with focus in it gives it to the main pane.
+        let fallback = container(MAIN);
+        let this = cx.weak_entity();
+        let sidebar = cx.new(|cx| {
+            let this = this.clone();
+            Pane::new(
+                SIDEBAR,
+                Side::Left,
+                PaneFill::Sidebar,
+                sidebar_rows.clone(),
+                &fallback,
+                cx,
+            )
+            .on_dismiss(move |_, cx| {
+                this.update(cx, |shell, cx| shell.set_peek(false, cx)).ok();
+            })
+        });
+        let right = cx.new(|cx| {
+            Pane::new(DETAILS, Side::Right, PaneFill::App, details, &fallback, cx).on_dismiss(
+                move |window, cx| {
+                    this.update(cx, |shell, cx| shell.set_right_open(false, window, cx))
+                        .ok();
+                },
+            )
+        });
+        let header = {
+            let (session, nav) = (session.clone(), nav.clone());
+            cx.new(|cx| header::Header::new(session, nav, cx))
+        };
+        let main = {
+            let (session, nav) = (session.clone(), nav.clone());
+            cx.new(|cx| main_pane::MainPane::new(session, nav, note, cx))
+        };
+        let forward = cx.subscribe(&main, |_, _, event: &MainEvent, cx| cx.emit(*event));
+        let banner = cx.new(|cx| banner::Banner::new(session.clone(), cx));
+        let column = {
+            let (c, header) = (container(MAIN), header.clone());
+            cx.new(|_| main_column::MainColumn::new(c, banner, header, main))
+        };
+        let status_bar = cx.new(|cx| status_bar::StatusBar::new(&session, cx));
+        let layout = observe_topic(&session, Topic::Layout, cx, |shell: &mut Self, _, cx| {
+            if shell.panes.heard(&shell.session, cx) {
+                shell.follow_right(cx);
+                cx.notify();
+            }
+        });
+        let panes = Panes::new(&session, cx);
+        regions.set_entry(DETAILS, &details_entry);
+        let shell = Self {
+            session,
+            root: cx.focus_handle(),
+            regions,
+            panes,
+            nav,
+            rail,
+            sidebar,
+            sidebar_rows,
+            right,
+            details_entry,
+            before_details: None,
+            header,
+            column,
+            status_bar,
+            sidebar_splitter: cx.focus_handle().tab_stop(true),
+            right_splitter: cx.focus_handle().tab_stop(true),
+            _layout: layout,
+            _subscriptions: [forward, rail_asked],
+        };
+        shell.follow_right(cx);
+        shell
+    }
+
+    /// Where the window is (tests, and the screens to come).
+    #[must_use]
+    pub const fn nav(&self) -> &Entity<Nav> {
+        &self.nav
+    }
+
+    /// The panes' sizes now.
+    #[must_use]
+    pub const fn sizes(&self) -> kizuna_ui_kit::shell::PaneSizes {
+        self.panes.sizes
+    }
+
+    /// The F6 region holding focus, by name ([`names`]).
+    #[must_use]
+    pub fn region(&self, window: &Window, cx: &App) -> Option<&'static str> {
+        self.regions.current(window, cx)
+    }
+}
+
+impl Focusable for Shell {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.root.clone()
+    }
+}
+
+impl Render for Shell {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = Arc::clone(cx.theme());
+        let l = &theme.layout;
+        let width = window.viewport_size().width;
+        let class = SizeClass::from_width(width, l);
+        let a = arrange(self.panes.sizes, width, class, self.panes.peek, &theme);
+        self.sidebar.update(cx, |p, _| p.set_placement(a.sidebar));
+        self.right.update(cx, |p, _| p.set_placement(a.right));
+        self.regions.set_revealable(SIDEBAR, !a.sidebar.is_shown());
+        if let Some(entry) = self.sidebar_rows.update(cx, |s, cx| s.entry(cx)) {
+            self.regions.set_entry(SIDEBAR, &entry);
+        }
+        let this = cx.weak_entity();
+
+        let root = div()
+            .id("shell")
+            .track_focus(&self.root)
+            .on_action(cx.listener(Self::toggle_sidebar))
+            .on_action(cx.listener(Self::toggle_right))
+            .on_action(cx.listener(Self::dismiss))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|shell, _: &MouseUpEvent, _, cx| shell.save(cx)),
+            )
+            .on_key_up(cx.listener(|shell, _: &KeyUpEvent, _, cx| shell.save(cx)));
+        let root = focus::region_keys(root, actions::regions, actions::reveal, cx);
+
+        let mut row = div()
+            .relative()
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .child(a11y::cached(
+                self.rail.clone(),
+                StyleRefinement::default().flex_none().h_full().w(l.rail),
+                window,
+            ))
+            .child(self.sidebar.clone());
+        if a.sidebar_splitter {
+            let docked = match a.sidebar {
+                Placement::Docked(w) => Some(w),
+                _ => None,
+            };
+            let this = this.clone();
+            row = row.child(
+                splitter(
+                    "sidebar-splitter",
+                    names::SIDEBAR_WIDTH,
+                    &self.sidebar_splitter,
+                    Edge::Right,
+                    docked,
+                    l,
+                    move |w, _, cx| {
+                        this.update(cx, |shell, cx| shell.resize_sidebar(w, cx))
+                            .ok();
+                    },
+                )
+                .collapsible(self.panes.sizes.sidebar_width(l)),
+            );
+        }
+        // The slot is the shell's (uncached), so the main pane's bounds are measured here.
+        row = row.child(
+            div()
+                .id(MAIN)
+                .debug_selector(|| MAIN.into())
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .child(a11y::cached(
+                    self.column.clone(),
+                    StyleRefinement::default().size_full(),
+                    window,
+                )),
+        );
+        if let Placement::Docked(w) = a.right {
+            row = row.child(
+                splitter(
+                    "right-splitter",
+                    names::DETAILS_WIDTH,
+                    &self.right_splitter,
+                    Edge::Left,
+                    Some(w),
+                    l,
+                    move |w, _, cx| {
+                        this.update(cx, |shell, cx| shell.resize_right(w, cx)).ok();
+                    },
+                )
+                .panel(l),
+            );
+        }
+        row = row.child(self.right.clone());
+        root.size_full()
+            .flex()
+            .flex_col()
+            .bg(theme.colors.bg_app)
+            .child(row)
+            .child(a11y::cached(
+                self.status_bar.clone(),
+                StyleRefinement::default()
+                    .flex_none()
+                    .w_full()
+                    .h(l.statusbar),
+                window,
+            ))
+    }
+}

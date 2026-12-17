@@ -181,7 +181,7 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         let session = self.session.clone();
-        let view = cx.new(|cx| MainView::new(session, note, cx));
+        let view = cx.new(|cx| MainView::new(session, note, window, cx));
         window.focus(&view.focus_handle(cx), cx);
         let events =
             cx.subscribe_in(

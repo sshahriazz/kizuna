@@ -137,8 +137,8 @@ fn a_change_the_server_took_no_session_for_offers_sign_in(cx: &mut TestAppContex
         tree.root.outline()
     );
 
-    // Keys reach it with Tab; it takes the person to signing in.
-    for _ in 0..4 {
+    // Keys reach it with Tab (past the shell's regions); it takes the person to signing in.
+    for _ in 0..40 {
         let tree = snapshot(cx);
         if find(&tree, "Button", |l| l == "Sign in").is_some_and(|n| n.focused) {
             break;
@@ -180,7 +180,8 @@ fn the_note_under_the_headline_is_read_out(cx: &mut TestAppContext) {
     support::kit(cx);
     let (session, _server) = signed_in(cx);
     let note = "This device couldn't keep you signed in, so you'll sign in again next time.";
-    let (_view, cx) = cx.add_window_view(|_, cx| MainView::new(session, Some(note.into()), cx));
+    let (_view, cx) =
+        cx.add_window_view(|window, cx| MainView::new(session, Some(note.into()), window, cx));
     let tree = snapshot(cx);
     assert!(
         find(&tree, "Status", |l| l == note).is_some(),

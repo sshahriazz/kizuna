@@ -59,6 +59,36 @@ pub struct LayoutPatch(pub wire::UpdateLayout);
 // As `LayoutState`: no floating-point field.
 impl Eq for LayoutPatch {}
 
+/// The panes' part of the layout, as the app's shell changes it: a field
+/// `None` is left as it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PanesPatch {
+    /// Points, `SIDEBAR_MIN` to `SIDEBAR_MAX`.
+    pub sidebar_width: Option<u32>,
+    /// Points, `PANEL_MIN` to `PANEL_MAX`.
+    pub right_panel_width: Option<u32>,
+    pub sidebar_collapsed: Option<bool>,
+    pub right_panel_open: Option<bool>,
+}
+
+impl LayoutPatch {
+    /// A patch setting the panes' fields `panes` gives (the shell's
+    /// splitters and toggles), and nothing else.
+    #[must_use]
+    pub fn panes(panes: PanesPatch) -> Self {
+        Self(wire::UpdateLayout {
+            set: Some(wire::LayoutState {
+                sidebar_width: panes.sidebar_width,
+                right_panel_width: panes.right_panel_width,
+                sidebar_collapsed: panes.sidebar_collapsed,
+                right_panel_open: panes.right_panel_open,
+                ..wire::LayoutState::default()
+            }),
+            ..wire::UpdateLayout::default()
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -84,5 +114,25 @@ mod tests {
         let mut newer = layout.clone();
         newer.0.version = 2;
         assert!(newer.newer_than(&layout) && !layout.newer_than(&newer));
+    }
+
+    #[test]
+    fn a_panes_patch_sets_only_the_panes_given() {
+        let mut layout = LayoutState::default();
+        let patch = LayoutPatch::panes(PanesPatch {
+            sidebar_width: Some(SIDEBAR_MIN + 20),
+            right_panel_open: Some(true),
+            ..PanesPatch::default()
+        });
+        assert_eq!(layout.apply(&patch), Ok(true));
+        assert_eq!(layout.sidebar_width, Some(SIDEBAR_MIN + 20));
+        assert_eq!(layout.right_panel_open, Some(true));
+        assert_eq!(layout.right_panel_width, None, "left as it was");
+        assert_eq!(layout.sidebar_collapsed, None, "left as it was");
+        let wide = LayoutPatch::panes(PanesPatch {
+            right_panel_width: Some(PANEL_MAX + 1),
+            ..PanesPatch::default()
+        });
+        assert_eq!(layout.apply(&wide), Err(BAD_WIDTH), "the contract's ranges");
     }
 }
