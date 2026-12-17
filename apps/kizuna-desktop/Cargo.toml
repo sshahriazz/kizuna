@@ -35,6 +35,11 @@ log.workspace = true
 # The appearance kept on this device between runs (a small JSON file, v1's prefs).
 serde.workspace = true
 
+[features]
+# GPUI's profiler: each frame's phases (layout, prepaint, paint) and the views whose own draw
+# work reaches its 0.5 ms floor. `just bench-app` turns it on and prints them per phase (T5).
+profiler = ["gpui/profiler"]
+
 [build-dependencies]
 flate2.workspace = true
 
@@ -45,8 +50,16 @@ winresource.workspace = true
 [dev-dependencies]
 # Headless windows (TestAppContext, VisualTestContext): no test opens a real window.
 gpui = { workspace = true, features = ["test-support"] }
+# `just bench-app`: the platform's text system and its headless renderer (Metal on macOS).
+gpui_platform = { workspace = true, features = ["font-kit", "test-support"] }
 # A session standing in for a signed-in server (`init_as_server`).
 kizuna-session = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true
+
+# `just bench-app`: the shell's frames under v1's floor, no frame over the frame budget, and
+# the binding's one entity per topic against events filtered by topic (T5).
+[[bench]]
+name = "app_frames"
+harness = false

@@ -10,7 +10,8 @@ name: CI
 #                  with Postgres and SpiceDB;
 #   ui      macOS  the kit and the Gallery: clippy with their macOS code,
 #                  their tests (the Gallery's accessibility and contrast);
-#   bench   macOS  `just bench-list`, judging the frame budget only.
+#   bench   macOS  `just bench-list` and `just bench-app`, judging the frame
+#                  budget (and the app's render counts) only.
 # Linux wherever it is enough; macOS where v2 ships first and only it will
 # do (the Gallery's accessibility snapshots are macOS's, the bench draws
 # with Metal). The repository is public, so neither costs minutes; macOS
@@ -201,8 +202,10 @@ jobs:
       - run: cargo nextest run $UI_CRATES --profile ci
 
   # `just bench-list` (T3): the v2 virtual list with 100,000 messages, real
-  # text shaping and Metal, headless. Here only the frame budget is judged
-  # (no frame's work over 8 ms): v1's floor is the owner's Mac's, and a
+  # text shaping and Metal, headless; `just bench-app` (T5): the app's shell,
+  # its render counts and cached pictures. Here the frame budget is judged (no
+  # frame's work over 8 ms), with bench-app's render counts and pictures, but
+  # not v1's floor: it is the owner's Mac's, and a
   # shared runner's numbers don't compare with it, so KIZUNA_BENCH_FLOOR=off
   # reports it without judging. Built first (the release profile, as the
   # owner runs it), so nothing else runs while it measures.
@@ -228,6 +231,9 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: just
-      - name: Build the bench
-        run: just bench-list --no-run
+      - name: Build the benches
+        run: |
+          just bench-list --no-run
+          just bench-app --no-run
       - run: just bench-list
+      - run: just bench-app

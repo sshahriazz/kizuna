@@ -115,6 +115,17 @@ a11y-accept:
 bench-list *args:
     cargo bench -p kizuna-ui-gallery --bench virtual_list {{args}}
 
+# Frame-time bench (T5): the app's shell on the simulated server, headless (no window), with real
+# text shaping and GPU rendering: a connection update (the status bar redrawn, every other region
+# cached), the pointer, switching channels, the panels' springs and full redraws. Fails above v1's
+# floor (apps/kizuna-desktop/benches/app_frames/floor.rs) or on any frame over the 8 ms frame
+# budget, if a connection update redraws more than the status bar, or if a cached view differs
+# from a full redraw. With GPUI's `profiler` feature: each phase's draw phases and heaviest views.
+# Also prints the binding's one entity per topic against events filtered by topic (ADR 038).
+# `KIZUNA_BENCH_FLOOR=off` reports the floor without judging it, as for `bench-list`.
+bench-app *args:
+    cargo bench -p kizuna-desktop --bench app_frames --features profiler {{args}}
+
 # Frame-time bench (K21): the data table with 100,000 rows of twelve columns flicked, read,
 # walked by the keys and scrolled sideways, with real text shaping and GPU rendering, headless
 # (no window). Fails on any frame over the 8 ms frame budget.
