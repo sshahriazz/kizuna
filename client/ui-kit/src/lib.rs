@@ -44,6 +44,7 @@ pub mod list_item;
 pub mod mark;
 pub mod media;
 pub mod menu;
+pub mod message;
 pub mod motion;
 pub mod overlay;
 pub mod prelude;

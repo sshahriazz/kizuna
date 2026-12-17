@@ -417,3 +417,44 @@ fn heads_not_known_are_asked_for() {
     let sizes: Vec<usize> = s.missing_heads(many).iter().map(Vec::len).collect();
     assert_eq!(sizes, [limits::DELTAS_CURSORS_MAX, 1]);
 }
+
+/// F-S3 (3): the people a message mentions are wanted with its author, so a mention of someone
+/// who never wrote in the loaded history is named, not "@Someone".
+#[test]
+fn the_people_a_message_mentions_are_wanted_with_its_author() {
+    let (mut s, _) = opened(&Channel {
+        name: "general",
+        last: 2,
+    });
+    s.take_authors();
+    let mut pinged = message("general", "m3", 3);
+    pinged.mentions.people = vec![person("mei")];
+    s.pushed(&Push::MessagePosted(Box::new(pinged), None));
+    assert_eq!(
+        s.take_authors().into_iter().collect::<Vec<_>>(),
+        [person("author-0"), person("mei")]
+            .into_iter()
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn an_edit_that_mentions_someone_new_wants_their_name() {
+    let (mut s, _) = opened(&Channel {
+        name: "general",
+        last: 2,
+    });
+    s.take_authors();
+    let mut edited = message("general", "m2", 2);
+    edited.mentions.people = vec![person("mei")];
+    s.pushed(&Push::MessageEdited(Box::new(edited)));
+    assert!(s.take_authors().contains(&person("mei")));
+
+    // A message not loaded here: nobody new is wanted for it.
+    let mut elsewhere = message("general", "m99", 99);
+    elsewhere.mentions.people = vec![person("lars")];
+    s.pushed(&Push::MessageEdited(Box::new(elsewhere)));
+    assert!(s.take_authors().is_empty());
+}

@@ -204,6 +204,8 @@ pub const COMPONENTS: &[Entry] = &[
     Entry::of::<crate::mark::Mark>(),
     Entry::of::<VirtualList>(),
     Entry::of::<crate::list_item::JumpPill>(),
+    Entry::of::<crate::message::MessageRow>(),
+    Entry::of::<crate::message::TypingLine>(),
     Entry::of::<crate::media::Picture>(),
     Entry::of::<crate::list_item::UnreadDot>(),
     Entry::of::<crate::list_item::CountBadge>(),

@@ -4341,17 +4341,29 @@ dependencies = [
  "flate2",
  "gpui-pre",
  "gpui-pre-platform",
+ "jiff",
  "kizuna-build-info",
  "kizuna-client-core",
  "kizuna-client-engine",
  "kizuna-client-host-native",
  "kizuna-client-view",
+ "kizuna-feature-messaging",
  "kizuna-notices",
  "kizuna-session",
  "kizuna-ui-kit",
  "log",
  "serde",
  "winresource",
+]
+
+[[package]]
+name = "kizuna-feature-messaging"
+version = "0.1.0"
+dependencies = [
+ "gpui-pre",
+ "kizuna-client-view",
+ "kizuna-session",
+ "kizuna-ui-kit",
 ]
 
 [[package]]

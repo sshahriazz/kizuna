@@ -1,0 +1,58 @@
+//! The person's calendar for message times and day dividers (S4): this device's time zone,
+//! with its summer-time changes, and English date words. A profile's own time zone takes its
+//! place when profiles carry one (F-S4).
+
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
+use kizuna_client_view::channel::{Calendar, DateWords, Zone};
+
+/// How far back and ahead the zone's changes are read: messages older than this take the
+/// offset in force then (a summer-time hour may be off on a message years old).
+const YEARS_BACK: i64 = 5;
+const YEARS_AHEAD: i64 = 1;
+const MS_PER_YEAR: i64 = 365 * 24 * 60 * 60 * 1000;
+
+/// This device's calendar, its zone read from the system (UTC if it can't be).
+#[must_use]
+pub fn device() -> Calendar {
+    Calendar {
+        zone: zone(&TimeZone::system(), Timestamp::now().as_millisecond()),
+        words: DateWords::english(),
+    }
+}
+
+/// `tz` as the view model's zone, around `now_ms`.
+fn zone(tz: &TimeZone, now_ms: i64) -> Zone {
+    let at = |ms: i64| Timestamp::from_millisecond(ms).unwrap_or(Timestamp::UNIX_EPOCH);
+    let from = at(now_ms.saturating_sub(YEARS_BACK * MS_PER_YEAR));
+    let until = at(now_ms.saturating_add(YEARS_AHEAD * MS_PER_YEAR));
+    let base = tz.to_offset(from).seconds();
+    let changes = tz
+        .following(from)
+        .take_while(|t| t.timestamp() < until)
+        .map(|t| (t.timestamp().as_millisecond(), t.offset().seconds()));
+    Zone::with_changes(base, changes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_fixed_zone_has_no_changes_and_its_offset() {
+        let tz = TimeZone::fixed(jiff::tz::offset(6));
+        let zone = zone(&tz, 1_800_000_000_000);
+        assert_eq!(zone, Zone::fixed(6 * 3600));
+    }
+
+    #[test]
+    fn a_zone_with_summer_time_changes_its_offset() {
+        let Ok(tz) = TimeZone::get("Europe/Lisbon") else {
+            return; // no tz database on this machine
+        };
+        // 2026-01-15 and 2026-07-15, noon UTC.
+        let zone = zone(&tz, 1_768_478_400_000);
+        assert_eq!(zone.offset_at(1_768_478_400_000), 0);
+        assert_eq!(zone.offset_at(1_784_116_800_000), 3600);
+    }
+}

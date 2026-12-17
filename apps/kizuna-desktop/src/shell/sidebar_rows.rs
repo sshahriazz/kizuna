@@ -5,6 +5,9 @@
 //!
 //! What the sample shows and the server can't do yet is shown, disabled, saying why (§9.8):
 //! the workspace menu, the Direct messages section (S8), your presence and status (S11).
+//!
+//! **Not in docs/04 yet**: the account strip's Sign out button (`logout`), so every platform
+//! can sign out with a channel open until the presence picker (§9.9, S11) holds "Sign out".
 
 use gpui::{Context, FocusHandle};
 use kizuna_client_view::Glyph;
@@ -20,6 +23,7 @@ use kizuna_ui_kit::text::{self, Emphasis, muted, toned};
 use super::nav::Place;
 use super::sidebar::Sidebar;
 use super::tone;
+use crate::menus::SignOut;
 
 /// The kit's glyph for a channel's.
 const fn kind_of(glyph: Glyph) -> ChannelKind {
@@ -37,6 +41,8 @@ const MENU_SOON: &str = "The workspace menu is coming soon.";
 /// Why your avatar (the presence picker) is disabled, and the status line until then.
 const PRESENCE_SOON: &str = "Your presence and status are coming soon.";
 const STATUS_SOON: &str = "Status coming soon";
+/// The account strip's Sign out button's name.
+const SIGN_OUT: &str = "Sign out";
 
 /// The sidebar's head, as tall as the pane header (docs/04 §9.5 "Sidebar"): the workspace's
 /// name as its heading, in `title`, then the chevron the workspace menu opens from (S12): a
@@ -156,9 +162,10 @@ pub fn note(note: &Note, retry: &FocusHandle, cx: &mut Context<Sidebar>) -> AnyE
 }
 
 /// Who is signed in, at the sidebar's foot (§9.5 "Account strip"): your avatar with your
-/// presence, which opens the presence picker (S11; until then disabled, saying why), and your
-/// name over your status line.
-pub fn account(id: &str, name: &str, cx: &App) -> Div {
+/// presence, which opens the presence picker (S11; until then disabled, saying why), your
+/// name over your status line, and Sign out (the app menu's `SignOut`, which the main window
+/// handles), reached through `sign_out`.
+pub fn account(id: &str, name: &str, sign_out: &FocusHandle, cx: &App) -> Div {
     let theme = cx.theme();
     let (c, s) = (&theme.colors, &theme.space);
     let person = Person::new(id, name.to_owned());
@@ -187,5 +194,10 @@ pub fn account(id: &str, name: &str, cx: &App) -> Div {
                 .flex_col()
                 .child(text::name(name.to_owned(), Emphasis::Normal))
                 .child(muted(STATUS_SOON).truncate()),
+        )
+        .child(
+            icon_button("sidebar-sign-out", Icon::Logout, SIGN_OUT)
+                .focusable(sign_out)
+                .on_click(|_, window, cx| window.dispatch_action(Box::new(SignOut), cx)),
         )
 }

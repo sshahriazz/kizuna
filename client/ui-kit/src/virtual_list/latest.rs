@@ -41,7 +41,8 @@ impl VirtualList {
         }
     }
 
-    /// Back to the newest row (the pill). With the newest rows not loaded, asks the owner for
+    /// Back to the newest row (the pill): the reader moved the list
+    /// ([`VirtualListEvent::ReaderMoved`]). With the newest rows not loaded, asks the owner for
     /// them ([`VirtualListEvent::NeedLatest`]).
     pub fn jump_to_latest(&mut self, cx: &mut Context<Self>) {
         if self.after > 0 {
@@ -53,6 +54,7 @@ impl VirtualList {
             self.go_to_newest(cx);
         }
         self.unseen = 0;
+        cx.emit(VirtualListEvent::ReaderMoved);
         cx.notify();
     }
 

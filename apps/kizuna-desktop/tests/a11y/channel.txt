@@ -1,0 +1,60 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    Button "Direct messages" · focusable
+    Button "acme" · selected · focusable
+    Button "Create a workspace" · focusable
+    Button "Discover communities" · focusable
+  Navigation "Sidebar" · focusable
+    Heading "acme" · level 2
+    Button "Workspace menu" · collapsed
+    Button "Inbox" · focusable
+    Button "Threads" · focusable
+    Tree "Channels"
+      TreeItem "general" · selected · level 1 · focusable
+      TreeItem "design" · level 1 · focusable
+      TreeItem "Direct messages" · expanded · level 1 · focusable
+    Button "Ada, online" · collapsed
+    Button "Sign out" · focusable
+  Splitter "Sidebar width" · focusable
+  Main "Conversation" · focusable
+    Heading "general" · level 1
+    Label "All about general"
+    Button "Members, 3"
+    Button "Pinned messages"
+    Button "Notifications"
+    Button "Call"
+    Button "Details" · toggled false · keys Meta+. · focusable
+    List "Messages in #general" · focusable
+      ListItem "This is the start of #general." · 1 of 11
+      ListItem "Yesterday" · 2 of 11
+        Label "Yesterday"
+      ListItem "Aiko, Yesterday 17:42, The new tokens are in., 2 reactions: 👍 3, you reacted; 🎉 2, 4 replies, last reply 17 hours ago" · 3 of 11
+        Link "Aiko"
+        Toolbar "Reactions"
+          Button "thumbs up, 3, you reacted" · toggled true · focusable
+          Button "party popper, 2" · toggled false · focusable
+          Button "Add reaction" · collapsed · focusable
+        Link "4 replies, last reply 17 hours ago"
+      ListItem "Aiko, Yesterday 17:43, Take a look when you can." · 4 of 11
+      ListItem "Today" · 5 of 11
+        Label "Today"
+      ListItem "Mateo, 09:15, replying to Aiko: The new tokens are in., @Ada the Marks type moved., mentions you" · 6 of 11
+        Link "Mateo"
+        Link "Replying to Aiko: The new tokens are in." · focusable
+      ListItem "Lars, 09:16, fn main() {}" · 7 of 11
+        Link "Lars"
+        Button "Copy" · focusable
+      ListItem "Ada, 09:20, Notes are on https://example.com/notes, edited, link preview: Design notes" · 8 of 11
+        Link "Ada"
+        Label "Notes are on https://example.com/notes"
+        Link "https://example.com/notes" · focusable
+        Group "Design notes"
+          Link "Design notes" · focusable
+      ListItem "Ada, 09:21, 👀" · 9 of 11
+      ListItem "Priya joined #general, 09:25" · 10 of 11
+      ListItem "Mateo, 09:26, Message deleted" · 11 of 11
+        Link "Mateo"
+  Status "Connected"
+    Label "Connected"
+    Label "10 ms"
+    Label "Syncing…"

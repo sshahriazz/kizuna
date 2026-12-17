@@ -108,6 +108,25 @@ fn the_typing_line_names_who_else_is_typing() {
         line(&chat).as_deref(),
         Some("Mei Chen and Sam Okafor are typing…")
     );
+    // The same line in pieces, the names apart (the line sets them in their weight).
+    let args = TypingArgs {
+        channel: general(),
+        now: chat.moment(),
+    };
+    let pieces: Vec<(String, bool)> = TypingModel::build(&chat.engine, &args)
+        .pieces
+        .into_iter()
+        .map(|p| (p.text, p.name))
+        .collect();
+    assert_eq!(
+        pieces,
+        [
+            ("Mei Chen".to_owned(), true),
+            (" and ".to_owned(), false),
+            ("Sam Okafor".to_owned(), true),
+            (" are typing…".to_owned(), false),
+        ]
+    );
     typing(&mut chat, id("kai"));
     assert_eq!(line(&chat).as_deref(), Some("Several people are typing…"));
     let later = TypingArgs {

@@ -1,5 +1,11 @@
 //! The app menu, in macOS's menu bar: the open-source licences, the appearance switch until
-//! Settings exists (S17), and Quit. Rebuilt whenever a checked item changes ([`refresh`]).
+//! Settings exists (S17), Sign Out until the account menu exists (S11; the sidebar's account
+//! strip has a Sign out button on every platform, and the main pane's shows where no screen is
+//! built), and Quit. Rebuilt whenever a checked item changes
+//! ([`refresh`]).
+//!
+//! **Not in docs/04 yet:** "Sign Out", docs/04's "Sign out" (the presence picker's row) in
+//! macOS's title case for menu items.
 //!
 //! GPUI 0.3.16 draws no menu on Windows or Linux (`set_menus` only keeps the items there, for
 //! an app that draws its own), so these items can't be reached there yet; Quit's shortcut
@@ -18,6 +24,8 @@ actions!(
         Quit,
         /// Show the open-source licences.
         OpenLicences,
+        /// Sign out (the main window handles it, when someone is signed in).
+        SignOut,
     ]
 );
 
@@ -49,6 +57,8 @@ pub fn refresh(cx: &mut App) {
         MenuItem::action(crate::licences::TITLE, OpenLicences),
         MenuItem::separator(),
         appearance::menu(cx),
+        MenuItem::separator(),
+        MenuItem::action("Sign Out", SignOut),
         MenuItem::separator(),
         MenuItem::action("Quit Kizuna", Quit),
     ]);

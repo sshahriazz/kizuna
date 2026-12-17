@@ -31,6 +31,8 @@ pub struct Sidebar {
     nav: Entity<Nav>,
     container: FocusHandle,
     retry: FocusHandle,
+    /// The account strip's Sign out.
+    sign_out: FocusHandle,
     channels: Option<Feed<ChannelListModel>>,
     workspace_name: Option<String>,
     /// The signed-in person: their id (their avatar's colour) and name.
@@ -77,6 +79,7 @@ impl Sidebar {
             nav,
             container,
             retry: cx.focus_handle().tab_stop(true),
+            sign_out: cx.focus_handle().tab_stop(true),
             channels: None,
             workspace_name: None,
             account: None,
@@ -266,7 +269,7 @@ impl Render for Sidebar {
             .children(
                 self.account
                     .as_ref()
-                    .map(|(id, name)| rows::account(id, name, cx)),
+                    .map(|(id, name)| rows::account(id, name, &self.sign_out, cx)),
             )
     }
 }

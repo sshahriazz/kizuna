@@ -42,8 +42,8 @@ impl Place {
     /// **Not in docs/04 yet** (S2's wording, for a later copy pass), here and elsewhere in the
     /// shell:
     /// - these five sentences;
-    /// - the main pane's "Messages open here in the next version of this window."
-    ///   (`main_pane::MESSAGES_NEXT`);
+    /// - the main pane's "Open a channel to read its messages here." while no channel is
+    ///   open (`main_pane::NO_CHANNEL`);
     /// - the header's reasons: "The member list is coming soon.", "Pinned messages are coming
     ///   soon.", "Notification settings for this channel are coming soon." (only "Voice calls
     ///   are coming soon." is docs/04's), and its "Pinned messages", "Notifications", "Call"

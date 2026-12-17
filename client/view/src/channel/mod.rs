@@ -64,7 +64,7 @@ pub use rows::{
     SystemRow, ThreadLine, TimeLabel, TopRow,
 };
 pub use spine::GROUP_MS;
-pub use typing::{TypingArgs, TypingModel};
+pub use typing::{TypingArgs, TypingModel, TypingPiece};
 pub use view::{ChannelView, ListUpdate};
 
 use crate::{Rows, Tone, ViewModel, Window};

@@ -1,0 +1,59 @@
+//! The message list, live (work-list S4; docs/04 §9.6, CLIENT-WORK V3.1): a channel's history
+//! on the kit's virtual list, built from the channel's view model (`kizuna_client_view::channel`,
+//! S3) and drawn from the kit's message parts (`kizuna_ui_kit::message`).
+//!
+//! - [`ChannelScreen`]: one channel's messages. The list is a cached region of its own, so a
+//!   connection or status update never redraws it; only the rows in view (plus the list's
+//!   overdraw) are laid out, and the model holds at most `Window::MAX_ROWS` rows, recentred as
+//!   the reader scrolls, so long histories stay fast. Above it the first-unread pill, over its
+//!   bottom the jump pill; under it the typing line (its own small view, its height always
+//!   kept). Loading shows the skeleton; a failed first page the screen error with Try again; an
+//!   empty channel says so.
+//! - **Rows** (`rows`): the top row (older loading, older failed with Try again, the start),
+//!   day dividers, "New messages", messages (the first of a run with its avatar and name line,
+//!   continuations with their time on hover; replies, mentions, reactions with the add chip,
+//!   edits, tombstones, code blocks, link cards, the thread summary, yours sending, queued,
+//!   failed with Try again and Delete) and system messages. Each row's label is the model's,
+//!   so a screen reader hears the whole message on the list's keyboard place; each row is put
+//!   together once per change (its words, body lines and ids), not each frame. A row's
+//!   controls (the reply quote, body links, reactions as one roving toolbar, Try again and
+//!   Delete, a card's title, the code block's Copy) are Tab stops; the author's name is a
+//!   disabled link while profiles aren't built.
+//! - **New messages** are said politely, throttled (`announce`).
+//! - **Read state**: while the channel shows, the engine is told it is being viewed (its "New
+//!   messages" divider stays put) and, whenever the list is at the newest message and the
+//!   window is in front, that it is read up to it (again as the window comes back).
+//! - **Time**: the model reads no clock. The host installs a [`Clock`] (the wall clock and the
+//!   person's calendar: their time zone and date words); the screen hands the model the minute
+//!   and turns it each minute.
+//!
+//! Not built here yet (F-S4 in docs/CLIENT-WORK.md): the hover toolbar and the message
+//! actions' keys, attachments (none before F-C24), opening threads and profiles, jumping to a
+//! message not loaded, and the motion of rows 22 and 25–30.
+
+mod actions;
+mod announce;
+mod clock;
+mod frame;
+mod rows;
+mod screen;
+mod sync;
+mod typing;
+mod words;
+
+pub use clock::{Clock, set_clock};
+pub use screen::ChannelScreen;
+pub use typing::TypingView;
+
+/// Each view's name in the render counts (`kizuna_session::rendered`).
+pub mod names {
+    /// The channel screen's frame: its state, the pills' places, the typing line's place.
+    pub const SCREEN_VIEW: &str = "channel";
+    /// The message list (the kit's virtual list draws it; the screen counts its rows' draws).
+    pub const LIST_VIEW: &str = "message-list";
+    /// A row the list drew before the model's window reached it (drawn blank at the list's row
+    /// estimate): none while the reader scrolls at any speed a frame allows.
+    pub const BLANK_ROW: &str = "message-list-blank";
+    /// The typing line.
+    pub const TYPING_VIEW: &str = "typing";
+}

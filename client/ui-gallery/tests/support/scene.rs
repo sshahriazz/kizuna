@@ -109,6 +109,8 @@ pub struct Painted {
     pub under: Hex,
     /// An edge (a border), not a fill.
     pub edge: bool,
+    /// For an edge: the fill of its own quad inside it, as shown (none: an outline only).
+    pub inside: Option<Hex>,
     pub at: Rect,
 }
 
@@ -135,6 +137,28 @@ pub fn close(a: Hex, b: Hex) -> bool {
     [24, 16, 8]
         .iter()
         .all(|shift| ((a >> shift) & 0xff).abs_diff((b >> shift) & 0xff) <= TOLERANCE)
+}
+
+/// Whether `colour` is `fg` laid over `bg` at some opacity (0 to 1), within the tolerance.
+pub fn between(bg: Hex, fg: Hex, colour: Hex) -> bool {
+    let channel = |c: Hex, shift: u32| f64::from((c >> shift) & 0xff);
+    let shifts = [24, 16, 8];
+    // The opacity, read from the channel the two differ most in.
+    let Some(&widest) = shifts.iter().max_by(|a, b| {
+        let span = |s: u32| (channel(fg, s) - channel(bg, s)).abs();
+        span(**a).total_cmp(&span(**b))
+    }) else {
+        return false;
+    };
+    let span = channel(fg, widest) - channel(bg, widest);
+    if span.abs() < 1.0 {
+        return close(bg, colour);
+    }
+    let t = ((channel(colour, widest) - channel(bg, widest)) / span).clamp(0.0, 1.0);
+    shifts.iter().all(|&s| {
+        let expected = channel(bg, s) + t * (channel(fg, s) - channel(bg, s));
+        (channel(colour, s) - expected).abs() <= f64::from(TOLERANCE) + 0.5
+    })
 }
 
 /// A token stack written top first (`bg-hover@bg-raised`), laid over opaque black; `None` if a
@@ -200,11 +224,13 @@ pub fn painted(quads: &[Quad], frame: Rect) -> Vec<Painted> {
             continue;
         }
         let under = colour_at(&quads[..i], at.center());
-        if let Some(color) = fill(quad) {
+        let inside = fill(quad).map(|color| composite(color, under));
+        if let Some(colour) = inside {
             out.push(Painted {
-                colour: composite(color, under),
+                colour,
                 under,
                 edge: false,
+                inside: None,
                 at,
             });
         }
@@ -218,6 +244,7 @@ pub fn painted(quads: &[Quad], frame: Rect) -> Vec<Painted> {
                 colour: composite(border, under),
                 under,
                 edge: true,
+                inside,
                 at,
             });
         }

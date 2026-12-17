@@ -24,7 +24,7 @@ use super::style::{primary, quiet};
 use crate::icon::{Icon, IconColor, IconMoment, IconSize, glyph};
 use crate::motion::icon::Pose;
 use crate::overlay::{tip, tooltip};
-use crate::press::{Held, Layers, Looks, Press, follow, picture};
+use crate::press::{Held, Layers, Looks, Paint, Press, follow, picture};
 use crate::shortcuts;
 use crate::traits::{Clickable, Disableable, Sizable, Size, ToggleState, Toggleable};
 use crate::{ActiveTheme as _, Theme};
@@ -83,6 +83,8 @@ pub struct IconButton {
     size: IconButtonSize,
     send: bool,
     muted: bool,
+    /// On a code block: `code-muted`, `code-text` under the pointer.
+    on_code: bool,
     shortcut: Option<&'static str>,
     press: Press,
     held: Option<Held>,
@@ -106,6 +108,7 @@ pub fn icon_button(
         size: IconButtonSize::Default,
         send: false,
         muted: false,
+        on_code: false,
         shortcut: None,
         press: Press::default(),
         held: None,
@@ -143,6 +146,14 @@ impl IconButton {
     #[must_use]
     pub const fn muted(mut self, muted: bool) -> Self {
         self.muted = muted;
+        self
+    }
+
+    /// On a code block (its copy button, §9.6): the icon `code-muted` at rest and `code-text`
+    /// on `bg-hover` under the pointer, the pairs the code colours promise.
+    #[must_use]
+    pub const fn on_code(mut self, on_code: bool) -> Self {
+        self.on_code = on_code;
         self
     }
 
@@ -222,6 +233,8 @@ impl IconButton {
             (IconColor::OnAccent, None)
         } else if on {
             (IconColor::Accent, Some(IconColor::Primary))
+        } else if self.on_code {
+            (IconColor::CodeMuted, Some(IconColor::CodeText))
         } else if self.muted {
             (IconColor::Muted, Some(IconColor::Primary))
         } else {
@@ -242,6 +255,19 @@ fn layers(send: bool, muted: bool, on: bool, theme: &Theme) -> Layers {
         theme.colors.text_secondary
     };
     quiet(rest, on, theme)
+}
+
+/// The layers of an icon button on a code block: `code-muted`, then `code-text` on `bg-hover`
+/// under the pointer and on `bg-pressed` pressed (the pairs `code-bg`'s checks cover).
+fn code_layers(theme: &Theme) -> Layers {
+    let c = &theme.colors;
+    Layers {
+        style: Paint::CLEAR.content(c.code_muted),
+        value: Paint::CLEAR,
+        hover: Paint::CLEAR.fill(c.bg_hover).content(c.code_text),
+        pressed: Paint::CLEAR.fill(c.bg_pressed).content(c.code_text),
+        disabled: Paint::CLEAR.content(c.text_disabled),
+    }
 }
 
 impl Disableable for IconButton {
@@ -279,7 +305,11 @@ impl RenderOnce for IconButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = Arc::clone(cx.theme());
         let on = self.press.toggled() != ToggleState::Off;
-        let layers = layers(self.send, self.muted, on, &theme);
+        let layers = if self.on_code {
+            code_layers(&theme)
+        } else {
+            layers(self.send, self.muted, on, &theme)
+        };
         let (side, radius, icon_size) = if self.send {
             (theme.size.send, theme.radius.send, IconSize::Send)
         } else {

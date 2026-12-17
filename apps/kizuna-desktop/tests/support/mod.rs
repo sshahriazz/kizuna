@@ -15,16 +15,23 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{Entity, KeyUpEvent, Keystroke, TestAppContext, VisualTestContext};
+use kizuna_client_view::channel::Calendar;
 use kizuna_desktop::app_view::{AppView, Stage};
 use kizuna_session::{Backend, Command, CommandId, Event, Moment, Prefs, Session, Status};
 use kizuna_ui_kit::a11y::{Node, Snapshot};
 use kizuna_ui_kit::theme::{self, Preferences};
 
-/// The kit as the app sets it up, with motion zeroed (a fade would keep asking for frames).
+/// The tests' wall clock: 2026-12-08 12:00 UTC (a Tuesday).
+pub const NOW_MS: i64 = 1_796_731_200_000;
+
+/// The kit as the app sets it up, with motion zeroed (a fade would keep asking for frames),
+/// and message times read from a clock stopped at [`NOW_MS`] in UTC.
 pub fn kit(cx: &mut TestAppContext) {
     cx.update(|cx| {
         kizuna_ui_kit::init(Preferences::default(), cx);
         theme::set_motion_zeroed(true, cx);
+        let clock = kizuna_feature_messaging::Clock::fixed(NOW_MS, Calendar::default());
+        kizuna_feature_messaging::set_clock(clock, cx);
     });
 }
 

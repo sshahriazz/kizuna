@@ -30,6 +30,9 @@ pub struct Pair {
     /// `None`: a decorative shape or edge, which has no minimum (docs/04 §2.3: edges of raised
     /// things at rest, where the fill marks the control; the subtle disabled edge).
     pub kind: Option<Kind>,
+    /// Drawn see-through as well as whole (the typing dots' wave): any mix of `fg` over `bg`
+    /// is allowed to be painted.
+    pub faded: bool,
 }
 
 /// Text in `fg` on `bg`.
@@ -38,6 +41,7 @@ const fn text(fg: &'static str, bg: &'static str) -> Pair {
         fg,
         bg,
         kind: Some(Kind::Text),
+        faded: false,
     }
 }
 
@@ -47,12 +51,29 @@ const fn ui(fg: &'static str, bg: &'static str) -> Pair {
         fg,
         bg,
         kind: Some(Kind::Ui),
+        faded: false,
     }
 }
 
 /// A decorative shape or edge in `fg` on `bg`: allowed to be drawn, with no minimum.
 const fn decor(fg: &'static str, bg: &'static str) -> Pair {
-    Pair { fg, bg, kind: None }
+    Pair {
+        fg,
+        bg,
+        kind: None,
+        faded: false,
+    }
+}
+
+/// A decorative shape in `fg` on `bg` drawn at any opacity (the typing dots): every mix of the
+/// two is allowed to be drawn, with no minimum.
+const fn faded(fg: &'static str, bg: &'static str) -> Pair {
+    Pair {
+        fg,
+        bg,
+        kind: None,
+        faded: true,
+    }
 }
 
 /// A surface drawn with nothing on it (a pane's fill around empty content): allowed to be
@@ -62,6 +83,7 @@ const fn surface(bg: &'static str) -> Pair {
         fg: bg,
         bg,
         kind: None,
+        faded: false,
     }
 }
 
@@ -79,6 +101,7 @@ mod join;
 mod lists;
 mod media;
 mod menus;
+mod messages;
 mod overlays;
 mod people;
 mod status;
@@ -349,6 +372,7 @@ pub fn declared() -> impl Iterator<Item = &'static (&'static str, &'static [Pair
         .chain(overlays::PAIRS)
         .chain(media::PAIRS)
         .chain(emoji::PAIRS)
+        .chain(messages::PAIRS)
 }
 
 /// The pairs `component` declares.

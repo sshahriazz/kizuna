@@ -1,16 +1,20 @@
-//! The main pane's content until the channel screen (S4) takes it: who is signed in (or that
-//! this is the sample) over a line saying messages open here next, or, for a place whose screen
-//! isn't built, what it will do (docs/04 §9.8). Under it: a note said once ("This device
-//! couldn't keep you signed in…"), a change the server refused (the appearance menu's, as C17
-//! says: Retry once any wait the server named is over, counting down until then; "Sign in" when
-//! the server took no session for it), and Sign out.
+//! The main pane's content. An open channel shows its messages (S4: the channel screen, a cached
+//! region of its own). Any other place: who is signed in (or that this is the sample) over a
+//! line saying messages open here when a channel is open, or, for a place whose screen isn't
+//! built, what it will do (docs/04 §9.8), then Sign out (also in the app menu and the sidebar's
+//! account strip, which every platform shows with a channel open). Over either: a
+//! note said once ("This device couldn't keep you signed in…") and a change the server refused
+//! (the appearance menu's, as C17 says: Retry once any wait the server named is over, counting
+//! down until then; "Sign in" when the server took no session for it).
 //!
 //! It redraws when the place or the account changes, never for the connection.
 
 use std::rc::Rc;
 
-use gpui::{ClickEvent, Context, Entity, EventEmitter, FocusHandle, Subscription};
-use kizuna_session::{Observed, Session, Topic, observe_topic, rendered};
+use gpui::{ClickEvent, Context, Entity, EventEmitter, FocusHandle, StyleRefinement, Subscription};
+use kizuna_feature_messaging::ChannelScreen;
+use kizuna_session::{ChannelId, Observed, Session, Topic, WorkspaceId, observe_topic, rendered};
+use kizuna_ui_kit::a11y;
 use kizuna_ui_kit::button::{ButtonStyle, button};
 use kizuna_ui_kit::heading::headline;
 use kizuna_ui_kit::layout::{PageKind, page_body};
@@ -25,14 +29,16 @@ use crate::appearance;
 use crate::failure::{self, Actions, OnRetry};
 use crate::main_view::MainEvent;
 
-/// What a channel shows until its screen is built.
-pub const MESSAGES_NEXT: &str = "Messages open here in the next version of this window.";
+/// What the pane says while no channel is open.
+pub const NO_CHANNEL: &str = "Open a channel to read its messages here.";
 
 pub struct MainPane {
     session: Entity<Session>,
     /// Said once, under the headline.
     note: Option<SharedString>,
     place: Option<Place>,
+    /// The open channel's messages.
+    channel: Option<Entity<ChannelScreen>>,
     sign_out: FocusHandle,
     retry: FocusHandle,
     /// Redraws while a refused change counts down to Retry.
@@ -51,27 +57,64 @@ impl MainPane {
         cx: &mut Context<Self>,
     ) -> Self {
         let observing = cx.observe(&nav, |pane: &mut Self, nav, cx| {
-            let place = nav.read(cx).place();
+            let (place, workspace) = {
+                let nav = nav.read(cx);
+                (nav.place(), nav.workspace())
+            };
             if pane.place != place {
                 pane.place = place;
+                pane.open(channel_of(place), workspace, cx);
                 cx.notify();
             }
         });
         let account = observe_topic(&session, Topic::Account, cx, |_: &mut Self, _, cx| {
             cx.notify();
         });
-        let place = nav.read(cx).place();
+        let (place, workspace) = {
+            let nav = nav.read(cx);
+            (nav.place(), nav.workspace())
+        };
         let stop = |cx: &mut Context<Self>| cx.focus_handle().tab_stop(true);
-        Self {
+        let mut pane = Self {
             session,
             note,
             place,
+            channel: None,
             sign_out: stop(cx),
             retry: stop(cx),
             tick: Wake::new(),
             _nav: observing,
             _account: account,
+        };
+        pane.open(channel_of(place), workspace, cx);
+        pane
+    }
+
+    /// The open channel's screen.
+    pub const fn channel(&self) -> Option<&Entity<ChannelScreen>> {
+        self.channel.as_ref()
+    }
+
+    /// Shows `channel`'s messages (of `workspace`), or none; the one shown before is left.
+    fn open(
+        &mut self,
+        channel: Option<ChannelId>,
+        workspace: Option<WorkspaceId>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.channel.as_ref().map(|s| s.read(cx).channel()) == channel {
+            return;
         }
+        if let Some(left) = self.channel.take()
+            && channel.is_none()
+        {
+            // Another channel's screen says it is viewed instead.
+            left.update(cx, |screen, cx| screen.leave(cx));
+        }
+        self.channel = channel.map(|channel| {
+            let session = self.session.clone();
+            cx.new(|cx| ChannelScreen::new(session, channel, workspace, cx))
+        });
     }
 
     /// The change the server refused, as C17 says, and a redraw when its countdown moves.
@@ -111,8 +154,8 @@ impl MainPane {
             .and_then(|p| p.coming_soon().map(|soon| (p.title(), soon)));
         match (place, signed_in) {
             (Some((title, soon)), signed_in) => (title.to_owned(), soon, signed_in.is_some()),
-            (None, Some(name)) => (format!("Signed in as {name}"), MESSAGES_NEXT, true),
-            (None, None) => ("You're using the sample".to_owned(), MESSAGES_NEXT, false),
+            (None, Some(name)) => (format!("Signed in as {name}"), NO_CHANNEL, true),
+            (None, None) => ("You're using the sample".to_owned(), NO_CHANNEL, false),
         }
     }
 }
@@ -134,6 +177,36 @@ impl Render for MainPane {
             )
         });
         let refused = self.refused(window, cx);
+        if let Some(screen) = &self.channel {
+            let space = &cx.theme().space;
+            let notices: Vec<AnyElement> = note
+                .map(IntoElement::into_any_element)
+                .into_iter()
+                .chain(refused)
+                .collect();
+            let notices = (!notices.is_empty()).then(|| {
+                div()
+                    .flex_none()
+                    .flex()
+                    .flex_col()
+                    .gap(space.s3)
+                    .p(space.s4)
+                    .children(notices)
+            });
+            return div()
+                .id(names::MAIN_CONTENT)
+                .debug_selector(|| names::MAIN_CONTENT.into())
+                .size_full()
+                .flex()
+                .flex_col()
+                .children(notices)
+                .child(a11y::cached(
+                    screen.clone(),
+                    StyleRefinement::default().flex_1().min_h_0().w_full(),
+                    window,
+                ))
+                .into_any_element();
+        }
         let sign_out = signed_in.then(|| {
             button("sign-out", "Sign out")
                 .variant(ButtonStyle::Secondary)
@@ -153,5 +226,14 @@ impl Render for MainPane {
                     .children(refused)
                     .children(sign_out),
             )
+            .into_any_element()
+    }
+}
+
+/// The channel `place` shows, if it is one.
+const fn channel_of(place: Option<Place>) -> Option<ChannelId> {
+    match place {
+        Some(Place::Channel(channel)) => Some(channel),
+        _ => None,
     }
 }

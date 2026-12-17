@@ -1,104 +1,84 @@
-//! The bench's message row: v1's §9 Message (what v1's bench drew, so the frames compare), from
-//! v2's tokens. The first of a run by one author shows an avatar (`size-avatar-message`, the
-//! author's hue, initials in the initials face), the name and the time, with
-//! `space-message-group` above; the rest line their text up after the avatar's column.
+//! The bench's message row, drawn from the kit's message parts as the live list draws them
+//! (`kizuna_ui_kit::message`, S4): the first of a run by one author with its avatar
+//! (`size-avatar-message`) and name line, with `space-message-group` above; the rest with their
+//! time in the avatar's column, shown on hover. The body is one plain line, as the history's
+//! messages are. Each message's parts are put together once, as the live list's row cache does.
 //!
 //! The text comes from the kit tests' made-up history (`list_support/history.rs`, v1's own),
-//! so every position reads as it did in v1. The kit's tests draw that history without avatars;
-//! v1's bench drew them, so this row does too. v2 has no avatar component yet: this stands in
-//! for it with the same work (a rounded fill and shaped initials).
+//! so every position reads as it did in v1 and the frames compare with v1's floor.
 
-use gpui::{App, Div, Hsla, ParentElement as _, Styled as _, div};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use gpui::{App, IntoElement as _, ParentElement as _, SharedString};
+use kizuna_ui_kit::ActiveTheme as _;
+use kizuna_ui_kit::avatar::{AvatarSize, Person, avatar};
+use kizuna_ui_kit::message::{BodyBlock, Lead, Marks, Run, message_body, message_row, name_line};
 use kizuna_ui_kit::virtual_list::Row;
-use kizuna_ui_kit::{ActiveTheme as _, Theme, TypographyExt as _};
 
 use crate::history;
 
+/// A message's parts, put together once (as the live list's row cache keeps them), so a frame
+/// only builds elements.
+#[derive(Clone)]
+struct Prepared {
+    label: SharedString,
+    id: SharedString,
+    time: SharedString,
+    blocks: Arc<[BodyBlock]>,
+    /// The first of a run: its author's name and who they are.
+    first: Option<(SharedString, Person)>,
+}
+
+thread_local! {
+    static PREPARED: RefCell<HashMap<usize, Prepared>> = RefCell::new(HashMap::new());
+}
+
+/// The parts of the message at `position`, made the first time it is asked for.
+fn prepared(position: usize) -> Prepared {
+    PREPARED.with(|cache| {
+        cache
+            .borrow_mut()
+            .entry(position)
+            .or_insert_with(|| {
+                let m = history::message(position);
+                Prepared {
+                    label: format!("{}, {}, {}", m.author, m.time, m.text).into(),
+                    id: format!("m{position}").into(),
+                    time: SharedString::from(m.time),
+                    blocks: Arc::from([BodyBlock::line(&[Run {
+                        text: m.text.into(),
+                        marks: Marks::default(),
+                    }])]),
+                    first: m.starts_group.then(|| {
+                        (
+                            SharedString::from(m.author),
+                            Person::new(m.author, m.author),
+                        )
+                    }),
+                }
+            })
+            .clone()
+    })
+}
+
 /// The message at `position` (0 = oldest) as a list row.
 pub fn message(position: usize, cx: &App) -> Row {
-    let theme = cx.theme();
-    let m = history::message(position);
-    let label = format!("{}, {}, {}", m.author, m.time, m.text);
-    let body = div()
-        .type_style(&theme.text.body)
-        .text_color(theme.colors.text_primary)
-        .child(m.text);
-    let element = div()
-        .flex()
-        .px(theme.space.message_x)
-        .pb(theme.space.message_y);
-    if !m.starts_group {
-        let indent = theme.space.message_x + theme.size.avatar_message + theme.space.avatar_gap;
-        return Row::new(
-            label,
-            element
-                .pl(indent)
-                .child(div().flex_1().min_w_0().child(body)),
-        );
-    }
-    let header = div()
-        .flex()
-        .items_baseline()
-        .gap(theme.space.s2)
-        .child(
-            div()
-                .type_style(&theme.text.body_strong)
-                .text_color(theme.colors.text_primary)
-                .child(m.author),
-        )
-        .child(
-            div()
-                .type_style(&theme.text.caption)
-                .text_color(theme.colors.text_muted)
-                .child(m.time),
-        );
-    let element = element
-        .pt(theme.space.message_y)
-        .gap(theme.space.avatar_gap)
-        .child(avatar(m.author, theme))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .child(header)
-                .child(body),
-        );
-    Row::new(label, element).space_before(theme.space.message_group)
-}
-
-/// A message avatar: the author's hue, rounded by `corner-avatar`, with their initials.
-fn avatar(name: &str, theme: &Theme) -> Div {
-    let size = theme.size.avatar_message;
-    div()
-        .flex_none()
-        .size(size)
-        .rounded(theme.corner.avatar.radius(size))
-        .overflow_hidden()
-        .flex()
-        .items_center()
-        .justify_center()
-        .bg(hue(name, theme))
-        .text_color(theme.colors.text_on_avatar)
-        .type_style(&theme.initials_style(size))
-        .child(initials(name))
-}
-
-/// One of the six avatar hues, fixed per name.
-fn hue(name: &str, theme: &Theme) -> Hsla {
-    let c = &theme.colors;
-    let hues = [
-        c.avatar_1, c.avatar_2, c.avatar_3, c.avatar_4, c.avatar_5, c.avatar_6,
-    ];
-    let sum: usize = name.bytes().map(usize::from).sum();
-    hues[sum % hues.len()]
-}
-
-/// The first letters of the first two words ("Mei Chen" → "MC").
-fn initials(name: &str) -> String {
-    name.split_whitespace()
-        .filter_map(|word| word.chars().next())
-        .take(2)
-        .collect()
+    let p = prepared(position);
+    let body = message_body("body", p.blocks);
+    let Some((author, person)) = p.first else {
+        let row = message_row(p.id, Lead::Time(p.time)).child(body);
+        return Row::new(p.label, row);
+    };
+    let lead = Lead::Avatar(
+        avatar("avatar", &person)
+            .avatar_size(AvatarSize::Message)
+            .decorative()
+            .into_any_element(),
+    );
+    let row = message_row(p.id, lead)
+        .child(name_line("name", author, p.time.clone(), p.time))
+        .child(body);
+    Row::new(p.label, row).space_before(cx.theme().space.message_group)
 }

@@ -14,7 +14,7 @@ use gpui::{
 use super::drawn::{Drawn, Frame};
 use super::fades::{Fade, Fades, arrival_window};
 use super::row::{Plate, slot};
-use super::{LOAD_AHEAD, RenderRow, VirtualList};
+use super::{LOAD_AHEAD, RenderRow, RowShown, VirtualList, VirtualListEvent, while_drawing};
 use crate::motion::choreography;
 use crate::{
     ActiveTheme as _, SelectFirst, SelectLast, SelectNext, SelectPageDown, SelectPageUp,
@@ -27,6 +27,7 @@ struct Rows {
     total: usize,
     len: usize,
     active: Option<usize>,
+    hovered: Option<usize>,
     focused: bool,
     ringed: bool,
     /// Near the oldest (newest) loaded row, ask for more once the frame is done.
@@ -57,9 +58,13 @@ impl Rows {
                 return div().into_any_element();
             }
         };
-        let row = (self.render_row)(position, window, cx);
-        let space = row.space_before;
         let current = self.active == Some(ix);
+        let shown = RowShown {
+            hovered: self.hovered == Some(position),
+            current,
+        };
+        let row = while_drawing(shown, || (self.render_row)(position, window, cx));
+        let space = row.space_before;
         let plate = Plate {
             position,
             total: self.total,
@@ -69,8 +74,25 @@ impl Rows {
             opacity,
         }
         .build(row, &theme);
+        let hover = self.this.clone();
         let this = self.this.clone();
         let plate = plate
+            .on_hover(move |over, _, cx| {
+                // Redrawn as the pointer comes and goes, so its hover-only parts are built.
+                hover
+                    .update(cx, |list, cx| {
+                        let now = if *over {
+                            Some(position)
+                        } else {
+                            list.hovered.filter(|p| *p != position)
+                        };
+                        if list.hovered != now {
+                            list.hovered = now;
+                            cx.notify();
+                        }
+                    })
+                    .ok();
+            })
             .on_click(move |_, _, cx| {
                 this.update(cx, |list, cx| {
                     list.active = list.loaded_ix(position);
@@ -171,6 +193,7 @@ impl VirtualList {
             total: self.total,
             len: self.state.item_count(),
             active: self.active,
+            hovered: self.hovered,
             focused,
             ringed,
             wants_older: self.first > 0 && !self.waiting,
@@ -187,6 +210,9 @@ impl Render for VirtualList {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Settled on the last frame's rows, before they are forgotten.
         self.settle_leaving(cx);
+        if self.scrolled_by_reader.take() {
+            cx.emit(VirtualListEvent::ReaderMoved);
+        }
         let arrival = choreography::arrival(&cx.theme().motion).presence;
         let now = cx.background_executor().now();
         self.fades.expire(now, arrival_window(&arrival));
@@ -237,20 +263,32 @@ impl Render for VirtualList {
             .relative()
             .size_full()
             .bg(bg)
-            .on_action(cx.listener(|this, _: &SelectNext, _, cx| this.step(1, cx)))
-            .on_action(cx.listener(|this, _: &SelectPrev, _, cx| this.step(-1, cx)))
+            .on_action(cx.listener(|this, _: &SelectNext, _, cx| {
+                this.step(1, cx);
+                cx.emit(VirtualListEvent::ReaderMoved);
+            }))
+            .on_action(cx.listener(|this, _: &SelectPrev, _, cx| {
+                this.step(-1, cx);
+                cx.emit(VirtualListEvent::ReaderMoved);
+            }))
             .on_action(cx.listener(|this, _: &SelectPageDown, _, cx| {
                 let page = this.page();
                 this.step(page, cx);
+                cx.emit(VirtualListEvent::ReaderMoved);
             }))
             .on_action(cx.listener(|this, _: &SelectPageUp, _, cx| {
                 let page = this.page();
                 this.step(-page, cx);
+                cx.emit(VirtualListEvent::ReaderMoved);
             }))
-            .on_action(cx.listener(|this, _: &SelectFirst, _, cx| this.go(0, cx)))
+            .on_action(cx.listener(|this, _: &SelectFirst, _, cx| {
+                this.go(0, cx);
+                cx.emit(VirtualListEvent::ReaderMoved);
+            }))
             .on_action(cx.listener(|this, _: &SelectLast, _, cx| {
                 let last = this.state.item_count().saturating_sub(1);
                 this.go(last, cx);
+                cx.emit(VirtualListEvent::ReaderMoved);
             }))
             // The list took the wheel; the page around it stays still.
             .on_scroll(|_, _, cx| cx.stop_propagation())
@@ -259,9 +297,11 @@ impl Render for VirtualList {
             .child(
                 scroll::list_scrollbar("virtual-list-scrollbar", &self.state).on_move({
                     let took_over = Rc::clone(&self.took_over);
+                    let scrolled_by_reader = Rc::clone(&self.scrolled_by_reader);
                     let hints = Rc::clone(&self.hints);
                     move || {
                         took_over.set(true);
+                        scrolled_by_reader.set(true);
                         hints.moved();
                     }
                 }),

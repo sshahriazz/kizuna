@@ -1,0 +1,20 @@
+Group "Message row"
+  Link "Aiko Tanaka"
+  Label "Pushed the new rail spacing to the gallery. Groups breathe a lot more now."
+  Link "gallery" · focusable
+  Toolbar "Reactions"
+    Button "thumbs up, 3, you reacted" · toggled true · focusable
+    Button "party popper, 2" · toggled false · focusable
+    Button "Add reaction" · collapsed · focusable
+  Link "3 replies, Last reply 2 h ago"
+  Label "Today"
+  Label "New messages"
+  Link "Mateo Ruiz"
+  Link "Reply to Aiko Tanaka" · focusable
+  Link "Lars Eriksen"
+  Button "Copy" · focusable
+  Group "Gallery"
+    Link "Gallery" · focusable
+  Link "Noa Kim"
+  Link "Try again" · focusable
+  Link "Delete" · focusable

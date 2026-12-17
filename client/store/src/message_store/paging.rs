@@ -8,8 +8,8 @@ use std::collections::BTreeSet;
 
 use kizuna_client_core::backend::messaging::limits;
 use kizuna_client_core::backend::{
-    BackendError, ChannelCursor, ChannelDeltas, ChannelId, CommandId, History, HistoryAnchor,
-    MessagingReply, Reply,
+    BackendError, ChannelCursor, ChannelDeltas, ChannelId, ChatMessage, CommandId, History,
+    HistoryAnchor, MessagingReply, Reply,
 };
 
 use super::{Asked, MessageKey, Messages, Page};
@@ -96,7 +96,7 @@ impl Messages {
         w.take(asked.page, page);
         let behind = w.behind();
         self.authors
-            .extend(page.messages.iter().map(|m| m.author_id));
+            .extend(page.messages.iter().flat_map(ChatMessage::people));
         self.keep_context(page);
         self.changed.entry(asked.channel).or_default();
         if behind {
@@ -107,7 +107,8 @@ impl Messages {
     /// What a page (or a resync) brings besides its messages: the originals
     /// its replies quote and the threads under its messages.
     pub(super) fn keep_context(&mut self, page: &History) {
-        self.authors.extend(page.quoted.iter().map(|m| m.author_id));
+        self.authors
+            .extend(page.quoted.iter().flat_map(ChatMessage::people));
         for original in &page.quoted {
             self.quoted.insert(original.id, original.clone());
         }
@@ -253,7 +254,7 @@ impl Messages {
                 Some(w) if w.loaded && w.at_latest => {
                     let mut added = Vec::new();
                     for m in &delta.messages {
-                        self.authors.insert(m.author_id);
+                        self.authors.extend(m.people());
                         if w.insert(m.clone()) {
                             added.push(MessageKey::Server(m.id));
                         }
@@ -270,10 +271,12 @@ impl Messages {
                 }
             }
             for now in &delta.updated {
-                self.amend(channel, now.id, |m| m.clone_from(now));
+                if self.amend(channel, now.id, |m| m.clone_from(now)) {
+                    self.authors.extend(now.people());
+                }
             }
             self.authors
-                .extend(delta.quoted.iter().map(|m| m.author_id));
+                .extend(delta.quoted.iter().flat_map(ChatMessage::people));
             for original in &delta.quoted {
                 self.quoted.insert(original.id, original.clone());
             }

@@ -4,8 +4,8 @@
 use std::time::Duration;
 
 use kizuna_client_core::backend::{
-    BackendError, ChannelDeltas, CommandId, Event, MessagingReply, Moment, PersonId, Push, Reply,
-    ServerInfo, Status, WorkspaceId,
+    BackendError, ChannelDeltas, ChatMessage, CommandId, Event, MessagingReply, Moment, PersonId,
+    Push, Reply, ServerInfo, Status, WorkspaceId,
 };
 
 use crate::retrying::Class;
@@ -271,7 +271,7 @@ impl Engine {
             .wanted()
             .into_iter()
             .flat_map(|c| self.messages.get(c))
-            .map(|m| m.author_id)
+            .flat_map(ChatMessage::people)
             .collect();
         for author in authors {
             self.people.want(author);

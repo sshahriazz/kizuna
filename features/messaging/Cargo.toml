@@ -1,0 +1,19 @@
+[package]
+name = "kizuna-feature-messaging"
+description = "Kizuna's message list, live (S4): a channel's history on the kit's virtual list, grouped, with day and \"New messages\" dividers, the jump pills, replies, mentions, reactions, edits, tombstones, code, link cards, the typing line and read state. Logic in kizuna-client-view; drawing in kizuna-ui-kit's message parts."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+# The channel's view model, its rows, words and dates (S3).
+kizuna-client-view.workspace = true
+# The engine driven from GPUI: topics, intents (a row's reaction, the read marks), the store's
+# window.
+kizuna-session.workspace = true
+kizuna-ui-kit.workspace = true
+
+[lints]
+workspace = true

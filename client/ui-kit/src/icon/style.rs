@@ -111,10 +111,14 @@ pub enum IconColor {
     Info,
     /// `text-disabled`, with a tooltip saying why.
     Disabled,
+    /// `code-muted`: on a code block (its copy button at rest).
+    CodeMuted,
+    /// `code-text`: on a code block (its copy button under the pointer).
+    CodeText,
 }
 
 impl IconColor {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 13] = [
         Self::Primary,
         Self::Secondary,
         Self::Muted,
@@ -126,6 +130,8 @@ impl IconColor {
         Self::Danger,
         Self::Info,
         Self::Disabled,
+        Self::CodeMuted,
+        Self::CodeText,
     ];
 
     /// Its colour in `theme`.
@@ -144,6 +150,8 @@ impl IconColor {
             Self::Danger => c.danger_text,
             Self::Info => c.info_text,
             Self::Disabled => c.text_disabled,
+            Self::CodeMuted => c.code_muted,
+            Self::CodeText => c.code_text,
         }
     }
 
@@ -162,6 +170,8 @@ impl IconColor {
             Self::Danger => "danger-text",
             Self::Info => "info-text",
             Self::Disabled => "text-disabled",
+            Self::CodeMuted => "code-muted",
+            Self::CodeText => "code-text",
         }
     }
 }

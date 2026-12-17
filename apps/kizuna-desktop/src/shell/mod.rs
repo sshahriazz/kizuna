@@ -40,6 +40,7 @@ use gpui::{
     AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyUpEvent,
     MouseButton, MouseUpEvent, StyleRefinement, Subscription, WeakFocusHandle,
 };
+use kizuna_feature_messaging::ChannelScreen;
 use kizuna_session::{Observed, Session, Topic, observe_topic};
 use kizuna_ui_kit::a11y;
 use kizuna_ui_kit::focus::{self, Regions};
@@ -212,6 +213,12 @@ impl Shell {
     #[must_use]
     pub fn region(&self, window: &Window, cx: &App) -> Option<&'static str> {
         self.regions.current(window, cx)
+    }
+
+    /// The open channel's screen, if a channel is open (tests).
+    #[must_use]
+    pub fn channel_screen(&self, cx: &App) -> Option<Entity<ChannelScreen>> {
+        self.column.read(cx).main().read(cx).channel().cloned()
     }
 }
 

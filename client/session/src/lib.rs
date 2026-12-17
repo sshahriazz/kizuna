@@ -90,7 +90,8 @@ pub use kizuna_client_core::invite_preview::PreviewFailure;
 pub use kizuna_client_core::time::Moment;
 pub use kizuna_client_core::vault::{MemoryVault, StoredSession, Vault};
 pub use kizuna_client_engine::{
-    Engine, Intent, Mode, Notice, Outcome, Revision, Topic, UpdateRequired, seconds,
+    Engine, Intent, MessagingIntent, Mode, Notice, Outcome, ReadStateIntent, Revision, Topic,
+    UpdateRequired, seconds,
 };
 pub use kizuna_client_host_native::LiveBackend;
 use kizuna_client_host_native::clock::HostClock;

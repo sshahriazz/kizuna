@@ -1,0 +1,2 @@
+Group "Typing indicator"
+  Label "Aiko and Mateo are typing…"

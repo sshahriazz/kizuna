@@ -128,6 +128,12 @@ impl ChatMessage {
         }
     }
 
+    /// The people whose names the message shows: its author and the people it mentions
+    /// (their profiles are wanted to draw it).
+    pub fn people(&self) -> impl Iterator<Item = PersonId> + '_ {
+        std::iter::once(self.author_id).chain(self.mentions.people.iter().copied())
+    }
+
     /// The text a person wrote (`None`: a system message, or one deleted
     /// or that can't be read).
     #[must_use]

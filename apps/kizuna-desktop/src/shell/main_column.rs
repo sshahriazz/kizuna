@@ -38,6 +38,11 @@ impl MainColumn {
             main,
         }
     }
+
+    /// The main pane.
+    pub const fn main(&self) -> &Entity<MainPane> {
+        &self.main
+    }
 }
 
 impl Render for MainColumn {

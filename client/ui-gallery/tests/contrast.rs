@@ -5,7 +5,13 @@
 //! pairs it draws (`support/pairs.rs`, which says why and how). The test checks that each
 //! declared pair is one the tokens promise and measures at least its minimum from the live
 //! theme, and that every fill and edge the preview really paints (read from the frame's quads)
-//! is a surface or shape it declared.
+//! is a surface or shape it declared: a fill is one of its declared backgrounds, or a declared
+//! shape's colour on that shape's background; an edge is a declared shape's colour on that
+//! shape's background (beside the edge, or inside it). Matching the pair, not only the colour,
+//! keeps a shape declared on one surface from passing on another. Only the components in
+//! [`PAIRED`] are held to that yet; the others' declarations still match by colour alone until
+//! their families declare each shape on the surface it is drawn on (K25 in
+//! docs/CLIENT-WORKLIST.md turns them on one by one).
 
 mod support;
 
@@ -18,6 +24,10 @@ use kizuna_ui_kit::tokens::{ColorSet, Hex, Identity, Variant};
 use support::pairs::{self, EXEMPT, Pair};
 use support::report::Report;
 use support::scene::{self, Rect};
+
+/// The components whose painted parts must match a declared pair, not only a declared colour:
+/// the per-component switch K25 turns on for each family as its declarations are fixed.
+const PAIRED: [&str; 2] = ["Message row", "Typing indicator"];
 
 #[test]
 fn every_registered_component_declares_its_colour_pairs() {
@@ -55,13 +65,19 @@ fn previews_draw_only_declared_pairs_and_each_meets_its_minimum(cx: &mut TestApp
             support::set(vcx, identity, variant);
             let at = format!("{} in {} {}", entry.name, identity.name(), variant.id());
             let colors = vcx.update(|_, cx| cx.theme().colors.map(|c| scene::hex(*c)));
-            let mut allowed = Vec::new();
+            // Declared backgrounds, and declared shapes as (background, colour shown on it).
+            let mut surfaces = Vec::new();
+            let mut shapes = Vec::new();
+            let mut fades = Vec::new();
             for pair in declared {
                 match measure(pair, &colors, variant) {
                     Ok((bg, shown)) => {
-                        allowed.push(bg);
+                        if pair.faded {
+                            fades.push((bg, shown));
+                        }
+                        surfaces.push(bg);
                         if pair.kind != Some(Kind::Text) {
-                            allowed.push(shown);
+                            shapes.push((bg, shown));
                         }
                     }
                     Err(failure) => failures.push(format!("{at}: {failure}")),
@@ -83,12 +99,18 @@ fn previews_draw_only_declared_pairs_and_each_meets_its_minimum(cx: &mut TestApp
                 ));
             }
             for painted in painted_all {
-                if !allowed.iter().any(|a| scene::close(*a, painted.colour)) {
+                let faded = fades
+                    .iter()
+                    .any(|(bg, fg)| scene::between(*bg, *fg, painted.colour));
+                let paired = PAIRED.contains(&entry.name);
+                if !faded && !covered(&painted, &surfaces, &shapes, paired) {
                     failures.push(format!(
-                        "{at}: paints {} {} ({}) at {}, which none of its declared pairs covers",
+                        "{at}: paints {} {} ({}) on {} at {}, which none of its declared pairs \
+                         covers",
                         if painted.edge { "an edge" } else { "a fill" },
                         scene::show(painted.colour),
                         scene::names(&colors, &painted).join(" or "),
+                        scene::show(painted.under),
                         painted.at
                     ));
                 }
@@ -96,6 +118,30 @@ fn previews_draw_only_declared_pairs_and_each_meets_its_minimum(cx: &mut TestApp
         }
     }
     support::assert_none("drawn contrast", &failures);
+}
+
+/// Whether a declared pair covers `painted`: a fill that is a declared background, or a
+/// declared shape on its own background; an edge that is a declared shape on its background,
+/// beside it or inside it. Not `paired`: any declared colour covers it.
+fn covered(
+    painted: &scene::Painted,
+    surfaces: &[Hex],
+    shapes: &[(Hex, Hex)],
+    paired: bool,
+) -> bool {
+    if !paired {
+        let colours = surfaces.iter().chain(shapes.iter().map(|(_, shown)| shown));
+        return colours
+            .into_iter()
+            .any(|c| scene::close(*c, painted.colour));
+    }
+    let on = |bg: Hex| {
+        scene::close(bg, painted.under) || painted.inside.is_some_and(|i| scene::close(bg, i))
+    };
+    let shape = shapes
+        .iter()
+        .any(|(bg, shown)| scene::close(*shown, painted.colour) && on(*bg));
+    shape || (!painted.edge && surfaces.iter().any(|s| scene::close(*s, painted.colour)))
 }
 
 /// The pair's background and its foreground as shown on it, if the pair reaches its minimum.

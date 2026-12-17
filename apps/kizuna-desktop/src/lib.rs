@@ -6,10 +6,11 @@
 //!
 //! Window, launch, sign-in, updates, logging and licences are this crate's (task S1); once the
 //! app is ready the window shows the shell (S2): its regions as cached views, live workspaces and
-//! channels.
+//! channels, and the open channel's messages (S4, `kizuna-feature-messaging`).
 
 pub mod app_view;
 pub mod appearance;
+pub mod calendar;
 pub mod clipboard;
 pub mod failure;
 pub mod launch;
@@ -77,6 +78,10 @@ impl Startup {
 /// session, the appearance switch and the menu. Returns the session.
 pub fn init(startup: &Startup, cx: &mut App) -> Entity<Session> {
     kizuna_ui_kit::init(appearance::saved(startup.prefs.as_ref()), cx);
+    kizuna_feature_messaging::set_clock(
+        kizuna_feature_messaging::Clock::system(calendar::device()),
+        cx,
+    );
     let session = start_session(startup, cx);
     appearance::install(startup.prefs.clone(), cx);
     menus::install(cx);

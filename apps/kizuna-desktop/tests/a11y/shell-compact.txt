@@ -12,9 +12,7 @@ Window "Kizuna"
     Button "Notifications"
     Button "Call"
     Button "Details" · toggled false · keys Meta+. · focusable
-    Heading "Signed in as Ada" · level 2
-    Label "Messages open here in the next version of this window."
-    Button "Sign out" · focusable
+    Group "Loading messages"
   Status "Connected"
     Label "Connected"
     Label "10 ms"

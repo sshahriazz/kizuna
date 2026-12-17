@@ -93,7 +93,7 @@ impl Messages {
             let w = self.windows.entry(channel).or_default();
             w.take(Page::Latest, &page);
             self.authors
-                .extend(page.messages.iter().map(|m| m.author_id));
+                .extend(page.messages.iter().flat_map(ChatMessage::people));
             self.keep_context(&page);
             filled.push(channel);
         }

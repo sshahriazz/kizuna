@@ -4,8 +4,8 @@
 //! moderator's decision on a message of yours held for review.
 
 use kizuna_client_core::backend::{
-    ChannelHead, ChannelId, ChatMessage, LinkCards, MessageId, PinChange, Push, ReactionChange,
-    ThreadStart, ThreadSummary,
+    ChannelHead, ChannelId, ChatMessage, LinkCards, MessageId, PersonId, PinChange, Push,
+    ReactionChange, ThreadStart, ThreadSummary,
 };
 
 use super::{MessageKey, Messages};
@@ -16,7 +16,7 @@ impl Messages {
         match push {
             Push::MessagePosted(m, quoted) => {
                 if let Some(original) = quoted {
-                    self.authors.insert(original.author_id);
+                    self.authors.extend(original.people());
                     self.quoted.insert(original.id, (**original).clone());
                 }
                 self.live((**m).clone());
@@ -85,12 +85,13 @@ impl Messages {
             }
             return;
         }
-        let (id, author) = (m.id, m.author_id);
+        let id = m.id;
+        let people: Vec<PersonId> = m.people().collect();
         if !w.insert(m) {
             return;
         }
         w.absorb();
-        self.authors.insert(author);
+        self.authors.extend(people);
         self.changed
             .entry(channel)
             .or_default()
@@ -153,10 +154,12 @@ impl Messages {
                 r.me = mine.contains(&r.emoji);
             }
         };
-        if let Some(original) = self.quoted.get_mut(&now.id) {
-            replace(original);
+        let quoted = self.quoted.get_mut(&now.id).map(replace).is_some();
+        let shown = self.amend(now.channel_id, now.id, replace);
+        if quoted || shown {
+            // An edit can mention someone new: their name is wanted too.
+            self.authors.extend(now.people());
         }
-        self.amend(now.channel_id, now.id, replace);
     }
 
     /// Deleted: its tombstone keeps its place.

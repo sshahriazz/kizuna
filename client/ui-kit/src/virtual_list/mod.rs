@@ -39,7 +39,8 @@
 //!   `ring-focus` (keyboard only), and it scrolls into view only when it isn't.
 //!
 //! The owner draws a row from its position in the whole set (0 = oldest) and gives the label
-//! screen readers hear for it. Message rows should be cached views, so a row's fade re-renders
+//! screen readers hear for it. While it draws, [`drawing`] says whether the row is hovered or
+//! the keyboard's place, so parts shown only then are built only then. Message rows should be cached views, so a row's fade re-renders
 //! only the list's frame (§7.3's Row cost).
 
 mod drawn;
@@ -102,6 +103,44 @@ impl Row {
 /// Draws the row at a position in the whole set (0 = oldest).
 pub type RenderRow = dyn Fn(usize, &mut Window, &mut App) -> Row;
 
+/// How the row being drawn stands: what a row shows only on hover or at the keyboard's place
+/// (a continuation's time, a tooltip's state) is built only then, not laid out hidden.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RowShown {
+    /// The pointer is over it.
+    pub hovered: bool,
+    /// It is the keyboard's place.
+    pub current: bool,
+}
+
+impl RowShown {
+    /// Hovered or the keyboard's place.
+    #[must_use]
+    pub const fn hot(self) -> bool {
+        self.hovered || self.current
+    }
+}
+
+thread_local! {
+    /// The row the list is drawing, while its owner's `render_row` runs.
+    static DRAWING: Cell<Option<RowShown>> = const { Cell::new(None) };
+}
+
+/// How the row being drawn stands, read while a list's `render_row` runs (`None` outside one:
+/// a part drawn on its own, as in the Gallery, shows everything as it would on hover).
+#[must_use]
+pub fn drawing() -> Option<RowShown> {
+    DRAWING.with(Cell::get)
+}
+
+/// Runs `f` as drawing a row that stands as `shown`.
+pub(crate) fn while_drawing<R>(shown: RowShown, f: impl FnOnce() -> R) -> R {
+    let before = DRAWING.with(|d| d.replace(Some(shown)));
+    let out = f();
+    DRAWING.with(|d| d.set(before));
+    out
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VirtualListEvent {
     /// The reader is near the oldest loaded row and there is older history: load some and
@@ -117,6 +156,9 @@ pub enum VirtualListEvent {
     JumpChanged,
     /// The deleted row at this position faded out and was taken out: drop its data now.
     Removed(usize),
+    /// The reader moved the list themselves: the wheel, the scrollbar, the keyboard or the jump
+    /// pill (not [`VirtualList::select`] or a load). Sent once per move.
+    ReaderMoved,
 }
 
 /// What the jump pill offers (K17 draws it; the list keeps the count).
@@ -140,6 +182,8 @@ pub struct VirtualList {
     after: usize,
     /// The keyboard's place (a loaded index).
     active: Option<usize>,
+    /// The row under the pointer (a position in the whole set).
+    hovered: Option<usize>,
     /// Rows that arrived while the reader was scrolled up.
     unseen: usize,
     /// `NeedOlder` went out and nothing has been prepended since.
@@ -153,6 +197,9 @@ pub struct VirtualList {
     glide: Option<Spring>,
     /// The reader scrolled the list (the wheel or the bar) since a glide started.
     took_over: Rc<Cell<bool>>,
+    /// The reader scrolled the list (the wheel or the bar) since the last render, which sends
+    /// [`VirtualListEvent::ReaderMoved`] for it.
+    scrolled_by_reader: Rc<Cell<bool>>,
     /// The height estimates for rows not laid out yet.
     hints: Rc<Hints>,
     /// What [`Self::jump`] was when last announced.
@@ -184,12 +231,15 @@ impl VirtualList {
         let overdraw = cx.theme().layout.list_overdraw;
         let state = ListState::new(loaded, ListAlignment::Bottom, overdraw);
         let took_over = Rc::new(Cell::new(false));
+        let scrolled_by_reader = Rc::new(Cell::new(false));
         let hints = Rc::<Hints>::default();
         state.set_scroll_handler({
             let took_over = Rc::clone(&took_over);
+            let scrolled_by_reader = Rc::clone(&scrolled_by_reader);
             let hints = Rc::clone(&hints);
             move |_, _, _| {
                 took_over.set(true);
+                scrolled_by_reader.set(true);
                 hints.moved();
             }
         });
@@ -201,6 +251,7 @@ impl VirtualList {
             total,
             after: 0,
             active: None,
+            hovered: None,
             unseen: 0,
             waiting: false,
             waiting_newer: false,
@@ -208,6 +259,7 @@ impl VirtualList {
             fades: Fades::default(),
             glide: None,
             took_over,
+            scrolled_by_reader,
             hints,
             announced: None,
             render_row: Rc::new(render_row),

@@ -201,6 +201,16 @@ impl AppView {
         self.show(Stage::Main(view), Some(events), cx);
     }
 
+    /// The menu's Sign Out and the account strip's Sign out: as the main pane's button, when
+    /// someone is signed in on the main view.
+    fn sign_out(&mut self, _: &crate::menus::SignOut, window: &mut Window, cx: &mut Context<Self>) {
+        let signed_in = self.session.read(cx).account().is_some();
+        if matches!(self.stage, Stage::Main(_)) && signed_in {
+            self.session.update(cx, |s, cx| s.sign_out(cx));
+            self.show_onboarding(Step::SignIn, None, window, cx);
+        }
+    }
+
     fn show(&mut self, stage: Stage, events: Option<Subscription>, cx: &mut Context<Self>) {
         self.stage = stage;
         self._stage = events;
@@ -236,6 +246,7 @@ impl Render for AppView {
         let opacity = self.entrance.sample(true, &policy, window, cx).opacity();
         let bg = cx.theme().colors.bg_app;
         window_keys(div().id("app").track_focus(&self.root).size_full().bg(bg))
+            .on_action(cx.listener(Self::sign_out))
             .child(div().size_full().opacity(opacity).child(shown))
     }
 }

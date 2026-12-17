@@ -16,12 +16,28 @@ use kizuna_ui_kit::tokens::{Density, Identity, Variant};
 
 /// Types that draw but are not components: each with the file it is in (under the kit's `src/`)
 /// and why. A type of the same name drawing in another file isn't excused.
-const NOT_COMPONENTS: &[(&str, &str, &str)] = &[(
-    "Part",
-    "emoji/picker/parts.rs",
-    "the emoji picker's header, grid and footer, each its own view so a part that didn't change \
-     isn't drawn again; the Emoji picker's preview draws all three",
-)];
+const NOT_COMPONENTS: &[(&str, &str, &str)] = &[
+    (
+        "Part",
+        "emoji/picker/parts.rs",
+        "the emoji picker's header, grid and footer, each its own view so a part that didn't \
+         change isn't drawn again; the Emoji picker's preview draws all three",
+    ),
+    ("NameLine", "message/name_line.rs", MESSAGE_PART),
+    ("MessageBody", "message/body.rs", MESSAGE_PART),
+    ("CodeBlock", "message/code.rs", MESSAGE_PART),
+    ("ReplyQuote", "message/parts.rs", MESSAGE_PART),
+    ("Tombstone", "message/parts.rs", MESSAGE_PART),
+    ("SendNoteLine", "message/parts.rs", MESSAGE_PART),
+    ("ThreadLine", "message/parts.rs", MESSAGE_PART),
+    ("LinkCard", "message/parts.rs", MESSAGE_PART),
+    ("ReactionsBar", "message/reactions.rs", MESSAGE_PART),
+    ("SystemLine", "message/system.rs", MESSAGE_PART),
+];
+
+/// Why a message row's parts are not components of their own.
+const MESSAGE_PART: &str = "a part of a message row, only ever drawn in one; the Message row's preview draws \
+     every part in each row kind";
 
 /// The types a source file implements `trait` for (`impl Trait for Name`, `impl<T> Trait for
 /// Name<T>`), in its shipped code ([`shipped`]).

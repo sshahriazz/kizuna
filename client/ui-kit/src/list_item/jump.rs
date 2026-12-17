@@ -10,7 +10,9 @@
 //! `move-pill` toward its place, cross-fades its count, and fades out where it is; a pill
 //! leaving takes no clicks or focus. The bottom pill follows the virtual list: it shows the
 //! list's [`VirtualList::jump`] whenever the list sends `JumpChanged`, and a press calls
-//! [`VirtualList::jump_to_latest`]. The top pill is the owner's: it says whether the first
+//! [`VirtualList::jump_to_latest`]. Its owner may say more than the list knows
+//! ([`JumpPill::set_owner_offer`]: messages that came while the newest rows aren't loaded, which
+//! the list never sees). The top pill is the owner's: it says whether the first
 //! unread is above the screen ([`JumpPill::set_unread_above`]) and goes there on
 //! [`JumpPillEvent::FirstUnread`].
 //!
@@ -90,6 +92,10 @@ pub struct JumpPill {
     list: Option<WeakEntity<VirtualList>>,
     top: bool,
     offer: Option<Offer>,
+    /// What the list offers (the bottom pill).
+    listed: Option<Offer>,
+    /// What the owner offers instead, when it knows more than the list.
+    owned: Option<Offer>,
     /// What it showed last, kept while it fades out.
     last: Offer,
     presence: Presence,
@@ -112,14 +118,16 @@ impl JumpPill {
         let offer = list.read(cx).jump().map(Offer::from);
         let subscription = cx.subscribe(list, |this, list, event, cx| {
             if matches!(event, VirtualListEvent::JumpChanged) {
-                let offer = list.read(cx).jump().map(Offer::from);
-                this.set_offer(offer, cx);
+                this.listed = list.read(cx).jump().map(Offer::from);
+                this.set_offer(this.owned.or(this.listed), cx);
             }
         });
         Self {
             list: Some(list.downgrade()),
             top: false,
             offer,
+            listed: offer,
+            owned: None,
             last: offer.unwrap_or(Offer::Present),
             // Already offering when drawn first (a restored screen): simply there.
             presence: Presence::settled(),
@@ -136,6 +144,8 @@ impl JumpPill {
             list: None,
             top: true,
             offer: None,
+            listed: None,
+            owned: None,
             last: Offer::FirstUnread,
             presence: Presence::settled(),
             count: CountMotion::new(),
@@ -151,6 +161,8 @@ impl JumpPill {
             list: None,
             top: offer == Offer::FirstUnread,
             offer: Some(offer),
+            listed: Some(offer),
+            owned: None,
             last: offer,
             presence: Presence::settled(),
             count: CountMotion::new(),
@@ -162,6 +174,13 @@ impl JumpPill {
     /// Whether the first unread is above the screen (the top pill).
     pub fn set_unread_above(&mut self, above: bool, cx: &mut Context<Self>) {
         self.set_offer(above.then_some(Offer::FirstUnread), cx);
+    }
+
+    /// The bottom pill: what its owner offers in place of the list's (`None`: the list's). A
+    /// press still takes the list to its newest rows.
+    pub fn set_owner_offer(&mut self, offer: Option<Offer>, cx: &mut Context<Self>) {
+        self.owned = offer;
+        self.set_offer(self.owned.or(self.listed), cx);
     }
 
     /// What it offers now (`None` while it is gone or going).
