@@ -10,34 +10,27 @@
 //! Every decision (handshake, heartbeats and pings, backoff, the outbox,
 //! sending again, `Control` frames) is the `Connection`'s alone; this file
 //! only moves bytes and time.
+//!
+//! What must outlive a panic here is [`Kept`], borrowed: the supervisor
+//! (`supervisor.rs`, O6) starts a new driver on it after one.
 
 use kizuna_client_core::backend::{Event, Status};
 use kizuna_client_protocol::connection::{Closed, Connection, Entropy, Output};
-use kizuna_client_protocol::wire::ClientInfo;
-use tokio::sync::mpsc;
 
+use super::ToConn;
 use super::socket::{Link, News};
-use super::{Out, ToConn};
+use super::supervisor::Kept;
 use crate::clock::HostClock;
 
-/// The socket thread's state.
-pub(super) struct Driver {
-    /// The gateway's `ws(s)://` address.
-    url: String,
+/// The socket thread's state: one connection's, on what is kept across
+/// them.
+pub(super) struct Driver<'k> {
+    kept: &'k mut Kept,
     connection: Connection,
     clock: HostClock,
     link: Link,
-    rx: mpsc::UnboundedReceiver<ToConn>,
-    out: Out,
     /// The app is gone: the goodbye is carried out, then the thread ends.
     stopped: bool,
-    /// The token the connection says hello with (a copy: the connection
-    /// decides). Every `SignedOut` it emits is about the token it holds
-    /// then (frames from a socket it let go of are ignored, and its output
-    /// is carried out before the next new session is fed in), so the
-    /// app is told which session ended (C17: the app drops one about an
-    /// earlier session).
-    session: Option<String>,
 }
 
 /// What woke the driver.
@@ -49,31 +42,33 @@ enum Woken {
     Time,
 }
 
-impl Driver {
-    /// A connection to `url` as `client`, signed in as `session_token`;
-    /// it starts opening when [`Driver::run`] does.
-    pub(super) fn new(
-        url: String,
-        client: ClientInfo,
-        session_token: Option<String>,
-        rx: mpsc::UnboundedReceiver<ToConn>,
-        out: Out,
-    ) -> Self {
+impl<'k> Driver<'k> {
+    /// A new connection as `kept` says (its address, this build, the
+    /// session, the keys' prefix); it starts opening when [`Driver::run`]
+    /// does. The commands a connection before it took and never answered
+    /// (it panicked) wait in its outbox and go once it is up, with the
+    /// keys they had, as after a drop.
+    pub(super) fn new(kept: &'k mut Kept) -> Self {
         let clock = HostClock::new();
         let entropy = Entropy {
-            key_prefix: fastrand::u64(..).to_be_bytes(),
+            key_prefix: kept.key_prefix,
             jitter_seed: fastrand::u64(..),
         };
-        let connection = Connection::new(client, session_token.clone(), entropy, clock.now());
+        let mut connection = Connection::new(
+            kept.client.clone(),
+            kept.session.clone(),
+            entropy,
+            clock.now(),
+        );
+        for (id, command) in &kept.unanswered {
+            connection.send(*id, command.clone());
+        }
         Self {
-            url,
+            kept,
             connection,
             clock,
             link: Link::Idle,
-            rx,
-            out,
             stopped: false,
-            session: session_token,
         }
     }
 
@@ -95,7 +90,7 @@ impl Driver {
         let wake = self.connection.next_wake();
         let sleep = wake.map(|at| at.saturating_duration_since(self.clock.now()));
         tokio::select! {
-            message = self.rx.recv() => Woken::App(message),
+            message = self.kept.rx.recv() => Woken::App(message),
             news = self.link.next() => Woken::Socket(news),
             () = tokio::time::sleep(sleep.unwrap_or_default()), if sleep.is_some() => Woken::Time,
         }
@@ -109,11 +104,17 @@ impl Driver {
                 connection.stop();
                 self.stopped = true;
             }
-            Woken::App(Some(ToConn::Send(id, command))) => connection.send(id, command),
-            Woken::App(Some(ToConn::Resend(id, command))) => connection.resend(id, command),
+            Woken::App(Some(ToConn::Send(id, command))) => {
+                self.kept.take(id, &command);
+                connection.send(id, command);
+            }
+            Woken::App(Some(ToConn::Resend(id, command))) => {
+                self.kept.take(id, &command);
+                connection.resend(id, command);
+            }
             Woken::App(Some(ToConn::RetryNow)) => connection.retry_now(now),
             Woken::App(Some(ToConn::Session(token))) => {
-                self.session.clone_from(&token);
+                self.kept.session.clone_from(&token);
                 connection.set_session(token, now);
             }
             Woken::App(Some(ToConn::Lifecycle(change))) => connection.lifecycle(change, now),
@@ -124,6 +125,8 @@ impl Driver {
             Woken::Socket(News::Heard(socket)) => connection.heard(socket, now),
             Woken::Socket(News::Closed(socket, how)) => connection.closed(socket, how, now),
             Woken::Time => connection.tick(now),
+            #[cfg(test)]
+            Woken::App(Some(ToConn::Panic)) => panic!("a test's fault on the socket thread"),
         }
     }
 
@@ -135,7 +138,7 @@ impl Driver {
     async fn carry_out(&mut self) {
         while let Some(output) = self.connection.poll_output() {
             match output {
-                Output::Open(socket) => self.link.open(socket, &self.url),
+                Output::Open(socket) => self.link.open(socket, &self.kept.url),
                 Output::Write(socket, bytes) => {
                     let limit = self.connection.write_limit(socket, self.clock.now());
                     if !self.link.write(socket, bytes, limit).await {
@@ -157,14 +160,20 @@ impl Driver {
     /// An event to the app. A reconnect's time crosses over as an
     /// `Instant` on this computer's clock: the app's `Moment`s are its own
     /// (`FromConn`). A sign-out goes with the token it was about, which
-    /// the connection has forgotten (it goes on signed out).
+    /// the connection has forgotten (it goes on signed out). An answer
+    /// takes its command off the kept ones first.
     fn hand_over(&mut self, event: Box<Event>) {
+        let out = &self.kept.out;
         match *event {
             Event::Status(Status::Reconnecting { attempt, retry_at }) => {
-                self.out.reconnecting(attempt, self.clock.instant(retry_at));
+                out.reconnecting(attempt, self.clock.instant(retry_at));
             }
-            Event::SignedOut(reason) => self.out.signed_out(reason, self.session.take()),
-            _ => self.out.emit(event),
+            Event::SignedOut(reason) => out.signed_out(reason, self.kept.session.take()),
+            Event::Reply(id, _) => {
+                self.kept.unanswered.remove(&id);
+                out.emit(event);
+            }
+            _ => out.emit(event),
         }
     }
 }

@@ -22,6 +22,11 @@
 //!   [`HANDOVER_LIMIT`] events wait for the app. Past it pushes are left
 //!   out, never answers, and the next poll ends with [`Event::Resync`], so
 //!   the engine asks the server again instead of the queue growing.
+//! - **A panic on the thread** (`supervisor`, O6) restarts it after a
+//!   backoff wait, with a new connection that keeps the session, the
+//!   idempotency keys and the commands not answered yet; the
+//!   [`PANIC_LIMIT`]th within [`PANIC_WINDOW`] stops the restarts
+//!   (`Offline`) until Retry.
 //! - **Signed out:** only the session last set is reported. A
 //!   `SignedOut` about an earlier token (the connection before a sign-in,
 //!   heard after it) is dropped here: only the connection knows which
@@ -34,13 +39,15 @@
 //!
 //! [`Connection`]: kizuna_client_protocol::connection::Connection
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Instant;
 
 use tokio::sync::{Notify, mpsc};
 
-use self::driver::Driver;
 use self::handover::Handover;
+use self::supervisor::{Ceiling, Kept, RESTART_CEILING, Supervisor, fresh_runtime};
+pub use self::supervisor::{PANIC_LIMIT, PANIC_WINDOW};
 use crate::gateway::{client_info, endpoint, ws_url};
 use kizuna_client_core::backend::{
     Backend, Command, CommandId, Event, Lifecycle, Refusal, SignedOutReason, Status,
@@ -50,6 +57,7 @@ use kizuna_client_core::time::Moment;
 mod driver;
 mod handover;
 mod socket;
+mod supervisor;
 
 /// The most events waiting for the app ([`Backend::poll`]) before pushes
 /// are left out and the next poll resyncs (C11).
@@ -79,6 +87,9 @@ enum ToConn {
     Session(Option<String>),
     /// The app slept, woke, or the network changed (C5.2).
     Lifecycle(Lifecycle),
+    /// Tests: the driver panics on it (O6).
+    #[cfg(test)]
+    Panic,
 }
 
 /// A connection to the server's gateway. Dropping it closes the socket
@@ -124,6 +135,17 @@ impl LiveBackend {
         client_version: &str,
         session_token: Option<String>,
     ) -> Result<Self, String> {
+        Self::launch(base_url, client_version, session_token, RESTART_CEILING)
+    }
+
+    /// The socket thread, supervised (O6): restarts after a panic wait up
+    /// to `ceiling` for the panics so far.
+    fn launch(
+        base_url: &str,
+        client_version: &str,
+        session_token: Option<String>,
+        ceiling: Ceiling,
+    ) -> Result<Self, String> {
         let url = ws_url(base_url)?;
         endpoint(&url)?;
         let (to_conn, rx) = mpsc::unbounded_channel();
@@ -133,20 +155,19 @@ impl LiveBackend {
             handover: handover.clone(),
             news: news.clone(),
         };
-        let driver = Driver::new(
+        let kept = Kept {
             url,
-            client_info(client_version),
-            session_token.clone(),
+            client: client_info(client_version),
             rx,
             out,
-        );
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .map_err(|e| format!("can't start the connection ({e})"))?;
+            session: session_token.clone(),
+            key_prefix: fastrand::u64(..).to_be_bytes(),
+            unanswered: BTreeMap::new(),
+        };
+        let runtime = fresh_runtime()?;
         std::thread::Builder::new()
             .name("kizuna-live".to_owned())
-            .spawn(move || runtime.block_on(driver.run()))
+            .spawn(move || Supervisor::new(kept, ceiling).run(runtime))
             .map_err(|e| format!("can't start the connection ({e})"))?;
         Ok(Self {
             to_conn,
@@ -296,6 +317,19 @@ impl Out {
 
 #[cfg(test)]
 impl LiveBackend {
+    /// [`LiveBackend::start`], with restarts after a panic waiting at most
+    /// 20 ms (O6's tests).
+    fn start_quick(base_url: &str) -> Result<Self, String> {
+        Self::launch(base_url, kizuna_build_info::RELEASE, None, |_| {
+            std::time::Duration::from_millis(20)
+        })
+    }
+
+    /// The socket thread panics when it reads this.
+    fn panic_thread(&self) {
+        let _ = self.to_conn.send(ToConn::Panic);
+    }
+
     /// No thread: what the test puts in `handover` is what it polls, and
     /// what it sends goes nowhere (refused). `session`: the one last set.
     fn on(handover: Arc<Handover>, session: Option<String>) -> Self {
@@ -339,3 +373,7 @@ mod body_tests;
 #[cfg(test)]
 #[path = "live_backend_resume_tests.rs"]
 mod resume_tests;
+
+#[cfg(test)]
+#[path = "live_backend_panic_tests.rs"]
+mod panic_tests;
