@@ -1,0 +1,178 @@
+//! The inbox's and notifications' words, one place each (rule 5). From
+//! docs/04 (§9.11, §12) and the sample (`ui-v1`: `features/notifications`,
+//! `features/settings/src/notifications.rs`) unless marked.
+//!
+//! **Not in docs/04 yet** (S10's wording, for a later copy pass):
+//! [`LOADING`], [`LOAD_FAILED`] and [`LOAD_MORE_FAILED`] (the channel's
+//! pattern), [`SUMMARY_TITLE`] (the contract's example, `readstate.alert`),
+//! [`NOTHING_NEW`], [`NOTIFICATION_SETTINGS`]
+//! as a dialog's title (the sample's menu item), [`ZONE_UNKNOWN`],
+//! [`saved_zone_line`],
+//! [`CUSTOM_DAYS`] and [`SHOW`] (the sample's tab list's name).
+
+/// The filters (the sample's tabs; docs/04 §9.11's filter chips).
+pub const ALL: &str = "All";
+pub const MENTIONS: &str = "Mentions";
+pub const REPLIES: &str = "Replies";
+pub const REACTIONS: &str = "Reactions";
+/// The filters' group, heard before them.
+pub const SHOW: &str = "Show";
+
+/// The toolbar's buttons.
+pub const MARK_ALL_READ: &str = "Mark all read";
+pub const PREVIEW: &str = "Preview a notification";
+pub const NOTIFICATION_SETTINGS: &str = "Notification settings";
+pub const DND_SCHEDULE: &str = "Do not disturb schedule…";
+
+/// The unread line beside the toolbar.
+pub const ALL_CAUGHT_UP: &str = "All caught up";
+
+/// The list's states.
+pub const LOADING: &str = "Loading your inbox";
+pub const LOAD_FAILED: &str = "Couldn't load your inbox";
+pub const LOAD_FAILED_SENTENCE: &str = "Check your connection and try again.";
+pub const LOADING_MORE: &str = "Loading older notifications…";
+pub const LOAD_MORE_FAILED: &str = "Couldn't load older notifications.";
+
+/// The empty filters: headline and sentence (the sample's; docs/04 §12
+/// has the first as one line).
+pub const EMPTY_ALL: (&str, &str) = (
+    "Nothing in your inbox",
+    "Mentions, replies and reactions to your messages show here.",
+);
+pub const EMPTY_MENTIONS: (&str, &str) = (
+    "No mentions yet",
+    "When someone @mentions you, it shows here.",
+);
+pub const EMPTY_REPLIES: (&str, &str) = (
+    "No replies yet",
+    "Replies to you and in threads you're in show here.",
+);
+pub const EMPTY_REACTIONS: (&str, &str) = (
+    "No reactions yet",
+    "When someone reacts to your message, it shows here.",
+);
+
+/// What happened.
+pub const MENTIONED: &str = "mentioned you";
+pub const REPLIED: &str = "replied";
+
+/// "reacted 🎉 to your message".
+#[must_use]
+pub fn reacted(emoji: &str) -> String {
+    if emoji.is_empty() {
+        "reacted to your message".to_owned()
+    } else {
+        format!("reacted {emoji} to your message")
+    }
+}
+
+/// "3 unread", or "All caught up".
+#[must_use]
+pub fn unread(count: u32) -> String {
+    if count == 0 {
+        ALL_CAUGHT_UP.to_owned()
+    } else {
+        format!("{count} unread")
+    }
+}
+
+/// A filter chip's words: "Mentions (2)", or "Mentions" with none unread.
+#[must_use]
+pub fn filter(label: &str, unread: u32) -> String {
+    if unread == 0 {
+        label.to_owned()
+    } else {
+        format!("{label} ({unread})")
+    }
+}
+
+/// The list's name: "All, 4 unread".
+#[must_use]
+pub fn list(label: &str, unread: u32) -> String {
+    format!("{label}, {unread} unread")
+}
+
+/// The OS notification's buttons (the sample's).
+pub const MARK_AS_READ: &str = "Mark as read";
+pub const REPLY: &str = "Reply";
+
+/// A summary's title: what was held during do not disturb.
+pub const SUMMARY_TITLE: &str = "While you were away";
+/// A summary that held nothing countable.
+pub const NOTHING_NEW: &str = "Nothing new";
+
+/// Notification levels (the sample's Settings → Notifications).
+pub const LEVEL_ALL: &str = "All new messages";
+pub const LEVEL_MENTIONS: &str = "Mentions and direct messages";
+pub const LEVEL_NOTHING: &str = "Nothing";
+/// Its second line is the level it stands for now ("Mentions and direct
+/// messages").
+pub const USE_DEFAULT: &str = "Use default";
+/// The global level's group.
+pub const NOTIFY_ME_ABOUT: &str = "Notify me about";
+/// The bell's menu, named for screen readers.
+pub const NOTIFICATIONS: &str = "Notifications";
+
+/// The settings dialog's rows (the sample's).
+pub const HOW_NOTIFIED: &str = "How you're notified";
+pub const DESKTOP: &str = "Desktop notifications";
+pub const DESKTOP_ABOUT: &str = "Shown by your system, even when Kizuna is in the background.";
+pub const SOUNDS: &str = "Sounds";
+
+/// The schedule (the sample's dialog).
+pub const SCHEDULE_TITLE: &str = "Do not disturb schedule";
+pub const SCHEDULE_INTRO: &str = "Pause notifications at the same times every week.";
+pub const SCHEDULE_SWITCH: &str = "Pause notifications on a schedule";
+pub const SCHEDULE_ABOUT: &str =
+    "While it's on, notifications wait until it ends and you show as Do not disturb.";
+pub const FROM: &str = "From";
+pub const TO: &str = "To";
+pub const DAYS: &str = "Days";
+pub const URGENT: &str = "Let urgent mentions through";
+pub const CANCEL: &str = "Cancel";
+pub const SAVE: &str = "Save";
+pub const EVERY_DAY: &str = "Every day";
+pub const WEEKDAYS: &str = "Weekdays";
+pub const WEEKENDS: &str = "Weekends";
+pub const NO_DAYS: &str = "No days";
+pub const OFF: &str = "Off";
+pub const ALL_DAY: &str = ", all day";
+/// Days chosen elsewhere that no preset names ("Mon, Wed, Fri").
+pub const CUSTOM_DAYS: &str = "Custom";
+/// The time zone's line when the device can't name its zone.
+pub const ZONE_UNKNOWN: &str = "Times are in your time zone.";
+
+/// "Times are in your time zone, Lagos (UTC+1)."
+#[must_use]
+pub fn zone_line(place: &str, offset_s: i32) -> String {
+    if place.is_empty() {
+        return ZONE_UNKNOWN.to_owned();
+    }
+    format!("Times are in your time zone, {place} ({}).", utc(offset_s))
+}
+
+/// A schedule saved in another zone: "Times are in Tokyo (UTC+9), where
+/// this schedule was set." (without the offset when it can't be read).
+#[must_use]
+pub fn saved_zone_line(place: &str, offset_s: Option<i32>) -> String {
+    match offset_s {
+        Some(offset) => format!(
+            "Times are in {place} ({}), where this schedule was set.",
+            utc(offset)
+        ),
+        None => format!("Times are in {place}, where this schedule was set."),
+    }
+}
+
+/// "UTC", "UTC+1", "UTC-3:30".
+#[must_use]
+pub fn utc(offset_s: i32) -> String {
+    let sign = if offset_s < 0 { '-' } else { '+' };
+    let minutes = offset_s.unsigned_abs() / 60;
+    match (minutes / 60, minutes % 60) {
+        (0, 0) => "UTC".to_owned(),
+        (h, 0) => format!("UTC{sign}{h}"),
+        (h, m) => format!("UTC{sign}{h}:{m:02}"),
+    }
+}

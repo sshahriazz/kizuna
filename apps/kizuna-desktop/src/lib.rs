@@ -6,7 +6,8 @@
 //!
 //! Window, launch, sign-in, updates, logging and licences are this crate's (task S1); once the
 //! app is ready the window shows the shell (S2): its regions as cached views, live workspaces and
-//! channels, and the open channel's messages (S4, `kizuna-feature-messaging`).
+//! channels, and the open channel's messages (S4, `kizuna-feature-messaging`); the inbox, the
+//! OS notifications and the notification levels (S10, `kizuna-feature-inbox`).
 
 pub mod app_view;
 pub mod appearance;
@@ -82,6 +83,18 @@ pub fn init(startup: &Startup, cx: &mut App) -> Entity<Session> {
         kizuna_feature_messaging::Clock::system(calendar::device()),
         cx,
     );
+    kizuna_feature_inbox::set_clock(
+        kizuna_feature_inbox::Clock::system(
+            calendar::device(),
+            calendar::device_zone_name(),
+            Arc::new(calendar::local_in),
+        ),
+        cx,
+    );
+    kizuna_feature_inbox::device::install(startup.prefs.clone(), cx);
+    kizuna_feature_inbox::init(cx);
+    // The OS shows notifications as this app's (and the test platform keeps them only then).
+    cx.set_app_identity(kizuna_build_info::app_id(), kizuna_build_info::app_name());
     let session = start_session(startup, cx);
     appearance::install(startup.prefs.clone(), cx);
     menus::install(cx);

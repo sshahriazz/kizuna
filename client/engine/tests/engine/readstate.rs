@@ -8,10 +8,11 @@
 
 use kizuna_client_core::backend::readstate::limits;
 use kizuna_client_core::backend::{
-    Alert, AlertKind, BackendError, ChannelCursor, ChannelDelta, ChannelDeltas, InboxCounts,
-    MessagingCommand, MessagingReply, Notification, NotificationKind, NotificationPref,
-    NotificationPrefs, NotificationTarget, NotificationsPage, NotificationsQuery, PrefScope, Push,
-    ReadMark, ReadState, ReadStateCommand, ReadStatePush, ReadStateReply, Refusal, Reply,
+    Alert, AlertKind, BackendError, ChannelCursor, ChannelDelta, ChannelDeltas, IdentityCommand,
+    InboxCounts, MessagingCommand, MessagingReply, Notification, NotificationKind,
+    NotificationPref, NotificationPrefs, NotificationTarget, NotificationsPage, NotificationsQuery,
+    PrefScope, Push, ReadMark, ReadState, ReadStateCommand, ReadStatePush, ReadStateReply, Refusal,
+    Reply,
 };
 use kizuna_client_engine::{Intent, Notice, Outcome, ReadStateIntent, Topic};
 
@@ -294,7 +295,17 @@ fn the_inbox_loads_counts_and_comes_back_after_a_reconnect() {
         asked,
         answer(ReadStateReply::Notifications(page)),
     ));
-    assert_eq!(e.poll(at(2)).topics, [Topic::Outbox, Topic::Inbox]);
+    // Who mentioned you: their name is asked for (S10).
+    assert_eq!(
+        e.poll(at(2)).topics,
+        [Topic::Outbox, Topic::People, Topic::Inbox]
+    );
+    assert_eq!(
+        sent_one(&script).1,
+        Command::Identity(IdentityCommand::FetchProfiles {
+            ids: vec![id("kai")]
+        })
+    );
     assert_eq!(e.notifications().inbox_unread_count(None), 1);
     assert_eq!(
         e.handle(readstate(ReadStateIntent::FetchMoreNotifications), at(3)),
@@ -416,12 +427,17 @@ fn preferences_are_checked_fetched_and_set() {
         Box::new(random.clone()),
     ))));
     let update = e.poll(at(5));
-    assert!(update.topics.is_empty(), "nothing kept");
+    // Nothing kept; who sent it is asked for, to name them (S10).
+    assert_eq!(update.topics, [Topic::Outbox, Topic::People]);
     assert_eq!(update.notices, [Notice::Alerted(Box::new(random.clone()))]);
-    assert!(e.should_notify(&random, None, true, 0, None));
-    assert!(!e.should_notify(&random, Some(ch("random")), true, 0, None));
+    assert!(e.should_notify(&random, &[], true, 0, None));
+    assert!(!e.should_notify(&random, &[ch("random")], true, 0, None));
     assert!(
-        !e.should_notify(&alert("general"), None, true, 0, None),
+        !e.should_notify(&random, &[ch("general"), ch("random")], true, 0, None),
+        "focused in a thread beside the main pane"
+    );
+    assert!(
+        !e.should_notify(&alert("general"), &[], true, 0, None),
         "muted"
     );
 

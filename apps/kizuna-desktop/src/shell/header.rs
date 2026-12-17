@@ -1,9 +1,9 @@
 //! The main pane's header (docs/04 §9.5 "Channel header"): the open channel's glyph, name and
-//! topic, then its actions: Members (with the count), Pinned messages, Notifications and Call,
-//! each "coming soon" until its screen is built (§9.8: shown, disabled, its tooltip saying what
-//! it will do), and Details, which shows or hides the right panel (⌘.). An open DM's header is
-//! the DM feature's (S8), with the same Details. A place that isn't a conversation (the Inbox,
-//! say) is titled with its name.
+//! topic, then its actions: Members (with the count), Pinned messages and Call, each "coming
+//! soon" until its screen is built (§9.8: shown, disabled, its tooltip saying what it will do),
+//! Notifications (S10: the channel's level menu, its own view), and Details, which shows or
+//! hides the right panel (⌘.). An open DM's header is the DM feature's (S8), with the same
+//! Details. A place that isn't a conversation (the Inbox, say) is titled with its name.
 //!
 //! It redraws when the channel's (or DM's) model, the place or the right panel's state changes.
 
@@ -12,6 +12,7 @@ use kizuna_client_view::dms::{DmHeaderArgs, DmHeaderModel};
 use kizuna_client_view::shell::{ChannelHeaderArgs, HeaderChannel};
 use kizuna_client_view::{ChannelHeaderModel, Glyph};
 use kizuna_feature_dms::{DmHeaderKeys, dm_header};
+use kizuna_feature_inbox::LevelButton;
 use kizuna_session::{Feed, Session, rendered};
 use kizuna_ui_kit::button::icon_button;
 use kizuna_ui_kit::icon::{Icon, IconColor, IconSize, icon};
@@ -31,6 +32,8 @@ pub struct Header {
     place: Option<Place>,
     details_open: bool,
     details: FocusHandle,
+    /// The open channel's Notifications button.
+    notifications: Entity<LevelButton>,
     _nav: Subscription,
 }
 
@@ -60,6 +63,7 @@ const fn glyph(glyph: Glyph) -> Icon {
 impl Header {
     pub fn new(session: Entity<Session>, nav: Entity<Nav>, cx: &mut Context<Self>) -> Self {
         let observing = cx.observe(&nav, |header: &mut Self, _, cx| header.follow(cx));
+        let notifications = cx.new(|cx| LevelButton::new(session.clone(), cx));
         let mut header = Self {
             session,
             nav,
@@ -69,6 +73,7 @@ impl Header {
             place: None,
             details_open: false,
             details: cx.focus_handle().tab_stop(true),
+            notifications,
             _nav: observing,
         };
         header.follow(cx);
@@ -109,13 +114,19 @@ impl Header {
             // Away from DMs, the DM header's model (and what it watches) goes.
             self.dm = None;
         }
+        let open = match place {
+            Some(Place::Channel(id)) => Some((id, workspace)),
+            _ => None,
+        };
+        self.notifications
+            .update(cx, |button, cx| button.set_channel(open, cx));
         if self.place != place {
             self.place = place;
             cx.notify();
         }
     }
 
-    /// The channel's actions; all but Details are coming soon.
+    /// The channel's actions; all but Notifications and Details are coming soon.
     fn actions(&self, channel: &HeaderChannel) -> Vec<AnyElement> {
         let soon = |id: &'static str, glyph: Icon, label: SharedString, reason: &'static str| {
             icon_button(id, glyph, label)
@@ -136,12 +147,7 @@ impl Header {
                 "Pinned messages".into(),
                 "Pinned messages are coming soon.",
             ),
-            soon(
-                "header-notifications",
-                Icon::Bell,
-                "Notifications".into(),
-                "Notification settings for this channel are coming soon.",
-            ),
+            self.notifications.clone().into_any_element(),
             soon(
                 "header-call",
                 Icon::Phone,

@@ -92,6 +92,9 @@
 //!   sends, edits and drafts.
 //! - [`body`]: a message's words as rows draw them, the render form (C31),
 //!   built where the message was read and shared, never parsed here.
+//! - [`inbox`]: the inbox (S10): [`InboxModel`], the filters and their
+//!   rows; an OS notification's words, the level menus and the do not
+//!   disturb schedule's words.
 //! - [`shell`]: the shell's regions (S2): [`RailModel`] (the workspace
 //!   rail), [`ChannelHeaderModel`], [`StatusBarModel`] and [`BannerModel`]
 //!   (the connection, the round trip, syncing and slow down).
@@ -108,6 +111,7 @@ pub mod channel;
 pub mod channel_list;
 pub mod composer;
 pub mod dms;
+pub mod inbox;
 mod model;
 mod role;
 pub mod shell;
@@ -120,6 +124,7 @@ pub use channel::{ChannelArgs, ChannelModel, ChannelView, TypingModel};
 pub use channel_list::{ChannelListArgs, ChannelListModel};
 pub use composer::{ComposerArgs, ComposerModel};
 pub use dms::{DmBadgeModel, DmHeaderModel, DmListArgs, DmListModel, Picker};
+pub use inbox::{InboxArgs, InboxModel};
 pub use model::{Memo, Refresh, Stamp, ViewModel};
 pub use role::{Glyph, Tone};
 pub use shell::{BannerModel, ChannelHeaderModel, RailModel, StatusBarModel};

@@ -265,19 +265,19 @@ fn choosing_a_place_that_isnt_built_says_it_is_coming(cx: &mut TestAppContext) {
     let shell = shell(&view, cx);
     let nav = shell.read_with(cx, |s, _| s.nav().clone());
     nav.update(cx, |nav, cx| {
-        nav.open(kizuna_desktop::shell::Place::Inbox, cx)
+        nav.open(kizuna_desktop::shell::Place::Discover, cx)
     });
     cx.run_until_parked();
     let tree = snapshot(cx);
     assert!(
-        find(&tree, "Heading", |l| l == "Inbox").is_some(),
+        find(&tree, "Heading", |l| l == "Discover communities").is_some(),
         "{}",
         tree.root.outline()
     );
     let says = tree.root.walk().into_iter().any(|(_, node)| {
         node.label
             .as_deref()
-            .is_some_and(|l| l.starts_with("Your inbox is coming soon"))
+            .is_some_and(|l| l.starts_with("Discovering communities is coming soon"))
     });
     assert!(says, "{}", tree.root.outline());
 }

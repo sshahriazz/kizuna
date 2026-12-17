@@ -16,8 +16,8 @@
 use std::collections::BTreeMap;
 
 use kizuna_client_core::backend::{
-    BackendError, CommandId, ConversationReply, FollowedThread, MessageId, Push, Reply, Thread,
-    ThreadFollowing, ThreadsQuery, WorkspaceId,
+    BackendError, ChannelId, CommandId, ConversationReply, FollowedThread, MessageId, Push, Reply,
+    Thread, ThreadFollowing, ThreadsQuery, WorkspaceId,
 };
 
 /// The threads store.
@@ -84,6 +84,16 @@ impl Threads {
     #[must_use]
     pub fn under(&self, root: MessageId) -> Option<&Thread> {
         self.by_root.get(&root)
+    }
+
+    /// The thread whose own channel is `id`, if known (by its root, or in
+    /// the inbox): where a notification in a thread happened (S10).
+    #[must_use]
+    pub fn get(&self, id: ChannelId) -> Option<&Thread> {
+        self.by_root
+            .values()
+            .find(|t| t.id == id)
+            .or_else(|| self.rows.iter().map(|r| &r.thread).find(|t| t.id == id))
     }
 
     /// The inbox's first page: for its workspace, or every one.
@@ -268,6 +278,9 @@ mod tests {
         assert_eq!(ids(&t), [id("a"), id("b")]);
         assert_eq!((t.unread_count(), t.next_page()), (2, None));
         assert_eq!(t.under(id("root-a")).map(|x| x.id), Some(id("a")));
+        // Known by its own channel too (where a notification happened).
+        assert_eq!(t.get(id("b")).map(|x| x.channel), Some(id("general")));
+        assert_eq!(t.get(id("general")), None, "a channel isn't a thread");
 
         // Unfollowed on another device: off, one fewer unread.
         let off = ThreadFollowing {

@@ -39,6 +39,14 @@ impl Engine {
         for channel in self.messages.take_heads() {
             self.topics.mark(Topic::Head(channel));
         }
+        // Notifications in threads not known yet: where they are is looked for.
+        if self
+            .topics
+            .changed(|t| matches!(t, Topic::Inbox | Topic::Dms | Topic::Channels(_)))
+        {
+            self.want_threads();
+        }
+        self.look_up_threads(now);
         let batches = self.people.take_batches();
         if !batches.is_empty() {
             // Their names are on their way.

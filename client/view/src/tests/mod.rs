@@ -5,6 +5,7 @@
 //! render form's rules; each model's own tests sit beside it.
 
 mod body;
+mod inbox;
 mod rules;
 mod shell;
 mod window;

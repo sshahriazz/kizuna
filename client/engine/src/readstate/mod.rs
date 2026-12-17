@@ -5,6 +5,7 @@
 //! notification stores.
 
 mod reads;
+mod threads;
 
 use kizuna_client_core::backend::{
     BackendError, ChannelId, CommandId, Moment, NotificationKind, NotificationPrefs,
@@ -164,6 +165,12 @@ impl Engine {
         if let Ok(Reply::ReadState(ReadStateReply::ReadStates(states))) = result {
             self.fetch_heads(states.iter().map(|s| s.channel), now);
         }
+        // Who mentioned, replied or reacted: their names are asked for (S10).
+        if let Ok(Reply::ReadState(ReadStateReply::Notifications(page))) = result {
+            for n in &page.notifications {
+                self.people.want(n.actor);
+            }
+        }
         let changed = self.notifications.replied(id, result);
         self.notifications_changed(changed);
     }
@@ -177,8 +184,18 @@ impl Engine {
         }
         let changed = self.notifications.pushed(push);
         self.notifications_changed(changed);
-        if let Push::ReadState(ReadStatePush::Alert(alert)) = push {
-            self.alerted(alert);
+        match push {
+            Push::ReadState(ReadStatePush::NotificationCreated(n)) => self.people.want(n.actor),
+            Push::ReadState(ReadStatePush::Alert(alert)) => {
+                if let Some(actor) = alert.actor {
+                    self.people.want(actor);
+                }
+                if let Some(channel) = alert.channel {
+                    self.want_thread(alert.workspace, channel);
+                }
+                self.alerted(alert);
+            }
+            _ => {}
         }
     }
 

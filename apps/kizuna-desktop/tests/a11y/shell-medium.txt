@@ -23,7 +23,7 @@ Window "Kizuna"
     Label "All about general"
     Button "Members, 3"
     Button "Pinned messages"
-    Button "Notifications"
+    Button "Notifications" · collapsed · focusable
     Button "Call"
     Button "Details" · toggled false · keys Meta+. · focusable
     Group "Loading messages"

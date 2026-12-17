@@ -4350,6 +4350,7 @@ dependencies = [
  "kizuna-client-view",
  "kizuna-feature-composer",
  "kizuna-feature-dms",
+ "kizuna-feature-inbox",
  "kizuna-feature-messaging",
  "kizuna-notices",
  "kizuna-rich-text",
@@ -4383,6 +4384,20 @@ dependencies = [
  "kizuna-client-view",
  "kizuna-session",
  "kizuna-ui-kit",
+]
+
+[[package]]
+name = "kizuna-feature-inbox"
+version = "0.1.0"
+dependencies = [
+ "gpui-pre",
+ "kizuna-client-core",
+ "kizuna-client-engine",
+ "kizuna-client-view",
+ "kizuna-session",
+ "kizuna-ui-kit",
+ "log",
+ "serde",
 ]
 
 [[package]]

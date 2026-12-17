@@ -129,7 +129,8 @@ use kizuna_client_core::vault::StoredSession;
 use kizuna_client_store::{Access, Notifications, ReadStates};
 use kizuna_client_store::{
     Channels, DeviceSessions, Dms, Drafts, Forums, HeldMessages, Invitations, Layout, Messages,
-    People, Pins, Presences, Saved, Scheduled, Settings, Threads, TypingNow, Workspaces,
+    People, Pins, Presences, Saved, Scheduled, Settings, ThreadLookups, Threads, TypingNow,
+    Workspaces,
 };
 
 pub use access::AccessIntent;
@@ -215,6 +216,8 @@ pub struct Engine {
     invitations: Invitations,
     dms: Dms,
     threads: Threads,
+    /// Threads a notification is in, looked for (S10).
+    thread_lookups: ThreadLookups,
     forums: Forums,
     pins: Pins,
     saved: Saved,
@@ -276,6 +279,7 @@ impl Engine {
             invitations: Invitations::default(),
             dms: Dms::default(),
             threads: Threads::default(),
+            thread_lookups: ThreadLookups::default(),
             forums: Forums::default(),
             pins: Pins::default(),
             saved: Saved::default(),

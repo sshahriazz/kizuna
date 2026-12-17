@@ -61,8 +61,9 @@ pub struct Changed {
 /// the person's presence and the clock.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AlertContext<'a> {
-    /// The conversation open and focused now, if any.
-    pub focused: Option<ChannelId>,
+    /// The conversations open and focused now: the main pane's, and a
+    /// thread's open beside it (none while the window isn't active).
+    pub focused: &'a [ChannelId],
     /// Desktop notifications on, on this device.
     pub desktop: bool,
     /// The person's own presence, if known.
@@ -150,12 +151,18 @@ impl Notifications {
         })
     }
 
-    /// Fetch `id` went for `query`; true if loading starts to show.
+    /// Fetch `id` went for `query`; true if loading starts to show. Another
+    /// tab's first page drops the rows shown (they are the old tab's): it
+    /// loads from nothing, as the first did (S10).
     pub fn asked(&mut self, id: CommandId, query: &NotificationsQuery) -> bool {
         self.wanted = true;
         let next = query.before.is_some();
-        if !next {
+        if !next && self.tab != query.kind {
             self.tab = query.kind;
+            self.rows.clear();
+            self.loaded = false;
+            self.more = false;
+            self.error = None;
         }
         self.fetching.replace((id, next)).is_none()
     }
@@ -365,7 +372,7 @@ impl Notifications {
         if alert.kind == AlertKind::Summary {
             return true;
         }
-        if alert.channel.is_some() && alert.channel == here.focused {
+        if alert.channel.is_some_and(|c| here.focused.contains(&c)) {
             return false;
         }
         let muted = alert

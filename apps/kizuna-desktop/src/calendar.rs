@@ -1,9 +1,11 @@
 //! The person's calendar for message times and day dividers (S4): this device's time zone,
 //! with its summer-time changes, and English date words. A profile's own time zone takes its
-//! place when profiles carry one (F-S4).
+//! place when profiles carry one (F-S4). Also the zone's IANA name and now in another zone,
+//! for the do not disturb schedule (S10).
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
+use kizuna_client_core::backend::LocalTime;
 use kizuna_client_view::channel::{Calendar, DateWords, Zone};
 
 /// How far back and ahead the zone's changes are read: messages older than this take the
@@ -19,6 +21,28 @@ pub fn device() -> Calendar {
         zone: zone(&TimeZone::system(), Timestamp::now().as_millisecond()),
         words: DateWords::english(),
     }
+}
+
+/// This device's zone by its IANA name ("Africa/Lagos"; empty if the system doesn't say).
+#[must_use]
+pub fn device_zone_name() -> String {
+    TimeZone::system()
+        .iana_name()
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// The day of the week (0 Monday) and the minute of the day at `unix_ms` in the IANA zone
+/// `name` (a schedule saved on another device), if this device knows the zone.
+#[must_use]
+pub fn local_in(name: &str, unix_ms: i64) -> Option<LocalTime> {
+    let tz = TimeZone::get(name).ok()?;
+    let at = Timestamp::from_millisecond(unix_ms).ok()?.to_zoned(tz);
+    let minute = i32::from(at.hour()) * 60 + i32::from(at.minute());
+    Some(LocalTime {
+        weekday: u32::try_from(at.weekday().to_monday_zero_offset()).ok()?,
+        minute: u32::try_from(minute).ok()?,
+    })
 }
 
 /// `tz` as the view model's zone, around `now_ms`.
@@ -54,5 +78,22 @@ mod tests {
         let zone = zone(&tz, 1_768_478_400_000);
         assert_eq!(zone.offset_at(1_768_478_400_000), 0);
         assert_eq!(zone.offset_at(1_784_116_800_000), 3600);
+    }
+
+    #[test]
+    fn another_zone_reads_its_own_day_and_minute() {
+        if TimeZone::get("Asia/Tokyo").is_err() {
+            return; // no tz database on this machine
+        }
+        // 2026-12-08 (a Tuesday) 20:00 UTC is Wednesday 05:00 in Tokyo.
+        let at = local_in("Asia/Tokyo", 1_796_760_000_000);
+        assert_eq!(
+            at,
+            Some(LocalTime {
+                weekday: 2,
+                minute: 5 * 60
+            })
+        );
+        assert_eq!(local_in("Not/AZone", 0), None);
     }
 }

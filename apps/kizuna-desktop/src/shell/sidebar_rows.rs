@@ -69,23 +69,29 @@ pub fn head(name: Option<&str>, cx: &App) -> AnyElement {
     }
 }
 
-/// A shortcut to a place that isn't a channel (Inbox, Threads).
+/// A shortcut to a place that isn't a channel (Inbox, Threads), with its count when there is
+/// one above zero (the Inbox's unread notifications).
 pub fn shortcut(
     place: Place,
     glyph: Icon,
     selected: bool,
+    count: Option<u32>,
     focus: &FocusHandle,
     cx: &mut Context<Sidebar>,
 ) -> AnyElement {
-    nav_item(
+    let item = nav_item(
         SharedString::from(format!("shortcut-{}", place.title())),
         place.title(),
-    )
-    .icon(glyph)
-    .selected(selected)
-    .focusable(focus)
-    .on_click(cx.listener(move |sidebar, _, _, cx| sidebar.open(place, cx)))
-    .into_any_element()
+    );
+    let item = match count {
+        Some(n) if n > 0 => item.count(n),
+        _ => item,
+    };
+    item.icon(glyph)
+        .selected(selected)
+        .focusable(focus)
+        .on_click(cx.listener(move |sidebar, _, _, cx| sidebar.open(place, cx)))
+        .into_any_element()
 }
 
 /// A category's header in the tree (shown expanded: collapsing comes with the preference).

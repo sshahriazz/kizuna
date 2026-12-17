@@ -73,15 +73,24 @@ fn the_inbox_loads_a_page_at_a_time() {
     assert_eq!(names, vec![id("b"), id("a"), id("z")], "none twice");
     assert_eq!(n.next_page(), None, "the end");
 
-    // Another tab starts again.
-    n.asked(
+    // Another tab starts again, from nothing: the rows were the old tab's.
+    assert!(n.asked(
         3,
         &Notifications::first_page(Some(NotificationKind::Mention)),
-    );
+    ));
+    assert!(n.rows().is_empty() && !n.loaded() && !n.more());
     let failed = Err(ApiError::new(ErrorCode::Unavailable, "Try again.").into());
     assert!(n.replied(3, &failed).inbox);
     assert_eq!(n.error(), Some("Try again."));
     assert_eq!(n.tab(), Some(NotificationKind::Mention));
+}
+
+#[test]
+fn the_same_tab_again_keeps_its_rows_until_answered() {
+    let mut n = loaded();
+    n.asked(2, &Notifications::first_page(None));
+    assert_eq!(n.rows().len(), 2, "a reconnect's first page");
+    assert!(n.loaded() && n.fetching());
 }
 
 #[test]
@@ -222,8 +231,10 @@ fn an_alert_shows_unless_this_device_holds_it() {
         schedule: Some(schedule),
         ..NotificationPrefs::default()
     });
+    // #random in the main pane, a thread of #design beside it.
+    let open = [id("random"), id("design-thread")];
     let here = AlertContext {
-        focused: Some(id("random")),
+        focused: &open,
         desktop: true,
         presence: None,
         now_ms: 0,
@@ -242,6 +253,10 @@ fn an_alert_shows_unless_this_device_holds_it() {
     assert!(
         !n.should_notify(&alert(AlertKind::Mention, "random", false), &here),
         "open and focused"
+    );
+    assert!(
+        !n.should_notify(&alert(AlertKind::Mention, "design-thread", false), &here),
+        "the thread open beside it is focused too"
     );
 
     let night = AlertContext {

@@ -7,6 +7,7 @@
 //! (left, deleted) is replaced the same way.
 
 use gpui::{Context, Entity};
+use kizuna_feature_inbox::Target;
 use kizuna_session::{ChannelId, Intent, Observed, Session, Topic, WorkspaceId, observe_topic};
 
 /// What the main pane shows.
@@ -44,13 +45,12 @@ impl Place {
     ///
     /// **Not in docs/04 yet** (S2's wording, for a later copy pass), here and elsewhere in the
     /// shell:
-    /// - these four sentences;
+    /// - these three sentences;
     /// - the main pane's "Open a channel to read its messages here." while no channel is
     ///   open (`main_pane::NO_CHANNEL`);
     /// - the header's reasons: "The member list is coming soon.", "Pinned messages are coming
-    ///   soon.", "Notification settings for this channel are coming soon." (only "Voice calls
-    ///   are coming soon." is docs/04's), and its "Pinned messages", "Notifications", "Call"
-    ///   and "Details" labels;
+    ///   soon." (only "Voice calls are coming soon." is docs/04's), and its "Pinned messages",
+    ///   "Call" and "Details" labels;
     /// - the right panel's "Channel details are coming soon: its topic, members, pinned
     ///   messages and files." and "Close details";
     /// - the sidebar's "Workspace menu" and "The workspace menu is coming soon.", and the
@@ -60,10 +60,7 @@ impl Place {
     #[must_use]
     pub const fn coming_soon(self) -> Option<&'static str> {
         match self {
-            Self::Channel(_) | Self::Dm(_) | Self::DirectMessages => None,
-            Self::Inbox => {
-                Some("Your inbox is coming soon: mentions, replies and reactions in one list.")
-            }
+            Self::Channel(_) | Self::Dm(_) | Self::DirectMessages | Self::Inbox => None,
             Self::Threads => {
                 Some("Threads are coming soon: the conversations you follow, in one list.")
             }
@@ -143,6 +140,37 @@ impl Nav {
             self.place = Some(place);
             cx.notify();
         }
+    }
+
+    /// Opens where a notification happened (S10): its channel in its workspace; a thread's
+    /// parent channel (the thread's own screen comes with S9); a DM (or a DM thread's DM).
+    pub fn open_target(&mut self, target: Target, cx: &mut Context<Self>) {
+        let (workspace, channel) = match target {
+            Target::Channel { workspace, channel } => (workspace, channel),
+            Target::Thread {
+                workspace: Some(workspace),
+                parent,
+                ..
+            } => (workspace, parent),
+            Target::Thread {
+                workspace: None,
+                parent: channel,
+                ..
+            }
+            | Target::Dm { channel } => {
+                self.open(Place::Dm(channel), cx);
+                return;
+            }
+        };
+        if self.workspace != Some(workspace) {
+            self.workspace = Some(workspace);
+            self.place = None;
+            self.watch_channels(cx);
+        }
+        self.open(Place::Channel(channel), cx);
+        // A channel no longer in the list gives way to the workspace's default.
+        self.settle_place(cx);
+        cx.notify();
     }
 
     /// The workspaces changed: keep one open that still exists.

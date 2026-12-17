@@ -271,6 +271,7 @@ impl Engine {
             self.topics.mark(Topic::Dms);
             self.follow_dms();
         }
+        self.thread_looked_up(id, result);
         if self.threads.replied(id, result) {
             self.topics.mark(Topic::Threads);
         }
@@ -346,6 +347,7 @@ impl Engine {
             self.threads.clear();
             self.topics.mark(Topic::Threads);
         }
+        self.thread_lookups.clear();
         for forum in self.forums.clear() {
             self.topics.mark(Topic::Forum(forum));
         }

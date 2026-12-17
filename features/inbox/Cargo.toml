@@ -1,0 +1,26 @@
+[package]
+name = "kizuna-feature-inbox"
+description = "Kizuna's inbox and notifications, live (S10): the inbox's filters and rows, OS notifications through GPUI, the notification level menus and the do not disturb schedule. Logic in kizuna-client-view; drawing from kizuna-ui-kit."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+# The notification, alert and preference types the screens hand back in intents.
+kizuna-client-core.workspace = true
+# The read state intents (the inbox's pages, marks, preferences).
+kizuna-client-engine.workspace = true
+# The inbox's view models, the notice, level and schedule words (S10).
+kizuna-client-view.workspace = true
+# The engine driven from GPUI: topics, intents, alerts; this device's prefs folder.
+kizuna-session.workspace = true
+kizuna-ui-kit.workspace = true
+# A failed save of this device's choice is logged (the app prints the `log` facade).
+log.workspace = true
+# This device's choice of desktop notifications, kept between runs (a small JSON file).
+serde.workspace = true
+
+[lints]
+workspace = true

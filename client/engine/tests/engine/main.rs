@@ -4,7 +4,7 @@
 //! - **Scripted** (`access`, `account`, `compliance`, `conversation`,
 //!   `directory`, `events`, `identity`, `intents`, `kept_outbox`,
 //!   `lifecycle`, `media`,
-//!   `messaging`, `own_copies`, `readstate`, `retry`, `retry_kinds`, `retry_queue`,
+//!   `messaging`, `own_copies`, `readstate`, `readstate_threads`, `retry`, `retry_kinds`, `retry_queue`,
 //!   `revisions`, `sending`, `settings`, `snapshots`): a
 //!   scripted backend records what the engine sends and hands it the
 //!   events a test queues, so each test sees exactly what an intent or an
@@ -52,6 +52,8 @@ mod messaging;
 mod own_copies;
 #[cfg(test)]
 mod readstate;
+#[cfg(test)]
+mod readstate_threads;
 #[cfg(test)]
 mod retry;
 #[cfg(test)]

@@ -37,7 +37,7 @@ impl NotificationPref {
 }
 
 /// Which alerts a scope takes (13.3).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Level {
     /// The next scope's (the channel's falls back to the workspace's, that
     /// to the person's, that to mentions). As a change: back to it.

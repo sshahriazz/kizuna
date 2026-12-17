@@ -49,8 +49,10 @@ pub struct Sidebar {
     /// place's row then.
     labelled: Option<(Option<u64>, u64, Option<Place>)>,
     open: Option<usize>,
+    /// The Inbox shortcut's count: unread notifications (S10).
+    inbox: u32,
     _nav: Subscription,
-    _observed: [Observed; 2],
+    _observed: [Observed; 3],
 }
 
 fn channels(sidebar: &mut Sidebar) -> &mut Feed<ChannelListModel> {
@@ -83,6 +85,9 @@ impl Sidebar {
             observe_topic(&session, Topic::Account, cx, |s: &mut Self, _, cx| {
                 s.names(cx);
             }),
+            observe_topic(&session, Topic::Inbox, cx, |s: &mut Self, _, cx| {
+                s.count(cx);
+            }),
         ];
         kizuna_feature_dms::want_dms(&session, cx);
         let dm_args = DmListArgs {
@@ -105,12 +110,28 @@ impl Sidebar {
             rows: RovingList::new(Vec::new(), false, cx),
             labelled: None,
             open: None,
+            inbox: 0,
             _nav: observing,
             _observed: observed,
         };
         sidebar.follow(cx);
         sidebar.names(cx);
+        sidebar.count(cx);
         sidebar
+    }
+
+    /// The Inbox shortcut's count, redrawn only when it changes.
+    fn count(&mut self, cx: &mut Context<Self>) {
+        let unread = self
+            .session
+            .read(cx)
+            .engine()
+            .notifications()
+            .inbox_unread_count(None);
+        if unread != self.inbox {
+            self.inbox = unread;
+            cx.notify();
+        }
     }
 
     /// The workspace or place changed.
@@ -250,7 +271,8 @@ impl Render for Sidebar {
         for (i, (place, glyph)) in SHORTCUTS.iter().enumerate() {
             let handle = self.rows.handle(i);
             let selected = self.place == Some(*place);
-            list = list.child(rows::shortcut(*place, *glyph, selected, &handle, cx));
+            let count = (*place == Place::Inbox).then_some(self.inbox);
+            list = list.child(rows::shortcut(*place, *glyph, selected, count, &handle, cx));
         }
         let mut tree = div()
             .id("sidebar-channels")

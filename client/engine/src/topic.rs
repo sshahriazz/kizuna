@@ -178,6 +178,11 @@ impl Topics {
         self.revisions.get(&topic).copied().unwrap_or_default()
     }
 
+    /// Whether a topic `which` picks changed since last taken.
+    pub(crate) fn changed(&self, which: impl Fn(&Topic) -> bool) -> bool {
+        self.changed.iter().any(which)
+    }
+
     /// The topics changed since last taken, each once, in [`Topic`]'s order.
     pub(crate) fn take(&mut self) -> Vec<Topic> {
         std::mem::take(&mut self.changed).into_iter().collect()

@@ -35,6 +35,8 @@ kizuna-feature-dms.workspace = true
 kizuna-feature-messaging.workspace = true
 # The composer under the message list (S5).
 kizuna-feature-composer.workspace = true
+# The inbox, OS notifications and notification levels (S10).
+kizuna-feature-inbox.workspace = true
 kizuna-notices.workspace = true
 kizuna-session.workspace = true
 kizuna-ui-kit.workspace = true

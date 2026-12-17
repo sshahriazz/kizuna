@@ -1,12 +1,13 @@
 //! The main pane's content. An open channel or DM shows its messages (S4: the channel screen, a
-//! cached region of its own); Direct messages, the DM list (S8, a cached region too). Any other
-//! place: who is signed in (or that this is the sample) over a line saying messages open here
-//! when a channel is open, or, for a place whose screen isn't built, what it will do (docs/04
-//! §9.8), then Sign out (also in the app menu and the sidebar's account strip, which every
-//! platform shows with a channel open). Over either: a note said once ("This device couldn't
-//! keep you signed in…") and a change the server refused (the appearance menu's, as C17 says:
-//! Retry once any wait the server named is over, counting down until then; "Sign in" when the
-//! server took no session for it).
+//! cached region of its own); Direct messages, the DM list (S8, a cached region too); the Inbox,
+//! its notifications (S10, cached the same way, opening a notification where it happened). Any
+//! other place: who is signed in (or that this is the sample) over a line saying messages open
+//! here when a channel is open, or, for a place whose screen isn't built, what it will do
+//! (docs/04 §9.8), then Sign out (also in the app menu and the sidebar's account strip, which
+//! every platform shows with a channel open). Over either: a note said once ("This device
+//! couldn't keep you signed in…") and a change the server refused (the appearance menu's, as
+//! C17 says: Retry once any wait the server named is over, counting down until then; "Sign in"
+//! when the server took no session for it).
 //!
 //! It redraws when the place or the account changes, never for the connection.
 
@@ -16,6 +17,7 @@ use gpui::{
     AnyView, ClickEvent, Context, Entity, EventEmitter, FocusHandle, StyleRefinement, Subscription,
 };
 use kizuna_feature_dms::{DmListScreen, DmsEvent};
+use kizuna_feature_inbox::{InboxEvent, InboxScreen};
 use kizuna_feature_messaging::ChannelScreen;
 use kizuna_session::{ChannelId, Observed, Session, Topic, WorkspaceId, observe_topic, rendered};
 use kizuna_ui_kit::a11y;
@@ -45,6 +47,8 @@ pub struct MainPane {
     channel: Option<Entity<ChannelScreen>>,
     /// The DM list, while it shows; where its rows go.
     dms: Option<(Entity<DmListScreen>, Subscription)>,
+    /// The Inbox, while it is the place open, and where its notifications open.
+    inbox: Option<(Entity<InboxScreen>, Subscription)>,
     nav: Entity<Nav>,
     sign_out: FocusHandle,
     retry: FocusHandle,
@@ -71,6 +75,7 @@ impl MainPane {
             if pane.place != place {
                 pane.place = place;
                 pane.open(place, workspace, cx);
+                pane.inbox(place == Some(Place::Inbox), cx);
                 cx.notify();
             }
         });
@@ -88,6 +93,7 @@ impl MainPane {
             place,
             channel: None,
             dms: None,
+            inbox: None,
             nav,
             sign_out: stop(cx),
             retry: stop(cx),
@@ -96,12 +102,30 @@ impl MainPane {
             _account: account,
         };
         pane.open(place, workspace, cx);
+        pane.inbox(place == Some(Place::Inbox), cx);
         pane
     }
 
     /// The open channel's (or DM's) screen.
     pub const fn channel(&self) -> Option<&Entity<ChannelScreen>> {
         self.channel.as_ref()
+    }
+
+    /// Shows the Inbox (`shown`) or lets it go.
+    fn inbox(&mut self, shown: bool, cx: &mut Context<Self>) {
+        if shown == self.inbox.is_some() {
+            return;
+        }
+        self.inbox = shown.then(|| {
+            let session = self.session.clone();
+            let screen = cx.new(|cx| InboxScreen::new(session, cx));
+            let nav = self.nav.clone();
+            let opening = cx.subscribe(&screen, move |_, _, event: &InboxEvent, cx| {
+                let InboxEvent::Open(target) = *event;
+                nav.update(cx, |nav, cx| nav.open_target(target, cx));
+            });
+            (screen, opening)
+        });
     }
 
     /// Shows `place`: a channel's messages (of `workspace`) or a DM's, the DM list, or none; the
@@ -211,10 +235,11 @@ impl Render for MainPane {
             )
         });
         let refused = self.refused(window, cx);
-        let screen: Option<AnyView> = match (&self.channel, &self.dms) {
-            (Some(channel), _) => Some(channel.clone().into()),
-            (None, Some((list, _))) => Some(list.clone().into()),
-            (None, None) => None,
+        let screen: Option<AnyView> = match (&self.channel, &self.dms, &self.inbox) {
+            (Some(channel), ..) => Some(channel.clone().into()),
+            (None, Some((list, _)), _) => Some(list.clone().into()),
+            (None, None, Some((inbox, _))) => Some(inbox.clone().into()),
+            (None, None, None) => None,
         };
         if let Some(screen) = screen {
             let space = &cx.theme().space;

@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use kizuna_client_core::backend::{
-    ChannelId, CommandId, Moment, Network, ServerInfo, SignedOutReason, Status,
+    ChannelId, CommandId, Moment, Network, ServerInfo, SignedOutReason, Status, Thread,
 };
 use kizuna_client_core::vault::StoredSession;
 use kizuna_client_store::{
@@ -167,6 +167,13 @@ impl Engine {
     #[must_use]
     pub fn threads(&self) -> &Threads {
         &self.threads
+    }
+
+    /// The thread whose own channel is `id`, if known: opened, listed, or
+    /// looked up for a notification in it (S10).
+    #[must_use]
+    pub fn thread(&self, id: ChannelId) -> Option<&Thread> {
+        self.threads.get(id).or_else(|| self.thread_lookups.get(id))
     }
 
     /// Each forum opened: its posts and tags ([`crate::Topic::Forum`]).

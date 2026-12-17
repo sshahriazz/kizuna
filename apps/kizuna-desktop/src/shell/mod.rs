@@ -21,6 +21,9 @@
 //!   the account's layout, sent when the pointer or key comes up ([`panes`]).
 //! - **Focus** follows the panes ([`actions`]): into the sidebar's open row and the right
 //!   panel as they open, back as they close.
+//! - **OS notifications** ([`kizuna_feature_inbox::Alerts`], S10) post while this window
+//!   isn't showing their conversation; answering one brings the window forward where it
+//!   happened (a summary: the Inbox).
 //!
 //! While a screen reader has the accessibility tree on, the regions are drawn uncached
 //! ([`kizuna_ui_kit::a11y::cached`]): GPUI keeps a reused cached view's nodes out of the tree.
@@ -48,6 +51,7 @@ use gpui::{
 };
 use kizuna_feature_composer::{ComposerView, WallClock};
 use kizuna_feature_dms::{DmDialogs, DmsEvent};
+use kizuna_feature_inbox::{Alerts, AlertsEvent, Focused};
 use kizuna_feature_messaging::{ChannelScreen, Clock};
 use kizuna_session::{Observed, Session, Topic, observe_topic};
 use kizuna_ui_kit::a11y;
@@ -99,8 +103,10 @@ pub struct Shell {
     dms: Entity<DmDialogs>,
     sidebar_splitter: FocusHandle,
     right_splitter: FocusHandle,
+    /// The OS notifications this window answers.
+    _alerts: Entity<Alerts>,
     _layout: Observed,
-    _subscriptions: [Subscription; 4],
+    _subscriptions: [Subscription; 5],
 }
 
 impl EventEmitter<MainEvent> for Shell {}
@@ -204,6 +210,29 @@ impl Shell {
             }
         });
         let panes = Panes::new(&session, cx);
+        let alerts = {
+            let (handle, nav) = (window.window_handle(), nav.downgrade());
+            let focused: Focused = std::rc::Rc::new(move |cx: &App| {
+                let Some(nav) = nav.upgrade().filter(|_| cx.active_window() == Some(handle))
+                else {
+                    return Vec::new();
+                };
+                match nav.read(cx).place() {
+                    Some(Place::Channel(channel) | Place::Dm(channel)) => vec![channel],
+                    _ => Vec::new(),
+                }
+            });
+            let session = session.clone();
+            cx.new(|cx| Alerts::new(session, focused, cx))
+        };
+        let alerted = cx.subscribe_in(&alerts, window, |shell, _, event, window, cx| {
+            let AlertsEvent::Open(target) = *event;
+            window.activate_window();
+            shell.nav.update(cx, |nav, cx| match target {
+                Some(target) => nav.open_target(target, cx),
+                None => nav.open(Place::Inbox, cx),
+            });
+        });
         let entry = composer.read(cx).focus_handle(cx);
         regions.set_entry(COMPOSER, &entry);
         regions.set_entry(DETAILS, &details_entry);
@@ -226,8 +255,9 @@ impl Shell {
             dms,
             sidebar_splitter: cx.focus_handle().tab_stop(true),
             right_splitter: cx.focus_handle().tab_stop(true),
+            _alerts: alerts,
             _layout: layout,
-            _subscriptions: [forward, rail_asked, follow, dm_asked],
+            _subscriptions: [forward, rail_asked, follow, dm_asked, alerted],
         };
         shell.follow_right(cx);
         shell.follow_channel(cx);

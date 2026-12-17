@@ -83,13 +83,14 @@ impl Engine {
 
     /// `should_notify` for `alert` ([`crate::Notice::Alerted`]): post an OS
     /// notification unless this device's desktop notifications are off
-    /// (`desktop`), its conversation is open and `focused`, it is muted
+    /// (`desktop`), its conversation is open and `focused` (the main pane's
+    /// or a thread's beside it), it is muted
     /// now, or do not disturb holds it.
     #[must_use]
     pub fn should_notify(
         &self,
         alert: &Alert,
-        focused: Option<ChannelId>,
+        focused: &[ChannelId],
         desktop: bool,
         now_ms: i64,
         local: Option<LocalTime>,

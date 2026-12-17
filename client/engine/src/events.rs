@@ -266,6 +266,7 @@ impl Engine {
         self.messages.reconnected();
         self.resync(now);
         self.people.forget_unknown();
+        self.thread_lookups.forget_unknown();
         let authors: Vec<PersonId> = self
             .messages
             .wanted()
