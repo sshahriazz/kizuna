@@ -312,3 +312,48 @@ fn a_send_s_form_is_built_once_and_a_kept_one_can_show_not_sent() {
     assert_eq!(s.all_outgoing().len(), 1);
     assert!(s.discard(kept));
 }
+
+/// O7: your message arriving (pushed, or in a page) before any answer,
+/// or with none to come, known by its send's key (the engine's to match),
+/// makes the send that message: it leaves the outbox, on its way or
+/// failed, and a later answer finds nothing; one held waits for review.
+#[test]
+fn a_send_delivered_by_its_own_message_leaves_the_outbox() {
+    let c = Channel {
+        name: "general",
+        last: 0,
+    };
+    let (mut s, _) = opened(&c);
+    let lost = || {
+        Err(BackendError::Api(ApiError::new(
+            ErrorCode::Unavailable,
+            "The connection dropped before the answer came.",
+        )))
+    };
+    let local = s.asked_send(7, ch("general"), "hi".into(), me(), 5);
+    s.take_changed();
+    assert!(s.delivered(local, mid("m1")));
+    assert!(s.outgoing_message(local).is_none());
+    assert_eq!(s.take_sent(), [(ch("general"), local, mid("m1"))]);
+    assert!(s.take_changed().contains_key(&ch("general")));
+    assert!(!s.delivered(local, mid("m1")), "once");
+    s.replied(7, &lost());
+    assert!(s.take_failed().is_empty(), "its answer lost: never failed");
+
+    // "Not sent" goes too; one held for review stays.
+    let failed = s.asked_send(8, ch("general"), "two".into(), me(), 6);
+    s.replied(8, &lost());
+    assert_eq!(s.take_failed().len(), 1);
+    assert!(s.delivered(failed, mid("m2")));
+    assert!(s.outgoing_message(failed).is_none());
+    let held = s.asked_send(9, ch("general"), "three".into(), me(), 7);
+    s.replied(
+        9,
+        &Ok(Reply::Messaging(MessagingReply::MessageHeld {
+            id: id("held"),
+            created_at_ms: 8,
+        })),
+    );
+    assert!(!s.delivered(held, mid("m3")));
+    assert!(s.outgoing_message(held).is_some());
+}

@@ -1,12 +1,15 @@
 //! Your messages on their way (slice 6.3): shown at once by a local id,
 //! sending or queued; the reply makes each the real message, a refusal
-//! keeps it failed for Retry or discarding. One held for review (10.4)
-//! waits until a moderator decides: approved, it arrives as a message;
-//! rejected, it stays with why until discarded. Each carries its words'
-//! render form, built once when it is written (F-C31), which becomes the
-//! message's when it lands. The engine keeps them across quitting (O4)
-//! and shows them again ([`Messages::not_sent`] for those that can't go
-//! by themselves).
+//! keeps it failed for Retry or discarding. Its own message arriving
+//! first (pushed, or in a page: the engine knows it by the send's key,
+//! O7) makes it that message too, whatever its answer
+//! ([`Messages::delivered`]). One held for review (10.4) waits until a
+//! moderator decides: approved, it arrives as a message; rejected, it
+//! stays with why until discarded. Each carries its words' render form,
+//! built once when it is written (F-C31), which becomes the message's
+//! when it lands. The engine keeps them across quitting (O4) and shows
+//! them again ([`Messages::not_sent`] for those that can't go by
+//! themselves).
 
 use std::fmt;
 
@@ -263,6 +266,29 @@ impl Messages {
         };
         let o = self.outbox.remove(at);
         self.changed.entry(o.channel).or_default();
+        true
+    }
+
+    /// Your message `local_id` is message `id`, which arrived pushed or
+    /// in a page before its answer, or with none to come (every answer
+    /// lost): the engine knew it by the key its send went with (O7). It
+    /// leaves the outbox (sending, queued or failed: "Not sent" goes too)
+    /// as if its answer had come; the message itself shows as it arrived,
+    /// and the answer, if one comes, finds nothing. False if it isn't one
+    /// on its way or failed (one held waits for review).
+    pub fn delivered(&mut self, local_id: LocalId, id: MessageId) -> bool {
+        let Some(at) = self.outbox.iter().position(|o| {
+            o.local_id == local_id
+                && matches!(
+                    o.delivery,
+                    Delivery::Sending | Delivery::Queued | Delivery::Failed(_)
+                )
+        }) else {
+            return false;
+        };
+        let out = self.outbox.remove(at);
+        self.sent.push((out.channel, out.local_id, id));
+        self.changed.entry(out.channel).or_default();
         true
     }
 

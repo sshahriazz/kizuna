@@ -126,6 +126,7 @@ mod screening;
 mod search_backfill;
 mod search_events;
 mod send;
+mod sent_keys;
 mod sessions;
 #[cfg(test)]
 mod spec_tests;

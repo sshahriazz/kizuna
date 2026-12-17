@@ -25,11 +25,11 @@ const PAST_THE_WINDOW: i64 = 25 * 3_600_000;
 
 /// The store on disk, shared by the runs of the app (each gets a handle).
 #[derive(Clone, Default)]
-struct Disk(Arc<Mutex<(MemoryStore, bool)>>);
+pub(crate) struct Disk(Arc<Mutex<(MemoryStore, bool)>>);
 
 impl Disk {
     /// The outbox's rows.
-    fn rows(&self) -> Vec<Entry> {
+    pub(crate) fn rows(&self) -> Vec<Entry> {
         self.0.lock().unwrap().0.scan(Table::Outbox, &[]).unwrap()
     }
 
@@ -94,7 +94,7 @@ impl LocalStore for Locked {
 
 /// A run of the app as `who`, its keys starting `run`, keeping its
 /// outbox in `disk` (the warnings that gave are in the next poll).
-fn start(status: Status, run: u8, who: StoredSession, disk: &Disk) -> (Engine, Script) {
+pub(crate) fn start(status: Status, run: u8, who: StoredSession, disk: &Disk) -> (Engine, Script) {
     let script = Script::run(status, run);
     let mut e = Engine::new(Box::new(script.clone()), Mode::Live { account: Some(who) });
     e.poll(at(0));
@@ -124,7 +124,7 @@ fn write_at(e: &mut Engine, channel: &str, text: &str, written: i64) -> Outcome 
     )
 }
 
-fn write(e: &mut Engine, channel: &str, text: &str) -> LocalId {
+pub(crate) fn write(e: &mut Engine, channel: &str, text: &str) -> LocalId {
     let Outcome::Posted(local) = write_at(e, channel, text, WALL) else {
         panic!("posted")
     };
@@ -132,7 +132,7 @@ fn write(e: &mut Engine, channel: &str, text: &str) -> LocalId {
 }
 
 /// The sends that went since last asked: (id, channel, text).
-fn sends(script: &Script) -> Vec<(CommandId, ChannelId, String)> {
+pub(crate) fn sends(script: &Script) -> Vec<(CommandId, ChannelId, String)> {
     script
         .take_sent()
         .into_iter()

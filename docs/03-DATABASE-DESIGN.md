@@ -1463,6 +1463,10 @@ CREATE TABLE infra.idempotency (
   created_at    timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (principal_id, key)
 );
+-- O7 (0004_sent_by_message.sql): a person's own messages read back name
+-- their sends' keys, read by (person, message ids) on the sends' rows.
+CREATE INDEX idempotency_sent ON infra.idempotency (principal_id, message_id)
+  WHERE message_id IS NOT NULL;
 
 -- ── jobs: our own durable job queue (slice 2.7, 2026-12-07; modules/jobs/migrations/0001_jobs.sql) ──
 -- Enqueued in the caller's transaction; claimed FOR UPDATE SKIP LOCKED;

@@ -252,6 +252,12 @@ impl Engine {
         id
     }
 
+    /// The key your send `local` was kept with, from an earlier run (O4):
+    /// how its message is known when it has no command in this run (O7).
+    pub(crate) fn kept_key(&self, local: LocalId) -> Option<IdempotencyKey> {
+        self.kept.rows.get(&local).and_then(|row| row.key)
+    }
+
     /// Someone else, or nobody, is signed in now: the store goes, wiped
     /// with all it kept of the person; the outbox stays in memory until
     /// the host hands over the next person's.

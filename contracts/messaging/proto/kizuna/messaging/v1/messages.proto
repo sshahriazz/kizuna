@@ -134,6 +134,15 @@ message Message {
   // Cards for its first links (11.3; link_cards.proto), as fetched after
   // it was sent; empty: none (yet, or link cards are off).
   repeated LinkCard link_cards = 22;
+  // The idempotency key (`Command.idempotency_key`, 16 bytes) of the send
+  // that wrote it, only on the copies sent to the person who sent it:
+  // their sessions' MessagePosted.message, and History.messages,
+  // ChannelDelta.messages and ChannelDelta.updated when they read them,
+  // while the server keeps the key (IDEMPOTENCY_WINDOW_HOURS, the envelope
+  // contract's). Their app knows its own send by it when every answer to
+  // the send was lost (O7). Empty everywhere else: another person's copy,
+  // a quote, a thread reply's copy in its channel, a send without a key.
+  bytes idempotency_key = 23;
 }
 
 // A link's card (11.3): what the page says of itself, without images.

@@ -10,9 +10,9 @@ use std::rc::Rc;
 use kizuna_client_core::backend::compliance::ExportFailure;
 use kizuna_client_core::backend::media::{MediaError, MediaFile, TransferFailure, UploadTicket};
 use kizuna_client_core::backend::{
-    AttachmentId, Backend, ChannelId, Command, CommandId, DataRequestId, Event, Id, Invite,
-    Lifecycle, MOCK_EPOCH_MS, MessageId, MockBackend, Moment, PersonId, PersonalInvite, Simulation,
-    Status, Workspace, WorkspaceAbout, WorkspaceId, WorkspaceKind, WorkspaceVisibility,
+    AttachmentId, Backend, ChannelId, Command, CommandId, DataRequestId, Event, Id, IdempotencyKey,
+    Invite, Lifecycle, MOCK_EPOCH_MS, MessageId, MockBackend, Moment, PersonId, PersonalInvite,
+    Simulation, Status, Workspace, WorkspaceAbout, WorkspaceId, WorkspaceKind, WorkspaceVisibility,
 };
 use kizuna_client_core::mock::{ME_ID, person_id, person_with_id};
 use kizuna_contract_directory::invites::code_from;
@@ -87,6 +87,10 @@ impl Backend for Shared {
 
     fn resend(&mut self, id: CommandId, command: Command, now: Moment) {
         self.0.borrow_mut().resend(id, command, now);
+    }
+
+    fn key(&self, id: CommandId) -> Option<IdempotencyKey> {
+        self.0.borrow().key(id)
     }
 
     fn poll(&mut self, now: Moment) -> Vec<Event> {

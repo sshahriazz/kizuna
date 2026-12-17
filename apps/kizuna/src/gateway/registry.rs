@@ -349,6 +349,7 @@ mod attach;
 
 #[path = "registry_fanout.rs"]
 mod fanout;
+pub use fanout::Copies;
 
 #[path = "registry_live.rs"]
 mod live;
@@ -359,3 +360,7 @@ mod operators;
 #[cfg(test)]
 #[path = "registry_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "registry_publish_tests.rs"]
+mod publish_tests;

@@ -9,8 +9,8 @@ use super::{
 };
 use crate::backend::{
     ApiError, Backend, BackendError, Command, CommandId, ConversationCommand, ConversationReply,
-    DirectoryCommand, DirectoryReply, ErrorCode, Event, IdentityCommand, IdentityReply, Lifecycle,
-    Push, Refusal, Reply, RevokeTarget, Status,
+    DirectoryCommand, DirectoryReply, ErrorCode, Event, IdempotencyKey, IdentityCommand,
+    IdentityReply, Lifecycle, Push, Refusal, Reply, RevokeTarget, Status,
 };
 
 impl MockBackend {
@@ -254,6 +254,10 @@ impl Backend for MockBackend {
         self.next_id += 1;
         self.go(id, command, now);
         id
+    }
+
+    fn key(&self, id: CommandId) -> Option<IdempotencyKey> {
+        (id != 0 && id < self.next_id).then(|| super::sending::key_of(id))
     }
 
     fn resend(&mut self, id: CommandId, command: Command, now: Moment) {

@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.id AS \"message_id!\", i.key AS \"key!\"\n             FROM unnest($2::uuid[]) AS m(id)\n             CROSS JOIN LATERAL (SELECT key FROM infra.idempotency\n                                 WHERE principal_id = $1 AND message_id = m.id\n                                 LIMIT 1) AS i",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "message_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "key!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "infra.idempotency",
+            "name": "key"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null,
+      false
+    ]
+  },
+  "hash": "a1b9c6478f17303e33df01754558afbb2fe0d23680737a7eb33ad0b5bba0acea"
+}

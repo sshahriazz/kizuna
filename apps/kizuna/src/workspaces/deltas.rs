@@ -10,9 +10,10 @@
 //!   originals their replies quote that aren't among them: 7.2,
 //!   `ChannelDelta.quoted`), and the older messages whose reactions
 //!   changed (7.3, `ChannelDelta.updated`, the reader's own marked; a
-//!   message that got a thread, 9.3), their threads' summaries
-//!   (`ChannelDelta.threads`), or `reload` when the event log can't cover
-//!   the gap.
+//!   message that got a thread, 9.3), the reader's own messages with the
+//!   keys their sends went with (O7, [`super::sent_keys`]), their
+//!   threads' summaries (`ChannelDelta.threads`), or `reload` when the
+//!   event log can't cover the gap.
 //! - **Bounds:** at most `DELTAS_CURSORS_MAX` cursors, of which at most
 //!   `SUBSCRIBE_MAX` open, and at most `HISTORY_PAGE_MAX` messages per
 //!   channel: one reply never holds more than an open page per open
@@ -112,7 +113,7 @@ impl Workspaces {
             channels.push(out);
         }
         let (mut opened, quoted) = self.open_with_quoted(stored).await?;
-        self.mark_mine(principal, &mut opened).await?;
+        self.mark_own(principal, &mut opened).await?;
         // Their threads' summaries (9.3), one read for every channel.
         let summaries = self
             .summaries_of(&opened.iter().collect::<Vec<_>>())

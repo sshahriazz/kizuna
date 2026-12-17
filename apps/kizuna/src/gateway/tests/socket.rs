@@ -34,6 +34,7 @@ mod reactions;
 mod replies;
 mod resume;
 mod roles;
+mod send_keys;
 mod sign_in;
 mod switcher;
 mod threads;

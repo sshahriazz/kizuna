@@ -239,6 +239,7 @@ async fn a_command_sent_again_with_its_key_runs_once() {
         .unwrap()
         .message
         .unwrap();
+    assert_eq!(posted.idempotency_key, k2, "hers: it names her send (O7)");
     assert_eq!(
         next_event(&mut on_pc).await.r#type,
         messaging::CHANNEL_HEAD_ADVANCED

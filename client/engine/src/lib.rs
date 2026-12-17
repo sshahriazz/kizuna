@@ -40,7 +40,8 @@
 //!   subscriptions, preferences) and catches up on history. Sample mode
 //!   has no account: its sessions and preferences screens show defaults;
 //! - messages: subscribing to the open and recent channels, history pages,
-//!   optimistic sends with Retry and Discard (`messages`);
+//!   optimistic sends with Retry and Discard (`messages`), each landed by
+//!   its own message too, known by its key (`delivered`, O7);
 //! - the one retry policy (C17, [`retry`]): by the server's error code,
 //!   whether a failed command goes again by itself, after what wait, and
 //!   how the failure shows; each command's kind (`kinds`); applied to
@@ -89,6 +90,7 @@ mod access;
 mod account;
 mod compliance;
 mod conversation;
+mod delivered;
 mod directory;
 mod events;
 mod identity;

@@ -244,6 +244,37 @@ impl Idempotency {
             .transpose()
     }
 
+    /// The keys `principal`'s message sends that wrote any of `messages`
+    /// went with, still kept: (message, key). The apps know their own
+    /// sends by them (O7). One read: a probe per message of the sends'
+    /// partial index (`idempotency_sent`), past their other keys.
+    ///
+    /// # Errors
+    /// [`Error::Database`].
+    pub async fn sent_with(
+        &self,
+        principal: Uuid,
+        messages: &[Uuid],
+    ) -> Result<Vec<(Uuid, Uuid)>, Error> {
+        if messages.is_empty() {
+            return Ok(Vec::new());
+        }
+        let rows = sqlx::query!(
+            // One probe of the sends' index per message: a generic plan
+            // can't drift to scanning all the person's keys.
+            "SELECT m.id AS \"message_id!\", i.key AS \"key!\"
+             FROM unnest($2::uuid[]) AS m(id)
+             CROSS JOIN LATERAL (SELECT key FROM infra.idempotency
+                                 WHERE principal_id = $1 AND message_id = m.id
+                                 LIMIT 1) AS i",
+            principal,
+            messages
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows.into_iter().map(|r| (r.message_id, r.key)).collect())
+    }
+
     /// Deletes up to `batch` keys older than [`RETENTION_HOURS`], oldest
     /// first; how many went. Rows a command holds are skipped.
     ///

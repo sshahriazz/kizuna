@@ -5,7 +5,7 @@
 //! wait to go, and the preferences changes a newer one carries. The
 //! decisions that need the stores are the engine's (`releasing`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use kizuna_client_core::backend::{BackendError, ChannelId, Command, CommandId, Moment, Reply};
 use kizuna_client_store::LocalId;
@@ -90,6 +90,9 @@ pub(crate) struct Retrying {
     /// Carried ones whose own failure came: their answer is their
     /// carrier's (the failure, if they are forgotten first).
     awaiting: BTreeMap<CommandId, BackendError>,
+    /// Your sends that landed by their own message (O7) while on their
+    /// way: their answer, when it comes, is nobody's.
+    landed: BTreeSet<CommandId>,
 }
 
 impl Retrying {
@@ -315,6 +318,23 @@ impl Retrying {
             .get(&id)
             .and_then(|k| k.held.as_ref())
             .map(|h| h.error.clone())
+    }
+
+    /// Your send `id` landed by its own message (O7): settled as if
+    /// answered. It never goes again, holds no queue or channel back, and
+    /// its answer, if one is on its way, is dropped when it comes
+    /// ([`Retrying::answer_of_landed`]).
+    pub(crate) fn landed(&mut self, id: CommandId) {
+        self.lane_answered(id);
+        if self.kept.remove(&id).is_some_and(|k| k.held.is_none()) {
+            self.landed.insert(id);
+        }
+    }
+
+    /// Command `id`'s answer is that of a send that landed by its own
+    /// message: nobody's (true), and no longer awaited.
+    pub(crate) fn answer_of_landed(&mut self, id: CommandId) -> bool {
+        self.landed.remove(&id)
     }
 
     /// A send of yours to `channel` failed and isn't answered yet (held,

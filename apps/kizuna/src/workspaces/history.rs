@@ -9,8 +9,9 @@
 //!   `HISTORY_PAGE_MAX` messages, opened as [`super::opening`] says, with
 //!   the originals its replies quote that aren't in it (7.2:
 //!   `History.quoted`), in the same key load, the reader's own reactions
-//!   marked (7.3), and its threads' summaries (9.3: `History.threads`,
-//!   one read of their heads).
+//!   marked (7.3) and their own messages with the keys their sends went
+//!   with (O7, [`super::sent_keys`]), and its threads' summaries (9.3:
+//!   `History.threads`, one read of their heads).
 //! - **A thread** is read as any channel, with its parent's permission.
 //!
 //! The joiner's own devices may miss the head of their "joined" message
@@ -93,7 +94,7 @@ impl Workspaces {
             .map_err(unavailable)?
             .ok_or_else(|| Error::NotFound(contract::NO_SUCH_MESSAGE.into()))?;
         let (mut messages, quoted) = self.open_with_quoted(page.messages).await?;
-        self.mark_mine(principal, &mut messages).await?;
+        self.mark_own(principal, &mut messages).await?;
         // The summaries of its threads (9.3), one read for all.
         let threads = self
             .summaries_of(&messages.iter().collect::<Vec<_>>())

@@ -285,7 +285,8 @@ impl MockBackend {
                     let both: Vec<ChatMessage> =
                         after.iter().chain(&delta.updated).cloned().collect();
                     delta.threads = self.summaries(&both);
-                    delta.messages = after;
+                    delta.messages = self.with_send_keys(after);
+                    delta.updated = self.with_send_keys(std::mem::take(&mut delta.updated));
                 }
             }
             out.channels.push(delta);

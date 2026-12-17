@@ -3,7 +3,7 @@
 
 use super::body::Body;
 use super::messaging::{LinkCard, ReactionCount, ThreadSummary};
-use super::{ChannelId, CustomStatus, MessageId, PersonId, RoleId, WorkspaceId};
+use super::{ChannelId, CustomStatus, IdempotencyKey, MessageId, PersonId, RoleId, WorkspaceId};
 
 /// A page of a channel's messages
 /// ([`MessagingReply::History`](super::MessagingReply::History)).
@@ -89,12 +89,17 @@ pub struct ChatMessage {
     pub pinned: bool,
     /// Cards for its first links (11.3).
     pub link_cards: Vec<LinkCard>,
+    /// The idempotency key of your send that wrote it, on your own copies
+    /// only (pushed, and in pages and resyncs, while the server keeps the
+    /// key): the outbox knows its send landed by it (O7). `None` on
+    /// everyone else's, and on yours once the key is gone.
+    pub send_key: Option<IdempotencyKey>,
 }
 
 impl ChatMessage {
     /// Message `id` at `seq` of `channel_id` by `author_id`, saying `kind`
     /// at `created_at_ms`: not a reply, mentioning nobody, with no
-    /// reactions, thread, pin or link cards, never edited.
+    /// reactions, thread, pin, link cards or send key, never edited.
     #[must_use]
     pub fn new(
         channel_id: ChannelId,
@@ -119,6 +124,7 @@ impl ChatMessage {
             from_thread: None,
             pinned: false,
             link_cards: Vec::new(),
+            send_key: None,
         }
     }
 

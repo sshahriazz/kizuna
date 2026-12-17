@@ -7,8 +7,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use kizuna_client_core::backend::{
-    ApiError, Backend, BackendError, Command, CommandId, ErrorCode, Event, Lifecycle,
-    MessagingReply, MockBackend, Moment, Push, Reply, Simulation, Status,
+    ApiError, Backend, BackendError, Command, CommandId, ErrorCode, Event, IdempotencyKey,
+    Lifecycle, MessagingReply, MockBackend, Moment, Push, Reply, Simulation, Status,
 };
 use kizuna_client_core::vault::StoredSession;
 use kizuna_client_engine::Mode;
@@ -122,6 +122,10 @@ impl Backend for Tapped {
             tap.sent.push((id, command.clone()));
         }
         self.mock.resend(id, command, now);
+    }
+
+    fn key(&self, id: CommandId) -> Option<IdempotencyKey> {
+        self.mock.key(id)
     }
 
     fn poll(&mut self, now: Moment) -> Vec<Event> {

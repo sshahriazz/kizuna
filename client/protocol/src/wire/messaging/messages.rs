@@ -1,13 +1,13 @@
 //! Messages themselves on the wire: a message as the app keeps it (6.1,
 //! with its reply, mentions, reactions, edit, thread, pin and cards:
-//! 7.x, 9.3, 11.3), a channel's head, a thread's summary, sending (with a
-//! reply, a thread's copy or a forum post), history pages (6.2) and
-//! resync's deltas (2.4).
+//! 7.x, 9.3, 11.3; on your own, your send's key: O7), a channel's head,
+//! a thread's summary, sending (with a reply, a thread's copy or a forum
+//! post), history pages (6.2) and resync's deltas (2.4).
 
 use kizuna_client_core::backend::{
     ChannelCursor, ChannelDelta, ChannelDeltas, ChannelHead, ChannelId, ChatMessage, History,
-    HistoryAnchor, IdError, LinkCard, LinkCards, Mentions, MessageKind, MessagingReply,
-    ReactionCount, SendOptions, ThreadStart, ThreadSummary,
+    HistoryAnchor, IdError, IdempotencyKey, LinkCard, LinkCards, Mentions, MessageKind,
+    MessagingReply, ReactionCount, SendOptions, ThreadStart, ThreadSummary,
 };
 use kizuna_contract_envelope::Any;
 use kizuna_contract_messaging::{self as messaging, link_cards, threads};
@@ -174,6 +174,10 @@ pub(super) fn chat_message(m: messaging::ChatMessage) -> Result<Option<ChatMessa
     message.from_thread = maybe_id(&m.sent_from_thread_id)?;
     message.pinned = m.pinned;
     message.link_cards = m.link_cards.into_iter().map(link_card).collect();
+    // On your own copies only (O7); one of another length is no key.
+    message.send_key = <[u8; 16]>::try_from(m.idempotency_key.as_slice())
+        .ok()
+        .map(IdempotencyKey);
     Ok(Some(message))
 }
 

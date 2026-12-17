@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 
 use uuid::Uuid;
 
-use super::{Push, Sessions};
+use super::{Copies, Push, Sessions};
 
 impl Sessions {
     /// `principal`'s connections open here now (detached ones, waiting to
@@ -53,8 +53,19 @@ impl Sessions {
     /// noted as the channel's head, so a subscriber that missed it sees
     /// the gap on its next heartbeat.
     pub fn publish_to_subscribed(&self, channel: Uuid, listeners: &[Uuid], push: &Push) {
+        self.publish_copies_to_subscribed(channel, listeners, Copies::same(push));
+    }
+
+    /// [`Sessions::publish_to_subscribed`] for a new message (a thread
+    /// reply, 9.3), its author's sessions getting their own copy (O7).
+    pub fn publish_copies_to_subscribed(
+        &self,
+        channel: Uuid,
+        listeners: &[Uuid],
+        copies: Copies<'_>,
+    ) {
         let mut table = self.table();
-        if let Some(at) = push.at {
+        if let Some(at) = copies.all.at {
             let known = table.heads.entry(at.channel).or_default();
             *known = (*known).max(at.seq);
         }
@@ -63,10 +74,11 @@ impl Sessions {
         }
         let who: HashSet<Uuid> = listeners.iter().copied().collect();
         for entry in table.sessions.values_mut() {
-            if entry.caller.is_some_and(|c| who.contains(&c.principal))
+            if let Some(c) = entry.caller
+                && who.contains(&c.principal)
                 && entry.channels.contains(&channel)
             {
-                entry.push(push);
+                entry.push(copies.of(c.principal));
             }
         }
     }

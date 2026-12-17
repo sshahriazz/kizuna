@@ -98,6 +98,10 @@ impl Engine {
     }
 
     fn replied(&mut self, id: CommandId, result: Result<Reply, BackendError>, now: Moment) {
+        // A send that landed by its own message was settled then (O7).
+        if self.retrying.answer_of_landed(id) {
+            return;
+        }
         // "Slow down" is your sends': the server limits them apart, and a
         // refused fetch (mostly in the background, after a reconnect)
         // waits quietly in its own queue. Said once per episode: not
@@ -159,10 +163,12 @@ impl Engine {
         if let Some(workspace) = self.channels.replied(id, &result) {
             self.topics.mark(Topic::Channels(workspace));
         }
-        // Pages and sends: the store says what changed, at settle.
+        // Pages and sends: the store says what changed, at settle (the
+        // messages of yours it took land their sends, O7).
         if self.messages.replied(id, &result) {
             self.topics.mark(Topic::Subscriptions);
         }
+        self.own_answered(&result);
         if self.people.replied(id, &result) {
             self.topics.mark(Topic::People);
         }
@@ -296,9 +302,11 @@ impl Engine {
         self.access_pushed(&push, now);
         self.compliance_pushed(&push);
         // Messages and heads: the store says, at settle (your reactions
-        // are marked yours).
+        // are marked yours; your own message, if it took it, lands its
+        // send, O7).
         self.messages.set_me(self.me_id());
         self.messages.pushed(&push);
+        self.own_pushed(&push);
     }
 
     /// A send was refused for going too fast: wait `retry_after` from

@@ -278,6 +278,7 @@ impl MockBackend {
         };
         // lo ≤ hi ≤ len by construction; empty if that ever broke.
         let page = log.get(lo..hi).unwrap_or_default().to_vec();
+        let page = self.with_send_keys(page);
         let quoted = self.quotes(channel, &page);
         let threads = self.summaries(&page);
         Ok(MessagingReply::History(History {

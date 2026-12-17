@@ -237,6 +237,8 @@ fn live_with_nobody_signed_in_refuses_to_send() {
 /// itself, under its command id, so with the same idempotency key: the
 /// server (here the mock, which keeps each send by id) answers with the
 /// message it did commit: shown once, never posted twice, never failed.
+/// (Its answer comes after the policy's first wait, 1 s, before the gap
+/// its head shows is filled; losing more is the next test's.)
 #[test]
 fn a_lost_answer_is_sent_again_by_itself_with_the_same_key() {
     let (mut h, wire) = signed_in_live();
@@ -246,64 +248,84 @@ fn a_lost_answer_is_sent_again_by_itself_with_the_same_key() {
 
     let local = posted_as(send(&mut h, team, general, "once"));
     let command = wire.last_id().unwrap();
-    wire.lose(command, 2);
+    wire.lose(command, 1);
     h.wait(20);
     assert_eq!(delivery(&h, local), Some(Delivery::Sending), "held");
     assert!(texts(&h, general).is_empty(), "nothing heard back");
-    // The policy's waits: 1 s, then 2 s.
     h.wait(1_000);
     assert_eq!(wire.resent(), [command]);
-    assert_eq!(delivery(&h, local), Some(Delivery::Sending));
-    h.wait(2_100);
-    assert_eq!(wire.resent(), [command, command]);
+    h.wait(20);
     assert_eq!(delivery(&h, local), None, "the message now");
     assert_eq!(texts(&h, general), [(1, "once".to_owned())]);
     assert!(h.said() != Some(NOT_SENT), "never said it failed");
 }
 
-/// Slice 6.3: Retry sends a failed message again under its command id, so
-/// with the same idempotency key: the server (here the mock, which keeps
-/// each send by id) answers a send that did commit, its answer lost, with
-/// that same message: shown once, never posted twice. (Failed: its
-/// answer lost on the first try and on each of the policy's retries; the
-/// message itself comes meanwhile, by the gap its head shows.)
+/// O1 and O7: a send whose every answer was lost (on its first try and on
+/// each of the policy's retries) is known by its own message. Its answer
+/// never comes, but the channel's head does, and the fill of the gap it
+/// shows brings the message with the send's idempotency key on it (the
+/// server's copy for whoever sent it): the send lands then, shown once,
+/// never "Not sent", nothing to Retry, settled as if answered: the policy
+/// never sends it again, and the next send to the channel goes at once.
+/// (Retry by hand under the same key: `sending.rs`'s scripted tests and
+/// the lost answer above.)
 #[test]
-fn retry_sends_again_with_the_same_key() {
+fn a_send_whose_every_answer_was_lost_shows_once() {
     let (mut h, wire) = signed_in_live();
     let (team, general, _) = team_with_channels(&mut h);
     open(&mut h, general);
     h.wait(20);
 
+    h.forget();
     let local = posted_as(send(&mut h, team, general, "once"));
     let command = wire.last_id().unwrap();
     let tries = usize::try_from(kizuna_client_engine::retry::RETRIES).unwrap() + 1;
     wire.lose(command, tries);
-    h.wait(10_000);
-    assert!(matches!(delivery(&h, local), Some(Delivery::Failed(_))));
-    assert_eq!(wire.resent().len(), tries - 1, "the policy's retries");
-    // Its answer never came, but the channel's head did: the gap it
-    // showed was filled (O1), so the message is there, from the server,
-    // and "Not sent" too until Retry. Known gap (F-O1): nothing on a
-    // message says which send it was (its idempotency key), so the
-    // outbox can't tell it landed.
-    assert_eq!(texts(&h, general), [(1, "once".to_owned())]);
-    assert_eq!(h.said(), Some(NOT_SENT));
-
-    // Retry: the same command id (the same key); the stored answer.
-    let retry = Intent::RetryMessage { local };
-    assert_eq!(h.handle(retry.clone()), Outcome::Done);
-    assert_eq!(delivery(&h, local), Some(Delivery::Sending));
-    assert_eq!(h.handle(retry), Outcome::Unchanged, "on its way");
     h.wait(20);
-    assert_eq!(wire.resent(), vec![command; tries]);
+    assert_eq!(delivery(&h, local), Some(Delivery::Sending), "held");
+    assert!(texts(&h, general).is_empty(), "nothing heard back");
+    // The gap waits its grace, then is filled: the message, with its key.
+    h.wait(u64::try_from(kizuna_client_engine::GAP_GRACE.as_millis()).unwrap() + 400);
     assert_eq!(delivery(&h, local), None, "the message now");
     assert_eq!(texts(&h, general), [(1, "once".to_owned())]);
-    // Posted once: the next message is the second.
+    let id = h.messages().get(general)[0].id;
+    let sent = Notice::Sent {
+        channel: general,
+        local,
+        id,
+    };
+    assert!(h.notices.contains(&sent));
+    assert_eq!(wire.resent(), [command], "once, under its key, before");
+
+    // Settled: the next send to the channel goes at once, nothing held
+    // behind the policy's retries of the first.
+    let went = sends(&wire);
     posted_as(send(&mut h, team, general, "next"));
+    assert_eq!(sends(&wire), went + 1, "at once");
     h.wait(20);
     assert_eq!(
         texts(&h, general),
-        [(1, "once".to_owned()), (2, "next".to_owned())]
+        [(1, "once".to_owned()), (2, "next".to_owned())],
+        "the first posted once"
+    );
+
+    h.wait(10_000);
+    assert_eq!(wire.resent(), [command], "never sent again");
+    assert!(h.replied(command).is_none(), "nor answered to anyone");
+    assert_eq!(delivery(&h, local), None);
+    assert_eq!(
+        h.notices.iter().filter(|n| **n == sent).count(),
+        1,
+        "landed once"
+    );
+    assert!(
+        !h.all_said().iter().any(|(said, _)| said == NOT_SENT),
+        "never said it failed"
+    );
+    assert_eq!(
+        h.handle(Intent::RetryMessage { local }),
+        Outcome::Unchanged,
+        "nothing to Retry"
     );
 }
 

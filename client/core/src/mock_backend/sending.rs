@@ -1,5 +1,6 @@
 //! Sending as the server does (6.1, 7.2, 9.3, 9.5, 10.4): once per command
-//! id, checked, sequenced, then pushed to the subscribers with the head.
+//! id, checked, sequenced, then pushed to the subscribers with the head;
+//! the mock person's copies, pushed or read, name the send's key (O7).
 //! A reply's original must be in the channel and comes with its push; a
 //! thread reply moves its summary on and may go to the channel too; a
 //! forum takes a new post's first message only; slow mode and held words
@@ -18,8 +19,8 @@ use super::messaging::new_id;
 use crate::backend::messaging::limits;
 use crate::backend::{
     ApiError, ChannelId, ChatMessage, CommandId, ErrorCode, ForumPost, HeldMessage, HeldStatus,
-    LastMessage, MessageKind, MessagingReply, NewPost, PersonId, Push, SendOptions, Thread,
-    ThreadSummary, WorkspaceId, messages,
+    IdempotencyKey, LastMessage, MessageKind, MessagingReply, NewPost, PersonId, Push, SendOptions,
+    Thread, ThreadSummary, WorkspaceId, messages,
 };
 use crate::mock::ME_ID;
 
@@ -80,7 +81,12 @@ impl MockBackend {
         let message = self.post(target, place.workspace, kind, |m| {
             m.reply_to = options.reply_to;
         });
-        self.deliver(&message, place.workspace, quoted);
+        // The mock person's copy names the send (O7).
+        let key = key_of(id);
+        self.kept.send_keys.insert(message.id, key);
+        let mut mine = message.clone();
+        mine.send_key = Some(key);
+        self.deliver(&mine, place.workspace, quoted);
         if options.new_post.is_some() {
             self.first_of_post(channel, &message);
         }
@@ -99,6 +105,15 @@ impl MockBackend {
         };
         self.sent.insert(id, reply.clone());
         Ok(reply)
+    }
+
+    /// `list` as the mock person reads it (a page, a resync): the messages
+    /// their sends wrote name those sends' keys (O7).
+    pub(super) fn with_send_keys(&self, mut list: Vec<ChatMessage>) -> Vec<ChatMessage> {
+        for m in &mut list {
+            m.send_key = self.kept.send_keys.get(&m.id).copied();
+        }
+        list
     }
 
     /// Writes a message by the mock person in `channel`, `change` made to
@@ -303,6 +318,13 @@ impl MockBackend {
         self.kept.held.push(held);
         reply
     }
+}
+
+/// The idempotency key command `id` goes with
+/// ([`Backend::key`](crate::backend::Backend::key)): the mock keeps each
+/// send by its id.
+pub(super) fn key_of(id: CommandId) -> IdempotencyKey {
+    IdempotencyKey(u128::from(id).to_be_bytes())
 }
 
 /// `author` first among the last few writers, at most the contract's

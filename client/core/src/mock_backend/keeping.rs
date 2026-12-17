@@ -16,8 +16,8 @@ use super::messaging::new_id;
 use crate::backend::messaging::limits;
 use crate::backend::{
     ApiError, ChannelId, Draft, DraftChange, DraftHead, DraftUpdate, ErrorCode, HeldMessage,
-    MessageId, MessageRevision, MessagingReply, PersonId, SavedChange, SavedEntry, SavedItem,
-    SavedPage, SavedQuery, SavedUpdate, ScheduledId, ScheduledMessage, ScheduledStatus,
+    IdempotencyKey, MessageId, MessageRevision, MessagingReply, PersonId, SavedChange, SavedEntry,
+    SavedItem, SavedPage, SavedQuery, SavedUpdate, ScheduledId, ScheduledMessage, ScheduledStatus,
     ThreadSummary, check_send_at, messages,
 };
 
@@ -46,6 +46,9 @@ pub(super) struct Kept {
     pub(super) held: Vec<HeldMessage>,
     /// Words that hold a message for review ([`MockBackend::hold_words`]).
     pub(super) hold_words: Vec<String>,
+    /// The keys the mock person's sends went with, by the message each
+    /// wrote (O7: their own copies name them).
+    pub(super) send_keys: HashMap<MessageId, IdempotencyKey>,
 }
 
 /// The server's words for a message that isn't there.

@@ -8,6 +8,35 @@ use uuid::Uuid;
 
 use super::{Push, Sessions};
 
+/// A new message's pushes (O7): `all` for everyone, but `own` for its
+/// author's sessions (their copy carries the send's idempotency key, which
+/// nobody else's may).
+#[derive(Debug, Clone, Copy)]
+pub struct Copies<'a> {
+    pub all: &'a Push,
+    /// The author, and their copy.
+    pub own: Option<(Uuid, &'a Push)>,
+}
+
+impl<'a> Copies<'a> {
+    /// `push` for everyone alike.
+    #[must_use]
+    pub fn same(push: &'a Push) -> Self {
+        Self {
+            all: push,
+            own: None,
+        }
+    }
+
+    /// What `principal`'s sessions get.
+    pub(super) fn of(self, principal: Uuid) -> &'a Push {
+        match self.own {
+            Some((author, own)) if author == principal => own,
+            _ => self.all,
+        }
+    }
+}
+
 impl Sessions {
     /// The kizuna sessions of `principal` with a connection open here.
     #[must_use]
@@ -105,12 +134,12 @@ impl Sessions {
 
     /// A new message in `channel` (slice 6.1), in one pass over the
     /// sessions here: to those of `listeners` (the people who may see
-    /// it) `message` if they subscribed to the channel, then `head`
-    /// either way. A session subscribed whose person isn't a listener
-    /// (since lost `see`: banned, a role removed, the channel made
-    /// private) gets nothing. The channel's head (from `head.at`) is noted
-    /// for heartbeats.
-    pub fn publish(&self, channel: Uuid, listeners: &[Uuid], message: &Push, head: &Push) {
+    /// it) `message` if they subscribed to the channel (its author their
+    /// own copy, O7), then `head` either way. A session subscribed whose
+    /// person isn't a listener (since lost `see`: banned, a role removed,
+    /// the channel made private) gets nothing. The channel's head (from
+    /// `head.at`) is noted for heartbeats.
+    pub fn publish(&self, channel: Uuid, listeners: &[Uuid], message: Copies<'_>, head: &Push) {
         let mut table = self.table();
         if let Some(at) = head.at {
             let known = table.heads.entry(at.channel).or_default();
@@ -121,9 +150,11 @@ impl Sessions {
         }
         let who: HashSet<Uuid> = listeners.iter().copied().collect();
         for entry in table.sessions.values_mut() {
-            if entry.caller.is_some_and(|c| who.contains(&c.principal)) {
+            if let Some(c) = entry.caller
+                && who.contains(&c.principal)
+            {
                 if entry.channels.contains(&channel) {
-                    entry.push(message);
+                    entry.push(message.of(c.principal));
                 }
                 entry.push(head);
             }

@@ -41,6 +41,7 @@ use super::once::{self, Key};
 use super::{Error, MALFORMED, Workspaces, unavailable};
 
 pub use super::posted::Posted;
+pub(super) use super::posted::published;
 
 #[path = "send_write.rs"]
 mod write;
@@ -348,6 +349,7 @@ impl Workspaces {
         let quoted = self.quote(written.quoted.take()).await;
         let mut posted = published(written);
         posted.quoted = quoted;
+        posted.key = idem.map(|k| k.id);
         if let Some(replied) = replied {
             if let (Some(post), Some(t)) = (&new_post, &thread) {
                 let first = &posted.message;
@@ -425,82 +427,6 @@ impl Workspaces {
             channel_id: bytes(channel),
             ..contract::MessageSent::default()
         }))
-    }
-}
-
-/// A committed message as the contract carries it (its quote, if a reply,
-/// is the caller's to add: [`Workspaces::send_message_once`]).
-pub(super) fn published(w: Written) -> Posted {
-    let created_at_ms = created_ms(w.id);
-    let sent_from_thread_id = match &w.content {
-        Content::Body { from_thread, .. } => from_thread.map(bytes).unwrap_or_default(),
-        Content::System(_) => Vec::new(),
-    };
-    let (kind, body, system, reply_to_id, mentions) = match w.content {
-        Content::Body {
-            body,
-            reply_to,
-            mentions,
-            ..
-        } => (
-            if reply_to.is_some() {
-                contract::MessageKind::Reply
-            } else {
-                contract::MessageKind::Default
-            },
-            Some(body),
-            None,
-            reply_to.map(bytes).unwrap_or_default(),
-            mentions,
-        ),
-        Content::System(e) => (
-            contract::MessageKind::System,
-            None,
-            Some(e),
-            Vec::new(),
-            Mentions::default(),
-        ),
-    };
-    let seq = u64::try_from(w.head.last_seq).unwrap_or(0);
-    let mut message = contract::ChatMessage {
-        channel_id: bytes(w.channel),
-        id: bytes(w.id),
-        seq,
-        author_id: bytes(w.author),
-        kind: kind.into(),
-        body,
-        system,
-        created_at_ms,
-        unreadable: false,
-        reply_to_id,
-        sent_from_thread_id,
-        ..contract::ChatMessage::default()
-    };
-    super::mentions::set(&mut message, &mentions);
-    let head = contract::ChannelHeadAdvanced {
-        workspace_id: w.workspace.map(bytes).unwrap_or_default(),
-        channel_id: bytes(w.channel),
-        last_seq: seq,
-        last_message_seq: u64::try_from(w.head.last_message_seq).unwrap_or(0),
-        last_message_id: bytes(w.id),
-        last_message_at_ms: created_at_ms,
-        pin_count: u32::try_from(w.head.pin_count).unwrap_or(0),
-    };
-    Posted {
-        message,
-        quoted: None,
-        head,
-        workspace: w.workspace,
-        channel: w.channel,
-        mentioned: Vec::new(),
-        told: Vec::new(),
-        alerts: Vec::new(),
-        broad: false,
-        urgent: false,
-        thread: None,
-        also: None,
-        created: None,
-        next_post_at_ms: 0,
     }
 }
 

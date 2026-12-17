@@ -39,7 +39,7 @@ impl TestDb {
             .connect_with(admin.clone().database(&name))
             .await
             .expect("connect to the test database");
-        assert_eq!(pending_migrations(&pool).await.unwrap(), [1, 2, 3]);
+        assert_eq!(pending_migrations(&pool).await.unwrap(), [1, 2, 3, 4]);
         migrate(&pool).await.unwrap();
         migrate(&pool).await.unwrap();
         assert!(pending_migrations(&pool).await.unwrap().is_empty());
@@ -184,6 +184,40 @@ async fn a_send_stores_its_message() {
             .is_err()
     );
     drop(tx);
+    db.drop().await;
+}
+
+/// O7: the keys a person's sends went with, found by the messages they
+/// wrote; never for another person, nor a command that wrote none.
+#[tokio::test]
+async fn sends_are_found_by_the_messages_they_wrote() {
+    let Some(db) = TestDb::new().await else {
+        return;
+    };
+    let (ada, bo) = (Uuid::now_v7(), Uuid::now_v7());
+    let (key, message, other) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    let mut tx = db.pool.begin().await.unwrap();
+    let wrote = Some((Uuid::now_v7(), message));
+    claim(&mut tx, &asked(ada, key, SEND), wrote).await.unwrap();
+    claim(&mut tx, &asked(ada, other, CREATE), None)
+        .await
+        .unwrap();
+    record(&mut tx, &asked(ada, other, CREATE), b"x")
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let idem = Idempotency::new(db.pool.clone());
+    assert_eq!(
+        idem.sent_with(ada, &[Uuid::now_v7(), message, other])
+            .await
+            .unwrap(),
+        [(message, key)]
+    );
+    assert!(
+        idem.sent_with(bo, &[message]).await.unwrap().is_empty(),
+        "never another person's"
+    );
+    assert!(idem.sent_with(ada, &[]).await.unwrap().is_empty());
     db.drop().await;
 }
 

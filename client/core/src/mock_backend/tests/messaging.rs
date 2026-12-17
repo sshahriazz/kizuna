@@ -67,6 +67,8 @@ fn messages_are_sent_sequenced_and_pushed_to_subscribers() {
         (&m.id, m.seq, m.text(), m.author_id),
         (sent, 2, Some("again"), crate::mock::ME_ID)
     );
+    assert!(m.send_key.is_some(), "yours: it names your send (O7)");
+    assert_eq!(m.send_key, b.key(id));
     // Sent again with the same id: the same answer, nothing posted.
     let t = Moment::ZERO;
     b.dispatch(id, say(general, "again"), t);

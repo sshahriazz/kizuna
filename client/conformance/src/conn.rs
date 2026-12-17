@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 use kizuna_client_core::backend::{
     AccessCommand, AccessReply, ApiError, Backend, BackendError, Command, CommandId,
     ConversationCommand, ConversationReply, DirectoryCommand, DirectoryReply, ErrorCode, Event,
-    IdentityCommand, IdentityReply, Lifecycle, MessagingCommand, MessagingReply, Moment, Push,
-    Reply, SessionStart, SignedOutReason,
+    IdempotencyKey, IdentityCommand, IdentityReply, Lifecycle, MessagingCommand, MessagingReply,
+    Moment, Push, Reply, SessionStart, SignedOutReason,
 };
 
 use crate::check::{Failure, is_refusal};
@@ -265,6 +265,14 @@ impl Conn {
         let now = self.now();
         self.backend.resend(id, command.clone(), now);
         self.answer(id, &command)
+    }
+
+    /// The idempotency key command `id` went with ([`Backend::key`]): the
+    /// one the server names on the sender's own copies of a send's
+    /// message (O7).
+    #[must_use]
+    pub fn key(&self, id: CommandId) -> Option<IdempotencyKey> {
+        self.backend.key(id)
     }
 
     fn answer(&mut self, id: CommandId, command: &Command) -> Result<Answer, Failure> {

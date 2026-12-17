@@ -1,16 +1,21 @@
 //! Messaging's commands: subscribing to channels, sending, pages of
-//! history, and what changed since (resync).
+//! history, and what changed since (resync); the sender's own copies of
+//! a message naming the send's idempotency key (O7).
 
 use kizuna_client_core::backend::{
-    ChannelCursor, ChannelDelta, ChannelDeltas, ChannelId, ErrorCode, History, HistoryAnchor,
-    MessagingCommand, MessagingReply, Push, Reply,
+    ChannelCursor, ChannelDelta, ChannelDeltas, ChannelId, ChatMessage, ErrorCode, History,
+    HistoryAnchor, IdempotencyKey, MessageId, MessagingCommand, MessagingReply, Push, Reply,
+    WorkspaceKind,
 };
 use kizuna_contract_messaging as messaging;
 
-use super::{general_of_a_team, numbered, say, send, subscribe, unknown};
+use super::{
+    channel_named, channels, create, general_of_a_team, invite_link, numbered, say, send,
+    subscribe, unknown,
+};
 use crate::Failure;
 use crate::world::World;
-use crate::{Scenario, same, want};
+use crate::{Scenario, ensure, same, want};
 
 pub(super) const SCENARIOS: &[Scenario] = &[
     Scenario {
@@ -32,6 +37,15 @@ pub(super) const SCENARIOS: &[Scenario] = &[
         name: "fetch_channel_deltas",
         covers: &[messaging::FETCH_CHANNEL_DELTAS],
         run: fetch_channel_deltas,
+    },
+    Scenario {
+        name: "own_copies_name_the_send",
+        covers: &[
+            messaging::SEND_MESSAGE,
+            messaging::FETCH_HISTORY,
+            messaging::FETCH_CHANNEL_DELTAS,
+        ],
+        run: own_copies_name_the_send,
     },
 ];
 
@@ -272,4 +286,88 @@ fn fetch_channel_deltas(w: &mut dyn World) -> Result<(), Failure> {
         ErrorCode::Invalid,
         messaging::TOO_MANY_CHANNELS,
     )
+}
+
+/// Each message's id and the send key it names, in order.
+fn named(list: &[ChatMessage]) -> Vec<(MessageId, Option<IdempotencyKey>)> {
+    list.iter().map(|m| (m.id, m.send_key)).collect()
+}
+
+/// What [`named`] gives when only `mine` names a key: `key`.
+fn only_mine(
+    list: &[ChatMessage],
+    mine: MessageId,
+    key: IdempotencyKey,
+) -> Vec<(MessageId, Option<IdempotencyKey>)> {
+    list.iter()
+        .map(|m| (m.id, (m.id == mine).then_some(key)))
+        .collect()
+}
+
+/// O7: the person's own copies of a message they sent name the send's
+/// idempotency key, pushed and when read (a page, a resync, a change):
+/// what lands a send whose every answer was lost. Someone else's message
+/// never names one.
+fn own_copies_name_the_send(w: &mut dyn World) -> Result<(), Failure> {
+    let me = w.my_id();
+    let team = create(w, "Keys", WorkspaceKind::Team)?;
+    let general = channel_named(&channels(w, team.id)?, "general")?;
+    let link = invite_link(w, team.id)?;
+    w.me().messaging(subscribe(vec![general]))?;
+    let (command, answer) = w.me().ask_with_id(send(general, "mine"))?;
+    let mine = want!(
+        answer,
+        Ok(Reply::Messaging(MessagingReply::MessageSent { id, .. })) => id
+    );
+    let Some(key) = w.me().key(command) else {
+        return Err(Failure::new("the send went without a key"));
+    };
+    let pushed = w.me().expect_push("message_posted, mine", |p| match p {
+        Push::MessagePosted(m, _) if m.id == mine => Some(m.send_key),
+        _ => None,
+    })?;
+    same!(
+        pushed,
+        Some(key),
+        "pushed: the sender's copy names the send"
+    );
+    // Someone else posts: their message, pushed, names nothing.
+    let them = w.mentions_me(team.id, &link.code, general)?;
+    let theirs = w.me().expect_push("message_posted, theirs", |p| match p {
+        Push::MessagePosted(m, _) if m.author_id == them.id => Some(m.send_key),
+        _ => None,
+    })?;
+    same!(theirs, None, "pushed: someone else's names nothing");
+
+    let page = history(w, general, HistoryAnchor::Latest, 10)?;
+    ensure!(
+        page.messages.iter().any(|m| m.author_id != me),
+        "someone else's message in the page"
+    );
+    same!(
+        named(&page.messages),
+        only_mine(&page.messages, mine, key),
+        "a page: the sender's copy names the send, no other"
+    );
+    let got = deltas(w, vec![cursor(general, 0, true)])?;
+    let all = want!(got.channels.as_slice(), [d] => d.messages.clone());
+    same!(
+        named(&all),
+        only_mine(&all, mine, key),
+        "a resync: the sender's copy names the send, no other"
+    );
+    // Changed since: as it is now, still naming the send.
+    w.me().messaging(MessagingCommand::EditMessage {
+        channel: general,
+        message: mine,
+        text: "mine!".into(),
+    })?;
+    let got = deltas(w, vec![cursor(general, page.last_seq, true)])?;
+    let updated = want!(got.channels.as_slice(), [d] => d.updated.clone());
+    same!(
+        named(&updated),
+        [(mine, Some(key))],
+        "a change: the sender's copy names the send"
+    );
+    Ok(())
 }

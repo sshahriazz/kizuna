@@ -2,8 +2,8 @@
 //! wire.
 
 use kizuna_client_core::backend::{
-    ChannelHead, ChatMessage, History, HistoryAnchor, MessageKind, MessagingCommand,
-    MessagingReply, SendOptions,
+    ChannelHead, ChatMessage, History, HistoryAnchor, IdempotencyKey, MessageKind,
+    MessagingCommand, MessagingReply, SendOptions,
 };
 use kizuna_contract_envelope::{Any, Body, Error, Message as _};
 
@@ -179,6 +179,16 @@ fn messages_are_read_from_the_wire() {
         posted(joined),
         Some(Push::MessagePosted(m, None)) if m.kind == MessageKind::Joined
     ));
+    // Your own copy names your send (O7); a key of another length is none.
+    let send_key = |key: &[u8]| match posted(messaging::ChatMessage {
+        idempotency_key: key.to_vec(),
+        ..wire_message.clone()
+    }) {
+        Some(Push::MessagePosted(m, _)) => m.send_key,
+        other => panic!("posted, got {other:?}"),
+    };
+    assert_eq!(send_key(&[6; 16]), Some(IdempotencyKey([6; 16])));
+    assert_eq!(send_key(&[6; 3]), None);
     // What this build can't show is skipped.
     for unknown in [
         messaging::ChatMessage {

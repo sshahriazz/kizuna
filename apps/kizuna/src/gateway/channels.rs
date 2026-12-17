@@ -12,7 +12,9 @@
 //!   ([`crate::workspaces::Workspaces::listeners`]: members among them, and
 //!   for a private channel those whose check says so). Each listener's
 //!   subscribed connections get `messaging.message_posted` (the sender's
-//!   included: the client keeps one copy per id), and all their
+//!   included: the client keeps one copy per id; theirs alone carries the
+//!   send's idempotency key, O7, so their app knows its send landed even
+//!   when every answer to it was lost), and all their
 //!   connections `messaging.channel_head_advanced`, for unread. Its cost
 //!   follows the people connected here, not the workspace's size.
 //! - A reply in a thread (9.3) goes the same way to the thread's
@@ -56,7 +58,7 @@ mod changes;
 pub use changes::{deliver_change, deliver_reaction};
 
 use super::presence::Presence;
-use super::registry::{At, Push, Sessions};
+use super::registry::{At, Copies, Push, Sessions};
 use crate::workspaces::{CardsChanged, PinUpdate, Posted, ThreadBegun, Workspaces};
 use kizuna_contract_messaging::{self as messaging, Message as _};
 
@@ -211,16 +213,33 @@ impl<'p> Plan<'p> {
             channel: self.posted.channel,
             seq: self.posted.message.seq,
         });
-        let message = Push {
-            at,
-            kind: messaging::MESSAGE_POSTED,
-            payload: Arc::from(
-                messaging::MessagePosted {
-                    message: Some(self.posted.message.clone()),
-                    quoted: self.posted.quoted.clone(),
-                }
-                .encode_to_vec(),
-            ),
+        let posted = |key: Option<uuid::Uuid>| {
+            let mut message = self.posted.message.clone();
+            if let Some(key) = key {
+                message.idempotency_key = key.as_bytes().to_vec();
+            }
+            Push {
+                at,
+                kind: messaging::MESSAGE_POSTED,
+                payload: Arc::from(
+                    messaging::MessagePosted {
+                        message: Some(message),
+                        quoted: self.posted.quoted.clone(),
+                    }
+                    .encode_to_vec(),
+                ),
+            }
+        };
+        let message = posted(None);
+        // Its author's copy names the send that wrote it (O7); nobody
+        // else's may.
+        let author = uuid::Uuid::from_slice(&self.posted.message.author_id).ok();
+        let own = author
+            .zip(self.posted.key)
+            .map(|(author, key)| (author, posted(Some(key))));
+        let copies = Copies {
+            all: &message,
+            own: own.as_ref().map(|(author, push)| (*author, push)),
         };
         let head = Push {
             at,
@@ -228,13 +247,13 @@ impl<'p> Plan<'p> {
             payload: Arc::from(self.posted.head.encode_to_vec()),
         };
         match &self.posted.thread {
-            None => sessions.publish(self.posted.channel, &self.listeners, &message, &head),
+            None => sessions.publish(self.posted.channel, &self.listeners, copies, &head),
             // A thread reply (9.3): its message to the thread's subscribers,
             // its head only to its followers (it never makes the channel
             // unread), and the thread's new summary to the channel's
             // subscribers (who may see the thread: the same people).
             Some(summary) => {
-                sessions.publish_to_subscribed(self.posted.channel, &self.listeners, &message);
+                sessions.publish_copies_to_subscribed(self.posted.channel, &self.listeners, copies);
                 sessions.publish_head(&self.followers, &head);
                 if let Ok(parent) = uuid::Uuid::from_slice(&summary.channel_id) {
                     let updated = messaging::threads::ThreadUpdated {
