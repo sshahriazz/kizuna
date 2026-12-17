@@ -15,6 +15,7 @@
 //!   `splitter_collapse_fraction` of its minimum it collapses; a double click restores the
 //!   default width.
 //! - [`PaneHeader`]: a pane's heading row: leading control, title, count, subtitle, actions.
+//! - [`WorkspaceHead`]: the sidebar's head, the workspace's name as the workspace menu's button.
 //! - [`ToggleSidebar`] (⌘⇧D) and [`ToggleRightPanel`] (⌘.) ([`shortcuts`]), registered by the
 //!   kit's `init`.
 //!
@@ -25,6 +26,7 @@ mod header;
 mod motion;
 mod pane;
 mod splitter;
+mod workspace_head;
 
 use gpui::{App, actions};
 
@@ -33,6 +35,7 @@ pub use header::{PaneHeader, TitleKind, pane_header};
 pub use motion::{PaneFrame, PaneMotion};
 pub use pane::{Pane, PaneFill, Side};
 pub use splitter::{Edge, OnResize, Splitter, dragged, nudged, splitter};
+pub use workspace_head::{WorkspaceHead, workspace_head};
 
 use crate::shortcuts::Shortcut;
 

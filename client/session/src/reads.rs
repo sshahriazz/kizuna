@@ -24,6 +24,13 @@ impl Session {
         &self.engine
     }
 
+    /// The server's address (`https://chat.example.org`, no trailing `/`),
+    /// for links people share (an invite link); `None` in the simulation.
+    #[must_use]
+    pub fn server_url(&self) -> Option<&str> {
+        self.host.base_url.as_deref()
+    }
+
     /// Messages per channel (the open one and the recently opened), the
     /// subscriptions, channel heads, and your messages on their way.
     #[must_use]

@@ -1,0 +1,20 @@
+[package]
+name = "kizuna-feature-workspaces"
+description = "Kizuna's workspaces, live (S12): create a workspace or join one with an invite, the workspace menu on the sidebar's head, inviting people (a link to share and personal invites) and leaving. Logic in kizuna-client-view's workspaces models; drawing in kizuna-ui-kit."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+# The intents the screens send (leave, invite, your rights).
+kizuna-client-engine.workspace = true
+# The workspaces' view models and the invite dialog's state (S12).
+kizuna-client-view.workspace = true
+# The engine driven from GPUI: topics, intents, replies.
+kizuna-session.workspace = true
+kizuna-ui-kit.workspace = true
+
+[lints]
+workspace = true

@@ -74,6 +74,13 @@ impl CopyField {
         &self.field
     }
 
+    /// The Copy button's Tab stop (where focus goes as a new value arrives by a button that
+    /// is gone).
+    #[must_use]
+    pub const fn button_focus(&self) -> &FocusHandle {
+        &self.button
+    }
+
     /// Shows `value` instead (a new invite link).
     pub fn set_value(&mut self, value: &str, cx: &mut Context<Self>) {
         self.field.update(cx, |f, cx| {

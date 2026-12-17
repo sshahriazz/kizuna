@@ -101,6 +101,8 @@
 //! - [`dms`]: DMs and groups (S8): [`DmListModel`] (the sidebar's section
 //!   and the DM list), [`DmBadgeModel`] (the rail tile's count),
 //!   [`DmHeaderModel`] and the new-DM [`Picker`].
+//! - [`workspaces`]: create, join, the workspace menu, invites and leaving
+//!   (S12).
 //!
 //! [`Engine`]: kizuna_client_engine::Engine
 //! [`Topic`]: kizuna_client_engine::Topic
@@ -116,6 +118,7 @@ mod model;
 mod role;
 pub mod shell;
 mod window;
+pub mod workspaces;
 
 #[cfg(test)]
 mod tests;

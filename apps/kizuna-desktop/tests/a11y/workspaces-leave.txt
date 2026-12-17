@@ -1,0 +1,4 @@
+AlertDialog "Leave acme?" · focusable
+  Label "You'll need a new invite to come back."
+  Button "Cancel" · focusable
+  Button "Leave workspace" · focusable

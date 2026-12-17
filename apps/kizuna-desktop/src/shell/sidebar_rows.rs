@@ -1,10 +1,11 @@
-//! The sidebar's rows, drawn from its models: the workspace's name, the Inbox and Threads
-//! shortcuts, the channel tree (categories and channels, docs/04 §9.5 "Sidebar" and §11.3
-//! "Tree") with the Direct messages section after them (its rows are the DM feature's), the
-//! list's note (loading, a failure with Retry, empty), and the account strip.
+//! The sidebar's rows, drawn from its models: the Inbox and Threads shortcuts, the channel
+//! tree (categories and channels, docs/04 §9.5 "Sidebar" and §11.3 "Tree") with the Direct
+//! messages section after them (its rows are the DM feature's), the list's note (loading, a
+//! failure with Retry, empty), and the account strip. The head is
+//! `kizuna_feature_workspaces::SidebarHead` (S12).
 //!
 //! What the sample shows and the server can't do yet is shown, disabled, saying why (§9.8):
-//! the workspace menu, your presence and status (S11).
+//! your presence and status (S11).
 //!
 //! **Not in docs/04 yet**: the account strip's Sign out button (`logout`), so every platform
 //! can sign out with a channel open until the presence picker (§9.9, S11) holds "Sign out".
@@ -13,12 +14,11 @@ use gpui::{Context, FocusHandle};
 use kizuna_client_view::Glyph;
 use kizuna_client_view::channel_list::{CategoryRow, ChannelRow, Note};
 use kizuna_ui_kit::avatar::{AvatarSize, Person, Presence, avatar_button};
-use kizuna_ui_kit::button::{ButtonStyle, Popup, button, icon_button};
+use kizuna_ui_kit::button::{ButtonStyle, Popup, button};
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::list_item::{ChannelKind, RowRole, nav_item, section_header};
 use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::press::{Politeness, live};
-use kizuna_ui_kit::shell::pane_header;
 use kizuna_ui_kit::text::{self, Emphasis, muted, toned};
 
 use super::nav::Place;
@@ -36,38 +36,11 @@ const fn kind_of(glyph: Glyph) -> ChannelKind {
 
 /// The Direct messages section's name (the DM models' region).
 pub const DMS: &str = kizuna_client_view::dms::REGION;
-/// Why the workspace menu is disabled.
-const MENU_SOON: &str = "The workspace menu is coming soon.";
 /// Why your avatar (the presence picker) is disabled, and the status line until then.
 const PRESENCE_SOON: &str = "Your presence and status are coming soon.";
 const STATUS_SOON: &str = "Status coming soon";
 /// The account strip's Sign out button's name.
 const SIGN_OUT: &str = "Sign out";
-
-/// The sidebar's head, as tall as the pane header (docs/04 §9.5 "Sidebar"): the workspace's
-/// name as its heading, in `title`, then the chevron the workspace menu opens from (S12): a
-/// menu button, disabled, saying why. Empty, it keeps its height.
-pub fn head(name: Option<&str>, cx: &App) -> AnyElement {
-    match name {
-        Some(name) => pane_header("sidebar-workspace", name.to_owned(), 2)
-            .child(
-                icon_button("sidebar-workspace-menu", Icon::Chevron, "Workspace menu")
-                    .popup(Popup::Menu)
-                    .disabled(true)
-                    .reason(MENU_SOON),
-            )
-            .into_any_element(),
-        None => {
-            let theme = cx.theme();
-            div()
-                .flex_none()
-                .h(theme.layout.header)
-                .border_b(theme.line.divider)
-                .border_color(theme.colors.border_subtle)
-                .into_any_element()
-        }
-    }
-}
 
 /// A shortcut to a place that isn't a channel (Inbox, Threads), with its count when there is
 /// one above zero (the Inbox's unread notifications).

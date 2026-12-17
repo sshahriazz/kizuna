@@ -1,0 +1,7 @@
+Menu "Workspace menu" · focusable
+  MenuItem "Invite people" · focusable
+  MenuItem "Create channel" · focusable
+  MenuItem "Create category" · focusable
+  MenuItem "Workspace settings" · focusable
+  MenuItem "Notification settings" · focusable
+  MenuItem "Leave workspace" · focusable

@@ -1,6 +1,7 @@
 //! The main pane's content. An open channel or DM shows its messages (S4: the channel screen, a
 //! cached region of its own); Direct messages, the DM list (S8, a cached region too); the Inbox,
-//! its notifications (S10, cached the same way, opening a notification where it happened). Any
+//! its notifications (S10, cached the same way, opening a notification where it happened);
+//! "Create a workspace", its page (S12, cached the same way, opening what it makes or joins). Any
 //! other place: who is signed in (or that this is the sample) over a line saying messages open
 //! here when a channel is open, or, for a place whose screen isn't built, what it will do
 //! (docs/04 §9.8), then Sign out (also in the app menu and the sidebar's account strip, which
@@ -19,6 +20,7 @@ use gpui::{
 use kizuna_feature_dms::{DmListScreen, DmsEvent};
 use kizuna_feature_inbox::{InboxEvent, InboxScreen};
 use kizuna_feature_messaging::ChannelScreen;
+use kizuna_feature_workspaces::{NewWorkspaceEvent, NewWorkspaceScreen};
 use kizuna_session::{ChannelId, Observed, Session, Topic, WorkspaceId, observe_topic, rendered};
 use kizuna_ui_kit::a11y;
 use kizuna_ui_kit::button::{ButtonStyle, button};
@@ -49,6 +51,8 @@ pub struct MainPane {
     dms: Option<(Entity<DmListScreen>, Subscription)>,
     /// The Inbox, while it is the place open, and where its notifications open.
     inbox: Option<(Entity<InboxScreen>, Subscription)>,
+    /// "Create a workspace" (S12): its page, and what opens the workspace it makes or joins.
+    new_workspace: Option<(Entity<NewWorkspaceScreen>, Subscription)>,
     nav: Entity<Nav>,
     sign_out: FocusHandle,
     retry: FocusHandle,
@@ -76,6 +80,7 @@ impl MainPane {
                 pane.place = place;
                 pane.open(place, workspace, cx);
                 pane.inbox(place == Some(Place::Inbox), cx);
+                pane.mount_new_workspace(cx);
                 cx.notify();
             }
         });
@@ -94,6 +99,7 @@ impl MainPane {
             channel: None,
             dms: None,
             inbox: None,
+            new_workspace: None,
             nav,
             sign_out: stop(cx),
             retry: stop(cx),
@@ -103,6 +109,7 @@ impl MainPane {
         };
         pane.open(place, workspace, cx);
         pane.inbox(place == Some(Place::Inbox), cx);
+        pane.mount_new_workspace(cx);
         pane
     }
 
@@ -126,6 +133,25 @@ impl MainPane {
             });
             (screen, opening)
         });
+    }
+
+    /// "Create a workspace" shows its page while it is the place; what it makes or joins opens.
+    fn mount_new_workspace(&mut self, cx: &mut Context<Self>) {
+        if self.place != Some(Place::NewWorkspace) {
+            self.new_workspace = None;
+            return;
+        }
+        if self.new_workspace.is_some() {
+            return;
+        }
+        let session = self.session.clone();
+        let screen = cx.new(|cx| NewWorkspaceScreen::new(session, cx));
+        let opened = cx.subscribe(&screen, |pane, _, event: &NewWorkspaceEvent, cx| {
+            let NewWorkspaceEvent::Opened(workspace) = *event;
+            pane.nav
+                .update(cx, |nav, cx| nav.open_workspace(workspace, cx));
+        });
+        self.new_workspace = Some((screen, opened));
     }
 
     /// Shows `place`: a channel's messages (of `workspace`) or a DM's, the DM list, or none; the
@@ -235,12 +261,14 @@ impl Render for MainPane {
             )
         });
         let refused = self.refused(window, cx);
-        let screen: Option<AnyView> = match (&self.channel, &self.dms, &self.inbox) {
-            (Some(channel), ..) => Some(channel.clone().into()),
-            (None, Some((list, _)), _) => Some(list.clone().into()),
-            (None, None, Some((inbox, _))) => Some(inbox.clone().into()),
-            (None, None, None) => None,
-        };
+        let screen: Option<AnyView> =
+            match (&self.channel, &self.dms, &self.inbox, &self.new_workspace) {
+                (Some(channel), ..) => Some(channel.clone().into()),
+                (None, Some((list, _)), ..) => Some(list.clone().into()),
+                (None, None, Some((inbox, _)), _) => Some(inbox.clone().into()),
+                (None, None, None, Some((page, _))) => Some(page.clone().into()),
+                (None, None, None, None) => None,
+            };
         if let Some(screen) = screen {
             let space = &cx.theme().space;
             let notices: Vec<AnyElement> = note

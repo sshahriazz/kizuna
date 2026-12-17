@@ -15,6 +15,7 @@ use gpui::{Context, Entity, FocusHandle, Subscription};
 use kizuna_client_view::channel_list::ChannelListRow;
 use kizuna_client_view::dms::{DmListArgs, DmListModel};
 use kizuna_client_view::{ChannelListArgs, ChannelListModel, Window as RowWindow};
+use kizuna_feature_workspaces::SidebarHead;
 use kizuna_session::{Feed, Intent, Observed, Session, Topic, observe_topic, rendered};
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
 use kizuna_ui_kit::icon::Icon;
@@ -40,6 +41,8 @@ pub struct Sidebar {
     dm_retry: FocusHandle,
     channels: Option<Feed<ChannelListModel>>,
     dms: Feed<DmListModel>,
+    /// The head: the workspace's name, the workspace menu's button (S12).
+    head: Entity<SidebarHead>,
     workspace_name: Option<String>,
     /// The signed-in person: their id (their avatar's colour) and name.
     account: Option<(String, String)>,
@@ -95,7 +98,13 @@ impl Sidebar {
             found: None,
         };
         let dm_list = Feed::new(&session, dm_args, dms, cx);
+        let workspace = nav.read(cx).workspace();
+        let head = {
+            let session = session.clone();
+            cx.new(|cx| SidebarHead::new(session, workspace, cx))
+        };
         let mut sidebar = Self {
+            head,
             session,
             nav,
             container,
@@ -140,6 +149,8 @@ impl Sidebar {
             let nav = self.nav.read(cx);
             (nav.workspace(), nav.place())
         };
+        self.head
+            .update(cx, |head, cx| head.set_workspace(workspace, cx));
         if let Some(workspace) = workspace {
             let args = ChannelListArgs {
                 workspace,
@@ -335,7 +346,7 @@ impl Render for Sidebar {
             .size_full()
             .flex()
             .flex_col()
-            .child(rows::head(self.workspace_name.as_deref(), cx))
+            .child(self.head.clone())
             .child(
                 scroller
                     .child(scroll_area("sidebar-scroll").child(list.child(tree).children(dm_note))),

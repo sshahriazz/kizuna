@@ -6,7 +6,7 @@ Window "Kizuna"
     Button "Discover communities" · focusable
   Navigation "Sidebar" · focusable
     Heading "acme" · level 2
-    Button "Workspace menu" · collapsed
+      Button "acme: workspace menu" · collapsed · focusable
     Button "Inbox" · focusable
     Button "Threads" · focusable
     Tree "Channels"

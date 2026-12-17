@@ -45,7 +45,7 @@ impl Place {
     ///
     /// **Not in docs/04 yet** (S2's wording, for a later copy pass), here and elsewhere in the
     /// shell:
-    /// - these three sentences;
+    /// - these two sentences;
     /// - the main pane's "Open a channel to read its messages here." while no channel is
     ///   open (`main_pane::NO_CHANNEL`);
     /// - the header's reasons: "The member list is coming soon.", "Pinned messages are coming
@@ -53,8 +53,8 @@ impl Place {
     ///   "Call" and "Details" labels;
     /// - the right panel's "Channel details are coming soon: its topic, members, pinned
     ///   messages and files." and "Close details";
-    /// - the sidebar's "Workspace menu" and "The workspace menu is coming soon.", and the
-    ///   account strip's "Your presence and status are coming soon." and "Status coming soon";
+    /// - the account strip's "Your presence and status are coming soon." and "Status coming
+    ///   soon";
     /// - the landmarks' names "Sidebar" and "Conversation", the splitters' "Sidebar width" and
     ///   "Details width", and the rail's "<the error>. Try again".
     #[must_use]
@@ -67,9 +67,8 @@ impl Place {
             Self::Discover => {
                 Some("Discovering communities is coming soon: find public ones to join.")
             }
-            Self::NewWorkspace => {
-                Some("Creating a workspace is coming soon: start one, or join with an invite.")
-            }
+            // S12's page: create one, or join with an invite.
+            Self::NewWorkspace => None,
         }
     }
 }

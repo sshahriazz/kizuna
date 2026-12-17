@@ -6,9 +6,11 @@
 
 mod body;
 mod inbox;
+mod invites;
 mod rules;
 mod shell;
 mod window;
+mod workspaces;
 
 use std::cell::RefCell;
 use std::collections::VecDeque;

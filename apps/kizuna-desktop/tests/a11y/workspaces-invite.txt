@@ -1,0 +1,23 @@
+Dialog "Invite people" · focusable
+  Button "Close" · keys Escape · focusable
+  Group "Share a link"
+    Heading "Share a link" · level 2
+    TextInput "Invite link" · focusable
+      TextRun "http://127.0.0.1:9/invite/8XK2-PQ7M-4D9R"
+    Button "Copy" · focusable
+    Label "Never expires · 0 / 25 uses"
+    Status "Anyone with the link can join."
+    ComboBox "Expires after: Never" · collapsed · focusable
+    ComboBox "Max uses: 25 uses" · collapsed · focusable
+    Button "Revoke link" · focusable
+  Group "Invite people on this server"
+    Heading "Invite people on this server" · level 2
+    Label "Type 2 to 64 characters of a name or @username."
+    TextInput "Invite by username" · focusable
+      TextRun "mei"
+    Button "Clear invite by username"
+    ListBox "People on this server" · focusable
+      ListBoxOption "Mei Chen" · 1 of 1
+    Button "Invite by email"
+  Button "Cancel" · focusable
+  Button "Send invites" · focusable

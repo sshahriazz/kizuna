@@ -1,0 +1,5 @@
+Group "Workspace head"
+  Heading "Kizuna Core" · level 2
+    Button "Kizuna Core: workspace menu" · collapsed
+  Heading "The design language working group" · level 2
+    Button "The design language working group: workspace menu" · collapsed

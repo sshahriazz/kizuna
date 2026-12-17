@@ -199,6 +199,7 @@ pub const COMPONENTS: &[Entry] = &[
     Entry::of::<crate::shell::Pane>(),
     Entry::of::<crate::shell::Splitter>(),
     Entry::of::<crate::shell::PaneHeader>(),
+    Entry::of::<crate::shell::WorkspaceHead>(),
     Entry::of::<crate::status::ConnectionBanner>(),
     Entry::of::<Scrollbar>(),
     Entry::of::<crate::scroll::ScrollArea>(),

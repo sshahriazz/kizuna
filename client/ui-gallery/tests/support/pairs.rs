@@ -212,6 +212,16 @@ pub const DECLARED: &[(&str, &[Pair])] = &[
         ],
     ),
     (
+        "Workspace head",
+        &[
+            // The workspace's name and the chevron after it.
+            text("text-primary", PAGE),
+            ui("text-muted", PAGE),
+            // The line under it.
+            decor("border-subtle", PAGE),
+        ],
+    ),
+    (
         "Scrollbar",
         &[
             // The scrolled lines.
