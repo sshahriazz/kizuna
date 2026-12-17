@@ -130,6 +130,7 @@ pub const EXEMPT: [&str; 1] = ["text-disabled"];
 pub const PAGE: &str = "bg-app";
 
 mod choices;
+mod composer;
 mod controls;
 mod editor_overlays;
 mod emoji;
@@ -424,6 +425,7 @@ pub fn declared() -> impl Iterator<Item = &'static (&'static str, &'static [Pair
         .chain(media::PAIRS)
         .chain(emoji::PAIRS)
         .chain(messages::PAIRS)
+        .chain(composer::PAIRS)
 }
 
 /// The pairs `component` declares.

@@ -10,9 +10,9 @@ use std::rc::Rc;
 use kizuna_client_core::backend::compliance::ExportFailure;
 use kizuna_client_core::backend::media::{MediaError, MediaFile, TransferFailure, UploadTicket};
 use kizuna_client_core::backend::{
-    AttachmentId, Backend, ChannelId, Command, CommandId, DataRequestId, Event, Id, IdempotencyKey,
-    Invite, Lifecycle, MOCK_EPOCH_MS, MessageId, MockBackend, Moment, PersonId, PersonalInvite,
-    Simulation, Status, Workspace, WorkspaceAbout, WorkspaceId, WorkspaceKind, WorkspaceVisibility,
+    Backend, ChannelId, Command, CommandId, DataRequestId, Event, Id, IdempotencyKey, Invite,
+    Lifecycle, MOCK_EPOCH_MS, MockBackend, Moment, PersonId, PersonalInvite, Simulation, Status,
+    Workspace, WorkspaceAbout, WorkspaceId, WorkspaceKind, WorkspaceVisibility,
 };
 use kizuna_client_core::mock::{ME_ID, person_id, person_with_id};
 use kizuna_contract_directory::invites::code_from;
@@ -309,17 +309,6 @@ impl World for MockWorld {
 
     fn download(&mut self, path: &str) -> Result<Vec<u8>, TransferFailure> {
         self.mock.borrow().download(path).map_err(refused)
-    }
-
-    fn send_files(
-        &mut self,
-        channel: ChannelId,
-        files: &[AttachmentId],
-    ) -> Result<MessageId, Failure> {
-        self.mock
-            .borrow_mut()
-            .send_files(channel, files)
-            .ok_or_else(|| Failure::new(format!("{files:?} couldn't go in {channel}")))
     }
 
     fn export_ready(&mut self, request: DataRequestId) -> Result<(), Failure> {

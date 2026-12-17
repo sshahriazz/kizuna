@@ -33,16 +33,22 @@
 //! fetches are answered with the server's state after every push left out.
 
 use std::collections::VecDeque;
+use std::pin::pin;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use kizuna_client_core::backend::{Event, Push, Status};
+use kizuna_client_core::backend::{CommandId, Event, Push, Status};
+use tokio::sync::Notify;
 
 use super::{FromConn, HANDOVER_LIMIT};
 
 /// The queue, shared by the socket thread ([`Handover::put`]) and the app
 /// ([`Handover::take`]).
 #[derive(Default)]
-pub(super) struct Handover(Mutex<Queue>);
+pub(super) struct Handover {
+    queue: Mutex<Queue>,
+    /// Everyone waiting for answers ([`Handover::answered`]), at each put.
+    put: Notify,
+}
 
 #[derive(Default)]
 struct Queue {
@@ -58,6 +64,30 @@ impl Handover {
     /// module docs).
     pub(super) fn put(&self, from: FromConn) {
         self.lock().put(from);
+        self.put.notify_waiters();
+    }
+
+    /// Ends once the answer to each of `ids` is handed over (as the app
+    /// quits, no take comes: they wait here).
+    pub(super) async fn answered(&self, ids: &[CommandId]) {
+        loop {
+            // Listening before looking: a put between the two still wakes.
+            let mut next = pin!(self.put.notified());
+            next.as_mut().enable();
+            if ids.iter().all(|id| self.holds_answer(*id)) {
+                return;
+            }
+            next.await;
+        }
+    }
+
+    /// Whether the answer to command `id` is handed over and not taken
+    /// yet (everything the server wrote before it is in by then, or left
+    /// out).
+    pub(super) fn holds_answer(&self, id: CommandId) -> bool {
+        self.lock().events.iter().any(|from| {
+            event(from).is_some_and(|e| matches!(e, Event::Reply(answered, _) if *answered == id))
+        })
     }
 
     /// For the app: everything handed over since the last take, oldest
@@ -71,7 +101,7 @@ impl Handover {
     /// Each change under the lock is one whole put or take, so a panic
     /// elsewhere while it was held leaves the queue as it should be.
     fn lock(&self) -> MutexGuard<'_, Queue> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.queue.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -124,15 +154,6 @@ fn is_round_trip(from: &FromConn) -> bool {
 
 #[cfg(test)]
 impl Handover {
-    /// Whether the answer to command `id` is handed over and not taken
-    /// yet (tests: everything the server wrote before it is in by then,
-    /// or left out).
-    pub(super) fn holds_answer(&self, id: kizuna_client_core::backend::CommandId) -> bool {
-        self.lock().events.iter().any(|from| {
-            event(from).is_some_and(|e| matches!(e, Event::Reply(answered, _) if *answered == id))
-        })
-    }
-
     /// The events handed over and not taken yet, as the socket thread put
     /// them (tests: what it made before the app's poll).
     pub(super) fn held(&self) -> Vec<Event> {

@@ -3,9 +3,9 @@
 //! messages, typing, drafts, a workspace's numbers and search.
 
 use kizuna_client_core::backend::{
-    ChannelCursor, ChannelId, Command, DraftChange, HeldId, HeldQuery, HistoryAnchor, MessageId,
-    MessagingCommand, ReactorsQuery, RevisionsQuery, SavedChange, SavedQuery, ScheduledId,
-    SearchQuery, SendOptions, WorkspaceId,
+    ChannelCursor, ChannelId, Command, DraftChange, Formatted, HeldId, HeldQuery, HistoryAnchor,
+    MessageId, MessagingCommand, ReactorsQuery, RevisionsQuery, SavedChange, SavedQuery,
+    ScheduledId, SearchQuery, SendOptions, WorkspaceId,
 };
 
 fn messaging(command: MessagingCommand) -> Command {
@@ -42,12 +42,19 @@ pub(crate) fn send_message(channel: ChannelId, text: String, options: SendOption
     })
 }
 
-/// `messaging.edit_message`.
-pub(crate) fn edit_message(channel: ChannelId, message: MessageId, text: String) -> Command {
+/// `messaging.edit_message`: `text` (checked), formatted as `formatted`
+/// when it is (F-C31).
+pub(crate) fn edit_message(
+    channel: ChannelId,
+    message: MessageId,
+    text: String,
+    formatted: Option<Formatted>,
+) -> Command {
     messaging(MessagingCommand::EditMessage {
         channel,
         message,
         text,
+        formatted,
     })
 }
 

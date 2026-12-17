@@ -24,14 +24,13 @@ use kizuna_client_conformance::{
 use kizuna_client_core::backend::compliance::ExportFailure;
 use kizuna_client_core::backend::media::{MediaFile, TransferFailure, UploadTicket};
 use kizuna_client_core::backend::{
-    AttachmentId, ChannelId, DataRequestId, DirectoryCommand, DirectoryReply, Id, MessageId,
-    PersonId, WorkspaceChange, WorkspaceId, WorkspaceKind,
+    ChannelId, DataRequestId, DirectoryCommand, DirectoryReply, Id, PersonId, WorkspaceChange,
+    WorkspaceId, WorkspaceKind,
 };
 use kizuna_client_host_native::{LiveBackend, compliance, media};
 use kizuna_contract_access::moderation;
 use kizuna_contract_compliance::{DATA_REQUEST_UPDATED, Message as _};
 use kizuna_contract_envelope::WS_PATH;
-use kizuna_contract_messaging as messaging;
 
 use super::DbNode;
 
@@ -389,36 +388,6 @@ impl World for LiveWorld {
         let stop = AtomicBool::new(false);
         media::download(&self.server.base, path, &mut read, 1 << 20, &stop)?;
         Ok(read)
-    }
-
-    fn send_files(
-        &mut self,
-        channel: ChannelId,
-        files: &[AttachmentId],
-    ) -> Result<MessageId, Failure> {
-        // What the app will send once it attaches files (F-C24): a
-        // message with its files.
-        let asked = messaging::SendMessage {
-            channel_id: uuid_of(channel).as_bytes().to_vec(),
-            body: Some(messaging::Body {
-                text: "Files.".into(),
-                rich: None,
-            }),
-            attachment_ids: files.iter().map(|f| f.to_wire()).collect(),
-            ..messaging::SendMessage::default()
-        };
-        let posted = self
-            .server
-            .rt
-            .block_on(
-                self.server
-                    .node
-                    .workspaces
-                    .send_message(uuid_of(self.who.id), &asked),
-            )
-            .map_err(|e| Failure::new(format!("sending {files:?} in {channel}: {e:?}")))?;
-        self.server.settle();
-        MessageId::from_wire(&posted.message.id).map_err(|e| Failure::new(format!("{e:?}")))
     }
 
     fn export_ready(&mut self, request: DataRequestId) -> Result<(), Failure> {

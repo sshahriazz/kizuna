@@ -27,6 +27,8 @@ pub use self::moderation::{
     HeldId, HeldMessage, HeldPage, HeldQuery, HeldStatus, MessageHit, MessageMatches, SearchQuery,
     Typing, WorkspaceStats,
 };
+use super::body::Formatted;
+use super::media::{AttachmentId, limits as media_rules};
 use super::{ChannelHead, ChannelId, ChatMessage, ForumTagId, MessageId, PersonId};
 
 /// Limits and the server's words for messaging's commands (7.x–12.2), for
@@ -66,8 +68,9 @@ pub mod limits {
 }
 
 /// What a send carries besides its words (`messaging.send_message`): a
-/// reply (7.2), a thread reply also sent to the channel (9.3), or a new
-/// forum post's title and tags (9.5). The default is a plain message.
+/// reply (7.2), a thread reply also sent to the channel (9.3), a new
+/// forum post's title and tags (9.5), or files uploaded in its channel
+/// (11.1). The default is a plain message.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SendOptions {
     /// Reply to this message of the same channel.
@@ -77,6 +80,16 @@ pub struct SendOptions {
     /// To a forum: the first message of a new post with this title and
     /// tags (a forum takes nothing else).
     pub new_post: Option<NewPost>,
+    /// Files uploaded in its channel's composer, ready and not sent yet
+    /// (11.1): at most [`media_rules::ATTACHMENTS_MAX`], each once. With
+    /// files the words may be left out ([`body_with_files`]).
+    pub files: Vec<AttachmentId>,
+    /// The words formatted (F-C31, the composer's): sent as the wire
+    /// body's blocks, with the plain text written from them
+    /// ([`Formatted::text`]). `None`: plain words. Checked with the words
+    /// ([`super::words_to_send`]); one that turns out plain goes as plain
+    /// text (this is `None` again by the time it is sent).
+    pub formatted: Option<Formatted>,
 }
 
 /// A new forum post (9.5): its title and some of the forum's tags.
@@ -100,11 +113,13 @@ impl SendOptions {
     }
 
     /// Checked by the contract's rules (a post's title and its number of
-    /// tags); which messages, threads, forums and tags exist is the
-    /// server's to say.
+    /// tags; at most [`media_rules::ATTACHMENTS_MAX`] files, none twice,
+    /// as the server checks them); which messages, threads, forums, tags
+    /// and files exist is the server's to say.
     ///
     /// # Errors
-    /// The rule broken, in the server's words.
+    /// The rule broken, in the server's words: a file named twice is the
+    /// server's [`limits::MALFORMED`].
     pub fn check(&self) -> Result<(), &'static str> {
         if let Some(post) = &self.new_post {
             forum_rules::post_title(&post.title)?;
@@ -112,8 +127,29 @@ impl SendOptions {
                 return Err(forum_rules::TOO_MANY_POST_TAGS);
             }
         }
+        if self.files.len() > media_rules::ATTACHMENTS_MAX {
+            return Err(media_rules::TOO_MANY_ATTACHMENTS);
+        }
+        let mut seen = std::collections::HashSet::with_capacity(self.files.len());
+        if !self.files.iter().all(|f| seen.insert(*f)) {
+            return Err(limits::MALFORMED);
+        }
         Ok(())
     }
+}
+
+/// A send's words as kept (`messaging.send_message`, the server's
+/// `formatting::checked`): the body rule
+/// ([`messages::body`](super::messages::body)), except that a send with
+/// files (`has_files`) may have none (blank words become an empty body).
+///
+/// # Errors
+/// The body rule broken, in the server's words.
+pub fn body_with_files(raw: &str, has_files: bool) -> Result<String, &'static str> {
+    if has_files && raw.trim().is_empty() {
+        return Ok(String::new());
+    }
+    super::messages::body(raw)
 }
 
 /// One emoji's reactions on a message: the catalog's `Message.reaction_summary`.

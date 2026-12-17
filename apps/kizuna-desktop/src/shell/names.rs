@@ -4,6 +4,7 @@
 pub const RAIL: &str = "rail";
 pub const SIDEBAR: &str = "sidebar";
 pub const MAIN: &str = "main";
+pub const COMPOSER: &str = kizuna_feature_composer::names::COMPOSER;
 pub const DETAILS: &str = "details";
 pub const HEADER: &str = "header";
 pub const MAIN_CONTENT: &str = "main-content";
@@ -24,5 +25,6 @@ pub const MAIN_VIEW: &str = "main";
 pub const DETAILS_VIEW: &str = "details";
 pub const BANNER_VIEW: &str = "banner";
 pub const STATUS_BAR_VIEW: &str = "status-bar";
+pub const COMPOSER_VIEW: &str = kizuna_feature_composer::names::COMPOSER_VIEW;
 
 pub const TOGGLE_RIGHT_PANEL: &str = "shell.toggle-right-panel";

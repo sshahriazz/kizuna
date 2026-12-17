@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use kizuna_client_core::backend::{
-    BackendError, ChannelId, CommandId, MessageId, MessageKind, MessagingReply, Moment, Reply,
+    BackendError, Body, ChannelId, CommandId, MessageId, MessageKind, MessagingReply, Moment, Reply,
 };
 
 use super::Messages;
@@ -14,8 +14,9 @@ use super::Messages;
 /// server ([`Messages::asked_change`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MessageChange {
-    /// New words (checked by the body rule).
-    Edit(String),
+    /// New words (checked by the body rule, or the formatting rules: then
+    /// formatted, F-C31), as they show once answered.
+    Edit(Body),
     Delete,
     /// Add (`add`) or take back your `emoji`.
     React {
@@ -72,10 +73,10 @@ impl Messages {
                     seq,
                     edited_at_ms,
                 },
-                MessageChange::Edit(text),
+                MessageChange::Edit(body),
             ) => {
                 self.amend(channel, message, |m| {
-                    m.kind = MessageKind::Text(text.as_str().into());
+                    m.kind = MessageKind::Text(body.clone());
                     m.edited_at_ms = Some(*edited_at_ms);
                 });
                 *seq

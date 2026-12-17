@@ -58,6 +58,7 @@ kizuna-client-view = { path = "client/view" }
 kizuna-ui-kit = { path = "client/ui-kit" }
 # ── features (v2: one crate per area, on the kit and the client crates)
 kizuna-feature-messaging = { path = "features/messaging" }
+kizuna-feature-composer = { path = "features/composer" }
 
 # ── rich text (ADR 026): proven crates under our editor, no home-grown document core.
 # Loro: rich text with marks, stable cursors, undo; drafts sync between devices later.

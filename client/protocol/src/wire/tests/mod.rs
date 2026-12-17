@@ -14,6 +14,7 @@ mod conversation;
 mod directory;
 mod discover;
 mod editor_round_trip;
+mod formatted_sends;
 mod forums;
 mod identity;
 mod ids;

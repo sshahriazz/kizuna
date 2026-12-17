@@ -288,6 +288,29 @@ impl Engine {
         id
     }
 
+    /// Each of `files` is ready in `channel`'s uploads (in its composer,
+    /// uploaded, not sent yet): a send may carry them (F-C24). True for
+    /// none.
+    pub(crate) fn files_ready(&self, channel: ChannelId, files: &[AttachmentId]) -> bool {
+        if files.is_empty() {
+            return true;
+        }
+        let ready = self.media.uploads.ready_files(channel);
+        files.iter().all(|f| ready.contains(f))
+    }
+
+    /// A send carries `files` now: they leave the uploads list, and their
+    /// previews still going stop (a file goes without one).
+    pub(crate) fn files_sent(&mut self, files: &[AttachmentId], now: Moment) {
+        if files.is_empty() {
+            return;
+        }
+        let before = self.media.uploads.clone();
+        let steps = self.media.uploads.sent(files);
+        let changed = self.media.uploads != before;
+        self.uploads_changed(changed, steps, now);
+    }
+
     /// The uploads list changed if `changed`; then does `steps`.
     fn uploads_changed(&mut self, changed: bool, steps: Vec<UploadStep>, now: Moment) -> Outcome {
         if changed {

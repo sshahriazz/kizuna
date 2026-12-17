@@ -26,6 +26,7 @@
 use std::sync::Arc;
 
 use gpui::Context;
+use kizuna_client_core::backend::{Answered, CommandId};
 use kizuna_client_engine::local_store::LocalStore;
 use kizuna_client_host_native::local_db::LocalDbs;
 
@@ -139,6 +140,23 @@ impl Session {
         } else {
             self.engine.keep_snapshots_now();
         }
+    }
+
+    /// Whether quitting leaves nothing of the person on this device (their
+    /// session couldn't be kept in the vault: the session's own quit, which
+    /// runs first, wipes their database), so nothing more of theirs may go
+    /// out or be kept.
+    #[must_use]
+    pub fn leaves_nothing_at_quit(&self) -> bool {
+        self.unkept
+    }
+
+    /// Ends once each of commands `ids` is answered, for the app's last
+    /// moments as it quits (no poll comes then; GPUI bounds the wait).
+    /// `None` for a backend that only changes when polled.
+    #[must_use]
+    pub fn answers_to(&self, ids: &[CommandId]) -> Option<Answered> {
+        self.engine.answers_to(ids)
     }
 
     /// The window has the last state to show before the server answers

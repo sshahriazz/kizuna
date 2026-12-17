@@ -1,7 +1,7 @@
 //! The file endpoints as test hooks (C24): an upload's bytes taken with
-//! its token, a file read with a download link, files sent with a message
-//! (until sends carry files, C22), and pictures put on a profile or a
-//! workspace. Checked as the server checks them (`apps/kizuna/src/
+//! its token, a file read with a download link; what a send with files
+//! checks and does (F-C24, for `sending`); and pictures put on a profile
+//! or a workspace. Checked as the server checks them (`apps/kizuna/src/
 //! workspaces/transfer.rs`, `modules/media/src/sniff.rs`, `check.rs`):
 //! the token claimed once (anything failing after that fails the file),
 //! too long, a program, too short; the type from the bytes; a preview or
@@ -9,13 +9,11 @@
 //! only (the server reads every image type's): tests' pictures are PNGs.
 
 use super::MockBackend;
-use super::media::Stored;
 use crate::backend::media::{
     AttachmentId, FilePreview, FileState, MediaError, MediaErrorCode, MediaFile, PictureKind,
     download_path, limits,
 };
-use crate::backend::{ChannelId, MessageId, MessageKind, WorkspaceId};
-use crate::mock::ME_ID;
+use crate::backend::{ChannelId, MessageId, WorkspaceId};
 
 /// What the download endpoint says of any file it won't serve
 /// (`apps/kizuna/src/media_http.rs`, in no contract).
@@ -245,42 +243,29 @@ impl MockBackend {
             .ok_or_else(not_found)
     }
 
-    /// Tests (C24): the mock person sends `files` in `channel` with a
-    /// message naming them, as a send with attachments will (C22): each
-    /// theirs, ready, begun there and not sent, at most
-    /// [`limits::ATTACHMENTS_MAX`]. The message's id; `None` if any isn't
-    /// (nothing sent).
-    pub fn send_files(&mut self, channel: ChannelId, files: &[AttachmentId]) -> Option<MessageId> {
-        if !matches!(self.visible(channel), Some((_, _, true)))
-            || files.is_empty()
-            || files.len() > limits::ATTACHMENTS_MAX
-        {
-            return None;
-        }
-        let sendable = |s: &Stored| {
-            s.file.channel == Some(channel)
-                && s.file.state == FileState::Ready
-                && s.sent.is_none()
-                && s.file.preview_of.is_none()
-        };
-        let names: Vec<String> = files
-            .iter()
-            .map(|f| {
-                self.media
-                    .get(*f)
-                    .filter(|s| sendable(s))
-                    .map(|s| s.file.filename.clone())
+    /// Whether `files` may go with a message in `channel`, as the server's
+    /// send attaches them (`attach_in`): each begun there, ready, not sent
+    /// yet and not a preview. True for none.
+    pub(super) fn sendable(&self, channel: ChannelId, files: &[AttachmentId]) -> bool {
+        files.iter().all(|f| {
+            self.media.get(*f).is_some_and(|s| {
+                s.file.channel == Some(channel)
+                    && s.file.state == FileState::Ready
+                    && s.sent.is_none()
+                    && s.file.preview_of.is_none()
             })
-            .collect::<Option<_>>()?;
-        let message = self.write(channel, ME_ID, MessageKind::Text(names.join(", ").into()));
-        let sent = Some((message.id, message.created_at_ms));
+        })
+    }
+
+    /// `files` (and their previews) went with `message`, written at
+    /// `at_ms`: sent, so never again.
+    pub(super) fn attach(&mut self, files: &[AttachmentId], message: MessageId, at_ms: i64) {
         for s in &mut self.media.list {
             let previewed = s.file.preview_of.is_some_and(|o| files.contains(&o));
             if files.contains(&s.file.id) || previewed {
-                s.sent = sent;
+                s.sent = Some((message, at_ms));
             }
         }
-        Some(message.id)
     }
 
     /// Puts picture `next` of `kind` (an icon: `workspace`'s) in place of

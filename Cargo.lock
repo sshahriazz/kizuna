@@ -4185,6 +4185,7 @@ dependencies = [
  "kizuna-client-core",
  "kizuna-client-engine",
  "kizuna-client-store",
+ "kizuna-rich-text",
 ]
 
 [[package]]
@@ -4347,13 +4348,28 @@ dependencies = [
  "kizuna-client-engine",
  "kizuna-client-host-native",
  "kizuna-client-view",
+ "kizuna-feature-composer",
  "kizuna-feature-messaging",
  "kizuna-notices",
+ "kizuna-rich-text",
  "kizuna-session",
  "kizuna-ui-kit",
  "log",
  "serde",
  "winresource",
+]
+
+[[package]]
+name = "kizuna-feature-composer"
+version = "0.1.0"
+dependencies = [
+ "gpui-pre",
+ "kizuna-client-engine",
+ "kizuna-client-store",
+ "kizuna-client-view",
+ "kizuna-rich-text",
+ "kizuna-session",
+ "kizuna-ui-kit",
 ]
 
 [[package]]

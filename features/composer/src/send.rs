@@ -1,0 +1,208 @@
+//! Sending and the modes: Enter sends the text and the tray's files (as a reply in reply
+//! mode), or saves an edit; the message shows at once from the engine's outbox. Reply and edit
+//! modes, ↑ to edit your last message, Esc to leave a mode.
+
+use gpui::{Context, SharedString, Window};
+use kizuna_client_view::composer::wire::{self, Names};
+use kizuna_client_view::composer::{ComposerModel, Mode, StatusKind, words};
+use kizuna_session::{
+    ChannelId, Engine, Intent, MessageId, MessageKind, Outcome, PersonId, WorkspaceId,
+};
+
+use crate::view::ComposerView;
+
+/// Names for a message's chips, as the engine knows them.
+struct Known<'e> {
+    engine: &'e Engine,
+    workspace: WorkspaceId,
+}
+
+impl Names for Known<'_> {
+    fn person(&self, id: PersonId) -> String {
+        self.engine.people().name(id)
+    }
+
+    fn channel(&self, id: ChannelId) -> Option<String> {
+        self.engine
+            .channels()
+            .get(self.workspace)
+            .and_then(|list| list.channels.iter().find(|c| c.id == id))
+            .map(|c| c.name.clone())
+    }
+}
+
+impl ComposerView {
+    /// Hands the engine `intent`.
+    pub(crate) fn intent(&self, intent: Intent, cx: &mut Context<Self>) -> Outcome {
+        self.session.update(cx, |s, cx| s.handle(intent, cx))
+    }
+
+    /// Says what the engine refused, over the frame.
+    fn refuse(&mut self, why: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.refused = Some(why.into());
+        cx.notify();
+    }
+
+    /// Enter (or Send, or Save): sends the text and the files, or saves the edit.
+    pub(crate) fn submit(&mut self, cx: &mut Context<Self>) {
+        let (Some(args), Some(model)) = (self.args(), self.model().cloned()) else {
+            return;
+        };
+        if model.read_only.is_some() {
+            return;
+        }
+        let text = self.text(cx);
+        if let Mode::Edit(message) = args.mode {
+            // Unchanged: nothing to save, editing just ends.
+            let unchanged = self
+                .book
+                .edit_from
+                .as_ref()
+                .is_some_and(|from| from.clone().trimmed() == text.clone().trimmed());
+            if unchanged {
+                self.stop_editing(cx);
+                return;
+            }
+            let intent = wire::edit(args.channel, message, &text);
+            match self.intent(intent, cx) {
+                Outcome::Refused(why) => self.refuse(why.message().to_owned(), cx),
+                _ => self.stop_editing(cx),
+            }
+            return;
+        }
+        if text.is_empty() && !model.has_files {
+            return;
+        }
+        if let Some(status) = model.status.as_ref().filter(|s| s.kind == StatusKind::Slow) {
+            self.refuse(status.spoken.clone(), cx);
+            return;
+        }
+        if !model.settled {
+            self.refuse(words::FILES_NOT_READY, cx);
+            return;
+        }
+        let files = self.session.read(cx).uploads().ready_files(args.channel);
+        let reply_to = match args.mode {
+            Mode::Reply(message) => Some(message),
+            _ => None,
+        };
+        let written_at_ms = (self.wall)(cx);
+        let intent = wire::send(
+            args.workspace,
+            args.channel,
+            &text,
+            files,
+            reply_to,
+            written_at_ms,
+        );
+        match self.intent(intent, cx) {
+            Outcome::Refused(why) => self.refuse(why.message().to_owned(), cx),
+            _ => {
+                self.refused = None;
+                self.sent(args.channel, cx);
+                self.set_mode(Mode::Write, cx);
+            }
+        }
+    }
+
+    /// Writes a reply to `message`: the reply bar shows, and the field takes focus.
+    pub fn reply_to(&mut self, message: MessageId, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(self.mode(), Mode::Edit(_)) {
+            self.stop_editing(cx);
+        }
+        self.set_mode(Mode::Reply(message), cx);
+        self.focus(window, cx);
+    }
+
+    /// Edits `message` (yours): its words in the field, the draft set aside, "Save" for Send.
+    /// False if it can't be edited here: not a text message, or its words mention a role,
+    /// @here or @channel, or a channel not known here (saving would turn them into plain words).
+    pub fn edit(
+        &mut self,
+        message: MessageId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(args) = self.args() else {
+            return false;
+        };
+        let text = {
+            let engine = self.session.read(cx).engine();
+            let body = engine
+                .messages()
+                .get(args.channel)
+                .iter()
+                .find(|m| m.id == message)
+                .and_then(|m| match &m.kind {
+                    MessageKind::Text(body) => Some(body.clone()),
+                    _ => None,
+                });
+            let names = Known {
+                engine,
+                workspace: args.workspace,
+            };
+            body.filter(|body| wire::editable(body.form(), &names))
+                .map(|body| wire::fragment(body.form(), &names))
+        };
+        let Some(text) = text else {
+            return false;
+        };
+        if matches!(args.mode, Mode::Edit(_)) {
+            self.set_text(&text, cx);
+        } else {
+            self.book.before_edit = Some(args.mode);
+            self.set_aside(&text, cx);
+        }
+        self.book.edit_from = Some(text);
+        self.set_mode(Mode::Edit(message), cx);
+        self.focus(window, cx);
+        true
+    }
+
+    /// Edit mode ends (saved, or Esc): the draft set aside comes back, and the mode it started
+    /// from (a reply goes on being one).
+    fn stop_editing(&mut self, cx: &mut Context<Self>) {
+        let back = self.book.before_edit.take().unwrap_or_default();
+        self.set_mode(back, cx);
+        self.give_back(cx);
+    }
+
+    /// Leaves reply or edit mode (Esc, the bar's `x`); false if writing already.
+    pub(crate) fn cancel_mode(&mut self, cx: &mut Context<Self>) -> bool {
+        match self.mode() {
+            Mode::Write => false,
+            Mode::Reply(_) => {
+                self.set_mode(Mode::Write, cx);
+                true
+            }
+            Mode::Edit(_) => {
+                self.stop_editing(cx);
+                true
+            }
+        }
+    }
+
+    /// ↑ in an empty field (writing or replying): edits your last message; false if it can't.
+    pub(crate) fn edit_last(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if matches!(self.mode(), Mode::Edit(_)) || !self.editor.read(cx).editor().is_empty() {
+            return false;
+        }
+        let Some(last) = self.model().and_then(|m| m.last_mine) else {
+            return false;
+        };
+        self.edit(last, window, cx)
+    }
+
+    /// The message a mode named is gone: back to writing.
+    pub(crate) fn mode_gone(&mut self, cx: &mut Context<Self>) {
+        if self.model().is_some_and(|m: &ComposerModel| m.mode_gone) {
+            self.cancel_mode(cx);
+        }
+    }
+
+    /// The field takes focus.
+    pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let focus = self.editor.read(cx).focus_handle().clone();
+        window.focus(&focus, cx);
+    }
+}

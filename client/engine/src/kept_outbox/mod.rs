@@ -38,13 +38,15 @@
 //! [`Backend::key`]: kizuna_client_core::backend::Backend::key
 //! [`Backend::send_keyed`]: kizuna_client_core::backend::Backend::send_keyed
 
+mod formatted;
 mod record;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use kizuna_client_core::backend::body::Span;
 use kizuna_client_core::backend::{
-    BackendError, Command, CommandId, IDEMPOTENCY_WINDOW_HOURS, IdempotencyKey, Moment, PersonId,
-    Refusal, SendOptions,
+    BackendError, Command, CommandId, Formatted, IDEMPOTENCY_WINDOW_HOURS, IdempotencyKey, Moment,
+    PersonId, Refusal, SendOptions,
 };
 use kizuna_client_store::{Delivery, LocalId, Outgoing};
 
@@ -424,8 +426,24 @@ fn kept_send(o: &Outgoing, row: &Row) -> KeptSend {
     }
 }
 
-/// The bytes of words a send holds (its body, and a new post's title).
+/// The bytes of words a send holds (its body, a formatted body's links, a
+/// new post's title, and its files' ids as kept: 36 characters each).
 fn words(text: &str, options: &SendOptions) -> usize {
     text.len()
+        .saturating_add(options.formatted.as_ref().map_or(0, links))
         .saturating_add(options.new_post.as_ref().map_or(0, |p| p.title.len()))
+        .saturating_add(options.files.len().saturating_mul(36))
+}
+
+/// The bytes of a formatted body's links (its text is the send's).
+fn links(formatted: &Formatted) -> usize {
+    formatted
+        .lines
+        .iter()
+        .flat_map(|l| &l.spans)
+        .filter_map(|s| match s {
+            Span::Text { marks, .. } => marks.link.as_ref().map(String::len),
+            Span::Mention(_) => None,
+        })
+        .fold(0, usize::saturating_add)
 }

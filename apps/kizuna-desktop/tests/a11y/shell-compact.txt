@@ -13,6 +13,14 @@ Window "Kizuna"
     Button "Call"
     Button "Details" · toggled false · keys Meta+. · focusable
     Group "Loading messages"
+  Form "Composer" · focusable
+    MultilineTextInput "Message #general" · focusable
+      TextRun ""
+    Button "Add"
+    Button "Mention" · focusable
+    Button "Emoji" · focusable
+    Button "Attach" · focusable
+    Button "Send"
   Status "Connected"
     Label "Connected"
     Label "10 ms"

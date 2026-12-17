@@ -13,6 +13,9 @@
 //!   so `ring-focus` never touches the glyphs.
 //! - **Pressed:** a `bg-pressed` layer behind the text, `radius-xs`. No visited colour.
 //!   Disabled: `text-disabled`, no underline.
+//! - **On `bg-sunken`** ([`Link::sunken`]: the upload tile's "Try again"): pressed keeps the
+//!   `bg-hover` layer, as `accent-text` on `bg-pressed` there falls to 4.29:1 in one identity's
+//!   light theme (contrast decides, docs/04 §10.3; the calendar's today does the same).
 
 mod preview;
 
@@ -40,6 +43,7 @@ pub struct Link {
     text: SharedString,
     plain: bool,
     standalone: bool,
+    sunken: bool,
     external: bool,
     press: Press,
     held: Option<Held>,
@@ -54,6 +58,7 @@ pub fn link(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Link {
         text: text.into(),
         plain: false,
         standalone: false,
+        sunken: false,
         external: false,
         press: Press::default(),
         held: None,
@@ -73,6 +78,13 @@ impl Link {
     #[must_use]
     pub const fn standalone(mut self, standalone: bool) -> Self {
         self.standalone = standalone;
+        self
+    }
+
+    /// Set on `bg-sunken`: pressed, it keeps the `bg-hover` layer (see the module's notes).
+    #[must_use]
+    pub const fn sunken(mut self, sunken: bool) -> Self {
+        self.sunken = sunken;
         self
     }
 
@@ -113,12 +125,13 @@ impl Clickable for Link {
 }
 
 /// A link's layers: its colour (`None` for a plain link: the text's), underlined at rest in
-/// running text, under the pointer otherwise; `bg-pressed` behind it pressed; disabled
-/// `text-disabled` with no underline.
+/// running text, under the pointer otherwise; `bg-pressed` behind it pressed (`bg-hover` on a
+/// `sunken` ground); disabled `text-disabled` with no underline.
 #[must_use]
-fn layers(colour: Option<Hsla>, standalone: bool, theme: &Theme) -> Layers {
+fn layers(colour: Option<Hsla>, standalone: bool, sunken: bool, theme: &Theme) -> Layers {
     let c = &theme.colors;
     let style = Paint::CLEAR.underline(!standalone);
+    let pressed = if sunken { c.bg_hover } else { c.bg_pressed };
     Layers {
         style: match colour {
             Some(colour) => style.content(colour),
@@ -126,7 +139,7 @@ fn layers(colour: Option<Hsla>, standalone: bool, theme: &Theme) -> Layers {
         },
         value: Paint::CLEAR,
         hover: Paint::CLEAR.underline(true),
-        pressed: Paint::CLEAR.fill(c.bg_pressed),
+        pressed: Paint::CLEAR.fill(pressed),
         disabled: Paint::CLEAR.content(c.text_disabled).underline(false),
     }
 }
@@ -136,7 +149,7 @@ impl RenderOnce for Link {
         let theme = Arc::clone(cx.theme());
         let inherited = window.text_style().color;
         let colour = (!self.plain).then_some(theme.colors.accent_text);
-        let layers = layers(colour, self.standalone, &theme);
+        let layers = layers(colour, self.standalone, self.sunken, &theme);
         let gutter = theme.space.s1;
         let selector = self.id.clone();
         let el = div()
@@ -201,11 +214,12 @@ mod tests {
     fn running_text_links_stay_underlined_and_standalone_ones_underline_under_the_pointer() {
         let theme = Theme::new(Identity::Washi, Variant::Light, Density::Comfortable, 1.0);
         let c = &theme.colors;
-        let inline = layers(Some(c.accent_text), false, &theme).resolve(Status::Ready, &theme);
+        let inline =
+            layers(Some(c.accent_text), false, false, &theme).resolve(Status::Ready, &theme);
         assert!(inline.rest.underline);
         assert!(inline.hover.is_some_and(|l| l.underline));
         assert_eq!(inline.rest.content, Some(c.accent_text));
-        let alone = layers(None, true, &theme).resolve(Status::Ready, &theme);
+        let alone = layers(None, true, false, &theme).resolve(Status::Ready, &theme);
         assert!(!alone.rest.underline, "no underline at rest");
         assert_eq!(
             alone.rest.content, None,
@@ -215,8 +229,19 @@ mod tests {
         let pressed = alone.pressed.unwrap_or_default();
         assert!(pressed.underline, "underlined while pressed");
         assert_eq!(pressed.fill, Some(c.bg_pressed));
-        let off = layers(Some(c.accent_text), false, &theme).resolve(Status::Disabled, &theme);
+        let off =
+            layers(Some(c.accent_text), false, false, &theme).resolve(Status::Disabled, &theme);
         assert!(!off.rest.underline, "disabled: no underline");
         assert_eq!(off.rest.content, Some(c.text_disabled));
+    }
+
+    #[test]
+    fn a_link_on_a_sunken_ground_keeps_the_hover_layer_pressed() {
+        let theme = Theme::new(Identity::Sumi, Variant::Light, Density::Comfortable, 1.0);
+        let c = &theme.colors;
+        let sunken = layers(Some(c.accent_text), true, true, &theme).resolve(Status::Ready, &theme);
+        let pressed = sunken.pressed.unwrap_or_default();
+        assert_eq!(pressed.fill, Some(c.bg_hover));
+        assert!(pressed.underline, "underlined while pressed");
     }
 }

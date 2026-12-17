@@ -5,19 +5,23 @@
 //!   number in the order written (8 bytes, big-endian): a person's sends
 //!   sort together, in order, and another person's never match.
 //! - **The value:** JSON (`serde_json`, already the engine's): what the
-//!   send carries (channel, words, reply, thread copy, forum post), when
-//!   it was written, the idempotency key it went with, how many runs sent
+//!   send carries (channel, words, its formatted lines (F-C31,
+//!   `formatted`), reply, thread copy, forum post, files), when it was
+//!   written, the idempotency key it went with, how many runs sent
 //!   it, and why it failed if it did. Ids are their UUID text. Read back,
-//!   everything is checked as a new send is (the body rule, the options'
+//!   everything is checked as a new send is (the body rule, which lets a
+//!   send with files have no words, or the formatting rules; the options'
 //!   rules); anything else is damaged, never shown or sent.
 //!
 //! [`Table::Outbox`]: crate::local_store::Table::Outbox
 
 use kizuna_client_core::backend::{
-    ApiError, BackendError, ChannelId, ForumTagId, IdempotencyKey, MessageId, NewPost, Refusal,
-    SendOptions, ServerCode, messages,
+    ApiError, AttachmentId, BackendError, ChannelId, ForumTagId, IdempotencyKey, MessageId,
+    NewPost, Refusal, SendOptions, ServerCode, words_to_send,
 };
 use serde::{Deserialize, Serialize};
+
+use super::formatted::{self, Line};
 
 /// The engine's layout of what the local store keeps
 /// ([`crate::local_store::LocalStore::format`]): 1 is this one, the
@@ -25,10 +29,12 @@ use serde::{Deserialize, Serialize};
 /// app opened a store before both were in it.
 pub(crate) const FORMAT: u32 = 1;
 
-/// The most a kept value may be: the longest body
-/// ([`messages::BODY_MAX`] characters, 4 bytes each, escaped at most
-/// 6-fold as JSON) and the rest, far below it. Past it, it is damaged.
-const VALUE_MAX: usize = 256 * 1024;
+/// The most a kept value may be: the most words the whole outbox holds
+/// ([`super::OUTBOX_BYTES_MAX`], a formatted body's links counted),
+/// escaped at most 6-fold as JSON, and the rest (a formatted body's at
+/// most 2,000 spans, the formatting rules' `INLINES_MAX`, a few dozen
+/// bytes each), far below it. Past it, it is damaged.
+const VALUE_MAX: usize = 16 * 1024 * 1024;
 
 /// A person's id: the first 16 bytes of each key.
 pub(crate) type Owner = [u8; 16];
@@ -51,7 +57,8 @@ pub(crate) fn seq_of(key: &[u8], owner: &Owner) -> Option<u64> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct KeptSend {
     pub(crate) channel: ChannelId,
-    /// Checked with [`messages::body`].
+    /// Checked with [`words_to_send`] (empty only with files; the
+    /// server's text for a formatted body, `options.formatted`).
     pub(crate) text: String,
     pub(crate) options: SendOptions,
     /// When it was written (ms since the epoch).
@@ -71,12 +78,18 @@ pub(crate) struct KeptSend {
 struct Value {
     channel: String,
     text: String,
+    /// Its formatted lines (F-C31), if it is formatted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    formatted: Option<Vec<Line>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reply_to: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     also_to_channel: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     new_post: Option<Post>,
+    /// The files it carries (F-C24), as their UUID text.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    files: Vec<String>,
     written_at_ms: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     key: Option<[u8; 16]>,
@@ -112,12 +125,14 @@ pub(crate) fn encode(send: &KeptSend) -> Result<Vec<u8>, String> {
     let value = Value {
         channel: send.channel.to_string(),
         text: send.text.clone(),
+        formatted: send.options.formatted.as_ref().map(formatted::encode),
         reply_to: send.options.reply_to.map(|m| m.to_string()),
         also_to_channel: send.options.also_to_channel,
         new_post: send.options.new_post.as_ref().map(|p| Post {
             title: p.title.clone(),
             tags: p.tags.iter().map(ToString::to_string).collect(),
         }),
+        files: send.options.files.iter().map(ToString::to_string).collect(),
         written_at_ms: send.written_at_ms,
         key: send.key.map(|k| k.0),
         attempts: send.attempts,
@@ -145,7 +160,15 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<KeptSend, String> {
     let value: Value =
         serde_json::from_slice(bytes).map_err(|e| format!("not JSON ({})", json_error(&e)))?;
     let channel = ChannelId::parse(&value.channel).map_err(|_| "its channel's id")?;
-    let text = messages::body(&value.text).map_err(|_| "its words break the body rule")?;
+    let files = value
+        .files
+        .iter()
+        .map(|f| AttachmentId::parse(f))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| "a file's id")?;
+    let rich = value.formatted.map(formatted::decode).transpose()?;
+    let (text, formatted) = words_to_send(&value.text, rich, !files.is_empty())
+        .map_err(|_| "its words break the body rule")?;
     let reply_to = match value.reply_to {
         Some(id) => Some(MessageId::parse(&id).map_err(|_| "its reply's id")?),
         None => None,
@@ -166,6 +189,8 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<KeptSend, String> {
         reply_to,
         also_to_channel: value.also_to_channel,
         new_post,
+        files,
+        formatted,
     };
     options
         .check()
@@ -209,7 +234,8 @@ pub(crate) fn json_error(e: &serde_json::Error) -> String {
 
 #[cfg(test)]
 mod tests {
-    use kizuna_client_core::backend::{ErrorCode, Id};
+    use kizuna_client_core::backend::body::{Marks, Mention, Span};
+    use kizuna_client_core::backend::{ErrorCode, Formatted, FormattedLine, Id, LineKind};
 
     use super::*;
 
@@ -224,6 +250,8 @@ mod tests {
                     title: "A post".into(),
                     tags: vec![Id::from_bytes([3; 16])],
                 }),
+                files: vec![Id::from_bytes([4; 16]), Id::from_bytes([5; 16])],
+                formatted: None,
             },
             written_at_ms: 1_800_000_000_000,
             key: Some(IdempotencyKey([9; 16])),
@@ -255,6 +283,108 @@ mod tests {
     }
 
     #[test]
+    fn a_send_with_files_may_have_no_words_and_keeps_them() {
+        let only_files = KeptSend {
+            text: String::new(),
+            ..send()
+        };
+        let back = decode(&encode(&only_files).unwrap()).unwrap();
+        assert_eq!(back, only_files);
+        assert_eq!(back.options.files.len(), 2, "its files come back");
+        let words_only = KeptSend {
+            text: String::new(),
+            options: SendOptions::default(),
+            ..send()
+        };
+        assert!(
+            decode(&encode(&words_only).unwrap()).is_err(),
+            "no words and no files breaks the body rule"
+        );
+        let mut twice = send();
+        twice.options.files = vec![Id::from_bytes([4; 16]); 2];
+        assert!(decode(&encode(&twice).unwrap()).is_err(), "a file twice");
+    }
+
+    fn text(text: &str, marks: Marks) -> Span {
+        Span::Text {
+            text: text.into(),
+            marks,
+        }
+    }
+
+    /// A bold link in a bullet, a mention in a quote, a line of code.
+    fn formatted() -> Formatted {
+        let link = Marks {
+            bold: true,
+            link: Some("https://kizuna.chat".into()),
+            ..Marks::default()
+        };
+        Formatted {
+            lines: vec![
+                FormattedLine {
+                    kind: LineKind::Bullet { indent: 1 },
+                    spans: vec![text("see ", Marks::default()), text("this", link)],
+                },
+                FormattedLine {
+                    kind: LineKind::Quote,
+                    spans: vec![
+                        text("ask ", Marks::default()),
+                        Span::Mention(Mention::Person(Id::from_bytes([7; 16]))),
+                    ],
+                },
+                FormattedLine {
+                    kind: LineKind::Code {
+                        lang: "rust".into(),
+                    },
+                    spans: vec![text("let x = 1;", Marks::default())],
+                },
+            ],
+        }
+    }
+
+    #[test]
+    fn a_formatted_send_reads_back_formatted() {
+        let mut send = send();
+        send.options.formatted = Some(formatted());
+        send.text = formatted().text();
+        assert_eq!(decode(&encode(&send).unwrap()), Ok(send.clone()));
+
+        // A plain one comes back as plain words, as a new send goes.
+        let mut plain = send.clone();
+        plain.options.formatted = Some(Formatted {
+            lines: vec![FormattedLine::paragraph(vec![text(
+                " hi ",
+                Marks::default(),
+            )])],
+        });
+        let back = decode(&encode(&plain).unwrap()).unwrap();
+        assert_eq!((back.text.as_str(), back.options.formatted), ("hi", None));
+
+        // Broken by the formatting rules: damaged.
+        let mut bad = send.clone();
+        if let Some(f) = &mut bad.options.formatted {
+            f.lines[0].spans[1] = text(
+                "this",
+                Marks {
+                    link: Some("javascript:alert(1)".into()),
+                    ..Marks::default()
+                },
+            );
+        }
+        assert!(decode(&encode(&bad).unwrap()).is_err(), "a bad link");
+        let mut deep = send;
+        if let Some(f) = &mut deep.options.formatted {
+            f.lines[0].kind = LineKind::Bullet { indent: 3 };
+        }
+        assert!(decode(&encode(&deep).unwrap()).is_err(), "too deep");
+        assert!(
+            decode(br#"{"channel":"01010101-0101-0101-0101-010101010101","text":"a","formatted":[{"kind":"quote","indent":1,"spans":[]}],"written_at_ms":0,"attempts":0}"#)
+                .is_err(),
+            "an indented quote"
+        );
+    }
+
+    #[test]
     fn keys_are_the_owner_s_in_order() {
         let (ada, bob) = ([1; 16], [2; 16]);
         assert!(key(&ada, 1) < key(&ada, 256));
@@ -267,6 +397,7 @@ mod tests {
     fn anything_else_is_damaged() {
         let mut bad = send();
         bad.text = " ".into();
+        bad.options.files.clear();
         assert!(decode(&encode(&bad).unwrap()).is_err(), "the body rule");
         let mut bad = send();
         if let Some(post) = &mut bad.options.new_post {

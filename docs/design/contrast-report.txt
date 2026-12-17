@@ -192,6 +192,10 @@ Columns: result, foreground, background, foreground hex, background hex, ratio, 
  PASS accent-solid         bg-control@bg-raised               #cc1182 #eae6ed   4.29  3.0
  PASS danger-text          bg-control@bg-app                  #b62a12 #eae4ed   5.05  3.0
  PASS danger-text          bg-control@bg-raised               #b62a12 #eae6ed   5.12  3.0
+ PASS danger-text          bg-control@bg-sunken               #b62a12 #e3dae8   4.64  3.0
+ PASS danger-text          bg-sunken                          #b62a12 #f6f0f9   5.63  4.5
+ PASS accent-text          bg-control@bg-sunken               #af0f6f #e3dae8   4.95  3.0
+ PASS accent-text          bg-hover@bg-sunken                 #af0f6f #e8e0ec   5.22  4.5
  PASS code-keyword         code-bg                            #f99dc6 #241b2a   8.43  4.5
  PASS code-string          code-bg                            #7be3b3 #241b2a  10.65  4.5
  PASS code-comment         code-bg                            #b6adbd #241b2a   7.67  4.5
@@ -403,7 +407,7 @@ Columns: result, foreground, background, foreground hex, background hex, ratio, 
  PASS accent-text          bg-hover@bg-overlay                #af0f6f #f1eef2   5.85  4.5
  PASS focus-ring           bg-hover@bg-app                    #cc1182 #efeaf2   4.46  3.0
  PASS accent-solid         bg-hover@bg-app                    #cc1182 #efeaf2   4.46  3.0
-Light                  396 of 396 pass
+Light                  400 of 400 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #f7ebff #110a15  16.96  4.5
@@ -591,6 +595,10 @@ Light                  396 of 396 pass
  PASS accent-solid         bg-control@bg-raised               #f978b6 #353038   5.14  3.0
  PASS danger-text          bg-control@bg-app                  #fca391 #2e2a30   7.24  3.0
  PASS danger-text          bg-control@bg-raised               #fca391 #353038   6.61  3.0
+ PASS danger-text          bg-control@bg-sunken               #fca391 #252227   8.07  3.0
+ PASS danger-text          bg-sunken                          #fca391 #100d12   9.91  4.5
+ PASS accent-text          bg-control@bg-sunken               #ff9ec9 #252227   8.22  3.0
+ PASS accent-text          bg-hover@bg-sunken                 #ff9ec9 #201d22   8.72  4.5
  PASS code-keyword         code-bg                            #f99dc6 #0d0611  10.15  4.5
  PASS code-string          code-bg                            #7be3b3 #0d0611  12.82  4.5
  PASS code-comment         code-bg                            #afa7b5 #0d0611   8.58  4.5
@@ -802,7 +810,7 @@ Light                  396 of 396 pass
  PASS accent-text          bg-hover@bg-overlay                #ff9ec9 #38333c   6.44  4.5
  PASS focus-ring           bg-hover@bg-app                    #f978b6 #2a262c   5.94  3.0
  PASS accent-solid         bg-hover@bg-app                    #f978b6 #2a262c   5.94  3.0
-Dark                   396 of 396 pass
+Dark                   400 of 400 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #0f0813 #f8f4fc  18.17  7.0
@@ -990,6 +998,10 @@ Dark                   396 of 396 pass
  PASS accent-solid         bg-control@bg-raised               #8b0657 #f0edf1   8.00  4.5
  PASS danger-text          bg-control@bg-app                  #861501 #f0edf1   8.53  4.5
  PASS danger-text          bg-control@bg-raised               #861501 #f0edf1   8.53  4.5
+ PASS danger-text          bg-control@bg-sunken               #861501 #eee9f1   8.28  4.5
+ PASS danger-text          bg-sunken                          #861501 #fdfbff   9.63  7.0
+ PASS accent-text          bg-control@bg-sunken               #810850 #eee9f1   8.43  4.5
+ PASS accent-text          bg-hover@bg-sunken                 #810850 #ece7ef   8.27  7.0
  PASS code-keyword         code-bg                            #ffbad7 #0f0813  12.45  7.0
  PASS code-string          code-bg                            #99edc3 #0f0813  14.33  7.0
  PASS code-comment         code-bg                            #cfc7d4 #0f0813  12.00  7.0
@@ -1201,7 +1213,7 @@ Dark                   396 of 396 pass
  PASS accent-text          bg-hover@bg-overlay                #810850 #eeeaef   8.47  7.0
  PASS focus-ring           bg-hover@bg-app                    #810850 #eeeaef   8.47  4.5
  PASS accent-solid         bg-hover@bg-app                    #8b0657 #eeeaef   7.81  4.5
-High contrast light    396 of 396 pass
+High contrast light    400 of 400 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -1389,6 +1401,10 @@ High contrast light    396 of 396 pass
  PASS accent-solid         bg-control@bg-raised               #ffafd1 #2c2530   8.70  4.5
  PASS danger-text          bg-control@bg-app                  #ffbfb2 #221d25  10.51  4.5
  PASS danger-text          bg-control@bg-raised               #ffbfb2 #2c2530   9.44  4.5
+ PASS danger-text          bg-control@bg-sunken               #ffbfb2 #19191a  11.17  4.5
+ PASS danger-text          bg-sunken                          #ffbfb2 #000000  13.35  7.0
+ PASS accent-text          bg-control@bg-sunken               #ffbfda #19191a  11.48  4.5
+ PASS accent-text          bg-hover@bg-sunken                 #ffbfda #1e1e1f  10.88  7.0
  PASS code-keyword         code-bg                            #ffbfda #000000  13.72  7.0
  PASS code-string          code-bg                            #91eec1 #000000  15.20  7.0
  PASS code-comment         code-bg                            #d1cbd5 #000000  13.21  7.0
@@ -1600,9 +1616,9 @@ High contrast light    396 of 396 pass
  PASS accent-text          bg-hover@bg-overlay                #ffbfda #37303c   8.31  7.0
  PASS focus-ring           bg-hover@bg-app                    #ffbfda #27222a  10.17  4.5
  PASS accent-solid         bg-hover@bg-app                    #ffafd1 #27222a   9.12  4.5
-High contrast dark     396 of 396 pass
+High contrast dark     400 of 400 pass
 
-matsuri: 1584 of 1584 pairs pass; 83 tokens, 4 themes; 0 fail.
+matsuri: 1600 of 1600 pairs pass; 83 tokens, 4 themes; 0 fail.
 
 ######## washi
 
@@ -1792,6 +1808,10 @@ matsuri: 1584 of 1584 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS accent-solid         bg-control@bg-raised               #007c79 #f0edea   4.33  3.0
  PASS danger-text          bg-control@bg-app                  #a8372e #efebe7   5.45  3.0
  PASS danger-text          bg-control@bg-raised               #a8372e #f0edea   5.54  3.0
+ PASS danger-text          bg-control@bg-sunken               #a8372e #e9e2dc   5.04  3.0
+ PASS danger-text          bg-sunken                          #a8372e #f7f1eb   5.76  4.5
+ PASS accent-text          bg-control@bg-sunken               #006966 #e9e2dc   5.10  3.0
+ PASS accent-text          bg-hover@bg-sunken                 #006966 #ece6e0   5.28  4.5
  PASS code-keyword         code-bg                            #006966 #f7f1eb   5.83  4.5
  PASS code-string          code-bg                            #2c6a31 #f7f1eb   5.83  4.5
  PASS code-comment         code-bg                            #696259 #f7f1eb   5.37  4.5
@@ -2003,7 +2023,7 @@ matsuri: 1584 of 1584 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS accent-text          bg-hover@bg-overlay                #006966 #f4f3f2   5.90  4.5
  PASS focus-ring           bg-hover@bg-app                    #007c79 #f3efeb   4.41  3.0
  PASS accent-solid         bg-hover@bg-app                    #007c79 #f3efeb   4.41  3.0
-Light                  396 of 396 pass
+Light                  400 of 400 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #f2ece4 #0e0c09  16.64  4.5
@@ -2191,6 +2211,10 @@ Light                  396 of 396 pass
  PASS accent-solid         bg-control@bg-raised               #48c7c3 #322e29   6.57  3.0
  PASS danger-text          bg-control@bg-app                  #f8a59a #2b2623   7.72  3.0
  PASS danger-text          bg-control@bg-raised               #f8a59a #322e29   6.96  3.0
+ PASS danger-text          bg-control@bg-sunken               #f8a59a #23201d   8.37  3.0
+ PASS danger-text          bg-sunken                          #f8a59a #110e0b   9.93  4.5
+ PASS accent-text          bg-control@bg-sunken               #73d8d4 #23201d   9.65  3.0
+ PASS accent-text          bg-hover@bg-sunken                 #73d8d4 #1f1c18  10.10  4.5
  PASS code-keyword         code-bg                            #73d8d4 #110e0b  11.45  4.5
  PASS code-string          code-bg                            #91d993 #110e0b  11.50  4.5
  PASS code-comment         code-bg                            #b0aaa1 #110e0b   8.35  4.5
@@ -2402,7 +2426,7 @@ Light                  396 of 396 pass
  PASS accent-text          bg-hover@bg-overlay                #73d8d4 #34302a   7.80  4.5
  PASS focus-ring           bg-hover@bg-app                    #48c7c3 #26221f   7.69  3.0
  PASS accent-solid         bg-hover@bg-app                    #48c7c3 #26221f   7.69  3.0
-Dark                   396 of 396 pass
+Dark                   400 of 400 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #0e0b07 #faf5ef  18.11  7.0
@@ -2590,6 +2614,10 @@ Dark                   396 of 396 pass
  PASS accent-solid         bg-control@bg-raised               #005351 #f1f0ef   7.83  4.5
  PASS danger-text          bg-control@bg-app                  #791a16 #f1f0ef   9.35  4.5
  PASS danger-text          bg-control@bg-raised               #791a16 #f1f0ef   9.35  4.5
+ PASS danger-text          bg-control@bg-sunken               #791a16 #f0ebe8   9.00  4.5
+ PASS danger-text          bg-sunken                          #791a16 #fefaf7  10.26  7.0
+ PASS accent-text          bg-control@bg-sunken               #004745 #f0ebe8   8.93  4.5
+ PASS accent-text          bg-hover@bg-sunken                 #004745 #eae5e1   8.45  7.0
  PASS code-keyword         code-bg                            #004745 #fefaf7  10.18  7.0
  PASS code-string          code-bg                            #18491c #fefaf7  10.07  7.0
  PASS code-comment         code-bg                            #3c3731 #fefaf7  11.35  7.0
@@ -2801,7 +2829,7 @@ Dark                   396 of 396 pass
  PASS accent-text          bg-hover@bg-overlay                #004745 #ebe9e8   8.73  7.0
  PASS focus-ring           bg-hover@bg-app                    #005351 #ebe9e8   7.37  4.5
  PASS accent-solid         bg-hover@bg-app                    #005351 #ebe9e8   7.37  4.5
-High contrast light    396 of 396 pass
+High contrast light    400 of 400 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -2989,6 +3017,10 @@ High contrast light    396 of 396 pass
  PASS accent-solid         bg-control@bg-raised               #7be6e2 #2b2825   9.95  4.5
  PASS danger-text          bg-control@bg-app                  #ffbfb6 #211f1d  10.47  4.5
  PASS danger-text          bg-control@bg-raised               #ffbfb6 #2b2825   9.34  4.5
+ PASS danger-text          bg-control@bg-sunken               #ffbfb6 #191918  11.21  4.5
+ PASS danger-text          bg-sunken                          #ffbfb6 #000000  13.38  7.0
+ PASS accent-text          bg-control@bg-sunken               #97e9e5 #191918  12.65  4.5
+ PASS accent-text          bg-hover@bg-sunken                 #97e9e5 #1e1e1d  12.00  7.0
  PASS code-keyword         code-bg                            #97e9e5 #000000  15.10  7.0
  PASS code-string          code-bg                            #a9ebab #000000  15.16  7.0
  PASS code-comment         code-bg                            #cfcac4 #000000  12.90  7.0
@@ -3200,9 +3232,9 @@ High contrast light    396 of 396 pass
  PASS accent-text          bg-hover@bg-overlay                #97e9e5 #33302d   9.43  7.0
  PASS focus-ring           bg-hover@bg-app                    #81ede8 #262421  11.21  4.5
  PASS accent-solid         bg-hover@bg-app                    #7be6e2 #262421  10.51  4.5
-High contrast dark     396 of 396 pass
+High contrast dark     400 of 400 pass
 
-washi: 1584 of 1584 pairs pass; 83 tokens, 4 themes; 0 fail.
+washi: 1600 of 1600 pairs pass; 83 tokens, 4 themes; 0 fail.
 
 ######## sumi
 
@@ -3392,6 +3424,10 @@ washi: 1584 of 1584 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS accent-solid         bg-control@bg-raised               #de6100 #edeeef   3.11  3.0
  PASS danger-text          bg-control@bg-app                  #af2938 #eceeef   5.64  3.0
  PASS danger-text          bg-control@bg-raised               #af2938 #edeeef   5.65  3.0
+ PASS danger-text          bg-control@bg-sunken               #af2938 #e3e5e6   5.20  3.0
+ PASS danger-text          bg-sunken                          #af2938 #f3f5f6   6.01  4.5
+ PASS accent-text          bg-control@bg-sunken               #a84800 #e3e5e6   4.63  3.0
+ PASS accent-text          bg-hover@bg-sunken                 #a84800 #e6e8e9   4.76  4.5
  PASS code-keyword         code-bg                            #a84800 #f6f8fa   5.49  4.5
  PASS code-string          code-bg                            #00658e #f6f8fa   6.07  4.5
  PASS code-comment         code-bg                            #616466 #f6f8fa   5.60  4.5
@@ -3603,7 +3639,7 @@ washi: 1584 of 1584 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS accent-text          bg-hover@bg-overlay                #a84800 #f1f1f1   5.18  4.5
  PASS focus-ring           bg-hover@bg-app                    #a84800 #eef0f1   5.11  3.0
  PASS accent-solid         bg-hover@bg-app                    #de6100 #eef0f1   3.16  3.0
-Light                  396 of 396 pass
+Light                  400 of 400 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #eceff1 #070708  17.43  4.5
@@ -3791,6 +3827,10 @@ Light                  396 of 396 pass
  PASS accent-solid         bg-control@bg-raised               #f7721a #28292a   5.12  3.0
  PASS danger-text          bg-control@bg-app                  #f98e8f #222324   6.97  3.0
  PASS danger-text          bg-control@bg-raised               #f98e8f #28292a   6.45  3.0
+ PASS danger-text          bg-control@bg-sunken               #f98e8f #1b1c1d   7.55  3.0
+ PASS danger-text          bg-sunken                          #f98e8f #08090a   8.82  4.5
+ PASS accent-text          bg-control@bg-sunken               #ff9a66 #1b1c1d   8.18  3.0
+ PASS accent-text          bg-hover@bg-sunken                 #ff9a66 #161718   8.60  4.5
  PASS code-keyword         code-bg                            #ff9a66 #0a0b0c   9.44  4.5
  PASS code-string          code-bg                            #7ac8f5 #0a0b0c  10.70  4.5
  PASS code-comment         code-bg                            #9c9fa1 #0a0b0c   7.40  4.5
@@ -4002,7 +4042,7 @@ Light                  396 of 396 pass
  PASS accent-text          bg-hover@bg-overlay                #ff9a66 #292b2c   6.82  4.5
  PASS focus-ring           bg-hover@bg-app                    #f7721a #1e1f20   5.80  3.0
  PASS accent-solid         bg-hover@bg-app                    #f7721a #1e1f20   5.80  3.0
-Dark                   396 of 396 pass
+Dark                   400 of 400 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #000000 #f6f8fa  19.73  7.0
@@ -4190,6 +4230,10 @@ Dark                   396 of 396 pass
  PASS accent-solid         bg-control@bg-raised               #863800 #eeefef   7.07  4.5
  PASS danger-text          bg-control@bg-app                  #860f23 #eeefef   8.65  4.5
  PASS danger-text          bg-control@bg-raised               #860f23 #eeefef   8.65  4.5
+ PASS danger-text          bg-control@bg-sunken               #860f23 #eceeef   8.57  4.5
+ PASS danger-text          bg-sunken                          #860f23 #fcfeff   9.86  7.0
+ PASS accent-text          bg-control@bg-sunken               #6d2c00 #eceeef   8.97  4.5
+ PASS accent-text          bg-hover@bg-sunken                 #6d2c00 #e4e6e7   8.34  7.0
  PASS code-keyword         code-bg                            #753000 #f6f8fa   9.05  7.0
  PASS code-string          code-bg                            #004867 #f6f8fa   9.29  7.0
  PASS code-comment         code-bg                            #343637 #f6f8fa  11.41  7.0
@@ -4401,7 +4445,7 @@ Dark                   396 of 396 pass
  PASS accent-text          bg-hover@bg-overlay                #6d2c00 #e7e7e7   8.45  7.0
  PASS focus-ring           bg-hover@bg-app                    #753000 #e7e7e7   7.79  4.5
  PASS accent-solid         bg-hover@bg-app                    #863800 #e7e7e7   6.58  4.5
-High contrast light    396 of 396 pass
+High contrast light    400 of 400 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -4589,6 +4633,10 @@ High contrast light    396 of 396 pass
  PASS accent-solid         bg-control@bg-raised               #ffa477 #262829   7.64  4.5
  PASS danger-text          bg-control@bg-app                  #ffb4b3 #191919  10.41  4.5
  PASS danger-text          bg-control@bg-raised               #ffb4b3 #262829   8.77  4.5
+ PASS danger-text          bg-control@bg-sunken               #ffb4b3 #191919  10.41  4.5
+ PASS danger-text          bg-sunken                          #ffb4b3 #000000  12.43  7.0
+ PASS accent-text          bg-control@bg-sunken               #ffc6aa #191919  11.65  4.5
+ PASS accent-text          bg-hover@bg-sunken                 #ffc6aa #232323  10.41  7.0
  PASS code-keyword         code-bg                            #ffb895 #000000  12.54  7.0
  PASS code-string          code-bg                            #9ddafe #000000  13.89  7.0
  PASS code-comment         code-bg                            #c8cbcd #000000  12.88  7.0
@@ -4800,6 +4848,6 @@ High contrast light    396 of 396 pass
  PASS accent-text          bg-hover@bg-overlay                #ffc6aa #353637   8.02  7.0
  PASS focus-ring           bg-hover@bg-app                    #ffb895 #232323   9.39  4.5
  PASS accent-solid         bg-hover@bg-app                    #ffa477 #232323   8.10  4.5
-High contrast dark     396 of 396 pass
+High contrast dark     400 of 400 pass
 
-sumi: 1584 of 1584 pairs pass; 83 tokens, 4 themes; 0 fail.
+sumi: 1600 of 1600 pairs pass; 83 tokens, 4 themes; 0 fail.

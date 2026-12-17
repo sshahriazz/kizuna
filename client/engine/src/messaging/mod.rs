@@ -14,9 +14,9 @@
 mod kept;
 
 use kizuna_client_core::backend::{
-    ChannelId, CommandId, DraftChange, HeldId, HeldQuery, MessageId, Moment, ReactorsQuery,
-    Refusal, RevisionsQuery, SavedChange, SavedQuery, ScheduledId, SearchQuery, SendOptions,
-    WorkspaceId, check_emoji, check_reschedule_at, check_send_at, messages,
+    Body, ChannelId, CommandId, DraftChange, Formatted, HeldId, HeldQuery, MessageId, Moment,
+    ReactorsQuery, Refusal, RevisionsQuery, SavedChange, SavedQuery, ScheduledId, SearchQuery,
+    SendOptions, WorkspaceId, check_emoji, check_reschedule_at, check_send_at, words_to_send,
 };
 use kizuna_client_store::{HeldMessages, MessageChange};
 
@@ -35,11 +35,14 @@ pub enum MessagingIntent {
         options: SendOptions,
         written_at_ms: i64,
     },
-    /// New words for your message (the body rule); shown once answered.
+    /// New words for your message (the body rule), formatted when
+    /// `formatted` is (its rules too: a plain one goes as `text`); shown
+    /// once answered.
     Edit {
         channel: ChannelId,
         message: MessageId,
         text: String,
+        formatted: Option<Formatted>,
     },
     /// Delete a message (yours, or any you manage): its tombstone shows
     /// once answered.
@@ -150,11 +153,15 @@ impl Engine {
                 channel,
                 message,
                 text,
-            } => match messages::body(&text) {
+                formatted,
+            } => match words_to_send(&text, formatted, false) {
                 Err(why) => refused(why),
-                Ok(text) => {
-                    let command = requests::edit_message(channel, message, text.clone());
-                    self.change(command, channel, message, MessageChange::Edit(text), now)
+                Ok((text, formatted)) => {
+                    let shown = formatted
+                        .as_ref()
+                        .map_or_else(|| Body::plain(text.clone()), Formatted::body);
+                    let command = requests::edit_message(channel, message, text, formatted);
+                    self.change(command, channel, message, MessageChange::Edit(shown), now)
                 }
             },
             I::Delete { channel, message } => {

@@ -1,0 +1,224 @@
+//! The composer (docs/04 §9.3 "Composer" and "Upload tile"; plan V3.2,
+//! work-list S5): what the frame around the editor shows for one channel.
+//!
+//! The editor's own text is the host's (the kit's rich editor holds it);
+//! this model is everything the engine knows around it:
+//!
+//! - the placeholder, which is also the field's name ("Message #design");
+//! - the read-only strip, when you may read the channel but not post;
+//! - the context bar in reply and edit modes ("Replying to Aiko Tanaka",
+//!   "Editing message"), and whether the message it names is still here;
+//! - the attachment tray: each upload's tile, its progress and failure;
+//! - the status text: slow mode's countdown, or offline;
+//! - whether a message may go now ([`ComposerModel::may_send`]), and your
+//!   last message, for ↑ in an empty composer (§11.2).
+//!
+//! - **Topics:** [`Topic::Messages`] of the channel (its window, slow
+//!   mode), [`Topic::Channels`] of its workspace (its name, whether you
+//!   may post), [`Topic::People`] (the reply's author, who you are),
+//!   [`Topic::Uploads`] and [`Topic::Connection`].
+//! - **Time:** slow mode counts down from `now` in the arguments: the host
+//!   passes the moment it draws at, once a second while it counts.
+//!
+//! Sending, editing and drafts are plain functions beside it: [`wire`]
+//! (the editor's text as the engine's intents, and a message back as the
+//! editor's text) and [`draft`] (the draft as the engine keeps it).
+
+mod build;
+pub mod draft;
+pub mod mentions;
+mod tiles;
+pub mod wire;
+pub mod words;
+
+#[cfg(test)]
+mod tests;
+
+use std::time::Duration;
+
+use kizuna_client_core::backend::{ChannelId, MessageId, Moment, WorkspaceId};
+use kizuna_client_engine::{Engine, Topic};
+use kizuna_client_store::UploadId;
+
+use crate::ViewModel;
+
+/// How often slow mode's countdown is looked at again while it runs: often enough that the
+/// whole seconds it shows ([`ComposerModel::slow_seconds`]) turn on time.
+pub const COUNTDOWN_TICK: Duration = Duration::from_millis(250);
+
+/// What the composer is doing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Mode {
+    /// Writing a new message.
+    #[default]
+    Write,
+    /// Writing a reply to this message.
+    Reply(MessageId),
+    /// Changing the words of this message of yours.
+    Edit(MessageId),
+}
+
+/// Which channel, what the composer is doing, and when it is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ComposerArgs {
+    pub workspace: WorkspaceId,
+    pub channel: ChannelId,
+    pub mode: Mode,
+    /// The moment slow mode counts down from.
+    pub now: Moment,
+}
+
+/// The bar above the field in reply and edit modes.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum ContextBar {
+    /// "Replying to " and the author's name, drawn apart (the name
+    /// stronger); `label` is the two together, for screen readers.
+    Reply { name: String, label: String },
+    /// "Editing message".
+    Edit { label: String },
+}
+
+impl ContextBar {
+    /// What screen readers hear for the bar.
+    #[must_use]
+    pub fn label(&self) -> &str {
+        match self {
+            Self::Reply { label, .. } | Self::Edit { label } => label,
+        }
+    }
+
+    /// The bar's `x` ("Cancel reply", "Cancel editing").
+    #[must_use]
+    pub fn cancel_label(&self) -> &'static str {
+        match self {
+            Self::Reply { .. } => words::CANCEL_REPLY,
+            Self::Edit { .. } => words::CANCEL_EDIT,
+        }
+    }
+}
+
+/// Where an upload tile is.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum TileState {
+    /// On its way: how far, in thousandths (0 until its bytes go).
+    Uploading { permille: u16 },
+    /// In: it goes with the message.
+    Ready,
+    /// Given up on: why, in the server's words (the tile says
+    /// [`words::UPLOAD_FAILED`] with "Try again").
+    Failed { why: String },
+}
+
+/// One file in the attachment tray.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Tile {
+    /// For Remove and Try again (`MediaIntent::RemoveUpload`,
+    /// `MediaIntent::RetryUpload`).
+    pub id: UploadId,
+    /// The file's name (the kit truncates it in the middle).
+    pub name: String,
+    /// Under the name: "1.2 of 4.8 MB", "PDF · 2.4 MB", or
+    /// [`words::UPLOAD_FAILED`].
+    pub detail: String,
+    pub state: TileState,
+    /// A picture (its tile shows `photo`, else `file`).
+    pub image: bool,
+    /// The progress bar's name while uploading ("Uploading design.fig").
+    pub progress_label: String,
+    /// The tile's `x` ("Remove design.fig").
+    pub remove_label: String,
+    /// The tile as screen readers hear it ("design.fig, 1.2 of 4.8 MB").
+    pub a11y_label: String,
+}
+
+/// What the status text says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum StatusKind {
+    /// Slow mode counts down (`hourglass`).
+    Slow,
+    /// Not connected: what you send waits (`cloud-off`).
+    Offline,
+}
+
+/// The status text beside the send button.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct StatusLine {
+    pub kind: StatusKind,
+    /// As drawn: "12 s", "Will send when you're back online".
+    pub text: String,
+    /// As screen readers hear it (the field's description, and announced
+    /// when it starts): "Slow mode is on. You can send again in 12 s."
+    pub spoken: String,
+    /// Slow mode's seconds left (0 offline): the host ticks while > 0.
+    pub seconds: u64,
+}
+
+/// The composer of one channel.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ComposerModel {
+    /// "Message #design": the placeholder and the field's name.
+    pub placeholder: String,
+    /// You may read the channel but not post: the strip's words, drawn
+    /// instead of the frame.
+    pub read_only: Option<String>,
+    /// The reply or edit bar (`None` while writing, or when the message it
+    /// would name is gone: see [`ComposerModel::mode_gone`]).
+    pub context: Option<ContextBar>,
+    /// The message the mode names isn't in the channel any more (deleted,
+    /// or out of the window): the host goes back to writing.
+    pub mode_gone: bool,
+    /// The send button's name: "Send", or "Save" in edit mode.
+    pub send_label: &'static str,
+    /// The attachment tray, in the order attached.
+    pub tiles: Vec<Tile>,
+    /// Files in and none on its way: a message may go without words.
+    pub has_files: bool,
+    /// Nothing in the tray is on its way (a message waits for its files).
+    pub settled: bool,
+    /// The status text, if any (slow mode before offline).
+    pub status: Option<StatusLine>,
+    /// Your newest message in the window that you can edit: ↑ in an empty
+    /// composer edits it.
+    pub last_mine: Option<MessageId>,
+}
+
+impl ComposerModel {
+    /// A message may go now, once there are words or files: you may post,
+    /// slow mode isn't counting down and the tray is settled.
+    #[must_use]
+    pub fn may_send(&self) -> bool {
+        self.read_only.is_none()
+            && self.settled
+            && !self
+                .status
+                .as_ref()
+                .is_some_and(|s| s.kind == StatusKind::Slow)
+    }
+
+    /// Slow mode's seconds left (0: not counting down).
+    #[must_use]
+    pub fn slow_seconds(&self) -> u64 {
+        self.status
+            .as_ref()
+            .filter(|s| s.kind == StatusKind::Slow)
+            .map_or(0, |s| s.seconds)
+    }
+}
+
+impl ViewModel for ComposerModel {
+    type Args = ComposerArgs;
+
+    fn topics(_engine: &Engine, args: &Self::Args) -> Vec<Topic> {
+        vec![
+            Topic::Connection,
+            Topic::People,
+            Topic::Channels(args.workspace),
+            Topic::Messages(args.channel),
+            Topic::Uploads,
+        ]
+    }
+
+    fn build(engine: &Engine, args: &Self::Args) -> Self {
+        build::build(engine, args)
+    }
+}

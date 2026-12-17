@@ -12,12 +12,15 @@ pub mod world;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::task::{Poll, Waker};
 use std::time::Duration;
 
 use gpui::{Entity, KeyUpEvent, Keystroke, TestAppContext, VisualTestContext};
 use kizuna_client_view::channel::Calendar;
 use kizuna_desktop::app_view::{AppView, Stage};
-use kizuna_session::{Backend, Command, CommandId, Event, Moment, Prefs, Session, Status};
+use kizuna_session::{
+    Answered, Backend, Command, CommandId, Event, Moment, Prefs, Session, Status,
+};
 use kizuna_ui_kit::a11y::{Node, Snapshot};
 use kizuna_ui_kit::theme::{self, Preferences};
 
@@ -41,6 +44,8 @@ struct Wire {
     status: Option<Status>,
     events: Vec<Event>,
     sent: Vec<(CommandId, Command)>,
+    /// Waiting for answers ([`Backend::answered`]): woken as the server says something.
+    waiting: Vec<Waker>,
 }
 
 /// A server a test speaks for: connecting until the test says otherwise, answering nothing
@@ -56,6 +61,9 @@ impl TestServer {
             wire.status = Some(*status);
         }
         wire.events.push(event);
+        for waker in wire.waiting.drain(..) {
+            waker.wake();
+        }
     }
 
     /// The last command sent that `which` picks, and its id.
@@ -66,6 +74,25 @@ impl TestServer {
             .rev()
             .find(|(_, c)| which(c))
             .map(|(id, _)| *id)
+    }
+
+    /// Every command sent that `which` picks, in order, and their ids.
+    pub fn all_sent(&self, which: impl Fn(&Command) -> bool) -> Vec<CommandId> {
+        let wire = self.0.borrow();
+        wire.sent
+            .iter()
+            .filter(|(_, c)| which(c))
+            .map(|(id, _)| *id)
+            .collect()
+    }
+
+    /// Command `id` as it was sent.
+    pub fn command(&self, id: CommandId) -> Option<Command> {
+        let wire = self.0.borrow();
+        wire.sent
+            .iter()
+            .find(|(sent, _)| *sent == id)
+            .map(|(_, c)| c.clone())
     }
 }
 
@@ -89,6 +116,24 @@ impl Backend for TestServer {
 
     fn status(&self) -> Status {
         self.0.borrow().status.unwrap_or(Status::Connecting)
+    }
+
+    fn answered(&self, ids: &[CommandId]) -> Option<Answered> {
+        let wire = self.0.clone();
+        let ids = ids.to_vec();
+        Some(Box::pin(std::future::poll_fn(move |cx| {
+            let mut wire = wire.borrow_mut();
+            let said = |id: &CommandId| {
+                wire.events
+                    .iter()
+                    .any(|e| matches!(e, Event::Reply(answered, _) if answered == id))
+            };
+            if ids.iter().all(said) {
+                return Poll::Ready(());
+            }
+            wire.waiting.push(cx.waker().clone());
+            Poll::Pending
+        })))
     }
 }
 

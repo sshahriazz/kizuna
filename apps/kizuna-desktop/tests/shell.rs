@@ -138,7 +138,7 @@ fn f6_cycles_the_regions_in_order_and_lands_on_the_open_channel(cx: &mut TestApp
     let shell = shell(&view, cx);
 
     let mut seen = Vec::new();
-    for _ in 0..4 {
+    for _ in 0..5 {
         cx.simulate_keystrokes("f6");
         cx.run_until_parked();
         seen.push(region(&shell, cx));
@@ -147,11 +147,23 @@ fn f6_cycles_the_regions_in_order_and_lands_on_the_open_channel(cx: &mut TestApp
             assert_eq!(focused.as_deref(), Some("option:general"));
         }
     }
-    // The right panel is closed: not a stop.
+    // The right panel is closed: not a stop. A channel is open: the composer is (S5).
     assert_eq!(
         seen,
-        [Some("rail"), Some("sidebar"), Some("main"), Some("rail")]
+        [
+            Some("rail"),
+            Some("sidebar"),
+            Some("main"),
+            Some("composer"),
+            Some("rail")
+        ]
     );
+    cx.simulate_keystrokes("shift-f6");
+    cx.run_until_parked();
+    assert_eq!(region(&shell, cx), Some("composer"));
+    // It lands in the field.
+    let focused = cx.update(|window, cx| focus::focused_name(window, cx));
+    assert_eq!(focused.as_deref(), Some("field:Message #general"));
     cx.simulate_keystrokes("shift-f6");
     cx.run_until_parked();
     assert_eq!(region(&shell, cx), Some("main"));

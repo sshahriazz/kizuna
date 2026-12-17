@@ -6,9 +6,13 @@
 //! [`Nav`]. The shell's own render only arranges them (`shell::arrange`, §5.1, at every window
 //! size): it reads no topic, so a connection update redraws the status bar alone.
 //!
-//! - **F6 / Shift-F6** cycle rail → sidebar → main → right panel; a hidden sidebar (collapsed,
-//!   or a compact window's) is still a stop, and shows when F6 lands in it, with focus on the
-//!   open channel.
+//! - **F6 / Shift-F6** cycle rail → sidebar → main → composer → right panel; a hidden sidebar
+//!   (collapsed, or a compact window's) is still a stop, and shows when F6 lands in it, with
+//!   focus on the open channel. The composer is a stop while a channel is open, landing in its
+//!   field.
+//! - **The composer** (S5, `kizuna_feature_composer`) sits under the main column, its own form
+//!   landmark ("Composer") beside the main one, as a cached region of the height it measured as it last drew: typing in it
+//!   redraws it and this arrangement, never the column, the header or the message list.
 //! - **⌘⇧D** shows or hides the sidebar (over the main pane in a compact window, where the open
 //!   workspace's rail tile does the same), **⌘.** the right panel; **Esc** closes whichever is
 //!   over the main pane.
@@ -34,13 +38,15 @@ mod sidebar;
 mod sidebar_rows;
 mod status_bar;
 
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
     AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyUpEvent,
-    MouseButton, MouseUpEvent, StyleRefinement, Subscription, WeakFocusHandle,
+    MouseButton, MouseUpEvent, StyleRefinement, Subscription, WeakFocusHandle, px,
 };
-use kizuna_feature_messaging::ChannelScreen;
+use kizuna_feature_composer::{ComposerView, WallClock};
+use kizuna_feature_messaging::{ChannelScreen, Clock};
 use kizuna_session::{Observed, Session, Topic, observe_topic};
 use kizuna_ui_kit::a11y;
 use kizuna_ui_kit::focus::{self, Regions};
@@ -52,7 +58,7 @@ pub use self::nav::{Nav, Place};
 use self::panes::Panes;
 use crate::main_view::MainEvent;
 
-use names::{DETAILS, MAIN, RAIL, SIDEBAR};
+use names::{COMPOSER, DETAILS, MAIN, RAIL, SIDEBAR};
 
 /// The kit's tone for a view model's.
 const fn tone(tone: kizuna_client_view::Tone) -> Tone {
@@ -85,10 +91,12 @@ pub struct Shell {
     header: Entity<header::Header>,
     column: Entity<main_column::MainColumn>,
     status_bar: Entity<status_bar::StatusBar>,
+    /// The open channel's composer, under the main column.
+    composer: Entity<ComposerView>,
     sidebar_splitter: FocusHandle,
     right_splitter: FocusHandle,
     _layout: Observed,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 3],
 }
 
 impl EventEmitter<MainEvent> for Shell {}
@@ -101,7 +109,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let mut regions = Regions::new(&[RAIL, SIDEBAR, MAIN, DETAILS], cx);
+        let mut regions = Regions::new(&[RAIL, SIDEBAR, MAIN, COMPOSER, DETAILS], cx);
         let nav = cx.new(|cx| Nav::new(session.clone(), cx));
         let container = |name: &str| regions.container(name).clone();
         let rail = {
@@ -165,6 +173,16 @@ impl Shell {
             cx.new(|_| main_column::MainColumn::new(c, banner, header, main))
         };
         let status_bar = cx.new(|cx| status_bar::StatusBar::new(&session, cx));
+        let composer = {
+            let (session, c) = (session.clone(), container(COMPOSER));
+            // The message list's clock, so a send's time and the list's agree.
+            let wall: WallClock = Rc::new(|cx: &App| Clock::current(cx).now_ms());
+            cx.new(|cx| ComposerView::new(session, c, wall, cx))
+        };
+        let entry = composer.read(cx).focus_handle(cx);
+        regions.set_entry(COMPOSER, &entry);
+        // The composer writes to the open channel.
+        let follow = cx.observe(&nav, |shell: &mut Self, _, cx| shell.follow_channel(cx));
         let layout = observe_topic(&session, Topic::Layout, cx, |shell: &mut Self, _, cx| {
             if shell.panes.heard(&shell.session, cx) {
                 shell.follow_right(cx);
@@ -188,13 +206,32 @@ impl Shell {
             header,
             column,
             status_bar,
+            composer,
             sidebar_splitter: cx.focus_handle().tab_stop(true),
             right_splitter: cx.focus_handle().tab_stop(true),
             _layout: layout,
-            _subscriptions: [forward, rail_asked],
+            _subscriptions: [forward, rail_asked, follow],
         };
         shell.follow_right(cx);
+        shell.follow_channel(cx);
         shell
+    }
+
+    /// The composer writes to the channel open now (none: it hides).
+    fn follow_channel(&self, cx: &mut Context<Self>) {
+        let open = {
+            let nav = self.nav.read(cx);
+            nav.workspace().zip(nav.channel())
+        };
+        self.composer
+            .update(cx, |composer, cx| composer.open(open, cx));
+        cx.notify();
+    }
+
+    /// The composer (tests, and the message actions to come: reply, edit).
+    #[must_use]
+    pub const fn composer(&self) -> &Entity<ComposerView> {
+        &self.composer
     }
 
     /// Where the window is (tests, and the screens to come).
@@ -290,7 +327,26 @@ impl Render for Shell {
                 .collapsible(self.panes.sizes.sidebar_width(l)),
             );
         }
-        // The slot is the shell's (uncached), so the main pane's bounds are measured here.
+        // The slot is the shell's (uncached), so the main pane's bounds are measured here. The
+        // composer goes under the column, at the height it measured (drawn uncached until it
+        // has).
+        let composer = self.composer.read(cx);
+        let composer = composer.channel().is_some().then(|| {
+            let height = composer.height();
+            if height > px(0.) {
+                a11y::cached(
+                    self.composer.clone(),
+                    StyleRefinement::default().flex_none().w_full().h(height),
+                    window,
+                )
+            } else {
+                div()
+                    .flex_none()
+                    .w_full()
+                    .child(self.composer.clone())
+                    .into_any_element()
+            }
+        });
         row = row.child(
             div()
                 .id(MAIN)
@@ -298,11 +354,14 @@ impl Render for Shell {
                 .flex_1()
                 .min_w_0()
                 .h_full()
+                .flex()
+                .flex_col()
                 .child(a11y::cached(
                     self.column.clone(),
-                    StyleRefinement::default().size_full(),
+                    StyleRefinement::default().flex_1().min_h_0().w_full(),
                     window,
-                )),
+                ))
+                .children(composer),
         );
         if let Placement::Docked(w) = a.right {
             row = row.child(

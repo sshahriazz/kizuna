@@ -55,6 +55,7 @@
 mod builder;
 mod emoji;
 mod form;
+mod formatted;
 mod links;
 mod plain;
 
@@ -65,6 +66,7 @@ use std::sync::Arc;
 
 pub use builder::{Builder, Line};
 pub use form::{Block, BodyForm, Marker, Marks, Mention, Span};
+pub use formatted::{Formatted, FormattedLine, LineKind, words_to_send};
 
 /// The most a [`BodyForm`] holds: characters of text, line breaks and
 /// mentions, counted together. The server's own bound on a body's text

@@ -1,8 +1,9 @@
 //! Media (C24), scripted: attaching files and their previews, the host's
 //! streams, going again, removing, and new pictures; download links and a
-//! channel's files (`files`). Each intent sends the command spelled out
-//! here, checked first by the contract's rules; each answer marks exactly
-//! the topics whose state it changed.
+//! channel's files (`files`); files sent with a message (`sending`). Each
+//! intent sends the command spelled out here, checked first by the
+//! contract's rules; each answer marks exactly the topics whose state it
+//! changed.
 
 use kizuna_client_core::backend::media::{
     FileState, MediaErrorCode, MediaFile, PictureFor, PictureSpec, PreviewDraft, TransferFailure,
@@ -17,6 +18,7 @@ use kizuna_client_store::{UploadId, UploadState};
 use crate::support::*;
 
 mod files;
+mod sending;
 
 fn media(intent: MediaIntent) -> Intent {
     Intent::Media(intent)

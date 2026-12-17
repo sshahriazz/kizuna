@@ -47,7 +47,7 @@ pub(super) fn schedule(channel: ChannelId, text: &str, send_at_ms: i64) -> Reque
         scheduled::SCHEDULE_MESSAGE,
         &scheduled::ScheduleMessage {
             channel_id: channel.to_wire(),
-            body: Some(body(text)),
+            body: Some(body(text, None)),
             send_at_ms,
         },
     )

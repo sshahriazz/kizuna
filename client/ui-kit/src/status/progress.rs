@@ -1,7 +1,9 @@
 //! The progress bar (docs/04 §9.8 *Progress bar*): determinate only (an unknown length is a
 //! [`super::Spinner`]). Its track is `size-progress` tall, `radius-full`, in `bg-control`; its
 //! fill `accent-solid`, `radius-full`, or `danger-text` when it failed (§9.8 says
-//! `danger-solid`, but on the track that misses 3:1 in dark themes: contrast decides); an
+//! `danger-solid`, but on the track that misses 3:1 in dark themes: contrast decides), and
+//! `accent-text` on a `bg-sunken` ground ([`ProgressBar::sunken`]: the upload tile), where
+//! `accent-solid` on the track falls to 2.86:1 in one identity's light theme; an
 //! optional value after it in `caption` `text-muted`, tabular ("45 %"). The fill follows each
 //! new value on `spring-snug` and retargets on the next (§7.3 row 46); under reduce motion it
 //! jumps.
@@ -12,13 +14,14 @@
 use std::sync::Arc;
 
 use gpui::{
-    App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, relative,
+    App, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
+    Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, relative,
 };
 
 use super::child_id;
 use crate::motion::Spring;
 use crate::motion::choreography::{self, Sprung};
+use crate::tokens::ColorSet;
 use crate::{ActiveTheme as _, TypographyExt as _};
 
 /// A progress bar. Build it with [`progress_bar`].
@@ -28,6 +31,7 @@ pub struct ProgressBar {
     label: SharedString,
     value: f32,
     failed: bool,
+    sunken: bool,
     show_value: bool,
 }
 
@@ -43,6 +47,7 @@ pub fn progress_bar(
         label: label.into(),
         value,
         failed: false,
+        sunken: false,
         show_value: false,
     }
 }
@@ -52,6 +57,14 @@ impl ProgressBar {
     #[must_use]
     pub const fn failed(mut self, failed: bool) -> Self {
         self.failed = failed;
+        self
+    }
+
+    /// Set on `bg-sunken`: the fill is `accent-text`, which keeps 3:1 on the track there in
+    /// every theme (a failed fill stays `danger-text`).
+    #[must_use]
+    pub const fn sunken(mut self, sunken: bool) -> Self {
+        self.sunken = sunken;
         self
     }
 
@@ -71,6 +84,18 @@ fn percent(value: f32) -> f32 {
     (value.clamp(0.0, 1.0) * 100.0).round()
 }
 
+/// The fill's colour: `danger-text` failed, else `accent-text` on a sunken ground, else
+/// `accent-solid` (docs/04 §10.3, *Progress bar: contrast decides*).
+fn fill(failed: bool, sunken: bool, c: &ColorSet<Hsla>) -> Hsla {
+    if failed {
+        c.danger_text
+    } else if sunken {
+        c.accent_text
+    } else {
+        c.accent_solid
+    }
+}
+
 impl RenderOnce for ProgressBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = Arc::clone(cx.theme());
@@ -85,11 +110,7 @@ impl RenderOnce for ProgressBar {
         // The spring runs on the share filled; its tolerance is in pixels of a field's width.
         policy.epsilon /= theme.size.field_max.as_f32();
         let shown: f32 = spring.sample(whole / 100.0, &policy, window, cx);
-        let fill_colour = if self.failed {
-            c.danger_text
-        } else {
-            c.accent_solid
-        };
+        let fill_colour = fill(self.failed, self.sunken, c);
         let selector = fill_id.to_string();
         let fill = div()
             .debug_selector(move || selector)
@@ -141,5 +162,16 @@ mod tests {
         assert_eq!(percent(-0.2), 0.0);
         assert_eq!(percent(f32::NAN), 0.0);
         assert_eq!(format!("{}%", percent(0.45)), "45%");
+    }
+
+    #[test]
+    fn a_bar_on_a_sunken_ground_fills_with_the_accent_text() {
+        use crate::Theme;
+        use crate::tokens::{Density, Identity, Variant};
+        let theme = Theme::new(Identity::Sumi, Variant::Light, Density::Comfortable, 1.0);
+        let c = &theme.colors;
+        assert_eq!(fill(false, false, c), c.accent_solid);
+        assert_eq!(fill(false, true, c), c.accent_text);
+        assert_eq!(fill(true, true, c), c.danger_text);
     }
 }

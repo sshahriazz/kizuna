@@ -1,0 +1,51 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    Button "Direct messages" · focusable
+    Button "acme" · selected · focusable
+    Button "Create a workspace" · focusable
+    Button "Discover communities" · focusable
+  Navigation "Sidebar" · focusable
+    Heading "acme" · level 2
+    Button "Workspace menu" · collapsed
+    Button "Inbox" · focusable
+    Button "Threads" · focusable
+    Tree "Channels"
+      TreeItem "general" · selected · level 1 · focusable
+      TreeItem "design" · level 1 · focusable
+      TreeItem "Direct messages" · expanded · level 1 · focusable
+    Button "Ada, online" · collapsed
+    Button "Sign out" · focusable
+  Splitter "Sidebar width" · focusable
+  Main "Conversation" · focusable
+    Heading "general" · level 1
+    Label "All about general"
+    Button "Members, 3"
+    Button "Pinned messages"
+    Button "Notifications"
+    Button "Call"
+    Button "Details" · toggled false · keys Meta+. · focusable
+    List "Messages in #general" · focusable
+      ListItem "This is the start of #general." · 1 of 4
+      ListItem "Today" · 2 of 4
+        Label "Today"
+      ListItem "Aiko Tanaka, 11:51, Is the build green?" · 3 of 4
+        Link "Aiko Tanaka"
+      ListItem "Ada, 11:52, First words" · 4 of 4
+        Link "Ada"
+  Form "Composer" · focusable
+    Label "Replying to Aiko Tanaka"
+    Button "Cancel reply" · focusable
+    Group "design.fig, 0.0 of 4.8 MB"
+      Button "Remove design.fig" · focusable
+      ProgressIndicator "Uploading design.fig"
+    MultilineTextInput "Message #general" · focusable
+      TextRun ""
+    Button "Add"
+    Button "Mention" · focusable
+    Button "Emoji" · focusable
+    Button "Attach" · focusable
+    Button "Send"
+  Status "Connected"
+    Label "Connected"
+    Label "10 ms"
+    Label "Syncing…"

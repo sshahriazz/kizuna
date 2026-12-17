@@ -15,6 +15,7 @@ use kizuna_client_engine::{Intent, MessagingIntent, Notice, Outcome, Topic};
 use crate::support::*;
 
 mod bodies;
+mod formatted;
 mod kept;
 mod reconnect;
 mod resume;
@@ -79,6 +80,7 @@ fn changes_are_checked_sent_and_applied_when_answered() {
             channel: general,
             message: m2,
             text: text.into(),
+            formatted: None,
         })
     };
     let react = |emoji: &str| {
@@ -108,6 +110,7 @@ fn changes_are_checked_sent_and_applied_when_answered() {
             channel: general,
             message: m2,
             text: "better".into(),
+            formatted: None,
         })
     );
     assert_eq!(e.poll(at(2)).topics, [Topic::Outbox]);

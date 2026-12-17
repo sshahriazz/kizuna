@@ -3,8 +3,8 @@
 //! `previews.rs`, `pictures.rs`, `downloads.rs`, `channel_files.rs`), in
 //! its order and its words. Every file is the mock person's (nobody else
 //! uploads here). Their bytes come in and go out through the test hooks
-//! in `media_transfer` ([`MockBackend::upload`], [`MockBackend::download`],
-//! [`MockBackend::send_files`]), as the endpoints take and serve them.
+//! in `media_transfer` ([`MockBackend::upload`], [`MockBackend::download`]),
+//! as the endpoints take and serve them; they go with a message (`sending`).
 
 use kizuna_contract_media as wire;
 

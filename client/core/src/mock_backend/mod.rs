@@ -95,8 +95,8 @@
 //!   the person is [`MockBackend::someone_mentions_me`].
 //! - **Media** (C24): files, previews and pictures begun, cancelled, read
 //!   and listed as the server does (`media`); their bytes through the
-//!   hooks [`MockBackend::upload`], [`MockBackend::download`] and
-//!   [`MockBackend::send_files`] (`media_transfer`).
+//!   hooks [`MockBackend::upload`] and [`MockBackend::download`]
+//!   (`media_transfer`); sent with a message (`sending`).
 //! - **Audit and compliance** (C25): security activity, a workspace's log,
 //!   exports and deleting the account (`compliance`), as the server keeps
 //!   them; the hooks [`MockBackend::export_ready`],

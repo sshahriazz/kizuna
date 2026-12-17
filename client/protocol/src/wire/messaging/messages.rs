@@ -1,12 +1,12 @@
 //! Messages themselves on the wire: a message as the app keeps it (6.1,
 //! with its reply, mentions, reactions, edit, thread, pin and cards:
 //! 7.x, 9.3, 11.3; on your own, your send's key: O7), a channel's head,
-//! a thread's summary, sending (with a reply, a thread's copy or a forum
-//! post), history pages (6.2) and resync's deltas (2.4).
+//! a thread's summary, sending (with a reply, a thread's copy, a forum
+//! post or files), history pages (6.2) and resync's deltas (2.4).
 
 use kizuna_client_core::backend::{
-    ChannelCursor, ChannelDelta, ChannelDeltas, ChannelHead, ChannelId, ChatMessage, History,
-    HistoryAnchor, IdError, IdempotencyKey, LinkCard, LinkCards, Mentions, MessageKind,
+    ChannelCursor, ChannelDelta, ChannelDeltas, ChannelHead, ChannelId, ChatMessage, Formatted,
+    History, HistoryAnchor, IdError, IdempotencyKey, LinkCard, LinkCards, Mentions, MessageKind,
     MessagingReply, ReactionCount, SendOptions, ThreadStart, ThreadSummary,
 };
 use kizuna_contract_envelope::Any;
@@ -20,10 +20,10 @@ pub(super) fn send(channel: ChannelId, text: &str, options: &SendOptions) -> Req
         messaging::SEND_MESSAGE,
         &messaging::SendMessage {
             channel_id: channel.to_wire(),
-            body: Some(body(text)),
+            body: Some(body(text, options.formatted.as_ref())),
             reply_to_id: optional_id(options.reply_to),
-            // Files are C24's.
-            attachment_ids: Vec::new(),
+            // Files uploaded in the channel (11.1, F-C24).
+            attachment_ids: to_wire(&options.files),
             also_to_channel: options.also_to_channel,
             new_post: options.new_post.as_ref().map(|p| messaging::NewForumPost {
                 title: p.title.clone(),
@@ -33,12 +33,13 @@ pub(super) fn send(channel: ChannelId, text: &str, options: &SendOptions) -> Req
     )
 }
 
-/// Plain words as a body (sending formatted ones comes with the composer,
-/// V3.2; reading them is `rich`'s).
-pub(super) fn body(text: &str) -> messaging::Body {
+/// Words as a body: `text`, and `formatted`'s blocks if it is formatted
+/// (F-C31; the engine checked it, and sends a plain one as plain text).
+/// Reading them is `rich`'s.
+pub(super) fn body(text: &str, formatted: Option<&Formatted>) -> messaging::Body {
     messaging::Body {
         text: text.to_owned(),
-        rich: None,
+        rich: formatted.map(Formatted::rich),
     }
 }
 

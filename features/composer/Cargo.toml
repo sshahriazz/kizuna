@@ -1,0 +1,24 @@
+[package]
+name = "kizuna-feature-composer"
+description = "Kizuna's composer (S5): the rich editor under a channel's messages, its drafts synced across devices, reply and edit modes, mentions, emoji, files with their upload progress, and sends that show at once (the engine's outbox). Logic in kizuna-client-view's composer; drawing in kizuna-ui-kit's composer parts."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+# The intents it sends (send, edit, typing, drafts, files).
+kizuna-client-engine.workspace = true
+# The upload ids a tile hands back.
+kizuna-client-store.workspace = true
+# The composer's view model, its words, and the editor's text as intents (S5).
+kizuna-client-view.workspace = true
+# The editor's text (fragments) and the mention chips.
+kizuna-rich-text.workspace = true
+# The engine driven from GPUI: topics, intents.
+kizuna-session.workspace = true
+kizuna-ui-kit.workspace = true
+
+[lints]
+workspace = true

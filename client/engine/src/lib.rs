@@ -358,6 +358,14 @@ impl Engine {
         self.backend.news()
     }
 
+    /// Ends once each of commands `ids` is answered (the answers wait for
+    /// the next poll): the app's last moments, as it quits, when no poll
+    /// comes. `None` for a backend that only changes when polled.
+    #[must_use]
+    pub fn answers_to(&self, ids: &[CommandId]) -> Option<kizuna_client_core::backend::Answered> {
+        self.backend.answered(ids)
+    }
+
     /// `topic`'s revision now ([`Revision::ZERO`] if it never changed).
     #[must_use]
     pub fn revision(&self, topic: Topic) -> Revision {

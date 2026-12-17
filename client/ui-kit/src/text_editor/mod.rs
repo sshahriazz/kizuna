@@ -238,6 +238,15 @@ impl TextEditor {
         }
     }
 
+    /// Changes the accessible name (the composer names the conversation it writes to).
+    pub fn set_label(&mut self, label: impl Into<SharedString>, cx: &mut Context<Self>) {
+        let label = label.into();
+        if self.label != label {
+            self.label = label;
+            cx.notify();
+        }
+    }
+
     /// Enter sends ([`TextEditorEvent::Submit`]) except in lists and code blocks; Shift-Enter
     /// always starts a new line (the composer).
     #[must_use]

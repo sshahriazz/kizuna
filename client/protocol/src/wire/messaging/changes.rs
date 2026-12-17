@@ -2,8 +2,8 @@
 //! earlier words (slice 7.1), reactions and who reacted (7.3), pins (7.5).
 
 use kizuna_client_core::backend::{
-    ChannelId, IdError, MessageGone, MessageId, MessageRevision, MessagingReply, Pin, PinChange,
-    Push, ReactionChange, Reactors, ReactorsQuery, Revisions, RevisionsQuery,
+    ChannelId, Formatted, IdError, MessageGone, MessageId, MessageRevision, MessagingReply, Pin,
+    PinChange, Push, ReactionChange, Reactors, ReactorsQuery, Revisions, RevisionsQuery,
 };
 use kizuna_contract_envelope::{Any, Message as _};
 use kizuna_contract_messaging::{self as messaging, edits, pins, reactions};
@@ -12,13 +12,18 @@ use super::super::ids::{all, id, ids, maybe_id, optional_id};
 use super::super::{Fault, Request, decode};
 use super::messages::{body, chat_message};
 
-pub(super) fn edit(channel: ChannelId, message: MessageId, text: &str) -> Request {
+pub(super) fn edit(
+    channel: ChannelId,
+    message: MessageId,
+    text: &str,
+    formatted: Option<&Formatted>,
+) -> Request {
     Request::new(
         edits::EDIT_MESSAGE,
         &messaging::EditMessage {
             channel_id: channel.to_wire(),
             message_id: message.to_wire(),
-            body: Some(body(text)),
+            body: Some(body(text, formatted)),
         },
     )
 }

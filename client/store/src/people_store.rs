@@ -58,6 +58,13 @@ impl People {
         self.me.as_ref()
     }
 
+    /// Everyone whose profile is known here but the signed-in person, in
+    /// no particular order (the composer's `@` picker sorts what it finds).
+    pub fn known(&self) -> impl Iterator<Item = &Profile> {
+        let me = self.me.as_ref().map(|p| p.id);
+        self.known.values().filter(move |p| Some(p.id) != me)
+    }
+
     /// Person `id` is being asked for (their name is on its way).
     #[must_use]
     pub fn pending(&self, id: PersonId) -> bool {
@@ -232,6 +239,22 @@ mod tests {
             (p.name(id("mei")), p.name(id("me"))),
             ("Someone".into(), "Ada".into())
         );
+    }
+
+    #[test]
+    fn known_people_leave_out_the_signed_in_person() {
+        let mut p = People::default();
+        p.set_me(Some(profile("me", "Ada")));
+        p.asked(1, vec![id("mei"), id("me")]);
+        assert!(p.replied(
+            1,
+            &Ok(Reply::Identity(IdentityReply::Profiles(vec![
+                profile("mei", "Mei Chen"),
+                profile("me", "Ada"),
+            ])))
+        ));
+        let known: Vec<&str> = p.known().map(|p| p.display_name.as_str()).collect();
+        assert_eq!(known, ["Mei Chen"]);
     }
 
     #[test]

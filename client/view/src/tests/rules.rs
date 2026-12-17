@@ -59,14 +59,17 @@ fn the_crate_reaches_no_gpui_kit_or_host() {
     // check-boundaries refuses GPUI, sockets and the keychain anywhere
     // below a portable crate; this keeps the kit (theme values) and the
     // hosts out too: a view model can't name a colour it can't import.
-    // The store is portable too (its types: what the engine hands out).
+    // The store is portable too (its types: what the engine hands out),
+    // and so is the rich-text document the composer's model reads and
+    // writes (S5).
     let deps = dependencies();
     assert_eq!(
         deps,
         [
             "kizuna-client-core",
             "kizuna-client-engine",
-            "kizuna-client-store"
+            "kizuna-client-store",
+            "kizuna-rich-text"
         ]
     );
     assert!(include_str!("../../Cargo.toml").contains("\nportable = true\n"));

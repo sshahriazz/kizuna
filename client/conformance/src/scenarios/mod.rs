@@ -23,6 +23,7 @@ mod conversation;
 mod discover;
 mod dms;
 mod drafts;
+mod formatted;
 mod forums;
 mod identity;
 mod invites;
@@ -58,6 +59,7 @@ pub(crate) fn all() -> Vec<Scenario> {
         messaging::SCENARIOS,
         resume::SCENARIOS,
         message_changes::SCENARIOS,
+        formatted::SCENARIOS,
         pins::SCENARIOS,
         keeping::SCENARIOS,
         drafts::SCENARIOS,

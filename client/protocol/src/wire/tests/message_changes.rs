@@ -151,11 +151,14 @@ fn a_send_carries_a_reply_a_thread_copy_or_a_post_and_may_be_held() {
                 title: "Plans".into(),
                 tags: vec![id(&THREAD)],
             }),
+            files: Vec::new(),
+            formatted: None,
         },
     });
     let asked: messaging::SendMessage = sent(&send, messaging::SEND_MESSAGE);
     assert_eq!(asked.reply_to_id, OTHER);
     assert!(asked.also_to_channel);
+    assert!(asked.attachment_ids.is_empty(), "no files");
     assert_eq!(
         asked.new_post,
         Some(messaging::NewForumPost {
@@ -202,6 +205,7 @@ fn edits_deletes_and_earlier_words() {
         channel: id(&GENERAL),
         message: id(&MESSAGE),
         text: "hello".into(),
+        formatted: None,
     });
     let asked: messaging::EditMessage = sent(&edit, edits::EDIT_MESSAGE);
     assert_eq!(asked.body.map(|b| b.text).as_deref(), Some("hello"));
@@ -430,4 +434,21 @@ fn reactions_and_pins() {
             seq: 15,
         }))
     );
+}
+
+#[test]
+fn a_send_carries_its_files_and_may_have_no_words() {
+    const NOTES: [u8; 16] = [7; 16];
+    const PHOTO: [u8; 16] = [8; 16];
+    let send = cmd(MessagingCommand::SendMessage {
+        channel: id(&GENERAL),
+        text: String::new(),
+        options: SendOptions {
+            files: vec![id(&NOTES), id(&PHOTO)],
+            ..SendOptions::default()
+        },
+    });
+    let asked: messaging::SendMessage = sent(&send, messaging::SEND_MESSAGE);
+    assert_eq!(asked.attachment_ids, [NOTES.to_vec(), PHOTO.to_vec()]);
+    assert_eq!(asked.body.map(|b| b.text), Some(String::new()));
 }

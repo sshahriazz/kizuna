@@ -7,11 +7,12 @@
 use super::MockBackend;
 use super::directory::{forbidden, invalid};
 use super::keeping::{no_message, page_size};
+use super::sending::kept_body;
 use crate::backend::messaging::limits;
 use crate::backend::{
-    ApiError, ChannelId, ChatMessage, MessageGone, MessageId, MessageKind, MessageRevision,
-    MessagingReply, Pin, PinChange, Push, ReactionChange, Reactors, ReactorsQuery, Revisions,
-    RevisionsQuery, check_emoji, messages,
+    ApiError, ChannelId, ChatMessage, Formatted, MessageGone, MessageId, MessageKind,
+    MessageRevision, MessagingReply, Pin, PinChange, Push, ReactionChange, Reactors, ReactorsQuery,
+    Revisions, RevisionsQuery, check_emoji, messages,
 };
 use crate::mock::ME_ID;
 
@@ -42,12 +43,14 @@ impl MockBackend {
     }
 
     /// `messaging.edit_message`: the mock person's own words, checked as a
-    /// send's; the same words again change nothing.
+    /// send's (formatted ones too, F-C31); the same words again change
+    /// nothing.
     pub(super) fn edit_message(
         &mut self,
         channel: ChannelId,
         message: MessageId,
         text: &str,
+        formatted: Option<&Formatted>,
     ) -> Result<MessagingReply, ApiError> {
         if !self.place(channel).is_some_and(|p| p.may_post) {
             return Err(forbidden(limits::CANNOT_EDIT));
@@ -56,8 +59,8 @@ impl MockBackend {
         let Some(before) = was.text().filter(|_| was.author_id == ME_ID) else {
             return Err(forbidden(limits::CANNOT_EDIT));
         };
-        let text = messages::body(text).map_err(invalid)?;
-        if before == text {
+        let body = kept_body(text, formatted, false)?;
+        if was.body() == Some(&body) {
             // As the server: unchanged is all it says.
             return Ok(MessagingReply::Edited {
                 changed: false,
@@ -74,7 +77,7 @@ impl MockBackend {
             replaced_at_ms: now_ms,
         });
         let now = self.amend(channel, message, |m| {
-            m.kind = MessageKind::Text(text.into());
+            m.kind = MessageKind::Text(body);
             m.edited_at_ms = Some(now_ms);
         });
         let seq = self.changed(channel, message);

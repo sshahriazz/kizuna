@@ -260,6 +260,7 @@ fn fetch_channel_deltas(w: &mut dyn World) -> Result<(), Failure> {
         channel: general,
         message: one,
         text: "one!".into(),
+        formatted: None,
     })?;
     let got = deltas(w, vec![cursor(general, 3, true)])?;
     same!(
@@ -361,6 +362,7 @@ fn own_copies_name_the_send(w: &mut dyn World) -> Result<(), Failure> {
         channel: general,
         message: mine,
         text: "mine!".into(),
+        formatted: None,
     })?;
     let got = deltas(w, vec![cursor(general, page.last_seq, true)])?;
     let updated = want!(got.channels.as_slice(), [d] => d.updated.clone());

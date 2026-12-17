@@ -51,7 +51,8 @@ pub(super) fn request(command: &MessagingCommand) -> Request {
             channel,
             message,
             text,
-        } => changes::edit(*channel, *message, text),
+            formatted,
+        } => changes::edit(*channel, *message, text, formatted.as_ref()),
         C::DeleteMessage { channel, message } => changes::delete(*channel, *message),
         C::FetchRevisions(query) => changes::revisions_asked(query),
         C::AddReaction {

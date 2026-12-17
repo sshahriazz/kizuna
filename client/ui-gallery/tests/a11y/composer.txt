@@ -1,0 +1,58 @@
+Group "Composer"
+  MultilineTextInput "Message #design" · focusable
+    TextRun ""
+  Button "Add"
+  Button "Mention"
+  Button "Emoji"
+  Button "Attach"
+  Button "Send"
+  Label "Replying to Aiko Tanaka"
+  Button "Cancel reply" · focusable
+  MultilineTextInput "Message #design" · focusable
+    TextRun "Looks great, ship it"
+  Button "Add"
+  Button "Mention"
+  Button "Emoji"
+  Button "Attach"
+  Button "Send"
+  Label "Editing message"
+  Button "Cancel editing" · focusable
+  MultilineTextInput "Message #design" · focusable
+    TextRun "Pushed the new rail spacing"
+  Button "Add"
+  Button "Mention"
+  Button "Emoji"
+  Button "Attach"
+  Button "Save"
+  Group "design.fig, 1.2 of 4.8 MB"
+    Button "Remove design.fig" · focusable
+    ProgressIndicator "Uploading design.fig"
+  Group "brief.pdf, PDF · 2.4 MB"
+    Button "Remove brief.pdf" · focusable
+  Group "rail-spacing.png, Couldn't upload."
+    Link "Try again" · focusable
+    Button "Remove rail-spacing.png" · focusable
+  MultilineTextInput "Message #design" · focusable
+    TextRun ""
+  Button "Add"
+  Button "Mention"
+  Button "Emoji"
+  Button "Attach"
+  Button "Send"
+  MultilineTextInput "Message #design" · focusable
+    TextRun "One more thing"
+  Button "Add"
+  Button "Mention"
+  Button "Emoji"
+  Button "Attach"
+  Label "12 s"
+  Button "Send"
+  MultilineTextInput "Message #design" · focusable
+    TextRun ""
+  Button "Add"
+  Button "Mention"
+  Button "Emoji"
+  Button "Attach"
+  Label "Will send when you're back online"
+  Button "Send"
+  Label "You can read #deploys but not post."

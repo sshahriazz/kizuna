@@ -1,0 +1,286 @@
+//! The composer view: its parts, the channel it writes to, and opening another.
+
+use std::cell::Cell;
+use std::rc::Rc;
+
+use gpui::{
+    App, AppContext as _, Context, Entity, FocusHandle, Pixels, SharedString, Subscription, Task,
+    px,
+};
+use kizuna_client_view::composer::{COUNTDOWN_TICK, ComposerArgs, ComposerModel, Mode, words};
+use kizuna_session::{
+    ChannelId, Feed, Moment, Observed, Session, SessionEvent, Topic, WorkspaceId, observe_topic,
+};
+use kizuna_ui_kit::emoji::EmojiPicker;
+use kizuna_ui_kit::overlay::{Slot, TriggerBounds};
+use kizuna_ui_kit::text_editor::{TextEditor, TextEditorEvent};
+
+use crate::drafts::Book;
+use crate::people::People;
+
+/// The Tab stops of the tools the composer draws itself.
+pub(crate) struct Stops {
+    pub mention: FocusHandle,
+    pub emoji: FocusHandle,
+    pub attach: FocusHandle,
+    pub send: FocusHandle,
+}
+
+/// The wall clock, ms since the epoch, as the host keeps it (a send says when it was written;
+/// the engine reads no clock). The host passes it in: a feature reads no other feature's clock.
+pub type WallClock = Rc<dyn Fn(&App) -> i64>;
+
+/// The open channel's composer. Make it with `cx.new` and [`ComposerView::new`]; show a
+/// channel with [`ComposerView::open`].
+pub struct ComposerView {
+    pub(crate) session: Entity<Session>,
+    /// When a send was written.
+    pub(crate) wall: WallClock,
+    pub(crate) editor: Entity<TextEditor>,
+    /// The model of the channel open, `None` while none is.
+    pub(crate) model: Option<Feed<ComposerModel>>,
+    /// The F6 region's container (the host's).
+    pub(crate) container: FocusHandle,
+    pub(crate) stops: Stops,
+    /// The emoji picker, opened from `smile`.
+    pub(crate) slot: Slot<EmojiPicker>,
+    /// Where the frame was drawn: the picker opens over it.
+    pub(crate) frame: TriggerBounds,
+    /// The height of what it drew last, measured as it draws.
+    pub(crate) height: Rc<Cell<Pixels>>,
+    /// Each channel's text, and syncing it as a draft.
+    pub(crate) book: Book,
+    /// What the engine refused, said over the frame until the next change.
+    pub(crate) refused: Option<SharedString>,
+    /// Slow mode's words, said once as it starts (a polite live region).
+    pub(crate) slow_said: Option<SharedString>,
+    /// Turns slow mode's countdown while it runs.
+    pub(crate) ticking: Option<Task<()>>,
+    _drafts: Observed,
+    _subscriptions: Vec<Subscription>,
+}
+
+/// The model's arguments carry the time: slow mode counts down from it.
+fn retime(args: &mut ComposerArgs, now: Moment) {
+    args.now = now;
+}
+
+/// The view's model, for the feed's observers.
+pub(crate) fn feed(view: &mut ComposerView) -> &mut Feed<ComposerModel> {
+    match view.model.as_mut() {
+        Some(model) => model,
+        // A feed observes only once it exists, so its observers find it.
+        None => unreachable!("a feed's observer runs only once the feed exists"),
+    }
+}
+
+impl ComposerView {
+    /// A composer on `session`; `container` is the F6 region it is drawn in, and `wall` the
+    /// host's wall clock. It shows nothing until a channel is open ([`ComposerView::open`]).
+    pub fn new(
+        session: Entity<Session>,
+        container: FocusHandle,
+        wall: WallClock,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let people = People::new(&session);
+        let editor = cx.new(|cx| {
+            TextEditor::rich(words::MESSAGE, cx)
+                // One line at rest, growing as it fills (docs/04 §5: "one text line + its tool
+                // row").
+                .min_lines(1.0)
+                .placeholder(words::MESSAGE)
+                .frameless()
+                .submit_on_enter(true)
+                .mentions(people)
+        });
+        let editor_focus = editor.read(cx).focus_handle().clone();
+        let subscriptions = vec![
+            cx.subscribe(&editor, |view, _, event, cx| match event {
+                TextEditorEvent::Changed => view.changed(cx),
+                TextEditorEvent::Submit => view.submit(cx),
+            }),
+            // Drafts not synced yet go as the app quits, and it waits for their answers.
+            cx.on_app_quit(Self::at_quit),
+            cx.subscribe(&session, |view, _, event: &SessionEvent, _| match event {
+                SessionEvent::Reply(id, Err(_)) => view.save_failed(*id),
+                SessionEvent::Welcome(_) => view.reconnected(),
+                _ => {}
+            }),
+        ];
+        let drafts = observe_topic(&session, Topic::Drafts, cx, |view: &mut Self, _, cx| {
+            view.drafts_changed(cx);
+        });
+        let stop = |cx: &mut Context<Self>| cx.focus_handle().tab_stop(true);
+        let stops = Stops {
+            mention: stop(cx),
+            emoji: stop(cx),
+            attach: stop(cx),
+            send: stop(cx),
+        };
+        Self {
+            session,
+            wall,
+            editor,
+            model: None,
+            container,
+            stops,
+            slot: Slot::new(&editor_focus),
+            frame: TriggerBounds::new(),
+            height: Rc::new(Cell::new(px(0.))),
+            book: Book::default(),
+            refused: None,
+            slow_said: None,
+            ticking: None,
+            _drafts: drafts,
+            _subscriptions: subscriptions,
+        }
+    }
+
+    /// The editor's Tab stop: the F6 region's entry.
+    #[must_use]
+    pub fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.editor.read(cx).focus_handle().clone()
+    }
+
+    /// The editor (tests).
+    #[must_use]
+    pub const fn editor(&self) -> &Entity<TextEditor> {
+        &self.editor
+    }
+
+    /// How tall it drew last (zero before it first drew, or with no channel open): the host
+    /// keeps it a cached region of this height.
+    #[must_use]
+    pub fn height(&self) -> Pixels {
+        self.height.get()
+    }
+
+    /// The model as last built (tests), if a channel is open.
+    #[must_use]
+    pub fn model(&self) -> Option<&ComposerModel> {
+        self.model.as_ref().map(Feed::model)
+    }
+
+    /// The channel it writes to.
+    #[must_use]
+    pub fn channel(&self) -> Option<ChannelId> {
+        self.args().map(|a| a.channel)
+    }
+
+    /// What it is doing.
+    #[must_use]
+    pub fn mode(&self) -> Mode {
+        self.args().map_or(Mode::Write, |a| a.mode)
+    }
+
+    pub(crate) fn args(&self) -> Option<ComposerArgs> {
+        self.model.as_ref().map(|m| *m.memo().args())
+    }
+
+    /// Shows `channel` of `workspace` (`None`: no channel is open, and it draws nothing). The
+    /// channel before keeps its text (and syncs it now); the new one's comes back.
+    pub fn open(&mut self, open: Option<(WorkspaceId, ChannelId)>, cx: &mut Context<Self>) {
+        let was = self.args();
+        if was.map(|a| (a.workspace, a.channel)) == open {
+            return;
+        }
+        if let Some(was) = was {
+            self.leave(was.channel, cx);
+        }
+        self.refused = None;
+        self.slow_said = None;
+        self.ticking = None;
+        let Some((workspace, channel)) = open else {
+            self.model = None;
+            self.height.set(px(0.));
+            cx.notify();
+            return;
+        };
+        let now = self.session.read(cx).now(cx);
+        let args = ComposerArgs {
+            workspace,
+            channel,
+            mode: Mode::Write,
+            now,
+        };
+        match self.model.as_mut() {
+            Some(model) => model.set_args(args, feed, cx),
+            None => self.model = Some(Feed::new_timed(&self.session, args, retime, feed, cx)),
+        }
+        self.name_field(cx);
+        self.arrive(channel, cx);
+        cx.notify();
+    }
+
+    /// The field's name and placeholder: "Message #design".
+    pub(crate) fn name_field(&mut self, cx: &mut Context<Self>) {
+        let Some(name) = self
+            .model()
+            .map(|m| SharedString::from(m.placeholder.clone()))
+        else {
+            return;
+        };
+        self.editor.update(cx, |editor, cx| {
+            editor.set_placeholder(name.clone(), cx);
+            editor.set_label(name, cx);
+        });
+    }
+
+    /// Changes what it is doing (the model's mode), rebuilt at once.
+    pub(crate) fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
+        let Some(mut args) = self.args() else {
+            return;
+        };
+        if args.mode == mode {
+            return;
+        }
+        args.mode = mode;
+        if let Some(model) = self.model.as_mut() {
+            model.set_args(args, feed, cx);
+        }
+        cx.notify();
+    }
+
+    /// Slow mode counts down: the model's time moves on every quarter second until it ends.
+    pub(crate) fn tick(&mut self, cx: &mut Context<Self>) {
+        let slow = self.model().map_or(0, ComposerModel::slow_seconds);
+        if slow == 0 {
+            self.ticking = None;
+            self.slow_said = None;
+            return;
+        }
+        if self.slow_said.is_none() {
+            self.slow_said = self
+                .model()
+                .and_then(|m| m.status.as_ref())
+                .map(|s| SharedString::from(s.spoken.clone()));
+        }
+        if self.ticking.is_some() {
+            return;
+        }
+        self.ticking = Some(cx.spawn(async move |view, cx| {
+            loop {
+                cx.background_executor().timer(COUNTDOWN_TICK).await;
+                let going = view.update(cx, |view, cx| {
+                    let now = view.session.read(cx).now(cx);
+                    if let Some(mut args) = view.args() {
+                        args.now = now;
+                        if let Some(model) = view.model.as_mut() {
+                            model.set_args(args, feed, cx);
+                        }
+                    }
+                    view.model().map_or(0, ComposerModel::slow_seconds) > 0
+                });
+                if !matches!(going, Ok(true)) {
+                    let _ = view.update(cx, |view, cx| {
+                        view.ticking = None;
+                        view.slow_said = None;
+                        cx.notify();
+                    });
+                    return;
+                }
+            }
+        }));
+    }
+}

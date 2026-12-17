@@ -1,11 +1,13 @@
 //! The render form (C31) as plain Rust: plain bodies (`plain`), formatted
 //! ones built line by line as the protocol reads the wire's blocks
 //! (`blocks`), the bound and hostile input (`bounds`), and bodies of only
-//! emoji (`emoji`). The wire's side is the protocol's tests.
+//! emoji (`emoji`), and formatted bodies as written (`formatted`). The
+//! wire's side is the protocol's tests.
 
 mod blocks;
 mod bounds;
 mod emoji;
+mod formatted;
 mod plain;
 
 use std::sync::Arc;

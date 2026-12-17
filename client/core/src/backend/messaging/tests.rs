@@ -31,6 +31,30 @@ fn a_forum_post_needs_a_title_and_few_tags() {
 }
 
 #[test]
+fn a_send_carries_at_most_ten_files_each_once() {
+    let files = |ids: &[u128]| SendOptions {
+        files: ids.iter().map(|n| Id::from_u128(*n)).collect(),
+        ..SendOptions::default()
+    };
+    let ten: Vec<u128> = (1..=10).collect();
+    assert_eq!(files(&ten).check(), Ok(()));
+    let eleven: Vec<u128> = (1..=11).collect();
+    assert_eq!(
+        files(&eleven).check(),
+        Err(media_rules::TOO_MANY_ATTACHMENTS)
+    );
+    assert_eq!(files(&[1, 2, 1]).check(), Err(limits::MALFORMED), "twice");
+}
+
+#[test]
+fn with_files_the_words_may_be_left_out() {
+    assert_eq!(body_with_files("  \n ", true), Ok(String::new()));
+    assert_eq!(body_with_files(" hi ", true), Ok("hi".to_owned()));
+    assert_eq!(body_with_files("  ", false), Err(messages::EMPTY_BODY));
+    assert_eq!(body_with_files(" hi ", false), messages::body("hi"));
+}
+
+#[test]
 fn a_reminder_is_within_the_next_year_and_unsaving_takes_none() {
     let change = |saved: bool, remind_at_ms: Option<i64>| SavedChange {
         channel: Id::from_u128(1),

@@ -33,7 +33,16 @@ const NOT_COMPONENTS: &[(&str, &str, &str)] = &[
     ("LinkCard", "message/parts.rs", MESSAGE_PART),
     ("ReactionsBar", "message/reactions.rs", MESSAGE_PART),
     ("SystemLine", "message/system.rs", MESSAGE_PART),
+    ("ContextBar", "composer/context_bar.rs", COMPOSER_PART),
+    ("UploadTile", "composer/tile.rs", COMPOSER_PART),
+    ("ComposerTools", "composer/tools.rs", COMPOSER_PART),
+    ("ComposerStatus", "composer/status.rs", COMPOSER_PART),
+    ("ReadOnlyStrip", "composer/read_only.rs", COMPOSER_PART),
 ];
+
+/// Why the composer's parts are not components of their own.
+const COMPOSER_PART: &str = "a part of the composer (or, for the read-only strip, what stands in its \
+     place), only ever drawn there; the Composer's preview draws every part in each state";
 
 /// Why a message row's parts are not components of their own.
 const MESSAGE_PART: &str = "a part of a message row, only ever drawn in one; the Message row's preview draws \

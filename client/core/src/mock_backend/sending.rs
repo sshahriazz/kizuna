@@ -3,7 +3,11 @@
 //! the mock person's copies, pushed or read, name the send's key (O7).
 //! A reply's original must be in the channel and comes with its push; a
 //! thread reply moves its summary on and may go to the channel too; a
-//! forum takes a new post's first message only; slow mode and held words
+//! forum takes a new post's first message only; files go only if begun
+//! in the channel, ready and not sent yet (then the words may be left
+//! out, F-C24); formatted words are checked and kept as the server does
+//! (F-C31, `formatting::checked`: a plain one as plain text); slow mode
+//! and held words
 //! (a test's word filter) apply in a workspace, not to its managers (the
 //! mock person is an Admin of the workspaces they make: held and slowed
 //! sends happen in others').
@@ -11,16 +15,18 @@
 use std::time::Duration;
 
 use kizuna_contract_conversation::forums;
+use kizuna_contract_messaging::formatting;
 
 use super::MockBackend;
 use super::directory::{forbidden, invalid};
 use super::keeping::no_message;
 use super::messaging::new_id;
+use crate::backend::media::limits as media_limits;
 use crate::backend::messaging::limits;
 use crate::backend::{
-    ApiError, ChannelId, ChatMessage, CommandId, ErrorCode, ForumPost, HeldMessage, HeldStatus,
-    IdempotencyKey, LastMessage, MessageKind, MessagingReply, NewPost, PersonId, Push, SendOptions,
-    Thread, ThreadSummary, WorkspaceId, messages,
+    ApiError, Body, ChannelId, ChatMessage, CommandId, ErrorCode, Formatted, ForumPost,
+    HeldMessage, HeldStatus, IdempotencyKey, LastMessage, MessageKind, MessagingReply, NewPost,
+    PersonId, Push, SendOptions, Thread, ThreadSummary, WorkspaceId, messages,
 };
 use crate::mock::ME_ID;
 
@@ -36,7 +42,8 @@ impl MockBackend {
         if let Some(reply) = self.sent.get(&id) {
             return Ok(reply.clone());
         }
-        let text = messages::body(text).map_err(invalid)?;
+        let body = kept_body(text, options.formatted.as_ref(), !options.files.is_empty())?;
+        let text = body.text().to_owned();
         options.check().map_err(invalid)?;
         let place = match self.place(channel) {
             Some(p) if p.may_post => p,
@@ -46,6 +53,10 @@ impl MockBackend {
             (true, false) => return Err(invalid(forums::START_A_POST)),
             (false, true) => return Err(invalid(forums::NOT_A_FORUM)),
             _ => {}
+        }
+        // The server's word for any file that can't go (`attach_in`).
+        if !self.sendable(channel, &options.files) {
+            return Err(invalid(media_limits::NOT_READY));
         }
         // Slow mode and held words: a workspace's, not for its managers.
         let screened = !place.manages && place.workspace.is_some();
@@ -77,10 +88,11 @@ impl MockBackend {
             Some(post) => self.start_post(channel, place.workspace, post)?,
             None => channel,
         };
-        let kind = MessageKind::Text(text.into());
+        let kind = MessageKind::Text(body);
         let message = self.post(target, place.workspace, kind, |m| {
             m.reply_to = options.reply_to;
         });
+        self.attach(&options.files, message.id, message.created_at_ms);
         // The mock person's copy names the send (O7).
         let key = key_of(id);
         self.kept.send_keys.insert(message.id, key);
@@ -318,6 +330,29 @@ impl MockBackend {
         self.kept.held.push(held);
         reply
     }
+}
+
+/// The words of a send or an edit as the server keeps them
+/// (`formatting::checked`, F-C31): `text`, or `formatted` (its blocks, as
+/// the protocol sends them) checked by the formatting rules and kept
+/// formatted unless plain; `may_be_empty`: a send with files.
+///
+/// # Errors
+/// `INVALID_ARGUMENT` with the rule's words.
+pub(super) fn kept_body(
+    text: &str,
+    formatted: Option<&Formatted>,
+    may_be_empty: bool,
+) -> Result<Body, ApiError> {
+    let asked = kizuna_contract_messaging::Body {
+        text: text.to_owned(),
+        rich: formatted.map(Formatted::rich),
+    };
+    let checked = formatting::checked(Some(&asked), may_be_empty).map_err(invalid)?;
+    Ok(match (checked.rich, formatted) {
+        (Some(_), Some(formatted)) => formatted.body(),
+        _ => Body::plain(checked.text),
+    })
 }
 
 /// The idempotency key command `id` goes with

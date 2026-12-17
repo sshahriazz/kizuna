@@ -63,6 +63,7 @@ fn edit(channel: ChannelId, message: MessageId, text: &str) -> MessagingCommand 
         channel,
         message,
         text: text.into(),
+        formatted: None,
     }
 }
 

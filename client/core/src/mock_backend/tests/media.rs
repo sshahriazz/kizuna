@@ -7,7 +7,8 @@ use crate::backend::media::{
     PreviewDraft, UploadTicket, limits, upload_path,
 };
 use crate::backend::{
-    IdentityCommand, IdentityReply, MediaCommand, MediaReply, ProfilePatch, messages,
+    IdentityCommand, IdentityReply, MediaCommand, MediaReply, MessageId, ProfilePatch, SendOptions,
+    messages,
 };
 use crate::mock_backend::media_transfer::NOT_AVAILABLE;
 
@@ -46,6 +47,33 @@ fn begin(b: &mut MockBackend, channel: ChannelId, name: &str, size: usize) -> Up
 fn uploaded(b: &mut MockBackend, channel: ChannelId, name: &str, bytes: &[u8]) -> AttachmentId {
     let t = begin(b, channel, name, bytes.len());
     b.upload(t.file, &t.token, bytes).unwrap().id
+}
+
+/// `files` sent in `channel` with no words, as the app sends them.
+fn send_with(
+    b: &mut MockBackend,
+    channel: ChannelId,
+    files: &[AttachmentId],
+) -> Result<Reply, BackendError> {
+    answer(
+        b,
+        Command::Messaging(MessagingCommand::SendMessage {
+            channel,
+            text: "  ".into(),
+            options: SendOptions {
+                files: files.to_vec(),
+                ..SendOptions::default()
+            },
+        }),
+    )
+}
+
+/// The message `files` went with; `None` if it was refused.
+fn sent_with(b: &mut MockBackend, channel: ChannelId, files: &[AttachmentId]) -> Option<MessageId> {
+    match send_with(b, channel, files) {
+        Ok(Reply::Messaging(MessagingReply::MessageSent { id, .. })) => Some(id),
+        _ => None,
+    }
 }
 
 fn refused_with(code: ErrorCode, why: &str) -> Result<MediaReply, BackendError> {
@@ -151,8 +179,8 @@ fn files_are_begun_uploaded_sent_and_listed() {
     let first = |kind| ChannelFilesQuery::first(general, kind);
     assert_eq!(page(&mut b, first(FileKind::Any)), (vec![], None));
     let picture = uploaded(&mut b, general, "cat.png", &png(64, 48));
-    assert!(b.send_files(general, &[file.id, picture]).is_some());
-    assert_eq!(b.send_files(general, &[file.id]), None, "sent already");
+    assert!(sent_with(&mut b, general, &[file.id, picture]).is_some());
+    assert_eq!(sent_with(&mut b, general, &[file.id]), None, "sent already");
     assert_eq!(
         page(&mut b, first(FileKind::Any)),
         (vec![picture, file.id], None)
@@ -271,7 +299,7 @@ fn a_preview_fits_its_file() {
         refused_with(ErrorCode::Forbidden, limits::CANNOT_PREVIEW),
         "it has one"
     );
-    b.send_files(general, &[photo]).unwrap();
+    sent_with(&mut b, general, &[photo]).unwrap();
     let Ok(MediaReply::ChannelFiles(page)) = media(
         &mut b,
         MediaCommand::FetchChannelFiles(ChannelFilesQuery::first(general, FileKind::Any)),
@@ -380,9 +408,65 @@ fn files_not_sent_can_be_cancelled() {
         cant
     );
     let sent = uploaded(&mut b, general, "notes.txt", b"hello");
-    b.send_files(general, &[sent]).unwrap();
+    sent_with(&mut b, general, &[sent]).unwrap();
     assert_eq!(
         media(&mut b, MediaCommand::CancelUpload { file: sent }),
         cant
     );
+}
+
+#[test]
+fn a_send_carries_its_files_once() {
+    let mut b = MockBackend::connected();
+    let (_, general) = general_of_a_team(&mut b);
+    let send = |b: &mut MockBackend, files: Vec<AttachmentId>| send_with(b, general, &files);
+    let refused = |code: ErrorCode, why: &str| -> Result<Reply, BackendError> {
+        Err(BackendError::Api(ApiError::new(code, why)))
+    };
+    // No words and no files: nothing to send.
+    assert_eq!(
+        send(&mut b, vec![]),
+        refused(ErrorCode::Invalid, messages::EMPTY_BODY)
+    );
+    let notes = uploaded(&mut b, general, "notes.txt", b"hello");
+    let Ok(Reply::Messaging(MessagingReply::MessageSent { id, .. })) = send(&mut b, vec![notes])
+    else {
+        panic!("files alone are a message")
+    };
+    let Ok(MediaReply::ChannelFiles(listed)) = media(
+        &mut b,
+        MediaCommand::FetchChannelFiles(ChannelFilesQuery::first(general, FileKind::Any)),
+    ) else {
+        panic!("a page")
+    };
+    let [shown] = listed.files.as_slice() else {
+        panic!("the file is listed: {listed:?}")
+    };
+    assert_eq!((shown.file.id, shown.message), (notes, id));
+    // Sent once; not uploaded yet; nobody's; too many; twice in one send.
+    assert_eq!(
+        send(&mut b, vec![notes]),
+        refused(ErrorCode::Invalid, limits::NOT_READY)
+    );
+    let waiting = begin(&mut b, general, "later.txt", 3).file;
+    assert_eq!(
+        send(&mut b, vec![waiting]),
+        refused(ErrorCode::Invalid, limits::NOT_READY)
+    );
+    assert_eq!(
+        send(&mut b, vec![foreign_id(6)]),
+        refused(ErrorCode::Invalid, limits::NOT_READY)
+    );
+    let many = (0..=limits::ATTACHMENTS_MAX as u32)
+        .map(foreign_id)
+        .collect();
+    assert_eq!(
+        send(&mut b, many),
+        refused(ErrorCode::Invalid, limits::TOO_MANY_ATTACHMENTS)
+    );
+    let fresh = uploaded(&mut b, general, "more.txt", b"again");
+    assert!(matches!(
+        send(&mut b, vec![fresh, fresh]),
+        Err(BackendError::Api(e)) if e.code.known() == Some(ErrorCode::Invalid)
+    ));
 }

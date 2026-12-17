@@ -25,7 +25,7 @@ mod snapshot;
 
 use gpui::{ElementId, SharedString};
 
-pub use cached::cached;
+pub use cached::{cached, measure};
 pub use os::{
     Activator, activate, platform_activate, platform_prefs, set_activator, use_os_settings,
 };

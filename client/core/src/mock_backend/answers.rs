@@ -63,7 +63,8 @@ impl MockBackend {
                 channel,
                 message,
                 text,
-            } => self.edit_message(*channel, *message, text),
+                formatted,
+            } => self.edit_message(*channel, *message, text, formatted.as_ref()),
             C::DeleteMessage { channel, message } => self.delete_message(*channel, *message),
             C::FetchRevisions(query) => self.revisions(query),
             C::AddReaction {

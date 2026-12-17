@@ -44,7 +44,7 @@ pub use self::access::{
     WorkspaceGrant,
 };
 pub use self::audit::{AuditEntry, AuditEntryId};
-pub use self::body::Body;
+pub use self::body::{Body, Formatted, FormattedLine, LineKind, words_to_send};
 pub use self::channel::*;
 pub use self::command::*;
 pub use self::compliance::{CompliancePush, DataRequest, DataRequestId};
@@ -72,7 +72,7 @@ pub use self::messaging::{
     ReactionChange, ReactionCount, Reactors, ReactorsQuery, Revisions, RevisionsQuery, SavedChange,
     SavedEntry, SavedItem, SavedPage, SavedQuery, SavedUpdate, ScheduledId, ScheduledMessage,
     ScheduledStatus, SearchQuery, SendOptions, ThreadStart, ThreadSummary, Typing, WorkspaceStats,
-    check_emoji, check_reschedule_at, check_send_at,
+    body_with_files, check_emoji, check_reschedule_at, check_send_at,
 };
 pub use self::people::{
     CustomStatus, PersonFound, Presence, PresenceChange, PresenceState, ProfilePatch, people_query,
@@ -94,6 +94,9 @@ pub use tokio::sync::Notify;
 
 /// Names a command; its [`Event::Reply`] carries the same id.
 pub type CommandId = u64;
+
+/// Ends once commands are answered ([`Backend::answered`]).
+pub type Answered = std::pin::Pin<Box<dyn std::future::Future<Output = ()>>>;
 
 /// How long the server keeps a command's idempotency key (the envelope
 /// contract's): a kept send older than this may run twice if sent again.
@@ -142,9 +145,12 @@ pub mod channels {
 }
 
 /// Message bodies, limits and the server's refusals (the messaging
-/// contract's, slice 6.1), for the composer to check before sending and to
-/// show the same words the server would.
+/// contract's, slice 6.1; a formatted body's, F-C31), for the composer to
+/// check before sending and to show the same words the server would.
 pub mod messages {
+    pub use kizuna_contract_messaging::formatting::{
+        BAD_FORMAT, BAD_LINK, BLOCKS_MAX, INDENT_MAX, INLINES_MAX, LANG_MAX, LINK_MAX, TOO_COMPLEX,
+    };
     pub use kizuna_contract_messaging::{
         BODY_MAX, BODY_TOO_LONG, CANNOT_POST, CANNOT_READ, EMPTY_BODY, HISTORY_PAGE_MAX,
         NO_SUCH_MESSAGE, SUBSCRIBE_MAX, TOO_MANY_CHANNELS, body,
@@ -226,6 +232,14 @@ pub trait Backend {
     /// [`Backend::next_wake`] foretold (a live connection's frames); `None`
     /// for backends that only change when polled.
     fn news(&self) -> Option<Arc<Notify>> {
+        None
+    }
+
+    /// Ends once each of `ids` is answered, its [`Event::Reply`] waiting
+    /// for the next [`Backend::poll`]: for the app's last moments as it
+    /// quits, when no poll comes (its caller bounds the wait). `None` for
+    /// backends that only change when polled.
+    fn answered(&self, _ids: &[CommandId]) -> Option<Answered> {
         None
     }
 }

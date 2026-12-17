@@ -54,6 +54,14 @@ Window "Kizuna"
       ListItem "Priya joined #general, 09:25" · 10 of 11
       ListItem "Mateo, 09:26, Message deleted" · 11 of 11
         Link "Mateo"
+  Form "Composer" · focusable
+    MultilineTextInput "Message #general" · focusable
+      TextRun ""
+    Button "Add"
+    Button "Mention" · focusable
+    Button "Emoji" · focusable
+    Button "Attach" · focusable
+    Button "Send"
   Status "Connected"
     Label "Connected"
     Label "10 ms"

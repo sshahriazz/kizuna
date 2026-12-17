@@ -52,7 +52,8 @@ use self::supervisor::{Ceiling, Kept, RESTART_CEILING, Supervisor, fresh_runtime
 pub use self::supervisor::{PANIC_LIMIT, PANIC_WINDOW};
 use crate::gateway::{client_info, endpoint, ws_url};
 use kizuna_client_core::backend::{
-    Backend, Command, CommandId, Event, IdempotencyKey, Lifecycle, Refusal, SignedOutReason, Status,
+    Answered, Backend, Command, CommandId, Event, IdempotencyKey, Lifecycle, Refusal,
+    SignedOutReason, Status,
 };
 use kizuna_client_core::time::Moment;
 use kizuna_client_protocol::connection::idempotency_key;
@@ -282,6 +283,22 @@ impl Backend for LiveBackend {
 
     fn news(&self) -> Option<Arc<Notify>> {
         Some(self.news.clone())
+    }
+
+    fn answered(&self, ids: &[CommandId]) -> Option<Answered> {
+        // Those answered here (the thread is gone) wait in `local`.
+        let ids: Vec<CommandId> = ids
+            .iter()
+            .copied()
+            .filter(|id| {
+                !self
+                    .local
+                    .iter()
+                    .any(|e| matches!(e, Event::Reply(answered, _) if answered == id))
+            })
+            .collect();
+        let handover = self.handover.clone();
+        Some(Box::pin(async move { handover.answered(&ids).await }))
     }
 }
 

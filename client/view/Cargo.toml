@@ -20,6 +20,9 @@ kizuna-client-engine.workspace = true
 # The stores' types the engine's reads hand out, named where a model keeps
 # them (a message of yours on its way: its `LocalId` and `Delivery`).
 kizuna-client-store.workspace = true
+# The composer's text (S5): the editor's fragments, sent as formatted
+# bodies, and drafts kept as rich-text documents.
+kizuna-rich-text.workspace = true
 
 # Spelled out, not `[lints] workspace = true`: Cargo refuses local lints
 # beside it, and portable crates add four. So this is [workspace.lints]

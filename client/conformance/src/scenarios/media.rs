@@ -3,14 +3,15 @@
 //! reading with one), and a channel's files. Previews and pictures are
 //! `pictures`. The bytes go as the desktop's host sends them
 //! ([`World::upload`], [`World::download`]); files go with a message as the
-//! app will send them ([`World::send_files`]).
+//! app sends them (`messaging.send_message` with `attachment_ids`, F-C24).
 
 use kizuna_client_core::backend::media::{
     ChannelFilesQuery, FileKind, FileState, MediaErrorCode, MediaFile, TransferFailure,
     UploadTicket, upload_path,
 };
 use kizuna_client_core::backend::{
-    AttachmentId, ChannelId, Command, ErrorCode, MediaCommand, MediaReply, Reply,
+    AttachmentId, ChannelId, Command, ErrorCode, MediaCommand, MediaReply, MessageId,
+    MessagingCommand, MessagingReply, Reply, SendOptions,
 };
 use kizuna_contract_media as media;
 use kizuna_contract_messaging as messaging;
@@ -41,11 +42,17 @@ pub(super) const SCENARIOS: &[Scenario] = &[
         covers: &[media::FETCH_CHANNEL_FILES],
         run: fetch_channel_files,
     },
+    Scenario {
+        name: "send_message_with_files",
+        covers: &[messaging::SEND_MESSAGE],
+        run: send_message_with_files,
+    },
 ];
 
 /// `command` is refused as malformed (a repeated id, a limit too high):
 /// its code is checked, not its words (the gateway's, in no contract).
-fn malformed(w: &mut dyn World, command: MediaCommand) -> Result<(), Failure> {
+fn malformed(w: &mut dyn World, command: impl Into<Command>) -> Result<(), Failure> {
+    let command = command.into();
     let e = w.me().refusal(command.clone())?;
     ensure!(
         e.code == ErrorCode::Invalid,
@@ -98,6 +105,28 @@ pub(super) fn begin(channel: ChannelId, filename: &str, size: usize) -> MediaCom
         filename: filename.into(),
         size_bytes: u64::try_from(size).unwrap_or(u64::MAX),
     }
+}
+
+/// `files` sent in `channel` with no words, as the app sends them.
+fn with_files(channel: ChannelId, files: &[AttachmentId]) -> MessagingCommand {
+    MessagingCommand::SendMessage {
+        channel,
+        text: String::new(),
+        options: SendOptions {
+            files: files.to_vec(),
+            ..SendOptions::default()
+        },
+    }
+}
+
+/// The person sends `files` in `channel` with a message: its id.
+pub(super) fn send_files(
+    w: &mut dyn World,
+    channel: ChannelId,
+    files: &[AttachmentId],
+) -> Result<MessageId, Failure> {
+    let sent = w.me().messaging(with_files(channel, files))?;
+    Ok(want!(sent, MessagingReply::MessageSent { id, .. } => id))
 }
 
 /// Why an upload failed, by its code alone.
@@ -177,7 +206,7 @@ fn cancel_upload(w: &mut dyn World) -> Result<(), Failure> {
     // Uploaded, it can still be cancelled until it is sent.
     let kept = uploaded(w, general, "kept.txt", b"kept")?;
     let sent = uploaded(w, general, "sent.txt", b"sent")?;
-    w.send_files(general, &[sent.id])?;
+    send_files(w, general, &[sent.id])?;
     w.me().refused(cancel(sent.id), cant.0, cant.1)?;
     let gone = want!(ask(w, cancel(kept.id))?, MediaReply::Cancelled(f) => f);
     same!(gone.state, FileState::Deleted, "an uploaded file cancelled");
@@ -235,7 +264,7 @@ fn fetch_channel_files(w: &mut dyn World) -> Result<(), Failure> {
     let notes = uploaded(w, general, "notes.txt", b"plain words")?;
     let photo = uploaded(w, general, "photo.png", &super::pictures::png(64, 48))?;
     let unsent = uploaded(w, general, "unsent.txt", b"not sent")?;
-    let message = w.send_files(general, &[notes.id, photo.id])?;
+    let message = send_files(w, general, &[notes.id, photo.id])?;
     let all = fetch(w, first(FileKind::Any))?;
     let ids: Vec<AttachmentId> = all.files.iter().map(|f| f.file.id).collect();
     same!(
@@ -297,4 +326,54 @@ fn fetch_channel_files(w: &mut dyn World) -> Result<(), Failure> {
         MediaCommand::FetchChannelFiles(ChannelFilesQuery::first(unknown(), FileKind::Any));
     w.me()
         .refused(nowhere, ErrorCode::Forbidden, messaging::CANNOT_READ)
+}
+
+/// A message may be its files alone; each file the person's, uploaded in
+/// that channel and not sent before, at most `ATTACHMENTS_MAX`, each once.
+fn send_message_with_files(w: &mut dyn World) -> Result<(), Failure> {
+    let general = general_of_a_team(w)?;
+    w.me().refused(
+        with_files(general, &[]),
+        ErrorCode::Invalid,
+        messaging::EMPTY_BODY,
+    )?;
+    let notes = uploaded(w, general, "notes.txt", b"plain words")?;
+    let message = send_files(w, general, &[notes.id])?;
+    let listed = want!(
+        ask(w, MediaCommand::FetchChannelFiles(ChannelFilesQuery::first(general, FileKind::Any)))?,
+        MediaReply::ChannelFiles(page) => page
+    );
+    let sent: Vec<(AttachmentId, MessageId)> = listed
+        .files
+        .iter()
+        .map(|f| (f.file.id, f.message))
+        .collect();
+    same!(
+        sent,
+        vec![(notes.id, message)],
+        "the file, with its message"
+    );
+
+    // Sent already, not uploaded yet, nobody's: none of them can go.
+    let not_ready = |w: &mut dyn World, file| {
+        w.me().refused(
+            with_files(general, &[file]),
+            ErrorCode::Invalid,
+            media::NOT_READY,
+        )
+    };
+    not_ready(w, notes.id)?;
+    let waiting = begun(w, begin(general, "later.txt", 5))?;
+    not_ready(w, waiting.file)?;
+    not_ready(w, unknown())?;
+    let too_many: Vec<AttachmentId> = (1..=media::ATTACHMENTS_MAX + 1).map(numbered).collect();
+    w.me().refused(
+        with_files(general, &too_many),
+        ErrorCode::Invalid,
+        media::TOO_MANY_ATTACHMENTS,
+    )?;
+    let fresh = uploaded(w, general, "fresh.txt", b"fresh")?;
+    malformed(w, with_files(general, &[fresh.id, fresh.id]))?;
+    // Refused, it wasn't sent: it goes alone.
+    send_files(w, general, &[fresh.id]).map(|_| ())
 }

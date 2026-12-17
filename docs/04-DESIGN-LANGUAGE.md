@@ -189,7 +189,7 @@ New in v2: `bg-highlight`, `text-selection`, `accent-border`, `accent-edge`, `me
 
 ### 2.3 Rules
 
-- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 396 pairs per theme in each identity (1,584 an identity) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
+- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 400 pairs per theme in each identity (1,600 an identity) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
 - **Every surface a message sits on** is checked for `text-primary`, `text-secondary`, `text-muted`, `accent-text` and every `name-*`: `bg-app`, `bg-raised`, `bg-highlight`, `mention-bg`, `accent-subtle` and `danger-bg`, each plain and hovered (`bg-hover` over it). That covers the plain message, the hovered one, the one you jumped to, the one that mentions you, the thread pane on either `bg-app` or `bg-raised`, your message while it is pending or queued and a message that has just arrived (the fresh tint, `accent-subtle`), and your message that failed (`danger-bg`, where `danger-text` is checked on the hovered tint too).
 - **Tags** (`text-secondary` and `text-muted` on a `bg-control` fill, §9.7) are checked on `bg-sidebar`, `bg-overlay` and every message surface. On a hovered, pressed or selected row (sidebar, menu or list) and on a hovered tinted message (mention, highlight, fresh or failed) a tag drops its fill and keeps its text, so those pairs are the row's or the message's own.
 - **Presence marks** (§9.7) are checked on every ground a mark's ring is cut into: `bg-app`, `bg-sidebar`, `bg-raised`, `bg-overlay` and `bg-selected`, each plain, hovered and pressed (`bg-hover` or `bg-pressed` over it), because the ring follows the row's state layer.
@@ -1728,9 +1728,9 @@ Elevation: level 2 (`shadow-composer`). Density: `space-composer-edge`, `space-c
 | Tile | `bg-sunken`, `border-subtle` at `line-edge`, `radius-md`, padding `space-2`, `space-2` between its parts |
 | Preview | An icon tile (9.7) at `size-control-sm`: `file` or `photo` in `info-text` on `info-bg`; or the image itself, `radius-sm` |
 | Name and size | Name in `small`, `text-primary`, middle-truncated (§3.5). Under it "1.2 of 4.8 MB" or "PDF · 2.4 MB" in `caption`, `text-muted` (tabular) |
-| Progress | A progress bar (9.8) along the tile's bottom, inset `space-2`, while uploading |
+| Progress | A progress bar (9.8) along the tile's bottom, inset `space-2`, while uploading; its fill `accent-text` on this sunken ground (§10.3) |
 | Remove | An `x` icon button (`size-tool`): cancels an upload or removes the file |
-| Failed | `alert-circle` and "Couldn't upload. Try again." in `caption`, `danger-text`; the bar's fill `danger-solid`; "Try again" is a link |
+| Failed | `alert-circle` and "Couldn't upload. Try again." in `caption`, `danger-text`; the bar's fill `danger-solid`; "Try again" is a link, which keeps `bg-hover` pressed (§10.3) |
 
 Elevation: none. Density: `size-control-sm` is **D**. Motion: row 46. Icons: `file`, `photo`, `x`, `alert-circle`.
 
@@ -2293,7 +2293,7 @@ It appears only if loading takes longer than `delay-pending`, so fast loads go s
 | Part | Tokens |
 |---|---|
 | Track | `size-progress` tall, `radius-full`, `bg-control` |
-| Fill | `accent-solid`, `radius-full`; `danger-text` when it failed (contrast decides, §10.3) |
+| Fill | `accent-solid`, `radius-full`; `accent-text` on a `bg-sunken` ground; `danger-text` when it failed (contrast decides, §10.3) |
 | Value (optional) | `caption`, `text-muted`, tabular ("45 %") |
 
 Named, with its value as a percentage. Determinate only: when the length is unknown, use the spinner (v1's sweeping bar is gone). Elevation: none. Motion: row 46.
@@ -2579,6 +2579,7 @@ What each state looks like in each family. "Layer" means the `bg-hover` or `bg-p
 - **Loading** never blocks the whole window: there is no full-screen spinner.
 - **Errors** are announced assertively, and always say what happened and what to do (§12).
 - **Progress bar: contrast decides (K19, 2026-12-10).** A failed bar's fill must keep 3:1 against its `bg-control` track. `danger-solid` on the track falls to 2.96:1 over `bg-app` and 2.67–2.85:1 over `bg-raised` in dark themes, so the failed fill is `danger-text`, at least 5.05:1 on the track in every theme (8.5:1 and more in high contrast). A live line that reports a failure is still announced politely (9.8).
+- **Upload tile: contrast decides (S5, 2026-12-17).** The tile is `bg-sunken`, so its bar's track is `bg-control` over it, and `accent-solid` there falls to 2.86:1 in one identity's light theme: an uploading bar on a sunken ground fills with `accent-text`, which keeps 3:1 on that track in every theme (4.5:1 in high contrast). The bar shows how far the upload is, so it is a UI part, not decoration. The tile's "Try again" link (`accent-text`) keeps `bg-hover` pressed: on `bg-pressed` over `bg-sunken` it falls to 4.29:1 in the same theme (the calendar's today does the same).
 
 ### 10.4 Screen states
 

@@ -134,7 +134,9 @@ impl Messages {
 
     /// As [`Messages::asked_send`] (or, with no command yet,
     /// [`Messages::asked_waiting_send`]) for a send with `options` (C22):
-    /// a reply, a thread reply also sent to the channel, a new forum post.
+    /// a reply, a thread reply also sent to the channel, a new forum post,
+    /// files, or formatted words (shown formatted: `text` is their
+    /// [`kizuna_client_core::backend::Formatted::text`]).
     pub fn asked_send_with(
         &mut self,
         command: Option<CommandId>,
@@ -146,10 +148,15 @@ impl Messages {
     ) -> LocalId {
         self.last_local += 1;
         let local_id = LocalId(self.last_local);
+        // Formatted words show formatted (F-C31); their text is the same.
+        let body = match &options.formatted {
+            Some(formatted) => formatted.body(),
+            None => Body::plain(text),
+        };
         self.outbox.push(Outgoing {
             local_id,
             channel,
-            body: Body::plain(text),
+            body,
             options,
             author,
             written_at_ms,

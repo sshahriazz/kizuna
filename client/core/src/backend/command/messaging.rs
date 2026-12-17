@@ -5,10 +5,10 @@
 
 use super::{Command, Reply};
 use crate::backend::{
-    ChannelCursor, ChannelDeltas, ChannelId, Draft, DraftChange, DraftHead, HeldId, HeldMessage,
-    HeldPage, HeldQuery, History, MessageId, MessageMatches, Pin, Reactors, ReactorsQuery,
-    Revisions, RevisionsQuery, SavedChange, SavedPage, SavedQuery, SavedUpdate, ScheduledId,
-    ScheduledMessage, SearchQuery, SendOptions, WorkspaceId, WorkspaceStats,
+    ChannelCursor, ChannelDeltas, ChannelId, Draft, DraftChange, DraftHead, Formatted, HeldId,
+    HeldMessage, HeldPage, HeldQuery, History, MessageId, MessageMatches, Pin, Reactors,
+    ReactorsQuery, Revisions, RevisionsQuery, SavedChange, SavedPage, SavedQuery, SavedUpdate,
+    ScheduledId, ScheduledMessage, SearchQuery, SendOptions, WorkspaceId, WorkspaceStats,
 };
 
 /// What the app asks messaging.
@@ -43,11 +43,13 @@ pub enum MessagingCommand {
     /// [`limits::DELTAS_CURSORS_MAX`](crate::backend::messaging::limits::DELTAS_CURSORS_MAX)).
     FetchChannelDeltas { cursors: Vec<ChannelCursor> },
     /// New words for the person's own message (`messaging.edit_message`,
-    /// slice 7.1), checked as a send's.
+    /// slice 7.1), checked as a send's: `text`, or `formatted` (sent as
+    /// the wire body's blocks, `text` its plain text: F-C31).
     EditMessage {
         channel: ChannelId,
         message: MessageId,
         text: String,
+        formatted: Option<Formatted>,
     },
     /// Delete a message: the person's own, or any with manage_messages
     /// (`messaging.delete_message`).

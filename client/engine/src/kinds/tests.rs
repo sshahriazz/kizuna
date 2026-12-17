@@ -260,7 +260,7 @@ fn c22_rows(
         (requests::workspace_stats(team), Kind::ReadOnly),
         (requests::search_messages(search), Kind::ReadOnly),
         (
-            requests::edit_message(general, m, "hi".into()),
+            requests::edit_message(general, m, "hi".into(), None),
             Kind::NotRetried,
         ),
         (requests::delete_message(general, m), Kind::NotRetried),

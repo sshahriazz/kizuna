@@ -223,3 +223,21 @@ fn past_the_bound_typing_is_dropped_without_a_resync() {
         "nothing else left out: no resync"
     );
 }
+
+#[test]
+fn quitting_waits_for_the_answers_until_they_are_handed_over() {
+    use std::task::{Context, Poll, Waker};
+
+    let (backend, handover) = rig();
+    let mut waiting = backend.answered(&[3, 4]).unwrap();
+    let mut cx = Context::from_waker(Waker::noop());
+    assert!(waiting.as_mut().poll(&mut cx).is_pending());
+    handover.put(from(answered(3)));
+    handover.put(from(pushed(1)));
+    assert!(
+        waiting.as_mut().poll(&mut cx).is_pending(),
+        "4 isn't answered"
+    );
+    handover.put(from(answered(4)));
+    assert_eq!(waiting.as_mut().poll(&mut cx), Poll::Ready(()));
+}

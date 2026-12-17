@@ -86,6 +86,10 @@
 //!   (S3): rows with their groups, day and "New messages" dividers, words
 //!   and accessibility text, kept by the view and rebuilt in place, with
 //!   the list's edits for K7; [`TypingModel`], who else is typing.
+//! - [`composer`]: the composer (S5): [`ComposerModel`] (the frame around
+//!   the editor: placeholder, read-only strip, reply and edit bars, the
+//!   attachment tray, slow mode and offline), and the editor's text as
+//!   sends, edits and drafts.
 //! - [`body`]: a message's words as rows draw them, the render form (C31),
 //!   built where the message was read and shared, never parsed here.
 //! - [`shell`]: the shell's regions (S2): [`RailModel`] (the workspace
@@ -99,6 +103,7 @@
 pub mod body;
 pub mod channel;
 pub mod channel_list;
+pub mod composer;
 mod model;
 mod role;
 pub mod shell;
@@ -109,6 +114,7 @@ mod tests;
 
 pub use channel::{ChannelArgs, ChannelModel, ChannelView, TypingModel};
 pub use channel_list::{ChannelListArgs, ChannelListModel};
+pub use composer::{ComposerArgs, ComposerModel};
 pub use model::{Memo, Refresh, Stamp, ViewModel};
 pub use role::{Glyph, Tone};
 pub use shell::{BannerModel, ChannelHeaderModel, RailModel, StatusBarModel};

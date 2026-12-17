@@ -21,6 +21,7 @@ mod compliance;
 mod conversation;
 mod directory;
 mod discover;
+mod formatted;
 mod keeping;
 mod media;
 mod members;
@@ -249,14 +250,22 @@ fn backoff_doubles_up_to_the_cap() {
     assert_eq!(waits, [1, 2, 4, 8, 16, 30, 30, 30]);
 }
 
-/// Sends `command` and returns its answer.
+/// Sends `command` and returns its answer (pushes it caused, such as a
+/// sent message's new channel head, are passed over).
 fn answer(b: &mut MockBackend, command: Command) -> Result<Reply, BackendError> {
     let t = Moment::ZERO;
     let id = b.send(command, t);
-    match answered(b.poll(t + BASE_RTT)).pop() {
-        Some(Event::Reply(got, result)) if got == id => result,
-        other => panic!("an answer, got {other:?}"),
-    }
+    let mut events = answered(b.poll(t + BASE_RTT));
+    let Some(at) = events
+        .iter()
+        .position(|e| matches!(e, Event::Reply(got, _) if *got == id))
+    else {
+        panic!("an answer, got {events:?}")
+    };
+    let Event::Reply(_, result) = events.swap_remove(at) else {
+        panic!("the answer is a reply")
+    };
+    result
 }
 
 /// `events`, each server error checked for its error id (the server

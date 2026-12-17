@@ -247,6 +247,13 @@ def checks():
                                         "danger-solid", "info-solid") for s in ("bg-app", "bg-raised")]
     status += [(fill, f"bg-control@{s}", UI) for fill in ("accent-solid", "danger-text")
                for s in ("bg-app", "bg-raised")]
+    # The composer's upload tile (§9.3, S5), set into the frame on bg-sunken: the failed line
+    # ("Couldn't upload.", danger-text) and the failed bar's fill (danger-text on the bg-control
+    # track); the uploading bar's fill, accent-text there (accent-solid on the track falls to
+    # 2.86 in one light theme, §10.3); "Try again" (accent-text) hovered, and pressed too, as it
+    # keeps bg-hover pressed (on bg-pressed it falls to 4.29 in one light theme).
+    status += [("danger-text", "bg-control@bg-sunken", UI), ("danger-text", "bg-sunken", TEXT),
+               ("accent-text", "bg-control@bg-sunken", UI), ("accent-text", "bg-hover@bg-sunken", TEXT)]
     # A pair already held to the text minimum needs no UI row.
     have = set(c)
     c += [p for p in dict.fromkeys(status) if p not in have and (p[0], p[1], TEXT) not in have]

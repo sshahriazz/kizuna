@@ -6,9 +6,7 @@
 
 use kizuna_client_core::backend::compliance::ExportFailure;
 use kizuna_client_core::backend::media::{MediaFile, TransferFailure, UploadTicket};
-use kizuna_client_core::backend::{
-    AttachmentId, ChannelId, DataRequestId, MessageId, PersonId, WorkspaceId, WorkspaceKind,
-};
+use kizuna_client_core::backend::{ChannelId, DataRequestId, PersonId, WorkspaceId, WorkspaceKind};
 
 use crate::{Conn, Failure};
 
@@ -159,17 +157,6 @@ pub trait World {
     /// # Errors
     /// The endpoint's refusal.
     fn download(&mut self, path: &str) -> Result<Vec<u8>, TransferFailure>;
-
-    /// The person sends `files` (theirs, uploaded) in `channel` with a
-    /// message, as the app will once it attaches files: the message's id.
-    ///
-    /// # Errors
-    /// It couldn't be sent.
-    fn send_files(
-        &mut self,
-        channel: ChannelId,
-        files: &[AttachmentId],
-    ) -> Result<MessageId, Failure>;
 
     /// Export `request` (the person's, being prepared) is made ready, as
     /// the server's job makes it, and the person's sessions are told (C25;
