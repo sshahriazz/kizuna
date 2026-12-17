@@ -38,6 +38,11 @@
 //! by the app at launch, hands the engine the computer's sleep and wake
 //! and network changes ([`Lifecycle`]).
 //!
+//! **What this device keeps** (`local`, O4 and O5): the signed-in
+//! person's local database ([`LocalStores`]), opened as the session
+//! starts and after each sign-in and handed to the engine, which opens on
+//! the snapshots it holds and keeps the outbox and the snapshots in it.
+//!
 //! **Render counts** ([`RenderCounts`], [`rendered`], plan step C2.4): the
 //! harness v2's screen tests use to prove a change redraws only the views
 //! that show it.
@@ -46,6 +51,7 @@ mod effects;
 mod exports;
 mod feed;
 mod live;
+mod local;
 mod os;
 mod reads;
 mod render_count;
@@ -63,7 +69,9 @@ pub use kizuna_client_store::{
 };
 
 pub use feed::{Feed, FeedOf, Retime};
-use gpui::{App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Task};
+use gpui::{
+    App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Subscription, Task,
+};
 /// The computer sleeping and waking, and a new network (C5.2).
 pub use kizuna_client_core::backend::Lifecycle;
 pub use kizuna_client_core::backend::invites::{InviteErrorCode, InvitePreview, Problem};
@@ -90,7 +98,10 @@ pub use kizuna_client_host_native::keychain::Keychain;
 pub use kizuna_client_host_native::prefs::Prefs;
 pub use live::init_live;
 #[cfg(feature = "test-support")]
-pub use live::{init_as_server, init_as_server_at};
+pub use live::{init_as_server, init_as_server_at, init_as_server_keeping};
+#[cfg(any(test, feature = "test-support"))]
+pub use local::memory::MemoryStores;
+pub use local::{LocalStores, app_stores};
 pub use render_count::{RenderCounts, rendered};
 pub use screen_state::{ScreenState, screen_state};
 pub use watch::{Observed, Watch, observe_topic};
@@ -233,6 +244,9 @@ struct Host {
     prefs: Option<Prefs>,
     /// "idm-dev.bitbound.app" (live, once the server has said).
     identity_host: Option<String>,
+    /// Where each person's local database is (live; `None`: kept in
+    /// memory only).
+    local: Option<Arc<dyn LocalStores>>,
 }
 
 /// The engine, driven from GPUI. Notified itself only for what the binding
@@ -261,6 +275,14 @@ pub struct Session {
     os: Option<os::Following>,
     /// The data exports downloading now (C25).
     exports: exports::Exports,
+    /// Whose local database was last opened (or tried): wiped when the
+    /// engine forgets them.
+    local_person: Option<String>,
+    /// The sign-in couldn't be kept in the vault (the next launch is
+    /// signed out): their database goes as the app quits.
+    unkept: bool,
+    /// Writes the snapshots as the app quits.
+    _quit: Option<Subscription>,
 }
 
 impl EventEmitter<SessionEvent> for Session {}
@@ -292,7 +314,16 @@ fn start(backend: Box<dyn Backend>, mode: Mode, host: Host, cx: &mut App) -> Ent
             transfers: transfers::Transfers::default(),
             os: None,
             exports: exports::Exports::default(),
+            local_person: None,
+            unkept: false,
+            _quit: None,
         };
+        // Before the first poll: the last state shows at once (O5).
+        s.open_local(cx);
+        s._quit = Some(cx.on_app_quit(|s: &mut Session, _| {
+            s.at_quit();
+            async {}
+        }));
         s.listen(cx);
         s.pump(cx);
         s

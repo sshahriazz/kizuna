@@ -93,11 +93,12 @@ impl Engine {
 
     /// Forgets what was known of the person: workspaces, channels,
     /// messages (your own on their way too, and the store they were kept
-    /// in, wiped: O4), people and their presence, sessions, preferences,
-    /// layout, invites, DMs, threads and forums (someone else, or nobody,
-    /// is signed in).
+    /// in with the snapshots, wiped: O4, O5), people and their presence,
+    /// sessions, preferences, layout, invites, DMs, threads and forums
+    /// (someone else, or nobody, is signed in).
     pub(crate) fn forget_person(&mut self) {
         self.forget_kept_outbox();
+        self.forget_snapshots();
         if self.workspaces != Workspaces::default() {
             self.workspaces.clear();
             self.topics.mark(Topic::Workspaces);

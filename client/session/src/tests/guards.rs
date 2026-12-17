@@ -48,6 +48,7 @@ fn signed_in_with_prefs(
         vault: Some(vault),
         prefs: Some(kept.prefs.clone()),
         identity_host: None,
+        local: None,
     };
     let session = live_on(Box::new(backend), Some(ada()), host, cx);
     (session, inject, kept)

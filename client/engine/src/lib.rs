@@ -72,7 +72,8 @@
 //! - what the app keeps between runs (C5.3): the [`local_store`] port,
 //!   which the host implements (the desktop's SQLCipher database) and the
 //!   outbox kept across quitting (`kept_outbox`, O4) and the snapshots
-//!   opened from (O5) use; [`local_store::MemoryStore`] for tests.
+//!   opened from (`snapshots`, O5) use; [`local_store::MemoryStore`] for
+//!   tests.
 //!
 //! The parts: [`Topic`] and [`Revision`] (`topic`), [`Intent`] and
 //! [`Outcome`] (`intent`), [`Update`], [`Effect`] and [`Notice`]
@@ -92,6 +93,7 @@ mod compliance;
 mod conversation;
 mod delivered;
 mod directory;
+mod dispatch;
 mod events;
 mod identity;
 mod intent;
@@ -114,13 +116,14 @@ mod retrying;
 mod settings;
 mod settle;
 pub mod sign_in;
+mod snapshots;
 mod topic;
 
 use std::collections::BTreeSet;
 use std::time::Duration;
 
 use kizuna_client_core::backend::{
-    Backend, Command, CommandId, Moment, Network, SendOptions, ServerInfo, SignedOutReason, Status,
+    Backend, Command, CommandId, Moment, Network, ServerInfo, SignedOutReason, Status,
 };
 use kizuna_client_core::vault::StoredSession;
 use kizuna_client_store::{Access, Notifications, ReadStates};
@@ -141,6 +144,7 @@ pub use messaging::MessagingIntent;
 pub use output::{Effect, Notice, Update};
 pub use readstate::ReadStateIntent;
 pub use resume::{GAP_GRACE, SyncKind};
+pub use snapshots::SNAPSHOT_EVERY;
 pub use topic::{Revision, Topic};
 
 use retrying::Retrying;
@@ -194,6 +198,8 @@ pub struct Engine {
     retrying: Retrying,
     /// Your sends kept across quitting (O4).
     kept: kept_outbox::KeptOutbox,
+    /// The stores' snapshots kept beside them (O5).
+    snapshots: snapshots::Snapshots,
     /// Who is signed in (live).
     account: Option<StoredSession>,
     /// Why the server last ended the sign-in (until someone signs in).
@@ -256,6 +262,7 @@ impl Engine {
             suspended: false,
             retrying: Retrying::default(),
             kept: kept_outbox::KeptOutbox::default(),
+            snapshots: snapshots::Snapshots::default(),
             account,
             signed_out: None,
             workspaces: Workspaces::default(),
@@ -291,88 +298,6 @@ impl Engine {
         engine
     }
 
-    /// Does what `intent` asks, now; the answer at once. What it changed
-    /// (topics, effects) comes with the next [`Engine::poll`]: call it
-    /// after a batch of intents.
-    pub fn handle(&mut self, intent: Intent, now: Moment) -> Outcome {
-        match intent {
-            Intent::OpenChannel { channel } => self.open_channel(channel, now),
-            Intent::LoadOlder { channel } => done(self.messages.want_older(channel)),
-            Intent::LoadNewer { channel } => done(self.messages.want_newer(channel)),
-            Intent::JumpToPresent { channel } => done(self.messages.want_present(channel)),
-            Intent::SendMessage {
-                workspace,
-                channel,
-                text,
-                written_at_ms,
-            } => self.send_message(
-                workspace,
-                channel,
-                &text,
-                SendOptions::default(),
-                written_at_ms,
-                now,
-            ),
-            Intent::RetryMessage { local } => self.retry_message(local, now),
-            Intent::DiscardMessage { local } => done(self.messages.discard(local)),
-            Intent::FetchChannels { workspace } => self.fetch_channels(workspace, now),
-            Intent::RefreshWorkspaces => self.refresh_workspaces(now),
-            Intent::CreateChannel {
-                workspace,
-                name,
-                category,
-                topic,
-                private,
-                members,
-            } => self.ask(
-                requests::create_channel(workspace, name, category, topic, private, members),
-                now,
-            ),
-            Intent::CreateCategory { workspace, name } => {
-                self.ask(requests::create_category(workspace, name), now)
-            }
-            Intent::CreateWorkspace { name, kind } => {
-                self.ask(requests::create_workspace(name, kind), now)
-            }
-            Intent::CreateInvite {
-                workspace,
-                expires_in_s,
-                max_uses,
-            } => self.ask(
-                requests::create_invite(workspace, expires_in_s, max_uses),
-                now,
-            ),
-            Intent::FetchInvites { workspace } => self.ask(requests::invites(workspace), now),
-            Intent::RevokeInvite { workspace, code } => {
-                self.ask(requests::revoke_invite(workspace, code), now)
-            }
-            Intent::AcceptInvite { code } => self.ask(requests::accept_invite(code), now),
-            Intent::FetchSessions => self
-                .fetch_sessions(now)
-                .map_or(Outcome::Unchanged, Outcome::Sent),
-            Intent::RevokeSessions { target } => self.revoke_sessions(target, now),
-            Intent::UpdatePreferences { patch } => self.update_preferences(patch, now),
-            Intent::Identity(intent) => self.identity(intent, now),
-            Intent::Directory(intent) => self.directory(intent, now),
-            Intent::Conversation(intent) => self.conversation(intent, now),
-            Intent::Messaging(intent) => self.messaging(intent, now),
-            Intent::ReadState(intent) => self.readstate(intent, now),
-            Intent::Media(intent) => self.media(intent, now),
-            Intent::Access(intent) => self.access_intent(intent, now),
-            Intent::Compliance(intent) => self.compliance(intent, now),
-            Intent::RetryNow => {
-                self.suspended = false;
-                self.backend.retry_now(now);
-                Outcome::Done
-            }
-            Intent::Lifecycle(change) => self.lifecycle(change, now),
-            Intent::Simulate { simulation } => self.simulate(simulation, now),
-            Intent::SignedIn { account } => self.signed_in(account),
-            Intent::PrincipalChanged { principal } => self.principal_changed(principal),
-            Intent::SignOut => self.sign_out(),
-        }
-    }
-
     /// Applies what the backend has up to `now`, sends what the stores
     /// want next, and hands back everything that changed since the last
     /// poll (intents' changes included).
@@ -388,8 +313,10 @@ impl Engine {
         self.settle(now);
         self.fill_gaps(now);
         self.keep_outbox_now();
+        let topics = self.topics.take();
+        self.snapshot_changes(&topics, now);
         Update {
-            topics: self.topics.take(),
+            topics,
             effects: std::mem::take(&mut self.effects),
             notices: std::mem::take(&mut self.notices),
             next_wake: self.next_wake(),
@@ -400,8 +327,9 @@ impl Engine {
     /// event, the end of "Slow down", a failed command going again
     /// ([`retry`]), a send waiting for its channel's slow mode,
     /// someone's typing signal ending, the read marks waiting to go, an
-    /// upload going again, or a gap's grace ending. `None` while the app
-    /// sleeps ([`Intent::Lifecycle`]): waking polls.
+    /// upload going again, a gap's grace ending, or the snapshots' write
+    /// (O5). `None` while the app sleeps ([`Intent::Lifecycle`]): waking
+    /// polls.
     #[must_use]
     pub fn next_wake(&self) -> Option<Moment> {
         if self.suspended {
@@ -415,6 +343,7 @@ impl Engine {
             self.read_states.due(),
             self.media.next_wake(),
             self.next_gap_check(),
+            self.snapshots_due(),
         ]
         .into_iter()
         .flatten()

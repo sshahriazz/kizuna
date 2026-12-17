@@ -31,25 +31,27 @@ use gpui::{
     WindowHandle, WindowOptions,
 };
 use kizuna_client_host_native::health::configured_server_url;
-use kizuna_session::{Keychain, MemoryVault, Prefs, Session, Vault};
+use kizuna_session::{Keychain, LocalStores, MemoryVault, Prefs, Session, Vault};
 use kizuna_ui_kit::ActiveTheme as _;
 use kizuna_ui_kit::responsive::window_min_size;
 
 use crate::app_view::AppView;
 
-/// What the app starts with: the server (none: the sample), where the session is kept, and
-/// this device's state folder.
+/// What the app starts with: the server (none: the sample), where the session is kept, this
+/// device's state folder, and each person's local database (O5; none: kept in memory only).
 #[derive(Clone)]
 pub struct Startup {
     pub server: Option<String>,
     pub vault: Arc<dyn Vault>,
     pub prefs: Option<Prefs>,
+    pub local: Option<Arc<dyn LocalStores>>,
 }
 
 impl Startup {
     /// As configured: `KIZUNA_SERVER_URL` or the server this build was made for; the OS
     /// keychain (a memory vault with `KIZUNA_NO_KEYCHAIN` set, for runs that mustn't touch it);
-    /// the app's state folder.
+    /// the app's state folder; the app's local databases (none with `KIZUNA_NO_KEYCHAIN`: their
+    /// keys are in the keychain).
     #[must_use]
     pub fn from_env() -> Self {
         let no_keychain = std::env::var_os("KIZUNA_NO_KEYCHAIN").is_some_and(|v| !v.is_empty());
@@ -62,6 +64,11 @@ impl Startup {
             server: configured_server_url(),
             vault,
             prefs: Prefs::app(),
+            local: if no_keychain {
+                None
+            } else {
+                kizuna_session::app_stores()
+            },
         }
     }
 }
@@ -80,7 +87,8 @@ pub fn init(startup: &Startup, cx: &mut App) -> Entity<Session> {
 /// else the sample. A live session that can't start (a bad address) falls back to the sample,
 /// and the log says why. `startup.prefs` goes to the session, which wipes its part for the
 /// person ([`Prefs::account`]) when the session ends; started with nobody signed in, that
-/// part goes at once (F-C33).
+/// part goes at once (F-C33). `startup.local` too: the signed-in person's database opens before
+/// the first poll, so the window shows the last state whatever the network (O5).
 pub fn start_session(startup: &Startup, cx: &mut App) -> Entity<Session> {
     let Some(server) = &startup.server else {
         return kizuna_session::init_mock(cx);
@@ -89,6 +97,7 @@ pub fn start_session(startup: &Startup, cx: &mut App) -> Entity<Session> {
         server,
         Arc::clone(&startup.vault),
         startup.prefs.clone(),
+        startup.local.clone(),
         cx,
     ) {
         Ok(session) => {

@@ -278,6 +278,7 @@ impl Engine {
         }
         if let Ok(Reply::Conversation(ConversationReply::ChannelArchived(gone))) = result {
             self.forget_forum(gone.channel);
+            self.forget_channels(&[gone.channel], now);
         }
         self.refetch_stale(now);
     }
@@ -296,6 +297,7 @@ impl Engine {
         }
         if let Push::ChannelArchived(gone) = push {
             self.forget_forum(gone.channel);
+            self.forget_channels(&[gone.channel], now);
         }
         self.refetch_stale(now);
     }

@@ -7,6 +7,8 @@
 //! - **Never stuck:** after [`SLOW_LAUNCH`](crate::timing::SLOW_LAUNCH), "Taking longer than
 //!   usual." with Try again (secondary, `refresh`) and Work offline (ghost: into the app now, on
 //!   what this device saved; the connection keeps trying).
+//! - **Not waited on when there is no need:** signed in with their last state kept on this
+//!   device (O5), the app goes straight in after Restoring, connection or not.
 //! - v2 drops v1's breathing mark: the mark fades in once and stays still (§7.3 row 69).
 //!
 //! This module is the plain model (the steps, what each took, whether it is slow), testable

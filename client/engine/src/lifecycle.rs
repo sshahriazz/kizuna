@@ -27,7 +27,11 @@ impl Engine {
             Lifecycle::Suspend | Lifecycle::NetworkChanged if self.suspended => {
                 return Outcome::Unchanged;
             }
-            Lifecycle::Suspend => self.suspended = true,
+            Lifecycle::Suspend => {
+                self.suspended = true;
+                // Nothing is timed asleep: what changed is kept now (O5).
+                self.keep_snapshots_now();
+            }
             Lifecycle::Resume => self.suspended = false,
             Lifecycle::NetworkChanged => {}
         }

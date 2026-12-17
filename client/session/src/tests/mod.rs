@@ -7,8 +7,9 @@
 //! countdown fed by a view model redraws once a shown second
 //! (`countdown`), the engine is polled at its next wake and the "Slow down"
 //! countdown's watch ticks (`connection`), effects run with what the
-//! host supplies (`guards`), and the OS's sleep, wake and network reach
-//! the engine (`os`).
+//! host supplies (`guards`), the OS's sleep, wake and network reach
+//! the engine (`os`), and each person's local database opens and is wiped
+//! with their session (`local`).
 
 use std::time::Duration;
 
@@ -20,6 +21,7 @@ mod connection;
 mod countdown;
 mod events;
 mod guards;
+mod local;
 mod os;
 mod regions;
 mod render_counts;

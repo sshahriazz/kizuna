@@ -108,10 +108,14 @@ impl Session {
                     if let Err(e) = vault.save(&base, &account) {
                         log_warn(&format!("keeping the session: {e}"));
                         self.keep_failed = Some(e);
+                    } else {
+                        // The vault holds a usable session now.
+                        self.unkept = false;
                     }
                 }
             }
             Effect::ForgetSession => {
+                self.unkept = false;
                 if let (Some(vault), Some(base)) = (vault, base)
                     && let Err(e) = vault.delete(&base)
                 {
@@ -124,6 +128,8 @@ impl Session {
                 {
                     log_warn(&format!("wiping the account's local state: {err}"));
                 }
+                // Their database too, if the engine held none (F-O4).
+                self.wipe_local();
             }
             Effect::EndSession { account } => {
                 if let Some(base) = base {

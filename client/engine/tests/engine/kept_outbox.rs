@@ -33,13 +33,27 @@ impl Disk {
         self.0.lock().unwrap().0.scan(Table::Outbox, &[]).unwrap()
     }
 
+    /// The snapshots' rows (O5).
+    pub(crate) fn snapshots(&self) -> Vec<Entry> {
+        self.0
+            .lock()
+            .unwrap()
+            .0
+            .scan(Table::Snapshots, &[])
+            .unwrap()
+    }
+
     fn put(&self, key: Vec<u8>, value: &[u8]) {
+        self.put_in(Table::Outbox, key, value);
+    }
+
+    pub(crate) fn put_in(&self, table: Table, key: Vec<u8>, value: &[u8]) {
         let mut batch = Batch::new();
-        batch.put(Table::Outbox, key, value);
+        batch.put(table, key, value);
         self.0.lock().unwrap().0.apply(&batch).unwrap();
     }
 
-    fn wiped(&self) -> bool {
+    pub(crate) fn wiped(&self) -> bool {
         self.0.lock().unwrap().1
     }
 }

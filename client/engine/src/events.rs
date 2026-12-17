@@ -4,7 +4,8 @@
 use std::time::Duration;
 
 use kizuna_client_core::backend::{
-    BackendError, CommandId, Event, Moment, PersonId, Push, Reply, ServerInfo, Status, WorkspaceId,
+    BackendError, ChannelDeltas, CommandId, Event, MessagingReply, Moment, PersonId, Push, Reply,
+    ServerInfo, Status, WorkspaceId,
 };
 
 use crate::retrying::Class;
@@ -156,7 +157,7 @@ impl Engine {
         }
         // Left: its channels go too; a move of the rail refused: the
         // server's order comes back.
-        self.forget_gone();
+        self.forget_gone(now);
         if self.workspaces.take_stale() {
             self.fetch_workspaces(now);
         }
@@ -167,6 +168,14 @@ impl Engine {
         // messages of yours it took land their sends, O7).
         if self.messages.replied(id, &result) {
             self.topics.mark(Topic::Subscriptions);
+        }
+        // Channels the server won't send any more: their windows go.
+        if let Ok(Reply::Messaging(
+            MessagingReply::Subscribed { refused, .. }
+            | MessagingReply::Deltas(ChannelDeltas { refused, .. }),
+        )) = &result
+        {
+            self.forget_channels(refused, now);
         }
         self.own_answered(&result);
         if self.people.replied(id, &result) {
@@ -274,7 +283,7 @@ impl Engine {
             self.topics.mark(Topic::Workspaces);
         }
         // Left elsewhere, or removed: its channels go too.
-        self.forget_gone();
+        self.forget_gone(now);
         if let Some(workspace) = self.channels.pushed(&push) {
             self.topics.mark(Topic::Channels(workspace));
         }

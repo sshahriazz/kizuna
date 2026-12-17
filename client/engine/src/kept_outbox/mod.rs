@@ -50,6 +50,7 @@ use kizuna_client_store::{Delivery, LocalId, Outgoing};
 
 use crate::local_store::{Batch, Entry, LocalStore, StoreError, Table};
 use crate::{Effect, Engine, requests};
+pub(crate) use record::{FORMAT, json_error};
 use record::{KeptSend, Owner};
 
 /// The most of your sends that may wait at once (on their way, failed or
@@ -258,6 +259,25 @@ impl Engine {
         self.kept.rows.get(&local).and_then(|row| row.key)
     }
 
+    /// Whose store is held (O5's snapshots go in it too): the person's id,
+    /// while one is.
+    pub(crate) fn local_owner(&self) -> Option<Owner> {
+        self.kept.store.as_ref().map(|_| self.kept.owner)
+    }
+
+    /// Applies `batch` to the store held, if one is (O5's snapshots); one
+    /// that fails is let go as the outbox's own writes do.
+    pub(crate) fn apply_local(&mut self, batch: &Batch) {
+        let Some(store) = self.kept.store.as_mut() else {
+            return;
+        };
+        if let Err(e) = store.apply(batch)
+            && let Some(store) = self.kept.store.take()
+        {
+            self.store_failed(store, &e);
+        }
+    }
+
     /// Someone else, or nobody, is signed in now: the store goes, wiped
     /// with all it kept of the person; the outbox stays in memory until
     /// the host hands over the next person's.
@@ -271,8 +291,9 @@ impl Engine {
         }
     }
 
-    /// Whose outbox is kept: the signed-in person's (live).
-    fn outbox_owner(&self) -> Option<PersonId> {
+    /// Whose outbox (and snapshots, O5) is kept: the signed-in person's
+    /// (live).
+    pub(crate) fn outbox_owner(&self) -> Option<PersonId> {
         let account = self.account.as_ref().filter(|_| self.live)?;
         PersonId::parse(&account.principal.id).ok()
     }

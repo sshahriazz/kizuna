@@ -4,7 +4,8 @@
 
 use kizuna_client_core::backend::directory::limits;
 use kizuna_client_core::backend::{
-    CommandId, DiscoverQuery, MemberQuery, Moment, PersonId, Refusal, WorkspaceChange, WorkspaceId,
+    ChannelId, CommandId, DiscoverQuery, MemberQuery, Moment, PersonId, Refusal, WorkspaceChange,
+    WorkspaceId,
 };
 
 use crate::{Engine, Outcome, Topic, requests};
@@ -160,10 +161,16 @@ impl Engine {
         id
     }
 
-    /// The workspaces gone from the list: their channels and access are
-    /// forgotten.
-    pub(crate) fn forget_gone(&mut self) {
+    /// The workspaces gone from the list: their channels, their windows
+    /// (kept ones too, O5) and access are forgotten.
+    pub(crate) fn forget_gone(&mut self, now: Moment) {
         for workspace in self.workspaces.take_gone() {
+            let channels: Vec<ChannelId> = self
+                .channels
+                .get(workspace)
+                .map(|list| list.channels.iter().map(|c| c.id).collect())
+                .unwrap_or_default();
+            self.forget_channels(&channels, now);
             if self.channels.forget(workspace) {
                 self.topics.mark(Topic::Channels(workspace));
             }

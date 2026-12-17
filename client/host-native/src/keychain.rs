@@ -44,7 +44,7 @@ impl Keychain {
 impl Vault for Keychain {
     fn load(&self, server: &str) -> Result<Option<StoredSession>, String> {
         match self.entry(server)?.get_password() {
-            Ok(json) => Ok(serde_json::from_str(&json).ok()),
+            Ok(json) => parse(&json).map(Some),
             Err(keyring::Error::NoEntry) => Ok(None),
             Err(e) => Err(format!("keychain: {e}")),
         }
@@ -75,9 +75,46 @@ impl Vault for Keychain {
     }
 }
 
+/// The session in a keychain entry. One that doesn't read back is an
+/// error, not "nobody signed in": the app wipes what is kept for a server
+/// nobody is signed in to (O5), and an entry it can't read says nothing
+/// about who is. The error names where it failed, never the entry's text
+/// (it holds the token).
+fn parse(json: &str) -> Result<StoredSession, String> {
+    serde_json::from_str(json).map_err(|e| {
+        format!(
+            "keychain: the saved session doesn't read back ({:?} at line {}, column {})",
+            e.classify(),
+            e.line(),
+            e.column()
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_entry_that_doesn_t_read_back_is_an_error_without_its_words() {
+        let Err(why) = parse(r#"{"principal":"kzs_secret-token"}"#) else {
+            panic!("an error");
+        };
+        assert!(!why.contains("secret"), "{why}");
+        let session = StoredSession {
+            token: "t".into(),
+            session_id: "s".into(),
+            device_id: "d".into(),
+            principal: kizuna_client_core::sign_in::Principal {
+                id: "p".into(),
+                username: "ada".into(),
+                username_confirmed: true,
+                display_name: "Ada".into(),
+            },
+        };
+        let json = serde_json::to_string(&session).unwrap();
+        assert_eq!(parse(&json), Ok(session));
+    }
 
     #[test]
     fn each_release_channel_has_its_own_keychain_name() {

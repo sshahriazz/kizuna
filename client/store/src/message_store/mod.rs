@@ -57,8 +57,8 @@
 //!
 //! The parts: [`Window`] and how pages change it (`window`), pages asked
 //! and answered (`paging`), what the server pushes (`live`), your changes
-//! and slow mode (`changes`), your messages on their way (`outbox`), and
-//! here the store itself.
+//! and slow mode (`changes`), your messages on their way (`outbox`), the
+//! windows kept between runs (`cache`, O5), and here the store itself.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::time::Duration;
@@ -73,6 +73,7 @@ pub use self::changes::MessageChange;
 pub use self::outbox::{Delivery, LOCAL_PREFIX, LocalId, MessageKey, NOT_SENT, Outgoing};
 pub use self::window::Window;
 
+mod cache;
 mod changes;
 mod gaps;
 mod live;

@@ -3,7 +3,8 @@
 //! the browser wipes it before the session takes the new person; signing out wipes it through
 //! the session's own `Prefs`, the ones the app passed to `init_live`. Headless, with the app's
 //! real `start_session` and `init_live` on a closed loopback port (nothing reaches a server),
-//! the session kept in a memory vault.
+//! the session kept in a memory vault. O5: a start with nobody signed in wipes the server's
+//! local databases too (never another server's), but a keychain that can't be read wipes none.
 
 #![allow(clippy::unwrap_used)] // helpers outside #[test] functions too
 
@@ -17,7 +18,7 @@ use kizuna_desktop::launch::LaunchEvent;
 use kizuna_desktop::main_view::MainEvent;
 use kizuna_desktop::onboarding::OnboardingEvent;
 use kizuna_desktop::{Startup, start_session};
-use kizuna_session::{MemoryVault, Session, StoredSession, Vault};
+use kizuna_session::{MemoryStores, MemoryVault, Session, StoredSession, Vault};
 use support::{Scratch, stage};
 
 /// Nothing listens there: the connection keeps failing, at once.
@@ -48,6 +49,7 @@ fn startup(scratch: &Scratch, kept: Option<StoredSession>) -> Startup {
         server: Some(CLOSED.to_owned()),
         vault: Arc::new(vault),
         prefs: Some(scratch.0.clone()),
+        local: None,
     }
 }
 
@@ -157,4 +159,70 @@ fn signing_out_wipes_through_the_sessions_own_prefs(cx: &mut TestAppContext) {
     );
     assert!(session.read_with(cx, |s, _| s.account().is_none()));
     assert_eq!(stage(&view, cx), "onboarding");
+}
+
+/// A keychain that can't be read now (locked).
+struct Locked;
+
+impl Vault for Locked {
+    fn load(&self, _: &str) -> Result<Option<StoredSession>, String> {
+        Err("locked".into())
+    }
+
+    fn save(&self, _: &str, _: &StoredSession) -> Result<(), String> {
+        Err("locked".into())
+    }
+
+    fn delete(&self, _: &str) -> Result<(), String> {
+        Err("locked".into())
+    }
+
+    fn device(&self, _: &str) -> Option<String> {
+        None
+    }
+
+    fn set_device(&self, _: &str, _: &str) {}
+}
+
+/// Someone's database at another server, signed in there.
+const ELSEWHERE: &str = "https://elsewhere.example.org";
+
+/// The app started on `vault`, with databases kept from earlier runs here and at another
+/// server; whether each is left: (here, elsewhere).
+fn databases_left_starting_with(vault: Arc<dyn Vault>, cx: &mut TestAppContext) -> (bool, bool) {
+    cx.executor().allow_parking();
+    support::kit(cx);
+    let stores = MemoryStores::default();
+    let person = "00000000-0000-7000-8000-000000000001";
+    stores.make(CLOSED, person);
+    stores.make(ELSEWHERE, person);
+    let startup = Startup {
+        server: Some(CLOSED.to_owned()),
+        vault,
+        prefs: None,
+        local: Some(Arc::new(stores.clone())),
+    };
+    let _session = cx.update(|cx| start_session(&startup, cx));
+    cx.run_until_parked();
+    (stores.has(CLOSED, person), stores.has(ELSEWHERE, person))
+}
+
+/// O5: nobody signed in here, as the keychain says: nothing of anyone's at this server stays;
+/// another server's (someone may be signed in there, with sends on their way) does.
+#[gpui::test]
+fn starting_with_nobody_signed_in_wipes_this_server_s_local_databases(cx: &mut TestAppContext) {
+    assert_eq!(
+        databases_left_starting_with(Arc::new(MemoryVault::default()), cx),
+        (false, true)
+    );
+}
+
+/// A keychain that can't be read (locked, or an entry that doesn't read back) says nothing
+/// about who is signed in: nothing is wiped.
+#[gpui::test]
+fn a_keychain_that_can_t_be_read_wipes_no_local_database(cx: &mut TestAppContext) {
+    assert_eq!(
+        databases_left_starting_with(Arc::new(Locked), cx),
+        (true, true)
+    );
 }

@@ -20,7 +20,9 @@ use kizuna_client_core::backend::{
 use serde::{Deserialize, Serialize};
 
 /// The engine's layout of what the local store keeps
-/// ([`crate::local_store::LocalStore::format`]): 1 is this one (O4).
+/// ([`crate::local_store::LocalStore::format`]): 1 is this one, the
+/// outbox's rows (O4) and the snapshots' (O5, `crate::snapshots`); no
+/// app opened a store before both were in it.
 pub(crate) const FORMAT: u32 = 1;
 
 /// The most a kept value may be: the longest body
@@ -129,7 +131,7 @@ pub(crate) fn encode(send: &KeptSend) -> Result<Vec<u8>, String> {
             BackendError::Refused(_) => Why::NotSent,
         }),
     };
-    serde_json::to_vec(&value).map_err(|e| format!("not written ({e})"))
+    serde_json::to_vec(&value).map_err(|e| format!("not written ({})", json_error(&e)))
 }
 
 /// The send in `bytes`, checked as a new one is.
@@ -140,7 +142,8 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<KeptSend, String> {
     if bytes.len() > VALUE_MAX {
         return Err(format!("{} bytes, past the most a send takes", bytes.len()));
     }
-    let value: Value = serde_json::from_slice(bytes).map_err(|e| format!("not JSON ({e})"))?;
+    let value: Value =
+        serde_json::from_slice(bytes).map_err(|e| format!("not JSON ({})", json_error(&e)))?;
     let channel = ChannelId::parse(&value.channel).map_err(|_| "its channel's id")?;
     let text = messages::body(&value.text).map_err(|_| "its words break the body rule")?;
     let reply_to = match value.reply_to {
@@ -190,6 +193,18 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<KeptSend, String> {
         attempts: value.attempts,
         failed,
     })
+}
+
+/// What is wrong with some JSON, for the log: its kind and where, never
+/// the words around it (serde's own message can quote the value, and
+/// values hold people's messages).
+pub(crate) fn json_error(e: &serde_json::Error) -> String {
+    format!(
+        "{:?} at line {}, column {}",
+        e.classify(),
+        e.line(),
+        e.column()
+    )
 }
 
 #[cfg(test)]
@@ -260,5 +275,15 @@ mod tests {
         assert!(decode(&encode(&bad).unwrap()).is_err(), "the post's rules");
         assert!(decode(b"{\"channel\":\"x\"}").is_err());
         assert!(decode(&vec![b' '; VALUE_MAX + 1]).is_err());
+    }
+
+    /// Serde quotes a mistyped value; the log never gets it.
+    #[test]
+    fn a_damaged_send_s_error_holds_none_of_its_words() {
+        let Err(why) = decode(br#"{"written_at_ms":"meet me at the secret place"}"#) else {
+            panic!("damaged");
+        };
+        assert!(!why.contains("secret"), "{why}");
+        assert!(why.contains("line 1"), "{why}");
     }
 }

@@ -75,6 +75,24 @@ impl Engine {
         Some(id)
     }
 
+    /// Channels the person can no longer see (refused, archived, their
+    /// workspace gone): their windows and places among the recent go, and
+    /// with them what this device kept of them (O5); subscribed again
+    /// without them.
+    pub(crate) fn forget_channels(&mut self, gone: &[ChannelId], now: Moment) {
+        if gone.is_empty() {
+            return;
+        }
+        let before = self.messages.wanted();
+        if !self.messages.forget_channels(gone) {
+            return;
+        }
+        self.topics.mark(Topic::Subscriptions);
+        if before != self.messages.wanted() && self.status.is_connected() {
+            self.subscribe(now);
+        }
+    }
+
     /// Sends `messaging.subscribe_channels` for the channels wanted, when
     /// there is someone to subscribe (live and signed in). What is on its
     /// way shows nowhere: the answer marks [`Topic::Subscriptions`].

@@ -2,8 +2,8 @@
 //! keeps it, and a stand-in for the caller that sends what the store
 //! wants), then by subject: `history` (pages and live messages),
 //! `sending` (your messages on their way), `subscribing`, `changes`
-//! (edits, reactions, pins, threads, held sends, slow mode, resync), and
-//! `gaps` (O1).
+//! (edits, reactions, pins, threads, held sends, slow mode, resync),
+//! `gaps` (O1), and `cache` (the windows kept between runs, O5).
 
 use kizuna_client_core::backend::{History, HistoryAnchor, MessageKind, Push};
 
@@ -11,6 +11,7 @@ use crate::test_id as id;
 
 use super::*;
 
+mod cache;
 mod changes;
 mod gaps;
 mod history;

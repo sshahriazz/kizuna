@@ -5,7 +5,7 @@
 //!   `directory`, `events`, `identity`, `intents`, `kept_outbox`,
 //!   `lifecycle`, `media`,
 //!   `messaging`, `own_copies`, `readstate`, `retry`, `retry_kinds`, `retry_queue`,
-//!   `revisions`, `sending`, `settings`): a
+//!   `revisions`, `sending`, `settings`, `snapshots`): a
 //!   scripted backend records what the engine sends and hands it the
 //!   events a test queues, so each test sees exactly what an intent or an
 //!   event marks. The rule under test (C2.1): each intent and
@@ -66,5 +66,7 @@ mod sending;
 mod settings;
 #[cfg(test)]
 mod simulated;
+#[cfg(test)]
+mod snapshots;
 #[cfg(test)]
 mod support;

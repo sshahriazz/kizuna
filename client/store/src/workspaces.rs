@@ -100,6 +100,18 @@ impl Workspaces {
         *self = Self::default();
     }
 
+    /// The list an earlier run kept (O5), shown until the server's
+    /// replaces it: workspaces it no longer lists then go, as if left.
+    /// The policy stays unknown until the server says. Only into a store
+    /// that knows nothing yet; true if it changed.
+    pub fn restore(&mut self, list: Vec<Workspace>) -> bool {
+        if *self != Self::default() || list.is_empty() {
+            return false;
+        }
+        self.list = list;
+        true
+    }
+
     /// Puts the rail in `order` here at once (those named first, as named;
     /// the rest after, as they were): true if it changed. Send it, then
     /// [`Workspaces::asked_reorder`].

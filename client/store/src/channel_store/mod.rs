@@ -126,6 +126,23 @@ impl Channels {
         std::mem::take(&mut self.by_workspace).into_keys().collect()
     }
 
+    /// `list` as an earlier run kept it (O5): shown until the server's
+    /// list replaces it (the workspace is fetched again with the others on
+    /// connecting). Only for a workspace nothing is known of yet; true if
+    /// it changed.
+    pub fn restore(&mut self, list: WorkspaceChannels) -> bool {
+        let workspace = list.workspace_id;
+        if self.by_workspace.contains_key(&workspace) {
+            return false;
+        }
+        let entry = Entry {
+            list: Some(list),
+            ..Entry::default()
+        };
+        self.by_workspace.insert(workspace, entry);
+        true
+    }
+
     /// Forgets `workspace` (the person left it, or was removed): true if
     /// anything was known of it. A fetch of it on its way is dropped too.
     pub fn forget(&mut self, workspace: WorkspaceId) -> bool {

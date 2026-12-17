@@ -124,6 +124,57 @@ fn a_lost_key_fails_closed_and_leaves_the_file() {
     assert_eq!(db.get(Table::Snapshots, b"k"), Ok(None));
 }
 
+#[test]
+fn the_app_starts_over_from_a_database_that_can_never_be_read() {
+    let temp = Temp::new("start-over");
+    let (dbs, keys) = temp.dbs();
+    let name = name_for(SERVER, PERSON);
+    let kept = |dbs: &LocalDbs| {
+        let mut db = dbs.open(SERVER, PERSON).unwrap();
+        db.put(Table::Snapshots, b"k", b"kept").unwrap();
+    };
+
+    // Its key gone.
+    kept(&dbs);
+    keys.delete(&name).unwrap();
+    let (db, why) = dbs.open_or_start_over(SERVER, PERSON).unwrap();
+    assert_eq!(why, Some(DbError::KeyLost));
+    assert_eq!(
+        db.get(Table::Snapshots, b"k"),
+        Ok(None),
+        "empty, made again"
+    );
+    drop(db);
+
+    // A key that doesn't open it (or a damaged file).
+    kept(&dbs);
+    keys.save(&name, &DbKey::random().unwrap()).unwrap();
+    let (db, why) = dbs.open_or_start_over(SERVER, PERSON).unwrap();
+    assert_eq!(why, Some(DbError::Unreadable));
+    assert_eq!(db.get(Table::Snapshots, b"k"), Ok(None));
+    drop(db);
+
+    // One that opens is opened.
+    kept(&dbs);
+    let (db, why) = dbs.open_or_start_over(SERVER, PERSON).unwrap();
+    assert_eq!(why, None);
+    assert_eq!(db.get(Table::Snapshots, b"k"), Ok(Some(b"kept".to_vec())));
+}
+
+#[test]
+fn a_locked_keychain_never_starts_over() {
+    let temp = Temp::new("start-over-locked");
+    let (dbs, _keys) = temp.dbs();
+    drop(dbs.open(SERVER, PERSON).unwrap());
+    let before = bytes(&temp.db_file());
+    let locked = LocalDbs::at(temp.0.join(FOLDER), Arc::new(Locked));
+    assert!(matches!(
+        locked.open_or_start_over(SERVER, PERSON),
+        Err(DbError::Keychain(_))
+    ));
+    assert_eq!(bytes(&temp.db_file()), before, "left as it was");
+}
+
 /// A keychain that can't be used (locked, refused).
 struct Locked;
 
@@ -229,6 +280,27 @@ fn wiping_an_account_or_all_of_them_removes_files_and_keys() {
 }
 
 #[test]
+fn wiping_a_server_leaves_the_others() {
+    let temp = Temp::new("wipe-server");
+    let (dbs, keys) = temp.dbs();
+    let other = "https://other.example.org";
+    drop(dbs.open(SERVER, PERSON).unwrap());
+    drop(dbs.open(SERVER, "someone-else").unwrap());
+    drop(dbs.open(other, PERSON).unwrap());
+
+    dbs.wipe_server(&format!("{SERVER}/")).unwrap();
+    for person in [PERSON, "someone-else"] {
+        let name = name_for(SERVER, person);
+        assert!(!temp.0.join(FOLDER).join(&name).exists(), "{name}");
+        assert!(keys.load(&name).unwrap().is_none(), "{name}");
+    }
+    let kept = name_for(other, PERSON);
+    assert!(temp.0.join(FOLDER).join(&kept).exists());
+    assert!(keys.load(&kept).unwrap().is_some());
+    dbs.wipe_server("https://nothing.example.net").unwrap();
+}
+
+#[test]
 fn wiping_what_isn_t_there_is_fine() {
     let temp = Temp::new("wipe-nothing");
     let (dbs, _keys) = temp.dbs();
@@ -238,8 +310,11 @@ fn wiping_what_isn_t_there_is_fine() {
 
 #[test]
 fn names_are_stable_and_say_neither_who_nor_where() {
-    // Pinned: a new name would lose every database a release made.
-    assert_eq!(name_for(SERVER, PERSON), "2d2ae64de1b7da60");
+    // Pinned: a new name would lose every database a release made (O5
+    // added the server's half before any release opened one).
+    assert_eq!(name_for(SERVER, PERSON), "c28d500732fbca6f2d2ae64de1b7da60");
+    assert!(name_for(SERVER, "p").starts_with(&server_part(SERVER)));
+    assert!(!name_for("https://other.example.org", "p").starts_with(&server_part(SERVER)));
     assert_eq!(
         name_for(&format!("{SERVER}/"), PERSON),
         name_for(SERVER, PERSON)
@@ -250,6 +325,7 @@ fn names_are_stable_and_say_neither_who_nor_where() {
     assert!(is_name(&name_for(SERVER, PERSON)));
     assert!(!is_name("notes"));
     assert!(!is_name("2D2AE64DE1B7DA60"));
+    assert!(!is_name("2d2ae64de1b7da60"), "the layout before O5");
 }
 
 #[test]

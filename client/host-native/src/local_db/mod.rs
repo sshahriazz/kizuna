@@ -13,15 +13,21 @@
 //! - **Fails closed:** a database whose key is gone ([`DbError::KeyLost`])
 //!   or doesn't open it ([`DbError::Unreadable`]) stays shut, untouched,
 //!   until it is wiped; a build without SQLCipher refuses to open anything
-//!   ([`DbError::NoEncryption`]). Nothing is ever kept unencrypted.
+//!   ([`DbError::NoEncryption`]). Nothing is ever kept unencrypted. The
+//!   app opens with [`LocalDbs::open_or_start_over`] (O5): one that can
+//!   never be read is wiped and made again, empty (it only held what the
+//!   server has, and the outbox); anything else stays shut.
 //! - **Migrations:** numbered steps, each in its own transaction with
 //!   `user_version` (`migrations`); a database from a newer build is left
 //!   alone ([`DbError::Newer`]).
-//! - **Wiping** (for signing out or a revoked session; the app calls it
-//!   once something opens a database, O4 and O5): the key first, so
+//! - **Wiping** (signing out or in, a revoked session: the engine wipes
+//!   the one it holds, the app's session any it couldn't open): the key
+//!   first, so
 //!   whatever deleting the files leaves can never be read, then the
-//!   account's folder ([`LocalDbs::wipe`], [`LocalDbs::wipe_all`], or the
-//!   open database's `LocalStore::wipe`).
+//!   account's folder ([`LocalDbs::wipe`], every one of a server's
+//!   ([`LocalDbs::wipe_server`]: the app starts there with nobody signed
+//!   in), [`LocalDbs::wipe_all`], or the open database's
+//!   `LocalStore::wipe`).
 //!
 //! SQLCipher's crypto per OS (Cargo.toml): Apple's CommonCrypto on macOS;
 //! OpenSSL 3, built from source and linked in, on Windows and Linux. One
@@ -138,6 +144,31 @@ impl LocalDbs {
         self.open_with(server, principal, migrations::MIGRATIONS)
     }
 
+    /// [`LocalDbs::open`], starting over when what is there can never be
+    /// read (O5): a database whose key is gone ([`DbError::KeyLost`]) or
+    /// that doesn't open with it ([`DbError::Unreadable`]: a wrong key, a
+    /// damaged file) is wiped and made again, empty. The error that made
+    /// it start over comes back with it, for the log. Any other failure
+    /// (the keychain locked, a newer build's, no SQLCipher, the disk)
+    /// leaves the database as it is.
+    ///
+    /// # Errors
+    /// See [`DbError`]: opening failed, or so did starting over.
+    pub fn open_or_start_over(
+        &self,
+        server: &str,
+        principal: &str,
+    ) -> Result<(LocalDb, Option<DbError>), DbError> {
+        match self.open(server, principal) {
+            Ok(db) => Ok((db, None)),
+            Err(why @ (DbError::KeyLost | DbError::Unreadable)) => {
+                self.wipe(server, principal)?;
+                Ok((self.open(server, principal)?, Some(why)))
+            }
+            Err(e) => Err(e),
+        }
+    }
+
     /// [`LocalDbs::open`] with these migration steps (tests try older and
     /// newer schemas).
     fn open_with(&self, server: &str, principal: &str, steps: &[&str]) -> Result<LocalDb, DbError> {
@@ -174,6 +205,17 @@ impl LocalDbs {
         wipe(&*self.keys, &self.root, &name_for(server, principal))
     }
 
+    /// Deletes every account's database at `server` and their keys
+    /// (nobody is signed in there; other servers' stay). Folders that
+    /// aren't databases are left alone.
+    ///
+    /// # Errors
+    /// The first that couldn't be deleted; the rest are still tried.
+    pub fn wipe_server(&self, server: &str) -> Result<(), DbError> {
+        let prefix = server_part(server);
+        self.wipe_where(|name| name.starts_with(&prefix))
+    }
+
     /// Deletes every account's database here and their keys (signing out
     /// when it isn't known whose they are). Folders that aren't databases
     /// are left alone.
@@ -181,6 +223,11 @@ impl LocalDbs {
     /// # Errors
     /// The first that couldn't be deleted; the rest are still tried.
     pub fn wipe_all(&self) -> Result<(), DbError> {
+        self.wipe_where(|_| true)
+    }
+
+    /// Deletes the databases whose names `which` picks.
+    fn wipe_where(&self, which: impl Fn(&str) -> bool) -> Result<(), DbError> {
         let entries = match std::fs::read_dir(&self.root) {
             Ok(entries) => entries,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
@@ -195,7 +242,7 @@ impl LocalDbs {
                     continue;
                 }
             };
-            if let Some(name) = name.to_str().filter(|n| is_name(n)) {
+            if let Some(name) = name.to_str().filter(|n| is_name(n) && which(n)) {
                 first = first.and(wipe(&*self.keys, &self.root, name));
             }
         }
@@ -216,24 +263,34 @@ fn wipe(keys: &dyn KeyStore, root: &Path, name: &str) -> Result<(), DbError> {
 }
 
 /// The name of `principal`'s database at `server`: its folder, and its
-/// key's entry in the keychain. 16 hex digits of FNV-1a (64 bits) over the
-/// server's address and the person's id: the same in every build (the
-/// folder must be found again), safe in any path, and saying neither who
-/// nor where.
+/// key's entry in the keychain. 32 hex digits: FNV-1a (64 bits) over the
+/// server's address ([`server_part`], so a server's databases can be found
+/// together), then over the address and the person's id. The same in every
+/// build (the folder must be found again), safe in any path, and saying
+/// neither who nor where.
 fn name_for(server: &str, principal: &str) -> String {
+    let server = server.trim_end_matches('/');
+    let person = fnv(server.bytes().chain([0_u8]).chain(principal.bytes()));
+    format!("{}{person:016x}", server_part(server))
+}
+
+/// The first half of every name at `server`.
+fn server_part(server: &str) -> String {
+    format!("{:016x}", fnv(server.trim_end_matches('/').bytes()))
+}
+
+/// FNV-1a, 64 bits.
+fn fnv(bytes: impl Iterator<Item = u8>) -> u64 {
     const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
     const PRIME: u64 = 0x0100_0000_01b3;
-    let server = server.trim_end_matches('/');
-    let bytes = server.bytes().chain([0_u8]).chain(principal.bytes());
-    let hash = bytes.fold(OFFSET, |hash, byte| {
+    bytes.fold(OFFSET, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(PRIME)
-    });
-    format!("{hash:016x}")
+    })
 }
 
 /// Whether `name` is one [`name_for`] makes.
 fn is_name(name: &str) -> bool {
-    name.len() == 16 && name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    name.len() == 32 && name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 #[cfg(test)]

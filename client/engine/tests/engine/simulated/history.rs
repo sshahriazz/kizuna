@@ -7,8 +7,9 @@ use kizuna_client_store::RECENT;
 use super::*;
 
 /// The open channel and the 20 most recently opened are subscribed; on
-/// every signed-in connection not resumed they are subscribed again, and
-/// authors the server didn't know are asked for again.
+/// every signed-in connection not resumed they are subscribed again (but
+/// those the server refused), and authors the server didn't know are
+/// asked for again.
 #[test]
 fn subscriptions_follow_what_is_opened_and_come_back_on_welcome() {
     let (mut h, wire) = signed_in_live();
@@ -41,7 +42,8 @@ fn subscriptions_follow_what_is_opened_and_come_back_on_welcome() {
     h.poll();
     let again = subscribes(&wire);
     assert_eq!(again.len(), before + 1, "subscribed again");
-    assert_eq!(again.last(), Some(&last));
+    // The made-up channels the server refused were let go (O5).
+    assert_eq!(again.last(), Some(&vec![general]));
     let stranger = vec![person("stranger")];
     assert_eq!(
         profiles_asked(&wire)

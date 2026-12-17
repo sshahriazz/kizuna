@@ -14,11 +14,13 @@ use kizuna_client_engine::{Intent, Mode};
 use kizuna_client_host_native::LiveBackend;
 use kizuna_client_host_native::prefs::Prefs;
 
-use crate::{Host, Session, log_warn, start};
+use crate::{Host, LocalStores, Session, log_warn, start};
 
 /// Starts the app's session on the server at `base_url` (`http(s)://…`),
 /// connecting now. `prefs` holds what this device keeps of the person
-/// ([`Prefs::account`]), wiped when the session ends.
+/// ([`Prefs::account`]), wiped when the session ends; `local`, their local
+/// database (`None`: the outbox in memory only, nothing opened from), the
+/// signed-in person's opened before the first poll (O5).
 ///
 /// # Errors
 /// `base_url` is not a server address, or the connection can't start.
@@ -26,11 +28,21 @@ pub fn init_live(
     base_url: &str,
     vault: Arc<dyn Vault>,
     prefs: Option<Prefs>,
+    local: Option<Arc<dyn LocalStores>>,
     cx: &mut App,
 ) -> Result<Entity<Session>, String> {
     let base_url = base_url.trim_end_matches('/').to_owned();
     // Before connecting: the first Hello is already signed in.
-    let account = vault.load(&base_url).unwrap_or_else(|e| {
+    let loaded = vault.load(&base_url);
+    // Nobody signed in here, for sure (not a vault that can't be read
+    // now): nothing of anyone's at this server stays on this device (O5).
+    if matches!(loaded, Ok(None))
+        && let Some(local) = &local
+        && let Err(e) = local.wipe_server(&base_url)
+    {
+        log_warn(&format!("wiping the local databases: {e}"));
+    }
+    let account = loaded.unwrap_or_else(|e| {
         log_warn(&format!(
             "the saved session can't be read ({e}); signed out"
         ));
@@ -43,6 +55,7 @@ pub fn init_live(
         vault: Some(vault),
         prefs,
         identity_host: None,
+        local,
     };
     let session = start(Box::new(live), Mode::Live { account }, host, cx);
     find_identity_host(&session, base_url.clone(), cx);
@@ -63,12 +76,34 @@ pub fn init_as_server(
     init_as_server_at(backend, "http://127.0.0.1:9", cx)
 }
 
+/// [`init_as_server`], the test person's local database in `local` (what
+/// an earlier run kept, O5).
+#[cfg(feature = "test-support")]
+pub fn init_as_server_keeping(
+    backend: Box<dyn kizuna_client_core::backend::Backend>,
+    local: Arc<dyn LocalStores>,
+    cx: &mut App,
+) -> Entity<Session> {
+    start_as_server(backend, "http://127.0.0.1:9", Some(local), cx)
+}
+
 /// [`init_as_server`], with HTTP calls (the invite preview) going to
 /// `base_url` (a test's own little server).
 #[cfg(feature = "test-support")]
 pub fn init_as_server_at(
     backend: Box<dyn kizuna_client_core::backend::Backend>,
     base_url: &str,
+    cx: &mut App,
+) -> Entity<Session> {
+    start_as_server(backend, base_url, None, cx)
+}
+
+/// The test person, signed in on `backend`, HTTP calls to `base_url`.
+#[cfg(feature = "test-support")]
+fn start_as_server(
+    backend: Box<dyn kizuna_client_core::backend::Backend>,
+    base_url: &str,
+    local: Option<Arc<dyn LocalStores>>,
     cx: &mut App,
 ) -> Entity<Session> {
     let account = StoredSession {
@@ -84,6 +119,7 @@ pub fn init_as_server_at(
     };
     let host = Host {
         base_url: Some(base_url.to_owned()),
+        local,
         ..Host::default()
     };
     start(
@@ -156,7 +192,8 @@ impl Session {
     }
 
     /// Signed in (the browser flow, `kizuna_client_host_native::sign_in`,
-    /// finished): keeps `account` in the keychain and reconnects as it.
+    /// finished): keeps `account` in the keychain and reconnects as it,
+    /// with their local database (O5; whoever's was open before is wiped).
     ///
     /// # Errors
     /// It couldn't be kept (the app stays signed in until it quits).
@@ -167,6 +204,12 @@ impl Session {
     ) -> Result<(), String> {
         self.keep_failed = None;
         self.handle(Intent::SignedIn { account }, cx);
+        // Only a sign-in the vault couldn't keep leaves the next launch
+        // signed out (a changed name that couldn't be kept leaves the
+        // session that was).
+        self.unkept = self.keep_failed.is_some();
+        self.wipe_local();
+        self.open_local(cx);
         self.keep_failed.take().map_or(Ok(()), Err)
     }
 

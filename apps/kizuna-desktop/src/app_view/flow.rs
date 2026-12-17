@@ -1,7 +1,10 @@
 //! The launch's steps (ported from v1's slice 1.12, without its Developer outcomes): who was
 //! signed in (the session read the keychain as it started), then, for someone signed in (or
 //! the sample), the connection and, live, their workspaces; then the first screen. Signed out
-//! (live), onboarding needs no connection and opens at once.
+//! (live), onboarding needs no connection and opens at once. Signed in with their last state on
+//! this device (the session opened it from their local database, O5), the main view opens at
+//! once too, on that state, and the connection catches it up behind it: the window never waits
+//! for the network.
 //!
 //! Try again asks the connection to try now (and the workspaces again); Work offline opens the
 //! app on what this device saved while the connection keeps trying.
@@ -61,7 +64,8 @@ impl AppView {
             s.begin(Step::Session, cx);
             s.finish(Step::Session, cx);
         });
-        if signed_in {
+        let from_cache = signed_in && self.session.read(cx).opened_from_cache();
+        if signed_in && !from_cache {
             self.launch_connect(window, cx);
         } else {
             self.launch_ready(window, cx);
