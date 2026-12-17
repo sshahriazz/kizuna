@@ -50,12 +50,13 @@ ledger:
     cargo xtask ledger
 
 # Design tokens, palette and contrast pairs are fresh and match docs/04 and every identity part, with no identity left
-# a slot (`--strict`; the check runs doc_lint.py too); the kit's icon and emoji files are what kit_icons.py and kit_emoji.py
-# write (kit_emoji.py offline, from its committed sources). Writes nothing.
+# a slot (`--strict`; the check runs doc_lint.py too); the kit's icon, emoji and mark files are what kit_icons.py,
+# kit_emoji.py and identity/mark.py write (kit_emoji.py offline, from its committed sources). Writes nothing.
 check-design:
     python3 docs/design/tokens.py --check --strict
     python3 -I docs/design/kit_icons.py --check
     python3 -I docs/design/kit_emoji.py --check
+    python3 -I docs/design/identity/mark.py --check
 
 clippy:
     cargo clippy --workspace --all-targets --message-format=short -- -D warnings

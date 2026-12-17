@@ -1069,6 +1069,11 @@
      "usage": "Empty and error states"
     },
     {
+     "name": "size-mark",
+     "value": 88,
+     "usage": "The Kizuna mark on the launch screen"
+    },
+    {
      "name": "size-attachment-max",
      "value": 360,
      "usage": "The box every attachment, image and link card in a message fits within: at most 360 wide and 360 tall"

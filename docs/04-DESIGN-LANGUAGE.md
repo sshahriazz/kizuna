@@ -378,6 +378,12 @@ Every fixed size is a token. Controls that sit side by side share a height, so a
 | `size-icon-xl` | 24 | A spinner on its own |
 | `size-icon-empty` | 32 | Empty and error states |
 
+**The Kizuna mark** (drawn by the kit from its own file, never an icon: §8.1)
+
+| Token | px | Use |
+|---|---|---|
+| `size-mark` | 88 | The Kizuna mark on the launch screen (§9.5) |
+
 **Media in messages**
 
 | Token | px | Use |
@@ -950,6 +956,7 @@ Every identity draws its icons from one library, **Phosphor**, in the weight its
 | **Style** | The identity's weight everywhere. **Fill** only for the "on" state of a toggle the user sets on a thing: `pin` (pinned) and `bookmark` (saved), the **active set**. Status, navigation and actions are never filled |
 | **Drawing** | Phosphor's grid: a 256 × 256 viewBox, every line a filled outline (no strokes), `fill="currentColor"`. Files keep upstream bytes; nothing is rewritten |
 | **Not in the set** | Things the kit draws itself, never icons: presence marks (§2), the unread dot, badges, the checkbox box and radio dot, the switch, typing dots, skeleton bars, the reaction burst ring (§7.3 row 54) and the Kizuna mark on the launch screen. Emoji are §7.3 rows 51–61 and §8.8, not icons |
+| **The Kizuna mark** | Tied K (the owner's choice, 2026-12-11): a cord wrapped once around a post makes the K. The kit's `Mark` draws `client/ui-kit/assets/mark/kizuna-mark.svg`, written by `docs/design/identity/mark.py` (never by hand): a 64 × 64 viewBox in one colour (`currentColor`), the gap where the cord crosses over cut by a mask, so the surface under it shows through on any background. It is drawn at `size-mark` (§4) in `accent-solid` on the launch screen (§9.5), and is hidden from assistive tech: the window is already named Kizuna |
 
 **History.** The one-identity draft of v2.0 drew Tabler Icons 3.56.0 at three stroke bands (replacing v1's Lucide); D11 moved every identity to one library, Phosphor, so an identity changes only the weight.
 
@@ -1974,7 +1981,7 @@ While files are dragged over the window, a panel covers the main pane (or the th
 
 #### Launch screen
 
-The Kizuna mark (drawn by the kit, §8.1) centred on `bg-app`; under it, `space-6` apart, what it is loading in `small` `text-muted` with a `loader` at `size-icon-md`. After a while: "Taking longer than usual." with "Try again" (secondary, `refresh`) and "Work offline" (ghost), and an expandable "Details" row whose well lists what happened in `code`. **The mark** fades in once and then stays still (§7.3 row 69): no breathing, pulse or loop. Waiting is shown only by the `loader`, after `delay-pending`. Motion: rows 21, 63, 69. Icons: `loader`, `refresh`, `chevron`, `chevron-up`.
+The Kizuna mark (the kit's `Mark`, §8.1: `kizuna-mark.svg` at `size-mark` in `accent-solid`) centred on `bg-app`; under it, `space-6` apart, what it is loading in `small` `text-muted` with a `loader` at `size-icon-md`. After a while: "Taking longer than usual." with "Try again" (secondary, `refresh`) and "Work offline" (ghost), and an expandable "Details" row whose well lists what happened in `code`. **The mark** fades in once and then stays still (§7.3 row 69): no breathing, pulse or loop. Waiting is shown only by the `loader`, after `delay-pending`. Motion: rows 21, 63, 69. Icons: `loader`, `refresh`, `chevron`, `chevron-up`.
 
 ### 9.6 Messages (K7 for the list; the rows are built from kit parts)
 

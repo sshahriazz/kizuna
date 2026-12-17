@@ -18,8 +18,8 @@
 //! tiles ([`avatar`]), tags, status words, icon tiles and monograms ([`badge`]), and filter,
 //! removable and reaction chips ([`chip`]); pictures, decoded and scaled down off the main thread
 //! and freed from the atlas when they leave view ([`media`]); emoji, their art, playback and
-//! the picker ([`emoji`]). Screens read tokens only, through `cx.theme()`; nothing outside
-//! [`tokens`] knows which identity is active.
+//! the picker ([`emoji`]); the Kizuna mark ([`mark`]). Screens read tokens only, through
+//! `cx.theme()`; nothing outside [`tokens`] knows which identity is active.
 
 pub mod a11y;
 pub mod avatar;
@@ -41,6 +41,7 @@ pub mod icon;
 pub mod layout;
 pub mod link;
 pub mod list_item;
+pub mod mark;
 pub mod media;
 pub mod menu;
 pub mod motion;

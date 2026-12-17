@@ -194,8 +194,9 @@ fn the_folder_the_manifest_and_the_embedded_set_are_the_same_files() {
         .keys()
         .cloned()
         .collect();
+    // The icons only: the asset source serves the Kizuna mark too (`mark/`, not an icon).
     let embedded: BTreeSet<String> = Assets::paths()
-        .map(|p| p.strip_prefix("icons/").unwrap_or(p).to_owned())
+        .filter_map(|p| p.strip_prefix("icons/").map(str::to_owned))
         .collect();
     assert_eq!(files_on_disk(), listed, "assets/icons against its manifest");
     assert_eq!(embedded, listed, "the embedded files against the manifest");

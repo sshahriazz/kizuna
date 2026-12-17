@@ -1,6 +1,7 @@
-//! The embedded icon files, served to GPUI (docs/04 §8.5). An app hands [`Assets`] to
-//! `Application::with_assets` (an app with assets of its own serves `icons/` from it), and
-//! GPUI loads an icon once per path and size into its sprite atlas.
+//! The embedded icon files, served to GPUI (docs/04 §8.5), and the Kizuna mark's
+//! ([`crate::mark::PATH`], §8.1). An app hands [`Assets`] to `Application::with_assets` (an app
+//! with assets of its own serves `icons/` and `mark/` from it), and GPUI loads an icon once per
+//! path and size into its sprite atlas.
 
 use std::borrow::Cow;
 
@@ -23,7 +24,7 @@ pub const LICENCE: &str = include_str!("../../assets/icons/LICENSE");
 /// What GPUI asks for an icon by: `icons/<weight>/<name>.svg`.
 const PREFIX: &str = "icons/";
 
-/// The kit's embedded icons as a GPUI asset source.
+/// The kit's embedded icons and the mark as a GPUI asset source.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Assets;
 
@@ -31,16 +32,21 @@ impl Assets {
     /// The embedded file at `path` (`icons/regular/bell.svg`), if there is one.
     #[must_use]
     pub fn find(path: &str) -> Option<&'static [u8]> {
+        if path == crate::mark::PATH {
+            return Some(crate::mark::BYTES);
+        }
         let (weight, file) = path.strip_prefix(PREFIX)?.split_once('/')?;
         let weight = SHIPPED.into_iter().find(|w| w.id() == weight)?;
         Icon::from_name(file.strip_suffix(".svg")?)?.bytes(weight)
     }
 
-    /// Every embedded file's path, in [`SHIPPED`] and then [`Icon::ALL`] order.
+    /// Every embedded file's path: the icons in [`SHIPPED`] and then [`Icon::ALL`] order, then
+    /// the mark.
     pub fn paths() -> impl Iterator<Item = &'static str> {
         SHIPPED
             .into_iter()
             .flat_map(|weight| Icon::ALL.iter().filter_map(move |icon| icon.file(weight)))
+            .chain(std::iter::once(crate::mark::PATH))
     }
 }
 
@@ -69,7 +75,8 @@ mod tests {
         }
         assert_eq!(
             Assets::paths().count(),
-            Icon::ALL.len() * 3 + Icon::ALL.iter().filter(|i| i.has_active()).count()
+            Icon::ALL.len() * 3 + Icon::ALL.iter().filter(|i| i.has_active()).count() + 1,
+            "every icon file, and the mark"
         );
         for missing in [
             "icons/fill/bell.svg",
@@ -78,6 +85,8 @@ mod tests {
             "icons/regular/bell",
             "fonts/regular/bell.svg",
             "icons/regular",
+            "mark/kizuna-mark",
+            "mark/kizuna.svg",
         ] {
             assert!(Assets::find(missing).is_none(), "{missing}");
         }

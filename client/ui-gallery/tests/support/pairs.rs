@@ -176,6 +176,21 @@ pub const DECLARED: &[(&str, &[Pair])] = &[
         ],
     ),
     (
+        "Kizuna mark",
+        &[
+            // The captions, on the page.
+            text("text-muted", PAGE),
+            // The mark (a graphic, docs/04 §8.1) on the launch screen's bg-app and on the other
+            // surfaces accent-solid is checked on; each plate is that surface's fill.
+            ui("accent-solid", PAGE),
+            ui("accent-solid", "bg-sidebar"),
+            ui("accent-solid", "bg-raised"),
+            ui("accent-solid", "bg-rail"),
+            // The preview's frame.
+            decor("border-subtle", PAGE),
+        ],
+    ),
+    (
         "Virtual list",
         &[
             // A row's title and its detail.

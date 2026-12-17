@@ -201,6 +201,7 @@ pub const COMPONENTS: &[Entry] = &[
     Entry::of::<crate::status::ConnectionBanner>(),
     Entry::of::<Scrollbar>(),
     Entry::of::<crate::scroll::ScrollArea>(),
+    Entry::of::<crate::mark::Mark>(),
     Entry::of::<VirtualList>(),
     Entry::of::<crate::list_item::JumpPill>(),
     Entry::of::<crate::media::Picture>(),

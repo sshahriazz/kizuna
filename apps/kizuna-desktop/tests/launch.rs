@@ -1,8 +1,9 @@
 //! The window from launch to its first screen, headless (GPUI's test platform): the sample
 //! once it connects; a live session waiting for its connection, then "Taking longer than
-//! usual." with Try again and Work offline; the workspaces waited for until the server answers;
-//! "Update required" (always, naming a version only when it is newer; its button only for a
-//! safe link; Quit quits); the server ending the session; signing out. Keys always have a place to go (K5).
+//! usual." with Try again and Work offline, under the Kizuna mark, which stays centred and
+//! still; the workspaces waited for until the server answers; "Update required" (always, naming
+//! a version only when it is newer; its button only for a safe link; Quit quits); the server
+//! ending the session; signing out. Keys always have a place to go (K5).
 
 #![allow(clippy::unwrap_used)] // helpers outside #[test] functions too
 
@@ -12,7 +13,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use gpui::{Entity, Focusable as _, TestAppContext, VisualTestContext};
+use gpui::{Bounds, Entity, Focusable as _, Pixels, TestAppContext, VisualTestContext, size};
 use kizuna_client_core::backend::SessionStart;
 use kizuna_desktop::app_view::{AppView, Stage, signed_out_text};
 use kizuna_desktop::launch::{LaunchEvent, LaunchScreen, Step};
@@ -24,6 +25,7 @@ use kizuna_session::{
     Command, DirectoryCommand, DirectoryReply, Event, PersonId, Reply, ServerInfo, SignedOutReason,
     Status, WorkspacePolicy,
 };
+use kizuna_ui_kit::ActiveTheme as _;
 use support::{activate, find, poke, signed_in, snapshot, stage, wait, window};
 
 /// The signed-in test person ("Ada", as `init_as_server` signs in).
@@ -109,6 +111,46 @@ fn a_slow_connection_offers_try_again_then_work_offline(cx: &mut TestAppContext)
     cx.run_until_parked();
     assert_eq!(stage(&view, cx), "main");
     assert!(focused_in(&view, cx));
+}
+
+/// Where the Kizuna mark is drawn now.
+fn mark_bounds(cx: &mut VisualTestContext) -> Bounds<Pixels> {
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    cx.debug_bounds("kizuna-mark").expect("the mark is drawn")
+}
+
+#[gpui::test]
+fn the_mark_is_centred_above_the_status_stays_still_and_is_not_read_out(cx: &mut TestAppContext) {
+    support::kit(cx);
+    let (session, _server) = signed_in(cx);
+    let (view, cx) = window(&session, cx);
+    assert_eq!(step(&view, cx), Some(Step::Connect));
+    let side = cx.update(|_, cx| cx.theme().size.mark);
+    let viewport = cx.update(|window, _| window.viewport_size());
+    let at = mark_bounds(cx);
+    assert_eq!(at.size, size(side, side), "at size-mark");
+    let off = |a: Pixels, b: Pixels| (f32::from(a) - f32::from(b) / 2.0).abs();
+    assert!(
+        off(at.center().x, viewport.width) < 1.0,
+        "centred across: {at:?} in {viewport:?}"
+    );
+    assert!(
+        off(at.center().y, viewport.height) < 1.0,
+        "centred down: {at:?} in {viewport:?}"
+    );
+
+    // "Taking longer than usual" comes in under it; the mark doesn't move.
+    wait(SLOW_LAUNCH, cx);
+    assert!(is_slow(&view, cx));
+    assert_eq!(mark_bounds(cx), at, "the mark stays where it is");
+
+    // Decoration: the window already says Kizuna.
+    let tree = snapshot(cx);
+    assert!(
+        find(&tree, "Image", |_| true).is_none(),
+        "no image in the tree"
+    );
 }
 
 #[gpui::test]

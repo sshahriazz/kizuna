@@ -86,6 +86,8 @@ pub struct Sizes {
     pub icon_xl: Pixels,
     /// Empty and error states
     pub icon_empty: Pixels,
+    /// The Kizuna mark on the launch screen
+    pub mark: Pixels,
     /// The box every attachment, image and link card in a message fits within: at most 360 wide and 360 tall
     pub attachment_max: Pixels,
     /// Emoji in a reaction chip, in a fixed box of this size
@@ -192,6 +194,7 @@ impl Sizes {
             icon_lg: px(20.0),
             icon_xl: px(24.0),
             icon_empty: px(32.0),
+            mark: px(88.0),
             attachment_max: px(360.0),
             emoji_reaction: d.size_emoji_reaction,
             emoji_jumbo: d.size_emoji_jumbo,
@@ -285,6 +288,7 @@ impl Sizes {
             "size-icon-lg" => Some(self.icon_lg),
             "size-icon-xl" => Some(self.icon_xl),
             "size-icon-empty" => Some(self.icon_empty),
+            "size-mark" => Some(self.mark),
             "size-attachment-max" => Some(self.attachment_max),
             "size-emoji-reaction" => Some(self.emoji_reaction),
             "size-emoji-jumbo" => Some(self.emoji_jumbo),

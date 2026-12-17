@@ -84,6 +84,8 @@ SIZE = [
     ("size-icon-lg", 20, "Rail tiles, file tiles, toolbar emphasis"),
     ("size-icon-xl", 24, "A spinner on its own"),
     ("size-icon-empty", 32, "Empty and error states"),
+    # the Kizuna mark (§4, §8.1): drawn by the kit from its own file, never an icon
+    ("size-mark", 88, "The Kizuna mark on the launch screen"),
     # media in messages (§4)
     ("size-attachment-max", 360,
      "The box every attachment, image and link card in a message fits within: at most 360 wide and 360 tall"),

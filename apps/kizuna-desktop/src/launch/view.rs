@@ -4,17 +4,21 @@
 //! expandable "Details" row ("Fewer details" while open) whose well lists what happened in
 //! `code`.
 //!
-//! The Kizuna mark (§8.1) goes above the status, in one slot ([`mark`]). Until K24 fills it
-//! the slot draws nothing and takes no space (F-S1).
+//! The Kizuna mark (§8.1) sits above the status, `space-6` apart: the kit's mark at
+//! `size-mark` in `accent-solid`, in a leaf view of its own (`LaunchMark`) so only it draws
+//! again while it fades in, once per start (§7.3 row 69).
 
 use gpui::{
-    AnyElement, App, Context, EventEmitter, FocusHandle, Focusable, InteractiveElement as _,
-    IntoElement, ParentElement as _, Render, Styled as _, Task, Window, div,
+    App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable,
+    InteractiveElement as _, IntoElement, ParentElement as _, Render, Styled as _, Task, Window,
+    div,
 };
 use kizuna_ui_kit::ActiveTheme as _;
 use kizuna_ui_kit::button::{ButtonStyle, button};
 use kizuna_ui_kit::expandable::{ExpandableRow, expandable_row};
 use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::mark::mark;
+use kizuna_ui_kit::motion::Presence;
 use kizuna_ui_kit::status::{live_line, spinner};
 use kizuna_ui_kit::text::mono;
 use kizuna_ui_kit::theme::Tone;
@@ -39,6 +43,8 @@ pub struct LaunchScreen {
     retry: FocusHandle,
     offline: FocusHandle,
     details: FocusHandle,
+    /// The Kizuna mark, fading in once.
+    mark: Entity<LaunchMark>,
     /// The details are open.
     details_open: bool,
     /// Turns "Taking longer than usual" on after [`SLOW_LAUNCH`].
@@ -57,6 +63,9 @@ impl LaunchScreen {
             retry: stop(cx),
             offline: stop(cx),
             details: stop(cx),
+            mark: cx.new(|_| LaunchMark {
+                fade: Presence::new(),
+            }),
             details_open: false,
             _slow: None,
         };
@@ -177,6 +186,20 @@ impl Render for LaunchScreen {
                 .child(actions)
                 .child(div().w_full().max_w(width).child(self.details_row(cx)))
         });
+        // The mark is centred and stays where it is: what the launch is doing hangs under it,
+        // so "Taking longer than usual" appearing never moves it (§9.5, §7.3 row 69). The two
+        // halves either side grow alike, so the gap above the status sits inside the lower
+        // one (padding on the half itself would grow it by that much more).
+        let under = div().flex_1().w_full().child(
+            div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(apart)
+                .pt(apart)
+                .children(status)
+                .children(slow),
+        );
         div()
             .id("launch")
             .track_focus(&self.root)
@@ -184,17 +207,22 @@ impl Render for LaunchScreen {
             .flex()
             .flex_col()
             .items_center()
-            .justify_center()
-            .gap(apart)
             .bg(bg)
-            .children(mark())
-            .children(status)
-            .children(slow)
+            .child(div().flex_1())
+            .child(self.mark.clone())
+            .child(under)
     }
 }
 
-/// The Kizuna mark (§8.1), above what the launch is doing: the one slot for it. K24 puts the
-/// kit's mark here (F-S1); until then nothing is drawn and no space is taken.
-fn mark() -> Option<AnyElement> {
-    None
+/// The Kizuna mark (§8.1), above what the launch is doing: a leaf view holding the mark's
+/// fade, made when the screen opens, so the mark fades in once and drawing the screen again
+/// (a step, "Taking longer than usual") never replays it.
+struct LaunchMark {
+    fade: Presence,
+}
+
+impl Render for LaunchMark {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        mark().fades_in(&self.fade)
+    }
 }
