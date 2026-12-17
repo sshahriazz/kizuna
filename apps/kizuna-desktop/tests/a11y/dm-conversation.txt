@@ -27,7 +27,7 @@ Window "Kizuna"
     Button "Details" · toggled false · keys Meta+. · focusable
     Group "Loading messages"
   Form "Composer" · focusable
-    MultilineTextInput "Message" · focusable
+    MultilineTextInput "Message Aiko" · focusable
       TextRun ""
     Button "Add"
     Button "Mention" · focusable

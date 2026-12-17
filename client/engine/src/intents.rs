@@ -9,11 +9,26 @@ use crate::{Engine, Outcome, Topic, requests};
 impl Engine {
     /// [`crate::Intent::OpenChannel`].
     pub(crate) fn open_channel(&mut self, channel: ChannelId, now: Moment) -> Outcome {
+        self.open_window(channel, false, now)
+    }
+
+    /// [`crate::ConversationIntent::OpenThread`]: the thread's window
+    /// beside the open channel, which stays open (9.3).
+    pub(crate) fn open_thread(&mut self, thread: ChannelId, now: Moment) -> Outcome {
+        self.open_window(thread, true, now)
+    }
+
+    /// Opens `channel`'s window, as the open channel or `beside` it.
+    fn open_window(&mut self, channel: ChannelId, beside: bool, now: Moment) -> Outcome {
         // The recently opened, open first. `wanted` is all of them: the
         // store keeps `RECENT + 1` (21), within `SUBSCRIBE_MAX` (24).
         let before = self.messages.wanted();
         let had_window = self.messages.window(channel).is_some();
-        let set_changed = self.messages.opened(channel);
+        let set_changed = if beside {
+            self.messages.opened_beside(channel)
+        } else {
+            self.messages.opened(channel)
+        };
         let after = self.messages.wanted();
         if before == after {
             return Outcome::Unchanged;

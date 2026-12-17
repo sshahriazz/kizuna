@@ -6,7 +6,10 @@
 //! **Not in docs/04 yet** (written here for the copy pass to settle):
 //!
 //! - [`MESSAGE`] "Message", the placeholder where the conversation has no
-//!   name yet (a DM before S8).
+//!   name yet (a DM before its people are known); a DM's names them
+//!   ("Message Aiko", [`placeholder_dm`]); a thread's is [`REPLY`]
+//!   "Reply…" (the sample's thread pane).
+//! - [`REPLY_IN_THREAD`] "Reply in thread", a thread's composer's landmark.
 //! - [`COMPOSER`] "Composer", the composer's landmark (docs/04 calls the F6
 //!   region that; no screen shows the word).
 //! - [`read_only`] without a channel name: "You can read this
@@ -26,8 +29,12 @@
 use kizuna_client_core::backend::media::limits::NOT_READY;
 use kizuna_client_core::backend::messaging::limits::DRAFT_FULL;
 
-/// The placeholder without a name (a DM before S8 names it).
+/// The placeholder without a name (a DM before its people are known).
 pub const MESSAGE: &str = "Message";
+/// A thread's placeholder and field name (the sample's thread pane).
+pub const REPLY: &str = "Reply…";
+/// A thread's composer's landmark, beside the main one's [`COMPOSER`].
+pub const REPLY_IN_THREAD: &str = "Reply in thread";
 
 /// The composer's own name, as a form landmark (docs/04 §12's F6 regions name it so).
 pub const COMPOSER: &str = "Composer";
@@ -64,6 +71,13 @@ pub const FILES_NOT_READY: &str = NOT_READY;
 #[must_use]
 pub fn placeholder(channel: Option<&str>) -> String {
     channel.map_or_else(|| MESSAGE.to_owned(), |name| format!("{MESSAGE} #{name}"))
+}
+
+/// A DM's placeholder and field name: "Message Aiko" (a group's title:
+/// "Message Mei Chen, Priya Nair").
+#[must_use]
+pub fn placeholder_dm(title: &str) -> String {
+    format!("{MESSAGE} {title}")
 }
 
 /// The read-only strip (§9.3): "You can read #deploys but not post."

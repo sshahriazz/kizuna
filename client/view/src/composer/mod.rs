@@ -218,6 +218,11 @@ impl ViewModel for ComposerModel {
             Topic::Uploads,
         ];
         topics.extend(args.workspace.map(Topic::Channels));
+        // The placeholder: a thread's, or a DM's people (S8, S9).
+        topics.push(Topic::Threads);
+        if args.workspace.is_none() {
+            topics.push(Topic::Dms);
+        }
         topics
     }
 

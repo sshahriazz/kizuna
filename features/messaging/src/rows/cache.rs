@@ -12,7 +12,7 @@ use gpui::SharedString;
 use kizuna_client_view::channel::{
     AddReaction, ChannelRow, Content, Face, MessageRow, RowKey, SystemPart, SystemRow,
 };
-use kizuna_session::MessageId;
+use kizuna_session::{ChannelId, MessageId};
 use kizuna_ui_kit::avatar::Person;
 use kizuna_ui_kit::emoji::catalog;
 use kizuna_ui_kit::message::{BodyBlock, SystemPiece, SystemText};
@@ -156,6 +156,8 @@ pub enum PreparedAdd {
 
 /// The thread summary.
 pub struct PreparedThread {
+    /// The thread's own channel (pressing the summary opens it).
+    pub channel: ChannelId,
     pub faces: Vec<Person>,
     pub count: SharedString,
     pub last: SharedString,
@@ -224,6 +226,7 @@ impl PreparedMessage {
                 },
             }),
             thread: row.thread.as_ref().map(|thread| PreparedThread {
+                channel: thread.thread,
                 faces: thread.faces.iter().map(person).collect(),
                 count: shared(&thread.count_label),
                 last: shared(&thread.last_label),

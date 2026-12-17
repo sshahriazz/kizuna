@@ -18,6 +18,7 @@ use kizuna_ui_kit::overlay::{Slot, TriggerBounds};
 use kizuna_ui_kit::text_editor::{TextEditor, TextEditorEvent};
 
 use crate::drafts::Book;
+use crate::names::COMPOSER;
 use crate::people::People;
 
 /// The Tab stops of the tools the composer draws itself.
@@ -61,6 +62,11 @@ pub struct ComposerView {
     pub(crate) slow_said: Option<SharedString>,
     /// Turns slow mode's countdown while it runs.
     pub(crate) ticking: Option<Task<()>>,
+    /// In a thread: its sends go to its channel too ("Also send to #design", S9).
+    pub(crate) also_to_channel: bool,
+    /// Its landmark's name, and its region's id and debug selector: "Composer", or a
+    /// thread's beside it ([`ComposerView::set_landmark`]).
+    pub(crate) landmark: (&'static str, &'static str),
     _drafts: Observed,
     _subscriptions: Vec<Subscription>,
 }
@@ -140,9 +146,17 @@ impl ComposerView {
             refused: None,
             slow_said: None,
             ticking: None,
+            also_to_channel: false,
+            landmark: (words::COMPOSER, COMPOSER),
             _drafts: drafts,
             _subscriptions: subscriptions,
         }
+    }
+
+    /// Names it `name` with region id `id` (a thread's, beside the main composer: "Reply in
+    /// thread"), so two composers on screen are told apart.
+    pub fn set_landmark(&mut self, name: &'static str, id: &'static str) {
+        self.landmark = (name, id);
     }
 
     /// The editor's Tab stop: the F6 region's entry.
@@ -186,6 +200,11 @@ impl ComposerView {
     #[must_use]
     pub fn mode(&self) -> Mode {
         self.args().map_or(Mode::Write, |a| a.mode)
+    }
+
+    /// In a thread (S9's panel): whether what it sends goes to the thread's channel too.
+    pub fn set_also_to_channel(&mut self, on: bool) {
+        self.also_to_channel = on;
     }
 
     pub(crate) fn args(&self) -> Option<ComposerArgs> {

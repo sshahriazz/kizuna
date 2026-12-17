@@ -52,6 +52,12 @@ pub enum TextRole {
     Toned(Tone),
     /// A row's name (a channel, a person, a result): `label`, standing out or stepping back.
     Name(Emphasis),
+    /// Where something is, over it (a thread card's "#design"): `caption-category`,
+    /// `text-secondary`.
+    Place,
+    /// A thread's replies said after its faces ("12 replies · last 3 min ago"):
+    /// `small-thread`, `accent-text`.
+    Thread,
 }
 
 /// How a row's name stands out (docs/04 §9.10, *Name emphasis*).
@@ -81,6 +87,8 @@ impl TextRole {
             Self::Name(Emphasis::Normal) => (&t.label, None),
             Self::Name(Emphasis::Unread) => (&t.label_unread, Some(c.text_primary)),
             Self::Name(Emphasis::Dimmed) => (&t.label, Some(c.text_muted)),
+            Self::Place => (&t.caption_category, Some(c.text_secondary)),
+            Self::Thread => (&t.small_thread, Some(c.accent_text)),
         }
     }
 }

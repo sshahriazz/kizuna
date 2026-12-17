@@ -61,6 +61,24 @@ fn time(at_ms: i64, cx: &Context<'_>) -> TimeLabel {
 
 /// A message's row: a person's, a tombstone, or a system message's.
 fn message(m: &ChatMessage, key: RowKey, first: bool, cx: &Context<'_>) -> ChannelRow {
+    message_with(m, key, first, true, cx)
+}
+
+/// A message outside the list (a thread's root over its replies, 9.3):
+/// the first of a group, without its thread line (the panel is the
+/// thread).
+pub(super) fn lone(m: &ChatMessage, cx: &Context<'_>) -> ChannelRow {
+    message_with(m, RowKey::Message(m.id), true, false, cx)
+}
+
+/// [`message`], with its thread line or not.
+fn message_with(
+    m: &ChatMessage,
+    key: RowKey,
+    first: bool,
+    with_thread: bool,
+    cx: &Context<'_>,
+) -> ChannelRow {
     let content = match &m.kind {
         MessageKind::Text(body) => Content::Form(body.shared_form()),
         MessageKind::Deleted => Content::Deleted,
@@ -106,7 +124,11 @@ fn message(m: &ChatMessage, key: RowKey, first: bool, cx: &Context<'_>) -> Chann
         link_cards: m.link_cards.clone(),
         attachments: Vec::new(),
         reactions: reactions(&m.reactions, cx),
-        thread: thread_line(m.id, cx),
+        thread: if with_thread {
+            thread_line(m.id, cx)
+        } else {
+            None
+        },
         from_thread: m.from_thread,
         state: if cx.me == Some(m.author_id) {
             SendState::Sent

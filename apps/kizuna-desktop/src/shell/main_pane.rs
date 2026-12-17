@@ -1,8 +1,10 @@
 //! The main pane's content. An open channel or DM shows its messages (S4: the channel screen, a
 //! cached region of its own); Direct messages, the DM list (S8, a cached region too); the Inbox,
 //! its notifications (S10, cached the same way, opening a notification where it happened);
-//! "Create a workspace", its page (S12, cached the same way, opening what it makes or joins). Any
-//! other place: who is signed in (or that this is the sample) over a line saying messages open
+//! "Create a workspace", its page (S12, cached the same way, opening what it makes or joins);
+//! Threads, the threads inbox (S9, cached the same way). A thread summary pressed in a channel, a
+//! threads inbox card, or an Inbox notification in a thread asks the shell to show the thread in
+//! the right panel ([`PaneEvent`]). Any other place: who is signed in (or that this is the sample) over a line saying messages open
 //! here when a channel is open, or, for a place whose screen isn't built, what it will do
 //! (docs/04 §9.8); Sign out is the presence picker's (and the macOS app menu's). Over either: a note said once ("This device
 //! couldn't keep you signed in…") and a change the server refused (the appearance menu's, as
@@ -19,10 +21,12 @@ use std::rc::Rc;
 use gpui::{
     AnyView, ClickEvent, Context, Entity, EventEmitter, FocusHandle, StyleRefinement, Subscription,
 };
+use kizuna_client_view::inbox::Target;
 use kizuna_feature_dms::{DmListScreen, DmsEvent};
 use kizuna_feature_inbox::{InboxEvent, InboxScreen};
 use kizuna_feature_messaging::{ChannelEvent, ChannelScreen};
 use kizuna_feature_people::PeopleHost;
+use kizuna_feature_threads::{ThreadRef, ThreadsEvent, ThreadsScreen};
 use kizuna_feature_workspaces::{NewWorkspaceEvent, NewWorkspaceScreen};
 use kizuna_session::{ChannelId, Observed, Session, Topic, WorkspaceId, observe_topic, rendered};
 use kizuna_ui_kit::a11y;
@@ -42,6 +46,13 @@ use crate::main_view::MainEvent;
 /// What the pane says while no channel is open.
 pub const NO_CHANNEL: &str = "Open a channel to read its messages here.";
 
+/// What the pane asks of the shell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaneEvent {
+    /// Show this thread in the right panel (S9).
+    OpenThread(ThreadRef),
+}
+
 pub struct MainPane {
     session: Entity<Session>,
     /// Said once, under the headline.
@@ -58,6 +69,8 @@ pub struct MainPane {
     inbox: Option<(Entity<InboxScreen>, Subscription)>,
     /// "Create a workspace" (S12): its page, and what opens the workspace it makes or joins.
     new_workspace: Option<(Entity<NewWorkspaceScreen>, Subscription)>,
+    /// The threads inbox (S9), while Threads is the place, and where its cards open.
+    threads: Option<(Entity<ThreadsScreen>, Subscription)>,
     nav: Entity<Nav>,
     retry: FocusHandle,
     /// Redraws while a refused change counts down to Retry.
@@ -67,6 +80,7 @@ pub struct MainPane {
 }
 
 impl EventEmitter<MainEvent> for MainPane {}
+impl EventEmitter<PaneEvent> for MainPane {}
 
 impl MainPane {
     pub fn new(
@@ -87,6 +101,7 @@ impl MainPane {
                 pane.open(place, workspace, window, cx);
                 pane.inbox(place == Some(Place::Inbox), cx);
                 pane.mount_new_workspace(cx);
+                pane.mount_threads(workspace, cx);
                 cx.notify();
             }
         });
@@ -108,6 +123,7 @@ impl MainPane {
             dms: None,
             inbox: None,
             new_workspace: None,
+            threads: None,
             nav,
             retry: stop(cx),
             tick: Wake::new(),
@@ -117,6 +133,7 @@ impl MainPane {
         pane.open(place, workspace, window, cx);
         pane.inbox(place == Some(Place::Inbox), cx);
         pane.mount_new_workspace(cx);
+        pane.mount_threads(workspace, cx);
         pane
     }
 
@@ -134,9 +151,13 @@ impl MainPane {
             let session = self.session.clone();
             let screen = cx.new(|cx| InboxScreen::new(session, cx));
             let nav = self.nav.clone();
-            let opening = cx.subscribe(&screen, move |_, _, event: &InboxEvent, cx| {
+            let opening = cx.subscribe(&screen, move |pane, _, event: &InboxEvent, cx| {
                 let InboxEvent::Open(target) = *event;
                 nav.update(cx, |nav, cx| nav.open_target(target, cx));
+                // In a thread: the thread too, in the right panel (S9).
+                if let Some(thread) = thread_of(target, &pane.session, cx) {
+                    cx.emit(PaneEvent::OpenThread(thread));
+                }
             });
             (screen, opening)
         });
@@ -159,6 +180,25 @@ impl MainPane {
                 .update(cx, |nav, cx| nav.open_workspace(workspace, cx));
         });
         self.new_workspace = Some((screen, opened));
+    }
+
+    /// Threads shows the threads inbox (of `workspace`) while it is the place; a card pressed
+    /// opens its thread in the right panel.
+    fn mount_threads(&mut self, workspace: Option<WorkspaceId>, cx: &mut Context<Self>) {
+        if self.place != Some(Place::Threads) {
+            self.threads = None;
+            return;
+        }
+        if self.threads.is_some() {
+            return;
+        }
+        let session = self.session.clone();
+        let screen = cx.new(|cx| ThreadsScreen::new(session, workspace, cx));
+        let opening = cx.subscribe(&screen, |_, _, event: &ThreadsEvent, cx| {
+            let ThreadsEvent::Open(thread) = *event;
+            cx.emit(PaneEvent::OpenThread(thread));
+        });
+        self.threads = Some((screen, opening));
     }
 
     /// Shows `place`: a channel's messages (of `workspace`) or a DM's, the DM list, or none; the
@@ -194,6 +234,7 @@ impl MainPane {
                     ChannelEvent::Profile { person, at } => pane.people.update(cx, |people, cx| {
                         people.open_profile(person, workspace, at, window, cx);
                     }),
+                    ChannelEvent::OpenThread(thread) => cx.emit(PaneEvent::OpenThread(thread)),
                 },
             )
         });
@@ -286,7 +327,7 @@ impl Render for MainPane {
                 (None, Some((list, _)), ..) => Some(list.clone().into()),
                 (None, None, Some((inbox, _)), _) => Some(inbox.clone().into()),
                 (None, None, None, Some((page, _))) => Some(page.clone().into()),
-                (None, None, None, None) => None,
+                (None, None, None, None) => self.threads.as_ref().map(|(t, _)| t.clone().into()),
             };
         if let Some(screen) = screen {
             let space = &cx.theme().space;
@@ -340,4 +381,29 @@ const fn channel_of(place: Option<Place>) -> Option<ChannelId> {
         Some(Place::Channel(channel) | Place::Dm(channel)) => Some(channel),
         _ => None,
     }
+}
+
+/// The thread `target` is in, if it is in one (an Inbox notification or an OS notification in a
+/// thread), as the right panel opens it; its root is the store's, if it knows the thread.
+pub(super) fn thread_of(target: Target, session: &Entity<Session>, cx: &App) -> Option<ThreadRef> {
+    let Target::Thread {
+        workspace,
+        parent,
+        thread,
+    } = target
+    else {
+        return None;
+    };
+    let root = session
+        .read(cx)
+        .engine()
+        .threads()
+        .get(thread)
+        .and_then(|t| t.root);
+    Some(ThreadRef {
+        thread,
+        channel: parent,
+        root,
+        workspace,
+    })
 }

@@ -45,7 +45,7 @@ impl Place {
     ///
     /// **Not in docs/04 yet** (S2's wording, for a later copy pass), here and elsewhere in the
     /// shell:
-    /// - these two sentences;
+    /// - this sentence (Discover's);
     /// - the main pane's "Open a channel to read its messages here." while no channel is
     ///   open (`main_pane::NO_CHANNEL`);
     /// - the header's reasons: "Pinned messages are coming soon." (only "Voice calls are coming
@@ -57,9 +57,9 @@ impl Place {
     #[must_use]
     pub const fn coming_soon(self) -> Option<&'static str> {
         match self {
-            Self::Channel(_) | Self::Dm(_) | Self::DirectMessages | Self::Inbox => None,
-            Self::Threads => {
-                Some("Threads are coming soon: the conversations you follow, in one list.")
+            // S9: Threads is the threads inbox.
+            Self::Channel(_) | Self::Dm(_) | Self::DirectMessages | Self::Inbox | Self::Threads => {
+                None
             }
             Self::Discover => {
                 Some("Discovering communities is coming soon: find public ones to join.")
@@ -139,7 +139,8 @@ impl Nav {
     }
 
     /// Opens where a notification happened (S10): its channel in its workspace; a thread's
-    /// parent channel (the thread's own screen comes with S9); a DM (or a DM thread's DM).
+    /// parent channel (the shell shows the thread itself in the right panel, S9); a DM (or a DM
+    /// thread's DM).
     pub fn open_target(&mut self, target: Target, cx: &mut Context<Self>) {
         let (workspace, channel) = match target {
             Target::Channel { workspace, channel } => (workspace, channel),

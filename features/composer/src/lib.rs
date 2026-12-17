@@ -41,4 +41,6 @@ pub mod names {
     pub const COMPOSER_VIEW: &str = "composer";
     /// The composer's region and debug selector.
     pub const COMPOSER: &str = "composer";
+    /// A thread's composer's (beside the main one: [`crate::ComposerView::set_landmark`]).
+    pub const REPLY_COMPOSER: &str = "reply-composer";
 }

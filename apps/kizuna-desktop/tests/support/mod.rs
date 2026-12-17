@@ -50,6 +50,9 @@ pub fn kit(cx: &mut TestAppContext) {
             });
         let people = kizuna_feature_people::Clock::fixed(NOW_MS, Calendar::default(), zones);
         kizuna_feature_people::set_clock(people, cx);
+        let threads = kizuna_feature_threads::Clock::fixed(NOW_MS, Calendar::default());
+        kizuna_feature_threads::set_clock(threads, cx);
+        kizuna_feature_threads::init(cx);
     });
 }
 

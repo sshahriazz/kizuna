@@ -24,7 +24,6 @@ use super::cache::PreparedMessage;
 use super::motion::{Fills, RowMotion};
 use super::{Act, Acts, reactions};
 use crate::names::{JUMPED_ROW, SEND_NOTE};
-use crate::words::THREADS_LATER;
 
 /// The row's fill at rest: a mention of you, or the surface.
 fn resting(m: &PreparedMessage) -> RowTint {
@@ -192,7 +191,7 @@ pub fn message(
         }
     }
 
-    if let Some(thread) = &m.thread {
+    if let (Some(thread), Some(message)) = (&m.thread, row.id) {
         el = el.child(
             thread_line(
                 "thread",
@@ -202,7 +201,10 @@ pub fn message(
                 thread.last.clone(),
                 thread.label.clone(),
             )
-            .reason(THREADS_LATER),
+            .on_press(acts.press(Act::OpenThread {
+                thread: thread.channel,
+                root: message,
+            })),
         );
     }
 

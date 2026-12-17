@@ -1,0 +1,23 @@
+Complementary "Thread" · focusable
+  Heading "Thread" · level 2
+  Label "#general · 2 replies"
+  Button "Close thread" · keys Meta+. · focusable
+  Group "Mei Chen, 10:00, Shall we move the launch to Friday?"
+    Link "Mei Chen"
+  List "Replies" · focusable
+    ListItem "This is the start of this conversation." · 1 of 4
+    ListItem "Today" · 2 of 4
+      Label "Today"
+    ListItem "Lars, 11:50, Friday works for me." · 3 of 4
+      Link "Lars"
+    ListItem "Mei Chen, 11:57, Friday it is." · 4 of 4
+      Link "Mei Chen"
+  Form "Reply in thread" · focusable
+    MultilineTextInput "Reply…" · focusable
+      TextRun ""
+    Button "Add"
+    Button "Mention" · focusable
+    Button "Emoji" · focusable
+    Button "Attach" · focusable
+    Button "Send"
+  CheckBox "Also send to #general" · toggled false · focusable

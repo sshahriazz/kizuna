@@ -120,6 +120,7 @@ mod model;
 pub mod people;
 mod role;
 pub mod shell;
+pub mod threads;
 mod window;
 pub mod workspaces;
 

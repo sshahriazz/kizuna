@@ -4,27 +4,32 @@
 //! `DmDialogs::message`), the picker's Do not disturb schedule… S10's dialog, Sign out the
 //! main view's.
 //!
-//! What the right panel shows in place of its details is held here with its subscription;
-//! it goes (and stops watching its people) as the panel closes or shows something else. The
+//! What the right panel shows in place of its details (and S9's thread, `actions.rs`) is held
+//! here with its subscription; it goes (and stops watching its people) as the panel closes or
+//! shows something else. The
 //! panels' close buttons are the shell's `details_entry`, so focus lands on them as the panel
 //! opens, and F6 enters the panel there.
 
 use gpui::{AnyView, AppContext as _, Context, Entity, Subscription};
 use kizuna_client_view::people::words;
+use kizuna_client_view::threads::words as thread_words;
 use kizuna_feature_people::{
     FullProfile, FullProfileEvent, MembersEvent, MembersPanel, PeopleEvent, ToggleMembers,
 };
+use kizuna_feature_threads::ThreadPanel;
 use kizuna_session::{PersonId, WorkspaceId};
 use kizuna_ui_kit::focus;
 use kizuna_ui_kit::prelude::*;
 
-use super::{Shell, right_panel};
+use super::{Shell, names, right_panel};
 use crate::main_view::MainEvent;
 
 /// What the right panel shows in place of its details.
 pub(super) enum RightContent {
     Members(Entity<MembersPanel>),
     Profile(Entity<FullProfile>),
+    /// A thread (S9).
+    Thread(Entity<ThreadPanel>),
 }
 
 impl RightContent {
@@ -32,6 +37,15 @@ impl RightContent {
         match self {
             Self::Members(panel) => panel.clone().into(),
             Self::Profile(full) => full.clone().into(),
+            Self::Thread(panel) => panel.clone().into(),
+        }
+    }
+
+    /// The right panel's landmark name while it shows this.
+    const fn landmark(&self) -> &'static str {
+        match self {
+            Self::Members(_) | Self::Profile(_) => names::DETAILS_LABEL,
+            Self::Thread(_) => thread_words::THREAD,
         }
     }
 
@@ -40,14 +54,16 @@ impl RightContent {
         match self {
             Self::Members(_) => words::CLOSE_MEMBERS,
             Self::Profile(_) => words::CLOSE_PROFILE,
+            Self::Thread(_) => thread_words::CLOSE,
         }
     }
 
-    /// It stops watching its people.
+    /// It stops watching its people; a thread's composer syncs its draft.
     fn leave(&self, cx: &mut App) {
         match self {
             Self::Members(panel) => panel.update(cx, |panel, cx| panel.leave(cx)),
             Self::Profile(full) => full.update(cx, |full, cx| full.leave(cx)),
+            Self::Thread(panel) => panel.update(cx, |panel, cx| panel.leave(cx)),
         }
     }
 }
@@ -164,7 +180,7 @@ impl Shell {
 
     /// The right panel opens with focus on its close button, or, open already, focus moves
     /// there (what it shows changed).
-    fn open_right(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_right(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.panes.sizes.right_open {
             window.focus(&self.details_entry, cx);
         } else {
@@ -192,7 +208,11 @@ impl Shell {
             .map_or(right_panel::CLOSE, |(c, _)| c.close_name());
         focus::name_with(&self.details_entry, || format!("button:{close}"), cx);
         let view = content.as_ref().map(|(c, _)| c.view());
-        self.details.update(cx, |panel, cx| panel.show(view, cx));
+        let label = content
+            .as_ref()
+            .map_or(names::DETAILS_LABEL, |(c, _)| c.landmark());
+        self.details
+            .update(cx, |panel, cx| panel.show(view, label, cx));
         let members = content
             .as_ref()
             .is_some_and(|(c, _)| matches!(c, RightContent::Members(_)));

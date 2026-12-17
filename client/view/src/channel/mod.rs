@@ -52,7 +52,7 @@ mod tests;
 
 use std::sync::Arc;
 
-use kizuna_client_core::backend::{ChannelId, WorkspaceId};
+use kizuna_client_core::backend::{ChannelId, ChatMessage, WorkspaceId};
 use kizuna_client_engine::{Engine, Intent, Topic};
 use kizuna_client_store::{Page, Window as Loaded};
 
@@ -67,6 +67,7 @@ pub use spine::GROUP_MS;
 pub use typing::{TypingArgs, TypingModel, TypingPiece};
 pub use view::{ChannelView, ListUpdate};
 
+use crate::body::Body;
 use crate::{Rows, Tone, ViewModel, Window};
 
 /// Which channel, which rows are in view, and the time.
@@ -194,6 +195,24 @@ impl ViewModel for ChannelModel {
     fn build(engine: &Engine, args: &ChannelArgs) -> Self {
         ChannelView::new(engine, args.clone()).into_model()
     }
+}
+
+/// Message `m` drawn outside the list, read in `args`'s channel (its
+/// window unused): a thread's root over its replies (9.3), the first of a
+/// group, without its thread line. Reads the topics [`ChannelModel`] does
+/// for `args`.
+#[must_use]
+pub fn lone_row(engine: &Engine, args: &ChannelArgs, m: &ChatMessage) -> ChannelRow {
+    build::lone(m, &context::Context::read(engine, args))
+}
+
+/// `body`'s words on one line, as a quote shows them (mentions by name, a
+/// spoiler hidden, at most [`words::EXCERPT_MAX`] characters), read in
+/// `args`'s channel: a thread's root on its card (9.4).
+#[must_use]
+pub fn excerpt(engine: &Engine, args: &ChannelArgs, body: &Body) -> String {
+    let cx = context::Context::read(engine, args);
+    parts::line_of(body.form(), &cx, words::EXCERPT_MAX)
 }
 
 /// The topics a channel's model reads.

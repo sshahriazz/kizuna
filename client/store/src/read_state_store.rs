@@ -24,8 +24,8 @@ use std::time::Duration;
 
 use kizuna_client_core::backend::readstate::limits;
 use kizuna_client_core::backend::{
-    BackendError, ChannelHead, ChannelId, CommandId, Moment, Push, ReadMark, ReadState,
-    ReadStatePush, ReadStateReply, Reply, WorkspaceId,
+    BackendError, ChannelHead, ChannelId, CommandId, FollowedThread, Moment, Push, ReadMark,
+    ReadState, ReadStatePush, ReadStateReply, Reply, WorkspaceId,
 };
 
 use crate::Threads;
@@ -308,19 +308,31 @@ impl ReadStates {
     ) -> u32 {
         let mut n = i64::from(threads.unread_count());
         for row in threads.inbox() {
-            let id = row.thread.id;
-            let head = newest(id).map_or(row.last_message_seq, |h| h.max(row.last_message_seq));
-            let read = self
-                .read_seq(id)
-                .map_or(row.last_read_seq, |r| r.max(row.last_read_seq))
-                .max(self.local_of(id));
-            match (row.unread, head > read) {
+            match (row.unread, self.followed_thread_unread(row, &newest)) {
                 (true, false) => n -= 1,
                 (false, true) => n += 1,
                 _ => {}
             }
         }
         u32::try_from(n.max(0)).unwrap_or(u32::MAX)
+    }
+
+    /// Whether the threads inbox's `row` has new replies: its newest reply
+    /// (the row's, or its head's if newer: `newest`) past where it is read
+    /// up to (the row's, or read here since).
+    #[must_use]
+    pub fn followed_thread_unread(
+        &self,
+        row: &FollowedThread,
+        newest: impl Fn(ChannelId) -> Option<u64>,
+    ) -> bool {
+        let id = row.thread.id;
+        let head = newest(id).map_or(row.last_message_seq, |h| h.max(row.last_message_seq));
+        let read = self
+            .read_seq(id)
+            .map_or(row.last_read_seq, |r| r.max(row.last_read_seq))
+            .max(self.local_of(id));
+        head > read
     }
 }
 

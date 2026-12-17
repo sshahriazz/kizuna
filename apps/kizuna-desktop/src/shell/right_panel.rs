@@ -1,8 +1,9 @@
 //! The right panel (docs/04 §9.5 "Right panel"): a complementary landmark named "Details",
 //! headed "Details" with its close button (⌘. as well), where focus lands as it opens. What it will hold (the channel's
 //! details, members, pins, a thread) comes with S9, S11 and S14; until then it says so.
-//! The member list and a full profile (S11) show in it in place of the details ([`Content`]),
-//! each headed with its own title and close button.
+//! The member list and a full profile (S11), and a thread (S9), show in it in place of the
+//! details (`people::RightContent`), each headed with its own title and close button; while a
+//! thread shows, the landmark is named "Thread" (its pane's title).
 
 use gpui::{AnyView, Context, FocusHandle};
 use kizuna_session::rendered;
@@ -24,8 +25,11 @@ pub const COMING_SOON: &str =
 pub struct RightPanel {
     container: FocusHandle,
     close: FocusHandle,
-    /// What it shows in place of the details, if anything (S11's member list or profile).
+    /// What it shows in place of the details, if anything (S11's member list or profile, S9's
+    /// thread).
     content: Option<AnyView>,
+    /// The landmark's name: "Details", or the content's ("Thread").
+    label: &'static str,
 }
 
 impl RightPanel {
@@ -36,13 +40,15 @@ impl RightPanel {
             container,
             close,
             content: None,
+            label: names::DETAILS_LABEL,
         }
     }
 
     /// Shows `content` (its own header and close button, focused through `close`) in place of
-    /// the details, or the details again.
-    pub fn show(&mut self, content: Option<AnyView>, cx: &mut Context<Self>) {
+    /// the details, or the details again; the landmark is named `label` ("Details", "Thread").
+    pub fn show(&mut self, content: Option<AnyView>, label: &'static str, cx: &mut Context<Self>) {
         self.content = content;
+        self.label = label;
         cx.notify();
     }
 }
@@ -54,7 +60,7 @@ impl Render for RightPanel {
             .id(names::DETAILS)
             .track_focus(&self.container)
             .role(Role::Complementary)
-            .aria_label(SharedString::new_static(names::DETAILS_LABEL))
+            .aria_label(SharedString::new_static(self.label))
             .size_full()
             .flex()
             .flex_col();

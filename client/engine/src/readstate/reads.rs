@@ -4,7 +4,9 @@
 
 use std::collections::HashSet;
 
-use kizuna_client_core::backend::{Alert, ChannelId, LocalTime, Presence, WorkspaceId};
+use kizuna_client_core::backend::{
+    Alert, ChannelId, FollowedThread, LocalTime, Presence, WorkspaceId,
+};
 use kizuna_client_store::{AlertContext, Notifications, ReadStates};
 
 use crate::Engine;
@@ -65,6 +67,15 @@ impl Engine {
         let newest = |c: ChannelId| self.messages.head(c).map(|h| h.last_message_seq);
         self.read_states
             .followed_threads_unread_count(&self.threads, newest)
+    }
+
+    /// Whether the threads inbox's `row` has new replies, with the reads
+    /// and replies known since it was listed ([`crate::Topic::Threads`],
+    /// [`crate::Topic::ReadStates`], [`crate::Topic::Head`]).
+    #[must_use]
+    pub fn followed_thread_unread(&self, row: &FollowedThread) -> bool {
+        let newest = |c: ChannelId| self.messages.head(c).map(|h| h.last_message_seq);
+        self.read_states.followed_thread_unread(row, newest)
     }
 
     /// The person's own presence, if known ([`crate::Topic::Presence`]).

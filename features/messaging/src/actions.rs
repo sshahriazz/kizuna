@@ -33,6 +33,7 @@ impl ChannelScreen {
             } => self.react(message, &emoji, add, cx),
             Act::Pick(message, at) => self.pick(message, at, window, cx),
             Act::Profile(person, at) => cx.emit(ChannelEvent::Profile { person, at }),
+            Act::OpenThread { thread, root } => self.open_thread(thread, root, cx),
         }
     }
 
@@ -71,7 +72,7 @@ impl ChannelScreen {
                 .you_reacted(key, SharedString::from(emoji.to_owned()), cx);
         }
         let react = MessagingIntent::React {
-            channel: self.channel,
+            channel: self.channel_of(message),
             message,
             emoji: emoji.to_owned(),
             add,

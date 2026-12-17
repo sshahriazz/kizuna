@@ -4,6 +4,26 @@ use kizuna_client_core::backend::{Channel, ChatMessage, MessageId, MessageKind};
 use kizuna_client_engine::Engine;
 
 use super::{ComposerArgs, ComposerModel, ContextBar, Mode, StatusKind, StatusLine, tiles, words};
+use crate::dms;
+
+/// The placeholder, also the field's name: "Message #design" in a channel,
+/// "Message Aiko" in a DM ([`Topic::Dms`]), "Reply…" in a thread
+/// ([`Topic::Threads`]).
+///
+/// [`Topic::Dms`]: kizuna_client_engine::Topic::Dms
+/// [`Topic::Threads`]: kizuna_client_engine::Topic::Threads
+fn placeholder(engine: &Engine, args: &ComposerArgs, name: Option<&str>) -> String {
+    if name.is_some() {
+        return words::placeholder(name);
+    }
+    if engine.thread(args.channel).is_some() {
+        return words::REPLY.to_owned();
+    }
+    engine.dms().get(args.channel).map_or_else(
+        || words::placeholder(None),
+        |dm| words::placeholder_dm(&dms::title(engine, dm)),
+    )
+}
 
 /// The channel as its workspace's list has it ([`Topic::Channels`]).
 ///
@@ -46,7 +66,7 @@ pub(super) fn build(engine: &Engine, args: &ComposerArgs) -> ComposerModel {
     let has_files = !uploads.ready_files(args.channel).is_empty();
 
     ComposerModel {
-        placeholder: words::placeholder(name),
+        placeholder: placeholder(engine, args, name),
         read_only,
         context,
         mode_gone,

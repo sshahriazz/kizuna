@@ -7,8 +7,18 @@
 //!   it as the region's entry each time it draws).
 //! - The right panel takes focus as it opens (on its close button) and, closing with focus in
 //!   it, gives focus back to where it was before, or to the main pane.
+//! - ⌘⇧A shows the threads inbox; a thread opened shows in the right panel (in place of what it
+//!   showed), which opens with focus on Close thread (S9).
 
-use gpui::{Context, FocusHandle, WeakFocusHandle, Window};
+use std::rc::Rc;
+
+use gpui::{AnyView, AppContext as _, Context, Entity, FocusHandle, WeakFocusHandle, Window};
+use kizuna_client_view::composer::words as composer_words;
+use kizuna_feature_composer::names::REPLY_COMPOSER;
+use kizuna_feature_composer::{ComposerView, WallClock};
+use kizuna_feature_messaging::{ChannelScreen, Clock};
+use kizuna_feature_threads::{PanelEvent, ShowThreads, ThreadPanel, ThreadRef, ThreadViews};
+use kizuna_session::ChannelId;
 use kizuna_ui_kit::Dismiss;
 use kizuna_ui_kit::focus::Regions;
 use kizuna_ui_kit::prelude::*;
@@ -17,6 +27,8 @@ use kizuna_ui_kit::shell::{Placement, ToggleRightPanel, ToggleSidebar};
 
 use super::Shell;
 use super::names::{DETAILS, MAIN, RAIL, SIDEBAR};
+use super::nav::Place;
+use super::people::RightContent;
 use super::rail::RailEvent;
 
 impl Shell {
@@ -85,6 +97,89 @@ impl Shell {
                 self.regions.focus(MAIN, window, cx);
             }
         }
+    }
+
+    /// Shows `thread` in the right panel in place of what it showed (S11's member list or a
+    /// profile), and opens it with focus on Close thread; Close thread (or ⌘.) closes it.
+    pub(super) fn open_thread(
+        &mut self,
+        thread: ThreadRef,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let shown = match &self.right_content {
+            Some((RightContent::Thread(panel), _)) => {
+                panel.read(cx).thread().thread == thread.thread
+            }
+            _ => false,
+        };
+        if !shown {
+            let (session, close) = (self.session.clone(), self.details_entry.clone());
+            // The replies are the message list's screen on the thread's channel, and the
+            // composer S5's on it (features don't depend on each other: the app puts them
+            // together).
+            let replying = session.clone();
+            let views = move |cx: &mut Context<ThreadPanel>| -> ThreadViews {
+                let replies = {
+                    let session = replying.clone();
+                    cx.new(|cx| ChannelScreen::replies(session, thread, cx))
+                };
+                // The message list's clock, so a send's time and the list's agree.
+                let wall: WallClock = Rc::new(|cx: &App| Clock::current(cx).now_ms());
+                let composer = cx.new(|cx| {
+                    let mut composer = ComposerView::new(replying, cx.focus_handle(), wall, cx);
+                    // Beside the main pane's: "Reply in thread", its field "Reply…".
+                    composer.set_landmark(composer_words::REPLY_IN_THREAD, REPLY_COMPOSER);
+                    composer.open(Some((thread.workspace, thread.thread)), cx);
+                    composer
+                });
+                let (also, gone) = (composer.downgrade(), composer.downgrade());
+                ThreadViews {
+                    replies: AnyView::from(replies),
+                    composer: AnyView::from(composer),
+                    also_send: Rc::new(move |on, _, cx| {
+                        let _ = also.update(cx, |composer, _| composer.set_also_to_channel(on));
+                    }),
+                    // Its draft syncs now; quitting with it open syncs it too (the composer's
+                    // own quit flush).
+                    leave: Rc::new(move |cx| {
+                        let _ = gone.update(cx, |composer, cx| composer.open(None, cx));
+                    }),
+                }
+            };
+            let panel = cx.new(|cx| ThreadPanel::new(session, thread, close, views, cx));
+            let closed = cx.subscribe_in(
+                &panel,
+                window,
+                |shell, _, event: &PanelEvent, window, cx| match event {
+                    PanelEvent::Close => shell.set_right_open(false, window, cx),
+                },
+            );
+            self.set_right_content(Some((RightContent::Thread(panel), closed)), cx);
+        }
+        self.open_right(window, cx);
+    }
+
+    /// The thread the right panel shows, if it shows one (tests).
+    #[must_use]
+    pub fn thread_panel(&self) -> Option<&Entity<ThreadPanel>> {
+        match &self.right_content {
+            Some((RightContent::Thread(panel), _)) => Some(panel),
+            _ => None,
+        }
+    }
+
+    /// The thread's own channel while the right panel is open on it (an OS notification there
+    /// isn't posted while the window is active).
+    pub(super) fn open_thread_channel(&self, cx: &App) -> Option<ChannelId> {
+        self.thread_panel()
+            .filter(|_| self.panes.sizes.right_open)
+            .map(|panel| panel.read(cx).thread().thread)
+    }
+
+    /// ⌘⇧A: the threads inbox.
+    pub(super) fn show_threads(&mut self, _: &ShowThreads, _: &mut Window, cx: &mut Context<Self>) {
+        self.nav.update(cx, |nav, cx| nav.open(Place::Threads, cx));
     }
 
     pub(super) fn toggle_sidebar(

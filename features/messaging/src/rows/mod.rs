@@ -19,7 +19,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{AnyElement, App, Bounds, IntoElement as _, Pixels, SharedString, WeakEntity, Window};
-use kizuna_session::{LocalId, MessageId, PersonId};
+use kizuna_session::{ChannelId, LocalId, MessageId, PersonId};
 use kizuna_ui_kit::ActiveTheme as _;
 use kizuna_ui_kit::message::{OnPick, OnPress};
 
@@ -60,6 +60,8 @@ pub enum Act {
     Pick(MessageId, Bounds<Pixels>),
     /// Open person `.0`'s profile by their name drawn at `.1`.
     Profile(PersonId, Bounds<Pixels>),
+    /// Open the thread under message `root` (its summary pressed).
+    OpenThread { thread: ChannelId, root: MessageId },
 }
 
 impl Acts {

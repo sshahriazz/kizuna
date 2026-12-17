@@ -6,7 +6,8 @@ use gpui::{Context, SharedString, Window};
 use kizuna_client_view::composer::wire::{self, Names};
 use kizuna_client_view::composer::{ComposerModel, Mode, StatusKind, words};
 use kizuna_session::{
-    ChannelId, Engine, Intent, MessageId, MessageKind, Outcome, PersonId, WorkspaceId,
+    ChannelId, Engine, Intent, MessageId, MessageKind, MessagingIntent, Outcome, PersonId,
+    WorkspaceId,
 };
 
 use crate::view::ComposerView;
@@ -94,7 +95,7 @@ impl ComposerView {
             _ => None,
         };
         let written_at_ms = (self.wall)(cx);
-        let intent = wire::send(
+        let mut intent = wire::send(
             args.workspace,
             args.channel,
             &text,
@@ -102,6 +103,10 @@ impl ComposerView {
             reply_to,
             written_at_ms,
         );
+        // A thread's reply, also to its channel (the engine ignores it elsewhere).
+        if let Intent::Messaging(MessagingIntent::Send { options, .. }) = &mut intent {
+            options.also_to_channel = self.also_to_channel;
+        }
         match self.intent(intent, cx) {
             Outcome::Refused(why) => self.refuse(why.message().to_owned(), cx),
             _ => {

@@ -13,6 +13,8 @@
 //! - **The composer** (S5, `kizuna_feature_composer`) sits under the main column, its own form
 //!   landmark ("Composer") beside the main one, as a cached region of the height it measured as it last drew: typing in it
 //!   redraws it and this arrangement, never the column, the header or the message list.
+//! - **⌘⇧A** shows the threads inbox; a thread opened (from it, or a thread summary) shows in
+//!   the right panel, which opens if it was closed.
 //! - **⌘⇧D** shows or hides the sidebar (over the main pane in a compact window, where the open
 //!   workspace's rail tile does the same), **⌘.** the right panel; **Esc** closes whichever is
 //!   over the main pane. **⌘N** starts a new message and **⌘⇧K** shows every DM (S8: the DM
@@ -23,7 +25,7 @@
 //!   panel as they open, back as they close.
 //! - **OS notifications** ([`kizuna_feature_inbox::Alerts`], S10) post while this window
 //!   isn't showing their conversation; answering one brings the window forward where it
-//!   happened (a summary: the Inbox).
+//!   happened (a summary: the Inbox; a thread's: its channel, the thread in the right panel).
 //!
 //! While a screen reader has the accessibility tree on, the regions are drawn uncached
 //! ([`kizuna_ui_kit::a11y::cached`]): GPUI keeps a reused cached view's nodes out of the tree.
@@ -117,7 +119,7 @@ pub struct Shell {
     /// The OS notifications this window answers.
     _alerts: Entity<Alerts>,
     _layout: Observed,
-    _subscriptions: [Subscription; 7],
+    _subscriptions: [Subscription; 8],
 }
 
 impl EventEmitter<MainEvent> for Shell {}
@@ -212,6 +214,14 @@ impl Shell {
             cx.new(|cx| main_pane::MainPane::new(session, nav, people, note, window, cx))
         };
         let forward = cx.subscribe(&main, |_, _, event: &MainEvent, cx| cx.emit(*event));
+        let threads = cx.subscribe_in(
+            &main,
+            window,
+            |shell, _, event: &main_pane::PaneEvent, window, cx| {
+                let main_pane::PaneEvent::OpenThread(thread) = *event;
+                shell.open_thread(thread, window, cx);
+            },
+        );
         let banner = cx.new(|cx| banner::Banner::new(session.clone(), cx));
         let column = {
             let (c, header) = (container(MAIN), header.clone());
@@ -247,15 +257,21 @@ impl Shell {
         let panes = Panes::new(&session, cx);
         let alerts = {
             let (handle, nav) = (window.window_handle(), nav.downgrade());
+            let me = cx.weak_entity();
             let focused: Focused = std::rc::Rc::new(move |cx: &App| {
-                let Some(nav) = nav.upgrade().filter(|_| cx.active_window() == Some(handle))
-                else {
+                let Some(nav) = nav.upgrade().filter(|_| cx.active_window() == Some(handle)) else {
                     return Vec::new();
                 };
-                match nav.read(cx).place() {
+                let mut open = match nav.read(cx).place() {
                     Some(Place::Channel(channel) | Place::Dm(channel)) => vec![channel],
                     _ => Vec::new(),
-                }
+                };
+                // A thread open beside it is in view too (S9).
+                open.extend(
+                    me.upgrade()
+                        .and_then(|shell| shell.read(cx).open_thread_channel(cx)),
+                );
+                open
             });
             let session = session.clone();
             cx.new(|cx| Alerts::new(session, focused, cx))
@@ -267,6 +283,11 @@ impl Shell {
                 Some(target) => nav.open_target(target, cx),
                 None => nav.open(Place::Inbox, cx),
             });
+            // In a thread: the thread too, in the right panel (S9).
+            let thread = target.and_then(|t| main_pane::thread_of(t, &shell.session, cx));
+            if let Some(thread) = thread {
+                shell.open_thread(thread, window, cx);
+            }
         });
         let entry = composer.read(cx).focus_handle(cx);
         regions.set_entry(COMPOSER, &entry);
@@ -304,6 +325,7 @@ impl Shell {
                 alerted,
                 people_asked,
                 place_moved,
+                threads,
             ],
         };
         shell.follow_right(cx);
@@ -358,6 +380,7 @@ impl Render for Shell {
             .on_action(cx.listener(Self::toggle_right))
             .on_action(cx.listener(Self::toggle_members))
             .on_action(cx.listener(Self::dismiss))
+            .on_action(cx.listener(Self::show_threads))
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|shell, _: &MouseUpEvent, _, cx| shell.save(cx)),

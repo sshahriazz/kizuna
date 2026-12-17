@@ -102,6 +102,11 @@ pub fn init(startup: &Startup, cx: &mut App) -> Entity<Session> {
     );
     let session = start_session(startup, cx);
     appearance::install(startup.prefs.clone(), cx);
+    kizuna_feature_threads::set_clock(
+        kizuna_feature_threads::Clock::system(calendar::device()),
+        cx,
+    );
+    kizuna_feature_threads::init(cx);
     menus::install(cx);
     session
 }

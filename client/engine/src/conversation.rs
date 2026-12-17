@@ -77,6 +77,10 @@ pub enum ConversationIntent {
         channel: ChannelId,
         message: MessageId,
     },
+    /// Open `thread`'s replies beside the open channel (the right panel,
+    /// 9.3): its window is loaded and subscribed, and the open channel
+    /// stays open (unlike [`crate::Intent::OpenChannel`]).
+    OpenThread { thread: ChannelId },
     /// Follow `thread`, or stop.
     SetThreadFollowing { thread: ChannelId, following: bool },
     /// The threads inbox's first page, for `workspace` or every one; from
@@ -84,6 +88,11 @@ pub enum ConversationIntent {
     FetchFollowedThreads { workspace: Option<WorkspaceId> },
     /// The threads inbox's next page; unchanged if there is no more.
     FetchMoreFollowedThreads,
+    /// Every thread the inbox has loaded with new replies read up to its
+    /// newest (the threads inbox's Mark all read): as
+    /// [`crate::ReadStateIntent::MarkRead`] for each; unchanged if none
+    /// has new replies.
+    MarkFollowedThreadsRead,
     /// A forum's first page in `query`'s sort and filter (its `after` and
     /// `limit` unused); fetched again on every signed-in connection not
     /// resumed.
@@ -164,6 +173,7 @@ impl Engine {
             I::CreateThread { channel, message } => {
                 self.ask(requests::create_thread(channel, message), now)
             }
+            I::OpenThread { thread } => self.open_thread(thread, now),
             I::SetThreadFollowing { thread, following } => {
                 self.ask(requests::set_thread_following(thread, following), now)
             }
@@ -180,6 +190,7 @@ impl Engine {
                 }
                 _ => Outcome::Unchanged,
             },
+            I::MarkFollowedThreadsRead => self.mark_threads_read(now),
             I::FetchForumPosts { query } => {
                 let query = ForumQuery {
                     after: None,
@@ -246,6 +257,31 @@ impl Engine {
             self.topics.mark(Topic::Threads);
         }
         id
+    }
+
+    /// [`ConversationIntent::MarkFollowedThreadsRead`]: each loaded inbox
+    /// row with new replies, read up to its newest (the row's, or its
+    /// head's if newer).
+    fn mark_threads_read(&mut self, now: Moment) -> Outcome {
+        let marks: Vec<(ChannelId, u64)> = self
+            .threads
+            .inbox()
+            .iter()
+            .filter(|row| self.followed_thread_unread(row))
+            .map(|row| {
+                let id = row.thread.id;
+                let head = self.messages.head(id).map_or(0, |h| h.last_message_seq);
+                (id, head.max(row.last_message_seq))
+            })
+            .collect();
+        let mut moved = false;
+        for (channel, seq) in marks {
+            moved |= self.read_states.mark(channel, seq, now);
+        }
+        if moved {
+            self.topics.mark(Topic::ReadStates);
+        }
+        crate::done(moved)
     }
 
     /// Sends `conversation.fetch_forum_posts` for `query`; its id.

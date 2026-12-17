@@ -1,0 +1,20 @@
+[package]
+name = "kizuna-feature-threads"
+description = "Kizuna's threads, live (S9): the threads inbox (the threads you follow as cards, newest activity first, with Mark all read) and a thread in the right panel (its root over its replies). Logic in kizuna-client-view; the host hands in the replies (the message list's channel screen)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+# The intents the inbox and the panel send (fetch, open, mark read).
+kizuna-client-engine.workspace = true
+# The inbox's and the panel's view models and words (client/view's threads).
+kizuna-client-view.workspace = true
+# The engine driven from GPUI: topics, intents, feeds.
+kizuna-session.workspace = true
+kizuna-ui-kit.workspace = true
+
+[lints]
+workspace = true

@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use kizuna_client_core::backend::{AttachmentId, ChannelId, LinkCard, MessageId, PersonId};
-use kizuna_client_store::LocalId;
+use kizuna_client_store::{LocalId, People};
 
 use super::words;
 use crate::body::{BodyForm, Mention};
@@ -124,6 +124,21 @@ pub struct Face {
     pub colour: Option<u32>,
     /// It is you: your own hue (`avatar-self`, `name-self`).
     pub you: bool,
+}
+
+impl Face {
+    /// Person `id` as `people` knows them (`me`: who you are).
+    #[must_use]
+    pub fn of(people: &People, me: Option<PersonId>, id: PersonId) -> Self {
+        let profile = people.get(id);
+        Self {
+            id,
+            name: people.name(id),
+            picture: profile.and_then(|p| p.avatar),
+            colour: profile.and_then(|p| p.picture_colour),
+            you: me == Some(id),
+        }
+    }
 }
 
 /// A message's time.

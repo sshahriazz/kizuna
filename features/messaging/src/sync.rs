@@ -8,11 +8,11 @@
 
 use std::time::Duration;
 
-use gpui::{Context, Entity, SharedString, Task, Window};
+use gpui::{Context, SharedString, Task, Window};
 use kizuna_client_view::Refresh;
 use kizuna_client_view::Window as ListWindow;
-use kizuna_client_view::channel::{ChannelArgs, ChannelRow, ListEdit, ListUpdate, RowKey};
-use kizuna_session::{Intent, Observed, Page, ReadStateIntent, Session, Topic, observe_topic};
+use kizuna_client_view::channel::{ChannelRow, ListEdit, ListUpdate, RowKey};
+use kizuna_session::{Intent, Observed, Page, ReadStateIntent, Topic, observe_topic};
 use kizuna_ui_kit::ActiveTheme as _;
 use kizuna_ui_kit::list_item::Offer;
 use kizuna_ui_kit::motion::choreography;
@@ -22,13 +22,11 @@ use crate::clock::Clock;
 use crate::screen::ChannelScreen;
 
 impl ChannelScreen {
-    /// Observes the topics the model reads: each schedules a refresh. The connection's only
-    /// when who you are changed (its round trip changes every few seconds).
-    pub(crate) fn observe(
-        session: &Entity<Session>,
-        args: &ChannelArgs,
-        cx: &mut Context<Self>,
-    ) -> Vec<Observed> {
+    /// Observes the topics the model reads (and a thread's root, for its replies): each
+    /// schedules a refresh. The connection's only when who you are changed (its round trip
+    /// changes every few seconds).
+    pub(crate) fn observe(&self, cx: &mut Context<Self>) -> Vec<Observed> {
+        let (session, args) = (&self.session, &self.args);
         let mut topics = vec![
             Topic::Messages(args.channel),
             Topic::People,
@@ -36,6 +34,11 @@ impl ChannelScreen {
         ];
         if let Some(ws) = args.workspace {
             topics.extend([Topic::Channels(ws), Topic::Access(ws)]);
+        }
+        for topic in self.root_topics(session, cx) {
+            if topic != Topic::Connection && !topics.contains(&topic) {
+                topics.push(topic);
+            }
         }
         let mut observed: Vec<Observed> = topics
             .into_iter()
@@ -109,12 +112,16 @@ impl ChannelScreen {
         });
     }
 
-    /// Rebuilds the model if anything it reads moved, and hands the list what changed.
+    /// Rebuilds the model (and a thread's root) if anything it reads moved, and hands the list
+    /// what changed.
     pub(crate) fn sync(&mut self, cx: &mut Context<Self>) {
         let update = {
             let engine = self.session.read(cx).engine();
             self.view.borrow_mut().refresh(engine, &self.args)
         };
+        if self.refresh_root(cx) {
+            cx.notify();
+        }
         self.apply(update, cx);
     }
 

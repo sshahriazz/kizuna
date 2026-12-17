@@ -106,14 +106,7 @@ impl<'e> Context<'e> {
 
     /// Person `id` as a row shows them.
     pub fn face(&self, id: PersonId) -> Face {
-        let profile = self.profile(id);
-        Face {
-            id,
-            name: self.people.name(id),
-            picture: profile.and_then(|p| p.avatar),
-            colour: profile.and_then(|p| p.picture_colour),
-            you: self.me == Some(id),
-        }
+        Face::of(self.people, self.me, id)
     }
 
     /// The message `id` a reply quotes: loaded here, or brought with its

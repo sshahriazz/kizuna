@@ -15,6 +15,7 @@ use kizuna_client_engine::{ConversationIntent, Intent, Notice, Outcome, Topic};
 use crate::support::*;
 
 mod talk;
+mod threads;
 
 fn conversation(intent: ConversationIntent) -> Intent {
     Intent::Conversation(intent)

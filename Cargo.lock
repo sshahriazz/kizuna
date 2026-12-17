@@ -4353,6 +4353,7 @@ dependencies = [
  "kizuna-feature-inbox",
  "kizuna-feature-messaging",
  "kizuna-feature-people",
+ "kizuna-feature-threads",
  "kizuna-feature-workspaces",
  "kizuna-notices",
  "kizuna-rich-text",
@@ -4418,6 +4419,17 @@ version = "0.1.0"
 dependencies = [
  "gpui-pre",
  "kizuna-client-core",
+ "kizuna-client-engine",
+ "kizuna-client-view",
+ "kizuna-session",
+ "kizuna-ui-kit",
+]
+
+[[package]]
+name = "kizuna-feature-threads"
+version = "0.1.0"
+dependencies = [
+ "gpui-pre",
  "kizuna-client-engine",
  "kizuna-client-view",
  "kizuna-session",

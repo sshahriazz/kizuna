@@ -29,13 +29,16 @@
 //! - **Read state**: while the channel shows, the engine is told it is being viewed (its "New
 //!   messages" divider stays put) and, whenever the list is at the newest message and the
 //!   window is in front, that it is read up to it (again as the window comes back).
+//! - **Threads** (`thread`, S9): a thread summary pressed asks the host to open its thread
+//!   ([`ChannelEvent::OpenThread`]); [`ChannelScreen::replies`] is the screen on a thread's
+//!   own channel for the thread panel, its root drawn over the list.
 //! - **Time**: the model reads no clock. The host installs a [`Clock`] (the wall clock and the
 //!   person's calendar: their time zone and date words); the screen hands the model the minute
 //!   and turns it each minute.
 //!
 //! Not built here yet (F-S4 and F-S6 in docs/CLIENT-WORK.md): the hover toolbar and the
-//! message actions' keys, attachments (none before F-C24), opening threads, and jumping to a
-//! message not loaded.
+//! message actions' keys, attachments (none before F-C24), and jumping to a message not
+//! loaded.
 
 mod actions;
 mod announce;
@@ -44,8 +47,8 @@ mod frame;
 mod rows;
 mod screen;
 mod sync;
+mod thread;
 mod typing;
-mod words;
 
 pub use clock::{Clock, set_clock};
 pub use screen::{ChannelEvent, ChannelScreen};
@@ -70,4 +73,7 @@ pub mod names {
     pub const BLANK_ROW: &str = "message-list-blank";
     /// The typing line.
     pub const TYPING_VIEW: &str = "typing";
+    /// A thread's replies (S9): its screen and its list, counted apart from the main pane's.
+    pub const REPLIES_VIEW: &str = "replies";
+    pub const REPLIES_LIST_VIEW: &str = "replies-list";
 }

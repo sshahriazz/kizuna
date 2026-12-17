@@ -10,14 +10,18 @@
 //!   one the inbox hasn't got, or starting one, makes the inbox stale: its
 //!   first page is fetched again ([`Threads::take_stale`]).
 //! - A thread made (`conversation.create_thread`'s answer) or listed is
-//!   known by its root message.
+//!   known by its root message. Posting in a known thread follows it (as
+//!   the server does): the send's answer counts as following.
+//! - A followed thread's news moves its row up the inbox at once: a reply
+//!   (its head, pushed to its followers) and the thread's summary (pushed
+//!   to the parent channel's subscribers: replies and who replied).
 //! - Signing out or in forgets them.
 
 use std::collections::BTreeMap;
 
 use kizuna_client_core::backend::{
-    BackendError, ChannelId, CommandId, ConversationReply, FollowedThread, MessageId, Push, Reply,
-    Thread, ThreadFollowing, ThreadsQuery, WorkspaceId,
+    BackendError, ChannelHead, ChannelId, CommandId, ConversationReply, FollowedThread, MessageId,
+    MessagingReply, Push, Reply, Thread, ThreadFollowing, ThreadSummary, ThreadsQuery, WorkspaceId,
 };
 
 /// The threads store.
@@ -33,8 +37,9 @@ pub struct Threads {
     unread_count: u32,
     /// The fetch on its way, if any, and whether it asks for the next page.
     fetching: Option<(CommandId, bool)>,
-    /// The last fetch failed (the inbox is as it was before).
-    error: Option<String>,
+    /// The last fetch failed (the inbox is as it was before), and whether
+    /// it asked for the next page.
+    error: Option<(String, bool)>,
     /// Asked for: fetched again on every signed-in connection not resumed.
     wanted: bool,
     /// The inbox misses a thread now followed: fetch its first page again.
@@ -68,10 +73,24 @@ impl Threads {
         self.fetching.is_some()
     }
 
+    /// The next page is asked, not yet answered (not the first page asked
+    /// again).
+    #[must_use]
+    pub fn fetching_more(&self) -> bool {
+        matches!(self.fetching, Some((_, true)))
+    }
+
     /// Why the last fetch failed, if it did.
     #[must_use]
     pub fn error(&self) -> Option<&str> {
-        self.error.as_deref()
+        self.error.as_ref().map(|(why, _)| why.as_str())
+    }
+
+    /// The last fetch failed asking for the next page (its Try again asks
+    /// for that page; otherwise for the first).
+    #[must_use]
+    pub fn failed_more(&self) -> bool {
+        self.error.as_ref().is_some_and(|(_, next)| *next)
     }
 
     /// Asked for since signing in: fetched again on reconnecting.
@@ -94,6 +113,19 @@ impl Threads {
             .values()
             .find(|t| t.id == id)
             .or_else(|| self.rows.iter().map(|r| &r.thread).find(|t| t.id == id))
+    }
+
+    /// Whether the person follows `thread`, when known (the inbox has it,
+    /// or it was made, looked up or listed since signing in).
+    #[must_use]
+    pub fn following(&self, thread: ChannelId) -> Option<bool> {
+        if self.rows.iter().any(|r| r.thread.id == thread) {
+            return Some(true);
+        }
+        self.by_root
+            .values()
+            .find(|t| t.id == thread)
+            .map(|t| t.following)
     }
 
     /// The inbox's first page: for its workspace, or every one.
@@ -165,7 +197,7 @@ impl Threads {
                 self.loaded = true;
                 self.error = None;
             }
-            (Some(_), Err(e)) => self.error = Some(e.message().to_owned()),
+            (Some((_, next)), Err(e)) => self.error = Some((e.message().to_owned(), next)),
             (None, Ok(Reply::Conversation(ConversationReply::Thread(thread)))) => {
                 self.know(thread);
                 self.followed(ThreadFollowing {
@@ -176,6 +208,15 @@ impl Threads {
             (None, Ok(Reply::Conversation(ConversationReply::ThreadFollowing(f)))) => {
                 self.followed(*f);
             }
+            (None, Ok(Reply::Messaging(MessagingReply::MessageSent { channel, .. })))
+                if self.by_root.values().any(|t| t.id == *channel) =>
+            {
+                // Posting follows (9.3).
+                self.followed(ThreadFollowing {
+                    thread: *channel,
+                    following: true,
+                });
+            }
             _ => {}
         }
         *self != before
@@ -183,12 +224,62 @@ impl Threads {
 
     /// Something the server pushed; true if anything changed.
     pub fn pushed(&mut self, push: &Push) -> bool {
-        let Push::ThreadFollowing(f) = push else {
-            return false;
-        };
         let before = self.clone();
-        self.followed(*f);
+        match push {
+            Push::ThreadFollowing(f) => self.followed(*f),
+            Push::ThreadUpdated(summary) => self.updated(summary),
+            Push::ChannelHeadAdvanced(head) => self.advanced(head),
+            _ => return false,
+        }
         *self != before
+    }
+
+    /// A followed thread's summary: its replies, who replied, and when.
+    fn updated(&mut self, s: &ThreadSummary) {
+        let Some(row) = self.rows.iter_mut().find(|r| r.thread.id == s.thread) else {
+            return;
+        };
+        row.reply_count = s.reply_count;
+        row.recent_authors.clone_from(&s.recent_authors);
+        row.last_reply_at_ms = row.last_reply_at_ms.max(s.last_reply_at_ms);
+        row.last_message_seq = row.last_message_seq.max(s.last_message_seq);
+        row.activity_ms = row.activity_ms.max(s.last_reply_at_ms);
+        self.resort(s.thread);
+    }
+
+    /// A followed thread's head moved on: a reply came (its count and
+    /// authors follow with the thread's summary, or the next fetch).
+    fn advanced(&mut self, head: &ChannelHead) {
+        let Some(row) = self
+            .rows
+            .iter_mut()
+            .find(|r| r.thread.id == head.channel_id)
+        else {
+            return;
+        };
+        if head.last_message_seq <= row.last_message_seq {
+            return;
+        }
+        row.last_message_seq = head.last_message_seq;
+        row.last_reply_at_ms = row.last_reply_at_ms.max(head.last_message_at_ms);
+        row.activity_ms = row.activity_ms.max(head.last_message_at_ms);
+        self.resort(head.channel_id);
+    }
+
+    /// Moves `thread`'s row to its place, newest activity first (as the
+    /// server orders the inbox: by activity, then id, both descending).
+    fn resort(&mut self, thread: ChannelId) {
+        let Some(at) = self.rows.iter().position(|r| r.thread.id == thread) else {
+            return;
+        };
+        let row = self.rows.remove(at);
+        let key = (row.activity_ms, row.thread.id);
+        let to = self
+            .rows
+            .iter()
+            .position(|r| (r.activity_ms, r.thread.id) < key)
+            .unwrap_or(self.rows.len());
+        self.rows.insert(to, row);
     }
 
     /// Thread `f.thread` followed or not: off the inbox, or the inbox is
@@ -219,117 +310,4 @@ impl Threads {
 }
 
 #[cfg(test)]
-mod tests {
-    use kizuna_client_core::backend::{ApiError, ErrorCode, FollowedThreads};
-
-    use super::*;
-    use crate::test_id as id;
-
-    fn thread(name: &str) -> Thread {
-        Thread {
-            id: id(name),
-            channel: id("general"),
-            root: Some(id(&format!("root-{name}"))),
-            workspace: Some(id("w")),
-            created_by: None,
-            created_at_ms: 1,
-            following: true,
-        }
-    }
-
-    fn row(name: &str, activity_ms: i64, unread: bool) -> FollowedThread {
-        FollowedThread {
-            thread: thread(name),
-            reply_count: 1,
-            last_reply_at_ms: activity_ms,
-            recent_authors: Vec::new(),
-            last_message_seq: 2,
-            last_read_seq: 1,
-            unread,
-            activity_ms,
-            root: None,
-        }
-    }
-
-    fn page(threads: Vec<FollowedThread>, more: bool, unread: u32) -> Result<Reply, BackendError> {
-        Ok(Reply::Conversation(ConversationReply::FollowedThreads(
-            FollowedThreads {
-                threads,
-                more,
-                unread_count: unread,
-            },
-        )))
-    }
-
-    fn ids(t: &Threads) -> Vec<kizuna_client_core::backend::ChannelId> {
-        t.inbox().iter().map(|r| r.thread.id).collect()
-    }
-
-    #[test]
-    fn the_inbox_pages_and_unfollowing_takes_a_thread_off() {
-        let mut t = Threads::default();
-        let all = ThreadsQuery::default();
-        assert!(t.asked(1, &all));
-        assert!(t.replied(1, &page(vec![row("a", 30, true)], true, 2)));
-        let next = t.next_page().expect("more");
-        assert_eq!(next.before, Some((30, id("a"))));
-        t.asked(2, &next);
-        t.replied(2, &page(vec![row("b", 20, false)], false, 2));
-        assert_eq!(ids(&t), [id("a"), id("b")]);
-        assert_eq!((t.unread_count(), t.next_page()), (2, None));
-        assert_eq!(t.under(id("root-a")).map(|x| x.id), Some(id("a")));
-        // Known by its own channel too (where a notification happened).
-        assert_eq!(t.get(id("b")).map(|x| x.channel), Some(id("general")));
-        assert_eq!(t.get(id("general")), None, "a channel isn't a thread");
-
-        // Unfollowed on another device: off, one fewer unread.
-        let off = ThreadFollowing {
-            thread: id("a"),
-            following: false,
-        };
-        assert!(t.pushed(&Push::ThreadFollowing(off)));
-        assert!(!t.pushed(&Push::ThreadFollowing(off)), "the same");
-        assert_eq!((ids(&t), t.unread_count()), (vec![id("b")], 1));
-        assert_eq!(t.under(id("root-a")).map(|x| x.following), Some(false));
-        assert!(!t.take_stale());
-        // Followed again: the inbox hasn't got it.
-        let on = Ok(Reply::Conversation(ConversationReply::ThreadFollowing(
-            ThreadFollowing {
-                following: true,
-                ..off
-            },
-        )));
-        assert!(t.replied(3, &on));
-        assert!(t.take_stale());
-        assert!(!t.take_stale(), "once");
-
-        // One workspace's inbox starts over; a failure keeps it.
-        let one = ThreadsQuery {
-            workspace: Some(id("w")),
-            ..ThreadsQuery::default()
-        };
-        t.asked(4, &one);
-        assert!(!t.loaded() && t.inbox().is_empty());
-        let down: Result<Reply, BackendError> =
-            Err(ApiError::new(ErrorCode::Unavailable, "down").into());
-        assert!(t.replied(4, &down));
-        assert_eq!(t.error(), Some("down"));
-        assert_eq!(t.first_page(), one);
-        t.clear();
-        assert!(!t.wanted());
-    }
-
-    #[test]
-    fn a_thread_made_is_known_by_its_root() {
-        let mut t = Threads::default();
-        let made = Ok(Reply::Conversation(ConversationReply::Thread(thread("c"))));
-        assert!(t.replied(1, &made));
-        assert!(!t.take_stale(), "no inbox to miss it");
-        assert_eq!(t.under(id("root-c")), Some(&thread("c")));
-        t.asked(2, &ThreadsQuery::default());
-        t.replied(2, &page(Vec::new(), false, 0));
-        let again = Ok(Reply::Conversation(ConversationReply::Thread(thread("d"))));
-        t.replied(3, &again);
-        assert!(t.take_stale(), "the inbox misses it");
-    }
-}
+mod tests;

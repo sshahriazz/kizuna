@@ -1,0 +1,182 @@
+//! A thread in the right panel (9.3; the sample's thread pane): headed "Thread" (docs/04
+//! §9.5: a pane's title, level 2 under the main pane's) with "#design · 12 replies" after it
+//! and Close thread; under it the root over the replies (the message list's channel screen on
+//! the thread's own channel, which the host makes: a cached region of its own), then the
+//! composer the host mounts (S5's, on the thread's channel) and "Also send to #design"
+//! ([`crate::slot`]).
+//!
+//! The host gives it the right panel's close-button focus (and names it), so focus lands on
+//! Close thread as the panel opens (docs/04 §5). Close thread asks the host to close the panel
+//! ([`PanelEvent::Close`]), as ⌘. does; the thread goes with it, and as it goes
+//! ([`ThreadPanel::leave`]) the composer's text not synced yet goes at once.
+
+pub use crate::slot::AlsoSend;
+use std::rc::Rc;
+
+use gpui::{AnyView, Context, Entity, EventEmitter, FocusHandle, StyleRefinement};
+use kizuna_client_engine::ConversationIntent;
+use kizuna_client_view::threads::{PanelArgs, PanelModel, ThreadRef, words};
+use kizuna_session::{Feed, Intent, Session, rendered};
+use kizuna_ui_kit::a11y;
+use kizuna_ui_kit::button::icon_button;
+use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::prelude::*;
+use kizuna_ui_kit::shell::{TitleKind, pane_header};
+
+use crate::clock::Clock;
+use crate::names::PANEL_VIEW;
+use crate::slot;
+
+/// The right panel's shortcut in the kit's registry (⌘.): Close thread shows its keys.
+const TOGGLE_RIGHT_PANEL: &str = "shell.toggle-right-panel";
+
+/// What the panel asks of its host.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PanelEvent {
+    /// Close thread was pressed: close the right panel (the thread goes with it).
+    Close,
+}
+
+/// What the host makes for a thread's panel (the feature crates never depend on one another).
+pub struct ThreadViews {
+    /// The replies: the message list's channel screen on the thread's channel.
+    pub replies: AnyView,
+    /// The composer writing to the thread's channel (S5's).
+    pub composer: AnyView,
+    /// Turns the composer's "Also send to" on or off.
+    pub also_send: AlsoSend,
+    /// The thread stops showing: the composer keeps its text and syncs it now (the pause
+    /// in typing it waits for may never come).
+    pub leave: Rc<dyn Fn(&mut App)>,
+}
+
+/// A thread in the right panel. Make it with `cx.new` and [`ThreadPanel::new`].
+pub struct ThreadPanel {
+    feed: Feed<PanelModel>,
+    views: ThreadViews,
+    /// "Also send to #design": on or off, and its Tab stop.
+    also: bool,
+    also_focus: FocusHandle,
+    close: FocusHandle,
+}
+
+impl EventEmitter<PanelEvent> for ThreadPanel {}
+
+fn feed(panel: &mut ThreadPanel) -> &mut Feed<PanelModel> {
+    &mut panel.feed
+}
+
+impl ThreadPanel {
+    /// Thread `open`, opened in the engine beside the open channel (its replies load), with
+    /// the replies and the composer `views` makes once it is open (the host's to make); Close
+    /// thread takes focus through `close`.
+    pub fn new(
+        session: Entity<Session>,
+        open: ThreadRef,
+        close: FocusHandle,
+        views: impl FnOnce(&mut Context<Self>) -> ThreadViews,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        session.update(cx, |s, cx| {
+            s.handle(
+                Intent::Conversation(ConversationIntent::OpenThread {
+                    thread: open.thread,
+                }),
+                cx,
+            );
+        });
+        let clock = Clock::current(cx);
+        let args = PanelArgs {
+            open,
+            now: clock.minute(),
+            calendar: clock.calendar().clone(),
+        };
+        let feed = Feed::new(&session, args, feed, cx);
+        let views = views(cx);
+        Self {
+            feed,
+            views,
+            also: false,
+            also_focus: cx.focus_handle().tab_stop(true),
+            close,
+        }
+    }
+
+    /// The thread it shows.
+    #[must_use]
+    pub fn thread(&self) -> ThreadRef {
+        self.feed.model().open
+    }
+
+    /// The replies' view (tests).
+    #[must_use]
+    pub const fn replies(&self) -> &AnyView {
+        &self.views.replies
+    }
+
+    /// The composer's view (tests).
+    #[must_use]
+    pub const fn composer(&self) -> &AnyView {
+        &self.views.composer
+    }
+
+    /// The panel closes or another thread takes its place: the composer's draft goes now.
+    pub fn leave(&self, cx: &mut Context<Self>) {
+        (self.views.leave)(cx);
+    }
+
+    /// Turns "Also send to" `on` or off (its checkbox does): the composer is told.
+    pub fn set_also_send(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.also = on;
+        (self.views.also_send)(on, window, cx);
+        cx.notify();
+    }
+}
+
+impl Render for ThreadPanel {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        rendered(PANEL_VIEW, cx);
+        let theme = std::sync::Arc::clone(cx.theme());
+        let model = self.feed.model();
+        let me = cx.weak_entity();
+        let close = icon_button("thread-close", Icon::X, words::CLOSE)
+            .shortcut(TOGGLE_RIGHT_PANEL)
+            .focusable(&self.close)
+            .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
+                cx.emit(PanelEvent::Close);
+            }));
+        div()
+            .id("thread-panel")
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(
+                pane_header("thread-title", words::THREAD, 2)
+                    .kind(TitleKind::Pane)
+                    .subtitle("thread-place", model.place_line.clone())
+                    .child(close),
+            )
+            .child(a11y::cached(
+                self.views.replies.clone(),
+                StyleRefinement::default().flex_1().min_h_0().w_full(),
+                window,
+            ))
+            .child(
+                div()
+                    .flex_none()
+                    .w_full()
+                    .border_t(theme.line.divider)
+                    .border_color(theme.colors.border_subtle)
+                    .child(slot::composer(
+                        &self.views.composer,
+                        &model.also_send,
+                        self.also,
+                        &self.also_focus,
+                        move |on, window, cx| {
+                            let _ = me.update(cx, |panel, cx| panel.set_also_send(on, window, cx));
+                        },
+                        cx,
+                    )),
+            )
+    }
+}

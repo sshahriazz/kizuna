@@ -26,6 +26,41 @@ fn the_open_channel_and_the_last_twenty_are_subscribed() {
 }
 
 #[test]
+fn a_thread_opens_beside_the_open_channel() {
+    let mut s = Messages::default();
+    // Nothing open yet: the thread is the first.
+    assert!(s.opened_beside(ch("t0")));
+    assert_eq!(s.open(), Some(ch("t0")));
+    assert!(s.opened(ch("general")));
+    assert!(s.opened(ch("design")));
+    let _ = s.take_pages();
+    // Beside #design: subscribed, its newest page wanted, #design still open.
+    assert!(s.opened_beside(ch("thread")));
+    assert_eq!(s.open(), Some(ch("design")));
+    assert_eq!(
+        s.wanted(),
+        [ch("design"), ch("thread"), ch("general"), ch("t0")]
+    );
+    assert!(s.window(ch("thread")).is_some());
+    let pages = s.take_pages();
+    assert_eq!(pages.len(), 1);
+    assert_eq!((pages[0].0, pages[0].1), (ch("thread"), Page::Latest));
+    s.asked_page(1, ch("thread"), Page::Latest);
+    // Again, its page coming: the set doesn't change, nothing more is wanted.
+    assert!(!s.opened_beside(ch("thread")));
+    assert!(s.take_pages().is_empty());
+    // The open channel beside itself stays open.
+    assert!(!s.opened_beside(ch("design")));
+    assert_eq!(s.open(), Some(ch("design")));
+    // Opening another channel keeps the thread among the recent.
+    assert!(!s.opened(ch("general")));
+    assert_eq!(
+        &s.wanted()[..3],
+        [ch("general"), ch("design"), ch("thread")]
+    );
+}
+
+#[test]
 fn the_latest_subscribe_answer_and_head_win() {
     let mut s = Messages::default();
     s.asked_subscribe(1);

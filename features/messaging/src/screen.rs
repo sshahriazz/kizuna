@@ -22,14 +22,17 @@ use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::list_item::{JumpPill, JumpPillEvent};
 use kizuna_ui_kit::overlay::Slot;
 use kizuna_ui_kit::prelude::ActiveTheme as _;
-use kizuna_ui_kit::status::{SkeletonShape, empty_state, inline_error, screen_error, skeleton};
+use kizuna_ui_kit::status::{
+    SkeletonShape, empty_state, inline_empty, inline_error, screen_error, skeleton,
+};
 use kizuna_ui_kit::virtual_list::{Row, VirtualList, VirtualListEvent, drawing};
 
 use crate::announce::Announcer;
 use crate::clock::Clock;
 use crate::frame::Frame;
-use crate::names::{BLANK_ROW, LIST_VIEW, SCREEN_VIEW};
+use crate::names::{BLANK_ROW, LIST_VIEW, REPLIES_LIST_VIEW, REPLIES_VIEW, SCREEN_VIEW};
 use crate::rows::{self, Acts, RowCache, RowViews};
+use crate::thread::Replies;
 use crate::typing::TypingView;
 
 /// How many messages the skeleton stands for.
@@ -43,6 +46,8 @@ pub enum ChannelEvent {
         person: PersonId,
         at: gpui::Bounds<gpui::Pixels>,
     },
+    /// Open this thread (its summary was pressed): the right panel shows it.
+    OpenThread(kizuna_client_view::threads::ThreadRef),
 }
 
 impl gpui::EventEmitter<ChannelEvent> for ChannelScreen {}
@@ -86,6 +91,8 @@ pub struct ChannelScreen {
     /// The window is in front (only then is what shows read); watched from the first render.
     pub(crate) active: bool,
     pub(crate) activation: Option<Subscription>,
+    /// A thread's replies ([`ChannelScreen::replies`]): its thread and root.
+    pub(crate) replies: Option<Replies>,
     _minutes: Task<()>,
     _observed: Vec<Observed>,
     _subscriptions: Vec<Subscription>,
@@ -97,6 +104,17 @@ impl ChannelScreen {
         session: Entity<Session>,
         channel: ChannelId,
         workspace: Option<WorkspaceId>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self::make(session, channel, workspace, None, cx)
+    }
+
+    /// The screen on `channel`: a channel's, or a thread's `replies`.
+    pub(crate) fn make(
+        session: Entity<Session>,
+        channel: ChannelId,
+        workspace: Option<WorkspaceId>,
+        replies: Option<Replies>,
         cx: &mut Context<Self>,
     ) -> Self {
         let clock = Clock::current(cx);
@@ -116,7 +134,17 @@ impl ChannelScreen {
         let cache: Rc<RefCell<RowCache>> = Rc::default();
         let views: Rc<RefCell<RowViews>> = Rc::default();
         let acts = Acts::new(cx.weak_entity());
-        let label = SharedString::from(view.borrow().model().a11y_label.clone());
+        let label = SharedString::from(if replies.is_some() {
+            kizuna_client_view::threads::words::REPLIES.to_owned()
+        } else {
+            view.borrow().model().a11y_label.clone()
+        });
+        // A thread's replies count apart from the main pane's list.
+        let list_view = if replies.is_some() {
+            REPLIES_LIST_VIEW
+        } else {
+            LIST_VIEW
+        };
         let list = {
             let (view, frame, cache, views) = (
                 Rc::clone(&view),
@@ -131,7 +159,7 @@ impl ChannelScreen {
                     0,
                     move |position, window, cx| {
                         // Counted once per row laid out: the list redrew.
-                        rendered(LIST_VIEW, cx);
+                        rendered(list_view, cx);
                         acts.after_frame(cx);
                         let prepared = {
                             let view = view.borrow();
@@ -182,7 +210,6 @@ impl ChannelScreen {
                 }
             }),
         ];
-        let observed = Self::observe(&session, &args, cx);
         let minutes = Self::minutes(cx);
         let mut screen = Self {
             session,
@@ -207,17 +234,22 @@ impl ChannelScreen {
             marked: 0,
             active: false,
             activation: None,
+            replies,
             _minutes: minutes,
-            _observed: observed,
+            _observed: Vec::new(),
             _subscriptions: subscriptions,
         };
-        // The divider stays where the channel was read up to while it shows.
-        screen.intent(
-            Intent::ReadState(ReadStateIntent::Viewing {
-                channel: Some(channel),
-            }),
-            cx,
-        );
+        screen._observed = screen.observe(cx);
+        if screen.replies.is_none() {
+            // The divider stays where the channel was read up to while it shows. (A thread's
+            // replies never say they are viewed: the main pane's channel keeps its divider.)
+            screen.intent(
+                Intent::ReadState(ReadStateIntent::Viewing {
+                    channel: Some(channel),
+                }),
+                cx,
+            );
+        }
         screen.start(cx);
         screen
     }
@@ -253,9 +285,12 @@ impl ChannelScreen {
     }
 
     /// The channel stops showing: its "New messages" divider may move again, and the way to
-    /// the first unread stops.
+    /// the first unread stops. (A thread's replies never said they were viewed.)
     pub fn leave(&mut self, cx: &mut Context<Self>) {
         self.seeking = false;
+        if self.replies.is_some() {
+            return;
+        }
         self.intent(
             Intent::ReadState(ReadStateIntent::Viewing { channel: None }),
             cx,
@@ -265,10 +300,16 @@ impl ChannelScreen {
 
 impl Render for ChannelScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        rendered(SCREEN_VIEW, cx);
+        let name = if self.replies.is_some() {
+            REPLIES_VIEW
+        } else {
+            SCREEN_VIEW
+        };
+        rendered(name, cx);
         if self.activation.is_none() {
             self.watch_activation(window, cx);
         }
+        let thread_root = self.root_element(window, cx);
         let (state, note, empty) = {
             let view = self.view.borrow();
             let model = view.model();
@@ -295,6 +336,10 @@ impl Render for ChannelScreen {
                 screen_error("channel-failed", text, detail)
                     .on_retry(retry)
                     .into_any_element()
+            }
+            ListState::Ready if empty && self.replies.is_some() => {
+                let theme = cx.theme();
+                inline_empty("replies-empty", Self::no_replies(), theme).into_any_element()
             }
             ListState::Ready if empty => {
                 empty_state("channel-empty", Icon::Hash, words::EMPTY).into_any_element()
@@ -348,6 +393,7 @@ impl Render for ChannelScreen {
             .size_full()
             .flex()
             .flex_col()
+            .children(thread_root)
             .child(div().flex_1().min_h_0().w_full().child(body))
             .children(newer)
             .child(a11y::cached(

@@ -264,9 +264,24 @@ impl Messages {
     /// (not just their order). Its newest page is wanted if it has none;
     /// the windows of channels no longer recent are forgotten.
     pub fn opened(&mut self, channel: ChannelId) -> bool {
+        self.place(channel, 0)
+    }
+
+    /// `channel` is open beside the open one (a thread in the right panel,
+    /// 9.3): kept and subscribed as the most recent after the open channel,
+    /// which stays open. Its newest page is wanted if it has none, as on
+    /// opening; true if the channels to subscribe to changed. With nothing
+    /// open yet it is the first.
+    pub fn opened_beside(&mut self, channel: ChannelId) -> bool {
+        let at = usize::from(self.opened.first().is_some_and(|open| *open != channel));
+        self.place(channel, at)
+    }
+
+    /// Puts `channel` at `at` among the opened (see [`Messages::opened`]).
+    fn place(&mut self, channel: ChannelId, at: usize) -> bool {
         let before: BTreeSet<ChannelId> = self.opened.iter().copied().collect();
         self.opened.retain(|c| *c != channel);
-        self.opened.insert(0, channel);
+        self.opened.insert(at.min(self.opened.len()), channel);
         self.opened.truncate(RECENT + 1);
         let after: BTreeSet<ChannelId> = self.opened.iter().copied().collect();
         self.windows.retain(|c, _| after.contains(c));

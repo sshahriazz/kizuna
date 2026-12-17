@@ -23,7 +23,7 @@ use kizuna_ui_kit::status::inline_error;
 use kizuna_ui_kit::text_editor::MoveUp;
 use kizuna_ui_kit::traits::{Clickable as _, Disableable as _};
 
-use crate::names::{COMPOSER, COMPOSER_VIEW};
+use crate::names::COMPOSER_VIEW;
 use crate::view::ComposerView;
 
 impl ComposerView {
@@ -159,7 +159,7 @@ impl Render for ComposerView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         rendered(COMPOSER_VIEW, cx);
         let Some(model) = self.model().cloned() else {
-            return div().id(COMPOSER).into_any_element();
+            return div().id(self.landmark.1).into_any_element();
         };
         if model.mode_gone {
             let view = cx.weak_entity();
@@ -207,14 +207,15 @@ impl Render for ComposerView {
             .children(slow)
             .child(measure);
         let overlay = self.slot.render();
+        let (landmark, id) = self.landmark;
         div()
-            .id(COMPOSER)
-            .debug_selector(|| COMPOSER.into())
+            .id(id)
+            .debug_selector(move || id.into())
             .track_focus(&self.container)
             // The F6 region's container is focusable, so it has a role and a name: a form
             // landmark beside the conversation's main one.
             .role(Role::Form)
-            .aria_label(words::COMPOSER)
+            .aria_label(landmark)
             .size_full()
             .flex()
             .flex_col()
