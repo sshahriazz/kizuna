@@ -236,8 +236,8 @@ e2e:
     for _ in $(seq 1 50); do code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:7400/readyz); [ "$code" = 200 ] && break; sleep 0.1; done
     test "$code" = 200 && echo "✓ /readyz 200 ($(curl -s http://127.0.0.1:7400/readyz | python3 -c 'import sys,json; print(json.load(sys.stdin)["overall"])'))"
 
-# Optimised, shippable binaries in target/dist/. The desktop app is archived
-# (archive/ui-v1/) until v2's app exists; its build, `package` and its size
+# Optimised, shippable binaries in target/dist/. v1's desktop app is archived
+# (the `ui-v1` git tag) until v2's app exists; its build, `package` and its size
 # budget come back with it.
 dist:
     cargo build --profile {{server_profile}} -p kizuna-server

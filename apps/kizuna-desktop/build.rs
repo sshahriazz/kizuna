@@ -1,6 +1,6 @@
 //! Packs `licenses.json` (deflate: the licence texts repeat a lot) into `OUT_DIR`; the
 //! licences window unpacks it. On Windows, also gives the .exe its icon (the channel's: amber
-//! for dev). Ported from v1 (archive/ui-v1/apps/kizuna-desktop/build.rs).
+//! for dev). Ported from v1 (`apps/kizuna-desktop/build.rs` at the `ui-v1` tag).
 
 use std::io::Write as _;
 use std::path::Path;

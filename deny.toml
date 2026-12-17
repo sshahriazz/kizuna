@@ -13,7 +13,8 @@ yanked = "deny"
 ignore = [
     # chrono: an "unmaintained" notice (no vulnerability), published 2026-12-05.
     # GPUI dropped it in 0.3.16 (it uses jiff now), and v1's desktop shell,
-    # its last direct user, is archived (task P5); v2 formats times with jiff.
+    # its last direct user, is gone (archived in P5, deleted in P6; the `ui-v1`
+    # git tag keeps it); v2 formats times with jiff.
     # It stays only through object_store, on the server. Expires: when
     # object_store drops chrono, or at the 6.4 review, whichever comes first.
     { id = "RUSTSEC-2026-0543", reason = "only through object_store (server); unmaintained notice only, no vulnerability" },

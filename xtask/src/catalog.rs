@@ -2,8 +2,8 @@
 //! its own (docs/design/client-contract.md).
 //!
 //! The rules that need only the catalog, the ROADMAP and the contract
-//! crates, ported from v1's ledger test (archived in
-//! `archive/ui-v1/apps/kizuna-desktop/tests/ledger.rs`, rules 2, 4, 5, 6):
+//! crates, ported from v1's ledger test (in the `ui-v1` tag:
+//! `apps/kizuna-desktop/tests/ledger.rs`, rules 2, 4, 5, 6):
 //!
 //! 1. names are unique, and every reference inside the catalog resolves
 //!    (contexts, stores, entities, events, inputs);

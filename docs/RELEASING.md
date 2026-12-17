@@ -1,6 +1,6 @@
 # Releasing the desktop app
 
-> **Paused** until v2 is usable every day (V4.6): v1's desktop app is archived in `archive/ui-v1/` (task P5), and every job of the release workflow is skipped (`if: false`; its header says how to restore it). Server releases are the Server image workflow and are unaffected.
+> **Paused** until v2 is usable every day (V4.6): v1's desktop app was archived (task P5; the `ui-v1` git tag keeps it), and every job of the release workflow is skipped (`if: false`; its header says how to restore it). Server releases are the Server image workflow and are unaffected.
 
 How installable builds reach testers and users: versions, the changelog, the
 two channels and the release workflow ([`.github/workflows/release.yml`](../.github/workflows/release.yml)).

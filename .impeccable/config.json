@@ -1,9 +1,7 @@
 {
   "detector": {
     "ignoreRules": [],
-    "ignoreFiles": [
-      "archive/**"
-    ],
+    "ignoreFiles": [],
     "ignoreValues": []
   }
 }

@@ -4,8 +4,6 @@ resolver = "3"
 # (no merge hotspot for parallel work). Layers and rules: docs/02-ARCHITECTURE.md §3.
 # `features/*` returns with v2's first feature crate.
 members = ["apps/*", "platform/*", "modules/*", "contracts/*", "client/*", "xtask"]
-# v1's UI, kept for reading and porting only (archive/ui-v1/README.md): never built.
-exclude = ["archive"]
 
 [workspace.package]
 version = "0.1.0"
@@ -124,8 +122,8 @@ moka = { version = "0.12", default-features = false, features = ["sync"] }
 # One blocking reqwest client is shared by the three exporters (one helper thread).
 # OpenObserve is the only backend: no Prometheus/Grafana crates or endpoints (ADR 025).
 tracing = { version = "0.1", default-features = false, features = ["std", "attributes"] }
-# The `log` facade GPUI reports through; the desktop app prints it (v1's, archived:
-# archive/ui-v1/apps/kizuna-desktop/src/logging.rs).
+# The `log` facade GPUI reports through; the desktop app prints it
+# (apps/kizuna-desktop/src/logging.rs).
 log = { version = "0.4", features = ["std"] }
 # macOS accessibility settings and tree activation, through safe bindings only
 # (the workspace forbids `unsafe`). Same versions GPUI's macOS backend uses.

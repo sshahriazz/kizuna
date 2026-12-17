@@ -31,7 +31,7 @@
 # contract consts); `just ledger` (`cargo xtask ledger`) lists its coverage in the v2 client: which
 # entries have a client path, which derived values and local state nothing reads yet, and which
 # screen-inventory items have a v2 phase (docs/design/inventory-v2.toml). v1's ledger.toml and its
-# test are archived in archive/ui-v1/ and docs/design/transition-ledger.md is frozen at `ui-v1`
+# test are in the `ui-v1` git tag only, and docs/design/transition-ledger.md is frozen at `ui-v1`
 # (task P5). The method: docs/design/client-contract.md.
 
 # ── Contexts ──────────────────────────────────────────────────────────────

@@ -4,9 +4,9 @@
 //! Where they come from: docs/CLIENT-WORK.md's Baselines table. The row "v1's frame times, the
 //! floor v2 must beat" holds the GPUI 0.3.15 run (P2, 2026-12-08, commit c531bfa); the row "GPUI
 //! version" holds the 0.3.16 run (P3, 2026-12-08, commit fc2b231). Both were measured with v1's
-//! bench (`archive/ui-v1/client/ui-gallery/benches/virtual_list.rs`) on the owner's Mac, over the
-//! script this bench repeats frame for frame. The bench judges against the 0.3.16 run, the GPUI
-//! v2 runs on (the stricter of the two); the 0.3.15 run is printed beside it.
+//! bench (`client/ui-gallery/benches/virtual_list.rs` at the `ui-v1` tag) on the owner's Mac,
+//! over the script this bench repeats frame for frame. The bench judges against the 0.3.16 run,
+//! the GPUI v2 runs on (the stricter of the two); the 0.3.15 run is printed beside it.
 //!
 //! The numbers are the frame's work on the UI thread (input, layout, text shaping, paint), in
 //! ms, over v1's judged frames. GPU and copy-back times were reported, not judged (0.3.15:

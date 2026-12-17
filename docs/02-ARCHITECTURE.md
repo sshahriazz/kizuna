@@ -211,7 +211,7 @@ Licences were checked on crates.io and GitHub on 2026-12-02. The register is re-
 
 ```
 kizuna/
-├─ Cargo.toml                 # workspace; members are GLOBS (apps/*, platform/*, contracts/*, modules/*, client/*; features/* returns with v2); archive/ excluded
+├─ Cargo.toml                 # workspace; members are GLOBS (apps/*, platform/*, contracts/*, modules/*, client/*; features/* returns with v2)
 ├─ rust-toolchain.toml        # pinned toolchain
 ├─ deny.toml                  # licence allowlist, advisories, bans, sources
 ├─ clippy.toml · rustfmt.toml
@@ -243,7 +243,6 @@ kizuna/
 │  ├─ kizuna/                 # server binary (composition root)
 │  ├─ loadgen/                # load generator (slice 6.1)
 │  └─ kizuna-desktop/         # v2 desktop binary (composition root; ADR 039); none yet
-├─ archive/ui-v1/             # v1's ui-kit, ui-gallery, features/* and kizuna-desktop (P5): for reading and porting, not built; deleted at "usable every day" (V4.6)
 ├─ xtask/                     # cargo xtask check-boundaries | new-module <name> | …
 ├─ tools/                     # loadgen, chaos (slice 2.6)
 ├─ deploy/                    # Dokploy compose services + scripts
