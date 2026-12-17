@@ -144,9 +144,6 @@ pub enum Content {
     /// with the store's message, never parsed here (C31). A body of only
     /// emoji is drawn jumbo (`BodyForm::only_emoji`).
     Form(Arc<BodyForm>),
-    /// Your words on their way, as you wrote them: plain until the outbox
-    /// carries a form (F-C31).
-    Plain(String),
     /// A tombstone: "Message deleted".
     Deleted,
     /// Its key is gone: "This message can't be shown."
@@ -158,7 +155,7 @@ impl Content {
     #[must_use]
     pub fn words(&self) -> Option<&'static str> {
         match self {
-            Self::Form(_) | Self::Plain(_) => None,
+            Self::Form(_) => None,
             Self::Deleted => Some(words::DELETED),
             Self::Unreadable => Some(words::UNREADABLE),
         }

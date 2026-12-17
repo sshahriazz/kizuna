@@ -113,7 +113,10 @@ fn quote(id: MessageId, cx: &Context<'_>, h: &mut DefaultHasher) {
 fn local(o: &Outgoing, cx: &Context<'_>, h: &mut DefaultHasher) {
     person(o.author, cx, h);
     time(o.written_at_ms, cx, h);
-    o.text.hash(h);
+    o.body.text().hash(h);
+    for mention in o.body.form().mentions() {
+        mention_words(*mention, cx, h);
+    }
     match &o.delivery {
         Delivery::Sending => 0_u8.hash(h),
         Delivery::Queued => 1_u8.hash(h),

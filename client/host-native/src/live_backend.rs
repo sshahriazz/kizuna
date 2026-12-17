@@ -17,7 +17,9 @@
 //! - **The app's side** ([`LiveBackend`]) numbers the commands, hands them
 //!   over through a channel, and takes the events back at
 //!   [`Backend::poll`]; [`Backend::news`] wakes it when there are some. A
-//!   retried command with an id never sent is refused here.
+//!   retried command with an id never sent is refused here. It makes the
+//!   run's random key prefix, so it can name each command's idempotency
+//!   key ([`Backend::key`]) for the outbox kept across quitting (O4).
 //! - **The way back is bounded** (`handover`, C11): at most
 //!   [`HANDOVER_LIMIT`] events wait for the app. Past it pushes are left
 //!   out, never answers, and the next poll ends with [`Event::Resync`], so
@@ -50,9 +52,10 @@ use self::supervisor::{Ceiling, Kept, RESTART_CEILING, Supervisor, fresh_runtime
 pub use self::supervisor::{PANIC_LIMIT, PANIC_WINDOW};
 use crate::gateway::{client_info, endpoint, ws_url};
 use kizuna_client_core::backend::{
-    Backend, Command, CommandId, Event, Lifecycle, Refusal, SignedOutReason, Status,
+    Backend, Command, CommandId, Event, IdempotencyKey, Lifecycle, Refusal, SignedOutReason, Status,
 };
 use kizuna_client_core::time::Moment;
+use kizuna_client_protocol::connection::idempotency_key;
 
 mod driver;
 mod handover;
@@ -80,6 +83,8 @@ pub const HANDOVER_LIMIT: usize = 3_072;
 /// From the app to the socket thread.
 enum ToConn {
     Send(CommandId, Command),
+    /// Under an earlier run's key (O4).
+    SendKeyed(CommandId, IdempotencyKey, Command),
     /// Retry (slice 6.3): a command sent before, under its own id.
     Resend(CommandId, Command),
     RetryNow,
@@ -100,6 +105,11 @@ pub struct LiveBackend {
     news: Arc<Notify>,
     status: Status,
     next_id: CommandId,
+    /// This run's: with the id, each command's idempotency key.
+    key_prefix: [u8; 8],
+    /// Commands sent under an earlier run's key (O4; at most a kept
+    /// outbox's worth a run).
+    kept_keys: BTreeMap<CommandId, IdempotencyKey>,
     /// Answers made here (the thread is gone).
     local: Vec<Event>,
     /// The session last set ([`Backend::set_session`]), until the server
@@ -155,13 +165,16 @@ impl LiveBackend {
             handover: handover.clone(),
             news: news.clone(),
         };
+        // Made here, so the app's side can name each command's key (O4).
+        let key_prefix = fastrand::u64(..).to_be_bytes();
         let kept = Kept {
             url,
             client: client_info(client_version),
             rx,
             out,
             session: session_token.clone(),
-            key_prefix: fastrand::u64(..).to_be_bytes(),
+            key_prefix,
+            keys: BTreeMap::new(),
             unanswered: BTreeMap::new(),
         };
         let runtime = fresh_runtime()?;
@@ -175,6 +188,8 @@ impl LiveBackend {
             news,
             status: Status::Connecting,
             next_id: 1,
+            key_prefix,
+            kept_keys: BTreeMap::new(),
             local: Vec::new(),
             session: session_token,
         })
@@ -186,6 +201,27 @@ impl Backend for LiveBackend {
         let id = self.next_id;
         self.next_id += 1;
         if self.to_conn.send(ToConn::Send(id, command)).is_err() {
+            self.local
+                .push(Event::Reply(id, Err(Refusal::NotConnected.into())));
+        }
+        id
+    }
+
+    fn key(&self, id: CommandId) -> Option<IdempotencyKey> {
+        let sent = id != 0 && id < self.next_id;
+        let kept = self.kept_keys.get(&id).copied();
+        kept.or_else(|| sent.then(|| idempotency_key(self.key_prefix, id)))
+    }
+
+    fn send_keyed(&mut self, command: Command, key: IdempotencyKey, _now: Moment) -> CommandId {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.kept_keys.insert(id, key);
+        if self
+            .to_conn
+            .send(ToConn::SendKeyed(id, key, command))
+            .is_err()
+        {
             self.local
                 .push(Event::Reply(id, Err(Refusal::NotConnected.into())));
         }
@@ -340,6 +376,8 @@ impl LiveBackend {
             news: Arc::new(Notify::new()),
             status: Status::Connecting,
             next_id: 1,
+            key_prefix: [0; 8],
+            kept_keys: BTreeMap::new(),
             local: Vec::new(),
             session,
         }

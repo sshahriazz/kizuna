@@ -218,14 +218,16 @@ impl Engine {
                 self.topics.mark(Topic::Outbox);
                 continue;
             };
-            let command = requests::send_message(o.channel, o.text.clone(), o.options.clone());
+            let command =
+                requests::send_message(o.channel, o.body.text().to_owned(), o.options.clone());
             let id = match w.command {
                 Some(id) => {
                     self.resend(id, command, now);
                     id
                 }
                 None => {
-                    let id = self.send(command, now);
+                    // Under the key it was kept with, if any (O4).
+                    let id = self.send_unsent(w.local, command, now);
                     self.messages.sent_as(w.local, id);
                     id
                 }

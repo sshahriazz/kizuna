@@ -70,8 +70,8 @@
 //!   ([`sign_in`]);
 //! - what the app keeps between runs (C5.3): the [`local_store`] port,
 //!   which the host implements (the desktop's SQLCipher database) and the
-//!   kept outbox (O4) and the snapshots opened from (O5) use;
-//!   [`local_store::MemoryStore`] for tests and the simulation.
+//!   outbox kept across quitting (`kept_outbox`, O4) and the snapshots
+//!   opened from (O5) use; [`local_store::MemoryStore`] for tests.
 //!
 //! The parts: [`Topic`] and [`Revision`] (`topic`), [`Intent`] and
 //! [`Outcome`] (`intent`), [`Update`], [`Effect`] and [`Notice`]
@@ -94,6 +94,7 @@ mod events;
 mod identity;
 mod intent;
 mod intents;
+mod kept_outbox;
 mod kinds;
 mod lifecycle;
 pub mod local_store;
@@ -132,6 +133,7 @@ pub use conversation::ConversationIntent;
 pub use directory::DirectoryIntent;
 pub use identity::IdentityIntent;
 pub use intent::{Intent, Outcome};
+pub use kept_outbox::{OUTBOX_BYTES_MAX, OUTBOX_FULL, OUTBOX_MAX};
 pub use media::{MadePreview, MediaIntent};
 pub use messaging::MessagingIntent;
 pub use output::{Effect, Notice, Update};
@@ -188,6 +190,8 @@ pub struct Engine {
     suspended: bool,
     /// Every command on its way, kept to go again by the retry policy.
     retrying: Retrying,
+    /// Your sends kept across quitting (O4).
+    kept: kept_outbox::KeptOutbox,
     /// Who is signed in (live).
     account: Option<StoredSession>,
     /// Why the server last ended the sign-in (until someone signs in).
@@ -249,6 +253,7 @@ impl Engine {
             slow_until: None,
             suspended: false,
             retrying: Retrying::default(),
+            kept: kept_outbox::KeptOutbox::default(),
             account,
             signed_out: None,
             workspaces: Workspaces::default(),
@@ -380,6 +385,7 @@ impl Engine {
         self.uploads_due(now);
         self.settle(now);
         self.fill_gaps(now);
+        self.keep_outbox_now();
         Update {
             topics: self.topics.take(),
             effects: std::mem::take(&mut self.effects),
@@ -453,24 +459,6 @@ impl Engine {
         if self.pending.insert(id) {
             self.topics.mark(Topic::Outbox);
         }
-    }
-
-    /// Developer → Network ([`Intent::Simulate`]).
-    fn simulate(
-        &mut self,
-        simulation: kizuna_client_core::backend::Simulation,
-        now: Moment,
-    ) -> Outcome {
-        if !self.backend.simulate(simulation, now) {
-            return Outcome::Unchanged;
-        }
-        if let kizuna_client_core::backend::Simulation::Network(network) = simulation
-            && network != self.network
-        {
-            self.network = network;
-            self.topics.mark(Topic::Connection);
-        }
-        Outcome::Done
     }
 
     /// Screen readers hear `text`.

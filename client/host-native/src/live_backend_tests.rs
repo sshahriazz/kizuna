@@ -55,6 +55,29 @@ async fn it_says_hello_then_answers_pings() {
     assert_eq!(seen.last(), Some(&Event::Reply(id, Ok(Reply::Pong))));
 }
 
+/// O4: the key it names for a command is the one it goes with; a send
+/// kept from an earlier run goes under that run's key.
+#[tokio::test]
+async fn it_names_its_keys_and_sends_under_a_kept_one() {
+    let (base, mut conns) = gateway().await;
+    let mut backend = LiveBackend::start(&base).unwrap();
+    let mut ws = accept(&mut conns).await;
+    admit(&mut ws, 25_000).await;
+    let id = backend.send(Command::Ping, at_now());
+    let sent = read_command(&mut ws).await;
+    assert_eq!(
+        backend.key(id).map(|k| k.0.to_vec()),
+        Some(sent.idempotency_key)
+    );
+    assert_eq!(backend.key(id + 1), None, "never sent");
+
+    let earlier = IdempotencyKey([9; 16]);
+    let kept = backend.send_keyed(Command::Ping, earlier, at_now());
+    let sent = read_command(&mut ws).await;
+    assert_eq!((sent.req_id, sent.idempotency_key), (kept, vec![9; 16]));
+    assert_eq!(backend.key(kept), Some(earlier));
+}
+
 #[tokio::test]
 async fn commands_wait_while_connecting_and_go_out_once_connected() {
     let (base, mut conns) = gateway().await;

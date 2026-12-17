@@ -49,7 +49,7 @@ fn messages_are_sent_and_received_in_order_once() {
     // Shown at once, as written (trimmed), by you.
     let shown = h.messages().outgoing_message(local).cloned().unwrap();
     assert_eq!(
-        (shown.text.as_str(), shown.author, shown.delivery),
+        (shown.body.text(), shown.author, shown.delivery),
         ("hello", ada(), Delivery::Sending)
     );
     assert!(h.heard(Topic::Messages(general)) > 0);

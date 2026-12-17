@@ -1,12 +1,12 @@
 //! Your messages on their way (slice 6.3).
 
-use kizuna_client_core::backend::{ApiError, ErrorCode};
+use kizuna_client_core::backend::{ApiError, ErrorCode, Refusal, SendOptions};
 
 use super::*;
 
 fn outgoing(s: &Messages, channel: &str) -> Vec<(String, Delivery)> {
     s.outgoing(ch(channel))
-        .map(|o| (o.text.clone(), o.delivery.clone()))
+        .map(|o| (o.body.text().to_owned(), o.delivery.clone()))
         .collect()
 }
 
@@ -166,7 +166,7 @@ fn a_failed_send_is_retried_under_its_command_or_discarded() {
     s.take_changed();
     assert_eq!(
         s.retry(first)
-            .map(|o| (o.command_id(), o.channel, o.text.clone())),
+            .map(|o| (o.command_id(), o.channel, o.body.text().to_owned())),
         Some((Some(7), ch("general"), "one".to_owned()))
     );
     assert_eq!(outgoing(&s, "general")[0].1, Delivery::Sending);
@@ -270,4 +270,45 @@ fn a_waiting_send_shows_then_goes_as_its_command() {
     s.replied(9, &sent("m1", 1));
     assert_eq!(seqs(&s, "general"), [1]);
     assert!(s.outgoing(ch("general")).next().is_none());
+}
+
+/// O4, F-C31: a send carries its render form, built once when written and
+/// kept as the message's when it lands; one kept from an earlier run that
+/// can't go by itself shows failed.
+#[test]
+fn a_send_s_form_is_built_once_and_a_kept_one_can_show_not_sent() {
+    let c = Channel {
+        name: "general",
+        last: 0,
+    };
+    let (mut s, _) = opened(&c);
+    let local = s.asked_send(7, ch("general"), "hi <!here>".into(), me(), 1);
+    let form = s.outgoing_message(local).unwrap().body.shared_form();
+    assert_eq!(form.mentions().count(), 1, "the token is a mention");
+    s.replied(7, &sent("m1", 1));
+    let MessageKind::Text(body) = &s.get(ch("general"))[0].kind else {
+        panic!("a text message")
+    };
+    assert!(
+        std::sync::Arc::ptr_eq(&body.shared_form(), &form),
+        "not built again"
+    );
+
+    let kept = s.asked_send_with(
+        None,
+        ch("general"),
+        "kept".into(),
+        SendOptions::default(),
+        me(),
+        2,
+    );
+    let why = BackendError::Refused(Refusal::NotConnected);
+    assert!(!s.not_sent(local, why.clone()), "not one of yours now");
+    assert!(s.not_sent(kept, why.clone()));
+    assert_eq!(
+        outgoing(&s, "general"),
+        [("kept".to_owned(), Delivery::Failed(why))]
+    );
+    assert_eq!(s.all_outgoing().len(), 1);
+    assert!(s.discard(kept));
 }

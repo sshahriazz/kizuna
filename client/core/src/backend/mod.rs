@@ -95,6 +95,17 @@ pub use tokio::sync::Notify;
 /// Names a command; its [`Event::Reply`] carries the same id.
 pub type CommandId = u64;
 
+/// How long the server keeps a command's idempotency key (the envelope
+/// contract's): a kept send older than this may run twice if sent again.
+pub use kizuna_contract_envelope::IDEMPOTENCY_WINDOW_HOURS;
+
+/// The idempotency key a command goes with on the wire: the server runs a
+/// mutation once per (person, key), for [`IDEMPOTENCY_WINDOW_HOURS`]. The live connection's are its run's random prefix
+/// and the command's id (`kizuna_client_protocol`); the outbox keeps a
+/// send's across quitting, to send it again under it (O4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct IdempotencyKey(pub [u8; 16]);
+
 /// Why a command can't be sent again ([`Backend::resend`] of an id the
 /// backend never sent).
 pub const NOT_RESENT: &str = "That can't be sent again. Write it again.";
@@ -158,6 +169,23 @@ pub trait Backend {
     /// `id`. An `id` this backend never sent is answered with an error
     /// ([`NOT_RESENT`]); one still on its way is left to its first answer.
     fn resend(&mut self, id: CommandId, command: Command, now: Moment);
+
+    /// The idempotency key command `id` goes with, to keep with a send
+    /// across quitting (O4). `None`: this backend doesn't name its keys
+    /// (the simulation, whose runs share nothing), or never sent `id`.
+    fn key(&self, _id: CommandId) -> Option<IdempotencyKey> {
+        None
+    }
+
+    /// Sends `command` under `key`, the key an earlier run of the app sent
+    /// it with (O4), as a new command of this run: a server that did it
+    /// already answers with that first result. Otherwise as
+    /// [`Backend::send`]; [`Backend::resend`] of the id keeps `key`. A
+    /// backend that names its keys ([`Backend::key`]) must keep `key`:
+    /// this default, for one that doesn't, sends it as a new command.
+    fn send_keyed(&mut self, command: Command, _key: IdempotencyKey, now: Moment) -> CommandId {
+        self.send(command, now)
+    }
 
     /// What happened up to `now`, oldest first. A live backend keeps a
     /// bounded number of events between polls: past it, pushes are left

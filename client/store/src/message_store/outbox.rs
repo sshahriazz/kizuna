@@ -2,13 +2,17 @@
 //! sending or queued; the reply makes each the real message, a refusal
 //! keeps it failed for Retry or discarding. One held for review (10.4)
 //! waits until a moderator decides: approved, it arrives as a message;
-//! rejected, it stays with why until discarded.
+//! rejected, it stays with why until discarded. Each carries its words'
+//! render form, built once when it is written (F-C31), which becomes the
+//! message's when it lands. The engine keeps them across quitting (O4)
+//! and shows them again ([`Messages::not_sent`] for those that can't go
+//! by themselves).
 
 use std::fmt;
 
 use kizuna_client_core::backend::{
-    BackendError, ChannelId, ChatMessage, CommandId, HeldId, HeldMessage, HeldStatus, MessageId,
-    MessageKind, MessagingReply, PersonId, Reply, SendOptions,
+    BackendError, Body, ChannelId, ChatMessage, CommandId, HeldId, HeldMessage, HeldStatus,
+    MessageId, MessageKind, MessagingReply, PersonId, Reply, SendOptions,
 };
 
 use super::Messages;
@@ -38,9 +42,10 @@ pub struct Outgoing {
     /// Its id here until the server gives it one; never a server id.
     pub local_id: LocalId,
     pub channel: ChannelId,
-    /// As it is sent (checked with
-    /// [`messages::body`](kizuna_client_core::backend::messages::body)).
-    pub text: String,
+    /// As it is sent ([`Body::text`], checked with
+    /// [`messages::body`](kizuna_client_core::backend::messages::body)),
+    /// with its render form built once, when it was written (F-C31).
+    pub body: Body,
     /// A reply, a thread copy or a new forum post (C22).
     pub options: SendOptions,
     /// The signed-in person.
@@ -141,7 +146,7 @@ impl Messages {
         self.outbox.push(Outgoing {
             local_id,
             channel,
-            text,
+            body: Body::plain(text),
             options,
             author,
             written_at_ms,
@@ -153,6 +158,31 @@ impl Messages {
             .or_default()
             .push(MessageKey::Local(local_id));
         local_id
+    }
+
+    /// Your message `local_id`, kept from an earlier run of the app (O4)
+    /// and shown again ([`Messages::asked_send_with`] with no command),
+    /// can't go by itself: it shows failed with `why`, for Retry or
+    /// discarding. False if it isn't one waiting.
+    pub fn not_sent(&mut self, local_id: LocalId, why: BackendError) -> bool {
+        let Some(o) = self
+            .outbox
+            .iter_mut()
+            .find(|o| o.local_id == local_id && o.command.is_none())
+        else {
+            return false;
+        };
+        o.delivery = Delivery::Failed(why);
+        self.changed.entry(o.channel).or_default();
+        true
+    }
+
+    /// Every message of yours the server doesn't have yet (on its way,
+    /// failed, held or rejected), in the order written: what the engine
+    /// keeps across quitting (O4).
+    #[must_use]
+    pub fn all_outgoing(&self) -> &[Outgoing] {
+        &self.outbox
     }
 
     /// `author` wrote `text` (checked) to `channel`, and it waits to be
@@ -210,7 +240,7 @@ impl Messages {
     /// Retry: failed message `local_id` goes again, under its command (the
     /// same idempotency key); it shows sending, and is handed back for the
     /// caller to send again ([`Outgoing::command_id`], its channel and
-    /// text), or `None` if it isn't a failed one. The command itself is the
+    /// body), or `None` if it isn't a failed one. The command itself is the
     /// caller's to build (the engine's `requests`).
     pub fn retry(&mut self, local_id: LocalId) -> Option<&Outgoing> {
         let o = self
@@ -274,7 +304,8 @@ impl Messages {
                     *id,
                     *seq,
                     out.author,
-                    MessageKind::Text(out.text.into()),
+                    // The form built when it was written, shared.
+                    MessageKind::Text(out.body),
                     *created_at_ms,
                 );
                 m.reply_to = out.options.reply_to;

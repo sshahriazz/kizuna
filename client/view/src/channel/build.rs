@@ -122,8 +122,9 @@ fn message(m: &ChatMessage, key: RowKey, first: bool, cx: &Context<'_>) -> Chann
     ChannelRow::Message(Arc::new(row))
 }
 
-/// A message of yours on its way (or failed): as written, with where it
-/// is (§9.6's pending, failed and queued rows).
+/// A message of yours on its way (or failed): as written, formatted and
+/// with its mentions as a sent one's (the form built when it was written,
+/// F-C31), with where it is (§9.6's pending, failed and queued rows).
 fn local(o: &Outgoing, first: bool, cx: &Context<'_>) -> MessageRow {
     let state = match &o.delivery {
         Delivery::Sending => SendState::Sending,
@@ -134,7 +135,7 @@ fn local(o: &Outgoing, first: bool, cx: &Context<'_>) -> MessageRow {
         Delivery::Held(_) => SendState::Held,
         Delivery::Rejected(why) => SendState::Rejected { why: why.clone() },
     };
-    let spoken = words::one_line(&o.text, words::SPOKEN_MAX);
+    let spoken = line_of(o.body.form(), cx, words::SPOKEN_MAX);
     let mut row = MessageRow {
         key: RowKey::Local(o.local_id),
         id: None,
@@ -142,8 +143,8 @@ fn local(o: &Outgoing, first: bool, cx: &Context<'_>) -> MessageRow {
         author: cx.face(o.author),
         first_in_group: first,
         time: time(o.written_at_ms, cx),
-        content: Content::Plain(o.text.clone()),
-        mentions: Vec::new(),
+        content: Content::Form(o.body.shared_form()),
+        mentions: mentions_in(o.body.form(), cx),
         edited: None,
         reply: o.options.reply_to.map(|to| reply_quote(to, cx)),
         link_cards: Vec::new(),

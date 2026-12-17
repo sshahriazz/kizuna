@@ -26,7 +26,13 @@ fn yours_shows_at_once_and_keeps_its_key_once_sent() {
     let row = chat.row(key);
     assert_eq!(row.state, SendState::Sending);
     assert_eq!((row.id, row.local), (None, Some(local)));
-    assert_eq!(row.content, Content::Plain("hello".into()));
+    let Content::Form(form) = &row.content else {
+        panic!("formatted as sent ones are")
+    };
+    assert_eq!(
+        **form,
+        *kizuna_client_core::backend::Body::plain("hello").form()
+    );
     assert_eq!(row.author.name, "Ada");
     assert!(row.author.you && row.first_in_group && !row.actions);
     let at = chat.at(key);
@@ -146,4 +152,18 @@ fn several_on_their_way_keep_the_order_written() {
     let tail = &keys[keys.len() - 2..];
     assert_eq!(tail, [RowKey::Local(first), RowKey::Local(second)]);
     assert!(!chat.row(RowKey::Local(second)).first_in_group);
+}
+
+/// F-S3 (4), F-C31: yours on their way show their mentions by name, as a
+/// sent message's do, never the raw token.
+#[test]
+fn yours_on_their_way_show_their_mentions_by_name() {
+    let mut chat = chat();
+    let (local, _) = chat.send(&format!("thanks <@{}>", mei()));
+    chat.refresh();
+    let row = chat.row(RowKey::Local(local));
+    assert_eq!(row.state, SendState::Sending);
+    let names: Vec<&str> = row.mentions.iter().map(|m| m.words.as_str()).collect();
+    assert_eq!(names, ["@Mei Chen"]);
+    assert!(!row.a11y_label.contains("<@"), "{}", row.a11y_label);
 }

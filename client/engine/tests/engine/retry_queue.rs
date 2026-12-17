@@ -214,7 +214,7 @@ fn two_sends_to_one_channel_stay_in_order() {
     let texts: Vec<String> = e
         .messages()
         .outgoing(ch("general"))
-        .map(|o| o.text.clone())
+        .map(|o| o.body.text().to_owned())
         .collect();
     assert_eq!(texts, ["one", "two"], "shown in the order written");
 

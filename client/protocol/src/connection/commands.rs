@@ -2,7 +2,7 @@
 //! the outbox; at most [`MAX_UNANSWERED`](super::MAX_UNANSWERED) of them
 //! unanswered, and one more refused at once (C11).
 
-use kizuna_client_core::backend::{Command, CommandId, Event, Refusal};
+use kizuna_client_core::backend::{Command, CommandId, Event, IdempotencyKey, Refusal};
 use kizuna_contract_envelope::Frame;
 
 use super::{Connection, Phase};
@@ -41,11 +41,28 @@ impl Connection {
         self.send(id, command);
     }
 
+    /// Command `id` under `key`, the key an earlier run of the app sent it
+    /// with (O4): as [`Connection::send`] otherwise, and
+    /// [`Connection::resend`] of `id` keeps `key`.
+    pub fn send_keyed(&mut self, id: CommandId, key: IdempotencyKey, command: Command) {
+        self.keep_key(id, key);
+        self.send(id, command);
+    }
+
+    /// Command `id` goes under `key` whenever it goes (O4): a new
+    /// connection told what one before it sent under an earlier run's key
+    /// (the live backend's restart after a panic, O6).
+    pub fn keep_key(&mut self, id: CommandId, key: IdempotencyKey) {
+        self.keys.insert(id, key);
+    }
+
     /// Command `id` on the wire, with its idempotency key.
     pub(super) fn command_frame(&self, id: CommandId, command: &Command) -> Frame {
-        let mut key = self.key_prefix.to_vec();
-        key.extend_from_slice(&id.to_be_bytes());
-        wire::command_frame(id, Some(key), command)
+        let key = match self.keys.get(&id) {
+            Some(kept) => *kept,
+            None => idempotency_key(self.key_prefix, id),
+        };
+        wire::command_frame(id, Some(key.0.to_vec()), command)
     }
 
     /// Lifts or lowers [`MAX_UNANSWERED`](super::MAX_UNANSWERED) (tests).
@@ -79,5 +96,17 @@ impl Connection {
         for id in ids {
             self.refuse(id);
         }
+        self.keys.clear();
     }
+}
+
+/// The idempotency key command `id` goes with in a run whose random
+/// prefix is `prefix`: the prefix, then the id (big-endian).
+#[must_use]
+pub fn idempotency_key(prefix: [u8; 8], id: CommandId) -> IdempotencyKey {
+    let mut key = [0; 16];
+    let (head, tail) = key.split_at_mut(8);
+    head.copy_from_slice(&prefix);
+    tail.copy_from_slice(&id.to_be_bytes());
+    IdempotencyKey(key)
 }

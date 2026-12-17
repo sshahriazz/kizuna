@@ -152,6 +152,44 @@ fn writes_to_a_socket_that_broke_are_dropped() {
     assert_eq!(ids(&rig.admit()), [1, 2]);
 }
 
+/// O4: a send kept from an earlier run goes under that run's key, and
+/// again under it after a drop and on Retry; the rest keep this run's.
+#[test]
+fn a_kept_send_goes_under_its_earlier_key() {
+    let mut rig = Rig::new();
+    let earlier = kizuna_client_core::backend::IdempotencyKey([9; 16]);
+    rig.conn.send_keyed(1, earlier, send_message());
+    rig.send(2, Command::Ping);
+    let welcomed = rig.admit();
+    let sent = commands(&welcomed);
+    assert_eq!(ids(&welcomed), [1, 2]);
+    assert_eq!(sent[0].idempotency_key, [9; 16], "the earlier run's key");
+    assert_eq!(sent[1].idempotency_key, key(2), "this run's");
+    assert_eq!(
+        crate::connection::idempotency_key(KEY_PREFIX, 2).0.to_vec(),
+        key(2)
+    );
+
+    rig.lose();
+    rig.wake();
+    let again = commands(&rig.admit());
+    assert_eq!(again[0].idempotency_key, [9; 16], "again after a drop");
+
+    let unavailable = Error {
+        code: ErrorCode::Unavailable.into(),
+        message: "The server couldn't take it just now.".to_owned(),
+        retry_after_ms: 0,
+        error_id: "e".to_owned(),
+    };
+    rig.say(Body::Reply(WireReply {
+        req_id: 1,
+        result: Some(reply::Result::Error(unavailable)),
+    }));
+    rig.conn.resend(1, send_message());
+    let retried = commands(&rig.take());
+    assert_eq!(retried[0].idempotency_key, [9; 16], "Retry keeps it");
+}
+
 #[test]
 fn after_stop_nothing_is_sent_or_timed() {
     let mut rig = Rig::new();

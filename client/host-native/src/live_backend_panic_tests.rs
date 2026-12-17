@@ -142,6 +142,40 @@ async fn commands_on_their_way_or_sent_meanwhile_go_once_with_their_keys() {
     assert_eq!(replies(&seen, answered), 0, "{seen:?}");
 }
 
+/// O4 with O6: a send kept from an earlier run of the app goes again
+/// after a panic under its earlier key, and so does its Retry.
+#[tokio::test]
+async fn a_kept_send_keeps_its_earlier_key_through_a_panic() {
+    let (base, mut conns) = gateway().await;
+    let mut backend = LiveBackend::start(&base).unwrap();
+    let mut ws = accept(&mut conns).await;
+    admit(&mut ws, HB).await;
+    until(&mut backend, connected).await;
+    let earlier = IdempotencyKey([9; 16]);
+    let kept = backend.send_keyed(Command::Ping, earlier, at_now());
+    assert_eq!(read_command(&mut ws).await.idempotency_key, [9; 16]);
+
+    backend.panic_thread();
+    let mut again = accept(&mut conns).await;
+    admit(&mut again, HB).await;
+    let resent = read_command(&mut again).await;
+    assert_eq!((resent.req_id, resent.idempotency_key), (kept, vec![9; 16]));
+    write(&mut again, ok(kept)).await;
+    until(&mut backend, |e| *e == Event::Reply(kept, Ok(Reply::Pong))).await;
+
+    // Answered, then the thread restarts again: Retry keeps the key.
+    backend.panic_thread();
+    let mut third = accept(&mut conns).await;
+    admit(&mut third, HB).await;
+    until(&mut backend, connected).await;
+    backend.resend(kept, Command::Ping, at_now());
+    let retried = read_command(&mut third).await;
+    assert_eq!(
+        (retried.req_id, retried.idempotency_key),
+        (kept, vec![9; 16])
+    );
+}
+
 #[tokio::test]
 async fn rapid_panics_stop_at_the_bound_until_retry() {
     let (base, mut conns) = gateway().await;

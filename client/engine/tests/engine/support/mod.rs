@@ -9,14 +9,14 @@ mod host;
 mod wire;
 
 use std::cell::RefCell;
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::rc::Rc;
 
 pub use std::time::Duration;
 
 pub use kizuna_client_core::backend::{
-    Backend, ChannelHead, ChannelId, ChatMessage, Command, CommandId, Event, Id, Lifecycle,
-    MessageKind, Moment, PersonId, ServerInfo, SessionStart, Status,
+    Backend, ChannelHead, ChannelId, ChatMessage, Command, CommandId, Event, Id, IdempotencyKey,
+    Lifecycle, MessageKind, Moment, PersonId, ServerInfo, SessionStart, Status,
 };
 use kizuna_client_core::sign_in::Principal;
 pub use kizuna_client_core::vault::StoredSession;
@@ -42,6 +42,10 @@ pub struct Seen {
     pub session: Option<Option<String>>,
     /// `lifecycle` calls, in order.
     pub lifecycle: Vec<Lifecycle>,
+    /// This run's key prefix: each command's key is it and the id.
+    prefix: [u8; 8],
+    /// The key each command went with (O4).
+    keys: BTreeMap<CommandId, IdempotencyKey>,
 }
 
 /// A backend that only does what the test says (shared with the test).
@@ -59,7 +63,21 @@ impl Script {
             retries: 0,
             session: None,
             lifecycle: Vec::new(),
+            prefix: [0; 8],
+            keys: BTreeMap::new(),
         })))
+    }
+
+    /// A backend for another run of the app: its keys start `prefix`.
+    pub fn run(status: Status, prefix: u8) -> Self {
+        let script = Self::new(status);
+        script.0.borrow_mut().prefix = [prefix; 8];
+        script
+    }
+
+    /// The key command `id` went with.
+    pub fn key_of(&self, id: CommandId) -> Option<IdempotencyKey> {
+        self.0.borrow().keys.get(&id).copied()
     }
 
     /// The next poll returns `event` (after those queued before it).
@@ -82,7 +100,21 @@ impl Backend for Script {
         let mut seen = self.0.borrow_mut();
         seen.last_id += 1;
         let id = seen.last_id;
+        let mut key = [0; 16];
+        key[..8].copy_from_slice(&seen.prefix);
+        key[8..].copy_from_slice(&id.to_be_bytes());
+        seen.keys.insert(id, IdempotencyKey(key));
         seen.sent.push((id, command));
+        id
+    }
+
+    fn key(&self, id: CommandId) -> Option<IdempotencyKey> {
+        self.key_of(id)
+    }
+
+    fn send_keyed(&mut self, command: Command, key: IdempotencyKey, now: Moment) -> CommandId {
+        let id = self.send(command, now);
+        self.0.borrow_mut().keys.insert(id, key);
         id
     }
 

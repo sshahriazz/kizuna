@@ -2,7 +2,8 @@
 //! no window. One test binary.
 //!
 //! - **Scripted** (`access`, `account`, `compliance`, `conversation`,
-//!   `directory`, `events`, `identity`, `intents`, `lifecycle`, `media`,
+//!   `directory`, `events`, `identity`, `intents`, `kept_outbox`,
+//!   `lifecycle`, `media`,
 //!   `messaging`, `readstate`, `retry`, `retry_kinds`, `retry_queue`,
 //!   `revisions`, `sending`, `settings`): a
 //!   scripted backend records what the engine sends and hands it the
@@ -39,6 +40,8 @@ mod events;
 mod identity;
 #[cfg(test)]
 mod intents;
+#[cfg(test)]
+mod kept_outbox;
 #[cfg(test)]
 mod lifecycle;
 #[cfg(test)]

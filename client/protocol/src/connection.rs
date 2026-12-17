@@ -19,7 +19,8 @@
 //!   wait.
 //! - **Outbox:** commands sent while not connected are `Queued` and go out
 //!   once it is; commands without an answer when the connection dropped go
-//!   again, with the same idempotency key (the run's prefix ‖ the id). At
+//!   again, with the same idempotency key (the run's prefix ‖ the id; a
+//!   send kept from an earlier run keeps that run's, O4). At
 //!   most [`MAX_UNANSWERED`] wait or are on their way: one more is refused
 //!   at once, never queued (C11).
 //! - **Retry** ([`Connection::resend`], slice 6.3): a command the server
@@ -52,10 +53,13 @@ use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
 use std::time::Duration;
 
-use kizuna_client_core::backend::{Command, CommandId, Event, SignedOutReason, Status};
+use kizuna_client_core::backend::{
+    Command, CommandId, Event, IdempotencyKey, SignedOutReason, Status,
+};
 use kizuna_client_core::time::Moment;
 use kizuna_contract_envelope::{Frame, encode};
 
+pub use self::commands::idempotency_key;
 use self::jitter::Jitter;
 pub use self::jitter::{BACKOFF_BASE, BACKOFF_MAX, backoff_ceiling};
 pub use self::lifecycle::CHECK_TIMEOUT;
@@ -192,6 +196,8 @@ pub struct Connection {
     /// The session the next `Hello` asks to resume. Secret.
     resume: resume::Resume,
     key_prefix: [u8; 8],
+    /// Commands sent under an earlier run's key (O4), by id.
+    keys: BTreeMap<CommandId, IdempotencyKey>,
     jitter: Jitter,
     /// The last socket asked for.
     last_socket: u64,
@@ -232,6 +238,7 @@ impl Connection {
             max_unanswered: MAX_UNANSWERED,
             resume: resume::Resume::default(),
             key_prefix: entropy.key_prefix,
+            keys: BTreeMap::new(),
             jitter: Jitter::new(entropy.jitter_seed),
             last_socket: 0,
             out: VecDeque::new(),

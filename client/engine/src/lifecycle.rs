@@ -14,9 +14,9 @@
 //! sleeping app never wakes itself; waking polls, and what came due
 //! meanwhile happens then.
 
-use kizuna_client_core::backend::{Lifecycle, Moment};
+use kizuna_client_core::backend::{Lifecycle, Moment, Simulation};
 
-use crate::{Engine, Outcome};
+use crate::{Engine, Outcome, Topic};
 
 impl Engine {
     /// [`crate::Intent::Lifecycle`].
@@ -32,6 +32,20 @@ impl Engine {
             Lifecycle::NetworkChanged => {}
         }
         self.backend.lifecycle(change, now);
+        Outcome::Done
+    }
+
+    /// Developer → Network ([`crate::Intent::Simulate`]).
+    pub(crate) fn simulate(&mut self, simulation: Simulation, now: Moment) -> Outcome {
+        if !self.backend.simulate(simulation, now) {
+            return Outcome::Unchanged;
+        }
+        if let Simulation::Network(network) = simulation
+            && network != self.network
+        {
+            self.network = network;
+            self.topics.mark(Topic::Connection);
+        }
         Outcome::Done
     }
 

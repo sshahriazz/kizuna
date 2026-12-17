@@ -44,10 +44,11 @@ enum Woken {
 
 impl<'k> Driver<'k> {
     /// A new connection as `kept` says (its address, this build, the
-    /// session, the keys' prefix); it starts opening when [`Driver::run`]
-    /// does. The commands a connection before it took and never answered
-    /// (it panicked) wait in its outbox and go once it is up, with the
-    /// keys they had, as after a drop.
+    /// session, the keys' prefix and the keys kept from an earlier run of
+    /// the app, O4); it starts opening when [`Driver::run`] does. The
+    /// commands a connection before it took and never answered (it
+    /// panicked) wait in its outbox and go once it is up, with the keys
+    /// they had, as after a drop.
     pub(super) fn new(kept: &'k mut Kept) -> Self {
         let clock = HostClock::new();
         let entropy = Entropy {
@@ -60,6 +61,9 @@ impl<'k> Driver<'k> {
             entropy,
             clock.now(),
         );
+        for (id, key) in &kept.keys {
+            connection.keep_key(*id, *key);
+        }
         for (id, command) in &kept.unanswered {
             connection.send(*id, command.clone());
         }
@@ -107,6 +111,11 @@ impl<'k> Driver<'k> {
             Woken::App(Some(ToConn::Send(id, command))) => {
                 self.kept.take(id, &command);
                 connection.send(id, command);
+            }
+            Woken::App(Some(ToConn::SendKeyed(id, key, command))) => {
+                self.kept.keys.insert(id, key);
+                self.kept.take(id, &command);
+                connection.send_keyed(id, key, command);
             }
             Woken::App(Some(ToConn::Resend(id, command))) => {
                 self.kept.take(id, &command);

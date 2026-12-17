@@ -33,7 +33,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::{Duration, Instant};
 
-use kizuna_client_core::backend::{Command, CommandId, Event, Refusal, Status};
+use kizuna_client_core::backend::{Command, CommandId, Event, IdempotencyKey, Refusal, Status};
 use kizuna_client_protocol::connection::{MAX_UNANSWERED, backoff_ceiling};
 use kizuna_client_protocol::wire::ClientInfo;
 use tokio::runtime::Runtime;
@@ -71,6 +71,10 @@ pub(super) struct Kept {
     /// With a command's id, its idempotency key: one per backend, so a
     /// command that goes again after a restart has the key it had.
     pub(super) key_prefix: [u8; 8],
+    /// The commands sent under an earlier run's key (O4), which a new
+    /// connection keeps too, Retry included. At most a kept outbox's worth
+    /// a run.
+    pub(super) keys: BTreeMap<CommandId, IdempotencyKey>,
     /// Commands handed to a connection and not answered yet (a copy: the
     /// connection holds its own), so a new one can send them after a
     /// panic. At most `MAX_UNANSWERED`, as the connection holds.
@@ -190,6 +194,11 @@ impl Supervisor {
                     return Some(());
                 }
                 ToConn::Send(id, command) | ToConn::Resend(id, command) => {
+                    self.hold(id, command);
+                }
+                // Its earlier run's key is kept for the next connection.
+                ToConn::SendKeyed(id, key, command) => {
+                    self.kept.keys.insert(id, key);
                     self.hold(id, command);
                 }
                 ToConn::Session(token) => self.signed_in_as(token),
