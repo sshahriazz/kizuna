@@ -8,7 +8,8 @@
 //! tabular). Every tab has the same weight, so selecting one never shifts the others: the
 //! colour and the bar carry the choice. The selected tab's bar is `line-selected` in
 //! `accent-solid` along its bottom edge, as wide as the tab less its padding. Under the pointer
-//! a tab takes the `bg-hover` layer (`radius-sm`) and its label turns `text-primary`.
+//! a tab takes the `bg-hover` layer (`radius-sm`) and its label turns `text-primary`; pressed,
+//! `bg-pressed`, but the selected tab keeps `bg-hover`, where its bar keeps 3:1 (K25).
 //!
 //! One Tab stop (§11.2): ← → move and select (wrapping, as WAI-ARIA's tabs), Home and End jump
 //! to the ends; a disabled tab is reached so it can be read, but isn't selected (§10.3). The bar
@@ -216,7 +217,7 @@ fn one(
                 el.px(theme.space.s3)
             }
         });
-    let layers = style::option(at.selected, &theme);
+    let layers = style::tab(at.selected, &theme);
     let mut press = Press::default()
         .disabled(tab.disabled)
         .selected(at.selected)

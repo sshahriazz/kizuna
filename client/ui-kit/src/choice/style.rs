@@ -9,14 +9,21 @@ use crate::press::{Layers, Look, Paint};
 use crate::traits::ToggleState;
 
 /// A checkbox's box or a radio's circle: `bg-sunken` with a `border-control` edge; checked,
-/// mixed or chosen, `accent-solid`. Under the pointer an empty box takes the `bg-hover` layer
-/// and a filled one turns `accent-solid-hover`; pressed, `bg-pressed` or `accent-solid-hover`.
-/// Disabled: `bg-control` with a `border-subtle` edge.
+/// mixed or chosen, `accent-solid`. Under the pointer, and pressed (as hover), an empty box's
+/// fill is `bg-hover` laid on the surface in its `bg-sunken`'s place, as an off switch's track
+/// (contrast decides, §10.3: `border-control` keeps 3:1 on it, and over `bg-sunken` the hover
+/// and pressed layers drop it under 3:1 in light themes, K25); a filled one turns
+/// `accent-solid-hover`. Disabled: `bg-control` with a `border-subtle` edge.
 #[must_use]
 pub fn mark_box(value: ToggleState, theme: &Theme) -> Layers {
     let c = &theme.colors;
     let filled = value != ToggleState::Off;
     let solid = |fill: Hsla| Paint::CLEAR.fill(fill).edge(fill);
+    let hover = if filled {
+        solid(c.accent_solid_hover)
+    } else {
+        Paint::CLEAR.fill(c.bg_hover).replacing()
+    };
     Layers {
         style: Paint::CLEAR.fill(c.bg_sunken).edge(c.border_control),
         value: if filled {
@@ -24,17 +31,27 @@ pub fn mark_box(value: ToggleState, theme: &Theme) -> Layers {
         } else {
             Paint::CLEAR
         },
-        hover: if filled {
-            solid(c.accent_solid_hover)
-        } else {
-            Paint::CLEAR.fill(c.bg_hover)
-        },
-        pressed: if filled {
-            solid(c.accent_solid_hover)
-        } else {
-            Paint::CLEAR.fill(c.bg_pressed)
-        },
+        hover,
+        pressed: hover,
         disabled: Paint::CLEAR.fill(c.bg_control).edge(c.border_subtle),
+    }
+}
+
+/// A box in a cell that shows the pointer itself (the permission matrix's, whose cell takes
+/// the `bg-hover` layer): an empty box keeps its `bg-sunken` under the pointer and pressed, as
+/// a layer of its own on the cell's falls under 3:1 against `border-control` in light themes
+/// (contrast decides, §10.3; K25). A filled one is as [`mark_box`].
+#[must_use]
+pub fn mark_in_cell(value: ToggleState, theme: &Theme) -> Layers {
+    let layers = mark_box(value, theme);
+    if value == ToggleState::Off {
+        Layers {
+            hover: Paint::CLEAR,
+            pressed: Paint::CLEAR,
+            ..layers
+        }
+    } else {
+        layers
     }
 }
 
@@ -110,6 +127,23 @@ pub fn mix(from: &Look, to: &Look, t: f32) -> Look {
     }
 }
 
+/// A tab: an [`option`], but the selected tab keeps the `bg-hover` layer while pressed, as a
+/// destructive menu row and the calendar's today do (contrast decides, §10.3): its bar
+/// (`accent-solid`) keeps 3:1 against `bg-hover` on the page, and over `bg-pressed` falls under
+/// it in one identity's light theme (K25).
+#[must_use]
+pub fn tab(selected: bool, theme: &Theme) -> Layers {
+    let layers = option(selected, theme);
+    if selected {
+        Layers {
+            pressed: Paint::CLEAR.fill(theme.colors.bg_hover),
+            ..layers
+        }
+    } else {
+        layers
+    }
+}
+
 /// A segmented control's option or a tab: its label `text-secondary`, `text-primary` when
 /// chosen or under the pointer, on the `bg-hover` layer (pressed: `bg-pressed`); disabled,
 /// `text-disabled`. The segmented plate and the tab's bar are drawn beside it.
@@ -146,7 +180,6 @@ pub fn row(theme: &Theme) -> Layers {
 mod tests {
     use super::*;
     use crate::press::Status;
-    use crate::theme::over;
     use crate::tokens::{Density, Identity, Variant};
 
     fn themes() -> impl Iterator<Item = Theme> {
@@ -164,8 +197,16 @@ mod tests {
             let off = mark_box(ToggleState::Off, &theme).resolve(Status::Ready, &theme);
             assert_eq!(off.rest.fill, Some(c.bg_sunken));
             assert_eq!(off.rest.edge, Some(c.border_control));
-            let hover = off.hover.and_then(|l| l.fill);
-            assert_eq!(hover, Some(over(Some(c.bg_sunken), c.bg_hover)), "a layer");
+            assert_eq!(
+                off.hover.and_then(|l| l.fill),
+                Some(c.bg_hover),
+                "bg-hover in bg-sunken's place, laid on the surface"
+            );
+            assert_eq!(
+                off.pressed.and_then(|l| l.fill),
+                Some(c.bg_hover),
+                "as hover"
+            );
             for value in [ToggleState::On, ToggleState::Indeterminate] {
                 let on = mark_box(value, &theme).resolve(Status::Ready, &theme);
                 assert_eq!(on.rest.fill, Some(c.accent_solid));
@@ -176,6 +217,19 @@ mod tests {
                 assert_eq!(off.rest.edge, Some(c.border_subtle));
                 assert!(off.hover.is_none() && off.focus.is_none());
             }
+            let cell = mark_in_cell(ToggleState::Off, &theme).resolve(Status::Ready, &theme);
+            for look in [cell.hover, cell.pressed] {
+                assert_eq!(
+                    look.and_then(|l| l.fill),
+                    Some(c.bg_sunken),
+                    "the cell shows it"
+                );
+            }
+            let ticked = mark_in_cell(ToggleState::On, &theme).resolve(Status::Ready, &theme);
+            assert_eq!(
+                ticked.hover.and_then(|l| l.fill),
+                Some(c.accent_solid_hover)
+            );
             let focused = off.focus.unwrap_or_default();
             assert!(focused.ring);
             assert_eq!(focused.edge, Some(c.focus_ring), "the box's edge rings");
@@ -226,6 +280,20 @@ mod tests {
             assert_eq!(chosen.rest.content, Some(c.text_primary));
             let off = option(true, &theme).resolve(Status::Disabled, &theme);
             assert_eq!(off.rest.content, Some(c.text_disabled));
+            let pressed = |l: &Layers| l.resolve(Status::Ready, &theme).pressed;
+            let fill = |p: Option<Look>| p.and_then(|l| l.fill);
+            let selected = tab(true, &theme);
+            assert_eq!(
+                fill(pressed(&selected)),
+                fill(selected.resolve(Status::Ready, &theme).hover),
+                "a selected tab keeps bg-hover pressed"
+            );
+            let other = tab(false, &theme);
+            assert_eq!(fill(pressed(&other)), fill(pressed(&option(false, &theme))));
+            assert_ne!(
+                fill(pressed(&other)),
+                fill(other.resolve(Status::Ready, &theme).hover)
+            );
             let row = row(&theme).resolve(Status::Ready, &theme);
             assert_eq!((row.rest.fill, row.rest.edge), (None, None));
         }

@@ -33,6 +33,14 @@ pub struct Pair {
     /// Drawn see-through as well as whole (the typing dots' wave): any mix of `fg` over `bg`
     /// is allowed to be painted.
     pub faded: bool,
+    /// Where the frame shows the shape, when that is not `bg`: it is painted over this stack
+    /// but seen against `bg` beside it, so it is matched there and measured on `bg`. GPUI
+    /// paints a border after the element's fill and children, and the frame reads what lies
+    /// under the middle of each strip of it: a focused control's edge lies over its own fill
+    /// there, yet the eye sees it against the focus ring's `bg-app` halo, which the frame
+    /// doesn't list ([`ring_edge`]); a tab's bar lies over the rule along its foot, yet is
+    /// seen against the tab beside it.
+    pub over: Option<&'static str>,
 }
 
 /// Text in `fg` on `bg`.
@@ -42,6 +50,7 @@ const fn text(fg: &'static str, bg: &'static str) -> Pair {
         bg,
         kind: Some(Kind::Text),
         faded: false,
+        over: None,
     }
 }
 
@@ -52,6 +61,7 @@ const fn ui(fg: &'static str, bg: &'static str) -> Pair {
         bg,
         kind: Some(Kind::Ui),
         faded: false,
+        over: None,
     }
 }
 
@@ -62,6 +72,7 @@ const fn decor(fg: &'static str, bg: &'static str) -> Pair {
         bg,
         kind: None,
         faded: false,
+        over: None,
     }
 }
 
@@ -73,6 +84,7 @@ const fn faded(fg: &'static str, bg: &'static str) -> Pair {
         bg,
         kind: None,
         faded: true,
+        over: None,
     }
 }
 
@@ -84,7 +96,31 @@ const fn surface(bg: &'static str) -> Pair {
         bg,
         kind: None,
         faded: false,
+        over: None,
     }
+}
+
+/// A UI part in `fg`, seen against `bg` beside it but painted over `under` (see
+/// [`Pair::over`]): measured on `bg`, matched where the frame shows it.
+const fn ui_over(fg: &'static str, bg: &'static str, under: &'static str) -> Pair {
+    Pair {
+        fg,
+        bg,
+        kind: Some(Kind::Ui),
+        faded: false,
+        over: Some(under),
+    }
+}
+
+/// The edge of a control filled with `fill`, with keyboard focus: a bordered control's edge
+/// turns `focus-ring` with the ring (docs/04 §10.2). The ring is drawn inside the control as
+/// inset shadows, a `line-focus` line over a `line-halo` halo in `bg-app` (§4.1), and the edge
+/// is painted over them, so it widens the ring's line, with the halo between it and `fill`.
+/// The frame lists no shadows, so it shows the edge over `fill`; it is measured as the ring
+/// is, `focus-ring` on the `bg-app` halo (on the surface outside, each component declares the
+/// ring on its own surface).
+const fn ring_edge(fill: &'static str) -> Pair {
+    ui_over("focus-ring", PAGE, fill)
 }
 
 /// Foregrounds exempt from a minimum (docs/04 §2.3): disabled controls only.
@@ -131,8 +167,10 @@ pub const DECLARED: &[(&str, &[Pair])] = &[
             ui("border-control", "bg-sunken"),
             ui("danger-solid", PAGE),
             ui("danger-solid", "bg-sunken"),
-            // A disabled field's edge, and a quote's bar on the field.
+            // A disabled field's edge (on the page and seen from inside, on its fill), and a
+            // quote's bar on the field.
             decor("border-subtle", PAGE),
+            decor("border-subtle", "bg-sunken"),
             decor("border-strong", "bg-sunken"),
         ],
     ),
@@ -194,8 +232,9 @@ pub const DECLARED: &[(&str, &[Pair])] = &[
             // The thumb on the well, at rest (decorative, docs/04 §9.5) and hovered.
             decor("border-strong", "bg-sunken"),
             ui("text-muted", "bg-sunken"),
-            // The wells' edges.
+            // The wells' edges, on the page and seen from inside.
             decor("border-subtle", PAGE),
+            decor("border-subtle", "bg-sunken"),
         ],
     ),
     (
@@ -245,12 +284,16 @@ pub const DECLARED: &[(&str, &[Pair])] = &[
             text("text-disabled", "bg-raised"),
             // The ring of keyboard focus, inside the card.
             ui("focus-ring", "bg-raised"),
-            // The chosen edge tells the choice apart.
+            // The chosen edge tells the choice apart, on the page and on the card's own fill.
             ui("accent-solid", PAGE),
-            // The edge at rest (border-strong in high contrast), hovered, and disabled.
+            ui("accent-solid", "accent-subtle"),
+            // The edge at rest (border-strong in high contrast), hovered, and disabled, on the
+            // page and seen from inside (disabled is the header's rule's pair below).
             decor("border-edge", PAGE),
             decor("border-strong", PAGE),
             decor("border-subtle", PAGE),
+            decor("border-edge", "bg-raised"),
+            decor("border-strong", "bg-raised"),
             // The header's rule.
             decor("border-subtle", "bg-raised"),
         ],
@@ -264,10 +307,14 @@ pub const DECLARED: &[(&str, &[Pair])] = &[
             // A well's lines.
             text("text-primary", "bg-sunken"),
             text("text-secondary", "bg-sunken"),
-            // The panel's edge (border-strong in high contrast) and the well's.
+            // The panel's edge (border-strong in high contrast) and the well's, on the page and
+            // seen from inside.
             decor("border-edge", PAGE),
             decor("border-strong", PAGE),
             decor("border-subtle", PAGE),
+            decor("border-edge", "bg-raised"),
+            decor("border-strong", "bg-raised"),
+            decor("border-subtle", "bg-sunken"),
         ],
     ),
     (
@@ -283,16 +330,20 @@ pub const DECLARED: &[(&str, &[Pair])] = &[
             text("text-primary", "bg-raised"),
             text("text-muted", PAGE),
             text("text-primary", PAGE),
-            // The chip's edge (border-strong in high contrast).
+            // The chip's edge (border-strong in high contrast), on the page and seen from
+            // inside.
             decor("border-edge", PAGE),
+            decor("border-edge", "bg-raised"),
+            decor("border-strong", "bg-raised"),
         ],
     ),
     (
         "Overlay stack",
         &[
-            // The triggers: press specimens at rest on the page.
+            // The triggers: press specimens at rest on the page, their edge seen from inside.
             text("text-secondary", "bg-raised"),
             decor("border-edge", PAGE),
+            decor("border-edge", "bg-raised"),
             // The open overlay: its panel, its label and its plates.
             text("text-primary", "bg-overlay"),
             decor("border-edge", "bg-overlay"),

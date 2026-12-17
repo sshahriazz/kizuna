@@ -4,7 +4,7 @@
 //! the rest through [`super::declared`].
 
 use super::join::concat;
-use super::{PAGE, Pair, decor, text, ui};
+use super::{PAGE, Pair, decor, ring_edge, text, ui};
 
 /// Initials on every person hue (a preview's people are spread over the hues, and a person's
 /// hue comes from a hash of their ID).
@@ -16,6 +16,29 @@ pub(super) const HUES: [Pair; 7] = [
     text("text-on-avatar", "avatar-5"),
     text("text-on-avatar", "avatar-6"),
     text("text-on-avatar", "avatar-self"),
+];
+
+/// The outline (`border-strong`, `line-avatar` where the identity draws one) seen from inside
+/// a face or a workspace tile, on every hue: GPUI paints it over the fill.
+pub(super) const OUTLINES: [Pair; 7] = [
+    decor("border-strong", "avatar-1"),
+    decor("border-strong", "avatar-2"),
+    decor("border-strong", "avatar-3"),
+    decor("border-strong", "avatar-4"),
+    decor("border-strong", "avatar-5"),
+    decor("border-strong", "avatar-6"),
+    decor("border-strong", "avatar-self"),
+];
+
+/// A workspace tile's edge with keyboard focus, on every hue.
+const RINGED: [Pair; 7] = [
+    ring_edge("avatar-1"),
+    ring_edge("avatar-2"),
+    ring_edge("avatar-3"),
+    ring_edge("avatar-4"),
+    ring_edge("avatar-5"),
+    ring_edge("avatar-6"),
+    ring_edge("avatar-self"),
 ];
 
 /// Every presence mark on `bg`, a shape with its ring in `bg` (Away is a path, not a quad,
@@ -34,10 +57,11 @@ macro_rules! presence_on {
 /// The preview's frame, round every page.
 const FRAME: Pair = decor("border-subtle", PAGE);
 
-/// The avatar: the captions, the faces' initials on every hue, the outline, the block that
-/// stands for a picture while it loads, and each presence on the page.
-const AVATAR: [Pair; 15] = concat(
-    &HUES,
+/// The avatar: the captions, the faces' initials on every hue, the outline (on the page and on
+/// every hue), the block that stands for a picture while it loads, and each presence on the
+/// page.
+const AVATAR: [Pair; 22] = concat(
+    &concat::<14>(&HUES, &OUTLINES),
     &concat::<8>(
         &presence_on!(PAGE),
         &[
@@ -72,10 +96,10 @@ const STACK: [Pair; 11] = concat(
     ],
 );
 
-/// The avatar button: faces and their outline, the gutter's hover and pressed layers on the
-/// page, its presence marks, and the focus ring.
-const AVATAR_BUTTON: [Pair; 16] = concat(
-    &HUES,
+/// The avatar button: faces and their outline (on the page and on every hue), the gutter's
+/// hover and pressed layers on the page, its presence marks, and the focus ring.
+const AVATAR_BUTTON: [Pair; 23] = concat(
+    &concat::<14>(&HUES, &OUTLINES),
     &concat::<9>(
         &presence_on!(PAGE),
         &[
@@ -90,9 +114,12 @@ const AVATAR_BUTTON: [Pair; 16] = concat(
 
 /// The rail's tiles, on the rail's colour: a workspace's initials on its hue or the accent,
 /// the glyph tiles at rest, hovered and pressed, the edges and the focus ring, the badge in its
-/// ring.
-const RAIL_TILE: [Pair; 17] = concat(
-    &HUES,
+/// ring. The edges seen from inside: a workspace tile's outline on its hue (and selected, on
+/// the accent), a glyph tile's edge on its layers, and the focused edge on each fill. The badge
+/// is a child of the tile, so GPUI paints the tile's edge over it where it covers the corner
+/// (F-K25: the edge should pass under the badge).
+const RAIL_TILE: [Pair; 36] = concat(
+    &concat::<21>(&HUES, &concat::<14>(&OUTLINES, &RINGED)),
     &[
         text("text-muted", PAGE),
         text("text-on-accent", "accent-solid"),
@@ -100,7 +127,12 @@ const RAIL_TILE: [Pair; 17] = concat(
         ui("text-primary", "bg-hover@bg-rail"),
         ui("text-primary", "bg-pressed@bg-rail"),
         decor("border-strong", "bg-rail"),
+        decor("border-strong", "accent-solid"),
+        decor("border-strong", "bg-hover@bg-rail"),
+        decor("border-strong", "bg-pressed@bg-rail"),
+        decor("border-strong", "badge-bg"),
         ui("focus-ring", "bg-rail"),
+        ring_edge("accent-solid"),
         ui("badge-bg", "bg-rail"),
         text("badge-text", "badge-bg"),
         FRAME,
@@ -128,10 +160,12 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             text("info-text", "info-bg"),
             // A selected row: the neutral tag drops its fill.
             text("text-secondary", "bg-selected"),
-            // The disabled ghost button and the disabled choice card beside "Coming soon".
+            // The disabled ghost button and the disabled choice card beside "Coming soon",
+            // and the card's edge (seen from inside too).
             text("text-disabled", PAGE),
             text("text-disabled", "bg-raised"),
             decor("border-subtle", PAGE),
+            decor("border-subtle", "bg-raised"),
         ],
     ),
     (
@@ -192,6 +226,17 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             decor("border-strong", PAGE),
             ui("focus-ring", PAGE),
             decor("border-subtle", PAGE),
+            // ... seen from inside, on each fill: off and removable at rest, hovered and
+            // pressed; on at rest, and hovered or pressed; focused; disabled.
+            decor("border-edge", "bg-control@bg-app"),
+            decor("border-strong", "bg-pressed@bg-app"),
+            decor("border-strong", "bg-hover@bg-pressed@bg-app"),
+            decor("accent-border", "accent-subtle"),
+            decor("border-strong", "bg-pressed@accent-subtle"),
+            ring_edge("bg-control@bg-app"),
+            ring_edge("accent-subtle"),
+            decor("border-subtle", "bg-control@bg-app"),
+            decor("border-subtle", "accent-subtle"),
         ],
     ),
     (
@@ -217,6 +262,19 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             decor("accent-solid", PAGE),
             ui("focus-ring", PAGE),
             decor("border-subtle", PAGE),
+            // ... seen from inside, on each fill: others' at rest, hovered and pressed; yours
+            // at rest (accent-edge) and hovered or pressed (accent-solid: an edge at rest and
+            // under the pointer is decorative, the fill and the count mark yours, docs/04
+            // §2.3); focused; disabled.
+            decor("border-edge", "bg-raised"),
+            decor("border-strong", "bg-raised"),
+            decor("border-strong", "bg-pressed@bg-raised"),
+            decor("accent-edge", "accent-subtle"),
+            decor("accent-solid", "accent-subtle"),
+            decor("accent-solid", "bg-pressed@accent-subtle"),
+            ring_edge("bg-raised"),
+            ring_edge("accent-subtle"),
+            decor("border-subtle", "bg-raised"),
         ],
     ),
 ];

@@ -6,34 +6,35 @@
 use super::{PAGE, Pair, decor, text, ui};
 
 /// A banner on each fill: the message (`text-primary`), the icon (the tone's `-text`; neutral
-/// `text-secondary` on `bg-sunken`, accent `accent-text` on `accent-subtle`), the rule (the
-/// tone's `-border`, decorative), a Small soft action (`bg-control` on the fill,
-/// `text-primary`) and its ring; the captions.
-const BANNER: [Pair; 28] = [
+/// `text-secondary` on `bg-sunken`, accent `accent-text` on `accent-subtle`), the rule along its
+/// foot on its own fill (the tone's `-border`, decorative), a Small soft action (`bg-control`
+/// on the fill, `text-primary`) and its ring; the captions and the preview's frame.
+const BANNER: [Pair; 29] = [
     text("text-muted", PAGE),
     text("text-primary", "bg-sunken"),
     ui("text-secondary", "bg-sunken"),
+    decor("border-subtle", "bg-sunken"),
     decor("border-subtle", PAGE),
     text("text-primary", "accent-subtle"),
     ui("accent-text", "accent-subtle"),
-    decor("accent-border", PAGE),
+    decor("accent-border", "accent-subtle"),
     text("text-primary", "bg-control@accent-subtle"),
     text("text-primary", "bg-pressed@accent-subtle"),
     ui("focus-ring", "accent-subtle"),
     text("text-primary", "info-bg"),
     ui("info-text", "info-bg"),
-    decor("info-border", PAGE),
+    decor("info-border", "info-bg"),
     text("text-primary", "success-bg"),
     ui("success-text", "success-bg"),
-    decor("success-border", PAGE),
+    decor("success-border", "success-bg"),
     text("text-primary", "warning-bg"),
     ui("warning-text", "warning-bg"),
-    decor("warning-border", PAGE),
+    decor("warning-border", "warning-bg"),
     text("text-primary", "bg-control@warning-bg"),
     ui("focus-ring", "warning-bg"),
     text("text-primary", "danger-bg"),
     ui("danger-text", "danger-bg"),
-    decor("danger-border", PAGE),
+    decor("danger-border", "danger-bg"),
     text("text-primary", "bg-control@danger-bg"),
     ui("focus-ring", "danger-bg"),
     // Hovered and pressed, the soft action keeps `bg-pressed` on the fill (on tone).
@@ -41,30 +42,41 @@ const BANNER: [Pair; 28] = [
     text("text-primary", "bg-pressed@danger-bg"),
 ];
 
-/// A toned panel: its `-solid` fill showing as the left bar (a UI part), its `-border` edge,
+/// A toned panel: its `-solid` fill showing as the left bar (a UI part), its `-border` edge
+/// (decorative) on the page and seen from inside, on its `-bg` and, at the bar, over the bar;
 /// its body on the tone's `-bg` with the icon and text; Small soft actions and their ring.
 /// Neutral: a `text-muted` bar, a `border-subtle` edge, `bg-sunken`, a `text-secondary` icon;
 /// accent: `accent-solid`, `accent-border`, `accent-subtle`, `accent-text`.
-const TONED_PANEL: [Pair; 31] = [
+const TONED_PANEL: [Pair; 43] = [
     text("text-muted", PAGE),
     ui("text-muted", PAGE),
     decor("border-subtle", PAGE),
+    decor("border-subtle", "bg-sunken"),
+    decor("border-subtle", "text-muted"),
     text("text-primary", "bg-sunken"),
     ui("text-secondary", "bg-sunken"),
     ui("accent-solid", PAGE),
     decor("accent-border", PAGE),
+    decor("accent-border", "accent-subtle"),
+    decor("accent-border", "accent-solid"),
     text("text-primary", "accent-subtle"),
     ui("accent-text", "accent-subtle"),
     ui("info-solid", PAGE),
     decor("info-border", PAGE),
+    decor("info-border", "info-bg"),
+    decor("info-border", "info-solid"),
     text("text-primary", "info-bg"),
     ui("info-text", "info-bg"),
     ui("success-solid", PAGE),
     decor("success-border", PAGE),
+    decor("success-border", "success-bg"),
+    decor("success-border", "success-solid"),
     text("text-primary", "success-bg"),
     ui("success-text", "success-bg"),
     ui("warning-solid", PAGE),
     decor("warning-border", PAGE),
+    decor("warning-border", "warning-bg"),
+    decor("warning-border", "warning-solid"),
     text("text-primary", "warning-bg"),
     ui("warning-text", "warning-bg"),
     text("text-primary", "bg-control@warning-bg"),
@@ -72,6 +84,8 @@ const TONED_PANEL: [Pair; 31] = [
     ui("focus-ring", "warning-bg"),
     ui("danger-solid", PAGE),
     decor("danger-border", PAGE),
+    decor("danger-border", "danger-bg"),
+    decor("danger-border", "danger-solid"),
     text("text-primary", "danger-bg"),
     ui("danger-text", "danger-bg"),
     text("text-primary", "bg-control@danger-bg"),
@@ -116,14 +130,16 @@ const SPINNER: [Pair; 5] = [
 ];
 
 /// Empty states: the icon (`text-muted`), the headline, the sentence; the primary action and
-/// the ghost one beside it, and the ring; the inline line; the preview's frame; the captions.
-const EMPTY_STATE: [Pair; 9] = [
+/// the ghost one beside it (the primary's edge is its own fill), and the ring; the inline line;
+/// the preview's frame; the captions.
+const EMPTY_STATE: [Pair; 10] = [
     text("text-muted", PAGE),
     ui("text-muted", PAGE),
     text("text-primary", PAGE),
     text("text-secondary", PAGE),
     text("text-on-accent", "accent-solid"),
     text("text-on-accent", "accent-solid-hover"),
+    decor("accent-solid", "accent-solid"),
     ui("focus-ring", PAGE),
     decor("border-subtle", PAGE),
     text("text-primary", "bg-hover@bg-app"),
@@ -143,16 +159,17 @@ const INLINE_ERROR: [Pair; 8] = [
 ];
 
 /// Screen errors: the icon (`alert-circle` or `lock`, `text-muted`), the headline and the
-/// sentence; "Try again" (primary) and its ring; the "Details" row (`text-secondary`, its
-/// chevron, `text-primary` on its hover layer) and the well it opens (the ID in `code` on
-/// `bg-sunken`); the preview's frame; the captions.
-const SCREEN_ERROR: [Pair; 11] = [
+/// sentence; "Try again" (primary, its edge its own fill) and its ring; the "Details" row
+/// (`text-secondary`, its chevron, `text-primary` on its hover layer) and the well it opens
+/// (the ID in `code` on `bg-sunken`); the preview's frame; the captions.
+const SCREEN_ERROR: [Pair; 12] = [
     text("text-muted", PAGE),
     ui("text-muted", PAGE),
     text("text-primary", PAGE),
     text("text-secondary", PAGE),
     ui("text-secondary", PAGE),
     text("text-on-accent", "accent-solid"),
+    decor("accent-solid", "accent-solid"),
     text("text-primary", "bg-hover@bg-app"),
     text("text-primary", "bg-pressed@bg-app"),
     ui("focus-ring", PAGE),
@@ -162,7 +179,7 @@ const SCREEN_ERROR: [Pair; 11] = [
 
 /// The screen-state frame: each state's content (text on the page), its empty state and
 /// errors (icon, headline, sentence), the skeleton, and the connection banner over the cache
-/// (offline and reconnecting); the frames; the captions.
+/// (offline and reconnecting, its rule on its fill); the frames; the captions.
 const SCREEN_FRAME: [Pair; 9] = [
     text("text-muted", PAGE),
     ui("text-muted", PAGE),
@@ -171,17 +188,18 @@ const SCREEN_FRAME: [Pair; 9] = [
     decor("bg-control", PAGE),
     text("text-primary", "warning-bg"),
     ui("warning-text", "warning-bg"),
-    decor("warning-border", PAGE),
+    decor("warning-border", "warning-bg"),
     decor("border-subtle", PAGE),
 ];
 
-/// The connection banner: its warning fill, message and icon, its rule; "Reconnect now"
-/// (Small soft, on tone) and its ring; the content under it; the frames; the captions.
+/// The connection banner: its warning fill, message and icon, its rule on that fill;
+/// "Reconnect now" (Small soft, on tone) and its ring; the content under it; the frames; the
+/// captions.
 const CONNECTION_BANNER: [Pair; 9] = [
     text("text-muted", PAGE),
     text("text-primary", "warning-bg"),
     ui("warning-text", "warning-bg"),
-    decor("warning-border", PAGE),
+    decor("warning-border", "warning-bg"),
     text("text-primary", "bg-control@warning-bg"),
     text("text-primary", "bg-pressed@warning-bg"),
     ui("focus-ring", "warning-bg"),

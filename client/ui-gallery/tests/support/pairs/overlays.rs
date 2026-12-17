@@ -4,7 +4,9 @@
 //!
 //! The live overlays are closed while the contrast test draws a preview, so what it measures
 //! is their triggers and the panels held still; the open panels' pairs are declared too (an
-//! overlay sits on `bg-overlay`, its edge against what is under it).
+//! overlay sits on `bg-overlay`, its edge against what is under it). Edges are seen from
+//! inside too, on their own fill, where GPUI paints them: the secondary triggers' on
+//! `bg-raised`, a panel's on `bg-overlay`, a key cap's on its `bg-control`.
 
 use super::{PAGE, Pair, decor, text, ui};
 
@@ -18,6 +20,7 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             // A cap on the page: its keys on bg-control, and its subtle edge.
             text("text-secondary", "bg-control@bg-app"),
             decor("border-subtle", PAGE),
+            decor("border-subtle", "bg-control@bg-app"),
         ],
     ),
     (
@@ -30,6 +33,7 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             text("text-primary", "bg-hover@bg-raised"),
             text("text-primary", "bg-pressed@bg-raised"),
             decor("border-strong", PAGE),
+            decor("border-strong", "bg-raised"),
             ui("focus-ring", PAGE),
             // The open panel: the address on it, its edge (border-strong in high contrast).
             text("text-secondary", "bg-overlay"),
@@ -61,9 +65,13 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             text("text-secondary", "bg-overlay"),
             decor("border-edge", PAGE),
             decor("border-strong", PAGE),
+            // ... seen from inside, on the panel.
+            decor("border-edge", "bg-overlay"),
+            decor("border-strong", "bg-overlay"),
             // Its key caps: keys on bg-control over the panel, their subtle edge.
             text("text-secondary", "bg-control@bg-overlay"),
             decor("border-subtle", "bg-overlay"),
+            decor("border-subtle", "bg-control@bg-overlay"),
             // The preview's frame.
             decor("border-subtle", PAGE),
         ],
@@ -78,6 +86,7 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             text("text-primary", "bg-hover@bg-raised"),
             text("text-primary", "bg-pressed@bg-raised"),
             decor("border-strong", PAGE),
+            decor("border-strong", "bg-raised"),
             ui("focus-ring", PAGE),
             // The panel: its title, its body, the × at rest, and its edge against the page
             // (border-strong in high contrast).
@@ -90,6 +99,7 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             text("text-on-accent", "accent-solid"),
             decor("border-strong", "bg-overlay"),
             decor("danger-solid", "bg-overlay"),
+            decor("danger-solid", "danger-solid"),
             decor("accent-solid", "bg-overlay"),
             ui("focus-ring", "bg-overlay"),
             // The rules round a body that scrolls.
@@ -108,6 +118,7 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             text("text-primary", "bg-hover@bg-raised"),
             text("text-primary", "bg-pressed@bg-raised"),
             decor("border-strong", PAGE),
+            decor("border-strong", "bg-raised"),
             ui("focus-ring", PAGE),
             // The panel: the title and the settings' names, their lines and the ×, and the
             // panel's edge against the page (border-strong in high contrast).
@@ -136,6 +147,7 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             text("text-primary", "bg-hover@bg-raised"),
             text("text-primary", "bg-pressed@bg-raised"),
             decor("border-strong", PAGE),
+            decor("border-strong", "bg-raised"),
             ui("focus-ring", PAGE),
             // The panel: its title and rows; the group labels, "then" between a sequence's
             // caps and the line that says nothing matched; its edge against the page
@@ -154,9 +166,10 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             text("text-primary", "bg-pressed@bg-overlay"),
             ui("focus-ring", "bg-overlay"),
             // Key caps: the keys on bg-control over the panel, and their subtle edge (the same
-            // as the rules under the title and over the foot).
+            // as the rules under the title and over the foot), seen from inside too.
             text("text-secondary", "bg-control@bg-overlay"),
             decor("border-subtle", "bg-overlay"),
+            decor("border-subtle", "bg-control@bg-overlay"),
             // The list's scrollbar thumb, at rest and hovered.
             decor("border-strong", "bg-overlay"),
             ui("text-muted", "bg-overlay"),
@@ -176,6 +189,7 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             text("text-primary", "bg-hover@bg-raised"),
             text("text-primary", "bg-pressed@bg-raised"),
             decor("border-strong", PAGE),
+            decor("border-strong", "bg-raised"),
             ui("focus-ring", PAGE),
             // A neutral toast: the message on the overlay, its soft action at rest, hovered
             // and pressed, its × at rest and hovered, its edge (border-strong in high contrast).
@@ -187,9 +201,12 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             text("text-primary", "bg-hover@bg-overlay"),
             ui("focus-ring", "bg-overlay"),
             decor("border-edge", PAGE),
+            decor("border-edge", "bg-overlay"),
+            decor("border-strong", "bg-overlay"),
             // A toast in each status: the message, the icon and the × on its -bg; its soft
             // action at rest and (on_tone) hovered or pressed; the × hovered; the ring; its
-            // -border edge against the page and the -solid bar on its fill.
+            // -border edge against the page, on its fill and over its bar, and the -solid bar
+            // on its fill.
             text("text-primary", "success-bg"),
             ui("success-text", "success-bg"),
             text("text-secondary", "success-bg"),
@@ -198,6 +215,8 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             text("text-primary", "bg-hover@success-bg"),
             ui("focus-ring", "success-bg"),
             decor("success-border", PAGE),
+            decor("success-border", "success-bg"),
+            decor("success-border", "success-solid"),
             decor("success-solid", "success-bg"),
             text("text-primary", "warning-bg"),
             ui("warning-text", "warning-bg"),
@@ -207,6 +226,8 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             text("text-primary", "bg-hover@warning-bg"),
             ui("focus-ring", "warning-bg"),
             decor("warning-border", PAGE),
+            decor("warning-border", "warning-bg"),
+            decor("warning-border", "warning-solid"),
             decor("warning-solid", "warning-bg"),
             text("text-primary", "danger-bg"),
             ui("danger-text", "danger-bg"),
@@ -216,6 +237,8 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             text("text-primary", "bg-hover@danger-bg"),
             ui("focus-ring", "danger-bg"),
             decor("danger-border", PAGE),
+            decor("danger-border", "danger-bg"),
+            decor("danger-border", "danger-solid"),
             decor("danger-solid", "danger-bg"),
             text("text-primary", "info-bg"),
             ui("info-text", "info-bg"),
@@ -225,6 +248,8 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             text("text-primary", "bg-hover@info-bg"),
             ui("focus-ring", "info-bg"),
             decor("info-border", PAGE),
+            decor("info-border", "info-bg"),
+            decor("info-border", "info-solid"),
             decor("info-solid", "info-bg"),
             // The preview's frame.
             decor("border-subtle", PAGE),

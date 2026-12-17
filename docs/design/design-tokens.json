@@ -549,7 +549,7 @@
     }
    },
    "contrast": {
-    "pairs_per_theme": 395,
+    "pairs_per_theme": 396,
     "minimums": {
      "text": 4.5,
      "ui": 3.0,
@@ -5913,7 +5913,7 @@
      }
     },
     "contrast": {
-     "pairs": 1580,
+     "pairs": 1584,
      "failures": 0
     }
    },
@@ -9382,7 +9382,7 @@
      }
     },
     "contrast": {
-     "pairs": 1580,
+     "pairs": 1584,
      "failures": 0
     }
    },
@@ -12895,7 +12895,7 @@
      }
     },
     "contrast": {
-     "pairs": 1580,
+     "pairs": 1584,
      "failures": 0
     }
    },

@@ -48,7 +48,7 @@ pub use checkbox::{Checkbox, checkbox};
 pub(crate) use checkbox::{choice_box, live_mark};
 pub use radio::{Radio, RadioGroup, radio, radio_group};
 pub use segmented::{Segment, SegmentedControl, segment, segmented};
-pub(crate) use style::mark_box;
+pub(crate) use style::mark_in_cell;
 pub use switch::{Switch, switch};
 pub use tabs::{Tab, Tabs, tab, tabs};
 

@@ -3,12 +3,12 @@
 //! `pairs.rs` stays short. Read with the rest through [`super::declared`].
 
 use super::join::concat;
-use super::people::HUES;
+use super::people::{HUES, OUTLINES};
 use super::{PAGE, Pair, decor, text, ui};
 
 /// The calendar on its popover: the month's heading, its days and their states, the paging
 /// buttons, the ring, and the popover's edge.
-const CALENDAR: [Pair; 18] = [
+const CALENDAR: [Pair; 20] = [
     // The heading and the days; the weekdays and the days outside the month; today.
     text("text-primary", "bg-overlay"),
     text("text-muted", "bg-overlay"),
@@ -32,9 +32,11 @@ const CALENDAR: [Pair; 18] = [
     decor("accent-border", "bg-overlay"),
     // The ring of keyboard focus.
     ui("focus-ring", "bg-overlay"),
-    // The popover's edge (border-strong in high contrast).
+    // The popover's edge (border-strong in high contrast), on the page and seen from inside.
     decor("border-edge", PAGE),
     decor("border-strong", PAGE),
+    decor("border-edge", "bg-overlay"),
+    decor("border-strong", "bg-overlay"),
 ];
 
 /// A date picker's field on the page: its label, the date or the placeholder, the calendar
@@ -66,18 +68,19 @@ const DATE_FIELD: [Pair; 16] = [
 
 /// The calendar's own page: the calendar on a popover's surface, the caption, and the
 /// preview's frame.
-const CALENDAR_PAGE: [Pair; 20] = concat(
+const CALENDAR_PAGE: [Pair; 22] = concat(
     &CALENDAR,
     &[text("text-muted", PAGE), decor("border-subtle", PAGE)],
 );
 
 /// The date picker: its fields, and the calendar it opens.
-const DATE_PICKER: [Pair; 34] = concat(&DATE_FIELD, &CALENDAR);
+const DATE_PICKER: [Pair; 36] = concat(&DATE_FIELD, &CALENDAR);
 
 /// The data table: its header, its rows' cells in every row state, the actions buttons, the
-/// people's faces, the ring, the rules, the resize line and the scrollbar.
-const DATA_TABLE: [Pair; 25] = concat(
-    &HUES,
+/// people's faces (and their outline on every hue), the ring, the rules, the resize line and
+/// the scrollbar.
+const DATA_TABLE: [Pair; 34] = concat(
+    &concat::<14>(&HUES, &OUTLINES),
     &[
         // The header's names and the sort icons at rest; the sorted column's icon.
         text("text-muted", PAGE),
@@ -104,26 +107,33 @@ const DATA_TABLE: [Pair; 25] = concat(
         decor("border-strong", PAGE),
         decor("border-strong", "bg-selected"),
         ui("text-muted", PAGE),
+        // The selected row's rules, and a row's rule where it crosses a column's.
+        decor("border-subtle", "bg-selected"),
+        decor("border-subtle", "border-subtle"),
     ],
 );
 
 /// The permission matrix: the roles' and permissions' names and the lock, the boxes as the
-/// checkbox draws them, the cursor's cell, and the rules.
-const MATRIX: [Pair; 15] = [
+/// checkbox draws them (an empty one keeps its fill under the pointer, the cell's layer shows
+/// it, K25), the cursor's cell, and the rules.
+const MATRIX: [Pair; 16] = [
     // The roles' names and the lock; the permissions' names.
     text("text-muted", PAGE),
     text("text-primary", PAGE),
-    // A box's edge on the page and its fill, its state layers, its mark at rest and hovered.
+    // A box's edge on the page and its fill, its mark at rest and hovered (a ticked box's
+    // edge is its own fill).
     ui("border-control", PAGE),
     ui("border-control", "bg-sunken"),
-    decor("bg-hover", "bg-sunken"),
-    decor("bg-pressed", "bg-sunken"),
     ui("text-on-accent", "accent-solid"),
     ui("text-on-accent", "accent-solid-hover"),
     ui("accent-solid", PAGE),
     decor("accent-solid-hover", PAGE),
-    // A locked role's boxes, disabled; the rules (and a disabled box's edge).
+    decor("accent-solid", "accent-solid"),
+    decor("accent-solid-hover", "accent-solid-hover"),
+    // A locked role's boxes, disabled (their edge on their fill); the rules (and a disabled
+    // box's edge).
     ui("text-disabled", "bg-control@bg-app"),
+    decor("border-subtle", "bg-control@bg-app"),
     decor("border-subtle", PAGE),
     // The cursor's cell (bg-hover, also under the pointer): a box's edge, a ticked box, and
     // the ring.

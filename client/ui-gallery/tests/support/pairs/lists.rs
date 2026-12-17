@@ -37,8 +37,11 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             ui("focus-ring", PAGE),
             ui("focus-ring", "bg-overlay"),
             ui("focus-ring", "bg-selected"),
-            // A selected nav row's ring (where the identity has one): the fill marks it.
+            // A selected nav row's ring (where the identity has one), and the layers under
+            // it: the fill marks it.
             decor("accent-border", "bg-selected"),
+            decor("accent-border", "bg-hover@bg-selected"),
+            decor("accent-border", "bg-pressed@bg-selected"),
             // The list box's edge.
             decor("border-subtle", PAGE),
             decor("border-subtle", "bg-overlay"),
@@ -69,8 +72,11 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             // The ring of keyboard focus, inside the row.
             ui("focus-ring", "bg-sidebar"),
             ui("focus-ring", "bg-selected"),
-            // A selected row's ring (where the identity has one): the fill marks it.
+            // A selected row's ring (where the identity has one), and the layers under it: the
+            // fill marks it.
             decor("accent-border", "bg-selected"),
+            decor("accent-border", "bg-hover@bg-selected"),
+            decor("accent-border", "bg-pressed@bg-selected"),
             // The preview's frame.
             decor("border-subtle", PAGE),
         ],
@@ -107,11 +113,14 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             text("text-muted", "bg-pressed@bg-app"),
             // The ring of keyboard focus, inside the row.
             ui("focus-ring", PAGE),
-            // The details' well: its lines, and its edge (border-strong in high contrast).
+            // The details' well: its lines, and its edge (border-strong in high contrast), on
+            // the page and seen from inside.
             text("text-primary", "bg-sunken"),
             text("text-secondary", "bg-sunken"),
             decor("border-subtle", PAGE),
             decor("border-strong", PAGE),
+            decor("border-subtle", "bg-sunken"),
+            decor("border-strong", "bg-sunken"),
         ],
     ),
     (
@@ -125,11 +134,16 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             text("text-on-accent", "accent-solid-hover"),
             ui("accent-solid", PAGE),
             decor("accent-solid-hover", PAGE),
-            // "Jump to present", and the add button: secondary at rest, hovered, pressed.
+            // ... their edge, their own fill.
+            decor("accent-solid", "accent-solid"),
+            decor("accent-solid-hover", "accent-solid-hover"),
+            // "Jump to present", and the add button: secondary at rest, hovered, pressed, and
+            // its edge (seen from inside too).
             text("text-primary", "bg-raised"),
             text("text-primary", "bg-hover@bg-raised"),
             text("text-primary", "bg-pressed@bg-raised"),
             decor("border-strong", PAGE),
+            decor("border-strong", "bg-raised"),
             // The ring of keyboard focus (and the bordered pill's edge in it).
             ui("focus-ring", PAGE),
             // The live list's scrollbar thumb, at rest and hovered, and its frame.

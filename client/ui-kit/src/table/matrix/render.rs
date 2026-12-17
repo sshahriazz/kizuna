@@ -15,7 +15,7 @@ use gpui::{
 };
 
 use super::{MatrixCursor, PermissionMatrix};
-use crate::choice::{choice_box, live_mark, mark_box};
+use crate::choice::{choice_box, live_mark, mark_in_cell};
 use crate::icon::{Icon, IconColor, IconSize, icon};
 use crate::press::{self, Layers, Paint, Press};
 use crate::traits::{Clickable as _, Disableable as _, ToggleState, Toggleable as _};
@@ -150,7 +150,7 @@ impl PermissionMatrix {
         } else {
             press::Status::Ready
         };
-        let looks = mark_box(value, theme).resolve(status, theme);
+        let looks = mark_in_cell(value, theme).resolve(status, theme);
         let part = press::part(choice_box(&id, false, theme), &looks, false, theme).child(mark);
         let check = div()
             .id(id)
@@ -190,7 +190,8 @@ impl PermissionMatrix {
 }
 
 /// A cell's layers: `bg-hover` at the cursor while the grid has focus (`current`) and under the
-/// pointer, standing in its place rather than doubling at the cursor. Pressed shows on the box.
+/// pointer, standing in its place rather than doubling at the cursor. A ticked box shows
+/// pressed; an empty one keeps its fill ([`mark_in_cell`]).
 fn cell_layers(current: bool, theme: &Theme) -> Layers {
     let hover = Paint::CLEAR.fill(theme.colors.bg_hover);
     Layers {

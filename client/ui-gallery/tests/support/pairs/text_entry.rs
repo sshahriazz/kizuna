@@ -1,7 +1,7 @@
 //! The colour pairs of the form components (K14, docs/04 §9.3 and §9.4's setting row), kept
 //! apart so `pairs.rs` stays short. Read with the rest through [`super::declared`].
 
-use super::{PAGE, Pair, decor, text, ui};
+use super::{PAGE, Pair, decor, ring_edge, text, ui};
 
 /// The form components' pairs, by registry name.
 pub const PAIRS: &[(&str, &[Pair])] = &[
@@ -22,21 +22,24 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             // The field's edge, against the page and its own fill.
             ui("border-control", PAGE),
             ui("border-control", "bg-sunken"),
-            // Read-only and disabled fields' edge.
+            // Read-only and disabled fields' edge, on the page and seen from inside.
             decor("border-subtle", PAGE),
+            decor("border-subtle", "bg-sunken"),
         ],
     ),
     (
         "Copy field",
         &[
             text("text-muted", PAGE),
-            // The value in its read-only field, and its subtle edge.
+            // The value in its read-only field, and its subtle edge (seen from inside too).
             text("text-primary", "bg-sunken"),
             decor("border-subtle", PAGE),
-            // The Small secondary Copy button and its icon, and its edge.
+            decor("border-subtle", "bg-sunken"),
+            // The Small secondary Copy button and its icon, and its edge (seen from inside too).
             text("text-primary", "bg-raised"),
             ui("text-primary", "bg-raised"),
             decor("border-strong", PAGE),
+            decor("border-strong", "bg-raised"),
         ],
     ),
     (
@@ -58,9 +61,12 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             ui("danger-solid", PAGE),
             ui("danger-solid", "bg-sunken"),
             decor("border-subtle", PAGE),
-            // The Small secondary button standing for another control, and its edge.
+            decor("border-subtle", "bg-sunken"),
+            // The Small secondary button standing for another control, and its edge (seen from
+            // inside too).
             text("text-primary", "bg-raised"),
             decor("border-strong", PAGE),
+            decor("border-strong", "bg-raised"),
         ],
     ),
     (
@@ -83,16 +89,22 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             text("text-muted", "bg-sunken"),
             ui("text-muted", "bg-sunken"),
             text("text-disabled", "bg-sunken"),
-            // The edge at rest and disabled, hovered, and with keyboard focus.
+            // The edge at rest and disabled, hovered, and with keyboard focus, on the page and
+            // seen from inside.
             decor("border-subtle", PAGE),
             decor("border-strong", PAGE),
             ui("focus-ring", PAGE),
+            decor("border-subtle", "bg-sunken"),
+            decor("border-strong", "bg-sunken"),
+            ring_edge("bg-sunken"),
         ],
     ),
     (
         "Setting row",
         &[
+            // The captions, and the preview's frame.
             text("text-muted", PAGE),
+            decor("border-subtle", PAGE),
             // On the panel: each setting's name, the line about it and the lock's words and icon.
             text("text-primary", "bg-raised"),
             text("text-muted", "bg-raised"),

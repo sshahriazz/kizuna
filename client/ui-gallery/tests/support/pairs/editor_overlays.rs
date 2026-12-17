@@ -32,13 +32,15 @@ const PICKERS: [Pair; 19] = [
 ];
 
 /// The selection toolbar on its overlay surface: the caption and the Gallery's frame on the
-/// page; the toolbar's `border-strong` edge; tools at rest (the link icon too), hovered,
-/// pressed, on (bold) and with the focus ring.
-const SELECTION_TOOLBAR: [Pair; 11] = [
+/// page; the toolbar's `border-strong` edge, seen from inside on its surface and, at its end,
+/// over the first tool when it is on (GPUI paints the edge after the tools); tools at rest
+/// (the link icon too), hovered, pressed, on (bold) and with the focus ring.
+const SELECTION_TOOLBAR: [Pair; 12] = [
     text("text-muted", PAGE),
     decor("border-subtle", PAGE),
     decor("border-strong", PAGE),
     decor("border-strong", "bg-overlay"),
+    decor("border-strong", "bg-selected"),
     text("text-muted", "bg-overlay"),
     ui("text-muted", "bg-overlay"),
     text("text-primary", "bg-hover@bg-overlay"),

@@ -1,8 +1,13 @@
 //! The pairs the press core and the first controls draw: the press specimen, icons and icon
 //! moments, buttons, icon buttons, links, the toolbar and the action bar. Moved out of
 //! `pairs.rs` to keep it short (lead, 2026-12-10).
+//!
+//! An edge is seen from both sides: on the surface outside it and on the control's own fill
+//! inside it, where GPUI paints it (over the fill). Each edge is declared on both; inside, an
+//! edge at rest is decorative where the fill marks the control (docs/04 §2.3), and a filled
+//! button's edge is its own fill. A focused control's edge is [`ring_edge`].
 
-use super::{PAGE, Pair, decor, text, ui};
+use super::{PAGE, Pair, decor, ring_edge, text, ui};
 
 pub const PAIRS: &[(&str, &[Pair])] = &[
     (
@@ -23,6 +28,14 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             // The plate's edge at rest, and disabled.
             decor("border-edge", PAGE),
             decor("border-subtle", PAGE),
+            // ... seen from inside: on the plate, its state layers and selected; disabled; and
+            // focused.
+            decor("border-edge", "bg-raised"),
+            decor("border-edge", "bg-hover@bg-raised"),
+            decor("border-edge", "bg-pressed@bg-raised"),
+            decor("border-edge", "bg-selected"),
+            decor("border-subtle", "bg-raised"),
+            ring_edge("bg-raised"),
         ],
     ),
     (
@@ -57,6 +70,7 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             // The plates that play them: press specimens at rest on the page.
             text("text-secondary", "bg-raised"),
             decor("border-edge", PAGE),
+            decor("border-edge", "bg-raised"),
             // The preview's frame.
             decor("border-subtle", PAGE),
         ],
@@ -102,6 +116,23 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             // Secondary's edge, and every disabled edge.
             decor("border-strong", PAGE),
             decor("border-subtle", PAGE),
+            // ... seen from inside: the filled buttons' edges are their own fill, at rest and
+            // under the pointer; secondary's on its fill, its layers and on (a joined middle
+            // button's square edge is painted as fills of the same colour); disabled on
+            // bg-control and on secondary's fill; and focused.
+            decor("accent-solid", "accent-solid"),
+            decor("accent-solid-hover", "accent-solid-hover"),
+            decor("danger-solid", "danger-solid"),
+            decor("danger-solid-hover", "danger-solid-hover"),
+            decor("border-strong", "bg-raised"),
+            decor("border-strong", "bg-hover@bg-raised"),
+            decor("border-strong", "bg-pressed@bg-raised"),
+            decor("border-strong", "bg-selected"),
+            decor("border-subtle", "bg-control@bg-app"),
+            decor("border-subtle", "bg-raised"),
+            ring_edge("accent-solid"),
+            ring_edge("danger-solid"),
+            ring_edge("bg-raised"),
         ],
     ),
     (
@@ -121,6 +152,9 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             ui("accent-solid", PAGE),
             text("text-disabled", "bg-control@bg-app"),
             decor("border-subtle", PAGE),
+            // ... their edges seen from inside: its own fill, and disabled on bg-control.
+            decor("accent-solid", "accent-solid"),
+            decor("border-subtle", "bg-control@bg-app"),
             // Disabled on the page.
             text("text-disabled", PAGE),
         ],
@@ -155,8 +189,9 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             text("text-disabled", "bg-raised"),
             // The ring of the tool with keyboard focus.
             ui("focus-ring", "bg-raised"),
-            // The toolbar's edge, and the preview's frame.
+            // The toolbar's edge (seen from inside too), and the preview's frame.
             decor("border-strong", PAGE),
+            decor("border-strong", "bg-raised"),
             decor("border-subtle", PAGE),
         ],
     ),
@@ -172,6 +207,11 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             ui("accent-solid", PAGE),
             ui("danger-solid", PAGE),
             decor("border-strong", PAGE),
+            // ... their edges seen from inside: secondary's on its fill, the filled ones their
+            // own fill.
+            decor("border-strong", "bg-raised"),
+            decor("accent-solid", "accent-solid"),
+            decor("danger-solid", "danger-solid"),
             // The rule above it.
             decor("border-subtle", PAGE),
         ],

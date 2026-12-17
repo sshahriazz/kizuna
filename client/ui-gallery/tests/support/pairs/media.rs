@@ -12,11 +12,13 @@ pub const PAIRS: &[(&str, &[Pair])] = &[(
         // An attachment's hairline, and the skeleton block while it loads.
         decor("border-subtle", PAGE),
         decor("bg-control", PAGE),
-        // The notice: its words and photo icon on the well, its edge, and its Small soft "Try
+        // The notice: its words and photo icon on the well, its edge (seen from inside, on the
+        // well), and its Small soft "Try
         // again" at rest, hovered (bg-pressed in its fill's place) and pressed (bg-hover over
         // that), and its ring on the well.
         text("text-secondary", "bg-sunken"),
         ui("text-muted", "bg-sunken"),
+        decor("border-subtle", "bg-sunken"),
         text("text-primary", "bg-control@bg-sunken"),
         text("text-primary", "bg-pressed@bg-sunken"),
         text("text-primary", "bg-hover@bg-pressed@bg-sunken"),
