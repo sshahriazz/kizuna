@@ -1,5 +1,5 @@
-//! Where the window is: the open workspace, and what the main pane shows (a channel, or a place
-//! whose screen isn't built yet). The regions observe it; the shell's own render never reads it.
+//! Where the window is: the open workspace, and what the main pane shows (a channel, a DM, the
+//! DM list, or a place whose screen isn't built yet). The regions observe it; the shell's own render never reads it.
 //!
 //! It keeps itself sensible as the data moves: with no workspace open it opens the first one
 //! (asking for its channels if nobody has), and with no channel open it opens the workspace's
@@ -13,6 +13,8 @@ use kizuna_session::{ChannelId, Intent, Observed, Session, Topic, WorkspaceId, o
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Place {
     Channel(ChannelId),
+    /// A DM or group DM (S8), opened with no workspace.
+    Dm(ChannelId),
     Inbox,
     Threads,
     DirectMessages,
@@ -22,12 +24,13 @@ pub enum Place {
 }
 
 impl Place {
-    /// What its heading says (a channel's is its name, from the channel header); the rail's
+    /// What its heading says (a channel's or a DM's is its name, from its header); the rail's
     /// tiles are named the same ("Create a workspace", "Discover communities": the sample's).
     #[must_use]
     pub const fn title(self) -> &'static str {
         match self {
             Self::Channel(_) => "Channel",
+            Self::Dm(_) => "Direct message",
             Self::Inbox => "Inbox",
             Self::Threads => "Threads",
             Self::DirectMessages => "Direct messages",
@@ -41,7 +44,7 @@ impl Place {
     ///
     /// **Not in docs/04 yet** (S2's wording, for a later copy pass), here and elsewhere in the
     /// shell:
-    /// - these five sentences;
+    /// - these four sentences;
     /// - the main pane's "Open a channel to read its messages here." while no channel is
     ///   open (`main_pane::NO_CHANNEL`);
     /// - the header's reasons: "The member list is coming soon.", "Pinned messages are coming
@@ -50,23 +53,19 @@ impl Place {
     ///   and "Details" labels;
     /// - the right panel's "Channel details are coming soon: its topic, members, pinned
     ///   messages and files." and "Close details";
-    /// - the sidebar's "Direct messages are coming soon." (the section's reason and words),
-    ///   "Workspace menu" and "The workspace menu is coming soon.", and the account strip's
-    ///   "Your presence and status are coming soon." and "Status coming soon";
+    /// - the sidebar's "Workspace menu" and "The workspace menu is coming soon.", and the
+    ///   account strip's "Your presence and status are coming soon." and "Status coming soon";
     /// - the landmarks' names "Sidebar" and "Conversation", the splitters' "Sidebar width" and
     ///   "Details width", and the rail's "<the error>. Try again".
     #[must_use]
     pub const fn coming_soon(self) -> Option<&'static str> {
         match self {
-            Self::Channel(_) => None,
+            Self::Channel(_) | Self::Dm(_) | Self::DirectMessages => None,
             Self::Inbox => {
                 Some("Your inbox is coming soon: mentions, replies and reactions in one list.")
             }
             Self::Threads => {
                 Some("Threads are coming soon: the conversations you follow, in one list.")
-            }
-            Self::DirectMessages => {
-                Some("Direct messages are coming soon: private conversations with people.")
             }
             Self::Discover => {
                 Some("Discovering communities is coming soon: find public ones to join.")
@@ -135,9 +134,9 @@ impl Nav {
         cx.notify();
     }
 
-    /// Shows `place` in the main pane (a channel opens in the engine too).
+    /// Shows `place` in the main pane (a channel or a DM opens in the engine too).
     pub fn open(&mut self, place: Place, cx: &mut Context<Self>) {
-        if let Place::Channel(channel) = place {
+        if let Place::Channel(channel) | Place::Dm(channel) = place {
             self.session.update(cx, |s, cx| s.open_channel(channel, cx));
         }
         if self.place != Some(place) {

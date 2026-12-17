@@ -4,19 +4,20 @@
 //! new connection does: the lists fetched again, the opened channels
 //! subscribed, one resync from where each kept window ends. Another
 //! person's are never shown; a damaged one is dropped; signing out wipes
-//! them; sleeping writes them at once.
+//! them; sleeping writes them at once. The DM list comes back too, and
+//! the DMs opened with it (S8).
 
 use kizuna_client_core::backend::{
     ChannelCursor, ChannelDelta, ChannelDeltas, ChannelGone, ChannelKind, ChannelList, ChannelRef,
-    ConversationCommand, ConversationReply, DirectoryReply, History, HistoryAnchor,
-    MessagingCommand, MessagingReply, Push, Reply, Workspace, WorkspaceAbout, WorkspaceChannels,
-    WorkspaceKind, WorkspacePolicy, WorkspaceVisibility,
+    ConversationCommand, ConversationReply, DirectoryReply, Dm, DmPage, DmQuery, History,
+    HistoryAnchor, LastMessage, MessagingCommand, MessagingReply, Push, Reply, Workspace,
+    WorkspaceAbout, WorkspaceChannels, WorkspaceKind, WorkspacePolicy, WorkspaceVisibility,
 };
 use kizuna_client_engine::local_store::Table;
-use kizuna_client_engine::{Effect, Intent, Outcome, SNAPSHOT_EVERY, Topic};
+use kizuna_client_engine::{ConversationIntent, Effect, Intent, Outcome, SNAPSHOT_EVERY, Topic};
 
 use crate::kept_outbox::Disk;
-use crate::support::commands::{history, my_workspaces, subscribe};
+use crate::support::commands::{history, my_workspaces, profiles, subscribe, subscribe_presence};
 use crate::support::*;
 
 const WALL: i64 = 1_800_000_000_000;
@@ -453,4 +454,145 @@ fn sleeping_writes_them_at_once() {
     assert!(disk.snapshots().is_empty());
     e.handle(Intent::Lifecycle(Lifecycle::Suspend), at(2));
     assert_eq!(disk.snapshots().len(), 2, "the rail and the opened (none)");
+}
+
+/// Ada's DM with Mei: two messages, the last Mei's.
+fn with_mei() -> Dm {
+    Dm {
+        channel: ch("with-mei"),
+        participants: vec![id("mei")],
+        created_by: Some(id("mei")),
+        created_at_ms: 1,
+        last_seq: 2,
+        last_message: Some(LastMessage {
+            id: id("with-mei-2"),
+            author: id("mei"),
+            text: "message 2".into(),
+            created_at_ms: 20,
+            unreadable: false,
+        }),
+        activity_ms: 20,
+        group: false,
+        name: String::new(),
+    }
+}
+
+/// Ada's first run: her DM list fetched, the DM with Mei open with two
+/// messages; then written. No workspace at all.
+fn first_run_with_a_dm(disk: &Disk) {
+    let (mut e, script) = run(connected(), 1, account(), disk);
+    script.say(Event::Welcome(welcome(true)));
+    e.poll(at(1));
+    script.take_sent();
+    let Outcome::Sent(fetch) = e.handle(Intent::Conversation(ConversationIntent::FetchDms), at(1))
+    else {
+        panic!("sent")
+    };
+    let page = DmPage {
+        dms: vec![with_mei()],
+        more: false,
+    };
+    script.say(Event::Reply(
+        fetch,
+        Ok(Reply::Conversation(ConversationReply::Dms(page))),
+    ));
+    e.poll(at(2));
+    e.handle(
+        Intent::OpenChannel {
+            channel: ch("with-mei"),
+        },
+        at(3),
+    );
+    e.poll(at(3));
+    let page = sent(&script, &history(ch("with-mei"), HistoryAnchor::Latest));
+    script.say(Event::Reply(
+        page,
+        Ok(Reply::Messaging(MessagingReply::History(History {
+            messages: (1..=2).map(|n| message("with-mei", n, id("mei"))).collect(),
+            last_seq: 2,
+            ..History::default()
+        }))),
+    ));
+    e.poll(at(4));
+    e.poll(at(4) + SNAPSHOT_EVERY);
+    assert!(
+        disk.snapshots().iter().any(|row| row.key == key(b'd', "")),
+        "the DM list kept"
+    );
+}
+
+#[test]
+fn the_dms_and_a_dm_opened_come_back_offline() {
+    let disk = Disk::default();
+    first_run_with_a_dm(&disk);
+
+    let (mut e, script) = run(Status::Offline, 2, account(), &disk);
+    assert_eq!(e.dms().list(), [with_mei()]);
+    assert!(
+        e.dms().wanted() && !e.dms().loaded(),
+        "fetched on connecting"
+    );
+    assert_eq!(
+        e.messages().open(),
+        Some(ch("with-mei")),
+        "outside any list"
+    );
+    assert_eq!(seqs(&e, "with-mei"), [1, 2]);
+    let update = e.poll(at(1));
+    for topic in [
+        Topic::Dms,
+        Topic::Subscriptions,
+        Topic::Messages(ch("with-mei")),
+    ] {
+        assert!(update.topics.contains(&topic), "{topic:?} shows");
+    }
+    assert!(warnings(&update).is_empty(), "{update:?}");
+
+    // Connected: the list again, Mei's name and presence, the DM's resync.
+    script.say(Event::Status(connected()));
+    script.say(Event::Welcome(welcome(true)));
+    e.poll(at(2));
+    let asked: Vec<Command> = script.take_sent().into_iter().map(|(_, c)| c).collect();
+    for command in [
+        Command::Conversation(ConversationCommand::FetchDms(DmQuery::default())),
+        profiles(vec![id("mei")]),
+        subscribe_presence(vec![id("mei")]),
+        subscribe(vec![ch("with-mei")]),
+        Command::Messaging(MessagingCommand::FetchChannelDeltas {
+            cursors: vec![ChannelCursor {
+                channel: ch("with-mei"),
+                last_seq: 2,
+                open: true,
+            }],
+        }),
+    ] {
+        assert!(asked.contains(&command), "{command:?} in {asked:?}");
+    }
+}
+
+#[test]
+fn a_dm_left_isn_t_kept_nor_opened_again() {
+    let disk = Disk::default();
+    first_run_with_a_dm(&disk);
+    let (mut e, script) = run(Status::Offline, 2, account(), &disk);
+    script.say(Event::Pushed(Push::DmLeft {
+        channel: ch("with-mei"),
+    }));
+    e.poll(at(1));
+    assert!(e.dms().list().is_empty());
+    assert_eq!(e.messages().open(), None, "its window goes with it");
+    e.poll(at(1) + SNAPSHOT_EVERY);
+    assert!(
+        !disk.snapshots().iter().any(|row| row.key == key(b'd', "")),
+        "an empty list isn't kept"
+    );
+    let (e, _) = run(Status::Offline, 3, account(), &disk);
+    assert!(e.dms().list().is_empty());
+    assert_eq!(e.messages().open(), None);
+    assert!(
+        !disk
+            .snapshots()
+            .iter()
+            .any(|row| row.key == key(b'm', "with-mei"))
+    );
 }

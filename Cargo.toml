@@ -57,6 +57,7 @@ kizuna-client-store = { path = "client/store" }
 kizuna-client-view = { path = "client/view" }
 kizuna-ui-kit = { path = "client/ui-kit" }
 # ── features (v2: one crate per area, on the kit and the client crates)
+kizuna-feature-dms = { path = "features/dms" }
 kizuna-feature-messaging = { path = "features/messaging" }
 kizuna-feature-composer = { path = "features/composer" }
 

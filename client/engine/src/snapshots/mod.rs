@@ -20,7 +20,7 @@
 //!   lists fetched again (what the server no longer lists goes), the
 //!   opened channels subscribed, and one resync from where each kept
 //!   window ends. Only the rail's workspaces come back, and only channels
-//!   their lists hold; what came back isn't written again until it
+//!   their lists or the DM list hold; what came back isn't written again until it
 //!   changes. [`Engine::opened_from_cache`] says the rail came back, so
 //!   the host needn't wait for the network to show it.
 //! - **Gone with access:** a channel refused, archived or in a workspace
@@ -33,6 +33,7 @@
 
 mod body;
 mod directory;
+mod dms;
 mod message;
 mod record;
 
@@ -103,7 +104,7 @@ impl Engine {
     /// Writes every snapshot now (the app quits; the computer sleeps),
     /// whatever changed.
     pub fn keep_snapshots_now(&mut self) {
-        let mut all: BTreeSet<Part> = [Part::Rail, Part::Opened].into();
+        let mut all: BTreeSet<Part> = [Part::Rail, Part::Opened, Part::Dms].into();
         all.extend(self.channels.workspaces().map(Part::Channels));
         all.extend(
             self.messages
@@ -176,6 +177,10 @@ impl Engine {
                         &opened.iter().map(|c| record::id(*c)).collect::<Vec<_>>(),
                     ))
                 }
+                Part::Dms => {
+                    let list = self.dms.list();
+                    (!list.is_empty()).then(|| record::bytes(&dms::encode(list)))
+                }
                 Part::Channels(w) => self
                     .channels
                     .get(w)
@@ -234,9 +239,17 @@ impl Engine {
             self.snapshots.restored = true;
             self.restored(Topic::Workspaces);
         }
-        // Only the rail's workspaces, and the channels their lists hold:
-        // the rest (a workspace left, a channel gone) goes from the store.
+        // Only the rail's workspaces, and the channels their lists or the
+        // DM list hold: the rest (a workspace left, a channel gone) goes
+        // from the store.
         let mut known: BTreeSet<ChannelId> = BTreeSet::new();
+        if let Some(list) = kept.dms {
+            known.extend(list.iter().map(|d| d.channel));
+            if self.dms.restore(list) {
+                self.restored(Topic::Dms);
+                self.follow_dms();
+            }
+        }
         for list in kept.channels {
             let workspace = list.workspace_id;
             if self.workspaces.get(workspace).is_none() {
@@ -303,6 +316,7 @@ fn part(topic: Topic) -> Option<Part> {
     match topic {
         Topic::Workspaces => Some(Part::Rail),
         Topic::Subscriptions => Some(Part::Opened),
+        Topic::Dms => Some(Part::Dms),
         Topic::Channels(w) => Some(Part::Channels(w)),
         Topic::Messages(c) => Some(Part::Window(c)),
         _ => None,

@@ -61,7 +61,9 @@ pub enum Mode {
 /// Which channel, what the composer is doing, and when it is drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ComposerArgs {
-    pub workspace: WorkspaceId,
+    /// The channel's workspace; `None` for a direct message (S8), which no
+    /// workspace's list holds.
+    pub workspace: Option<WorkspaceId>,
     pub channel: ChannelId,
     pub mode: Mode,
     /// The moment slow mode counts down from.
@@ -209,13 +211,14 @@ impl ViewModel for ComposerModel {
     type Args = ComposerArgs;
 
     fn topics(_engine: &Engine, args: &Self::Args) -> Vec<Topic> {
-        vec![
+        let mut topics = vec![
             Topic::Connection,
             Topic::People,
-            Topic::Channels(args.workspace),
             Topic::Messages(args.channel),
             Topic::Uploads,
-        ]
+        ];
+        topics.extend(args.workspace.map(Topic::Channels));
+        topics
     }
 
     fn build(engine: &Engine, args: &Self::Args) -> Self {

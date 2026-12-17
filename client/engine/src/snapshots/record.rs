@@ -2,7 +2,8 @@
 //! [`crate::kept_outbox::FORMAT`] (the store never looks inside).
 //!
 //! - **Keys:** the signed-in person's id (16 bytes), then what it is: `r`
-//!   the rail, `o` the channels opened (most recent first), `c` and a
+//!   the rail, `o` the channels opened (most recent first), `d` the DM
+//!   list (newest activity first), `c` and a
 //!   workspace's id its channels, `m` and a channel's id its window's
 //!   page. A person's sort together; another person's never match.
 //! - **Values:** JSON (`serde_json`, as the outbox's), ids as their UUID
@@ -10,12 +11,12 @@
 //!   one that isn't right is damaged: dropped, never shown.
 
 use kizuna_client_core::backend::{
-    ChannelId, History, Id, Workspace, WorkspaceChannels, WorkspaceId,
+    ChannelId, Dm, History, Id, Workspace, WorkspaceChannels, WorkspaceId,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use super::{directory, message};
+use super::{directory, dms, message};
 use crate::kept_outbox::json_error;
 use crate::local_store::{Batch, Entry, Table};
 
@@ -33,6 +34,8 @@ pub(super) enum Part {
     Rail,
     /// The channels opened, most recent first.
     Opened,
+    /// The person's DMs and groups, newest activity first.
+    Dms,
     /// A workspace's channels and categories.
     Channels(WorkspaceId),
     /// A channel's window: its newest page.
@@ -46,6 +49,7 @@ pub(super) fn key(owner: &Owner, part: Part) -> Vec<u8> {
     match part {
         Part::Rail => key.push(b'r'),
         Part::Opened => key.push(b'o'),
+        Part::Dms => key.push(b'd'),
         Part::Channels(w) => {
             key.push(b'c');
             key.extend_from_slice(w.as_bytes());
@@ -65,6 +69,7 @@ pub(super) fn part_of(key: &[u8], owner: &Owner) -> Option<Part> {
     match kind {
         b'r' if named.is_empty() => Some(Part::Rail),
         b'o' if named.is_empty() => Some(Part::Opened),
+        b'd' if named.is_empty() => Some(Part::Dms),
         b'c' => Id::from_wire(named).ok().map(Part::Channels),
         b'm' => Id::from_wire(named).ok().map(Part::Window),
         _ => None,
@@ -90,6 +95,7 @@ pub(super) fn parse_all<T>(texts: &[String], what: &str) -> Result<Vec<Id<T>>, S
 pub(super) struct Kept {
     pub(super) rail: Option<Vec<Workspace>>,
     pub(super) opened: Vec<ChannelId>,
+    pub(super) dms: Option<Vec<Dm>>,
     pub(super) channels: Vec<WorkspaceChannels>,
     pub(super) pages: Vec<(ChannelId, History)>,
     /// Kept for someone else (deleted unread).
@@ -126,6 +132,10 @@ fn take(kept: &mut Kept, part: Part, value: &[u8]) -> Result<(), String> {
         Part::Opened => {
             let opened: Vec<String> = json(value)?;
             kept.opened = parse_all(&opened, "an opened channel")?;
+        }
+        Part::Dms => {
+            let list: Vec<dms::DmValue> = json(value)?;
+            kept.dms = Some(dms::decode(list)?);
         }
         Part::Channels(w) => kept
             .channels

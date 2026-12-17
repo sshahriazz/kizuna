@@ -111,7 +111,14 @@ fn up_edits_your_newest_message_with_words() {
 fn slow_mode_counts_down_and_holds_the_send() {
     let mut desk = Desk::new(vec![]);
     let text = Fragment::from_plain("hello");
-    desk.handle(wire::send(ws(), general(), &text, Vec::new(), None, NOW_MS));
+    desk.handle(wire::send(
+        Some(ws()),
+        general(),
+        &text,
+        Vec::new(),
+        None,
+        NOW_MS,
+    ));
     let (sent, _) = desk
         .script
         .last(|c| matches!(c, Command::Messaging(MessagingCommand::SendMessage { .. })))

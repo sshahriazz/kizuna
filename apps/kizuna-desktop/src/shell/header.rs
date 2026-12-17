@@ -1,14 +1,17 @@
 //! The main pane's header (docs/04 §9.5 "Channel header"): the open channel's glyph, name and
 //! topic, then its actions: Members (with the count), Pinned messages, Notifications and Call,
 //! each "coming soon" until its screen is built (§9.8: shown, disabled, its tooltip saying what
-//! it will do), and Details, which shows or hides the right panel (⌘.). A place that isn't a
-//! channel (the Inbox, say) is titled with its name.
+//! it will do), and Details, which shows or hides the right panel (⌘.). An open DM's header is
+//! the DM feature's (S8), with the same Details. A place that isn't a conversation (the Inbox,
+//! say) is titled with its name.
 //!
-//! It redraws when the channel's model, the place or the right panel's state changes.
+//! It redraws when the channel's (or DM's) model, the place or the right panel's state changes.
 
 use gpui::{Context, Entity, FocusHandle, Subscription};
+use kizuna_client_view::dms::{DmHeaderArgs, DmHeaderModel};
 use kizuna_client_view::shell::{ChannelHeaderArgs, HeaderChannel};
 use kizuna_client_view::{ChannelHeaderModel, Glyph};
+use kizuna_feature_dms::{DmHeaderKeys, dm_header};
 use kizuna_session::{Feed, Session, rendered};
 use kizuna_ui_kit::button::icon_button;
 use kizuna_ui_kit::icon::{Icon, IconColor, IconSize, icon};
@@ -23,6 +26,8 @@ pub struct Header {
     session: Entity<Session>,
     nav: Entity<Nav>,
     channel: Option<Feed<ChannelHeaderModel>>,
+    dm: Option<Feed<DmHeaderModel>>,
+    dm_keys: DmHeaderKeys,
     place: Option<Place>,
     details_open: bool,
     details: FocusHandle,
@@ -33,6 +38,13 @@ fn channel(header: &mut Header) -> &mut Feed<ChannelHeaderModel> {
     match &mut header.channel {
         Some(feed) => feed,
         None => unreachable!("only observed while a channel is open"),
+    }
+}
+
+fn dm(header: &mut Header) -> &mut Feed<DmHeaderModel> {
+    match &mut header.dm {
+        Some(feed) => feed,
+        None => unreachable!("only observed while a DM is open"),
     }
 }
 
@@ -52,6 +64,8 @@ impl Header {
             session,
             nav,
             channel: None,
+            dm: None,
+            dm_keys: DmHeaderKeys::new(cx),
             place: None,
             details_open: false,
             details: cx.focus_handle().tab_stop(true),
@@ -84,6 +98,16 @@ impl Header {
                 Some(feed) => feed.set_args(args, channel, cx),
                 None => self.channel = Some(Feed::new(&self.session, args, channel, cx)),
             }
+        }
+        if let Some(Place::Dm(channel)) = place {
+            let args = DmHeaderArgs { channel };
+            match &mut self.dm {
+                Some(feed) => feed.set_args(args, dm, cx),
+                None => self.dm = Some(Feed::new(&self.session, args, dm, cx)),
+            }
+        } else {
+            // Away from DMs, the DM header's model (and what it watches) goes.
+            self.dm = None;
         }
         if self.place != place {
             self.place = place;
@@ -124,13 +148,18 @@ impl Header {
                 "Call".into(),
                 "Voice calls are coming soon.",
             ),
-            icon_button("header-details", Icon::InfoCircle, "Details")
-                .toggle_state(self.details_open)
-                .shortcut(names::TOGGLE_RIGHT_PANEL)
-                .focusable(&self.details)
-                .on_click(|_, window, cx| window.dispatch_action(Box::new(ToggleRightPanel), cx))
-                .into_any_element(),
+            self.details(),
         ]
+    }
+
+    /// Details, which shows or hides the right panel (a channel's and a DM's).
+    fn details(&self) -> AnyElement {
+        icon_button("header-details", Icon::InfoCircle, "Details")
+            .toggle_state(self.details_open)
+            .shortcut(names::TOGGLE_RIGHT_PANEL)
+            .focusable(&self.details)
+            .on_click(|_, window, cx| window.dispatch_action(Box::new(ToggleRightPanel), cx))
+            .into_any_element()
     }
 }
 
@@ -144,8 +173,13 @@ impl Render for Header {
                 .and_then(|f| f.model().channel.clone()),
             _ => None,
         };
-        let header = match (self.place, &shown) {
-            (Some(Place::Channel(_)), Some(channel)) => {
+        let dm = match self.place {
+            Some(Place::Dm(_)) => self.dm.as_ref().and_then(|f| f.model().dm.clone()),
+            _ => None,
+        };
+        let header = match (self.place, &shown, &dm) {
+            (Some(Place::Dm(_)), _, Some(dm)) => dm_header(dm, &self.dm_keys, self.details()),
+            (Some(Place::Channel(_)), Some(channel), _) => {
                 pane_header("channel-title", channel.name.clone(), 1)
                     .leading(
                         icon(glyph(channel.glyph))
@@ -156,10 +190,10 @@ impl Render for Header {
                     .children(self.actions(channel))
                     .into_any_element()
             }
-            (Some(place), _) if !matches!(place, Place::Channel(_)) => {
+            (Some(place), _, _) if !matches!(place, Place::Channel(_) | Place::Dm(_)) => {
                 pane_header("place-title", place.title(), 1).into_any_element()
             }
-            // The channel's list is still on its way: the bar, empty, so nothing moves.
+            // The channel's (or DM's) list is still on its way: the bar, empty, so nothing moves.
             _ => {
                 let theme = cx.theme();
                 div()

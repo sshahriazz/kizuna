@@ -192,9 +192,10 @@ impl ComposerView {
         self.model.as_ref().map(|m| *m.memo().args())
     }
 
-    /// Shows `channel` of `workspace` (`None`: no channel is open, and it draws nothing). The
-    /// channel before keeps its text (and syncs it now); the new one's comes back.
-    pub fn open(&mut self, open: Option<(WorkspaceId, ChannelId)>, cx: &mut Context<Self>) {
+    /// Shows `channel` of `workspace` (`None`: no channel is open, and it draws nothing; a
+    /// workspace of `None`: a direct message). The channel before keeps its text (and syncs it
+    /// now); the new one's comes back.
+    pub fn open(&mut self, open: Option<(Option<WorkspaceId>, ChannelId)>, cx: &mut Context<Self>) {
         let was = self.args();
         if was.map(|a| (a.workspace, a.channel)) == open {
             return;

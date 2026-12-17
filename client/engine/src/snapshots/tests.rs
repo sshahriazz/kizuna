@@ -4,13 +4,13 @@
 
 use kizuna_client_core::backend::body::{Builder, Line, Marks, Mention};
 use kizuna_client_core::backend::{
-    Body, Category, Channel, ChannelKind, ChannelList, ChannelRef, ChatMessage, History, Id,
-    LinkCard, MessageKind, ReactionCount, ThreadSummary, Workspace, WorkspaceAbout,
+    Body, Category, Channel, ChannelKind, ChannelList, ChannelRef, ChatMessage, Dm, History, Id,
+    LastMessage, LinkCard, MessageKind, ReactionCount, ThreadSummary, Workspace, WorkspaceAbout,
     WorkspaceCategory, WorkspaceChannels, WorkspaceKind, WorkspaceVisibility,
 };
 
 use super::record::{Part, bytes, key, part_of};
-use super::{body, directory, message};
+use super::{body, directory, dms, message};
 
 fn id<T>(n: u8) -> Id<T> {
     Id::from_bytes([n; 16])
@@ -252,11 +252,64 @@ fn the_rail_and_a_sidebar_read_back_as_kept() {
 }
 
 #[test]
+fn the_dm_list_reads_back_as_kept() {
+    let list = vec![
+        Dm {
+            channel: id(1),
+            participants: vec![id(2), id(3)],
+            created_by: Some(id(2)),
+            created_at_ms: 5,
+            last_seq: 9,
+            last_message: Some(LastMessage {
+                id: id(4),
+                author: id(3),
+                text: "See you there".into(),
+                created_at_ms: 40,
+                unreadable: false,
+            }),
+            activity_ms: 40,
+            group: true,
+            name: "Plans".into(),
+        },
+        Dm {
+            channel: id(5),
+            participants: vec![id(2)],
+            created_by: None,
+            created_at_ms: 6,
+            last_seq: 0,
+            last_message: None,
+            activity_ms: 6,
+            group: false,
+            name: String::new(),
+        },
+    ];
+    assert_eq!(dms::decode(round(&dms::encode(&list))), Ok(list.clone()));
+    let mut unreadable = list[0].clone();
+    unreadable.last_message.as_mut().unwrap().unreadable = true;
+    unreadable.last_message.as_mut().unwrap().text = String::new();
+    let back = dms::decode(round(&dms::encode(std::slice::from_ref(&unreadable))));
+    assert_eq!(back, Ok(vec![unreadable]));
+    // At most a page is kept; more read back is damaged.
+    let many: Vec<Dm> = (0..=dms::DMS_KEPT).map(|_| list[1].clone()).collect();
+    assert_eq!(dms::encode(&many).len(), dms::DMS_KEPT);
+    let too_many: Vec<dms::DmValue> = (0..=dms::DMS_KEPT)
+        .map(|_| round(&dms::encode(&list[1..])).pop().unwrap())
+        .collect();
+    assert!(dms::decode(too_many).is_err());
+    let bad: Vec<dms::DmValue> = serde_json::from_str(
+        r#"[{"channel":"x","with":[],"created_ms":1,"activity_ms":1,"group":false}]"#,
+    )
+    .unwrap();
+    assert!(dms::decode(bad).is_err(), "an id that isn't one");
+}
+
+#[test]
 fn keys_are_the_person_s_own() {
     let (ada, bob) = ([1; 16], [2; 16]);
     for part in [
         Part::Rail,
         Part::Opened,
+        Part::Dms,
         Part::Channels(id(3)),
         Part::Window(id(4)),
     ] {

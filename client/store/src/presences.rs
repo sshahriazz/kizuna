@@ -1,8 +1,9 @@
 //! Who is online (slice 8.1): the presence of the people the app shows
 //! (the catalog's `Presence`), and the person's own.
 //!
-//! - The app says whom it shows ([`Presences::watch`]); the set goes to the
-//!   server whole (`identity.subscribe_presence`, at most
+//! - The app says whom it shows ([`Presences::watch`]), and the engine
+//!   adds the people of the person's DMs ([`Presences::watch_dms`], S8);
+//!   the two together ([`Presences::subscribed`]) go to the server whole (`identity.subscribe_presence`, at most
 //!   [`PRESENCE_WATCH_MAX`]), whose answer is each one's presence now; it
 //!   then pushes each change (`identity.presence_changed`). Only the
 //!   latest set's answer counts.
@@ -27,6 +28,9 @@ pub struct Presences {
     /// Whom the app shows, in the order it said (at most the server's
     /// most).
     watching: Vec<PersonId>,
+    /// The people of the person's DMs, newest first (the engine's): sent
+    /// with [`Presences::watching`], after it, as room allows.
+    dms: Vec<PersonId>,
     /// The set changed since it last went.
     unsent: bool,
     /// The latest set on its way.
@@ -59,6 +63,22 @@ impl Presences {
         &self.watching
     }
 
+    /// The set the server is asked to watch: whom the app shows, then the
+    /// DMs' people not among them, at most the server's most.
+    #[must_use]
+    pub fn subscribed(&self) -> Vec<PersonId> {
+        let mut set = self.watching.clone();
+        for person in &self.dms {
+            if set.len() == PRESENCE_WATCH_MAX {
+                break;
+            }
+            if !set.contains(person) {
+                set.push(*person);
+            }
+        }
+        set
+    }
+
     /// The latest set on its way, if any.
     #[must_use]
     pub fn subscribing(&self) -> Option<CommandId> {
@@ -81,14 +101,40 @@ impl Presences {
         if set == self.watching {
             return false;
         }
+        let before = self.subscribed();
         self.watching = set;
-        self.unsent = true;
+        self.unsent |= !same_people(&self.subscribed(), &before);
         true
+    }
+
+    /// The people of the person's DMs, newest first (each once; the
+    /// engine's, kept apart from the app's [`Presences::watch`]): true if
+    /// the set sent changed. It goes with [`Presences::take_subscribe`].
+    pub fn watch_dms(&mut self, people: &[PersonId]) -> bool {
+        let mut list: Vec<PersonId> = Vec::new();
+        for person in people {
+            if list.len() == PRESENCE_WATCH_MAX {
+                break;
+            }
+            if !list.contains(person) {
+                list.push(*person);
+            }
+        }
+        if list == self.dms {
+            return false;
+        }
+        let before = self.subscribed();
+        self.dms = list;
+        // A DM moving up the list changes the order only: the set sent is the same (the
+        // order matters only where the server's most cuts it, and then the people differ).
+        let changed = !same_people(&self.subscribed(), &before);
+        self.unsent |= changed;
+        changed
     }
 
     /// The set to send now, if it changed since it last went.
     pub fn take_subscribe(&mut self) -> Option<Vec<PersonId>> {
-        std::mem::take(&mut self.unsent).then(|| self.watching.clone())
+        std::mem::take(&mut self.unsent).then(|| self.subscribed())
     }
 
     /// The set went as `id`: the latest.
@@ -105,7 +151,7 @@ impl Presences {
     /// there is one), and an answer of the old one's isn't coming.
     pub fn reconnected(&mut self) {
         self.subscribing = None;
-        self.unsent = !self.watching.is_empty();
+        self.unsent = !self.watching.is_empty() || !self.dms.is_empty();
     }
 
     /// Forgets them (signed out, or someone else signed in).
@@ -125,8 +171,8 @@ impl Presences {
             Ok(Reply::Identity(IdentityReply::Presences(now))) if latest_set => {
                 // No longer watched: no longer kept (pushes stopped).
                 let before = self.known.clone();
-                self.known
-                    .retain(|person, _| self.watching.contains(person));
+                let set = self.subscribed();
+                self.known.retain(|person, _| set.contains(person));
                 for p in now {
                     self.known.insert(p.person, *p);
                 }
@@ -148,6 +194,11 @@ impl Presences {
     fn heard(&mut self, p: Presence) -> bool {
         self.known.insert(p.person, p) != Some(p)
     }
+}
+
+/// The same people, in any order (each list holds each person once).
+fn same_people(a: &[PersonId], b: &[PersonId]) -> bool {
+    a.len() == b.len() && a.iter().all(|p| b.contains(p))
 }
 
 #[cfg(test)]
@@ -203,6 +254,52 @@ mod tests {
         p.asked_subscribe(3);
         assert!(p.replied(3, &presences(Vec::new())));
         assert!(p.get(id("mei")).is_none());
+    }
+
+    #[test]
+    fn the_dms_people_go_with_the_apps_set_after_it() {
+        let mut p = Presences::default();
+        assert!(p.watch_dms(&[id("aiko"), id("mateo"), id("aiko")]));
+        assert!(!p.watch_dms(&[id("aiko"), id("mateo")]), "the same");
+        assert_eq!(p.take_subscribe(), Some(vec![id("aiko"), id("mateo")]));
+        // The app's own set leaves the DMs' people in, after its own.
+        assert!(p.watch(&[id("mei"), id("mateo")]));
+        assert_eq!(p.watching(), [id("mei"), id("mateo")]);
+        assert_eq!(
+            p.take_subscribe(),
+            Some(vec![id("mei"), id("mateo"), id("aiko")])
+        );
+        // The DMs reordered (a new message moves one up): nothing to send.
+        assert!(!p.watch_dms(&[id("mateo"), id("aiko")]), "the same people");
+        assert!(p.take_subscribe().is_none(), "a reorder sends nothing");
+        // A DM's person the app already watches changes nothing sent.
+        assert!(!p.watch_dms(&[id("mateo"), id("aiko"), id("mei")]));
+        assert!(p.take_subscribe().is_none());
+        // The answer keeps everyone in the set, whoever asked for them.
+        p.asked_subscribe(1);
+        let now = vec![
+            presence("aiko", PresenceState::Online),
+            presence("mei", PresenceState::Idle),
+        ];
+        assert!(p.replied(1, &presences(now)));
+        assert!(p.watch_dms(&[id("mateo")]));
+        p.take_subscribe();
+        p.asked_subscribe(2);
+        p.replied(2, &presences(Vec::new()));
+        assert!(p.get(id("aiko")).is_none(), "no longer in a DM");
+        assert_eq!(p.shown(id("mei"), 0), PresenceState::Idle, "the app's");
+        // A new connection sends the DMs' people too.
+        p.watch(&[]);
+        p.take_subscribe();
+        p.reconnected();
+        assert_eq!(p.take_subscribe(), Some(vec![id("mateo")]));
+        // Room for the app's first.
+        let crowd: Vec<PersonId> = (0..PRESENCE_WATCH_MAX)
+            .map(|n| id(&format!("p{n}")))
+            .collect();
+        p.watch(&crowd);
+        assert_eq!(p.subscribed().len(), PRESENCE_WATCH_MAX);
+        assert!(!p.subscribed().contains(&id("mateo")));
     }
 
     #[test]

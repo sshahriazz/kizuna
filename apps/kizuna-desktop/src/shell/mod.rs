@@ -15,7 +15,8 @@
 //!   redraws it and this arrangement, never the column, the header or the message list.
 //! - **⌘⇧D** shows or hides the sidebar (over the main pane in a compact window, where the open
 //!   workspace's rail tile does the same), **⌘.** the right panel; **Esc** closes whichever is
-//!   over the main pane.
+//!   over the main pane. **⌘N** starts a new message and **⌘⇧K** shows every DM (S8: the DM
+//!   feature's dialogs, kept here, answer them anywhere in the window).
 //! - **Splitters** drag or nudge (← →, announced in points) the panes' widths; the sizes are
 //!   the account's layout, sent when the pointer or key comes up ([`panes`]).
 //! - **Focus** follows the panes ([`actions`]): into the sidebar's open row and the right
@@ -46,6 +47,7 @@ use gpui::{
     MouseButton, MouseUpEvent, StyleRefinement, Subscription, WeakFocusHandle, px,
 };
 use kizuna_feature_composer::{ComposerView, WallClock};
+use kizuna_feature_dms::{DmDialogs, DmsEvent};
 use kizuna_feature_messaging::{ChannelScreen, Clock};
 use kizuna_session::{Observed, Session, Topic, observe_topic};
 use kizuna_ui_kit::a11y;
@@ -93,10 +95,12 @@ pub struct Shell {
     status_bar: Entity<status_bar::StatusBar>,
     /// The open channel's composer, under the main column.
     composer: Entity<ComposerView>,
+    /// The DM dialogs (new message, add people, rename, leave).
+    dms: Entity<DmDialogs>,
     sidebar_splitter: FocusHandle,
     right_splitter: FocusHandle,
     _layout: Observed,
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 4],
 }
 
 impl EventEmitter<MainEvent> for Shell {}
@@ -109,6 +113,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        kizuna_feature_dms::init(cx);
         let mut regions = Regions::new(&[RAIL, SIDEBAR, MAIN, COMPOSER, DETAILS], cx);
         let nav = cx.new(|cx| Nav::new(session.clone(), cx));
         let container = |name: &str| regions.container(name).clone();
@@ -179,10 +184,19 @@ impl Shell {
             let wall: WallClock = Rc::new(|cx: &App| Clock::current(cx).now_ms());
             cx.new(|cx| ComposerView::new(session, c, wall, cx))
         };
-        let entry = composer.read(cx).focus_handle(cx);
-        regions.set_entry(COMPOSER, &entry);
         // The composer writes to the open channel.
         let follow = cx.observe(&nav, |shell: &mut Self, _, cx| shell.follow_channel(cx));
+        let dms = {
+            let (session, fallback) = (session.clone(), container(MAIN));
+            cx.new(|cx| DmDialogs::new(session, &fallback, cx))
+        };
+        let dm_asked = cx.subscribe(&dms, |shell: &mut Self, _, event: &DmsEvent, cx| {
+            let place = match *event {
+                DmsEvent::Open(channel) => Place::Dm(channel),
+                DmsEvent::All => Place::DirectMessages,
+            };
+            shell.nav.update(cx, |nav, cx| nav.open(place, cx));
+        });
         let layout = observe_topic(&session, Topic::Layout, cx, |shell: &mut Self, _, cx| {
             if shell.panes.heard(&shell.session, cx) {
                 shell.follow_right(cx);
@@ -190,6 +204,8 @@ impl Shell {
             }
         });
         let panes = Panes::new(&session, cx);
+        let entry = composer.read(cx).focus_handle(cx);
+        regions.set_entry(COMPOSER, &entry);
         regions.set_entry(DETAILS, &details_entry);
         let shell = Self {
             session,
@@ -207,10 +223,11 @@ impl Shell {
             column,
             status_bar,
             composer,
+            dms,
             sidebar_splitter: cx.focus_handle().tab_stop(true),
             right_splitter: cx.focus_handle().tab_stop(true),
             _layout: layout,
-            _subscriptions: [forward, rail_asked, follow],
+            _subscriptions: [forward, rail_asked, follow, dm_asked],
         };
         shell.follow_right(cx);
         shell.follow_channel(cx);
@@ -219,9 +236,16 @@ impl Shell {
 
     /// The composer writes to the channel open now (none: it hides).
     fn follow_channel(&self, cx: &mut Context<Self>) {
+        // A channel of the open workspace, or a DM (S8: no workspace's).
         let open = {
             let nav = self.nav.read(cx);
-            nav.workspace().zip(nav.channel())
+            match nav.place() {
+                Some(Place::Dm(channel)) => Some((None, channel)),
+                _ => nav
+                    .workspace()
+                    .zip(nav.channel())
+                    .map(|(w, c)| (Some(w), c)),
+            }
         };
         self.composer
             .update(cx, |composer, cx| composer.open(open, cx));
@@ -291,6 +315,7 @@ impl Render for Shell {
                 cx.listener(|shell, _: &MouseUpEvent, _, cx| shell.save(cx)),
             )
             .on_key_up(cx.listener(|shell, _: &KeyUpEvent, _, cx| shell.save(cx)));
+        let root = kizuna_feature_dms::on_actions(root, &self.dms);
         let root = focus::region_keys(root, actions::regions, actions::reveal, cx);
 
         let mut row = div()
@@ -393,5 +418,6 @@ impl Render for Shell {
                     .h(l.statusbar),
                 window,
             ))
+            .child(self.dms.clone())
     }
 }

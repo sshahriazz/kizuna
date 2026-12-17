@@ -2,12 +2,13 @@
 //! sends checked here first, Retry under the same id, Discard, history
 //! pages, and Developer → Network.
 
+use kizuna_client_core::backend::SendOptions;
 use kizuna_client_core::backend::{
     ApiError, Channel, ChannelKind, ChannelList, ConversationReply, ErrorCode, Event,
     HistoryAnchor, MessagingReply, Network, Refusal, Reply, Simulation, WorkspaceChannels,
     WorkspaceId, messages,
 };
-use kizuna_client_engine::{Effect, Intent, Notice, Outcome, Topic};
+use kizuna_client_engine::{Effect, Intent, MessagingIntent, Notice, Outcome, Topic};
 use kizuna_client_store::{Delivery, MessageKey, NOT_SENT};
 
 use crate::support::commands;
@@ -114,6 +115,38 @@ fn a_send_shows_at_once_and_becomes_the_message() {
         id: id("m1"),
     }));
     assert!(e.messages().outgoing_message(local).is_none());
+}
+
+/// A send naming no workspace (a DM's composer, S8).
+fn say_anywhere(e: &mut Engine, channel: &str) -> Outcome {
+    e.handle(
+        Intent::Messaging(MessagingIntent::Send {
+            workspace: None,
+            channel: ch(channel),
+            text: "hi".into(),
+            options: SendOptions::default(),
+            written_at_ms: 42,
+        }),
+        at(1),
+    )
+}
+
+#[test]
+fn a_send_with_no_workspace_is_checked_against_whichever_list_has_its_channel() {
+    let (mut e, script) = signed_in();
+    read_only_general(&mut e, &script);
+    // The workspace is only a hint: #general is read-only wherever it is named.
+    assert_eq!(
+        say_anywhere(&mut e, "general"),
+        Outcome::Refused(Refusal::Forbidden(messages::CANNOT_POST.into()))
+    );
+    assert!(script.take_sent().is_empty());
+    // A channel no workspace lists (a DM): its rights are the server's, so it goes.
+    assert!(matches!(
+        say_anywhere(&mut e, "with-aiko"),
+        Outcome::Posted(_)
+    ));
+    assert_eq!(script.take_sent().len(), 1, "sent");
 }
 
 #[test]

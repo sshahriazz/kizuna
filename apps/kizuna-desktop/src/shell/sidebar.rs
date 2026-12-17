@@ -1,17 +1,19 @@
 //! The sidebar (docs/04 §9.5 "Sidebar"): the open workspace's name, the Inbox and Threads
-//! shortcuts, its channels as a tree, the Direct messages section, and who is signed in. A
-//! navigation landmark named "Sidebar"; its rows are one roving list (one Tab stop, ↑ ↓,
-//! type-ahead) whose active item is the open channel, so Tab and F6 land there, even while the
-//! sidebar is hidden ([`Sidebar::entry`]).
+//! shortcuts, its channels as a tree, the Direct messages section with the person's DMs (S8;
+//! its + starts a new message), and who is signed in. A navigation landmark named "Sidebar";
+//! its rows are one roving list (one Tab stop, ↑ ↓, type-ahead) whose active item is the open
+//! channel or DM, so Tab and F6 land there, even while the sidebar is hidden
+//! ([`Sidebar::entry`]).
 //!
-//! It redraws when its channel list's model, the workspace's name, the account or the place
-//! open changes; never for the connection.
+//! It redraws when its channel list's or DM list's model, the workspace's name, the account or
+//! the place open changes; never for the connection.
 //!
 //! Not yet: collapsing categories (a preference the list model doesn't read yet), unread and
-//! mention marks (read state), Direct messages' rows (S8), creating channels (S14).
+//! mention marks on channels (read state), creating channels (S14).
 
 use gpui::{Context, Entity, FocusHandle, Subscription};
 use kizuna_client_view::channel_list::ChannelListRow;
+use kizuna_client_view::dms::{DmListArgs, DmListModel};
 use kizuna_client_view::{ChannelListArgs, ChannelListModel, Window as RowWindow};
 use kizuna_session::{Feed, Intent, Observed, Session, Topic, observe_topic, rendered};
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
@@ -20,6 +22,7 @@ use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::scroll::scroll_area;
 
 use super::nav::{Nav, Place};
+use super::sidebar_rows::NoteOf;
 use super::{names, sidebar_rows as rows};
 
 /// The shortcuts above the channels, in order.
@@ -33,15 +36,18 @@ pub struct Sidebar {
     retry: FocusHandle,
     /// The account strip's Sign out.
     sign_out: FocusHandle,
+    /// The DM list's Try again (outside the tree, after it).
+    dm_retry: FocusHandle,
     channels: Option<Feed<ChannelListModel>>,
+    dms: Feed<DmListModel>,
     workspace_name: Option<String>,
     /// The signed-in person: their id (their avatar's colour) and name.
     account: Option<(String, String)>,
     place: Option<Place>,
     rows: RovingList,
-    /// What the rows were last labelled from (the list's build, the place open), and the open
+    /// What the rows were last labelled from (the lists' builds, the place open), and the open
     /// place's row then.
-    labelled: Option<(Option<u64>, Option<Place>)>,
+    labelled: Option<(Option<u64>, u64, Option<Place>)>,
     open: Option<usize>,
     _nav: Subscription,
     _observed: [Observed; 2],
@@ -52,6 +58,10 @@ fn channels(sidebar: &mut Sidebar) -> &mut Feed<ChannelListModel> {
         Some(feed) => feed,
         None => unreachable!("only observed while there is a list"),
     }
+}
+
+fn dms(sidebar: &mut Sidebar) -> &mut Feed<DmListModel> {
+    &mut sidebar.dms
 }
 
 fn rows_of(sidebar: &mut Sidebar) -> &mut RovingList {
@@ -74,13 +84,21 @@ impl Sidebar {
                 s.names(cx);
             }),
         ];
+        kizuna_feature_dms::want_dms(&session, cx);
+        let dm_args = DmListArgs {
+            window: RowWindow::top(RowWindow::MAX_ROWS),
+            found: None,
+        };
+        let dm_list = Feed::new(&session, dm_args, dms, cx);
         let mut sidebar = Self {
             session,
             nav,
             container,
             retry: cx.focus_handle().tab_stop(true),
             sign_out: cx.focus_handle().tab_stop(true),
+            dm_retry: cx.focus_handle().tab_stop(true),
             channels: None,
+            dms: dm_list,
             workspace_name: None,
             account: None,
             place: None,
@@ -166,11 +184,17 @@ impl Sidebar {
         }
     }
 
-    /// The rows' names for the roving list (shortcuts, the list's rows, Direct messages), and
-    /// which is the open place's; only when the list or the place changed.
+    /// Try again on the DM list that failed to load.
+    pub fn retry_dms(&mut self, cx: &mut Context<Self>) {
+        kizuna_feature_dms::retry_dms(&self.session, cx);
+    }
+
+    /// The rows' names for the roving list (shortcuts, the list's rows, Direct messages and the
+    /// DMs), and which is the open place's; only when a list or the place changed.
     fn relabel(&mut self, cx: &mut Context<Self>) {
         let key = (
             self.channels.as_ref().map(|f| f.memo().builds()),
+            self.dms.memo().builds(),
             self.place,
         );
         if self.labelled == Some(key) {
@@ -196,6 +220,12 @@ impl Sidebar {
             }
         }
         labels.push(SharedString::new_static(rows::DMS));
+        for (_, row) in self.dms.model().rows.iter() {
+            if self.place == Some(Place::Dm(row.channel)) {
+                open = Some(labels.len());
+            }
+            labels.push(row.label.clone().into());
+        }
         self.rows.set_labels(labels, cx);
         self.open = open;
     }
@@ -232,7 +262,7 @@ impl Render for Sidebar {
             .pt(s.s3);
         if let Some(model) = &model {
             if let Some(note) = &model.note {
-                tree = tree.child(rows::note(note, &self.retry, cx));
+                tree = tree.child(rows::note(note, NoteOf::Channels, &self.retry, cx));
             }
             for (i, row) in model.rows.iter() {
                 let handle = self.rows.handle(SHORTCUTS.len() + i);
@@ -245,8 +275,29 @@ impl Render for Sidebar {
                 });
             }
         }
-        let dms = self.rows.handle(self.rows.len() - 1);
-        tree = tree.child(rows::dm_header(&dms));
+        let dm_model = self.dms.model().clone();
+        let dm_count = dm_model.rows.as_slice().len();
+        let dm_header = self.rows.len().saturating_sub(dm_count + 1);
+        tree = tree.child(rows::dm_header(&self.rows.handle(dm_header)));
+        for (i, row) in dm_model.rows.iter() {
+            let at = dm_header + 1 + i;
+            if at >= self.rows.len() {
+                break;
+            }
+            let channel = row.channel;
+            let selected = self.place == Some(Place::Dm(channel));
+            tree = tree.child(
+                kizuna_feature_dms::sidebar_row(row, selected, &self.rows.handle(at)).on_click(
+                    cx.listener(move |sidebar, _, _, cx| sidebar.open(Place::Dm(channel), cx)),
+                ),
+            );
+        }
+        // The DMs' note is no tree item: it follows the tree, under Direct messages (whose
+        // rows it stands in for).
+        let dm_note = dm_model
+            .note
+            .as_ref()
+            .map(|note| rows::note(note, NoteOf::Dms, &self.dm_retry, cx));
         let scroller = focus::roving(
             div().id("sidebar-rows").flex_1().min_h_0(),
             Axis::Vertical,
@@ -263,9 +314,10 @@ impl Render for Sidebar {
             .flex()
             .flex_col()
             .child(rows::head(self.workspace_name.as_deref(), cx))
-            .child(scroller.child(
-                scroll_area("sidebar-scroll").child(list.child(tree).child(rows::dm_note(cx))),
-            ))
+            .child(
+                scroller
+                    .child(scroll_area("sidebar-scroll").child(list.child(tree).children(dm_note))),
+            )
             .children(
                 self.account
                     .as_ref()

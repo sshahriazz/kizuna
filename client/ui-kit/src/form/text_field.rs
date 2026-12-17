@@ -14,13 +14,13 @@
 //! A **search field** ([`TextField::search`]) has a leading `search` icon and a clear button.
 //! Esc clears it, and a second Esc goes on to close what it is in. While a search waits on the
 //! server (shown after `delay-pending`, the caller's timer) its icon sways
-//! ([`TextField::set_searching`]). "Searching…" for the live region comes with K19's
-//! announcements. A filter over a list beside it ([`TextField::filter`], the shortcut sheet's)
+//! ([`TextField::set_searching`]); [`TextField::search_sent`] keeps that timer and hands the
+//! caller the moment "Searching…" goes to the live region. A filter over a list beside it ([`TextField::filter`], the shortcut sheet's)
 //! is a search field whose ↑ ↓ go on to the list.
 
 use gpui::{
     App, AppContext as _, Context, Entity, FocusHandle, Focusable, InteractiveElement as _,
-    IntoElement, ParentElement as _, Render, SharedString, Styled as _, Window, div,
+    IntoElement, ParentElement as _, Render, SharedString, Styled as _, Task, Window, div,
     prelude::FluentBuilder,
 };
 
@@ -53,6 +53,8 @@ pub struct TextField {
     reveal: FocusHandle,
     /// The trailing button's name ("Clear search", "Show token").
     button_name: SharedString,
+    /// The search on its way: the wait before its icon sways.
+    search_wait: Option<Task<()>>,
 }
 
 impl Focusable for TextField {
@@ -84,6 +86,7 @@ impl TextField {
             search: false,
             reveal: cx.focus_handle().tab_stop(true),
             button_name: format!("{verb} {}", in_sentence(&label)).into(),
+            search_wait: None,
         }
     }
 
@@ -129,6 +132,32 @@ impl TextField {
     /// again with `false` when results arrive).
     pub fn set_searching(&mut self, searching: bool, cx: &mut Context<Self>) {
         self.editor.update(cx, |e, cx| e.set_waiting(searching, cx));
+    }
+
+    /// A search went to the server: once it has waited `delay-pending` its icon sways and
+    /// `waited` runs (the caller says "Searching…" to the live region). A search sent before
+    /// the last was answered takes its place; [`Self::search_answered`] ends it.
+    pub fn search_sent(&mut self, waited: impl FnOnce(&mut App) + 'static, cx: &mut Context<Self>) {
+        let delay = cx.theme().motion.delay.pending;
+        self.search_wait = Some(cx.spawn(async move |field, cx| {
+            cx.background_executor().timer(delay).await;
+            let swayed = field.update(cx, |field, cx| field.set_searching(true, cx));
+            if swayed.is_ok() {
+                cx.update(waited);
+            }
+        }));
+    }
+
+    /// The search on its way was answered (or dropped): the icon stops.
+    pub fn search_answered(&mut self, cx: &mut Context<Self>) {
+        self.search_wait = None;
+        self.set_searching(false, cx);
+    }
+
+    /// Whether the icon sways now (tests).
+    #[must_use]
+    pub fn searching(&self, cx: &App) -> bool {
+        self.editor.read(cx).is_waiting()
     }
 
     /// Esc in a search field: clears the text, or, when there is none, goes on to close what

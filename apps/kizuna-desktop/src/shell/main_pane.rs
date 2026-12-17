@@ -1,17 +1,21 @@
-//! The main pane's content. An open channel shows its messages (S4: the channel screen, a cached
-//! region of its own). Any other place: who is signed in (or that this is the sample) over a
-//! line saying messages open here when a channel is open, or, for a place whose screen isn't
-//! built, what it will do (docs/04 §9.8), then Sign out (also in the app menu and the sidebar's
-//! account strip, which every platform shows with a channel open). Over either: a
-//! note said once ("This device couldn't keep you signed in…") and a change the server refused
-//! (the appearance menu's, as C17 says: Retry once any wait the server named is over, counting
-//! down until then; "Sign in" when the server took no session for it).
+//! The main pane's content. An open channel or DM shows its messages (S4: the channel screen, a
+//! cached region of its own); Direct messages, the DM list (S8, a cached region too). Any other
+//! place: who is signed in (or that this is the sample) over a line saying messages open here
+//! when a channel is open, or, for a place whose screen isn't built, what it will do (docs/04
+//! §9.8), then Sign out (also in the app menu and the sidebar's account strip, which every
+//! platform shows with a channel open). Over either: a note said once ("This device couldn't
+//! keep you signed in…") and a change the server refused (the appearance menu's, as C17 says:
+//! Retry once any wait the server named is over, counting down until then; "Sign in" when the
+//! server took no session for it).
 //!
 //! It redraws when the place or the account changes, never for the connection.
 
 use std::rc::Rc;
 
-use gpui::{ClickEvent, Context, Entity, EventEmitter, FocusHandle, StyleRefinement, Subscription};
+use gpui::{
+    AnyView, ClickEvent, Context, Entity, EventEmitter, FocusHandle, StyleRefinement, Subscription,
+};
+use kizuna_feature_dms::{DmListScreen, DmsEvent};
 use kizuna_feature_messaging::ChannelScreen;
 use kizuna_session::{ChannelId, Observed, Session, Topic, WorkspaceId, observe_topic, rendered};
 use kizuna_ui_kit::a11y;
@@ -37,8 +41,11 @@ pub struct MainPane {
     /// Said once, under the headline.
     note: Option<SharedString>,
     place: Option<Place>,
-    /// The open channel's messages.
+    /// The open channel's (or DM's) messages.
     channel: Option<Entity<ChannelScreen>>,
+    /// The DM list, while it shows; where its rows go.
+    dms: Option<(Entity<DmListScreen>, Subscription)>,
+    nav: Entity<Nav>,
     sign_out: FocusHandle,
     retry: FocusHandle,
     /// Redraws while a refused change counts down to Retry.
@@ -63,7 +70,7 @@ impl MainPane {
             };
             if pane.place != place {
                 pane.place = place;
-                pane.open(channel_of(place), workspace, cx);
+                pane.open(place, workspace, cx);
                 cx.notify();
             }
         });
@@ -80,28 +87,34 @@ impl MainPane {
             note,
             place,
             channel: None,
+            dms: None,
+            nav,
             sign_out: stop(cx),
             retry: stop(cx),
             tick: Wake::new(),
             _nav: observing,
             _account: account,
         };
-        pane.open(channel_of(place), workspace, cx);
+        pane.open(place, workspace, cx);
         pane
     }
 
-    /// The open channel's screen.
+    /// The open channel's (or DM's) screen.
     pub const fn channel(&self) -> Option<&Entity<ChannelScreen>> {
         self.channel.as_ref()
     }
 
-    /// Shows `channel`'s messages (of `workspace`), or none; the one shown before is left.
+    /// Shows `place`: a channel's messages (of `workspace`) or a DM's, the DM list, or none; the
+    /// conversation shown before is left.
     fn open(
         &mut self,
-        channel: Option<ChannelId>,
+        place: Option<Place>,
         workspace: Option<WorkspaceId>,
         cx: &mut Context<Self>,
     ) {
+        self.show_dms(place == Some(Place::DirectMessages), cx);
+        let channel = channel_of(place);
+        let workspace = workspace.filter(|_| matches!(place, Some(Place::Channel(_))));
         if self.channel.as_ref().map(|s| s.read(cx).channel()) == channel {
             return;
         }
@@ -115,6 +128,27 @@ impl MainPane {
             let session = self.session.clone();
             cx.new(|cx| ChannelScreen::new(session, channel, workspace, cx))
         });
+    }
+
+    /// Shows the DM list (made as it shows), or drops it; a row pressed opens its DM.
+    fn show_dms(&mut self, show: bool, cx: &mut Context<Self>) {
+        if !show {
+            self.dms = None;
+            return;
+        }
+        if self.dms.is_some() {
+            return;
+        }
+        let session = self.session.clone();
+        let list = cx.new(|cx| DmListScreen::new(session, cx));
+        let opened = cx.subscribe(&list, |pane: &mut Self, _, event: &DmsEvent, cx| {
+            let place = match *event {
+                DmsEvent::Open(channel) => Place::Dm(channel),
+                DmsEvent::All => Place::DirectMessages,
+            };
+            pane.nav.update(cx, |nav, cx| nav.open(place, cx));
+        });
+        self.dms = Some((list, opened));
     }
 
     /// The change the server refused, as C17 says, and a redraw when its countdown moves.
@@ -177,7 +211,12 @@ impl Render for MainPane {
             )
         });
         let refused = self.refused(window, cx);
-        if let Some(screen) = &self.channel {
+        let screen: Option<AnyView> = match (&self.channel, &self.dms) {
+            (Some(channel), _) => Some(channel.clone().into()),
+            (None, Some((list, _))) => Some(list.clone().into()),
+            (None, None) => None,
+        };
+        if let Some(screen) = screen {
             let space = &cx.theme().space;
             let notices: Vec<AnyElement> = note
                 .map(IntoElement::into_any_element)
@@ -201,7 +240,7 @@ impl Render for MainPane {
                 .flex_col()
                 .children(notices)
                 .child(a11y::cached(
-                    screen.clone(),
+                    screen,
                     StyleRefinement::default().flex_1().min_h_0().w_full(),
                     window,
                 ))
@@ -230,10 +269,10 @@ impl Render for MainPane {
     }
 }
 
-/// The channel `place` shows, if it is one.
+/// The channel `place` shows, if it is one (or a DM).
 const fn channel_of(place: Option<Place>) -> Option<ChannelId> {
     match place {
-        Some(Place::Channel(channel)) => Some(channel),
+        Some(Place::Channel(channel) | Place::Dm(channel)) => Some(channel),
         _ => None,
     }
 }

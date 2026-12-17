@@ -23,7 +23,8 @@
 //!
 //! Not built here yet (F-S5 in docs/CLIENT-WORK.md): `plus` (disabled with its reason),
 //! `:` emoji autocomplete, roles, @here and @channel in the picker, the workspace's members
-//! (S11), previews made on the device, files dropped or pasted, DMs (S8).
+//! (S11), previews made on the device, files dropped or pasted. A DM's composer (S8) has no
+//! workspace: it says "Message", naming no one.
 
 mod drafts;
 mod files;

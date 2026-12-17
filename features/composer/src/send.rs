@@ -14,7 +14,7 @@ use crate::view::ComposerView;
 /// Names for a message's chips, as the engine knows them.
 struct Known<'e> {
     engine: &'e Engine,
-    workspace: WorkspaceId,
+    workspace: Option<WorkspaceId>,
 }
 
 impl Names for Known<'_> {
@@ -22,12 +22,19 @@ impl Names for Known<'_> {
         self.engine.people().name(id)
     }
 
+    /// The workspace's channel; in a DM (no workspace), whichever workspace lists it.
     fn channel(&self, id: ChannelId) -> Option<String> {
-        self.engine
-            .channels()
-            .get(self.workspace)
-            .and_then(|list| list.channels.iter().find(|c| c.id == id))
-            .map(|c| c.name.clone())
+        let channels = self.engine.channels();
+        let named = |workspace: WorkspaceId| {
+            channels
+                .get(workspace)
+                .and_then(|list| list.channels.iter().find(|c| c.id == id))
+                .map(|c| c.name.clone())
+        };
+        match self.workspace {
+            Some(workspace) => named(workspace),
+            None => channels.workspaces().find_map(named),
+        }
     }
 }
 

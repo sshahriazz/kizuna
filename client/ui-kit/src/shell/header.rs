@@ -39,6 +39,7 @@ pub struct PaneHeader {
     level: usize,
     count: Option<usize>,
     subtitle: Option<(ElementId, SharedString)>,
+    spoken: Option<SharedString>,
     leading: Vec<AnyElement>,
     actions: Vec<AnyElement>,
 }
@@ -58,6 +59,7 @@ pub fn pane_header(
         level,
         count: None,
         subtitle: None,
+        spoken: None,
         leading: Vec::new(),
         actions: Vec::new(),
     }
@@ -87,6 +89,14 @@ impl PaneHeader {
         self
     }
 
+    /// The heading as heard when it says more than the title ("Aiko, online"): the
+    /// subtitle is then for the eye only, so it isn't heard twice.
+    #[must_use]
+    pub fn spoken(mut self, name: impl Into<SharedString>) -> Self {
+        self.spoken = Some(name.into());
+        self
+    }
+
     /// Something before the title: the back button, or the pane's icon.
     #[must_use]
     pub fn leading(mut self, element: impl IntoElement) -> Self {
@@ -111,9 +121,11 @@ impl RenderOnce for PaneHeader {
             TitleKind::Pane => &theme.text.heading,
         };
         let count = self.count.map(crate::text::grouped);
-        let spoken: SharedString = match &count {
-            Some(n) => format!("{}, {n}", self.title).into(),
-            None => self.title.clone(),
+        let heard_subtitle = self.spoken.is_none();
+        let spoken: SharedString = match (self.spoken, &count) {
+            (Some(name), _) => name,
+            (None, Some(n)) => format!("{}, {n}", self.title).into(),
+            (None, None) => self.title.clone(),
         };
         let title_id = ElementId::NamedChild(Arc::new(self.id.clone()), "title".into());
         let title = div()
@@ -151,11 +163,13 @@ impl RenderOnce for PaneHeader {
                 .truncate()
                 .child(text.clone());
             let line = truncated(line, &line_id, text.clone(), window, cx);
-            div()
-                .id(id)
-                .role(Role::Label)
-                .aria_label(text)
-                .flex()
+            let row = div().id(id);
+            let row = if heard_subtitle {
+                row.role(Role::Label).aria_label(text)
+            } else {
+                row
+            };
+            row.flex()
                 .flex_1()
                 .min_w_0()
                 .ml(s.s0_5)

@@ -38,7 +38,7 @@ fn with_files(files: Vec<AttachmentId>) -> SendOptions {
 /// `text` with `files` in #general.
 fn send(text: &str, files: Vec<AttachmentId>) -> Intent {
     Intent::Messaging(MessagingIntent::Send {
-        workspace: id("team"),
+        workspace: Some(id("team")),
         channel: ch("general"),
         text: text.into(),
         options: with_files(files),

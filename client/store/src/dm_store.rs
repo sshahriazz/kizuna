@@ -11,6 +11,9 @@
 //!   workspace) moves it up. One the list doesn't have yet (someone opened
 //!   it with the person) makes the list stale: its first page is fetched
 //!   again ([`Dms::take_stale`]).
+//! - What an earlier run kept ([`Dms::restore`], O5) shows until the
+//!   server's first page replaces it; it is fetched again on the first
+//!   signed-in connection.
 //! - Signing out or in forgets them.
 
 use kizuna_client_core::backend::{
@@ -99,6 +102,20 @@ impl Dms {
     /// Forgets them (signed out, or someone else signed in).
     pub fn clear(&mut self) {
         *self = Self::default();
+    }
+
+    /// The list an earlier run kept (O5), shown until the server's first
+    /// page replaces it (what it no longer lists then goes), and fetched
+    /// again on the first signed-in connection. Only into a store that
+    /// knows nothing yet; true if it changed.
+    pub fn restore(&mut self, list: Vec<Dm>) -> bool {
+        if *self != Self::default() || list.is_empty() {
+            return false;
+        }
+        self.list = list;
+        self.sort();
+        self.wanted = true;
+        true
     }
 
     /// The server's answer to command `id`; true if anything changed.
@@ -260,6 +277,20 @@ mod tests {
         assert_eq!((d.error(), d.list().len()), (Some("down"), 2));
         d.clear();
         assert!(!d.loaded() && !d.wanted() && d.list().is_empty());
+    }
+
+    #[test]
+    fn a_kept_list_shows_until_the_first_page_replaces_it() {
+        let mut d = Dms::default();
+        assert!(!d.restore(Vec::new()), "nothing kept");
+        assert!(d.restore(vec![dm("mei", &["mei"], 10), dm("noah", &["noah"], 30)]));
+        assert_eq!(channels(&d), [id("noah"), id("mei")], "newest first");
+        assert!(d.wanted() && !d.loaded(), "fetched again on connecting");
+        assert!(!d.restore(vec![dm("old", &["old"], 5)]), "it knows them");
+        d.asked(1, false);
+        d.replied(1, &page(vec![dm("mei", &["mei"], 40)], false));
+        assert_eq!(channels(&d), [id("mei")], "noah's no longer listed");
+        assert!(d.loaded());
     }
 
     #[test]

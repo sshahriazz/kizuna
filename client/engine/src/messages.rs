@@ -33,7 +33,7 @@ impl Engine {
     /// list: the message carries them now.
     pub(crate) fn send_message(
         &mut self,
-        workspace: WorkspaceId,
+        workspace: Option<WorkspaceId>,
         channel: ChannelId,
         text: &str,
         mut options: SendOptions,
@@ -51,10 +51,17 @@ impl Engine {
         if let Err(why) = options.check() {
             return Outcome::Refused(Refusal::Invalid(why.to_owned()));
         }
-        let known = self
-            .channels
-            .get(workspace)
-            .and_then(|l| l.channel(channel));
+        // Posting rights as the engine knows them: a DM's are the server's to check; a
+        // workspace channel's come from its list (the workspace named is only a hint: any
+        // list holding the channel says).
+        let known = if self.dms.get(channel).is_some() {
+            None
+        } else {
+            let listed = |w: WorkspaceId| self.channels.get(w).and_then(|l| l.channel(channel));
+            workspace
+                .and_then(listed)
+                .or_else(|| self.channels.workspaces().find_map(listed))
+        };
         if known.is_some_and(|c| !c.can_post) {
             return Outcome::Refused(Refusal::Forbidden(messages::CANNOT_POST.to_owned()));
         }

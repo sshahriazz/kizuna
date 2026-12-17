@@ -154,7 +154,7 @@ impl Desk {
             engine,
             script,
             args: ComposerArgs {
-                workspace: ws(),
+                workspace: Some(ws()),
                 channel: general(),
                 mode: Mode::Write,
                 now: Moment::ZERO,

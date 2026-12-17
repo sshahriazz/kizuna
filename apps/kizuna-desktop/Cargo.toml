@@ -29,6 +29,8 @@ jiff.workspace = true
 kizuna-client-host-native.workspace = true
 # The shell's view models (S2): the rail, the channel list, the header, the status bar.
 kizuna-client-view.workspace = true
+# DMs and group DMs (S8).
+kizuna-feature-dms.workspace = true
 # The message list (S4).
 kizuna-feature-messaging.workspace = true
 # The composer under the message list (S5).

@@ -269,6 +269,7 @@ impl Engine {
     ) {
         if self.dms.replied(id, result) {
             self.topics.mark(Topic::Dms);
+            self.follow_dms();
         }
         if self.threads.replied(id, result) {
             self.topics.mark(Topic::Threads);
@@ -276,9 +277,16 @@ impl Engine {
         if let Some(forum) = self.forums.replied(id, result) {
             self.topics.mark(Topic::Forum(forum));
         }
-        if let Ok(Reply::Conversation(ConversationReply::ChannelArchived(gone))) = result {
-            self.forget_forum(gone.channel);
-            self.forget_channels(&[gone.channel], now);
+        match result {
+            Ok(Reply::Conversation(ConversationReply::ChannelArchived(gone))) => {
+                self.forget_forum(gone.channel);
+                self.forget_channels(&[gone.channel], now);
+            }
+            // A group left: its window and what this device kept of it go.
+            Ok(Reply::Conversation(ConversationReply::LeftDm { channel })) => {
+                self.forget_channels(&[*channel], now);
+            }
+            _ => {}
         }
         self.refetch_stale(now);
     }
@@ -288,6 +296,7 @@ impl Engine {
     pub(crate) fn conversation_pushed(&mut self, push: &Push, now: Moment) {
         if self.dms.pushed(push) {
             self.topics.mark(Topic::Dms);
+            self.follow_dms();
         }
         if self.threads.pushed(push) {
             self.topics.mark(Topic::Threads);
@@ -295,9 +304,13 @@ impl Engine {
         if let Some(forum) = self.forums.pushed(push) {
             self.topics.mark(Topic::Forum(forum));
         }
-        if let Push::ChannelArchived(gone) = push {
-            self.forget_forum(gone.channel);
-            self.forget_channels(&[gone.channel], now);
+        match push {
+            Push::ChannelArchived(gone) => {
+                self.forget_forum(gone.channel);
+                self.forget_channels(&[gone.channel], now);
+            }
+            Push::DmLeft { channel } => self.forget_channels(&[*channel], now),
+            _ => {}
         }
         self.refetch_stale(now);
     }
@@ -327,6 +340,7 @@ impl Engine {
         if *self.dms() != Default::default() {
             self.dms.clear();
             self.topics.mark(Topic::Dms);
+            self.follow_dms();
         }
         if *self.threads() != Default::default() {
             self.threads.clear();
@@ -334,6 +348,29 @@ impl Engine {
         }
         for forum in self.forums.clear() {
             self.topics.mark(Topic::Forum(forum));
+        }
+    }
+
+    /// The DM list changed (S8): the names of the people in it, and of
+    /// each newest message's author, are wanted; the presence of the
+    /// person in each 1:1 DM is watched (a group shows faces, no dot),
+    /// newest first.
+    pub(crate) fn follow_dms(&mut self) {
+        let mut faces: Vec<PersonId> = Vec::new();
+        for dm in self.dms.list() {
+            for person in &dm.participants {
+                self.people.want(*person);
+            }
+            if let Some(last) = &dm.last_message {
+                self.people.want(last.author);
+            }
+            if !dm.group {
+                faces.extend(dm.participants.iter().copied());
+            }
+        }
+        if self.presences.watch_dms(&faces) {
+            // Whose presence goes; the set goes at the next poll.
+            self.topics.mark(Topic::Presence);
         }
     }
 

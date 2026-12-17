@@ -9,9 +9,8 @@ use super::{ComposerArgs, ComposerModel, ContextBar, Mode, StatusKind, StatusLin
 ///
 /// [`Topic::Channels`]: kizuna_client_engine::Topic::Channels
 fn channel<'e>(engine: &'e Engine, args: &ComposerArgs) -> Option<&'e Channel> {
-    engine
-        .channels()
-        .get(args.workspace)
+    args.workspace
+        .and_then(|workspace| engine.channels().get(workspace))
         .and_then(|list| list.channels.iter().find(|c| c.id == args.channel))
 }
 

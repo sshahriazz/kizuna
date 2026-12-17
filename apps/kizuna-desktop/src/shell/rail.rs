@@ -8,10 +8,14 @@
 //! tile shows or hides it over the main pane (heard as expanded or collapsed); elsewhere that
 //! press does nothing.
 //!
-//! Not yet: unread pills and mention badges (read state), workspace pictures, reordering.
+//! The Direct messages tile counts the unread DMs (S8, docs/04 §9.5).
+//!
+//! Not yet: workspaces' unread pills and mention badges (read state), workspace pictures,
+//! reordering.
 
 use gpui::{Context, Entity, EventEmitter, FocusHandle, Subscription};
 use kizuna_client_view::RailModel;
+use kizuna_client_view::dms::DmBadgeModel;
 use kizuna_client_view::shell::{RailArgs, rail};
 use kizuna_session::{Feed, Intent, Session, rendered};
 use kizuna_ui_kit::avatar::{Person, TileKind, rail_separator, rail_tile};
@@ -60,6 +64,8 @@ pub struct Rail {
     nav: Entity<Nav>,
     container: FocusHandle,
     model: Feed<RailModel>,
+    /// The DM tile's count.
+    dms: Feed<DmBadgeModel>,
     /// The rail place open (Direct messages, Discover, Add), if one is.
     place: Option<Fixed>,
     tiles: RovingList,
@@ -78,6 +84,10 @@ fn compact(window: &Window, cx: &App) -> bool {
 
 fn feed(rail: &mut Rail) -> &mut Feed<RailModel> {
     &mut rail.model
+}
+
+fn dm_badge(rail: &mut Rail) -> &mut Feed<DmBadgeModel> {
+    &mut rail.dms
 }
 
 fn tiles(rail: &mut Rail) -> &mut RovingList {
@@ -110,6 +120,7 @@ impl Rail {
             (args_of(nav), fixed_of(nav))
         };
         let model = Feed::new(&session, args, feed, cx);
+        let dms = Feed::new(&session, (), dm_badge, cx);
         let observing = cx.observe(&nav, |rail: &mut Self, nav, cx| {
             let (args, place) = {
                 let nav = nav.read(cx);
@@ -126,6 +137,7 @@ impl Rail {
             nav,
             container,
             model,
+            dms,
             place,
             tiles: RovingList::new(Vec::new(), false, cx),
             retry: cx.focus_handle().tab_stop(true),
@@ -171,8 +183,13 @@ impl Rail {
             Fixed::Add => "rail-add",
             Fixed::Discover => "rail-discover",
         };
+        let unread = match fixed {
+            Fixed::DirectMessages => self.dms.model().unread,
+            Fixed::Add | Fixed::Discover => 0,
+        };
         let tile = rail_tile(id, kind)
             .label(fixed.label())
+            .mentions(unread)
             .selected(selected)
             .focusable(&self.tiles.handle(index))
             .on_click(cx.listener(move |rail, _, _, cx| {

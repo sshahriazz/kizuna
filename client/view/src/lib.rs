@@ -95,6 +95,9 @@
 //! - [`shell`]: the shell's regions (S2): [`RailModel`] (the workspace
 //!   rail), [`ChannelHeaderModel`], [`StatusBarModel`] and [`BannerModel`]
 //!   (the connection, the round trip, syncing and slow down).
+//! - [`dms`]: DMs and groups (S8): [`DmListModel`] (the sidebar's section
+//!   and the DM list), [`DmBadgeModel`] (the rail tile's count),
+//!   [`DmHeaderModel`] and the new-DM [`Picker`].
 //!
 //! [`Engine`]: kizuna_client_engine::Engine
 //! [`Topic`]: kizuna_client_engine::Topic
@@ -104,6 +107,7 @@ pub mod body;
 pub mod channel;
 pub mod channel_list;
 pub mod composer;
+pub mod dms;
 mod model;
 mod role;
 pub mod shell;
@@ -115,6 +119,7 @@ mod tests;
 pub use channel::{ChannelArgs, ChannelModel, ChannelView, TypingModel};
 pub use channel_list::{ChannelListArgs, ChannelListModel};
 pub use composer::{ComposerArgs, ComposerModel};
+pub use dms::{DmBadgeModel, DmHeaderModel, DmListArgs, DmListModel, Picker};
 pub use model::{Memo, Refresh, Stamp, ViewModel};
 pub use role::{Glyph, Tone};
 pub use shell::{BannerModel, ChannelHeaderModel, RailModel, StatusBarModel};

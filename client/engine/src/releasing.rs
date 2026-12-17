@@ -137,9 +137,9 @@ impl Engine {
             Some(latest) if !self.is_latest(id, latest) => None,
             // The whole set, as wanted now.
             Some(Latest::Subscriptions) => Some(requests::subscribe(self.messages.wanted())),
-            Some(Latest::Presence) => Some(requests::subscribe_presence(
-                self.presences.watching().to_vec(),
-            )),
+            Some(Latest::Presence) => {
+                Some(requests::subscribe_presence(self.presences.subscribed()))
+            }
             Some(Latest::Preferences | Latest::WorkspaceOrder) | None => {
                 self.retrying.command(id).cloned()
             }

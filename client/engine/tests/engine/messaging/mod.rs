@@ -172,7 +172,7 @@ fn sends_carry_their_options_and_slow_mode_counts_down() {
     let general = ch("general");
     let send = |options| {
         messaging(MessagingIntent::Send {
-            workspace: id("team"),
+            workspace: Some(id("team")),
             channel: general,
             text: "hi".into(),
             options,

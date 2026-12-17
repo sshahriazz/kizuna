@@ -110,11 +110,12 @@ pub fn formatted(fragment: &Fragment) -> Formatted {
     }
 }
 
-/// Sends the editor's text (and the tray's files) to `channel`, as a reply
-/// to `reply_to` if given. `written_at_ms`: the host's wall clock.
+/// Sends the editor's text (and the tray's files) to `channel` of
+/// `workspace` (`None`: a direct message), as a reply to `reply_to` if
+/// given. `written_at_ms`: the host's wall clock.
 #[must_use]
 pub fn send(
-    workspace: WorkspaceId,
+    workspace: Option<WorkspaceId>,
     channel: ChannelId,
     fragment: &Fragment,
     files: Vec<AttachmentId>,

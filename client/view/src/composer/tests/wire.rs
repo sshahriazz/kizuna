@@ -112,7 +112,7 @@ fn a_chip_whose_id_isnt_one_goes_as_its_words() {
 fn a_send_is_posted_at_once_with_its_reply_and_files() {
     let mut desk = Desk::new(vec![msg(1, mei(), "hello")]);
     let intent = wire::send(
-        ws(),
+        Some(ws()),
         general(),
         &written(),
         Vec::new(),
@@ -142,7 +142,7 @@ fn an_empty_composer_sends_nothing() {
     let mut desk = Desk::new(vec![]);
     let empty = Fragment::from_plain("   ");
     let outcome = desk.handle(wire::send(
-        ws(),
+        Some(ws()),
         general(),
         &empty,
         Vec::new(),

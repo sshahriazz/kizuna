@@ -1,0 +1,52 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    Button "Direct messages, 1 unread" · focusable
+    Button "acme" · selected · focusable
+    Button "Create a workspace" · focusable
+    Button "Discover communities" · focusable
+  Navigation "Sidebar" · focusable
+    Heading "acme" · level 2
+      Button "acme: workspace menu" · collapsed · focusable
+    Button "Inbox" · focusable
+    Button "Threads" · focusable
+    Tree "Channels"
+      TreeItem "general" · selected · level 1 · focusable
+      TreeItem "design" · level 1 · focusable
+      TreeItem "Direct messages" · expanded · level 1 · focusable
+        Button "New message" · keys Meta+N
+      TreeItem "Aiko, online, 2 mentions" · level 2 · focusable
+      TreeItem "Mateo, away" · level 2 · focusable
+      TreeItem "Mei, Priya" · level 2 · focusable
+      TreeItem "Lars, offline" · level 2 · focusable
+    Button "You: Ada, offline, offline" · collapsed · focusable
+  Splitter "Sidebar width" · focusable
+  Main "Conversation" · focusable
+    Heading "general" · level 1
+    Label "All about general"
+    Button "Members, 3" · toggled false · focusable
+    Button "Pinned messages"
+    Button "Notifications" · collapsed · focusable
+    Button "Call"
+    Button "Details" · toggled false · keys Meta+. · focusable
+    Group "Loading messages"
+  Form "Composer" · focusable
+    MultilineTextInput "Message #general" · focusable
+      TextRun ""
+    Button "Add"
+    Button "Mention" · focusable
+    Button "Emoji" · focusable
+    Button "Attach" · focusable
+    Button "Send"
+  Status "Connected"
+    Label "Connected"
+    Label "10 ms"
+    Label "Syncing…"
+  Dialog "New message" · focusable
+    Button "Close" · keys Escape · focusable
+    TextInput "To" · focusable
+      TextRun ""
+    Button "Remove Mei" · focusable
+    Button "Remove Priya" · focusable
+    ListBox "People"
+    Button "Cancel" · focusable
+    Button "Go" · focusable

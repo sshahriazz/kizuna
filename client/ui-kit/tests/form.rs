@@ -174,6 +174,42 @@ fn esc_clears_a_search_then_goes_on(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_search_sways_and_says_so_only_once_it_has_waited(cx: &mut TestAppContext) {
+    let (form, cx) = open(cx);
+    let search = cx.update(|_, cx| form.read(cx).search.clone());
+    let said = std::rc::Rc::new(std::cell::Cell::new(0_usize));
+    let send = |cx: &mut VisualTestContext| {
+        let said = std::rc::Rc::clone(&said);
+        cx.update(|_, cx| {
+            search.update(cx, |f, cx| {
+                f.search_sent(move |_| said.set(said.get() + 1), cx)
+            });
+        });
+    };
+    let swaying = |cx: &mut VisualTestContext| cx.update(|_, cx| search.read(cx).searching(cx));
+
+    // Answered before delay-pending: nothing sways, nothing is said.
+    send(cx);
+    cx.run_until_parked();
+    assert!(!swaying(cx), "a fast search never sways");
+    cx.update(|_, cx| search.update(cx, |f, cx| f.search_answered(cx)));
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(2));
+    cx.run_until_parked();
+    assert_eq!(said.get(), 0, "an answered search says nothing");
+
+    // Still waiting after delay-pending: it sways and "Searching…" is said, once.
+    send(cx);
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(2));
+    cx.run_until_parked();
+    assert!(swaying(cx), "a slow search sways");
+    assert_eq!(said.get(), 1);
+    cx.update(|_, cx| search.update(cx, |f, cx| f.search_answered(cx)));
+    assert!(!swaying(cx), "the answer stops it");
+}
+
+#[gpui::test]
 fn the_clear_button_clears_and_gives_focus_back(cx: &mut TestAppContext) {
     let (form, cx) = open(cx);
     let search = cx.update(|_, cx| form.read(cx).search.clone());

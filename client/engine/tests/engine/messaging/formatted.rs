@@ -66,7 +66,7 @@ fn formatted(first: &str) -> Formatted {
 
 fn send(f: Formatted) -> Intent {
     messaging(MessagingIntent::Send {
-        workspace: id("team"),
+        workspace: Some(id("team")),
         channel: ch("general"),
         text: "what the composer shows".into(),
         options: SendOptions {

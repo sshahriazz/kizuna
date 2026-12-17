@@ -82,6 +82,12 @@ impl TextEditor {
         }
     }
 
+    /// Whether a search waits on the server (its icon sways).
+    #[must_use]
+    pub const fn is_waiting(&self) -> bool {
+        self.waiting
+    }
+
     /// A unit after the text, in `small` `text-muted` ("MB", "days"), heard in the field's
     /// description.
     #[must_use]

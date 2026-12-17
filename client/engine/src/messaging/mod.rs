@@ -27,9 +27,11 @@ use crate::{Engine, Outcome, Topic, requests};
 pub enum MessagingIntent {
     /// Send `text` to `channel` of `workspace` as a reply, a thread reply
     /// also sent to the channel, or a forum's new post (`options`): as
-    /// [`crate::Intent::SendMessage`], `options` checked too.
+    /// [`crate::Intent::SendMessage`], `options` checked too. `workspace`
+    /// is `None` for a direct message (S8), whose posting rights are the
+    /// server's to check.
     Send {
-        workspace: WorkspaceId,
+        workspace: Option<WorkspaceId>,
         channel: ChannelId,
         text: String,
         options: SendOptions,

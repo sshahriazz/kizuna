@@ -1,10 +1,10 @@
 //! The sidebar's rows, drawn from its models: the workspace's name, the Inbox and Threads
 //! shortcuts, the channel tree (categories and channels, docs/04 §9.5 "Sidebar" and §11.3
-//! "Tree") with the Direct messages section after them, the list's note (loading, a failure
-//! with Retry, empty), and the account strip.
+//! "Tree") with the Direct messages section after them (its rows are the DM feature's), the
+//! list's note (loading, a failure with Retry, empty), and the account strip.
 //!
 //! What the sample shows and the server can't do yet is shown, disabled, saying why (§9.8):
-//! the workspace menu, the Direct messages section (S8), your presence and status (S11).
+//! the workspace menu, your presence and status (S11).
 //!
 //! **Not in docs/04 yet**: the account strip's Sign out button (`logout`), so every platform
 //! can sign out with a channel open until the presence picker (§9.9, S11) holds "Sign out".
@@ -17,6 +17,7 @@ use kizuna_ui_kit::button::{ButtonStyle, Popup, button, icon_button};
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::list_item::{ChannelKind, RowRole, nav_item, section_header};
 use kizuna_ui_kit::prelude::*;
+use kizuna_ui_kit::press::{Politeness, live};
 use kizuna_ui_kit::shell::pane_header;
 use kizuna_ui_kit::text::{self, Emphasis, muted, toned};
 
@@ -33,9 +34,8 @@ const fn kind_of(glyph: Glyph) -> ChannelKind {
     }
 }
 
-/// The Direct messages section's name and why it is disabled.
-pub const DMS: &str = "Direct messages";
-pub const DMS_SOON: &str = "Direct messages are coming soon.";
+/// The Direct messages section's name (the DM models' region).
+pub const DMS: &str = kizuna_client_view::dms::REGION;
 /// Why the workspace menu is disabled.
 const MENU_SOON: &str = "The workspace menu is coming soon.";
 /// Why your avatar (the presence picker) is disabled, and the status line until then.
@@ -118,31 +118,43 @@ pub fn channel(
 }
 
 /// The Direct messages section's header, after the categories (§9.5 "Sections"): a tree item
-/// in the sidebar's list, disabled (still reachable by the arrow keys), saying why.
+/// in the sidebar's list, its + (on hover and focus) starting a new message (⌘N).
 pub fn dm_header(focus: &FocusHandle) -> AnyElement {
+    let new_message = kizuna_client_view::dms::NEW_MESSAGE;
     section_header("sidebar-dms", DMS)
         .tree_item(1)
         .focusable(focus)
-        .disabled(true)
-        .reason(DMS_SOON)
+        .add_button(
+            icon_button("sidebar-new-message", Icon::Plus, new_message)
+                .shortcut(kizuna_feature_dms::names::NEW_MESSAGE)
+                .on_click(|_, window, cx| {
+                    window.dispatch_action(Box::new(kizuna_feature_dms::NewMessage), cx);
+                }),
+        )
         .into_any_element()
 }
 
-/// Where the Direct messages rows will be: the reason, in words.
-pub fn dm_note(cx: &App) -> Div {
-    let s = cx.theme().space;
-    div().px(s.sidebar_inset).py(s.s1).child(muted(DMS_SOON))
+/// Which list a note is about: the channels', or the DMs'.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoteOf {
+    Channels,
+    Dms,
 }
 
-/// Loading, a failure (with Retry) or an empty list, where the rows would be.
-pub fn note(note: &Note, retry: &FocusHandle, cx: &mut Context<Sidebar>) -> AnyElement {
+/// Loading, a failure (with Try again) or an empty list, where the rows would be. The DMs'
+/// is said as it changes.
+pub fn note(note: &Note, of: NoteOf, retry: &FocusHandle, cx: &mut Context<Sidebar>) -> AnyElement {
     let s = cx.theme().space;
     let words = match tone(note.tone) {
         Tone::Neutral => muted(note.text.clone()),
         toned_as => toned(toned_as, note.text.clone()),
     };
-    div()
-        .id("sidebar-note")
+    let (id, button_id) = match of {
+        NoteOf::Channels => ("sidebar-note", "sidebar-retry"),
+        NoteOf::Dms => ("sidebar-dm-note", "sidebar-dm-retry"),
+    };
+    let shown = div()
+        .id(id)
         .role(Role::Status)
         .aria_label(SharedString::from(note.text.clone()))
         .flex()
@@ -153,12 +165,18 @@ pub fn note(note: &Note, retry: &FocusHandle, cx: &mut Context<Sidebar>) -> AnyE
         .child(words)
         .children(note.detail.clone().map(muted))
         .children(note.retry.then(|| {
-            button("sidebar-retry", "Try again")
+            button(button_id, "Try again")
                 .variant(ButtonStyle::Secondary)
                 .focusable(retry)
-                .on_click(cx.listener(|sidebar, _, _, cx| sidebar.retry(cx)))
-        }))
-        .into_any_element()
+                .on_click(cx.listener(move |sidebar, _, _, cx| match of {
+                    NoteOf::Channels => sidebar.retry(cx),
+                    NoteOf::Dms => sidebar.retry_dms(cx),
+                }))
+        }));
+    match of {
+        NoteOf::Channels => shown.into_any_element(),
+        NoteOf::Dms => live(shown, Politeness::Polite).into_any_element(),
+    }
 }
 
 /// Who is signed in, at the sidebar's foot (§9.5 "Account strip"): your avatar with your

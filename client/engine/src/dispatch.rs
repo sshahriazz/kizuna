@@ -20,7 +20,7 @@ impl Engine {
                 text,
                 written_at_ms,
             } => self.send_message(
-                workspace,
+                Some(workspace),
                 channel,
                 &text,
                 SendOptions::default(),

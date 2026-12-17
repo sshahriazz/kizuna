@@ -8,6 +8,7 @@ use kizuna_client_core::backend::{
 };
 
 use super::*;
+use crate::support::commands::{profiles, subscribe_presence};
 
 fn dm(channel: &str, with: &[&str], activity_ms: i64) -> Dm {
     Dm {
@@ -62,9 +63,21 @@ fn the_dms_list_loads_moves_and_comes_back_after_a_reconnect() {
             more: true,
         })),
     ));
-    assert_eq!(e.poll(at(2)).topics, [Topic::Outbox, Topic::Dms]);
+    let topics = e.poll(at(2)).topics;
+    assert!(
+        topics.contains(&Topic::Dms) && topics.contains(&Topic::Presence),
+        "{topics:?}"
+    );
+    // The names in the list, and the presence of each 1:1 DM's person.
+    let asked: Vec<Command> = script.take_sent().into_iter().map(|(_, c)| c).collect();
+    assert!(asked.contains(&profiles(vec![id("mei")])), "{asked:?}");
+    assert!(
+        asked.contains(&subscribe_presence(vec![id("mei")])),
+        "{asked:?}"
+    );
     // The next page goes after the last one.
-    let Outcome::Sent(_) = e.handle(conversation(ConversationIntent::FetchMoreDms), at(3)) else {
+    let Outcome::Sent(more) = e.handle(conversation(ConversationIntent::FetchMoreDms), at(3))
+    else {
         panic!("sent")
     };
     assert_eq!(
@@ -81,13 +94,15 @@ fn the_dms_list_loads_moves_and_comes_back_after_a_reconnect() {
     );
     e.poll(at(3));
     script.say(Event::Reply(
-        fetch + 1,
+        more,
         answer(ConversationReply::Dms(DmPage {
             dms: vec![dm("with-lin", &["lin"], 20)],
             more: false,
         })),
     ));
-    assert_eq!(e.poll(at(3)).topics, [Topic::Outbox, Topic::Dms]);
+    let topics = e.poll(at(3)).topics;
+    assert!(topics.contains(&Topic::Dms), "{topics:?}");
+    script.take_sent();
 
     // Opened: in the list once answered.
     let Outcome::Sent(open) = e.handle(
@@ -104,8 +119,13 @@ fn the_dms_list_loads_moves_and_comes_back_after_a_reconnect() {
         open,
         answer(ConversationReply::Dm(dm("with-priya", &["priya"], 40))),
     ));
-    assert_eq!(e.poll(at(5)).topics, [Topic::Outbox, Topic::Dms]);
+    let topics = e.poll(at(5)).topics;
+    assert!(topics.contains(&Topic::Dms), "{topics:?}");
     assert_eq!(dms(&e), [ch("with-priya"), ch("with-mei"), ch("with-lin")]);
+    // Newest first.
+    let asked: Vec<Command> = script.take_sent().into_iter().map(|(_, c)| c).collect();
+    let set = subscribe_presence(vec![id("priya"), id("mei"), id("lin")]);
+    assert!(asked.contains(&set), "{asked:?}");
 
     // A message in a DM the list hasn't got: its first page again.
     script.say(Event::Pushed(Push::ChannelHeadAdvanced(ChannelHead {
@@ -141,6 +161,10 @@ fn groups_are_checked_and_leaving_takes_one_off() {
         })),
     ));
     e.poll(at(1));
+    // Their names; a group's people show as faces, without presence.
+    let mut both = vec![id("mei"), id("priya")];
+    both.sort();
+    assert_eq!(sent_one(&script).1, profiles(both));
     assert_eq!(
         e.handle(
             conversation(ConversationIntent::AddToGroupDm {
@@ -193,7 +217,9 @@ fn groups_are_checked_and_leaving_takes_one_off() {
     assert_eq!(e.poll(at(4)).topics, [Topic::Outbox, Topic::Dms]);
     assert!(dms(&e).is_empty());
     // Renamed elsewhere, after leaving here: it comes back as it is.
-    script.say(Event::Pushed(Push::DmUpdated(dm("group", &["mei"], 50))));
+    let mut renamed = dm("group", &["mei"], 50);
+    renamed.group = true;
+    script.say(Event::Pushed(Push::DmUpdated(renamed)));
     assert_eq!(e.poll(at(5)).topics, [Topic::Dms]);
     script.say(Event::Pushed(Push::DmLeft {
         channel: ch("group"),

@@ -13,6 +13,8 @@ Window "Kizuna"
       TreeItem "general" · selected · level 1 · focusable
       TreeItem "design" · level 1 · focusable
       TreeItem "Direct messages" · expanded · level 1 · focusable
+        Button "New message" · keys Meta+N
+    Status "Loading direct messages…"
     Button "Ada, online" · collapsed
     Button "Sign out" · focusable
   Splitter "Sidebar width" · focusable
