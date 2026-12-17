@@ -18,7 +18,7 @@
 //!   together once per change (its words, body lines and ids), not each frame. A row's
 //!   controls (the reply quote, body links, reactions as one roving toolbar, Try again and
 //!   Delete, a card's title, the code block's Copy) are Tab stops; the author's name is a
-//!   disabled link while profiles aren't built.
+//!   link that asks the shell to open their profile ([`ChannelEvent::Profile`]).
 //! - **Motion** (S6; docs/04 §7.3 rows 22, 25–30, 51–56 and 61): each row is a view of its own
 //!   (`rows::RowViews`, kept by row key, so a row scrolled back never replays), holding its
 //!   motion: the fresh tint (or `line-sent` edge) of a message coming in or sent, settling;
@@ -34,8 +34,8 @@
 //!   and turns it each minute.
 //!
 //! Not built here yet (F-S4 and F-S6 in docs/CLIENT-WORK.md): the hover toolbar and the
-//! message actions' keys, attachments (none before F-C24), opening threads and profiles, and
-//! jumping to a message not loaded.
+//! message actions' keys, attachments (none before F-C24), opening threads, and jumping to a
+//! message not loaded.
 
 mod actions;
 mod announce;
@@ -48,7 +48,7 @@ mod typing;
 mod words;
 
 pub use clock::{Clock, set_clock};
-pub use screen::ChannelScreen;
+pub use screen::{ChannelEvent, ChannelScreen};
 pub use typing::TypingView;
 
 /// Each view's name in the render counts (`kizuna_session::rendered`).

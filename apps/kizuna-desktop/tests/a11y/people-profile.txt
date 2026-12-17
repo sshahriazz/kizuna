@@ -1,0 +1,55 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    Button "Direct messages" · focusable
+    Button "acme" · selected · focusable
+    Button "Create a workspace" · focusable
+    Button "Discover communities" · focusable
+  Navigation "Sidebar" · focusable
+    Heading "acme" · level 2
+      Button "acme: workspace menu" · collapsed · focusable
+    Button "Inbox" · focusable
+    Button "Threads" · focusable
+    Tree "Channels"
+      TreeItem "general" · selected · level 1 · focusable
+      TreeItem "design" · level 1 · focusable
+      TreeItem "Direct messages" · expanded · level 1 · focusable
+        Button "New message" · keys Meta+N
+    Status "Loading direct messages…"
+    Button "You: Ada, offline" · collapsed · focusable
+  Splitter "Sidebar width" · focusable
+  Main "Conversation" · focusable
+    Heading "general" · level 1
+    Label "All about general"
+    Button "Members, 3" · toggled false · focusable
+    Button "Pinned messages"
+    Button "Notifications" · collapsed · focusable
+    Button "Call"
+    Button "Details" · toggled true · keys Meta+. · focusable
+    Group "Loading messages"
+  Form "Composer" · focusable
+    MultilineTextInput "Message #general" · focusable
+      TextRun ""
+    Button "Add"
+    Button "Mention" · focusable
+    Button "Emoji" · focusable
+    Button "Attach" · focusable
+    Button "Send"
+  Splitter "Details width" · focusable
+  Complementary "Details" · focusable
+    Heading "Profile" · level 2
+    Button "Close profile" · focusable
+    Heading "Mateo" · level 3
+    Label "Designer · he/him"
+    Label "Offline"
+    Label "📅 In a meeting"
+    Button "Message" · focusable
+    Label "Username: @mateo"
+    Label "Local time: 21:00, 9 hours ahead of you"
+    Label "Time zone: Asia/Tokyo"
+    Heading "Channels in common" · level 3
+    List "Channels in common"
+      ListItem "# general"
+  Status "Connected"
+    Label "Connected"
+    Label "10 ms"
+    Label "Syncing…"

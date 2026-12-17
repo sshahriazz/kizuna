@@ -19,7 +19,7 @@ use gpui::{
     Window, div, prelude::FluentBuilder as _,
 };
 
-use crate::avatar::{AvatarSize, Person, avatar};
+use crate::avatar::{AvatarSize, Ground, Person, Presence, avatar, presence_mark};
 use crate::icon::{Icon, IconSize, glyph};
 use crate::motion::icon::Pose;
 use crate::press::{Held, Layers, Looks, Paint, Press, follow, picture};
@@ -35,6 +35,9 @@ pub(crate) enum Lead {
     },
     /// A character in the label's colour (a channel's `#`, a custom command's glyph).
     Text(SharedString),
+    /// A presence mark at 12 px, centred (the presence picker's rows, docs/04 §9.9). A chosen
+    /// row's `check` moves to the row's end. Not in docs/04 yet: where the check goes.
+    Presence(Presence),
 }
 
 /// What a row shows.
@@ -174,7 +177,9 @@ impl Row {
         } else {
             c.text_muted
         };
-        let mark = if self.check {
+        // A presence mark keeps the icon column: the check goes to the end.
+        let marked = matches!(self.lead, Some(Lead::Presence(_)));
+        let mark = if self.check && !marked {
             Some(Icon::Check)
         } else {
             self.icon
@@ -207,6 +212,9 @@ impl Row {
                 )
             }
             (None, Some(Lead::Text(text))) => column.child(text.clone()),
+            (None, Some(Lead::Presence(presence))) => {
+                column.child(presence_mark(*presence).on(Ground::Overlay).in_row())
+            }
             (None, None) => column,
         };
         let text = div()
@@ -238,7 +246,19 @@ impl Row {
                 theme,
             )
         });
+        let end_check = (self.check && marked).then(|| {
+            let svg = glyph(
+                Icon::Check,
+                false,
+                IconSize::Md.of(theme),
+                inherited,
+                Pose::REST,
+                theme,
+            );
+            div().flex_none().child(follow(svg, looks, inherited))
+        });
         let mut out = vec![column.into_any_element(), text.into_any_element()];
+        out.extend(end_check.map(IntoElement::into_any_element));
         out.extend(shortcut.map(IntoElement::into_any_element));
         out.extend(chevron.map(IntoElement::into_any_element));
         out

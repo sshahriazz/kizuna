@@ -8,6 +8,10 @@
 //! - Someone the server doesn't answer for (not visible, or gone) is
 //!   "Someone" until the next signed-in connection, when they are asked for
 //!   again.
+//! - Someone shown in full (a profile card, a full profile) is asked for
+//!   again even if known ([`People::refresh`]): what they set may have
+//!   changed while nothing pushed it (the signed-in person's sign-in says
+//!   only their name).
 //! - A profile the server sends otherwise is kept too: the person's own
 //!   after they change it (`identity.update_profile`, `identity.set_status`),
 //!   anyone's changed (`identity.profile_updated`), and those a search
@@ -32,6 +36,8 @@ pub struct People {
     asking: HashMap<CommandId, Vec<PersonId>>,
     /// Asked for; the server didn't say.
     unknown: HashSet<PersonId>,
+    /// Asked for; the request failed (a profile shows Try again).
+    failed: HashSet<PersonId>,
 }
 
 impl People {
@@ -65,6 +71,12 @@ impl People {
         self.known.values().filter(move |p| Some(p.id) != me)
     }
 
+    /// Asking for person `id` failed (and they aren't asked for again yet).
+    #[must_use]
+    pub fn failed(&self, id: PersonId) -> bool {
+        self.failed.contains(&id)
+    }
+
     /// Person `id` is being asked for (their name is on its way).
     #[must_use]
     pub fn pending(&self, id: PersonId) -> bool {
@@ -86,6 +98,17 @@ impl People {
         self.wanted.insert(id);
     }
 
+    /// Person `id` is shown in full: asked for again even if known or not
+    /// said before, unless already on the way.
+    pub fn refresh(&mut self, id: PersonId) {
+        if self.pending(id) {
+            return;
+        }
+        self.unknown.remove(&id);
+        self.failed.remove(&id);
+        self.wanted.insert(id);
+    }
+
     /// The people to ask for now, in requests of at most
     /// [`profiles::PROFILES_MAX`].
     pub fn take_batches(&mut self) -> Vec<Vec<PersonId>> {
@@ -104,6 +127,7 @@ impl People {
     /// The server said who `p` is now; true if that changed anything.
     fn learn(&mut self, p: &Profile) -> bool {
         self.unknown.remove(&p.id);
+        self.failed.remove(&p.id);
         match &mut self.me {
             Some(me) if me.id == p.id => {
                 let changed = me != p;
@@ -140,16 +164,19 @@ impl People {
                 _ => false,
             };
         };
-        // A failure: asked for again when they next show up.
+        // A failure: asked for again when they next show up, and said (`failed`).
         if let Ok(Reply::Identity(IdentityReply::Profiles(found))) = result {
             for p in found {
-                self.known.insert(p.id, p.clone());
+                // The signed-in person's too: theirs is `me`.
+                self.learn(p);
             }
             for id in asked {
-                if !self.known.contains_key(&id) {
+                if self.get(id).is_none() {
                     self.unknown.insert(id);
                 }
             }
+        } else {
+            self.failed.extend(asked);
         }
         true
     }
@@ -158,6 +185,7 @@ impl People {
     /// asked for again.
     pub fn forget_unknown(&mut self) {
         self.unknown.clear();
+        self.failed.clear();
     }
 
     /// Forgets everyone but the signed-in person.
@@ -292,5 +320,37 @@ mod tests {
         assert!(p.replied(3, &Ok(Reply::Identity(IdentityReply::People(vec![found])))));
         assert_eq!(p.name(id("noah")), "Noah");
         assert!(!p.replied(4, &Ok(Reply::Pong)));
+    }
+
+    #[test]
+    fn someone_shown_in_full_is_asked_for_again() {
+        let mut p = People::default();
+        p.set_me(Some(profile("me", "Ada")));
+        // Known: asked for again all the same, once.
+        p.refresh(id("me"));
+        p.refresh(id("me"));
+        assert!(p.pending(id("me")));
+        let batch = p.take_batches().remove(0);
+        assert_eq!(batch, [id("me")]);
+        p.asked(1, batch);
+        p.refresh(id("me"));
+        assert!(p.take_batches().is_empty(), "on its way");
+        // The answer updates the signed-in person.
+        let mut now = profile("me", "Ada");
+        now.title = "Engineer".into();
+        assert!(p.replied(
+            1,
+            &Ok(Reply::Identity(IdentityReply::Profiles(vec![now.clone()])))
+        ));
+        assert_eq!(p.me(), Some(&now));
+        // Not said before: asked for again when shown in full.
+        p.want(id("noah"));
+        let batch = p.take_batches().remove(0);
+        p.asked(2, batch);
+        p.replied(2, &Ok(Reply::Identity(IdentityReply::Profiles(Vec::new()))));
+        p.want(id("noah"));
+        assert!(p.take_batches().is_empty());
+        p.refresh(id("noah"));
+        assert_eq!(p.take_batches(), [vec![id("noah")]]);
     }
 }

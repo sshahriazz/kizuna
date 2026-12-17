@@ -8,6 +8,8 @@
 //!   new message with the person chosen already, so Go makes a group.
 //! - **Rename group**: the name (empty: named after the people), Save.
 //! - **Leave group**: an alert dialog; its danger action leaves, then the DM list shows.
+//! - **A profile's Message** (S11, [`DmDialogs::message`]): no dialog; the DM with that person
+//!   opens, at once if the list has it, else once the server made it.
 //!
 //! Where to go next is the host's: [`DmsEvent`]. A failure stays in the dialog, said where it
 //! happened (the field's error, or the alert's line), and the dialog is usable again.
@@ -23,7 +25,7 @@ use kizuna_client_core::backend::Dm;
 use kizuna_client_engine::ConversationIntent;
 use kizuna_client_view::dms::{Picked, Picker, PickerMode, title};
 use kizuna_session::{
-    ChannelId, CommandId, ConversationReply, Intent, Outcome as Answer, Reply, Session,
+    ChannelId, CommandId, ConversationReply, Intent, Outcome as Answer, PersonId, Reply, Session,
     SessionEvent,
 };
 use kizuna_ui_kit::TextEditorEvent;
@@ -67,6 +69,8 @@ pub struct DmDialogs {
     /// The leave dialog's failure, drawn in its body.
     problem: Rc<RefCell<Option<SharedString>>>,
     asked: Option<(CommandId, Asked)>,
+    /// A profile's Message on its way ([`DmDialogs::message`]).
+    messaging: Option<CommandId>,
     _replies: Subscription,
 }
 
@@ -89,6 +93,7 @@ impl DmDialogs {
             name: None,
             problem: Rc::default(),
             asked: None,
+            messaging: None,
             _replies: replies,
         }
     }
@@ -102,6 +107,28 @@ impl DmDialogs {
     /// Every direct message: the host shows the list.
     pub fn all(&mut self, cx: &mut Context<Self>) {
         cx.emit(DmsEvent::All);
+    }
+
+    /// The DM with `person` (a profile's Message): opens it if the list has it, else asks the
+    /// server for it and opens it once made.
+    pub fn message(&mut self, person: PersonId, cx: &mut Context<Self>) {
+        let found = {
+            let engine = self.session.read(cx).engine();
+            engine.dms().with_exactly(&[person]).map(|d| d.channel)
+        };
+        if let Some(channel) = found {
+            cx.emit(DmsEvent::Open(channel));
+            return;
+        }
+        let intent = ConversationIntent::OpenDm {
+            people: vec![person],
+        };
+        let answer = self
+            .session
+            .update(cx, |s, cx| s.handle(Intent::Conversation(intent), cx));
+        if let Answer::Sent(id) = answer {
+            self.messaging = Some(id);
+        }
     }
 
     /// The new message picker, with `chosen` chosen already.
@@ -381,6 +408,13 @@ impl DmDialogs {
         let SessionEvent::Reply(id, result) = event else {
             return;
         };
+        if self.messaging == Some(*id) {
+            self.messaging = None;
+            if let Ok(Reply::Conversation(ConversationReply::Dm(dm))) = result {
+                cx.emit(DmsEvent::Open(dm.channel));
+            }
+            return;
+        }
         let Some((asked_id, asked)) = self.asked else {
             return;
         };

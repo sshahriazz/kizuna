@@ -95,6 +95,8 @@
 //! - [`inbox`]: the inbox (S10): [`InboxModel`], the filters and their
 //!   rows; an OS notification's words, the level menus and the do not
 //!   disturb schedule's words.
+//! - [`people`]: the account strip and presence picker, a profile, the
+//!   member list and the custom status editor's choices (S11).
 //! - [`shell`]: the shell's regions (S2): [`RailModel`] (the workspace
 //!   rail), [`ChannelHeaderModel`], [`StatusBarModel`] and [`BannerModel`]
 //!   (the connection, the round trip, syncing and slow down).
@@ -115,6 +117,7 @@ pub mod composer;
 pub mod dms;
 pub mod inbox;
 mod model;
+pub mod people;
 mod role;
 pub mod shell;
 mod window;

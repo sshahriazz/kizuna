@@ -1,0 +1,55 @@
+//! What the shell holds, for tests and the screens to come: the composer, where the window is,
+//! the panes' sizes, the F6 region holding focus, the open channel's screen and the people
+//! host and account strip.
+
+use gpui::{App, Entity, Window};
+use kizuna_feature_composer::ComposerView;
+use kizuna_feature_messaging::ChannelScreen;
+use kizuna_feature_people::{AccountStrip, PeopleHost};
+
+use super::Shell;
+use super::nav::Nav;
+
+impl Shell {
+    /// The composer (tests, and the message actions to come: reply, edit).
+    #[must_use]
+    pub const fn composer(&self) -> &Entity<ComposerView> {
+        &self.composer
+    }
+
+    /// Where the window is (tests, and the screens to come).
+    #[must_use]
+    pub const fn nav(&self) -> &Entity<Nav> {
+        &self.nav
+    }
+
+    /// The panes' sizes now.
+    #[must_use]
+    pub const fn sizes(&self) -> kizuna_ui_kit::shell::PaneSizes {
+        self.panes.sizes
+    }
+
+    /// The F6 region holding focus, by name ([`names`]).
+    #[must_use]
+    pub fn region(&self, window: &Window, cx: &App) -> Option<&'static str> {
+        self.regions.current(window, cx)
+    }
+
+    /// The open channel's screen, if a channel is open (tests).
+    #[must_use]
+    pub fn channel_screen(&self, cx: &App) -> Option<Entity<ChannelScreen>> {
+        self.column.read(cx).main().read(cx).channel().cloned()
+    }
+
+    /// The profile popover's and the status editor's host (tests).
+    #[must_use]
+    pub const fn people(&self) -> &Entity<PeopleHost> {
+        &self.people
+    }
+
+    /// The account strip at the sidebar's foot (tests).
+    #[must_use]
+    pub fn account_strip(&self, cx: &App) -> Entity<AccountStrip> {
+        self.sidebar_rows.read(cx).strip().clone()
+    }
+}

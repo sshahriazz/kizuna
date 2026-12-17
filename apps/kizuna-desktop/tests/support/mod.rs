@@ -29,7 +29,7 @@ use kizuna_ui_kit::theme::{self, Preferences};
 pub const NOW_MS: i64 = 1_796_731_200_000;
 
 /// The kit as the app sets it up, with motion zeroed (a fade would keep asking for frames),
-/// and message times read from a clock stopped at [`NOW_MS`] in UTC.
+/// and message and profile times read from a clock stopped at [`NOW_MS`] in UTC.
 pub fn kit(cx: &mut TestAppContext) {
     cx.update(|cx| {
         kizuna_ui_kit::init(Preferences::default(), cx);
@@ -39,6 +39,17 @@ pub fn kit(cx: &mut TestAppContext) {
         let clock = kizuna_feature_inbox::Clock::fixed(NOW_MS, Calendar::default(), "UTC");
         kizuna_feature_inbox::set_clock(clock, cx);
         kizuna_feature_inbox::init(cx);
+        kizuna_feature_people::init(cx);
+        // Profiles' time zones: UTC and Asia/Tokyo (UTC+9) only, so no test reads the
+        // machine's time zone database.
+        let zones: kizuna_feature_people::ZoneOffset =
+            std::sync::Arc::new(|name: &str, _| match name {
+                "UTC" => Some(0),
+                "Asia/Tokyo" => Some(9 * 3600),
+                _ => None,
+            });
+        let people = kizuna_feature_people::Clock::fixed(NOW_MS, Calendar::default(), zones);
+        kizuna_feature_people::set_clock(people, cx);
     });
 }
 

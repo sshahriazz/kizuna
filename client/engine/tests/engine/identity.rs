@@ -357,3 +357,102 @@ fn people_are_found_and_learnt() {
     assert_eq!(update.topics, [Topic::Outbox, Topic::People]);
     assert_eq!(e.people().name(id("mei")), "Mei Chen");
 }
+
+fn watch_for(watcher: &'static str, people: &[&str]) -> Intent {
+    identity(IdentityIntent::WatchPresenceFor {
+        watcher,
+        people: people.iter().map(|p| id(p)).collect(),
+    })
+}
+
+/// Parts of the app that come and go on their own each say whom they
+/// show; the union goes as one set, and shrinks as each one stops.
+#[test]
+fn named_watchers_share_one_presence_set() {
+    let (mut e, script) = signed_in();
+    assert_eq!(e.handle(watch_for("strip", &["ada"]), at(1)), Outcome::Done);
+    assert_eq!(e.handle(watch(&["mei"]), at(1)), Outcome::Done);
+    assert_eq!(
+        e.handle(watch_for("strip", &["ada"]), at(1)),
+        Outcome::Unchanged,
+        "the same"
+    );
+    assert!(e.poll(at(1)).topics.contains(&Topic::Presence));
+    assert_eq!(
+        sent_one(&script).1,
+        commands::subscribe_presence(vec![id("mei"), id("ada")])
+    );
+    assert_eq!(e.handle(watch_for("card", &["noah"]), at(2)), Outcome::Done);
+    e.poll(at(2));
+    assert_eq!(
+        sent_one(&script).1,
+        commands::subscribe_presence(vec![id("mei"), id("noah"), id("ada")])
+    );
+    // The card closed: noah goes from the set; the others stay.
+    assert_eq!(e.handle(watch_for("card", &[]), at(3)), Outcome::Done);
+    e.poll(at(3));
+    assert_eq!(
+        sent_one(&script).1,
+        commands::subscribe_presence(vec![id("mei"), id("ada")])
+    );
+    // The app's own set emptied: the strip's is still watched.
+    e.handle(watch(&[]), at(4));
+    e.poll(at(4));
+    assert_eq!(
+        sent_one(&script).1,
+        commands::subscribe_presence(vec![id("ada")])
+    );
+}
+
+/// Someone shown in full is asked for again even if known, once at a
+/// time; the signed-in person's answer fills in what their sign-in left
+/// out.
+#[test]
+fn a_profile_shown_in_full_is_asked_for_again() {
+    let (mut e, script) = signed_in();
+    let refresh = |person: &str| {
+        identity(IdentityIntent::FetchProfiles {
+            people: vec![id(person)],
+            again: true,
+        })
+    };
+    assert_eq!(e.handle(refresh("ada"), at(1)), Outcome::Done);
+    assert_eq!(
+        e.handle(refresh("ada"), at(1)),
+        Outcome::Unchanged,
+        "already on its way"
+    );
+    assert!(e.poll(at(1)).topics.contains(&Topic::People));
+    let (asked, went) = sent_one(&script);
+    assert_eq!(went, commands::profiles(vec![ada()]));
+    assert_eq!(
+        e.handle(refresh("ada"), at(2)),
+        Outcome::Unchanged,
+        "its answer isn't in"
+    );
+    let mut mine = Profile::new(ada(), "ada", "Ada Okafor");
+    mine.title = "Engineer".into();
+    mine.status = Some(CustomStatus {
+        emoji: "🎧".into(),
+        text: "Heads down".into(),
+        expires_at_ms: None,
+    });
+    script.say(Event::Reply(
+        asked,
+        reply(IdentityReply::Profiles(vec![mine.clone()])),
+    ));
+    assert!(e.poll(at(3)).topics.contains(&Topic::People));
+    assert_eq!(e.people().me(), Some(&mine));
+    // Answered: may be asked for again.
+    assert_eq!(e.handle(refresh("ada"), at(4)), Outcome::Done);
+    e.poll(at(4));
+    script.take_sent();
+    // Without `again`, only those not known go.
+    let want = identity(IdentityIntent::FetchProfiles {
+        people: vec![ada(), id("mei")],
+        again: false,
+    });
+    assert_eq!(e.handle(want, at(5)), Outcome::Done);
+    e.poll(at(5));
+    assert_eq!(sent_one(&script).1, commands::profiles(vec![id("mei")]));
+}

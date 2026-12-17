@@ -335,6 +335,7 @@ impl Menu {
             let sub = open_sub == Some(here);
             let row = Row {
                 icon: item.icon,
+                lead: item.presence.map(super::row::Lead::Presence),
                 detail: item.detail.clone(),
                 shortcut: item
                     .shortcut

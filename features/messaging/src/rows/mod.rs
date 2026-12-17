@@ -19,9 +19,9 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{AnyElement, App, Bounds, IntoElement as _, Pixels, SharedString, WeakEntity, Window};
-use kizuna_session::{LocalId, MessageId};
+use kizuna_session::{LocalId, MessageId, PersonId};
 use kizuna_ui_kit::ActiveTheme as _;
-use kizuna_ui_kit::message::OnPress;
+use kizuna_ui_kit::message::{OnPick, OnPress};
 
 use cache::Prepared;
 pub use cache::RowCache;
@@ -58,6 +58,8 @@ pub enum Act {
     },
     /// Open the emoji picker for message `.0` by the add chip drawn at `.1`.
     Pick(MessageId, Bounds<Pixels>),
+    /// Open person `.0`'s profile by their name drawn at `.1`.
+    Profile(PersonId, Bounds<Pixels>),
 }
 
 impl Acts {
@@ -94,6 +96,12 @@ impl Acts {
     pub fn press(&self, act: Act) -> OnPress {
         let acts = self.clone();
         Rc::new(move |window, cx| acts.run(act.clone(), window, cx))
+    }
+
+    /// What pressing `person`'s name does: opens their profile by the name.
+    pub fn profile(&self, person: PersonId) -> OnPick {
+        let acts = self.clone();
+        Rc::new(move |at, window, cx| acts.run(Act::Profile(person, at), window, cx))
     }
 }
 

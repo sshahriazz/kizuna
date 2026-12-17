@@ -18,7 +18,7 @@ Window "Kizuna"
       TreeItem "Mateo, away" · level 2 · focusable
       TreeItem "Mei, Priya" · level 2 · focusable
       TreeItem "Lars, offline" · level 2 · focusable
-    Button "You: Ada, offline, offline" · collapsed · focusable
+    Button "You: Ada, offline" · collapsed · focusable
   Splitter "Sidebar width" · focusable
   Main "Conversation" · focusable
     Heading "general" · level 1

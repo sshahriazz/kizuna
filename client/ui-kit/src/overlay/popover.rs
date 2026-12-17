@@ -90,6 +90,15 @@ impl Popover {
         self.first = Some(handle.clone());
         self
     }
+
+    /// Names it `label` from now on (what it shows came: "Someone" became "Mei Chen").
+    pub fn set_label(&mut self, label: impl Into<SharedString>, cx: &mut Context<Self>) {
+        let label = label.into();
+        if label != self.label {
+            self.label = label;
+            cx.notify();
+        }
+    }
 }
 
 impl Render for Popover {

@@ -31,6 +31,20 @@ pub enum IdentityIntent {
     /// set goes at once, again on every signed-in connection not resumed;
     /// past the server's most, the rest are left out).
     WatchPresence { people: Vec<PersonId> },
+    /// What `watcher` (a part of the app that comes and goes on its own:
+    /// the account strip, a profile card, a member list) shows: exactly
+    /// `people` from now on, none once it stops. Watched with every other
+    /// watcher's and [`IdentityIntent::WatchPresence`]'s, as one set. The
+    /// server also tells the profiles of those watched as they change.
+    WatchPresenceFor {
+        watcher: &'static str,
+        people: Vec<PersonId>,
+    },
+    /// Ask for `people`'s profiles (a member list's statuses): those not
+    /// known, or with `again` (shown in full: a profile card) known ones
+    /// too; never one already on its way. The people store has them once
+    /// answered.
+    FetchProfiles { people: Vec<PersonId>, again: bool },
     /// Find people by name or @username (inviting, starting a message),
     /// saying whether each is in `workspace` or invited to it. The answer
     /// is the reply; the people store learns who they are.
@@ -67,13 +81,28 @@ impl Engine {
                     Outcome::Sent(id)
                 }
             },
-            IdentityIntent::WatchPresence { people } => {
-                let changed = self.presences.watch(&people);
-                if changed {
-                    // Who is watched; the set goes at the next poll.
-                    self.topics.mark(Topic::Presence);
+            IdentityIntent::WatchPresence { people } => self.watch_presence("", &people),
+            IdentityIntent::WatchPresenceFor { watcher, people } => {
+                self.watch_presence(watcher, &people)
+            }
+            IdentityIntent::FetchProfiles { people, again } => {
+                let mut asked = false;
+                for person in people {
+                    if self.people.pending(person) {
+                        continue;
+                    }
+                    if again {
+                        self.people.refresh(person);
+                    } else {
+                        self.people.want(person);
+                    }
+                    asked |= self.people.pending(person);
                 }
-                done(changed)
+                if asked {
+                    // Asked for at the next poll; on its way shows now.
+                    self.topics.mark(Topic::People);
+                }
+                done(asked)
             }
             IdentityIntent::SearchPeople {
                 query,
@@ -87,6 +116,17 @@ impl Engine {
                 ),
             },
         }
+    }
+
+    /// [`IdentityIntent::WatchPresence`] (watcher "") and
+    /// [`IdentityIntent::WatchPresenceFor`].
+    fn watch_presence(&mut self, watcher: &'static str, people: &[PersonId]) -> Outcome {
+        let changed = self.presences.watch_for(watcher, people);
+        if changed {
+            // Who is watched; the set goes at the next poll.
+            self.topics.mark(Topic::Presence);
+        }
+        done(changed)
     }
 
     /// [`IdentityIntent::UpdateLayout`]: shown at once, then sent (signed

@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use gpui::{App, SharedString, Window};
 
+use crate::avatar::Presence;
 use crate::icon::Icon;
 use crate::traits::Disableable;
 
@@ -52,6 +53,8 @@ pub struct MenuItem {
     pub(crate) id: SharedString,
     pub(crate) label: SharedString,
     pub(crate) icon: Option<Icon>,
+    /// A presence mark in the icon column ([`MenuItem::presence`]).
+    pub(crate) presence: Option<Presence>,
     pub(crate) detail: Option<SharedString>,
     pub(crate) shortcut: Option<&'static str>,
     pub(crate) destructive: bool,
@@ -71,6 +74,7 @@ pub fn item(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Menu
         id: id.into(),
         label: label.into(),
         icon: None,
+        presence: None,
         detail: None,
         shortcut: None,
         destructive: false,
@@ -98,6 +102,14 @@ impl MenuItem {
     #[must_use]
     pub const fn icon(mut self, icon: Icon) -> Self {
         self.icon = Some(icon);
+        self
+    }
+
+    /// `presence`'s mark at 12 px in the icon column (the presence picker's rows, docs/04
+    /// §9.9); chosen or checked, the `check` goes to the row's end.
+    #[must_use]
+    pub const fn presence(mut self, presence: Presence) -> Self {
+        self.presence = Some(presence);
         self
     }
 

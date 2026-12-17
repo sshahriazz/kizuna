@@ -1,9 +1,9 @@
 //! The sidebar (docs/04 §9.5 "Sidebar"): the open workspace's name, the Inbox and Threads
 //! shortcuts, its channels as a tree, the Direct messages section with the person's DMs (S8;
-//! its + starts a new message), and who is signed in. A navigation landmark named "Sidebar";
-//! its rows are one roving list (one Tab stop, ↑ ↓, type-ahead) whose active item is the open
-//! channel or DM, so Tab and F6 land there, even while the sidebar is hidden
-//! ([`Sidebar::entry`]).
+//! its + starts a new message), and who is signed in (the account strip, S11's
+//! [`AccountStrip`], a cached view of its own). A navigation landmark named "Sidebar"; its rows
+//! are one roving list (one Tab stop, ↑ ↓, type-ahead) whose active item is the open channel or
+//! DM, so Tab and F6 land there, even while the sidebar is hidden ([`Sidebar::entry`]).
 //!
 //! It redraws when its channel list's or DM list's model, the workspace's name, the account or
 //! the place open changes; never for the connection.
@@ -11,12 +11,14 @@
 //! Not yet: collapsing categories (a preference the list model doesn't read yet), unread and
 //! mention marks on channels (read state), creating channels (S14).
 
-use gpui::{Context, Entity, FocusHandle, Subscription};
+use gpui::{AppContext as _, Context, Entity, FocusHandle, StyleRefinement, Subscription};
 use kizuna_client_view::channel_list::ChannelListRow;
 use kizuna_client_view::dms::{DmListArgs, DmListModel};
 use kizuna_client_view::{ChannelListArgs, ChannelListModel, Window as RowWindow};
+use kizuna_feature_people::{AccountStrip, PeopleHost};
 use kizuna_feature_workspaces::SidebarHead;
 use kizuna_session::{Feed, Intent, Observed, Session, Topic, observe_topic, rendered};
+use kizuna_ui_kit::a11y;
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::prelude::*;
@@ -35,16 +37,16 @@ pub struct Sidebar {
     nav: Entity<Nav>,
     container: FocusHandle,
     retry: FocusHandle,
-    /// The account strip's Sign out.
-    sign_out: FocusHandle,
     /// The DM list's Try again (outside the tree, after it).
     dm_retry: FocusHandle,
+    /// The account strip: your presence, the presence picker, your status.
+    strip: Entity<AccountStrip>,
     channels: Option<Feed<ChannelListModel>>,
     dms: Feed<DmListModel>,
     /// The head: the workspace's name, the workspace menu's button (S12).
     head: Entity<SidebarHead>,
     workspace_name: Option<String>,
-    /// The signed-in person: their id (their avatar's colour) and name.
+    /// The signed-in person: their id and name (the account strip shows while someone is).
     account: Option<(String, String)>,
     place: Option<Place>,
     rows: RovingList,
@@ -78,8 +80,13 @@ impl Sidebar {
         session: Entity<Session>,
         nav: Entity<Nav>,
         container: FocusHandle,
+        people: Entity<PeopleHost>,
         cx: &mut Context<Self>,
     ) -> Self {
+        let strip = {
+            let session = session.clone();
+            cx.new(|cx| AccountStrip::new(session, people, cx))
+        };
         let observing = cx.observe(&nav, |sidebar: &mut Self, _, cx| sidebar.follow(cx));
         let observed = [
             observe_topic(&session, Topic::Workspaces, cx, |s: &mut Self, _, cx| {
@@ -109,8 +116,8 @@ impl Sidebar {
             nav,
             container,
             retry: cx.focus_handle().tab_stop(true),
-            sign_out: cx.focus_handle().tab_stop(true),
             dm_retry: cx.focus_handle().tab_stop(true),
+            strip,
             channels: None,
             dms: dm_list,
             workspace_name: None,
@@ -200,6 +207,11 @@ impl Sidebar {
             self.rows
                 .handle(self.open.unwrap_or_else(|| self.rows.active())),
         )
+    }
+
+    /// The account strip (tests).
+    pub const fn strip(&self) -> &Entity<AccountStrip> {
+        &self.strip
     }
 
     /// Opens `place` (a row was pressed).
@@ -351,10 +363,12 @@ impl Render for Sidebar {
                 scroller
                     .child(scroll_area("sidebar-scroll").child(list.child(tree).children(dm_note))),
             )
-            .children(
-                self.account
-                    .as_ref()
-                    .map(|(id, name)| rows::account(id, name, &self.sign_out, cx)),
-            )
+            .children(self.account.is_some().then(|| {
+                a11y::cached(
+                    self.strip.clone(),
+                    StyleRefinement::default().flex_none().w_full(),
+                    window,
+                )
+            }))
     }
 }

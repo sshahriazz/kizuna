@@ -6,8 +6,9 @@
 //! `caption`, `text-muted`, whose tooltip gives when. `space-0-5` under it comes the body.
 //!
 //! Its words are in the row's label, so only the tooltips' triggers are named here, and the
-//! name: a link to the author's profile, or, until profiles open ([`NameLine::profile_soon`]),
-//! a disabled link saying why (its look stays the name's).
+//! name: a link to the author's profile ([`NameLine::on_profile`], given where it opens), or,
+//! until profiles open ([`NameLine::profile_soon`]), a disabled link saying why (its look stays
+//! the name's).
 //!
 //! In a list, the tooltips' state is built only while the row is hovered or the keyboard's
 //! place ([`crate::virtual_list::drawing`]): a row at rest draws its time as plain text.
@@ -25,10 +26,10 @@ use gpui::{
 use crate::icon::{Icon, IconColor, IconSize, glyph, icon};
 use crate::motion::MomentPlayer;
 use crate::motion::icon::Pose;
-use crate::overlay::{tip, tooltip};
+use crate::overlay::{TriggerBounds, tip, tooltip};
 use crate::press::{Layers, Paint, Press};
 use crate::tokens::MessageTime;
-use crate::traits::Disableable as _;
+use crate::traits::{Clickable as _, Disableable as _};
 use crate::virtual_list::{RowShown, drawing};
 use crate::{ActiveTheme as _, TypographyExt as _};
 
@@ -47,6 +48,7 @@ pub struct NameLine {
     soon: Option<SharedString>,
     /// Its tooltips can show: hovered, the keyboard's place, or not in a list.
     hot: bool,
+    profile: Option<super::reactions::OnPick>,
 }
 
 /// `name` wrote it at `time` ("09:14"), `full_time` its tooltip ("Tuesday, 8 December 2026,
@@ -69,6 +71,7 @@ pub fn name_line(
         edited: None,
         soon: None,
         hot: drawing().is_none_or(RowShown::hot),
+        profile: None,
     }
 }
 
@@ -100,6 +103,14 @@ impl NameLine {
     #[must_use]
     pub fn profile_soon(mut self, why: impl Into<SharedString>) -> Self {
         self.soon = Some(why.into());
+        self
+    }
+
+    /// The name opens the author's profile: `open` is handed the name's bounds (where the
+    /// profile popover anchors). It wins over [`NameLine::profile_soon`].
+    #[must_use]
+    pub fn on_profile(mut self, open: super::reactions::OnPick) -> Self {
+        self.profile = Some(open);
         self
     }
 
@@ -201,8 +212,37 @@ impl RenderOnce for NameLine {
             .type_style(&theme.text.body_strong)
             .text_color(theme.colors.text_primary)
             .child(self.name.clone());
-        let name = match self.soon {
-            Some(why) => {
+        let at = self.profile.as_ref().map(|_| {
+            window.with_id(self.id.clone(), |window| {
+                window
+                    .use_keyed_state("name-at", cx, |_, _| TriggerBounds::new())
+                    .read(cx)
+                    .clone()
+            })
+        });
+        let name = match (self.profile, at, self.soon) {
+            (Some(open), Some(at), _) => {
+                let tracked = at.clone();
+                let name = name
+                    .id("name")
+                    .relative()
+                    .cursor_pointer()
+                    .role(Role::Link)
+                    .aria_label(self.name)
+                    .child(tracked.track());
+                let layers = Layers {
+                    style: Paint::CLEAR,
+                    value: Paint::CLEAR,
+                    hover: Paint::CLEAR,
+                    pressed: Paint::CLEAR,
+                    disabled: Paint::CLEAR,
+                };
+                Press::default()
+                    .on_click(move |_, window, cx| open(at.get(), window, cx))
+                    .wire(name, &layers, window, cx)
+                    .into_any_element()
+            }
+            (_, _, Some(why)) => {
                 let name = name
                     .id("name")
                     .role(Role::Link)
@@ -220,7 +260,7 @@ impl RenderOnce for NameLine {
                     .wire(name, &layers, window, cx)
                     .into_any_element()
             }
-            None => name.into_any_element(),
+            (_, _, None) => name.into_any_element(),
         };
         let line = div()
             .id(self.id)

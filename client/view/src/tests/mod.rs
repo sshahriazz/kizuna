@@ -7,6 +7,7 @@
 mod body;
 mod inbox;
 mod invites;
+mod people;
 mod rules;
 mod shell;
 mod window;
@@ -38,6 +39,11 @@ impl Script {
     /// The next poll returns `event` (after those queued before it).
     pub(crate) fn say(&self, event: Event) {
         self.0.borrow_mut().events.push_back(event);
+    }
+
+    /// The id of the last command sent.
+    pub(crate) fn last_id(&self) -> CommandId {
+        self.0.borrow().last_id
     }
 }
 

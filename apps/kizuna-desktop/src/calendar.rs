@@ -45,6 +45,16 @@ pub fn local_in(name: &str, unix_ms: i64) -> Option<LocalTime> {
     })
 }
 
+/// How far the time zone `name` (an IANA name, as a profile carries it) is from UTC at Unix ms
+/// `at_ms`, in seconds east; `None` if the time zone database doesn't know it. Someone's local
+/// time on their profile (S11).
+#[must_use]
+pub fn offset_in(name: &str, at_ms: i64) -> Option<i32> {
+    let tz = TimeZone::get(name).ok()?;
+    let at = Timestamp::from_millisecond(at_ms).ok()?;
+    Some(tz.to_offset(at).seconds())
+}
+
 /// `tz` as the view model's zone, around `now_ms`.
 fn zone(tz: &TimeZone, now_ms: i64) -> Zone {
     let at = |ms: i64| Timestamp::from_millisecond(ms).unwrap_or(Timestamp::UNIX_EPOCH);
@@ -67,6 +77,15 @@ mod tests {
         let tz = TimeZone::fixed(jiff::tz::offset(6));
         let zone = zone(&tz, 1_800_000_000_000);
         assert_eq!(zone, Zone::fixed(6 * 3600));
+    }
+
+    #[test]
+    fn a_named_zone_has_its_offset_and_an_unknown_name_none() {
+        assert_eq!(offset_in("UTC", 1_800_000_000_000), Some(0));
+        assert_eq!(offset_in("Not/AZone", 1_800_000_000_000), None);
+        if TimeZone::get("Asia/Tokyo").is_ok() {
+            assert_eq!(offset_in("Asia/Tokyo", 1_800_000_000_000), Some(9 * 3600));
+        }
     }
 
     #[test]

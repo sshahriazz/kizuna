@@ -1,0 +1,22 @@
+[package]
+name = "kizuna-feature-people"
+description = "Kizuna's people, live (S11): the account strip and its presence picker, custom status, the profile popover and full profile, and the member list. Logic in kizuna-client-view; drawing from kizuna-ui-kit."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+# The presence, status and member types the screens hand back in intents.
+kizuna-client-core.workspace = true
+# The identity, directory and conversation intents (presence, status, profiles, members).
+kizuna-client-engine.workspace = true
+# The people view models and their words (S11).
+kizuna-client-view.workspace = true
+# The engine driven from GPUI: topics, intents, replies.
+kizuna-session.workspace = true
+kizuna-ui-kit.workspace = true
+
+[lints]
+workspace = true

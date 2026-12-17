@@ -84,6 +84,8 @@ pub struct Button {
     on_tone: bool,
     /// A ghost button that removes something: its label `danger-text`.
     destructive: bool,
+    /// What screen readers hear in place of the label ([`Button::accessible_name`]).
+    spoken: Option<SharedString>,
 }
 
 /// A secondary button labelled `label` (sentence case, naming the action: "Send invite"), with
@@ -106,10 +108,19 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Butto
         reason: None,
         on_tone: false,
         destructive: false,
+        spoken: None,
     }
 }
 
 impl Button {
+    /// What screen readers hear in place of the label, for a label that doesn't say it alone
+    /// (an emoji: "Emoji: 🎧", the status editor's emoji button).
+    #[must_use]
+    pub fn accessible_name(mut self, name: impl Into<SharedString>) -> Self {
+        self.spoken = Some(name.into());
+        self
+    }
+
     /// Drawn in `style` (secondary by default).
     #[must_use]
     pub const fn variant(mut self, style: ButtonStyle) -> Self {
@@ -302,7 +313,8 @@ impl RenderOnce for Button {
             }
             None => {
                 let looks = layers.resolve(self.press.status(window, cx), &theme);
-                (el.role(Role::Button).aria_label(self.label.clone()), looks)
+                let name = self.spoken.clone().unwrap_or_else(|| self.label.clone());
+                (el.role(Role::Button).aria_label(name), looks)
             }
         };
         let icon = |icon: Icon| {

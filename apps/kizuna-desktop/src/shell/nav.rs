@@ -48,13 +48,10 @@ impl Place {
     /// - these two sentences;
     /// - the main pane's "Open a channel to read its messages here." while no channel is
     ///   open (`main_pane::NO_CHANNEL`);
-    /// - the header's reasons: "The member list is coming soon.", "Pinned messages are coming
-    ///   soon." (only "Voice calls are coming soon." is docs/04's), and its "Pinned messages",
-    ///   "Call" and "Details" labels;
+    /// - the header's reasons: "Pinned messages are coming soon." (only "Voice calls are coming
+    ///   soon." is docs/04's), and its "Pinned messages", "Call" and "Details" labels;
     /// - the right panel's "Channel details are coming soon: its topic, members, pinned
     ///   messages and files." and "Close details";
-    /// - the account strip's "Your presence and status are coming soon." and "Status coming
-    ///   soon";
     /// - the landmarks' names "Sidebar" and "Conversation", the splitters' "Sidebar width" and
     ///   "Details width", and the rail's "<the error>. Try again".
     #[must_use]

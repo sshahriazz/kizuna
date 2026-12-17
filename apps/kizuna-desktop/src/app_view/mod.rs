@@ -201,7 +201,7 @@ impl AppView {
         self.show(Stage::Main(view), Some(events), cx);
     }
 
-    /// The menu's Sign Out and the account strip's Sign out: as the main pane's button, when
+    /// The menu's Sign Out: as the main pane's button and the presence picker's Sign out, when
     /// someone is signed in on the main view.
     fn sign_out(&mut self, _: &crate::menus::SignOut, window: &mut Window, cx: &mut Context<Self>) {
         let signed_in = self.session.read(cx).account().is_some();

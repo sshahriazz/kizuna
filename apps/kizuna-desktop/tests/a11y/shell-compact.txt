@@ -7,7 +7,7 @@ Window "Kizuna"
   Main "Conversation" · focusable
     Heading "general" · level 1
     Label "All about general"
-    Button "Members, 3"
+    Button "Members, 3" · toggled false · focusable
     Button "Pinned messages"
     Button "Notifications" · collapsed · focusable
     Button "Call"

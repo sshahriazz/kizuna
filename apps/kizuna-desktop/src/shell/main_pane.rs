@@ -4,11 +4,13 @@
 //! "Create a workspace", its page (S12, cached the same way, opening what it makes or joins). Any
 //! other place: who is signed in (or that this is the sample) over a line saying messages open
 //! here when a channel is open, or, for a place whose screen isn't built, what it will do
-//! (docs/04 §9.8), then Sign out (also in the app menu and the sidebar's account strip, which
-//! every platform shows with a channel open). Over either: a note said once ("This device
+//! (docs/04 §9.8); Sign out is the presence picker's (and the macOS app menu's). Over either: a note said once ("This device
 //! couldn't keep you signed in…") and a change the server refused (the appearance menu's, as
 //! C17 says: Retry once any wait the server named is over, counting down until then; "Sign in"
 //! when the server took no session for it).
+//!
+//! A message's author name opens their profile popover (S11: the channel screen asks, the
+//! people host opens it).
 //!
 //! It redraws when the place or the account changes, never for the connection.
 
@@ -19,11 +21,11 @@ use gpui::{
 };
 use kizuna_feature_dms::{DmListScreen, DmsEvent};
 use kizuna_feature_inbox::{InboxEvent, InboxScreen};
-use kizuna_feature_messaging::ChannelScreen;
+use kizuna_feature_messaging::{ChannelEvent, ChannelScreen};
+use kizuna_feature_people::PeopleHost;
 use kizuna_feature_workspaces::{NewWorkspaceEvent, NewWorkspaceScreen};
 use kizuna_session::{ChannelId, Observed, Session, Topic, WorkspaceId, observe_topic, rendered};
 use kizuna_ui_kit::a11y;
-use kizuna_ui_kit::button::{ButtonStyle, button};
 use kizuna_ui_kit::heading::headline;
 use kizuna_ui_kit::layout::{PageKind, page_body};
 use kizuna_ui_kit::motion::Wake;
@@ -45,8 +47,11 @@ pub struct MainPane {
     /// Said once, under the headline.
     note: Option<SharedString>,
     place: Option<Place>,
-    /// The open channel's (or DM's) messages.
+    /// The open channel's (or DM's) messages, and its asks (a profile to open).
     channel: Option<Entity<ChannelScreen>>,
+    asks: Option<Subscription>,
+    /// Opens the profile popover (S11).
+    people: Entity<PeopleHost>,
     /// The DM list, while it shows; where its rows go.
     dms: Option<(Entity<DmListScreen>, Subscription)>,
     /// The Inbox, while it is the place open, and where its notifications open.
@@ -54,7 +59,6 @@ pub struct MainPane {
     /// "Create a workspace" (S12): its page, and what opens the workspace it makes or joins.
     new_workspace: Option<(Entity<NewWorkspaceScreen>, Subscription)>,
     nav: Entity<Nav>,
-    sign_out: FocusHandle,
     retry: FocusHandle,
     /// Redraws while a refused change counts down to Retry.
     tick: Wake,
@@ -68,17 +72,19 @@ impl MainPane {
     pub fn new(
         session: Entity<Session>,
         nav: Entity<Nav>,
+        people: Entity<PeopleHost>,
         note: Option<SharedString>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let observing = cx.observe(&nav, |pane: &mut Self, nav, cx| {
+        let observing = cx.observe_in(&nav, window, |pane: &mut Self, nav, window, cx| {
             let (place, workspace) = {
                 let nav = nav.read(cx);
                 (nav.place(), nav.workspace())
             };
             if pane.place != place {
                 pane.place = place;
-                pane.open(place, workspace, cx);
+                pane.open(place, workspace, window, cx);
                 pane.inbox(place == Some(Place::Inbox), cx);
                 pane.mount_new_workspace(cx);
                 cx.notify();
@@ -97,17 +103,18 @@ impl MainPane {
             note,
             place,
             channel: None,
+            asks: None,
+            people,
             dms: None,
             inbox: None,
             new_workspace: None,
             nav,
-            sign_out: stop(cx),
             retry: stop(cx),
             tick: Wake::new(),
             _nav: observing,
             _account: account,
         };
-        pane.open(place, workspace, cx);
+        pane.open(place, workspace, window, cx);
         pane.inbox(place == Some(Place::Inbox), cx);
         pane.mount_new_workspace(cx);
         pane
@@ -160,6 +167,7 @@ impl MainPane {
         &mut self,
         place: Option<Place>,
         workspace: Option<WorkspaceId>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.show_dms(place == Some(Place::DirectMessages), cx);
@@ -177,6 +185,17 @@ impl MainPane {
         self.channel = channel.map(|channel| {
             let session = self.session.clone();
             cx.new(|cx| ChannelScreen::new(session, channel, workspace, cx))
+        });
+        self.asks = self.channel.as_ref().map(|screen| {
+            cx.subscribe_in(
+                screen,
+                window,
+                move |pane: &mut Self, _, event: &ChannelEvent, window, cx| match *event {
+                    ChannelEvent::Profile { person, at } => pane.people.update(cx, |people, cx| {
+                        people.open_profile(person, workspace, at, window, cx);
+                    }),
+                },
+            )
         });
     }
 
@@ -227,7 +246,7 @@ impl MainPane {
     }
 
     /// The headline and the line under it.
-    fn words(&self, cx: &App) -> (String, &'static str, bool) {
+    fn words(&self, cx: &App) -> (String, &'static str) {
         let signed_in = self
             .session
             .read(cx)
@@ -237,9 +256,9 @@ impl MainPane {
             .place
             .and_then(|p| p.coming_soon().map(|soon| (p.title(), soon)));
         match (place, signed_in) {
-            (Some((title, soon)), signed_in) => (title.to_owned(), soon, signed_in.is_some()),
-            (None, Some(name)) => (format!("Signed in as {name}"), NO_CHANNEL, true),
-            (None, None) => ("You're using the sample".to_owned(), NO_CHANNEL, false),
+            (Some((title, soon)), _) => (title.to_owned(), soon),
+            (None, Some(name)) => (format!("Signed in as {name}"), NO_CHANNEL),
+            (None, None) => ("You're using the sample".to_owned(), NO_CHANNEL),
         }
     }
 }
@@ -247,7 +266,7 @@ impl MainPane {
 impl Render for MainPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         rendered(names::MAIN_VIEW, cx);
-        let (title, intro, signed_in) = self.words(cx);
+        let (title, intro) = self.words(cx);
         // Read out as it appears (it shows once, under the headline).
         let note = self.note.clone().map(|note| {
             let panel = callout("main-note", Tone::Warning, note.clone());
@@ -299,12 +318,6 @@ impl Render for MainPane {
                 ))
                 .into_any_element();
         }
-        let sign_out = signed_in.then(|| {
-            button("sign-out", "Sign out")
-                .variant(ButtonStyle::Secondary)
-                .focusable(&self.sign_out)
-                .on_click(cx.listener(|_, _, _, cx| cx.emit(MainEvent::SignOut)))
-        });
         div()
             .id(names::MAIN_CONTENT)
             .debug_selector(|| names::MAIN_CONTENT.into())
@@ -315,8 +328,7 @@ impl Render for MainPane {
                     // Under the header's level-1 title.
                     .child(headline("main-title", title).level(2).intro(intro))
                     .children(note)
-                    .children(refused)
-                    .children(sign_out),
+                    .children(refused),
             )
             .into_any_element()
     }

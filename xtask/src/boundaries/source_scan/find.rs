@@ -123,10 +123,13 @@ impl Aliases {
     /// The paths `path` may finally stand for: its [expansions](Self::expansions) whose
     /// first segment is not itself an import or alias, each also under every glob import's
     /// prefix when it does not start at a crate root (`use gpui::*; px(..)` → `gpui::px`).
+    /// A crate root is `crate`, `self`, `super` or another crate's name (`std`, `gpui`, a
+    /// `kizuna_` crate): `use kizuna_session::Intent;` beside `use kizuna_ui_kit::prelude::*;`
+    /// makes `Intent::Identity` the session's, never the kit's.
     /// A path no import explains stays as written (a local item, or a glob's).
     #[must_use]
     pub fn resolved(&self, path: &[String]) -> Vec<Vec<String>> {
-        const ROOTS: [&str; 3] = ["crate", "self", "super"];
+        const ROOTS: [&str; 6] = ["crate", "self", "super", "std", "core", "gpui"];
         let mut out = Vec::new();
         for e in self.expansions(path) {
             let Some(head) = e.first() else { continue };
@@ -137,7 +140,7 @@ impl Aliases {
             if imported {
                 continue;
             }
-            if !ROOTS.contains(&head.as_str()) {
+            if !ROOTS.contains(&head.as_str()) && !head.starts_with("kizuna_") {
                 for glob in &self.globs {
                     let mut globbed = glob.clone();
                     globbed.extend_from_slice(&e);

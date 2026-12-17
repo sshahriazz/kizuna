@@ -56,6 +56,8 @@ impl Shell {
             window.focus(&self.details_entry, cx);
         } else if was && !open {
             self.leave_details(window, cx);
+            // The member list or a profile goes; ⌘. opens the details again.
+            self.set_right_content(None, cx);
         }
         cx.notify();
     }

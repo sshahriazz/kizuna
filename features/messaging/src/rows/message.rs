@@ -24,7 +24,7 @@ use super::cache::PreparedMessage;
 use super::motion::{Fills, RowMotion};
 use super::{Act, Acts, reactions};
 use crate::names::{JUMPED_ROW, SEND_NOTE};
-use crate::words::{PROFILES_LATER, THREADS_LATER};
+use crate::words::THREADS_LATER;
 
 /// The row's fill at rest: a mention of you, or the surface.
 fn resting(m: &PreparedMessage) -> RowTint {
@@ -137,7 +137,7 @@ pub fn message(
             .sent(row.state == SendState::Sent)
             .when_some(motion, |line, motion| line.sent_check(motion.check()))
             .pinned(row.pinned)
-            .profile_soon(PROFILES_LATER);
+            .on_profile(acts.profile(row.author.id));
         if let Some((label, full)) = &m.edited {
             line = line.edited(label.clone(), full.clone());
         }

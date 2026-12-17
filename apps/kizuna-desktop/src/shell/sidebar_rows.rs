@@ -1,30 +1,22 @@
 //! The sidebar's rows, drawn from its models: the Inbox and Threads shortcuts, the channel
 //! tree (categories and channels, docs/04 §9.5 "Sidebar" and §11.3 "Tree") with the Direct
 //! messages section after them (its rows are the DM feature's), the list's note (loading, a
-//! failure with Retry, empty), and the account strip. The head is
-//! `kizuna_feature_workspaces::SidebarHead` (S12).
-//!
-//! What the sample shows and the server can't do yet is shown, disabled, saying why (§9.8):
-//! your presence and status (S11).
-//!
-//! **Not in docs/04 yet**: the account strip's Sign out button (`logout`), so every platform
-//! can sign out with a channel open until the presence picker (§9.9, S11) holds "Sign out".
+//! failure with Retry, empty). The head is `kizuna_feature_workspaces::SidebarHead` (S12); the
+//! account strip is `kizuna_feature_people::AccountStrip` (S11).
 
 use gpui::{Context, FocusHandle};
 use kizuna_client_view::Glyph;
 use kizuna_client_view::channel_list::{CategoryRow, ChannelRow, Note};
-use kizuna_ui_kit::avatar::{AvatarSize, Person, Presence, avatar_button};
-use kizuna_ui_kit::button::{ButtonStyle, Popup, button};
+use kizuna_ui_kit::button::{ButtonStyle, button, icon_button};
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::list_item::{ChannelKind, RowRole, nav_item, section_header};
 use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::press::{Politeness, live};
-use kizuna_ui_kit::text::{self, Emphasis, muted, toned};
+use kizuna_ui_kit::text::{muted, toned};
 
 use super::nav::Place;
 use super::sidebar::Sidebar;
 use super::tone;
-use crate::menus::SignOut;
 
 /// The kit's glyph for a channel's.
 const fn kind_of(glyph: Glyph) -> ChannelKind {
@@ -36,11 +28,6 @@ const fn kind_of(glyph: Glyph) -> ChannelKind {
 
 /// The Direct messages section's name (the DM models' region).
 pub const DMS: &str = kizuna_client_view::dms::REGION;
-/// Why your avatar (the presence picker) is disabled, and the status line until then.
-const PRESENCE_SOON: &str = "Your presence and status are coming soon.";
-const STATUS_SOON: &str = "Status coming soon";
-/// The account strip's Sign out button's name.
-const SIGN_OUT: &str = "Sign out";
 
 /// A shortcut to a place that isn't a channel (Inbox, Threads), with its count when there is
 /// one above zero (the Inbox's unread notifications).
@@ -156,45 +143,4 @@ pub fn note(note: &Note, of: NoteOf, retry: &FocusHandle, cx: &mut Context<Sideb
         NoteOf::Channels => shown.into_any_element(),
         NoteOf::Dms => live(shown, Politeness::Polite).into_any_element(),
     }
-}
-
-/// Who is signed in, at the sidebar's foot (§9.5 "Account strip"): your avatar with your
-/// presence, which opens the presence picker (S11; until then disabled, saying why), your
-/// name over your status line, and Sign out (the app menu's `SignOut`, which the main window
-/// handles), reached through `sign_out`.
-pub fn account(id: &str, name: &str, sign_out: &FocusHandle, cx: &App) -> Div {
-    let theme = cx.theme();
-    let (c, s) = (&theme.colors, &theme.space);
-    let person = Person::new(id, name.to_owned());
-    div()
-        .flex_none()
-        .flex()
-        .items_center()
-        .gap(s.s2_5)
-        .px(s.s3_5)
-        .py(s.s2_5)
-        .border_t(theme.line.divider)
-        .border_color(c.border_subtle)
-        .child(
-            avatar_button("sidebar-account", &person)
-                .avatar_size(AvatarSize::Row)
-                .presence(Presence::Online)
-                .popup(Popup::Menu)
-                .disabled(true)
-                .reason(PRESENCE_SOON),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .child(text::name(name.to_owned(), Emphasis::Normal))
-                .child(muted(STATUS_SOON).truncate()),
-        )
-        .child(
-            icon_button("sidebar-sign-out", Icon::Logout, SIGN_OUT)
-                .focusable(sign_out)
-                .on_click(|_, window, cx| window.dispatch_action(Box::new(SignOut), cx)),
-        )
 }

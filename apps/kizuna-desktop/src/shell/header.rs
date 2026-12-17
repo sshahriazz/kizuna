@@ -1,9 +1,10 @@
 //! The main pane's header (docs/04 §9.5 "Channel header"): the open channel's glyph, name and
-//! topic, then its actions: Members (with the count), Pinned messages and Call, each "coming
-//! soon" until its screen is built (§9.8: shown, disabled, its tooltip saying what it will do),
-//! Notifications (S10: the channel's level menu, its own view), and Details, which shows or
-//! hides the right panel (⌘.). An open DM's header is the DM feature's (S8), with the same
-//! Details. A place that isn't a conversation (the Inbox, say) is titled with its name.
+//! topic, then its actions: Members (with the count), which shows or hides the member list in
+//! the right panel (S11), Pinned messages and Call, each "coming soon" until its screen is built
+//! (§9.8: shown, disabled, its tooltip saying what it will do), Notifications (S10: the
+//! channel's level menu, its own view), and Details, which shows or hides the right panel (⌘.).
+//! An open DM's header is the DM feature's (S8), with the same Details. A place that isn't a
+//! conversation (the Inbox, say) is titled with its name.
 //!
 //! It redraws when the channel's (or DM's) model, the place or the right panel's state changes.
 
@@ -13,6 +14,7 @@ use kizuna_client_view::shell::{ChannelHeaderArgs, HeaderChannel};
 use kizuna_client_view::{ChannelHeaderModel, Glyph};
 use kizuna_feature_dms::{DmHeaderKeys, dm_header};
 use kizuna_feature_inbox::LevelButton;
+use kizuna_feature_people::ToggleMembers;
 use kizuna_session::{Feed, Session, rendered};
 use kizuna_ui_kit::button::icon_button;
 use kizuna_ui_kit::icon::{Icon, IconColor, IconSize, icon};
@@ -34,6 +36,9 @@ pub struct Header {
     details: FocusHandle,
     /// The open channel's Notifications button.
     notifications: Entity<LevelButton>,
+    /// Whether the right panel shows the member list (the Members button's state).
+    members_open: bool,
+    members: FocusHandle,
     _nav: Subscription,
 }
 
@@ -74,6 +79,8 @@ impl Header {
             details_open: false,
             details: cx.focus_handle().tab_stop(true),
             notifications,
+            members_open: false,
+            members: cx.focus_handle().tab_stop(true),
             _nav: observing,
         };
         header.follow(cx);
@@ -84,6 +91,14 @@ impl Header {
     pub fn set_details_open(&mut self, open: bool, cx: &mut Context<Self>) {
         if self.details_open != open {
             self.details_open = open;
+            cx.notify();
+        }
+    }
+
+    /// Whether the right panel shows the member list (the Members button's state).
+    pub fn set_members_open(&mut self, open: bool, cx: &mut Context<Self>) {
+        if self.members_open != open {
+            self.members_open = open;
             cx.notify();
         }
     }
@@ -126,7 +141,7 @@ impl Header {
         }
     }
 
-    /// The channel's actions; all but Notifications and Details are coming soon.
+    /// The channel's actions; Pinned messages and Call are coming soon.
     fn actions(&self, channel: &HeaderChannel) -> Vec<AnyElement> {
         let soon = |id: &'static str, glyph: Icon, label: SharedString, reason: &'static str| {
             icon_button(id, glyph, label)
@@ -135,12 +150,11 @@ impl Header {
                 .into_any_element()
         };
         vec![
-            soon(
-                "header-members",
-                Icon::Users,
-                channel.members_label.clone().into(),
-                "The member list is coming soon.",
-            ),
+            icon_button("header-members", Icon::Users, channel.members_label.clone())
+                .toggle_state(self.members_open)
+                .focusable(&self.members)
+                .on_click(|_, window, cx| window.dispatch_action(Box::new(ToggleMembers), cx))
+                .into_any_element(),
             soon(
                 "header-pins",
                 Icon::Pin,

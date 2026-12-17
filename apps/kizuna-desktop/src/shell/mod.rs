@@ -36,6 +36,8 @@ mod main_pane;
 pub mod names;
 mod nav;
 mod panes;
+mod parts;
+mod people;
 mod rail;
 mod right_panel;
 mod sidebar;
@@ -52,10 +54,12 @@ use gpui::{
 use kizuna_feature_composer::{ComposerView, WallClock};
 use kizuna_feature_dms::{DmDialogs, DmsEvent};
 use kizuna_feature_inbox::{Alerts, AlertsEvent, Focused};
-use kizuna_feature_messaging::{ChannelScreen, Clock};
+use kizuna_feature_messaging::Clock;
+use kizuna_feature_people::{Offers, PeopleHost};
 use kizuna_session::{Observed, Session, Topic, observe_topic};
 use kizuna_ui_kit::a11y;
 use kizuna_ui_kit::focus::{self, Regions};
+use kizuna_ui_kit::overlay::{Dialog, Slot};
 use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::responsive::SizeClass;
 use kizuna_ui_kit::shell::{Edge, Pane, PaneFill, Placement, Side, arrange, splitter};
@@ -90,6 +94,11 @@ pub struct Shell {
     /// The sidebar's content: its open row is where F6 lands while it is hidden.
     sidebar_rows: Entity<sidebar::Sidebar>,
     right: Entity<Pane>,
+    /// The right panel's content, and what it shows in place of its details (S11).
+    details: Entity<right_panel::RightPanel>,
+    right_content: Option<(people::RightContent, Subscription)>,
+    /// The profile popover and the status editor, and what they ask of the shell (S11).
+    people: Entity<PeopleHost>,
     /// The right panel's close button: focus goes there as the panel opens.
     details_entry: FocusHandle,
     /// Where focus was as the right panel opened, to go back to as it closes.
@@ -101,12 +110,14 @@ pub struct Shell {
     composer: Entity<ComposerView>,
     /// The DM dialogs (new message, add people, rename, leave).
     dms: Entity<DmDialogs>,
+    /// The do not disturb schedule's dialog, opened from the presence picker (S10's, S11).
+    schedule: Slot<Dialog>,
     sidebar_splitter: FocusHandle,
     right_splitter: FocusHandle,
     /// The OS notifications this window answers.
     _alerts: Entity<Alerts>,
     _layout: Observed,
-    _subscriptions: [Subscription; 5],
+    _subscriptions: [Subscription; 7],
 }
 
 impl EventEmitter<MainEvent> for Shell {}
@@ -123,6 +134,27 @@ impl Shell {
         let mut regions = Regions::new(&[RAIL, SIDEBAR, MAIN, COMPOSER, DETAILS], cx);
         let nav = cx.new(|cx| Nav::new(session.clone(), cx));
         let container = |name: &str| regions.container(name).clone();
+        let people = {
+            let (session, fallback) = (session.clone(), container(MAIN));
+            cx.new(|cx| {
+                let mut host = PeopleHost::new(session, &fallback);
+                // A profile's Message (S8) and the do not disturb schedule (S10); Settings
+                // (S17) isn't built yet.
+                let offers = Offers {
+                    message: true,
+                    dnd_schedule: true,
+                    settings: false,
+                };
+                host.set_offers(offers, cx);
+                host
+            })
+        };
+        let people_asked = cx.subscribe_in(&people, window, |shell, _, event, window, cx| {
+            shell.people_asked(event, window, cx);
+        });
+        let place_moved = cx.observe_in(&nav, window, |shell, _, window, cx| {
+            shell.follow_workspace(window, cx);
+        });
         let rail = {
             let (session, nav, c) = (session.clone(), nav.clone(), container(RAIL));
             cx.new(|cx| rail::Rail::new(session, nav, c, cx))
@@ -132,7 +164,8 @@ impl Shell {
         });
         let sidebar_rows = {
             let (session, nav, c) = (session.clone(), nav.clone(), container(SIDEBAR));
-            cx.new(|cx| sidebar::Sidebar::new(session, nav, c, cx))
+            let people = people.clone();
+            cx.new(|cx| sidebar::Sidebar::new(session, nav, c, people, cx))
         };
         let details_entry = cx.focus_handle().tab_stop(true);
         focus::name_with(
@@ -144,6 +177,7 @@ impl Shell {
             let (c, close) = (container(DETAILS), details_entry.clone());
             cx.new(|_| right_panel::RightPanel::new(c, close))
         };
+        let shown = details.clone();
         // A pane that closes with focus in it gives it to the main pane.
         let fallback = container(MAIN);
         let this = cx.weak_entity();
@@ -162,7 +196,7 @@ impl Shell {
             })
         });
         let right = cx.new(|cx| {
-            Pane::new(DETAILS, Side::Right, PaneFill::App, details, &fallback, cx).on_dismiss(
+            Pane::new(DETAILS, Side::Right, PaneFill::App, shown, &fallback, cx).on_dismiss(
                 move |window, cx| {
                     this.update(cx, |shell, cx| shell.set_right_open(false, window, cx))
                         .ok();
@@ -174,8 +208,8 @@ impl Shell {
             cx.new(|cx| header::Header::new(session, nav, cx))
         };
         let main = {
-            let (session, nav) = (session.clone(), nav.clone());
-            cx.new(|cx| main_pane::MainPane::new(session, nav, note, cx))
+            let (session, nav, people) = (session.clone(), nav.clone(), people.clone());
+            cx.new(|cx| main_pane::MainPane::new(session, nav, people, note, window, cx))
         };
         let forward = cx.subscribe(&main, |_, _, event: &MainEvent, cx| cx.emit(*event));
         let banner = cx.new(|cx| banner::Banner::new(session.clone(), cx));
@@ -196,6 +230,7 @@ impl Shell {
             let (session, fallback) = (session.clone(), container(MAIN));
             cx.new(|cx| DmDialogs::new(session, &fallback, cx))
         };
+        let schedule = Slot::new(&container(MAIN));
         let dm_asked = cx.subscribe(&dms, |shell: &mut Self, _, event: &DmsEvent, cx| {
             let place = match *event {
                 DmsEvent::Open(channel) => Place::Dm(channel),
@@ -246,6 +281,9 @@ impl Shell {
             sidebar,
             sidebar_rows,
             right,
+            details,
+            right_content: None,
+            people,
             details_entry,
             before_details: None,
             header,
@@ -253,11 +291,20 @@ impl Shell {
             status_bar,
             composer,
             dms,
+            schedule,
             sidebar_splitter: cx.focus_handle().tab_stop(true),
             right_splitter: cx.focus_handle().tab_stop(true),
             _alerts: alerts,
             _layout: layout,
-            _subscriptions: [forward, rail_asked, follow, dm_asked, alerted],
+            _subscriptions: [
+                forward,
+                rail_asked,
+                follow,
+                dm_asked,
+                alerted,
+                people_asked,
+                place_moved,
+            ],
         };
         shell.follow_right(cx);
         shell.follow_channel(cx);
@@ -280,36 +327,6 @@ impl Shell {
         self.composer
             .update(cx, |composer, cx| composer.open(open, cx));
         cx.notify();
-    }
-
-    /// The composer (tests, and the message actions to come: reply, edit).
-    #[must_use]
-    pub const fn composer(&self) -> &Entity<ComposerView> {
-        &self.composer
-    }
-
-    /// Where the window is (tests, and the screens to come).
-    #[must_use]
-    pub const fn nav(&self) -> &Entity<Nav> {
-        &self.nav
-    }
-
-    /// The panes' sizes now.
-    #[must_use]
-    pub const fn sizes(&self) -> kizuna_ui_kit::shell::PaneSizes {
-        self.panes.sizes
-    }
-
-    /// The F6 region holding focus, by name ([`names`]).
-    #[must_use]
-    pub fn region(&self, window: &Window, cx: &App) -> Option<&'static str> {
-        self.regions.current(window, cx)
-    }
-
-    /// The open channel's screen, if a channel is open (tests).
-    #[must_use]
-    pub fn channel_screen(&self, cx: &App) -> Option<Entity<ChannelScreen>> {
-        self.column.read(cx).main().read(cx).channel().cloned()
     }
 }
 
@@ -339,6 +356,7 @@ impl Render for Shell {
             .track_focus(&self.root)
             .on_action(cx.listener(Self::toggle_sidebar))
             .on_action(cx.listener(Self::toggle_right))
+            .on_action(cx.listener(Self::toggle_members))
             .on_action(cx.listener(Self::dismiss))
             .on_mouse_up(
                 MouseButton::Left,
@@ -449,5 +467,8 @@ impl Render for Shell {
                 window,
             ))
             .child(self.dms.clone())
+            // The profile popover and the status editor, over everything.
+            .child(self.people.clone())
+            .children(self.schedule.render())
     }
 }

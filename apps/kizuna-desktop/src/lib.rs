@@ -95,6 +95,11 @@ pub fn init(startup: &Startup, cx: &mut App) -> Entity<Session> {
     kizuna_feature_inbox::init(cx);
     // The OS shows notifications as this app's (and the test platform keeps them only then).
     cx.set_app_identity(kizuna_build_info::app_id(), kizuna_build_info::app_name());
+    kizuna_feature_people::init(cx);
+    kizuna_feature_people::set_clock(
+        kizuna_feature_people::Clock::system(calendar::device(), Arc::new(calendar::offset_in)),
+        cx,
+    );
     let session = start_session(startup, cx);
     appearance::install(startup.prefs.clone(), cx);
     menus::install(cx);

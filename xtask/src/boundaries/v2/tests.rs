@@ -206,6 +206,19 @@ fn f(preferences: Preferences, cx: &mut App) {
 }
 
 #[test]
+fn another_crates_identity_beside_the_kits_glob_is_fine() {
+    let src = "use kizuna_session::Intent;
+use kizuna_ui_kit::prelude::*;
+fn f() { let _ = Intent::Identity(IdentityIntent::Fetch); }
+";
+    assert!(
+        found(src, Rule::Identity).is_empty(),
+        "{:?}",
+        found(src, Rule::Identity)
+    );
+}
+
+#[test]
 fn in_the_kit_crate_paths_name_the_identity() {
     let src = "use crate::tokens::Identity as Look;\nfn f(cx: &App) { super::theme::preferences(cx); Look::Sumi; }\n";
     assert_eq!(found_in(src, Rule::Identity, true).len(), 3);

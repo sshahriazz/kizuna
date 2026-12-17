@@ -1,7 +1,6 @@
 //! The app menu, in macOS's menu bar: the open-source licences, the appearance switch until
-//! Settings exists (S17), Sign Out until the account menu exists (S11; the sidebar's account
-//! strip has a Sign out button on every platform, and the main pane's shows where no screen is
-//! built), and Quit. Rebuilt whenever a checked item changes
+//! Settings exists (S17), Sign Out (also the presence picker's last row, S11, on every
+//! platform, and the main pane's button where no screen is built), and Quit. Rebuilt whenever a checked item changes
 //! ([`refresh`]).
 //!
 //! **Not in docs/04 yet:** "Sign Out", docs/04's "Sign out" (the presence picker's row) in

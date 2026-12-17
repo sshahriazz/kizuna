@@ -35,6 +35,18 @@ use crate::typing::TypingView;
 /// How many messages the skeleton stands for.
 const SKELETON_MESSAGES: usize = 6;
 
+/// What the screen asks of whoever shows it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ChannelEvent {
+    /// Open `person`'s profile by their name drawn at `at`.
+    Profile {
+        person: PersonId,
+        at: gpui::Bounds<gpui::Pixels>,
+    },
+}
+
+impl gpui::EventEmitter<ChannelEvent> for ChannelScreen {}
+
 /// A channel's messages. Make it with `cx.new` and [`ChannelScreen::new`] when the channel
 /// shows; call [`ChannelScreen::leave`] when it stops showing.
 pub struct ChannelScreen {

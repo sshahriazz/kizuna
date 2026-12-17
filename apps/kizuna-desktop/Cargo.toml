@@ -39,6 +39,8 @@ kizuna-feature-composer.workspace = true
 kizuna-feature-inbox.workspace = true
 # Create, join, the workspace menu, invites, leave (S12).
 kizuna-feature-workspaces.workspace = true
+# People: the account strip, profiles, custom status, the member list (S11).
+kizuna-feature-people.workspace = true
 kizuna-notices.workspace = true
 kizuna-session.workspace = true
 kizuna-ui-kit.workspace = true

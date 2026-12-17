@@ -8,7 +8,7 @@ use kizuna_ui_kit::emoji::{EmojiPicker, Opener, PickerEvent};
 use kizuna_ui_kit::overlay::{Kind, Side};
 
 use crate::rows::Act;
-use crate::screen::ChannelScreen;
+use crate::screen::{ChannelEvent, ChannelScreen};
 
 impl ChannelScreen {
     /// Hands the engine `intent`.
@@ -32,6 +32,7 @@ impl ChannelScreen {
                 add,
             } => self.react(message, &emoji, add, cx),
             Act::Pick(message, at) => self.pick(message, at, window, cx),
+            Act::Profile(person, at) => cx.emit(ChannelEvent::Profile { person, at }),
         }
     }
 

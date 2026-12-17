@@ -1,9 +1,12 @@
 //! Who is online (slice 8.1): the presence of the people the app shows
 //! (the catalog's `Presence`), and the person's own.
 //!
-//! - The app says whom it shows ([`Presences::watch`]), and the engine
+//! - The app says whom it shows ([`Presences::watch`]; parts of it that
+//!   come and go on their own, such as the account strip or a profile card,
+//!   each say theirs by name with [`Presences::watch_for`]), and the engine
 //!   adds the people of the person's DMs ([`Presences::watch_dms`], S8);
-//!   the two together ([`Presences::subscribed`]) go to the server whole (`identity.subscribe_presence`, at most
+//!   the two together ([`Presences::subscribed`]) go to the server whole
+//!   (`identity.subscribe_presence`, at most
 //!   [`PRESENCE_WATCH_MAX`]), whose answer is each one's presence now; it
 //!   then pushes each change (`identity.presence_changed`). Only the
 //!   latest set's answer counts.
@@ -15,7 +18,7 @@
 //!   `presence_indicator`, by [`Presence::shown`]).
 //! - Signing out or in forgets them.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use kizuna_client_core::backend::people::PRESENCE_WATCH_MAX;
 use kizuna_client_core::backend::{
@@ -25,8 +28,10 @@ use kizuna_client_core::backend::{
 /// The presence store.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Presences {
-    /// Whom the app shows, in the order it said (at most the server's
-    /// most).
+    /// Whom each watcher shows, by its name ("": [`Presences::watch`]).
+    watchers: BTreeMap<&'static str, Vec<PersonId>>,
+    /// Whom the app shows: every watcher's, each person once, in the
+    /// watchers' order (at most the server's most).
     watching: Vec<PersonId>,
     /// The people of the person's DMs, newest first (the engine's): sent
     /// with [`Presences::watching`], after it, as room allows.
@@ -85,12 +90,23 @@ impl Presences {
         self.subscribing
     }
 
-    /// Watch exactly `people` from now on (each once; past the server's
-    /// most, the rest are left out): true if the set changed. It goes with
-    /// [`Presences::take_subscribe`].
+    /// Watch exactly `people` from now on, besides what named watchers
+    /// show (each once; past the server's most, the rest are left out):
+    /// true if the set changed. It goes with [`Presences::take_subscribe`].
     pub fn watch(&mut self, people: &[PersonId]) -> bool {
+        self.watch_for("", people)
+    }
+
+    /// Watcher `watcher` shows exactly `people` from now on (none: it
+    /// stopped); the app watches every watcher's. True if the set changed.
+    pub fn watch_for(&mut self, watcher: &'static str, people: &[PersonId]) -> bool {
+        if people.is_empty() {
+            self.watchers.remove(watcher);
+        } else {
+            self.watchers.insert(watcher, people.to_vec());
+        }
         let mut set: Vec<PersonId> = Vec::new();
-        for person in people {
+        for person in self.watchers.values().flatten() {
             if set.len() == PRESENCE_WATCH_MAX {
                 break;
             }
@@ -333,5 +349,33 @@ mod tests {
         assert_eq!(p.get(id("me")), Some(&mine));
         p.clear();
         assert!(p.get(id("me")).is_none() && p.watching().is_empty());
+    }
+
+    #[test]
+    fn named_watchers_are_watched_together_until_each_stops() {
+        let mut p = Presences::default();
+        assert!(p.watch_for("strip", &[id("me")]));
+        assert!(p.watch(&[id("mei"), id("me")]));
+        assert!(p.watch_for("card", &[id("noah")]));
+        // In the watchers' order, each person once.
+        assert_eq!(p.watching(), [id("mei"), id("me"), id("noah")]);
+        assert_eq!(
+            p.take_subscribe(),
+            Some(vec![id("mei"), id("me"), id("noah")])
+        );
+        // The same again: nothing to send.
+        assert!(!p.watch_for("card", &[id("noah")]));
+        assert!(!p.watch_for("strip", &[id("me"), id("me")]));
+        assert!(p.take_subscribe().is_none());
+        // The card closed: noah is no longer watched; the others stay.
+        assert!(p.watch_for("card", &[]));
+        assert_eq!(p.watching(), [id("mei"), id("me")]);
+        // Nobody from watch: the strip's still are.
+        assert!(p.watch(&[]));
+        assert_eq!(p.watching(), [id("me")]);
+        assert!(!p.watch_for("gone", &[]), "a watcher that never watched");
+        p.clear();
+        assert!(p.watching().is_empty());
+        assert!(p.watch_for("strip", &[id("me")]), "forgotten with the rest");
     }
 }

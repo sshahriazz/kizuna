@@ -1,0 +1,54 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    Button "Direct messages" · focusable
+    Button "acme" · selected · focusable
+    Button "Create a workspace" · focusable
+    Button "Discover communities" · focusable
+  Navigation "Sidebar" · focusable
+    Heading "acme" · level 2
+      Button "acme: workspace menu" · collapsed · focusable
+    Button "Inbox" · focusable
+    Button "Threads" · focusable
+    Tree "Channels"
+      TreeItem "general" · selected · level 1 · focusable
+      TreeItem "design" · level 1 · focusable
+      TreeItem "Direct messages" · expanded · level 1 · focusable
+        Button "New message" · keys Meta+N
+    Status "Loading direct messages…"
+    Button "You: Ada, offline" · collapsed · focusable
+  Splitter "Sidebar width" · focusable
+  Main "Conversation" · focusable
+    Heading "general" · level 1
+    Label "All about general"
+    Button "Members, 3" · toggled false · focusable
+    Button "Pinned messages"
+    Button "Notifications" · collapsed · focusable
+    Button "Call"
+    Button "Details" · toggled false · keys Meta+. · focusable
+    Group "Loading messages"
+  Form "Composer" · focusable
+    MultilineTextInput "Message #general" · focusable
+      TextRun ""
+    Button "Add"
+    Button "Mention" · focusable
+    Button "Emoji" · focusable
+    Button "Attach" · focusable
+    Button "Send"
+  Status "Connected"
+    Label "Connected"
+    Label "10 ms"
+    Label "Syncing…"
+  Dialog "Set a status" · focusable
+    Button "Close" · keys Escape · focusable
+    Button "Emoji: 💬" · focusable
+    TextInput "Status" · focusable
+      TextRun ""
+    ComboBox "Clear after: Don't clear" · collapsed · focusable
+    Group "Suggestions"
+      Button "📅 In a meeting, clears: 1 hour" · focusable
+      Button "🚌 Commuting, clears: 30 minutes" · focusable
+      Button "🤒 Out sick, clears: Today" · focusable
+      Button "🌴 On holiday, clears: Don't clear" · focusable
+      Button "🏡 Working remotely, clears: Today" · focusable
+    Button "Cancel" · focusable
+    Button "Save" · focusable
