@@ -1,0 +1,17 @@
+Main "Sessions and devices" · focusable
+  Heading "Sessions and devices" · level 1
+  Label "Where you're signed in."
+  Group "Where you're signed in"
+    Heading "Where you're signed in" · level 2
+    List "Sessions"
+      ListItem "MacBook Pro, Kizuna 0.4.2 for macOS, Lagos, Nigeria, Active now, this device"
+        Label "This device"
+      ListItem "iPhone, Kizuna 0.4.2 for iOS, Lagos, Nigeria, 2 hours ago"
+        Button "Revoke iPhone" · focusable
+      ListItem "Framework, Kizuna 0.4.2 for Linux, Lagos, Nigeria, 3 days ago"
+        Button "Revoke Framework" · focusable
+    Label "A session ends after 90 days without use, and after a year at most. Signing in again starts a new one."
+  Group "Everywhere else"
+    Heading "Everywhere else" · level 2
+    Label "Signs out every session except this device."
+    Button "Sign out of all other sessions" · focusable

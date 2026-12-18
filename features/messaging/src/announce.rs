@@ -5,6 +5,9 @@
 //! over with nothing more to say, the live region is taken away, so the same words said again
 //! (two "2 new messages" in a row) are a change and heard again.
 //!
+//! Nothing is said while the person turned "Announce new messages" off (Settings →
+//! Accessibility, synced; on unless turned off).
+//!
 //! **Not in docs/04 yet**: the wait between announcements (`delay-toast`, the toast's own
 //! stay, borrowed here).
 
@@ -77,6 +80,10 @@ impl ChannelScreen {
         labels: impl IntoIterator<Item = SharedString>,
         cx: &mut Context<Self>,
     ) {
+        let prefs = self.session.read(cx).settings().preferences();
+        if !kizuna_client_view::settings::accessibility::announce(prefs) {
+            return;
+        }
         self.announcer.waiting.extend(labels);
         if self.announcer.quiet.is_none() {
             self.say_waiting(cx);

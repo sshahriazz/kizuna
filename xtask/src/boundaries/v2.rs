@@ -102,14 +102,12 @@ const CACHE_OK: [&str; 3] = [
 ];
 /// The press core: the one owner of `a11y_synthetic_children`.
 const PRESS_CORE: &str = "client/ui-kit/src/press/";
-/// Where screens may name the active identity: Settings → Appearance, the
-/// Gallery, and the app menu's Appearance switch until Settings → Appearance
-/// exists (task S17 moves it there and drops the entry).
-const IDENTITY_SCREENS: [&str; 4] = [
+/// Where screens may name the active identity: Settings → Appearance (its
+/// page and the preferences' sync, S17) and the Gallery.
+const IDENTITY_SCREENS: [&str; 3] = [
     "features/settings/src/appearance.rs",
     "features/settings/src/appearance/",
     "client/ui-gallery/",
-    "apps/kizuna-desktop/src/appearance.rs",
 ];
 /// Generated token data: the one exception to the line limit.
 const GENERATED: &str = "client/ui-kit/src/tokens/generated/";

@@ -107,6 +107,9 @@
 //!   (S12).
 //! - [`search`]: the quick switcher's results and the search overlay's
 //!   state and results (S15).
+//! - [`settings`]: Settings (S17): the pages, sessions and devices,
+//!   security activity, privacy (export and deletion), accessibility, and
+//!   appearance's and keybindings' choices.
 //!
 //! [`Engine`]: kizuna_client_engine::Engine
 //! [`Topic`]: kizuna_client_engine::Topic
@@ -123,6 +126,7 @@ mod model;
 pub mod people;
 mod role;
 pub mod search;
+pub mod settings;
 pub mod shell;
 pub mod threads;
 mod window;

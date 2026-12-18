@@ -7,6 +7,7 @@
 mod color;
 mod motion;
 mod preference;
+mod sample;
 mod shadows;
 mod state;
 mod tone;
@@ -24,6 +25,7 @@ use crate::typography::{FamilyWeight, RampSource, TypeStyle};
 pub use color::{hsla, over};
 pub use motion::Motion;
 pub use preference::{Contrast, Mode, OsAppearance, Preferences};
+pub use sample::{IdentitySample, identity_sample};
 pub use shadows::Elevation;
 pub use state::{
     ActiveTheme, init, observe_system_appearance, preferences, set_increase_contrast,

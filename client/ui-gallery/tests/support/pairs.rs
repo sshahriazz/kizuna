@@ -264,6 +264,26 @@ pub const DECLARED: &[(&str, &[Pair])] = &[
         ],
     ),
     (
+        "Identity sample",
+        &[
+            // The crop's panes: the main pane is the page's own surface.
+            surface("bg-rail"),
+            surface("bg-sidebar"),
+            // The sidebar's open row.
+            decor("bg-selected", "bg-sidebar"),
+            // The message: a name and a line beside the avatar.
+            text("text-primary", PAGE),
+            text("text-secondary", PAGE),
+            ui("accent-solid", PAGE),
+            // The primary button's label.
+            text("text-on-accent", "accent-solid"),
+            // The crop's edge, round its three panes.
+            decor("border-subtle", PAGE),
+            decor("border-subtle", "bg-rail"),
+            decor("border-subtle", "bg-sidebar"),
+        ],
+    ),
+    (
         "Virtual list",
         &[
             // A row's title and its detail.

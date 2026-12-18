@@ -1,0 +1,15 @@
+Navigation "Settings" · focusable
+  Button "Back" · focusable
+  List "Settings"
+    Label "Account"
+    Button "Profile" · selected · focusable
+    Button "Sessions and devices" · focusable
+    Button "Security activity" · focusable
+    Button "Privacy" · focusable
+    Label "Preferences"
+    Button "Notifications" · focusable
+    Button "Appearance" · focusable
+    Button "Accessibility" · focusable
+    Button "Keybindings" · focusable
+    Label "Kizuna"
+    Button "About Kizuna" · focusable

@@ -58,6 +58,9 @@ pub fn kit(cx: &mut TestAppContext) {
         kizuna_feature_channels::set_clock(channels, cx);
         let search = kizuna_feature_search::Clock::fixed(NOW_MS, Calendar::default());
         kizuna_feature_search::set_clock(search, cx);
+        let settings = kizuna_feature_settings::Clock::fixed(NOW_MS, Calendar::default());
+        kizuna_feature_settings::set_clock(settings, cx);
+        kizuna_feature_settings::init(cx);
     });
 }
 

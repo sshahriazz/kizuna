@@ -1,0 +1,15 @@
+Main "Privacy" · focusable
+  Heading "Privacy" · level 1
+  Label "Your data, and your account."
+  Group "Export my data"
+    Heading "Export my data" · level 2
+    Label "A copy of your profile, messages and files, as a zip archive."
+    Button "Export my data" · focusable
+  Group "Consents"
+    Heading "Consents" · level 2
+    Label "Coming soon"
+    Label "Choosing what you agree to is coming soon."
+  Group "Delete my account"
+    Heading "Delete my account" · level 2
+    Label "Deletes your account, your messages and your files after 30 days."
+    Button "Delete my account…" · focusable

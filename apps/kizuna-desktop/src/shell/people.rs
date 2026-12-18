@@ -102,8 +102,8 @@ impl Shell {
                     cx,
                 );
             }
-            // Not offered yet (`Offers`): Settings is S17's.
-            PeopleEvent::Settings => {}
+            // S17's.
+            PeopleEvent::Settings => self.open_settings(window, cx),
         }
     }
 

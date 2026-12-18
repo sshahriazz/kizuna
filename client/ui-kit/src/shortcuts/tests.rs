@@ -1,9 +1,9 @@
 //! The registry's rules, without a window (ported from v1).
 
-use gpui::OperatingSystem;
+use gpui::{Keystroke, OperatingSystem};
 
 use super::actions::{FocusNext, ShowShortcuts, kit_shortcuts};
-use super::{RebindError, Shortcut, ShortcutRegistry};
+use super::{RebindError, Shortcut, ShortcutRegistry, portable};
 
 fn registry() -> ShortcutRegistry {
     let mut r = ShortcutRegistry::default();
@@ -166,4 +166,55 @@ fn an_id_registered_twice_is_a_programming_error() {
     r.register(Shortcut::new::<FocusNext>(
         "a.next", "Again", "General", "f2", None,
     ));
+}
+
+#[test]
+fn another_devices_rebindings_replace_these_whole() {
+    let os = OperatingSystem::Mac;
+    let mut r = registry();
+    r.register(Shortcut::new::<FocusNext>(
+        "a.up",
+        "Up in a list",
+        "Lists",
+        "up",
+        Some("Roving"),
+    ));
+    r.rebind("a.sheet", "secondary-k", os).unwrap();
+    // A swap: each takes the other's keys.
+    let refused = r.replace([("a.down", "up"), ("a.up", "down")], os);
+    assert!(refused.is_empty(), "{refused:?}");
+    assert_eq!(
+        (r.keys("a.down"), r.keys("a.up")),
+        (Some("up"), Some("down"))
+    );
+    // Not named: back to its default.
+    assert_eq!(r.keys("a.sheet"), Some("secondary-/"));
+    // Nothing named: every default.
+    let refused = r.replace([], os);
+    assert!(refused.is_empty());
+    assert_eq!(
+        (r.keys("a.down"), r.keys("a.up")),
+        (Some("down"), Some("up"))
+    );
+    // Refused here: the default stays, and it says why.
+    let refused = r.replace([("a.sheet", "q"), ("a.gone", "secondary-j")], os);
+    assert_eq!(refused.len(), 2);
+    assert_eq!(r.keys("a.sheet"), Some("secondary-/"));
+}
+
+#[test]
+fn recorded_keys_read_the_same_on_every_os() {
+    let mac = Keystroke::parse_with_os("cmd-shift-y", OperatingSystem::Mac).unwrap();
+    let written = portable(&mac, OperatingSystem::Mac);
+    assert_eq!(written, "secondary-shift-y");
+    let linux = Keystroke::parse_with_os("ctrl-shift-y", OperatingSystem::Linux).unwrap();
+    assert_eq!(portable(&linux, OperatingSystem::Linux), written);
+    // Read back on each OS: ⌘ on macOS, Ctrl elsewhere.
+    let on_mac = Keystroke::parse_with_os(&written, OperatingSystem::Mac).unwrap();
+    assert!(on_mac.modifiers.platform && on_mac.modifiers.shift && !on_mac.modifiers.control);
+    let on_linux = Keystroke::parse_with_os(&written, OperatingSystem::Linux).unwrap();
+    assert!(on_linux.modifiers.control && !on_linux.modifiers.platform);
+    // No ⌘ (Ctrl elsewhere): as it was.
+    let alt = Keystroke::parse_with_os("alt-k", OperatingSystem::Mac).unwrap();
+    assert_eq!(portable(&alt, OperatingSystem::Mac), "alt-k");
 }

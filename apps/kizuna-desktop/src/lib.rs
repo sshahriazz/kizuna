@@ -7,10 +7,10 @@
 //! Window, launch, sign-in, updates, logging and licences are this crate's (task S1); once the
 //! app is ready the window shows the shell (S2): its regions as cached views, live workspaces and
 //! channels, and the open channel's messages (S4, `kizuna-feature-messaging`); the inbox, the
-//! OS notifications and the notification levels (S10, `kizuna-feature-inbox`).
+//! OS notifications and the notification levels (S10, `kizuna-feature-inbox`); Settings, and
+//! the appearance kept on this device and synced (S17, `kizuna-feature-settings`).
 
 pub mod app_view;
-pub mod appearance;
 pub mod calendar;
 pub mod clipboard;
 pub mod failure;
@@ -33,6 +33,7 @@ use gpui::{
     WindowHandle, WindowOptions,
 };
 use kizuna_client_host_native::health::configured_server_url;
+use kizuna_feature_settings::appearance;
 use kizuna_session::{Keychain, LocalStores, MemoryVault, Prefs, Session, Vault};
 use kizuna_ui_kit::ActiveTheme as _;
 use kizuna_ui_kit::responsive::window_min_size;
@@ -76,7 +77,7 @@ impl Startup {
 }
 
 /// Sets the app up before its first window: the kit in what this device last chose, the
-/// session, the appearance switch and the menu. Returns the session.
+/// session, the appearance's sync, Settings and the menu. Returns the session.
 pub fn init(startup: &Startup, cx: &mut App) -> Entity<Session> {
     kizuna_ui_kit::init(appearance::saved(startup.prefs.as_ref()), cx);
     kizuna_feature_messaging::set_clock(
@@ -102,6 +103,11 @@ pub fn init(startup: &Startup, cx: &mut App) -> Entity<Session> {
     );
     let session = start_session(startup, cx);
     appearance::install(startup.prefs.clone(), cx);
+    kizuna_feature_settings::set_clock(
+        kizuna_feature_settings::Clock::system(calendar::device()),
+        cx,
+    );
+    kizuna_feature_settings::init(cx);
     kizuna_feature_threads::set_clock(
         kizuna_feature_threads::Clock::system(calendar::device()),
         cx,

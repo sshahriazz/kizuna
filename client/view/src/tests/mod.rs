@@ -22,6 +22,8 @@ use kizuna_client_core::backend::{
     Backend, Category, Channel, ChannelKind, ChannelList, Command, CommandId, ConversationReply,
     Event, Id, Moment, Reply, Status, WorkspaceChannels, WorkspaceId,
 };
+use kizuna_client_core::sign_in::Principal;
+use kizuna_client_core::vault::StoredSession;
 use kizuna_client_engine::{Engine, Intent, Mode, Outcome};
 
 /// What the scripted backend will say.
@@ -101,6 +103,34 @@ pub(crate) fn engine() -> (Engine, Script) {
         },
     })));
     let mut engine = Engine::new(Box::new(script.clone()), Mode::Sample);
+    engine.poll(now());
+    (engine, script)
+}
+
+/// An engine signed in to a (scripted) server, polled once.
+pub(crate) fn live_engine() -> (Engine, Script) {
+    let script = Script(Rc::new(RefCell::new(Seen {
+        last_id: 0,
+        events: VecDeque::new(),
+        status: Status::Connected {
+            rtt: Duration::from_millis(10),
+        },
+    })));
+    let account = StoredSession {
+        token: "secret".into(),
+        session_id: "session".into(),
+        device_id: "device".into(),
+        principal: Principal {
+            id: "00000000-0000-7000-8000-000000000001".into(),
+            username: "ada".into(),
+            display_name: "Ada".into(),
+            username_confirmed: true,
+        },
+    };
+    let mode = Mode::Live {
+        account: Some(account),
+    };
+    let mut engine = Engine::new(Box::new(script.clone()), mode);
     engine.poll(now());
     (engine, script)
 }

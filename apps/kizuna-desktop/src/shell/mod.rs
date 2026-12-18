@@ -44,7 +44,9 @@ mod parts;
 mod people;
 mod rail;
 mod right_panel;
+mod row;
 mod search;
+mod settings;
 mod sidebar;
 mod sidebar_rows;
 mod status_bar;
@@ -54,7 +56,7 @@ use std::sync::Arc;
 
 use gpui::{
     AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyUpEvent,
-    MouseButton, MouseUpEvent, StyleRefinement, Subscription, WeakFocusHandle, px,
+    MouseButton, MouseUpEvent, StyleRefinement, Subscription, WeakFocusHandle,
 };
 use kizuna_feature_channels::{ChannelDialogs, DetailsPanel};
 use kizuna_feature_composer::{ComposerView, WallClock};
@@ -69,7 +71,7 @@ use kizuna_ui_kit::focus::{self, Regions};
 use kizuna_ui_kit::overlay::{Dialog, Slot};
 use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::responsive::SizeClass;
-use kizuna_ui_kit::shell::{Edge, Pane, PaneFill, Placement, Side, arrange, splitter};
+use kizuna_ui_kit::shell::{Pane, PaneFill, Side, arrange};
 
 pub use self::nav::{Nav, Place};
 use self::panes::Panes;
@@ -125,6 +127,8 @@ pub struct Shell {
     search: Entity<SearchHost>,
     /// The do not disturb schedule's dialog, opened from the presence picker (S10's, S11).
     schedule: Slot<Dialog>,
+    /// Settings, in place of the sidebar and the main pane while open (S17).
+    settings: settings::Open,
     sidebar_splitter: FocusHandle,
     right_splitter: FocusHandle,
     /// The OS notifications this window answers.
@@ -151,12 +155,11 @@ impl Shell {
             let (session, fallback) = (session.clone(), container(MAIN));
             cx.new(|cx| {
                 let mut host = PeopleHost::new(session, &fallback);
-                // A profile's Message (S8) and the do not disturb schedule (S10); Settings
-                // (S17) isn't built yet.
+                // A profile's Message (S8), the do not disturb schedule (S10), Settings (S17).
                 let offers = Offers {
                     message: true,
                     dnd_schedule: true,
-                    settings: false,
+                    settings: true,
                 };
                 host.set_offers(offers, cx);
                 host
@@ -304,6 +307,7 @@ impl Shell {
             _channels: channels_asked,
             search,
             schedule,
+            settings: settings::Open::default(),
             sidebar_splitter: cx.focus_handle().tab_stop(true),
             right_splitter: cx.focus_handle().tab_stop(true),
             _alerts: alerts,
@@ -360,11 +364,12 @@ impl Render for Shell {
         let a = arrange(self.panes.sizes, width, class, self.panes.peek, &theme);
         self.sidebar.update(cx, |p, _| p.set_placement(a.sidebar));
         self.right.update(cx, |p, _| p.set_placement(a.right));
-        self.regions.set_revealable(SIDEBAR, !a.sidebar.is_shown());
+        let settings = self.settings.view().cloned();
+        self.regions
+            .set_revealable(SIDEBAR, settings.is_none() && !a.sidebar.is_shown());
         if let Some(entry) = self.sidebar_rows.update(cx, |s, cx| s.entry(cx)) {
             self.regions.set_entry(SIDEBAR, &entry);
         }
-        let this = cx.weak_entity();
 
         let root = div()
             .id("shell")
@@ -376,6 +381,7 @@ impl Render for Shell {
             .on_action(cx.listener(Self::show_threads))
             .on_action(cx.listener(Self::toggle_pins))
             .on_action(cx.listener(Self::show_details))
+            .on_action(cx.listener(Self::open_settings_action))
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|shell, _: &MouseUpEvent, _, cx| shell.save(cx)),
@@ -385,7 +391,7 @@ impl Render for Shell {
         let root = kizuna_feature_search::on_actions(root, &self.search);
         let root = focus::region_keys(root, actions::regions, actions::reveal, cx);
 
-        let mut row = div()
+        let row = div()
             .relative()
             .flex()
             .flex_1()
@@ -395,83 +401,16 @@ impl Render for Shell {
                 self.rail.clone(),
                 StyleRefinement::default().flex_none().h_full().w(l.rail),
                 window,
-            ))
-            .child(self.sidebar.clone());
-        if a.sidebar_splitter {
-            let docked = match a.sidebar {
-                Placement::Docked(w) => Some(w),
-                _ => None,
-            };
-            let this = this.clone();
-            row = row.child(
-                splitter(
-                    "sidebar-splitter",
-                    names::SIDEBAR_WIDTH,
-                    &self.sidebar_splitter,
-                    Edge::Right,
-                    docked,
-                    l,
-                    move |w, _, cx| {
-                        this.update(cx, |shell, cx| shell.resize_sidebar(w, cx))
-                            .ok();
-                    },
-                )
-                .collapsible(self.panes.sizes.sidebar_width(l)),
-            );
-        }
-        // The slot is the shell's (uncached), so the main pane's bounds are measured here. The
-        // composer goes under the column, at the height it measured (drawn uncached until it
-        // has).
-        let composer = self.composer.read(cx);
-        let composer = composer.channel().is_some().then(|| {
-            let height = composer.height();
-            if height > px(0.) {
-                a11y::cached(
-                    self.composer.clone(),
-                    StyleRefinement::default().flex_none().w_full().h(height),
-                    window,
-                )
-            } else {
-                div()
-                    .flex_none()
-                    .w_full()
-                    .child(self.composer.clone())
-                    .into_any_element()
-            }
-        });
-        row = row.child(
-            div()
-                .id(MAIN)
-                .debug_selector(|| MAIN.into())
-                .flex_1()
-                .min_w_0()
-                .h_full()
-                .flex()
-                .flex_col()
-                .child(a11y::cached(
-                    self.column.clone(),
-                    StyleRefinement::default().flex_1().min_h_0().w_full(),
-                    window,
-                ))
-                .children(composer),
-        );
-        if let Placement::Docked(w) = a.right {
-            row = row.child(
-                splitter(
-                    "right-splitter",
-                    names::DETAILS_WIDTH,
-                    &self.right_splitter,
-                    Edge::Left,
-                    Some(w),
-                    l,
-                    move |w, _, cx| {
-                        this.update(cx, |shell, cx| shell.resize_right(w, cx)).ok();
-                    },
-                )
-                .panel(l),
-            );
-        }
-        row = row.child(self.right.clone());
+            ));
+        // Settings in place of the sidebar, the main pane and the right panel (S17).
+        let row = match settings {
+            Some(settings) => row.child(a11y::cached(
+                settings,
+                StyleRefinement::default().flex_1().min_w_0().h_full(),
+                window,
+            )),
+            None => self.panes(row, &a, window, cx),
+        };
         root.size_full()
             .flex()
             .flex_col()

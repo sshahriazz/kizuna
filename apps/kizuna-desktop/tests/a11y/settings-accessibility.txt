@@ -1,0 +1,17 @@
+Main "Accessibility" · focusable
+  Heading "Accessibility" · level 1
+  Label "Motion, emoji and screen readers, on every device you use."
+  Group "Motion and emoji"
+    Heading "Motion and emoji" · level 2
+    Group "Reduce motion"
+      Switch "Reduce motion" · toggled false · focusable
+    Group "Animate emoji"
+      Switch "Animate emoji" · toggled true
+  Group "Screen readers"
+    Heading "Screen readers" · level 2
+    Group "Announce new messages"
+      Switch "Announce new messages" · toggled true · focusable
+    Group "Underline links"
+      Switch "Underline links" · toggled true
+    Group "Always show focus rings"
+      Switch "Always show focus rings" · toggled false

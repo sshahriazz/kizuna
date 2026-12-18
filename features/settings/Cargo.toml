@@ -1,0 +1,31 @@
+[package]
+name = "kizuna-feature-settings"
+description = "Kizuna's settings, live (S17): the side navigation and its pages: sessions and devices, security activity, privacy (export and erasure), appearance (the identity picker with live samples, mode, contrast, density, text size), accessibility, keybindings and About; and the appearance kept on this device and synced to the account. Logic in kizuna-client-view; drawing from kizuna-ui-kit."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+# The wire's preference enums and the data request ids the pages hand back.
+kizuna-client-core.workspace = true
+# The intents the pages send (sessions, security activity, data requests).
+kizuna-client-engine.workspace = true
+# The settings' view models and words (client/view's settings).
+kizuna-client-view.workspace = true
+# The engine driven from GPUI: topics, intents, feeds, the synced preferences.
+kizuna-session.workspace = true
+kizuna-ui-kit.workspace = true
+# About's version line.
+kizuna-build-info.workspace = true
+# A refused preference change, logged; the device's appearance file.
+log.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+# Headless app contexts for the preferences' tests (TestAppContext).
+gpui = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

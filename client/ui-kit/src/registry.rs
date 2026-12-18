@@ -227,6 +227,7 @@ pub const COMPONENTS: &[Entry] = &[
     Entry::of::<crate::shortcuts::KeyCap>(),
     Entry::of::<crate::card::Card>(),
     Entry::of::<crate::card::Surface>(),
+    Entry::of::<crate::theme::IdentitySample>(),
     Entry::of::<crate::layout::Divider>(),
     Entry::of::<crate::status::Banner>(),
     Entry::of::<crate::status::Callout>(),

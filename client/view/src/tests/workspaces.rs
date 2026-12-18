@@ -8,8 +8,6 @@ use kizuna_client_core::backend::{
     AccessReply, ApiError, ChannelRef, DirectoryReply, EffectivePermissions, ErrorCode, Push,
     Workspace, WorkspaceAbout, WorkspaceKind, WorkspacePolicy, WorkspaceVisibility,
 };
-use kizuna_client_core::sign_in::Principal;
-use kizuna_client_core::vault::StoredSession;
 use kizuna_client_engine::retry::HOLD_MAX;
 use kizuna_client_engine::{AccessIntent, Topic};
 
@@ -171,34 +169,6 @@ fn policy(engine: &mut Engine, script: &Script, answer: Result<WorkspacePolicy, 
         .map_err(Into::into);
     script.say(Event::Reply(asked, reply));
     engine.poll(now());
-}
-
-/// An engine signed in to a (scripted) server, polled once.
-fn live_engine() -> (Engine, Script) {
-    let script = Script(Rc::new(RefCell::new(Seen {
-        last_id: 0,
-        events: VecDeque::new(),
-        status: Status::Connected {
-            rtt: Duration::from_millis(10),
-        },
-    })));
-    let account = StoredSession {
-        token: "secret".into(),
-        session_id: "session".into(),
-        device_id: "device".into(),
-        principal: Principal {
-            id: "00000000-0000-7000-8000-000000000001".into(),
-            username: "ada".into(),
-            display_name: "Ada".into(),
-            username_confirmed: true,
-        },
-    };
-    let mode = Mode::Live {
-        account: Some(account),
-    };
-    let mut engine = Engine::new(Box::new(script.clone()), mode);
-    engine.poll(now());
-    (engine, script)
 }
 
 #[test]

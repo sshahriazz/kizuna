@@ -1,7 +1,8 @@
-//! The notification settings dialog (the sample's Settings → Notifications, until Settings is
-//! built, S17): "How you're notified" (desktop notifications on this device, sounds, the do
-//! not disturb schedule's button) and "Notify me about" (the level everywhere). Each change
-//! applies at once; the × closes it.
+//! The notification settings (the sample's Settings → Notifications): in a dialog from the
+//! inbox and the level menu, and on Settings → Notifications ([`form`], S17). "How you're
+//! notified" (desktop notifications on this device, sounds, the do not disturb schedule's
+//! button) and "Notify me about" (the level everywhere). Each change applies at once; the ×
+//! closes the dialog.
 //!
 //! **Not in docs/04 yet:** the dialog itself (docs/04 puts these on Settings → Notifications)
 //! and its title, "Notification settings" (the sample's menu item); "Sounds are coming soon."
@@ -32,7 +33,7 @@ use crate::{device, schedule};
 pub type SlotOf<V> = fn(&mut V) -> &mut Slot<Dialog>;
 
 /// What opening the schedule does (its dialog replaces this one in the same slot).
-type OpenSchedule = Rc<dyn Fn(&mut Window, &mut App)>;
+pub type OpenSchedule = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// The settings' body: its own view, so a change redraws it and not the dialog's owner.
 pub struct SettingsForm {
@@ -131,6 +132,16 @@ impl Render for SettingsForm {
             )
             .child(section("settings-notify", words::NOTIFY_ME_ABOUT).child(levels))
     }
+}
+
+/// The settings' body alone, for Settings → Notifications (S17): `open_schedule` opens the
+/// do not disturb schedule's dialog where the host keeps it.
+pub fn form(
+    session: Entity<Session>,
+    open_schedule: OpenSchedule,
+    cx: &mut App,
+) -> Entity<SettingsForm> {
+    cx.new(|cx| SettingsForm::new(session, open_schedule, cx))
 }
 
 /// Why Sounds can't be changed yet.

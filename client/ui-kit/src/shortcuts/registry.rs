@@ -239,6 +239,32 @@ impl ShortcutRegistry {
         self.overrides.retain(|k, _| *k != id);
     }
 
+    /// Makes `overrides` the whole set of rebindings (another device's, S17): every shortcut
+    /// not named goes back to its default, and the named ones are unbound first, then bound,
+    /// so two shortcuts can swap keys. A pair this registry refuses (an id it doesn't know,
+    /// keys it can't bind here) leaves that shortcut at its default; the refusals come back.
+    pub fn replace<'a>(
+        &mut self,
+        overrides: impl IntoIterator<Item = (&'a str, &'a str)>,
+        os: OperatingSystem,
+    ) -> Vec<(String, RebindError)> {
+        let wanted: Vec<(&str, &str)> = overrides.into_iter().collect();
+        self.overrides.clear();
+        for (id, _) in &wanted {
+            if let Some(shortcut) = self.get(id) {
+                self.overrides.insert(shortcut.id, String::new());
+            }
+        }
+        let mut refused = Vec::new();
+        for (id, keys) in wanted {
+            if let Err(error) = self.rebind(id, keys, os) {
+                self.reset(id);
+                refused.push((id.to_owned(), error));
+            }
+        }
+        refused
+    }
+
     /// Every set of shortcuts that share keys in the same context.
     #[must_use]
     pub fn conflicts(&self, os: OperatingSystem) -> Vec<Conflict> {

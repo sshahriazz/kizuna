@@ -1,6 +1,6 @@
 [package]
 name = "kizuna-desktop"
-description = "Kizuna's desktop app, v2 (GPUI): the composition root. Window, launch screen, server picker, browser sign-in, update required, licences, the appearance switch in the app menu; screens come from kizuna-ui-kit, logic from the client crates."
+description = "Kizuna's desktop app, v2 (GPUI): the composition root. Window, launch screen, server picker, browser sign-in, update required, licences, Settings (S17) in place of the sidebar and the main pane; screens come from kizuna-ui-kit, logic from the client crates."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -19,7 +19,7 @@ gpui.workspace = true
 # The real platform: windows, menus, and the text system (without `font-kit` macOS draws no text).
 gpui_platform = { workspace = true, features = ["font-kit"] }
 kizuna-build-info.workspace = true
-# The preference enums the appearance switch sends (C34).
+# The layout patch, calendars and the server picker's types.
 kizuna-client-core.workspace = true
 # How a failure shows (C17's retry policy).
 kizuna-client-engine.workspace = true
@@ -47,13 +47,13 @@ kizuna-feature-channels.workspace = true
 kizuna-feature-threads.workspace = true
 # The quick switcher, search and jumping to a message (S15).
 kizuna-feature-search.workspace = true
+# Settings, and the appearance kept on this device and synced (S17).
+kizuna-feature-settings.workspace = true
 kizuna-notices.workspace = true
 kizuna-session.workspace = true
 kizuna-ui-kit.workspace = true
 # GPUI reports through the `log` facade; the app prints it to stderr (v1's logging.rs).
 log.workspace = true
-# The appearance kept on this device between runs (a small JSON file, v1's prefs).
-serde.workspace = true
 
 [features]
 # GPUI's profiler: each frame's phases (layout, prepaint, paint) and the views whose own draw

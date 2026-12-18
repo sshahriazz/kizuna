@@ -16,7 +16,7 @@ mod registry;
 #[cfg(test)]
 mod tests;
 
-use gpui::App;
+use gpui::{App, Keystroke, OperatingSystem};
 
 pub use key_cap::{KeyCap, key_cap, key_caps};
 pub use label::{key_label, spoken_label};
@@ -61,6 +61,36 @@ pub fn rebind(cx: &mut App, id: &str, keys: &str) -> Result<(), RebindError> {
         .rebind(id, keys, os)?;
     apply(cx);
     Ok(())
+}
+
+/// Makes `overrides` the whole set of rebindings and applies the result
+/// ([`ShortcutRegistry::replace`]); the pairs refused come back.
+pub fn replace<'a>(
+    cx: &mut App,
+    overrides: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> Vec<(String, RebindError)> {
+    let os = cx.platform_info().os;
+    let refused = cx
+        .default_global::<ShortcutRegistry>()
+        .replace(overrides, os);
+    apply(cx);
+    refused
+}
+
+/// `stroke` as a binding every OS reads the same way: ⌘ on macOS and Ctrl elsewhere written
+/// `secondary-` (docs/04 §11.2), so keys recorded on one OS mean the same on another.
+#[must_use]
+pub fn portable(stroke: &Keystroke, os: OperatingSystem) -> String {
+    let mut rest = stroke.clone();
+    let primary = if os == OperatingSystem::Mac {
+        &mut rest.modifiers.platform
+    } else {
+        &mut rest.modifiers.control
+    };
+    if !std::mem::replace(primary, false) {
+        return stroke.unparse(os);
+    }
+    format!("secondary-{}", rest.unparse(os))
 }
 
 /// Puts a shortcut back to its default keys and applies the result.

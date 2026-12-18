@@ -8,7 +8,7 @@
 //! the right panel ([`PaneEvent`]). Any other place: who is signed in (or that this is the sample) over a line saying messages open
 //! here when a channel is open, or, for a place whose screen isn't built, what it will do
 //! (docs/04 §9.8); Sign out is the presence picker's (and the macOS app menu's). Over either: a note said once ("This device
-//! couldn't keep you signed in…") and a change the server refused (the appearance menu's, as
+//! couldn't keep you signed in…") and a change the server refused (a preference's, as
 //! C17 says: Retry once any wait the server named is over, counting down until then; "Sign in"
 //! when the server took no session for it).
 //!
@@ -32,6 +32,7 @@ use kizuna_feature_dms::{DmListScreen, DmsEvent};
 use kizuna_feature_inbox::{InboxEvent, InboxScreen};
 use kizuna_feature_messaging::{ChannelEvent, ChannelScreen};
 use kizuna_feature_people::PeopleHost;
+use kizuna_feature_settings::appearance;
 use kizuna_feature_threads::{ThreadRef, ThreadsEvent, ThreadsScreen};
 use kizuna_feature_workspaces::{NewWorkspaceEvent, NewWorkspaceScreen};
 use kizuna_session::{
@@ -47,8 +48,7 @@ use kizuna_ui_kit::status::callout;
 
 use super::names;
 use super::nav::{Nav, Place};
-use crate::appearance;
-use crate::failure::{self, Actions, OnRetry};
+use crate::failure::{self, Actions, Failure, OnRetry};
 use crate::main_view::MainEvent;
 
 /// What the pane says while no channel is open.
@@ -329,7 +329,7 @@ impl MainPane {
 
     /// The change the server refused, as C17 says, and a redraw when its countdown moves.
     fn refused(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let refused = appearance::failure(cx)?;
+        let refused = appearance::refused(cx).map(|(error, at)| Failure::of(&error, at))?;
         if let Some(at) = refused.next_change(cx.background_executor().now()) {
             self.tick.at(at, window, cx);
         }

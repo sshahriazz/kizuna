@@ -22,6 +22,16 @@ pub mod limits {
     };
 }
 
+/// The contract's actions on a person's own account: what security
+/// activity names (S17's words for each).
+pub mod actions {
+    pub use kizuna_contract_audit::{
+        ACCOUNT_ERASED, ERASURE_CANCELLED, ERASURE_REFUSED, ERASURE_REQUESTED, EXPORT_DOWNLOADED,
+        EXPORT_REQUESTED, PASSKEY_ADDED, PASSKEY_REMOVED, PASSWORD_CHANGED, SESSION_ENDED,
+        SIGN_IN_FAILED, SIGNED_IN, SIGNED_IN_NEW_DEVICE, TWO_STEP_ADDED, TWO_STEP_REMOVED,
+    };
+}
+
 /// An entry's id on the server.
 pub type AuditEntryId = Id<AuditEntry>;
 

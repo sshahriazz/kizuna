@@ -1,4 +1,4 @@
-//! The main view, headless, with a change the server refused (the appearance menu's, C17):
+//! The main view, headless, with a change the server refused (a preference's, C17):
 //! a `SlowDown` counts down from when the answer arrived, redrawing each second by itself (the
 //! alert says the wait once, the ticking seconds aren't read out), and offers Retry only once
 //! the wait is over; a `SignIn` offers "Sign in", which takes the person
@@ -13,16 +13,16 @@ use std::time::Duration;
 
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use kizuna_desktop::app_view::{AppView, Stage};
-use kizuna_desktop::appearance::{self, UseDark};
 use kizuna_desktop::main_view::MainView;
 use kizuna_desktop::onboarding::Step;
+use kizuna_feature_settings::appearance::{self, Change};
 use kizuna_session::{
     ApiError, BackendError, Command, ErrorCode, Event, IdentityCommand, SignedOutReason, Status,
 };
 use kizuna_ui_kit::a11y::Snapshot;
 use support::{TestServer, find, poke, signed_in, snapshot, stage, wait, window};
 
-/// A signed-in window on its main view, the appearance menu working.
+/// A signed-in window on its main view, the preferences' sync working.
 fn main_window(cx: &mut TestAppContext) -> (Entity<AppView>, TestServer, &mut VisualTestContext) {
     support::kit(cx);
     let (session, server) = signed_in(cx);
@@ -36,8 +36,8 @@ fn main_window(cx: &mut TestAppContext) -> (Entity<AppView>, TestServer, &mut Vi
     (view, server, cx)
 }
 
-/// "Dark" from the menu goes to the server, which refuses it with `code` (`wait`: how long it
-/// asks to wait first).
+/// "Dark" (Settings → Appearance) goes to the server, which refuses it with `code` (`wait`:
+/// how long it asks to wait first).
 fn refuse_a_change(
     view: &Entity<AppView>,
     server: &TestServer,
@@ -45,7 +45,7 @@ fn refuse_a_change(
     wait: Option<Duration>,
     cx: &mut VisualTestContext,
 ) {
-    cx.dispatch_action(UseDark);
+    cx.update(|_, cx| appearance::change(Change::Mode(kizuna_ui_kit::theme::Mode::Dark), cx));
     cx.run_until_parked();
     let sent = server
         .sent(|c| matches!(c, Command::Identity(IdentityCommand::UpdatePreferences(_))))
@@ -153,7 +153,7 @@ fn a_change_the_server_took_no_session_for_offers_sign_in(cx: &mut TestAppContex
     });
     assert_eq!(step, Step::SignIn);
     assert!(
-        cx.update(|_, cx| appearance::failure(cx)).is_none(),
+        cx.update(|_, cx| appearance::refused(cx)).is_none(),
         "theirs: forgotten"
     );
 }
@@ -163,14 +163,14 @@ fn the_session_ending_forgets_a_refused_change(cx: &mut TestAppContext) {
     let (view, server, cx) = main_window(cx);
     // Not allowed: answered at once, never tried again by itself.
     refuse_a_change(&view, &server, ErrorCode::Forbidden, None, cx);
-    assert!(cx.update(|_, cx| appearance::failure(cx)).is_some());
+    assert!(cx.update(|_, cx| appearance::refused(cx)).is_some());
 
     server.say(Event::SignedOut(SignedOutReason::Revoked));
     let session = cx.update(|_, cx| kizuna_session::session(cx)).unwrap();
     poke(&session, cx);
     assert_eq!(stage(&view, cx), "onboarding");
     assert!(
-        cx.update(|_, cx| appearance::failure(cx)).is_none(),
+        cx.update(|_, cx| appearance::refused(cx)).is_none(),
         "the next person doesn't see it"
     );
 }

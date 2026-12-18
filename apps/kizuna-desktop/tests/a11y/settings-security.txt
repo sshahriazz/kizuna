@@ -1,0 +1,10 @@
+Main "Security activity" · focusable
+  Heading "Security activity" · level 1
+  Label "The last 90 days. Times are in your time zone."
+  Group "Show"
+    ComboBox "Show: All activity" · collapsed · focusable
+  List "Security activity"
+    ListItem "Signed in, Today at 11:00, MacBook Pro, Lagos, Nigeria"
+      Button "This wasn't me: Signed in, Today at 11:00" · focusable
+    ListItem "3 failed sign-ins, Yesterday at 23:00, MacBook Pro, Lagos, Nigeria"
+      Button "This wasn't me: 3 failed sign-ins, Yesterday at 23:00" · focusable

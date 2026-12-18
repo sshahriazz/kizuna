@@ -1,0 +1,33 @@
+Main "Appearance" · focusable
+  Heading "Appearance" · level 1
+  Label "Kizuna's look, on every device you use."
+  Group "Look"
+    Heading "Look" · level 2
+    Label "Colour, type, shape and motion change together."
+    RadioGroup "Look"
+      RadioButton "Matsuri. Expressive and playful: fuchsia, chunky outlines, springs." · toggled true · focusable
+      RadioButton "Washi. Warm and friendly: paper neutrals, soft shadows, room to breathe." · toggled false · focusable
+      RadioButton "Sumi. Precise and technical: graphite, signal orange, instant motion." · toggled false · focusable
+  Group "Theme and size"
+    Heading "Theme and size" · level 2
+    Group "Mode"
+      RadioGroup "Mode"
+        RadioButton "System" · toggled true · 1 of 3 · focusable
+        RadioButton "Light" · toggled false · 2 of 3 · focusable
+        RadioButton "Dark" · toggled false · 3 of 3 · focusable
+    Group "Contrast"
+      RadioGroup "Contrast"
+        RadioButton "System" · toggled true · 1 of 3 · focusable
+        RadioButton "Standard" · toggled false · 2 of 3 · focusable
+        RadioButton "High" · toggled false · 3 of 3 · focusable
+    Group "Density"
+      RadioGroup "Density"
+        RadioButton "Comfortable" · toggled true · 1 of 2 · focusable
+        RadioButton "Compact" · toggled false · 2 of 2 · focusable
+    Group "Text size"
+      RadioGroup "Text size"
+        RadioButton "90 %" · toggled false · 1 of 5 · focusable
+        RadioButton "100 %" · toggled true · 2 of 5 · focusable
+        RadioButton "110 %" · toggled false · 3 of 5 · focusable
+        RadioButton "120 %" · toggled false · 4 of 5 · focusable
+        RadioButton "130 %" · toggled false · 5 of 5 · focusable

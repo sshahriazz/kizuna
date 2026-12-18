@@ -4355,6 +4355,7 @@ dependencies = [
  "kizuna-feature-messaging",
  "kizuna-feature-people",
  "kizuna-feature-search",
+ "kizuna-feature-settings",
  "kizuna-feature-threads",
  "kizuna-feature-workspaces",
  "kizuna-notices",
@@ -4362,7 +4363,6 @@ dependencies = [
  "kizuna-session",
  "kizuna-ui-kit",
  "log",
- "serde",
  "winresource",
 ]
 
@@ -4450,6 +4450,21 @@ dependencies = [
  "kizuna-client-view",
  "kizuna-session",
  "kizuna-ui-kit",
+]
+
+[[package]]
+name = "kizuna-feature-settings"
+version = "0.1.0"
+dependencies = [
+ "gpui-pre",
+ "kizuna-build-info",
+ "kizuna-client-core",
+ "kizuna-client-engine",
+ "kizuna-client-view",
+ "kizuna-session",
+ "kizuna-ui-kit",
+ "log",
+ "serde",
 ]
 
 [[package]]
