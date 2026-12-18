@@ -66,6 +66,7 @@ use crate::ActiveTheme as _;
 use crate::motion::Spring;
 use drawn::Frame;
 use fades::Fades;
+pub use fades::arrival_window;
 use hints::Hints;
 
 /// Within this many rows of the oldest (or newest) loaded one, ask for more.
@@ -133,8 +134,10 @@ pub fn drawing() -> Option<RowShown> {
     DRAWING.with(Cell::get)
 }
 
-/// Runs `f` as drawing a row that stands as `shown`.
-pub(crate) fn while_drawing<R>(shown: RowShown, f: impl FnOnce() -> R) -> R {
+/// Runs `f` as drawing a row that stands as `shown`. The list does this around its owner's
+/// `render_row`; an owner that draws a row in a view of its own (a cached row view, so a row
+/// that animates redraws only itself) does it again as that view renders.
+pub fn while_drawing<R>(shown: RowShown, f: impl FnOnce() -> R) -> R {
     let before = DRAWING.with(|d| d.replace(Some(shown)));
     let out = f();
     DRAWING.with(|d| d.set(before));

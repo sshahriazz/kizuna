@@ -157,6 +157,12 @@ impl Playback {
         });
     }
 
+    /// A play was asked for (a moment) and hasn't started yet.
+    #[must_use]
+    pub fn is_asked(&self) -> bool {
+        self.state.get().asked.is_some()
+    }
+
     /// Playing now.
     #[must_use]
     pub fn is_playing(&self) -> bool {

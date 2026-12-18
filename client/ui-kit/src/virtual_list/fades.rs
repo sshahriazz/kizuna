@@ -52,9 +52,10 @@ fn shifted<T>(map: &RefCell<BTreeMap<usize, T>>, removed: &Range<usize>, added: 
     *map.borrow_mut() = moved;
 }
 
-/// How long an arrival waits to draw before it is dropped: its whole fade, either form.
+/// How long an arrival waits to draw before it is dropped: its whole fade, either form. An
+/// owner keeping its own moments for rows that arrive drops them after the same wait.
 #[must_use]
-pub(super) fn arrival_window(policy: &PresencePolicy) -> Duration {
+pub fn arrival_window(policy: &PresencePolicy) -> Duration {
     let full = policy.enter.delay + policy.enter.duration;
     let reduced = policy.reduced_enter.timing();
     full.max(reduced.delay + reduced.duration)

@@ -34,9 +34,10 @@ use gpui::{
     Styled as _, StyledText, TextRun, UnderlineStyle, Window, div,
 };
 
+use super::jumbo::jumbo;
 use super::link::{link_ring, link_stop};
 use super::{code_block, keyed_focus};
-use crate::emoji::{EmojiSize, catalog, emoji_still};
+use crate::emoji::Playback;
 use crate::typography::TypeStyle;
 use crate::{ActiveTheme as _, Theme, TypographyExt as _};
 
@@ -193,6 +194,8 @@ pub struct MessageBody {
     id: ElementId,
     blocks: Arc<[BodyBlock]>,
     jumbo: Arc<[SharedString]>,
+    /// Each jumbo emoji's playback (the caller's, keyed by message and emoji), so they can play.
+    playing: Option<Arc<[Playback]>>,
     own: bool,
 }
 
@@ -203,6 +206,7 @@ pub fn message_body(id: impl Into<ElementId>, blocks: impl Into<Arc<[BodyBlock]>
         id: id.into(),
         blocks: blocks.into(),
         jumbo: Arc::from([]),
+        playing: None,
         own: false,
     }
 }
@@ -213,6 +217,15 @@ impl MessageBody {
     #[must_use]
     pub fn only_emoji(mut self, emoji: impl Into<Arc<[SharedString]>>) -> Self {
         self.jumbo = emoji.into();
+        self
+    }
+
+    /// The jumbo emoji can play (§8.8.3: once as the message arrives live or you send it, in
+    /// a loop while the pointer rests on one): each on its playback in `playing`, in order, in
+    /// a leaf view of its own. Without it they are stills.
+    #[must_use]
+    pub fn playing(mut self, playing: impl Into<Arc<[Playback]>>) -> Self {
+        self.playing = Some(playing.into());
         self
     }
 
@@ -368,30 +381,15 @@ fn line(
     .into_any_element()
 }
 
-/// Jumbo emoji, if the kit knows every one.
-fn jumbo(emoji: &[SharedString], window: &mut Window, cx: &mut App) -> Option<AnyElement> {
-    if emoji.is_empty() || emoji.iter().any(|e| catalog().find(e).is_none()) {
-        return None;
-    }
-    let gap = cx.theme().space.s1;
-    let stills: Vec<AnyElement> = emoji
-        .iter()
-        .map(|e| emoji_still(e.clone(), EmojiSize::Jumbo, window, cx))
-        .collect();
-    Some(
-        div()
-            .flex()
-            .flex_wrap()
-            .gap(gap)
-            .children(stills)
-            .into_any_element(),
-    )
-}
-
 impl RenderOnce for MessageBody {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        if let Some(jumbo) = jumbo(&self.jumbo, window, cx) {
-            return jumbo;
+        if !self.jumbo.is_empty() {
+            let playing = self.playing.as_deref();
+            if let Some(jumbo) = window.with_id(self.id.clone(), |window| {
+                jumbo(&self.jumbo, playing, window, cx)
+            }) {
+                return jumbo;
+            }
         }
         let theme = std::sync::Arc::clone(cx.theme());
         let c = &theme.colors;

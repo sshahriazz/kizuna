@@ -6,6 +6,7 @@
 #![allow(clippy::unwrap_used)] // test helpers outside #[test] functions
 
 pub mod baseline;
+pub mod motion;
 pub mod oidc;
 pub mod world;
 

@@ -12,6 +12,8 @@ use kizuna_session::{
     ChannelId, Feed, Moment, Observed, Session, SessionEvent, Topic, WorkspaceId, observe_topic,
 };
 use kizuna_ui_kit::emoji::EmojiPicker;
+use kizuna_ui_kit::icon::{Icon, IconMoment, IconSize};
+use kizuna_ui_kit::motion::MomentPlayer;
 use kizuna_ui_kit::overlay::{Slot, TriggerBounds};
 use kizuna_ui_kit::text_editor::{TextEditor, TextEditorEvent};
 
@@ -37,6 +39,9 @@ pub struct ComposerView {
     /// When a send was written.
     pub(crate) wall: WallClock,
     pub(crate) editor: Entity<TextEditor>,
+    /// Send's plane, in its own leaf view: it nudges along its heading when the composer takes
+    /// a send (docs/04 §8.6 `send`), redrawing only itself and the thin views above it.
+    pub(crate) send_icon: Entity<IconMoment>,
     /// The model of the channel open, `None` while none is.
     pub(crate) model: Option<Feed<ComposerModel>>,
     /// The F6 region's container (the host's).
@@ -118,10 +123,13 @@ impl ComposerView {
             attach: stop(cx),
             send: stop(cx),
         };
+        let send_icon =
+            cx.new(|_| IconMoment::new(Icon::Send, MomentPlayer::new()).icon_size(IconSize::Send));
         Self {
             session,
             wall,
             editor,
+            send_icon,
             model: None,
             container,
             stops,
@@ -141,6 +149,12 @@ impl ComposerView {
     #[must_use]
     pub fn focus_handle(&self, cx: &App) -> FocusHandle {
         self.editor.read(cx).focus_handle().clone()
+    }
+
+    /// Send's plane, the leaf view its moment plays in (tests).
+    #[must_use]
+    pub const fn send_icon(&self) -> &Entity<IconMoment> {
+        &self.send_icon
     }
 
     /// The editor (tests).

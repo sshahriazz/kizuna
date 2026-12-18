@@ -50,3 +50,26 @@ pub fn measure(height: &Rc<Cell<Pixels>>) -> AnyElement {
     .size_full()
     .into_any_element()
 }
+
+/// Like [`measure`], for a view its host lays out either cached at the height it measured
+/// before (`laid_out`) or uncached at its own height (`None`): asks for the next frame only
+/// when the view was laid out at a height it no longer has, so a view drawn uncached never
+/// costs one more frame.
+#[must_use]
+pub fn measure_laid_out(height: &Rc<Cell<Pixels>>, laid_out: Option<Pixels>) -> AnyElement {
+    let height = Rc::clone(height);
+    canvas(
+        move |bounds, window, _| {
+            height.set(bounds.size.height);
+            if laid_out.is_some_and(|at| at != bounds.size.height) {
+                window.request_animation_frame();
+            }
+        },
+        |_, (), _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+    .into_any_element()
+}

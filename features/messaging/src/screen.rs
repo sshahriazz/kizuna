@@ -8,7 +8,7 @@ use std::rc::Rc;
 use gpui::{
     AppContext as _, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, SharedString, StyleRefinement, Styled as _, Subscription, Task,
-    Window, div,
+    Window, canvas, div,
 };
 use kizuna_client_view::channel::{ChannelArgs, ListState, words};
 use kizuna_client_view::{ChannelView, Window as ListWindow};
@@ -23,13 +23,13 @@ use kizuna_ui_kit::list_item::{JumpPill, JumpPillEvent};
 use kizuna_ui_kit::overlay::Slot;
 use kizuna_ui_kit::prelude::ActiveTheme as _;
 use kizuna_ui_kit::status::{SkeletonShape, empty_state, inline_error, screen_error, skeleton};
-use kizuna_ui_kit::virtual_list::{Row, VirtualList, VirtualListEvent};
+use kizuna_ui_kit::virtual_list::{Row, VirtualList, VirtualListEvent, drawing};
 
 use crate::announce::Announcer;
 use crate::clock::Clock;
 use crate::frame::Frame;
 use crate::names::{BLANK_ROW, LIST_VIEW, SCREEN_VIEW};
-use crate::rows::{self, Acts, RowCache};
+use crate::rows::{self, Acts, RowCache, RowViews};
 use crate::typing::TypingView;
 
 /// How many messages the skeleton stands for.
@@ -46,6 +46,8 @@ pub struct ChannelScreen {
     pub(crate) args: ChannelArgs,
     /// The rows put together once, shared with the list's rows as they draw.
     pub(crate) cache: Rc<RefCell<RowCache>>,
+    /// The rows' views (each row cached on its own, keeping its motion), shared likewise.
+    pub(crate) views: Rc<RefCell<RowViews>>,
     pub(crate) list: Entity<VirtualList>,
     pub(crate) top: Entity<JumpPill>,
     pub(crate) bottom: Entity<JumpPill>,
@@ -100,17 +102,23 @@ impl ChannelScreen {
         )));
         let frame = Rc::new(Frame::default());
         let cache: Rc<RefCell<RowCache>> = Rc::default();
+        let views: Rc<RefCell<RowViews>> = Rc::default();
         let acts = Acts::new(cx.weak_entity());
         let label = SharedString::from(view.borrow().model().a11y_label.clone());
         let list = {
-            let (view, frame, cache) = (Rc::clone(&view), Rc::clone(&frame), Rc::clone(&cache));
+            let (view, frame, cache, views) = (
+                Rc::clone(&view),
+                Rc::clone(&frame),
+                Rc::clone(&cache),
+                Rc::clone(&views),
+            );
             cx.new(|cx| {
                 VirtualList::new(
                     label,
                     0,
                     0,
-                    move |position, _, cx| {
-                        // Counted once per row drawn: the list redrew.
+                    move |position, window, cx| {
+                        // Counted once per row laid out: the list redrew.
                         rendered(LIST_VIEW, cx);
                         acts.after_frame(cx);
                         let prepared = {
@@ -118,10 +126,17 @@ impl ChannelScreen {
                             position
                                 .checked_sub(frame.before.get())
                                 .and_then(|i| view.model().rows.get(i))
-                                .map(|row| cache.borrow_mut().get(row))
+                                .map(|row| (row.key(), cache.borrow_mut().get(row)))
                         };
                         match prepared {
-                            Some(prepared) => rows::draw(&prepared, &acts, cx),
+                            Some((key, prepared)) => {
+                                let shown = drawing().unwrap_or_default();
+                                let (label, space) = rows::meta(&prepared, cx);
+                                let mut views = views.borrow_mut();
+                                let row = views.view(key, &prepared, shown, &acts, cx);
+                                let element = views.element(&row, window, cx);
+                                Row::new(label, element).space_before(space)
+                            }
                             None => {
                                 // Outside the model's window: the screen moves it here after
                                 // this frame; until then it holds the place of a row.
@@ -163,6 +178,7 @@ impl ChannelScreen {
             view,
             args,
             cache,
+            views,
             list,
             top,
             bottom,
@@ -274,6 +290,22 @@ impl Render for ChannelScreen {
             ListState::Ready => div()
                 .relative()
                 .size_full()
+                // The list's width this frame, measured before the list draws its rows (a row
+                // is laid out cached only at the width it measured at), and the list's pass
+                // begins (the list draws only when this does).
+                .child({
+                    let views = std::rc::Rc::clone(&self.views);
+                    canvas(
+                        move |bounds, _, _| {
+                            let mut views = views.borrow_mut();
+                            views.width.set(bounds.size.width);
+                            views.next_pass();
+                        },
+                        |_, (), _, _| {},
+                    )
+                    .absolute()
+                    .size_full()
+                })
                 .child(a11y::cached(
                     self.list.clone(),
                     StyleRefinement::default().size_full(),

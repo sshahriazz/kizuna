@@ -127,6 +127,7 @@ pub struct PreparedCard {
 }
 
 /// The reactions bar.
+#[derive(Default)]
 pub struct PreparedReactions {
     pub label: SharedString,
     pub chips: Vec<PreparedChip>,
@@ -134,6 +135,7 @@ pub struct PreparedReactions {
 }
 
 /// One emoji's chip.
+#[derive(Clone)]
 pub struct PreparedChip {
     pub emoji: SharedString,
     /// Its CLDR name, or the characters for an emoji the build doesn't know (§8.8.5).
@@ -144,9 +146,11 @@ pub struct PreparedChip {
 }
 
 /// The add chip.
+#[derive(Default)]
 pub enum PreparedAdd {
     Offered,
     Full(SharedString),
+    #[default]
     None,
 }
 

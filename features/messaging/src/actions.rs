@@ -1,8 +1,8 @@
 //! What the screen does for a press on a row's part (`rows::Act`), and the intents it hands
 //! the engine.
 
-use gpui::{Bounds, Context, Pixels, Window};
-use kizuna_client_view::channel::{Retry, RowKey};
+use gpui::{Bounds, Context, Pixels, SharedString, Window};
+use kizuna_client_view::channel::{ChannelRow, Retry, RowKey};
 use kizuna_session::{Intent, MessageId, MessagingIntent};
 use kizuna_ui_kit::emoji::{EmojiPicker, Opener, PickerEvent};
 use kizuna_ui_kit::overlay::{Kind, Side};
@@ -35,8 +35,40 @@ impl ChannelScreen {
         }
     }
 
-    /// Your reaction with `emoji` on `message`, added or taken back.
+    /// Adds your reaction with `emoji` to `message`, as a pick in the emoji picker does: its
+    /// chip pops when it shows as yours.
+    pub fn add_reaction(&mut self, message: MessageId, emoji: &str, cx: &mut Context<Self>) {
+        self.react(message, emoji, true, cx);
+    }
+
+    /// Brings `message` into view, as a reply quote does: its row shows the jumped-to tint.
+    pub fn jump_to(&self, message: MessageId, cx: &mut Context<Self>) {
+        self.show(self.key_of(message), cx);
+    }
+
+    /// The key of `message`'s row among the loaded ones (yours keeps the key it was sent with).
+    fn key_of(&self, message: MessageId) -> RowKey {
+        let view = self.view.borrow();
+        view.model()
+            .rows
+            .as_slice()
+            .iter()
+            .find_map(|row| match row {
+                ChannelRow::Message(m) if m.id == Some(message) => Some(m.key),
+                _ => None,
+            })
+            .unwrap_or(RowKey::Message(message))
+    }
+
+    /// Your reaction with `emoji` on `message`, added or taken back. An add pops its chip when
+    /// it shows as yours (§7.3 rows 52–54).
     fn react(&self, message: MessageId, emoji: &str, add: bool, cx: &mut Context<Self>) {
+        if add {
+            let key = self.key_of(message);
+            self.views
+                .borrow()
+                .you_reacted(key, SharedString::from(emoji.to_owned()), cx);
+        }
         let react = MessagingIntent::React {
             channel: self.channel,
             message,
@@ -79,6 +111,8 @@ impl ChannelScreen {
         };
         let position = self.frame.before.get() + at;
         self.list.update(cx, |list, cx| list.select(position, cx));
+        // The row jumped to shows the jumped-to tint, settling (§7.3 row 22).
+        self.views.borrow_mut().jumped(key, cx);
     }
 
     /// The first page again, after it failed (the screen error's Try again).

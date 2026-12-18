@@ -19,6 +19,12 @@
 //!   controls (the reply quote, body links, reactions as one roving toolbar, Try again and
 //!   Delete, a card's title, the code block's Copy) are Tab stops; the author's name is a
 //!   disabled link while profiles aren't built.
+//! - **Motion** (S6; docs/04 §7.3 rows 22, 25–30, 51–56 and 61): each row is a view of its own
+//!   (`rows::RowViews`, kept by row key, so a row scrolled back never replays), holding its
+//!   motion: the fresh tint (or `line-sent` edge) of a message coming in or sent, settling;
+//!   "Sending…" after `delay-pending`; the sent check; the failed fill; the jumped-to tint;
+//!   reaction chips fading in and out, the pop and the emoji playing once; a jumbo message's
+//!   emoji playing once as it comes in. Reduce motion leaves each at its end state.
 //! - **New messages** are said politely, throttled (`announce`).
 //! - **Read state**: while the channel shows, the engine is told it is being viewed (its "New
 //!   messages" divider stays put) and, whenever the list is at the newest message and the
@@ -27,9 +33,9 @@
 //!   person's calendar: their time zone and date words); the screen hands the model the minute
 //!   and turns it each minute.
 //!
-//! Not built here yet (F-S4 in docs/CLIENT-WORK.md): the hover toolbar and the message
-//! actions' keys, attachments (none before F-C24), opening threads and profiles, jumping to a
-//! message not loaded, and the motion of rows 22 and 25–30.
+//! Not built here yet (F-S4 and F-S6 in docs/CLIENT-WORK.md): the hover toolbar and the
+//! message actions' keys, attachments (none before F-C24), opening threads and profiles, and
+//! jumping to a message not loaded.
 
 mod actions;
 mod announce;
@@ -49,8 +55,16 @@ pub use typing::TypingView;
 pub mod names {
     /// The channel screen's frame: its state, the pills' places, the typing line's place.
     pub const SCREEN_VIEW: &str = "channel";
-    /// The message list (the kit's virtual list draws it; the screen counts its rows' draws).
+    /// The message list's frame (the kit's virtual list draws it; the screen counts each row it
+    /// lays out, cached or not).
     pub const LIST_VIEW: &str = "message-list";
+    /// A row's own view drawn: on its first draw, when what it shows changes, and while it
+    /// animates. A row reused from its cache isn't counted.
+    pub const ROW_VIEW: &str = "message-row";
+    /// A message's send note ("Sending…", queued or failed) while it shows (tests).
+    pub const SEND_NOTE: &str = "send-note";
+    /// A message showing the jumped-to tint (tests).
+    pub const JUMPED_ROW: &str = "jumped-row";
     /// A row the list drew before the model's window reached it (drawn blank at the list's row
     /// estimate): none while the reader scrolls at any speed a frame allows.
     pub const BLANK_ROW: &str = "message-list-blank";

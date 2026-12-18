@@ -1,24 +1,32 @@
 //! The list's rows: each of the model's rows (`ChannelRow`) as the kit's message parts, with the
 //! label screen readers hear for it (the model's) and, for the first of a run, the run gap
 //! above it (`space-message-group`, outside its plate). Each row is put together once
-//! ([`RowCache`]) and drawn from that.
+//! ([`RowCache`]) and drawn from that, in a cached view of its own ([`RowViews`]) that keeps its
+//! motion (`motion`).
 
 mod body;
 mod cache;
 mod message;
+mod motion;
 mod other;
 mod reactions;
+#[cfg(test)]
+mod tests;
+mod view;
+mod views;
 
 use std::cell::Cell;
 use std::rc::Rc;
 
-use gpui::{App, Bounds, Pixels, SharedString, WeakEntity, Window};
+use gpui::{AnyElement, App, Bounds, IntoElement as _, Pixels, SharedString, WeakEntity, Window};
 use kizuna_session::{LocalId, MessageId};
+use kizuna_ui_kit::ActiveTheme as _;
 use kizuna_ui_kit::message::OnPress;
-use kizuna_ui_kit::virtual_list::Row;
 
 use cache::Prepared;
 pub use cache::RowCache;
+use motion::RowMotion;
+pub use views::RowViews;
 
 use crate::screen::ChannelScreen;
 
@@ -89,20 +97,37 @@ impl Acts {
     }
 }
 
-/// The row `prepared`, drawn.
-pub fn draw(prepared: &Prepared, acts: &Acts, cx: &mut App) -> Row {
+/// What a screen reader hears for the row `prepared`, and the space above it (the run gap
+/// before the first of a run, outside its plate).
+pub fn meta(prepared: &Prepared, cx: &App) -> (SharedString, Pixels) {
     match prepared {
-        Prepared::Top {
-            text,
-            failed,
-            label,
-        } => other::top(text, *failed, label, acts, cx),
-        Prepared::Divider {
-            text,
-            strong,
-            label,
-        } => other::divider_row(text, *strong, label, cx),
-        Prepared::Message(message) => message::message(message, acts, cx),
-        Prepared::System(system) => other::system(system, acts),
+        Prepared::Top { label, .. } | Prepared::Divider { label, .. } => {
+            (label.clone(), Pixels::ZERO)
+        }
+        Prepared::Message(m) => {
+            let space = if m.row.first_in_group {
+                cx.theme().space.message_group
+            } else {
+                Pixels::ZERO
+            };
+            (m.label.clone(), space)
+        }
+        Prepared::System(system) => (system.label.clone(), Pixels::ZERO),
+    }
+}
+
+/// The row `prepared`, drawn (a message with its `motion` this frame).
+pub fn draw(
+    prepared: &Prepared,
+    acts: &Acts,
+    motion: Option<&RowMotion>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    match prepared {
+        Prepared::Top { text, failed, .. } => other::top(text, *failed, acts, cx),
+        Prepared::Divider { text, strong, .. } => other::divider_row(text, *strong, cx),
+        Prepared::Message(message) => message::message(message, acts, motion, window, cx),
+        Prepared::System(system) => other::system(system, acts).into_any_element(),
     }
 }

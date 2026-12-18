@@ -99,6 +99,8 @@ impl ComposerView {
             Outcome::Refused(why) => self.refuse(why.message().to_owned(), cx),
             _ => {
                 self.refused = None;
+                // The composer took it: the plane nudges along its heading (§8.6).
+                self.send_icon.update(cx, |icon, cx| icon.sent(cx));
                 self.sent(args.channel, cx);
                 self.set_mode(Mode::Write, cx);
             }

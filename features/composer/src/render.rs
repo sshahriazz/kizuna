@@ -94,6 +94,7 @@ impl ComposerView {
                 .into_any_element()
         } else {
             IconButton::send("composer-send", model.send_label)
+                .moment(self.send_icon.clone())
                 .focusable(&self.stops.send)
                 .disabled(!may_send)
                 .on_click(submit)

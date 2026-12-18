@@ -13,8 +13,10 @@ use kizuna_client_view::Refresh;
 use kizuna_client_view::Window as ListWindow;
 use kizuna_client_view::channel::{ChannelArgs, ChannelRow, ListEdit, ListUpdate, RowKey};
 use kizuna_session::{Intent, Observed, Page, ReadStateIntent, Session, Topic, observe_topic};
+use kizuna_ui_kit::ActiveTheme as _;
 use kizuna_ui_kit::list_item::Offer;
-use kizuna_ui_kit::virtual_list::VirtualListEvent;
+use kizuna_ui_kit::motion::choreography;
+use kizuna_ui_kit::virtual_list::{VirtualListEvent, arrival_window};
 
 use crate::clock::Clock;
 use crate::screen::ChannelScreen;
@@ -144,6 +146,8 @@ impl ChannelScreen {
         let (before, after) = self.unloaded(cx);
         let rows = self.view.borrow().model().keys.len();
         let edits = std::mem::take(&mut update.edits);
+        let at_bottom = self.list.read(cx).is_at_bottom();
+        self.came_in(&edits, at_bottom, cx);
         let changed = update.refresh.redraw();
         self.list.update(cx, |list, cx| {
             let first = list.first_loaded();
@@ -172,6 +176,9 @@ impl ChannelScreen {
                 let model = view.model();
                 self.divider = model.position(RowKey::NewMessages);
                 self.cache.borrow_mut().keep(model.rows.as_slice());
+                self.views
+                    .borrow_mut()
+                    .keep(model.rows.as_slice().iter().map(ChannelRow::key));
             }
             self.top_pill(cx);
             self.bottom_pill(cx);
@@ -192,6 +199,40 @@ impl ChannelScreen {
         };
         self.bottom
             .update(cx, |pill, cx| pill.set_owner_offer(offer, cx));
+    }
+
+    /// The messages pushed at the bottom with the reader there fade in with the fresh tint
+    /// (yours always; someone else's unless another came just before: §7.3 rows 25, 30), and
+    /// their jumbo emoji play once. Scrolled up, nothing plays: they are simply there.
+    fn came_in(&self, edits: &[ListEdit], at_bottom: bool, cx: &Context<Self>) {
+        let view = self.view.borrow();
+        let model = view.model();
+        let mut came: Vec<(RowKey, bool)> = Vec::new();
+        for edit in edits {
+            let ListEdit::Push(count) = *edit else {
+                continue;
+            };
+            let from = model.keys.len().saturating_sub(count);
+            for at in from..model.keys.len() {
+                if let Some(ChannelRow::Message(m)) = model.rows.get(at)
+                    && at_bottom
+                {
+                    came.push((m.key, m.author.you));
+                }
+            }
+        }
+        if came.is_empty() {
+            return;
+        }
+        let now = cx.background_executor().now();
+        let motion = cx.theme().motion;
+        let quiet = motion.rules.arrival_tint_quiet;
+        let window = arrival_window(&choreography::arrival(&motion).presence);
+        // Under reduce motion a row comes in with the reduced fade and no tint.
+        let tint = !cx.reduce_motion();
+        self.views
+            .borrow_mut()
+            .arrived(came, now, quiet, tint, window);
     }
 
     /// Says the messages that came: those pushed at the bottom (someone else's, heard as their

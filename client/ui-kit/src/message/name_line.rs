@@ -11,6 +11,10 @@
 //!
 //! In a list, the tooltips' state is built only while the row is hovered or the keyboard's
 //! place ([`crate::virtual_list::drawing`]): a row at rest draws its time as plain text.
+//!
+//! The sent check grows in as the server acknowledges the message (§8.6 `check`, §7.3 row 27):
+//! given the caller's [`MomentPlayer`] ([`NameLine::sent_check`]), it rides on the row's own
+//! redraw, with no view of its own; under reduce motion it appears at once.
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
@@ -18,7 +22,9 @@ use gpui::{
     RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 
-use crate::icon::{Icon, IconColor, IconSize, icon};
+use crate::icon::{Icon, IconColor, IconSize, glyph, icon};
+use crate::motion::MomentPlayer;
+use crate::motion::icon::Pose;
 use crate::overlay::{tip, tooltip};
 use crate::press::{Layers, Paint, Press};
 use crate::tokens::MessageTime;
@@ -34,6 +40,8 @@ pub struct NameLine {
     time: SharedString,
     full_time: SharedString,
     sent: bool,
+    /// The sent check's moment (the caller's), or drawn still.
+    check: Option<MomentPlayer>,
     pinned: bool,
     edited: Option<(SharedString, SharedString)>,
     soon: Option<SharedString>,
@@ -56,6 +64,7 @@ pub fn name_line(
         time: time.into(),
         full_time: full_time.into(),
         sent: false,
+        check: None,
         pinned: false,
         edited: None,
         soon: None,
@@ -68,6 +77,15 @@ impl NameLine {
     #[must_use]
     pub const fn sent(mut self, sent: bool) -> Self {
         self.sent = sent;
+        self
+    }
+
+    /// The sent check plays its moment on `player` (the caller's, kept with the message), so
+    /// it grows in when the player is told the message was sent, and a row scrolled back shows
+    /// it at rest.
+    #[must_use]
+    pub fn sent_check(mut self, player: MomentPlayer) -> Self {
+        self.check = Some(player);
         self
     }
 
@@ -118,17 +136,29 @@ fn with_tip(
 
 /// The marks after the time (and after a continuation's body, [`marks`]).
 pub(super) fn marks(
-    sent: bool,
+    sent: Option<Pose>,
     pinned: bool,
     edited: Option<(SharedString, SharedString)>,
     hot: bool,
     window: &mut Window,
     cx: &mut App,
 ) -> Option<AnyElement> {
-    if !sent && !pinned && edited.is_none() {
+    if sent.is_none() && !pinned && edited.is_none() {
         return None;
     }
-    let gap = cx.theme().space.s1_5;
+    let theme = std::sync::Arc::clone(cx.theme());
+    let gap = theme.space.s1_5;
+    let check = sent.map(|pose| {
+        let size = IconSize::Sm.of(&theme);
+        glyph(
+            Icon::Check,
+            false,
+            size,
+            IconColor::Muted.of(&theme),
+            pose,
+            &theme,
+        )
+    });
     let small = |glyph: Icon, active: bool| {
         icon(glyph)
             .icon_size(IconSize::Sm)
@@ -143,7 +173,7 @@ pub(super) fn marks(
             .flex_none()
             .items_center()
             .gap(gap)
-            .when(sent, |d| d.child(small(Icon::Check, false)))
+            .children(check)
             .when(pinned, |d| d.child(small(Icon::Pin, true)))
             .children(edited)
             .into_any_element(),
@@ -154,12 +184,14 @@ impl RenderOnce for NameLine {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         // Its parts' ids and tooltips are kept under its own id.
         let hot = self.hot;
+        let sent = self.sent.then(|| {
+            self.check
+                .as_ref()
+                .map_or(Pose::REST, |player| player.sample(window, cx).pose)
+        });
         let (time, marks) = window.with_id(self.id.clone(), |window| {
             let time = with_tip("time".into(), self.time, self.full_time, hot, window, cx);
-            (
-                time,
-                marks(self.sent, self.pinned, self.edited, hot, window, cx),
-            )
+            (time, marks(sent, self.pinned, self.edited, hot, window, cx))
         });
         let theme = std::sync::Arc::clone(cx.theme());
         let s = &theme.space;
