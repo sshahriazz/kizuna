@@ -1,10 +1,8 @@
 # Installable desktop builds on a GitHub Release (docs/RELEASING.md).
 #
-# PAUSED until v2 is usable every day (V4.6): v1's desktop app was archived
-# (task P5; the `ui-v1` git tag keeps it), so every job below is skipped with
-# `if: false`. To restore: remove the three `if: false # paused` lines (and
-# put back publish's own condition), once v2's app is in apps/kizuna-desktop.
-# Server releases are unaffected: they are the Server image workflow.
+# Builds v2's app (apps/kizuna-desktop). Desktop releases were paused from
+# the v1 archive (P5) until v2 was usable every day; they resumed with S13
+# (2026-12-18). Server releases are the Server image workflow.
 #
 #   prod: push a tag vX.Y.Z (equal to [workspace.package] version, made by
 #         `cargo xtask release X.Y.Z`) → release "Kizuna X.Y.Z".
@@ -18,8 +16,8 @@
 #
 # Each release: macOS (Apple silicon) .dmg, Windows x64 and arm64 installers
 # and portable zips, Linux x86_64 and arm64 .deb and AppImage (Wayland and X11),
-# CHANGELOG.md and SHA256SUMS.txt. Builds leave out the Gallery and the
-# Developer menu (`--no-default-features`).
+# CHANGELOG.md and SHA256SUMS.txt. Builds use `--no-default-features` (no
+# profiler).
 #
 # Repository variables (Settings → Secrets and variables → Actions →
 # Variables), not secrets: KIZUNA_DEV_SERVER_URL, KIZUNA_PROD_SERVER_URL.
@@ -56,8 +54,6 @@ env:
 
 jobs:
   prepare:
-    # Desktop dev release paused until v2 is usable every day, V4.6 (see the top).
-    if: false # paused
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -186,8 +182,6 @@ jobs:
 
   build:
     needs: prepare
-    # Desktop dev release paused until v2 is usable every day, V4.6 (see the top).
-    if: false # paused
     name: build (${{ matrix.platform }} ${{ matrix.arch }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
@@ -266,9 +260,7 @@ jobs:
 
   publish:
     needs: [prepare, build]
-    # Desktop dev release paused until v2 is usable every day, V4.6 (see the
-    # top). Restore: if: ${{ needs.prepare.outputs.publish == 'true' }}
-    if: false # paused
+    if: ${{ needs.prepare.outputs.publish == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
