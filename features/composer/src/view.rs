@@ -4,10 +4,11 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    App, AppContext as _, Context, Entity, FocusHandle, Pixels, SharedString, Subscription, Task,
-    px,
+    App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Pixels, SharedString,
+    Subscription, Task, px,
 };
 use kizuna_client_view::composer::{COUNTDOWN_TICK, ComposerArgs, ComposerModel, Mode, words};
+use kizuna_client_view::forum::{LocalId, NewPost};
 use kizuna_session::{
     ChannelId, Feed, Moment, Observed, Session, SessionEvent, Topic, WorkspaceId, observe_topic,
 };
@@ -32,6 +33,22 @@ pub(crate) struct Stops {
 /// The wall clock, ms since the epoch, as the host keeps it (a send says when it was written;
 /// the engine reads no clock). The host passes it in: a feature reads no other feature's clock.
 pub type WallClock = Rc<dyn Fn(&App) -> i64>;
+
+/// In a forum (S16): the title and tags a send starts its post with, read as it sends; or
+/// why it can't start one yet (the title's rule), which the host shows by its title.
+pub type PostOf = Rc<dyn Fn(&App) -> Result<NewPost, &'static str>>;
+
+/// What the composer tells its host.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ComposerEvent {
+    /// It sent what was written (the engine took it; it may wait for the connection): the
+    /// message's local id while it is on its way, if the engine gave one.
+    Sent(Option<LocalId>),
+    /// A new post wasn't sent: its [`PostOf`] said why (the words stay in the field).
+    PostRefused(&'static str),
+}
+
+impl EventEmitter<ComposerEvent> for ComposerView {}
 
 /// The open channel's composer. Make it with `cx.new` and [`ComposerView::new`]; show a
 /// channel with [`ComposerView::open`].
@@ -64,6 +81,8 @@ pub struct ComposerView {
     pub(crate) ticking: Option<Task<()>>,
     /// In a thread: its sends go to its channel too ("Also send to #design", S9).
     pub(crate) also_to_channel: bool,
+    /// In a forum: what its sends start their post with (S16's new post).
+    pub(crate) new_post: Option<PostOf>,
     /// Its landmark's name, and its region's id and debug selector: "Composer", or a
     /// thread's beside it ([`ComposerView::set_landmark`]).
     pub(crate) landmark: (&'static str, &'static str),
@@ -147,6 +166,7 @@ impl ComposerView {
             slow_said: None,
             ticking: None,
             also_to_channel: false,
+            new_post: None,
             landmark: (words::COMPOSER, COMPOSER),
             _drafts: drafts,
             _subscriptions: subscriptions,
@@ -205,6 +225,13 @@ impl ComposerView {
     /// In a thread (S9's panel): whether what it sends goes to the thread's channel too.
     pub fn set_also_to_channel(&mut self, on: bool) {
         self.also_to_channel = on;
+    }
+
+    /// In a forum (S16's new post): each send starts a post with what `post` reads then (its
+    /// title and tags); if it says why not, nothing goes and the host is told
+    /// ([`ComposerEvent::PostRefused`]) to say so by the title.
+    pub fn set_new_post(&mut self, post: Option<PostOf>) {
+        self.new_post = post;
     }
 
     pub(crate) fn args(&self) -> Option<ComposerArgs> {

@@ -4,11 +4,14 @@
 //! It keeps itself sensible as the data moves: with no workspace open it opens the first one
 //! (asking for its channels if nobody has), and with no channel open it opens the workspace's
 //! default channel (or its first) once the list is in. A workspace or channel that goes away
-//! (left, deleted) is replaced the same way.
+//! (left, deleted) is replaced the same way. It also knows whether the open channel is a forum
+//! (S16), as the list says.
 
 use gpui::{Context, Entity};
 use kizuna_feature_inbox::Target;
-use kizuna_session::{ChannelId, Intent, Observed, Session, Topic, WorkspaceId, observe_topic};
+use kizuna_session::{
+    ChannelId, ChannelKind, Intent, Observed, Session, Topic, WorkspaceId, observe_topic,
+};
 
 /// What the main pane shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -84,6 +87,9 @@ pub struct Nav {
     session: Entity<Session>,
     workspace: Option<WorkspaceId>,
     place: Option<Place>,
+    /// The open channel is a forum (S16: its grid in place of messages, and no composer), as
+    /// the open workspace's list says.
+    forum: bool,
     _workspaces: Observed,
     /// The open workspace's channels.
     channels: Option<Observed>,
@@ -98,6 +104,7 @@ impl Nav {
             session,
             workspace: None,
             place: None,
+            forum: false,
             _workspaces: workspaces,
             channels: None,
         };
@@ -124,6 +131,34 @@ impl Nav {
         }
     }
 
+    /// The open channel, when it is a forum (S16).
+    #[must_use]
+    pub const fn forum(&self) -> Option<ChannelId> {
+        match self.place {
+            Some(Place::Channel(channel)) if self.forum => Some(channel),
+            _ => None,
+        }
+    }
+
+    /// Whether the open channel is a forum, as the open workspace's list says; a change
+    /// notifies (the main pane and the composer follow).
+    fn follow_kind(&mut self, cx: &mut Context<Self>) {
+        let forum = match (self.workspace, self.place) {
+            (Some(workspace), Some(Place::Channel(open))) => self
+                .session
+                .read(cx)
+                .channels()
+                .get(workspace)
+                .and_then(|list| list.channel(open))
+                .is_some_and(|c| c.kind == ChannelKind::Forum),
+            _ => false,
+        };
+        if forum != self.forum {
+            self.forum = forum;
+            cx.notify();
+        }
+    }
+
     /// Opens workspace `id` at its default channel (or where the list puts first).
     pub fn open_workspace(&mut self, id: WorkspaceId, cx: &mut Context<Self>) {
         if self.workspace == Some(id) && self.place.is_some_and(|p| matches!(p, Place::Channel(_)))
@@ -146,6 +181,7 @@ impl Nav {
             self.place = Some(place);
             cx.notify();
         }
+        self.follow_kind(cx);
     }
 
     /// Opens where a notification happened (S10): its channel in its workspace; a thread's
@@ -194,6 +230,7 @@ impl Nav {
             None if self.workspace.is_some() => {
                 self.workspace = None;
                 self.place = None;
+                self.forum = false;
                 self.channels = None;
                 cx.notify();
             }
@@ -211,7 +248,11 @@ impl Nav {
             &self.session,
             Topic::Channels(workspace),
             cx,
-            |nav: &mut Self, _, cx| nav.settle_place(cx),
+            |nav: &mut Self, _, cx| {
+                nav.settle_place(cx);
+                // A channel's kind known only now (a cached launch, a change).
+                nav.follow_kind(cx);
+            },
         ));
         let asked = {
             let store = self.session.read(cx).channels();
@@ -252,6 +293,7 @@ impl Nav {
             Some(channel) => self.open(Place::Channel(channel), cx),
             None if self.place.is_some() => {
                 self.place = None;
+                self.follow_kind(cx);
                 cx.notify();
             }
             None => {}

@@ -2,10 +2,11 @@
 //! cached region of its own); Direct messages, the DM list (S8, a cached region too); the Inbox,
 //! its notifications (S10, cached the same way, opening a notification where it happened);
 //! "Create a workspace", its page (S12, cached the same way, opening what it makes or joins);
-//! Threads, the threads inbox (S9, cached the same way); Browse channels and Saved, theirs (S14,
-//! cached the same way; what they open, the shell opens). A thread summary pressed in a channel, a
-//! threads inbox card, or an Inbox notification in a thread asks the shell to show the thread in
-//! the right panel ([`PaneEvent`]). Any other place: who is signed in (or that this is the sample) over a line saying messages open
+//! Threads, the threads inbox (S9, cached the same way); a forum, its grid of posts (S16, cached
+//! the same way); Browse channels and Saved, theirs (S14, cached the same way; what they open,
+//! the shell opens). A thread summary pressed in a channel, a threads inbox card, a forum's
+//! post, or an Inbox notification in a thread asks the shell to show the thread in the right
+//! panel, and a forum's New post to start one there ([`PaneEvent`]). Any other place: who is signed in (or that this is the sample) over a line saying messages open
 //! here when a channel is open, or, for a place whose screen isn't built, what it will do
 //! (docs/04 §9.8); Sign out is the presence picker's (and the macOS app menu's). Over either: a note said once ("This device
 //! couldn't keep you signed in…") and a change the server refused (a preference's, as
@@ -29,6 +30,7 @@ use gpui::{
 use kizuna_client_view::inbox::Target;
 use kizuna_feature_channels::{BrowseScreen, ChannelDialogs, ChannelsEvent, SavedScreen};
 use kizuna_feature_dms::{DmListScreen, DmsEvent};
+use kizuna_feature_forum::ForumScreen;
 use kizuna_feature_inbox::{InboxEvent, InboxScreen};
 use kizuna_feature_messaging::{ChannelEvent, ChannelScreen};
 use kizuna_feature_people::PeopleHost;
@@ -57,14 +59,19 @@ pub const NO_CHANNEL: &str = "Open a channel to read its messages here.";
 /// What the pane asks of the shell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PaneEvent {
-    /// Show this thread in the right panel (S9).
+    /// Show this thread in the right panel (S9; a forum post's, S16).
     OpenThread(ThreadRef),
     /// The channel browser or Saved opens something (S14).
     Channels(ChannelsEvent),
+    /// Start a post in this forum, in the right panel (S16).
+    NewPost {
+        forum: ChannelId,
+        workspace: Option<WorkspaceId>,
+    },
 }
 
 pub struct MainPane {
-    session: Entity<Session>,
+    pub(super) session: Entity<Session>,
     /// Said once, under the headline.
     note: Option<SharedString>,
     place: Option<Place>,
@@ -87,6 +94,9 @@ pub struct MainPane {
     dialogs: Entity<ChannelDialogs>,
     /// A message to show once its channel's screen is up (S15, [`super::search`]).
     pub(super) jump: Option<(ChannelId, MessageId)>,
+    /// The open forum's grid (S16), in place of a channel's messages, and where its posts open
+    /// ([`super::forum`]).
+    pub(super) forum: Option<(Entity<ForumScreen>, Subscription)>,
     nav: Entity<Nav>,
     retry: FocusHandle,
     /// Redraws while a refused change counts down to Retry.
@@ -109,11 +119,11 @@ impl MainPane {
         cx: &mut Context<Self>,
     ) -> Self {
         let observing = cx.observe_in(&nav, window, |pane: &mut Self, nav, window, cx| {
-            let (place, workspace) = {
+            let (place, workspace, forum) = {
                 let nav = nav.read(cx);
-                (nav.place(), nav.workspace())
+                (nav.place(), nav.workspace(), nav.forum())
             };
-            if pane.place != place {
+            if pane.place != place || pane.forum(cx) != forum {
                 pane.place = place;
                 pane.open(place, workspace, window, cx);
                 pane.inbox(place == Some(Place::Inbox), cx);
@@ -147,6 +157,7 @@ impl MainPane {
             channel_screen: None,
             dialogs,
             jump: None,
+            forum: None,
             nav,
             retry: stop(cx),
             tick: Wake::new(),
@@ -267,8 +278,11 @@ impl MainPane {
         cx: &mut Context<Self>,
     ) {
         self.show_dms(place == Some(Place::DirectMessages), cx);
-        let channel = channel_of(place);
         let workspace = workspace.filter(|_| matches!(place, Some(Place::Channel(_))));
+        // A forum shows its grid in place of messages (S16).
+        let forum = self.nav.read(cx).forum();
+        self.mount_forum(forum, workspace, cx);
+        let channel = channel_of(place).filter(|channel| forum != Some(*channel));
         if self.channel.as_ref().map(|s| s.read(cx).channel()) == channel {
             self.land(cx);
             return;
@@ -387,14 +401,15 @@ impl Render for MainPane {
             )
         });
         let refused = self.refused(window, cx);
-        let screen: Option<AnyView> =
-            match (&self.channel, &self.dms, &self.inbox, &self.new_workspace) {
-                (Some(channel), ..) => Some(channel.clone().into()),
-                (None, Some((list, _)), ..) => Some(list.clone().into()),
-                (None, None, Some((inbox, _)), _) => Some(inbox.clone().into()),
-                (None, None, None, Some((page, _))) => Some(page.clone().into()),
-                (None, None, None, None) => self.threads.as_ref().map(|(t, _)| t.clone().into()),
-            }
+        let screen: Option<AnyView> = self
+            .channel
+            .as_ref()
+            .map(|channel| channel.clone().into())
+            .or_else(|| self.forum.as_ref().map(|(f, _)| f.clone().into()))
+            .or_else(|| self.dms.as_ref().map(|(list, _)| list.clone().into()))
+            .or_else(|| self.inbox.as_ref().map(|(inbox, _)| inbox.clone().into()))
+            .or_else(|| self.new_workspace.as_ref().map(|(p, _)| p.clone().into()))
+            .or_else(|| self.threads.as_ref().map(|(t, _)| t.clone().into()))
             .or_else(|| {
                 self.channel_screen
                     .as_ref()

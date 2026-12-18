@@ -1,0 +1,9 @@
+List "Posts"
+  ListItem · 1 of 3
+    Button "Search as you type, pinned, by Noah Williams, tags: 🎨 Design, Performance, 23 replies, 41 votes, last active 3 minutes a…" · focusable
+      Label "🎨 Design"
+      Label "Performance"
+  ListItem · 2 of 3
+    Button "Dark mode, by Noah Williams, 1 reply, 2 votes, last active 1 hour ago" · focusable
+  ListItem · 3 of 3
+    Button "Export to PDF, by Noah Williams, 1 reply, 2 votes, last active 3 hours ago" · focusable

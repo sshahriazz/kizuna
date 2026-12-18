@@ -13,8 +13,8 @@
 //! - **The composer** (S5, `kizuna_feature_composer`) sits under the main column, its own form
 //!   landmark ("Composer") beside the main one, as a cached region of the height it measured as it last drew: typing in it
 //!   redraws it and this arrangement, never the column, the header or the message list.
-//! - **⌘⇧A** shows the threads inbox; a thread opened (from it, or a thread summary) shows in
-//!   the right panel, which opens if it was closed.
+//! - **⌘⇧A** shows the threads inbox; a thread opened (from it, a thread summary, or a forum's
+//!   post) shows in the right panel, which opens if it was closed; so does a forum's new post.
 //! - **⌘⇧D** shows or hides the sidebar (over the main pane in a compact window, where the open
 //!   workspace's rail tile does the same), **⌘.** the right panel; **Esc** closes whichever is
 //!   over the main pane. **⌘N** starts a new message and **⌘⇧K** shows every DM (S8: the DM
@@ -34,6 +34,7 @@
 mod actions;
 mod banner;
 mod channels;
+mod forum;
 mod header;
 mod main_column;
 mod main_pane;
@@ -239,9 +240,8 @@ impl Shell {
         let threads = cx.subscribe_in(
             &main,
             window,
-            |shell, _, event: &main_pane::PaneEvent, window, cx| match *event {
-                main_pane::PaneEvent::OpenThread(thread) => shell.open_thread(thread, window, cx),
-                main_pane::PaneEvent::Channels(asked) => shell.channels_asked(asked, window, cx),
+            |shell, _, event: &main_pane::PaneEvent, window, cx| {
+                shell.pane_asked(*event, window, cx);
             },
         );
         let banner = cx.new(|cx| banner::Banner::new(session.clone(), cx));
@@ -330,13 +330,15 @@ impl Shell {
         shell
     }
 
-    /// The composer writes to the channel open now (none: it hides).
+    /// The composer writes to the channel open now (none, or a forum: it hides).
     fn follow_channel(&self, cx: &mut Context<Self>) {
-        // A channel of the open workspace, or a DM (S8: no workspace's).
+        // A channel of the open workspace, or a DM (S8: no workspace's); a forum takes posts
+        // only (S16: New post starts one in the right panel).
         let open = {
             let nav = self.nav.read(cx);
             match nav.place() {
                 Some(Place::Dm(channel)) => Some((None, channel)),
+                _ if nav.forum().is_some() => None,
                 _ => nav
                     .workspace()
                     .zip(nav.channel())

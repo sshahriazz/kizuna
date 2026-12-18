@@ -61,6 +61,8 @@ pub fn kit(cx: &mut TestAppContext) {
         let settings = kizuna_feature_settings::Clock::fixed(NOW_MS, Calendar::default());
         kizuna_feature_settings::set_clock(settings, cx);
         kizuna_feature_settings::init(cx);
+        let forum = kizuna_feature_forum::Clock::fixed(NOW_MS, Calendar::default());
+        kizuna_feature_forum::set_clock(forum, cx);
     });
 }
 

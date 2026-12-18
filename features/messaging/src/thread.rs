@@ -37,6 +37,8 @@ impl ChannelScreen {
         let clock = Clock::current(cx);
         let args = PanelArgs {
             open,
+            // The root reads no post head (the panel's header does).
+            post: None,
             now: clock.minute(),
             calendar: clock.calendar().clone(),
         };

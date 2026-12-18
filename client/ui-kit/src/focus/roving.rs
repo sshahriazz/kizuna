@@ -85,7 +85,9 @@ impl Roving {
 /// A roving-focus list: one Tab stop, arrows inside, type-ahead. Keep it in the view that
 /// draws the list; give each item [`RovingList::handle`].
 pub struct RovingList {
-    handles: Vec<FocusHandle>,
+    /// Each item's focus, with what the item is known by (its label, unless set with
+    /// [`RovingList::set_keyed`]).
+    handles: Vec<(SharedString, FocusHandle)>,
     labels: Vec<SharedString>,
     roving: Roving,
     type_ahead: TypeAhead,
@@ -95,8 +97,11 @@ impl RovingList {
     /// `labels` are what type-ahead matches against (usually the visible text). Each item's
     /// focus is named `"option:<label>"` for tests ([`super::name`]).
     pub fn new(labels: Vec<SharedString>, wrap: bool, cx: &mut App) -> Self {
-        let handles: Vec<FocusHandle> = labels.iter().map(|_| cx.focus_handle()).collect();
-        for (handle, label) in handles.iter().zip(&labels) {
+        let handles: Vec<(SharedString, FocusHandle)> = labels
+            .iter()
+            .map(|label| (label.clone(), cx.focus_handle()))
+            .collect();
+        for (label, handle) in &handles {
             name_with(handle, || format!("option:{label}"), cx);
         }
         Self {
@@ -135,6 +140,7 @@ impl RovingList {
     #[must_use]
     pub fn handle(&self, index: usize) -> FocusHandle {
         self.handles[index]
+            .1
             .clone()
             .tab_stop(index == self.roving.active())
     }
@@ -142,7 +148,7 @@ impl RovingList {
     /// The item holding focus, if any.
     #[must_use]
     pub fn focused(&self, window: &Window) -> Option<usize> {
-        self.handles.iter().position(|h| h.is_focused(window))
+        self.handles.iter().position(|(_, h)| h.is_focused(window))
     }
 
     /// Follows focus moved by other means (a click): call at the start of `render`.
@@ -156,27 +162,39 @@ impl RovingList {
     /// changed). An item whose label stays keeps its handle, so focus on it stays put and it
     /// stays the active item (WAI-ARIA: focus is never lost); new items get new handles.
     pub fn set_labels(&mut self, labels: Vec<SharedString>, cx: &mut App) {
-        if labels == self.labels {
+        self.set_keyed(labels.clone(), labels, cx);
+    }
+
+    /// The items are now those known by `keys` (unique: a card's id), labelled `labels` (what
+    /// type-ahead matches and focus is named by, which several items may share). An item whose
+    /// key stays keeps its handle, as in [`RovingList::set_labels`].
+    pub fn set_keyed(&mut self, keys: Vec<SharedString>, labels: Vec<SharedString>, cx: &mut App) {
+        debug_assert_eq!(keys.len(), labels.len(), "a label for each key");
+        let same_keys = keys.iter().eq(self.handles.iter().map(|(k, _)| k));
+        if same_keys && labels == self.labels {
             return;
         }
-        let active = self.labels.get(self.roving.active()).cloned();
-        let mut kept: Vec<(SharedString, FocusHandle)> =
-            self.labels.drain(..).zip(self.handles.drain(..)).collect();
-        self.handles = labels
+        let active = self
+            .handles
+            .get(self.roving.active())
+            .map(|(k, _)| k.clone());
+        let mut kept: Vec<(SharedString, FocusHandle)> = std::mem::take(&mut self.handles);
+        self.handles = keys
             .iter()
-            .map(|label| match kept.iter().position(|(l, _)| l == label) {
-                Some(i) => kept.swap_remove(i).1,
-                None => {
-                    let handle = cx.focus_handle();
-                    name_with(&handle, || format!("option:{label}"), cx);
-                    handle
-                }
+            .zip(&labels)
+            .map(|(key, label)| {
+                let handle = match kept.iter().position(|(k, _)| k == key) {
+                    Some(i) => kept.swap_remove(i).1,
+                    None => cx.focus_handle(),
+                };
+                name_with(&handle, || format!("option:{label}"), cx);
+                (key.clone(), handle)
             })
             .collect();
         let index = active
-            .and_then(|active| labels.iter().position(|l| *l == active))
+            .and_then(|active| keys.iter().position(|k| *k == active))
             .unwrap_or(0);
-        self.roving.set_len(labels.len());
+        self.roving.set_len(keys.len());
         self.roving.select(index);
         self.labels = labels;
         self.type_ahead.reset();
@@ -190,7 +208,7 @@ impl RovingList {
     /// Makes `index` active and focuses it.
     pub fn focus(&mut self, index: usize, window: &mut Window, cx: &mut App) {
         let index = self.roving.select(index);
-        if let Some(handle) = self.handles.get(index) {
+        if let Some((_, handle)) = self.handles.get(index) {
             window.focus(handle, cx);
         }
     }
@@ -369,5 +387,30 @@ mod tests {
         assert_eq!(list.active(), 0, "clamped when the list shrinks");
         let mut empty = Roving::new(0, true);
         assert_eq!(empty.step(Step::Next), 0);
+    }
+
+    #[gpui::test]
+    fn keyed_items_keep_focus_when_labels_repeat(cx: &mut gpui::TestAppContext) {
+        let key = |k: &'static str| SharedString::new_static(k);
+        let cx = cx.add_empty_window();
+        cx.update(|window, cx| {
+            let mut list = RovingList::new(Vec::new(), false, cx);
+            let same = vec![key("Dark mode"), key("Dark mode")];
+            list.set_keyed(vec![key("a"), key("b")], same.clone(), cx);
+            list.focus(1, window, cx);
+            let second = list.handle(1);
+
+            // Relabelled: focus stays on the second, the active one.
+            let renamed = vec![key("Dark mode"), key("Dark mode, again")];
+            list.set_keyed(vec![key("a"), key("b")], renamed, cx);
+            assert_eq!(list.active(), 1);
+            assert_eq!(list.handle(1), second);
+            assert!(list.handle(1).is_focused(window));
+
+            // Moved first: still it, by its key, not its label.
+            list.set_keyed(vec![key("b"), key("a")], same, cx);
+            assert_eq!(list.active(), 0);
+            assert!(list.handle(0).is_focused(window));
+        });
     }
 }

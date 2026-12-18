@@ -32,7 +32,7 @@ use kizuna_client_core::backend::{
 use kizuna_client_engine::Engine;
 
 pub use inbox::{InboxArgs, InboxModel, InboxState, ThreadCard};
-pub use panel::{PanelArgs, PanelModel, RootModel};
+pub use panel::{PanelArgs, PanelModel, PostHead, RootModel};
 
 use crate::body::Body;
 

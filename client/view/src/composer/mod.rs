@@ -210,7 +210,7 @@ impl ComposerModel {
 impl ViewModel for ComposerModel {
     type Args = ComposerArgs;
 
-    fn topics(_engine: &Engine, args: &Self::Args) -> Vec<Topic> {
+    fn topics(engine: &Engine, args: &Self::Args) -> Vec<Topic> {
         let mut topics = vec![
             Topic::Connection,
             Topic::People,
@@ -218,8 +218,12 @@ impl ViewModel for ComposerModel {
             Topic::Uploads,
         ];
         topics.extend(args.workspace.map(Topic::Channels));
-        // The placeholder: a thread's, or a DM's people (S8, S9).
+        // The placeholder: a thread's, or a DM's people (S8, S9); a forum
+        // post's thread, its forum's (S16).
         topics.push(Topic::Threads);
+        if let Some(post) = engine.forums().post(args.channel) {
+            topics.push(Topic::Forum(post.thread.channel));
+        }
         if args.workspace.is_none() {
             topics.push(Topic::Dms);
         }

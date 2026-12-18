@@ -11,11 +11,11 @@ use kizuna_ui_kit::prelude::*;
 /// Turns "Also send to" on or off in the host's composer.
 pub type AlsoSend = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 
-/// The composer, then its option saying `also_send` ("Also send to #design"), on if `on`;
-/// pressing it asks `toggle` for the other value.
+/// The composer, then its option saying `also_send` ("Also send to #design"; none in a forum
+/// post, S16), on if `on`; pressing it asks `toggle` for the other value.
 pub fn composer(
     composer: &AnyView,
-    also_send: &str,
+    also_send: Option<&str>,
     on: bool,
     focus: &FocusHandle,
     toggle: impl Fn(bool, &mut Window, &mut App) + 'static,
@@ -23,10 +23,13 @@ pub fn composer(
 ) -> Stateful<Div> {
     let theme = cx.theme();
     let s = &theme.space;
-    let option = checkbox("thread-also-send", also_send.to_owned())
-        .toggle_state(on)
-        .focusable(focus)
-        .on_toggle(move |state, window, cx| toggle(state.is_on(), window, cx));
+    let option = also_send.map(|also_send| {
+        let option = checkbox("thread-also-send", also_send.to_owned())
+            .toggle_state(on)
+            .focusable(focus)
+            .on_toggle(move |state, window, cx| toggle(state.is_on(), window, cx));
+        div().px(s.s4).pb(s.s3).child(option)
+    });
     div()
         .id("thread-composer")
         .flex_none()
@@ -34,5 +37,5 @@ pub fn composer(
         .flex()
         .flex_col()
         .child(composer.clone())
-        .child(div().px(s.s4).pb(s.s3).child(option))
+        .children(option)
 }

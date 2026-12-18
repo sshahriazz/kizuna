@@ -1,0 +1,20 @@
+[package]
+name = "kizuna-feature-forum"
+description = "Kizuna's forum channels, live (S16): a forum's posts as a grid of cards with its tag filters and sort, and starting a post (its title, its tags and S5's composer, which the host mounts). A post opens as a thread in S9's panel (the host's). Logic in kizuna-client-view."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+# The intents the grid sends (its pages, sort and filter).
+kizuna-client-engine.workspace = true
+# The grid's and the new post's view models and words (client/view's forum).
+kizuna-client-view.workspace = true
+# The engine driven from GPUI: topics, intents, feeds.
+kizuna-session.workspace = true
+kizuna-ui-kit.workspace = true
+
+[lints]
+workspace = true

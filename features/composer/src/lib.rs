@@ -20,6 +20,10 @@
 //!   picker; `paperclip` picks files to upload, each a tile with its progress, its failure and
 //!   Try again, and its `x`.
 //! - **Typing**: what you type tells the others you are typing (the engine throttles it).
+//! - **A new forum post** (S16): a composer on a forum sends each message as a post's first,
+//!   with the title and tags its host reads ([`ComposerView::set_new_post`]); a send taken
+//!   tells the host with its local id ([`ComposerEvent::Sent`]), and a title the host refused
+//!   sends nothing and tells it so ([`ComposerEvent::PostRefused`]).
 //!
 //! Not built here yet (F-S5 in docs/CLIENT-WORK.md): `plus` (disabled with its reason),
 //! `:` emoji autocomplete, roles, @here and @channel in the picker, the workspace's members
@@ -33,7 +37,7 @@ mod render;
 mod send;
 mod view;
 
-pub use view::{ComposerView, WallClock};
+pub use view::{ComposerEvent, ComposerView, PostOf, WallClock};
 
 /// Each view's name in the render counts (`kizuna_session::rendered`).
 pub mod names {
@@ -43,4 +47,6 @@ pub mod names {
     pub const COMPOSER: &str = "composer";
     /// A thread's composer's (beside the main one: [`crate::ComposerView::set_landmark`]).
     pub const REPLY_COMPOSER: &str = "reply-composer";
+    /// A new forum post's (S16), beside the main one.
+    pub const POST_COMPOSER: &str = "post-composer";
 }

@@ -5,6 +5,7 @@
 use gpui::{App, Entity, Window};
 use kizuna_feature_channels::{ChannelDialogs, DetailsPanel};
 use kizuna_feature_composer::ComposerView;
+use kizuna_feature_forum::ForumScreen;
 use kizuna_feature_messaging::ChannelScreen;
 use kizuna_feature_people::{AccountStrip, PeopleHost};
 use kizuna_feature_search::SearchHost;
@@ -41,6 +42,12 @@ impl Shell {
     #[must_use]
     pub fn channel_screen(&self, cx: &App) -> Option<Entity<ChannelScreen>> {
         self.column.read(cx).main().read(cx).channel().cloned()
+    }
+
+    /// The open forum's grid, if a forum is open (tests).
+    #[must_use]
+    pub fn forum_screen(&self, cx: &App) -> Option<Entity<ForumScreen>> {
+        self.column.read(cx).main().read(cx).forum_screen().cloned()
     }
 
     /// The profile popover's and the status editor's host (tests).

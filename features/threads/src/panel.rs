@@ -3,7 +3,8 @@
 //! and Close thread; under it the root over the replies (the message list's channel screen on
 //! the thread's own channel, which the host makes: a cached region of its own), then the
 //! composer the host mounts (S5's, on the thread's channel) and "Also send to #design"
-//! ([`crate::slot`]).
+//! ([`crate::slot`]). A forum post (S16) shows the same way, headed by its title, its first
+//! message the first in the list (it has no root over it), with no "Also send to".
 //!
 //! The host gives it the right panel's close-button focus (and names it), so focus lands on
 //! Close thread as the panel opens (docs/04 §5). Close thread asks the host to close the panel
@@ -15,7 +16,7 @@ use std::rc::Rc;
 
 use gpui::{AnyView, Context, Entity, EventEmitter, FocusHandle, StyleRefinement};
 use kizuna_client_engine::ConversationIntent;
-use kizuna_client_view::threads::{PanelArgs, PanelModel, ThreadRef, words};
+use kizuna_client_view::threads::{PanelArgs, PanelModel, PostHead, ThreadRef, words};
 use kizuna_session::{Feed, Intent, Session, rendered};
 use kizuna_ui_kit::a11y;
 use kizuna_ui_kit::button::icon_button;
@@ -69,10 +70,12 @@ fn feed(panel: &mut ThreadPanel) -> &mut Feed<PanelModel> {
 impl ThreadPanel {
     /// Thread `open`, opened in the engine beside the open channel (its replies load), with
     /// the replies and the composer `views` makes once it is open (the host's to make); Close
-    /// thread takes focus through `close`.
+    /// thread takes focus through `close`. A forum post's comes with its title and replies as
+    /// known when it opens (`post`), kept as the store moves them.
     pub fn new(
         session: Entity<Session>,
         open: ThreadRef,
+        post: Option<PostHead>,
         close: FocusHandle,
         views: impl FnOnce(&mut Context<Self>) -> ThreadViews,
         cx: &mut Context<Self>,
@@ -88,6 +91,7 @@ impl ThreadPanel {
         let clock = Clock::current(cx);
         let args = PanelArgs {
             open,
+            post,
             now: clock.minute(),
             calendar: clock.calendar().clone(),
         };
@@ -120,6 +124,19 @@ impl ThreadPanel {
         &self.views.composer
     }
 
+    /// A forum post's title and replies as the store has them now, kept as the last known
+    /// (the store drops the post on another filter or sort).
+    fn remember(&mut self, post: PostHead, cx: &mut Context<Self>) {
+        let args = self.feed.memo().args();
+        if args.post.as_ref() != Some(&post) {
+            let args = PanelArgs {
+                post: Some(post),
+                ..args.clone()
+            };
+            self.feed.set_args(args, feed, cx);
+        }
+    }
+
     /// The panel closes or another thread takes its place: the composer's draft goes now.
     pub fn leave(&self, cx: &mut Context<Self>) {
         (self.views.leave)(cx);
@@ -136,6 +153,12 @@ impl ThreadPanel {
 impl Render for ThreadPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         rendered(PANEL_VIEW, cx);
+        // A post's head moved in the store: kept as the last known, after this frame.
+        if let Some(post) = self.feed.model().post.clone()
+            && self.feed.memo().args().post.as_ref() != Some(&post)
+        {
+            cx.defer_in(window, move |panel, _, cx| panel.remember(post, cx));
+        }
         let theme = std::sync::Arc::clone(cx.theme());
         let model = self.feed.model();
         let me = cx.weak_entity();
@@ -151,7 +174,7 @@ impl Render for ThreadPanel {
             .flex()
             .flex_col()
             .child(
-                pane_header("thread-title", words::THREAD, 2)
+                pane_header("thread-title", model.title.clone(), 2)
                     .kind(TitleKind::Pane)
                     .subtitle("thread-place", model.place_line.clone())
                     .child(close),
@@ -169,7 +192,7 @@ impl Render for ThreadPanel {
                     .border_color(theme.colors.border_subtle)
                     .child(slot::composer(
                         &self.views.composer,
-                        &model.also_send,
+                        model.also_send.as_deref(),
                         self.also,
                         &self.also_focus,
                         move |on, window, cx| {

@@ -105,6 +105,8 @@
 //!   [`DmHeaderModel`] and the new-DM [`Picker`].
 //! - [`workspaces`]: create, join, the workspace menu, invites and leaving
 //!   (S12).
+//! - [`forum`]: a forum's grid of posts, its tag filters and sort, and
+//!   starting a post (S16).
 //! - [`search`]: the quick switcher's results and the search overlay's
 //!   state and results (S15).
 //! - [`settings`]: Settings (S17): the pages, sessions and devices,
@@ -121,6 +123,7 @@ pub mod channel_list;
 pub mod channels;
 pub mod composer;
 pub mod dms;
+pub mod forum;
 pub mod inbox;
 mod model;
 pub mod people;

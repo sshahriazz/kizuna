@@ -65,6 +65,7 @@ kizuna-feature-workspaces = { path = "features/workspaces" }
 kizuna-feature-people = { path = "features/people" }
 kizuna-feature-channels = { path = "features/channels" }
 kizuna-feature-threads = { path = "features/threads" }
+kizuna-feature-forum = { path = "features/forum" }
 kizuna-feature-search = { path = "features/search" }
 kizuna-feature-settings = { path = "features/settings" }
 

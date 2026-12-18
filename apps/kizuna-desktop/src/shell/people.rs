@@ -12,9 +12,11 @@
 
 use gpui::{AnyView, AppContext as _, Context, Entity, Subscription};
 use kizuna_client_view::channels::words as channel_words;
+use kizuna_client_view::forum::words as forum_words;
 use kizuna_client_view::people::words;
 use kizuna_client_view::threads::words as thread_words;
 use kizuna_feature_channels::PinsPanel;
+use kizuna_feature_forum::NewPostPanel;
 use kizuna_feature_people::{
     FullProfile, FullProfileEvent, MembersEvent, MembersPanel, PeopleEvent, ToggleMembers,
 };
@@ -30,10 +32,12 @@ use crate::main_view::MainEvent;
 pub(super) enum RightContent {
     Members(Entity<MembersPanel>),
     Profile(Entity<FullProfile>),
-    /// A thread (S9).
+    /// A thread (S9), or a forum post's (S16).
     Thread(Entity<ThreadPanel>),
     /// The open channel's pinned messages (S14).
     Pins(Entity<PinsPanel>),
+    /// A new forum post (S16).
+    NewPost(Entity<NewPostPanel>),
 }
 
 impl RightContent {
@@ -43,6 +47,7 @@ impl RightContent {
             Self::Profile(full) => full.clone().into(),
             Self::Thread(panel) => panel.clone().into(),
             Self::Pins(panel) => panel.clone().into(),
+            Self::NewPost(panel) => panel.clone().into(),
         }
     }
 
@@ -51,6 +56,7 @@ impl RightContent {
         match self {
             Self::Members(_) | Self::Profile(_) | Self::Pins(_) => names::DETAILS_LABEL,
             Self::Thread(_) => thread_words::THREAD,
+            Self::NewPost(_) => forum_words::NEW_POST,
         }
     }
 
@@ -61,10 +67,11 @@ impl RightContent {
             Self::Profile(_) => words::CLOSE_PROFILE,
             Self::Thread(_) => thread_words::CLOSE,
             Self::Pins(_) => channel_words::CLOSE_PINS,
+            Self::NewPost(_) => forum_words::CLOSE_NEW_POST,
         }
     }
 
-    /// It stops watching its people; a thread's composer syncs its draft.
+    /// It stops watching its people; a thread's composer (or a new post's) syncs its draft.
     fn leave(&self, cx: &mut App) {
         match self {
             Self::Members(panel) => panel.update(cx, |panel, cx| panel.leave(cx)),
@@ -72,6 +79,7 @@ impl RightContent {
             Self::Thread(panel) => panel.update(cx, |panel, cx| panel.leave(cx)),
             // Pins watch nothing; nothing to stop.
             Self::Pins(_) => {}
+            Self::NewPost(panel) => panel.update(cx, |panel, cx| panel.leave(cx)),
         }
     }
 }

@@ -9,7 +9,10 @@
 //!   name yet (a DM before its people are known); a DM's names them
 //!   ("Message Aiko", [`placeholder_dm`]); a thread's is [`REPLY`]
 //!   "Reply…" (the sample's thread pane).
-//! - [`REPLY_IN_THREAD`] "Reply in thread", a thread's composer's landmark.
+//! - [`REPLY_IN_THREAD`] "Reply in thread", a thread's composer's landmark;
+//!   a forum post's thread says "Reply…" too (S16).
+//! - [`WRITE_POST`] "Write your post…", a forum's placeholder (a new post's
+//!   first message), and [`START_POST`] "Start a post", its landmark (S16).
 //! - [`COMPOSER`] "Composer", the composer's landmark (docs/04 calls the F6
 //!   region that; no screen shows the word).
 //! - [`read_only`] without a channel name: "You can read this
@@ -35,6 +38,10 @@ pub const MESSAGE: &str = "Message";
 pub const REPLY: &str = "Reply…";
 /// A thread's composer's landmark, beside the main one's [`COMPOSER`].
 pub const REPLY_IN_THREAD: &str = "Reply in thread";
+/// A forum's placeholder and field name: a new post's first message (S16).
+pub const WRITE_POST: &str = "Write your post…";
+/// A new post's composer's landmark (S16), beside the main one's.
+pub const START_POST: &str = "Start a post";
 
 /// The composer's own name, as a form landmark (docs/04 §12's F6 regions name it so).
 pub const COMPOSER: &str = "Composer";

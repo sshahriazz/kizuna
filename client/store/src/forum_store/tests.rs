@@ -73,6 +73,7 @@ fn posts_page_in_order_and_a_new_sort_starts_over() {
     assert_eq!(next.after.map(|c| c.post), Some(id("b")));
     f.asked(3, &next);
     assert!(f.loaded(forum()), "the next page keeps what is shown");
+    assert!(f.fetching_next(forum()));
     f.replied(3, &page(vec![post("c", 10, &["idea"])], None));
     assert_eq!(titles(&f), ["a", "b", "c"]);
     assert!(f.next_page(forum()).is_none());
@@ -82,6 +83,11 @@ fn posts_page_in_order_and_a_new_sort_starts_over() {
     assert_eq!(f.pushed(&made), Some(forum()));
     assert_eq!(f.pushed(&made), None, "once");
     assert_eq!(titles(&f), ["d", "a", "b", "c"]);
+    assert_eq!(f.post(id("d")).map(|p| p.title.as_str()), Some("d"));
+    assert!(
+        f.post(forum()).is_none(),
+        "the forum isn't one of its posts"
+    );
 
     // Filtered by a tag: starts over.
     let ideas = ForumQuery {
@@ -96,8 +102,10 @@ fn posts_page_in_order_and_a_new_sort_starts_over() {
     let down: Result<Reply, BackendError> =
         Err(ApiError::new(ErrorCode::Unavailable, "down").into());
     f.asked(5, &f.first_page(forum()).unwrap());
+    assert!(!f.fetching_next(forum()), "the first page again");
     assert_eq!(f.replied(5, &down), Some(forum()));
     assert_eq!((f.error(forum()), titles(&f)), (Some("down"), vec!["c"]));
+    assert!(!f.failed_next(forum()), "the first page failed");
     assert_eq!(f.forums().collect::<Vec<_>>(), [forum()]);
     assert!(f.forget(forum()));
     assert!(f.clear().is_empty());
@@ -143,4 +151,26 @@ fn tags_and_post_changes_apply_in_place() {
         tags: Vec::new(),
     };
     assert_eq!(f.pushed(&Push::ForumTagsUpdated(elsewhere)), None);
+}
+
+#[test]
+fn a_failed_next_page_is_told_from_a_failed_first_page() {
+    let mut f = Forums::default();
+    f.asked(1, &ForumQuery::first(forum()));
+    let b = post("b", 20, &[]);
+    f.replied(1, &page(vec![b.clone()], Some(&b)));
+    let next = f.next_page(forum()).expect("more");
+    f.asked(2, &next);
+    let down: Result<Reply, BackendError> =
+        Err(ApiError::new(ErrorCode::Unavailable, "down").into());
+    f.replied(2, &down);
+    assert!(f.failed_next(forum()));
+    assert_eq!(
+        f.next_page(forum()),
+        Some(next),
+        "Try again asks for it again"
+    );
+    f.asked(3, &f.first_page(forum()).unwrap());
+    f.replied(3, &page(vec![b], None));
+    assert!(!f.failed_next(forum()), "answered: no failure");
 }

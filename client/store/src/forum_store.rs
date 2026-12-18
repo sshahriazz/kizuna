@@ -35,6 +35,8 @@ struct Forum {
     fetching: Option<(CommandId, bool)>,
     /// The last fetch failed (the posts are as they were before).
     error: Option<String>,
+    /// The fetch that failed asked for the next page (else the first).
+    failed_next: bool,
 }
 
 impl Forum {
@@ -108,6 +110,14 @@ impl Forums {
         self.by_forum.get(&forum).map_or(&[], |f| &f.posts)
     }
 
+    /// Post `post` (its thread's channel), in whichever forum shows it.
+    #[must_use]
+    pub fn post(&self, post: ChannelId) -> Option<&ForumPost> {
+        self.by_forum
+            .values()
+            .find_map(|f| f.posts.iter().find(|p| p.thread.id == post))
+    }
+
     /// `forum`'s tags, in order.
     #[must_use]
     pub fn tags(&self, forum: ChannelId) -> &[ForumTag] {
@@ -133,6 +143,24 @@ impl Forums {
         self.by_forum
             .get(&forum)
             .is_some_and(|f| f.fetching.is_some())
+    }
+
+    /// A fetch of `forum`'s next page is on its way (not its first page
+    /// again, as after reconnecting).
+    #[must_use]
+    pub fn fetching_next(&self, forum: ChannelId) -> bool {
+        self.by_forum
+            .get(&forum)
+            .is_some_and(|f| f.fetching.is_some_and(|(_, next)| next))
+    }
+
+    /// The last fetch of `forum` failed asking for the next page (its Try
+    /// again asks for that page; else for the first again).
+    #[must_use]
+    pub fn failed_next(&self, forum: ChannelId) -> bool {
+        self.by_forum
+            .get(&forum)
+            .is_some_and(|f| f.error.is_some() && f.failed_next)
     }
 
     /// Why the last fetch of `forum` failed, if it did.
@@ -185,6 +213,7 @@ impl Forums {
             loaded: false,
             fetching: None,
             error: None,
+            failed_next: false,
         });
         if !next && forum.query != shown {
             forum.query = shown;
@@ -233,7 +262,10 @@ impl Forums {
                     f.loaded = true;
                     f.error = None;
                 }
-                Err(e) => f.error = Some(e.message().to_owned()),
+                Err(e) => {
+                    f.error = Some(e.message().to_owned());
+                    f.failed_next = next;
+                }
                 Ok(_) => {}
             }
             return Some(*forum);

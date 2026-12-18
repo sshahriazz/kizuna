@@ -10,7 +10,7 @@ use kizuna_session::{
     WorkspaceId,
 };
 
-use crate::view::ComposerView;
+use crate::view::{ComposerEvent, ComposerView};
 
 /// Names for a message's chips, as the engine knows them.
 struct Known<'e> {
@@ -103,18 +103,31 @@ impl ComposerView {
             reply_to,
             written_at_ms,
         );
-        // A thread's reply, also to its channel (the engine ignores it elsewhere).
+        // A thread's reply, also to its channel (the engine ignores it elsewhere); in a forum,
+        // a new post's first message with its title and tags (S16).
         if let Intent::Messaging(MessagingIntent::Send { options, .. }) = &mut intent {
             options.also_to_channel = self.also_to_channel;
+            match self.new_post.as_ref().map(|post| post(cx)).transpose() {
+                Ok(post) => options.new_post = post,
+                Err(why) => {
+                    cx.emit(ComposerEvent::PostRefused(why));
+                    return;
+                }
+            }
         }
         match self.intent(intent, cx) {
             Outcome::Refused(why) => self.refuse(why.message().to_owned(), cx),
-            _ => {
+            outcome => {
+                let local = match outcome {
+                    Outcome::Posted(local) => Some(local),
+                    _ => None,
+                };
                 self.refused = None;
                 // The composer took it: the plane nudges along its heading (§8.6).
                 self.send_icon.update(cx, |icon, cx| icon.sent(cx));
                 self.sent(args.channel, cx);
                 self.set_mode(Mode::Write, cx);
+                cx.emit(ComposerEvent::Sent(local));
             }
         }
     }

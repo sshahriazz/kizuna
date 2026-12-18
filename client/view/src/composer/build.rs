@@ -1,22 +1,28 @@
 //! Building the [`ComposerModel`] from the engine's reads (its topics only).
 
-use kizuna_client_core::backend::{Channel, ChatMessage, MessageId, MessageKind};
+use kizuna_client_core::backend::{Channel, ChannelKind, ChatMessage, MessageId, MessageKind};
 use kizuna_client_engine::Engine;
 
 use super::{ComposerArgs, ComposerModel, ContextBar, Mode, StatusKind, StatusLine, tiles, words};
 use crate::dms;
 
 /// The placeholder, also the field's name: "Message #design" in a channel,
-/// "Message Aiko" in a DM ([`Topic::Dms`]), "Reply…" in a thread
-/// ([`Topic::Threads`]).
+/// "Write your post…" in a forum, "Message Aiko" in a DM ([`Topic::Dms`]),
+/// "Reply…" in a thread ([`Topic::Threads`]) or a forum post's.
 ///
 /// [`Topic::Dms`]: kizuna_client_engine::Topic::Dms
 /// [`Topic::Threads`]: kizuna_client_engine::Topic::Threads
-fn placeholder(engine: &Engine, args: &ComposerArgs, name: Option<&str>) -> String {
-    if name.is_some() {
-        return words::placeholder(name);
+/// [`Topic::Forum`]: kizuna_client_engine::Topic::Forum
+fn placeholder(engine: &Engine, args: &ComposerArgs, channel: Option<&Channel>) -> String {
+    if let Some(channel) = channel {
+        // A forum takes a new post's first message only (S16).
+        if channel.kind == ChannelKind::Forum {
+            return words::WRITE_POST.to_owned();
+        }
+        return words::placeholder(Some(&channel.name));
     }
-    if engine.thread(args.channel).is_some() {
+    // A thread, or a forum post's (S16, [`Topic::Forum`] of its forum).
+    if engine.thread(args.channel).is_some() || engine.forums().post(args.channel).is_some() {
         return words::REPLY.to_owned();
     }
     engine.dms().get(args.channel).map_or_else(
@@ -66,7 +72,7 @@ pub(super) fn build(engine: &Engine, args: &ComposerArgs) -> ComposerModel {
     let has_files = !uploads.ready_files(args.channel).is_empty();
 
     ComposerModel {
-        placeholder: placeholder(engine, args, name),
+        placeholder: placeholder(engine, args, channel),
         read_only,
         context,
         mode_gone,

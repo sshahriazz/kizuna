@@ -249,6 +249,7 @@ fn open(name: &str) -> ThreadRef {
 fn panel_args(name: &str) -> PanelArgs {
     PanelArgs {
         open: open(name),
+        post: None,
         now: Minute::of_unix_ms(NOW_MS),
         calendar: Arc::new(Calendar::default()),
     }
@@ -401,7 +402,8 @@ fn the_panel_shows_its_place_count_and_root() {
     // Not loaded anywhere: only where it is.
     let model = PanelModel::build(&w.engine, &panel_args("plan"));
     assert_eq!(model.place_line, "#general · 0 replies");
-    assert_eq!(model.also_send, "Also send to #general");
+    assert_eq!(model.also_send.as_deref(), Some("Also send to #general"));
+    assert_eq!(model.title, "Thread");
     assert!(
         RootModel::build(&w.engine, &panel_args("plan"))
             .root
