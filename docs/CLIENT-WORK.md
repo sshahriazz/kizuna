@@ -425,9 +425,9 @@ This slice sets the quality bar every later area must meet.
 
 | Status | Step | What | Done when |
 |---|---|---|---|
-| ⬜ | V3.1 | **The message list,** live:<br>• history with lazy older pages, author grouping, day dividers, the "New messages" divider and the jump-to-present pill;<br>• replies, mentions, reactions, edits and tombstones, attachments, code blocks;<br>• typing, read state. | Every row kind in the Gallery and in shots; bench-list under v1's floor |
-| ⬜ | V3.2 | **The composer:**<br>• rich text, drafts per conversation, reply and edit modes;<br>• mentions, emoji and attachments with upload progress;<br>• optimistic send (sending, sent, failed with Retry). | Conformance and engine tests for each command; accessibility snapshot green |
-| ⬜ | V3.3 | **Motion and micro-animations:**<br>• send and arrive, reaction pop, unread pill, hover toolbar;<br>• icon micro-animations and emoji per V0.7(a);<br>• all under the reduce-motion rules. | K7 review passed with the owner |
+| ✅ | V3.1 | **The message list,** live:<br>• history with lazy older pages, author grouping, day dividers, the "New messages" divider and the jump-to-present pill;<br>• replies, mentions, reactions, edits and tombstones, attachments, code blocks;<br>• typing, read state. | Every row kind in the Gallery and in shots; bench-list under v1's floor |
+| ✅ | V3.2 | **The composer:**<br>• rich text, drafts per conversation, reply and edit modes;<br>• mentions, emoji and attachments with upload progress;<br>• optimistic send (sending, sent, failed with Retry). | Conformance and engine tests for each command; accessibility snapshot green |
+| ✅ | V3.3 | **Motion and micro-animations:**<br>• send and arrive, reaction pop, unread pill, hover toolbar;<br>• icon micro-animations and emoji per V0.7(a);<br>• all under the reduce-motion rules. | K7 review passed with the owner |
 
 ## V4. Every other area, live, in order
 
