@@ -521,6 +521,26 @@ Here the status column tells whether the server work itself is done.
 | Flutter web app | – (docs/01 §2.2) | n/a | ⏳ | F.8 accessibility check, F.9 browsers |
 | Push notifications to phones | – (follow-up decisions) | On hold (owner) | ⏳ | – |
 
+
+## Added by the roadmap (owner, 2026-12-18)
+
+New features agreed in [PRODUCT-ROADMAP.md](PRODUCT-ROADMAP.md). Not in v1 and not in the earlier plan; each joins its area's table when its phase is sliced.
+
+| Feature | Area | Phase | Desktop v2 |
+|---|---|---|---|
+| Keyboard shortcuts sheet (⌘/) (in v1; the kit has it) | Desktop platform | A | ❌ |
+| Server status and diagnostics window (in v1; the server side is built) | Desktop platform | A | ❌ |
+| Developer menu, local and dev builds only (in v1) | Desktop platform | A | ❌ |
+| Expanded composer, folding long code blocks, image viewer, ⌥↑/↓ between channels (docs/04) | Messaging, Channels | A | ❌ |
+| Shared channels between workspaces of one deployment | Channels | B | ⏳ |
+| Workflows-lite: recurring messages, "when X, post Y" rules | Messaging | B | ⏳ |
+| Events: schedule, RSVP, reminders | Workspaces (Community) | C | ⏳ |
+| Custom emoji and stickers per community, usable by role | Messaging | C | ⏳ |
+| Community onboarding: questions that give roles and channels | Onboarding | C | ⏳ |
+| Voice channels, huddles, screen share (LiveKit, own node) | Calls | after D and E | ⏳ |
+| Consent switches: only for things really collected | Personal settings | when collected | ⏳ |
+| Retention, Legal holds, eDiscovery, Integrations and Consents admin pages | Compliance | E | ⏳ |
+
 ## Out of scope
 
 From docs/01 §2.2:
