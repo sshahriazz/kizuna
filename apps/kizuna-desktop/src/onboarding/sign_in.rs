@@ -45,6 +45,8 @@ pub enum SignInEvent {
     SignedIn(StoredSession),
     /// Esc while not waiting: back to the servers.
     Back,
+    /// "Join with an invite": the join screen (S19).
+    Join,
 }
 
 /// The sign-in screen for one server.
@@ -57,6 +59,8 @@ pub struct SignIn {
     pub(super) host: Option<SharedString>,
     /// Why the last session ended, until a sign-in starts.
     pub(super) notice: Option<SharedString>,
+    /// The workspace an accepted invite waits to join once signed in (S19).
+    pub(super) joining: Option<SharedString>,
     pub(super) phase: Phase,
     pub(super) flow: Flow,
     /// The browser's link, once made and checked ("Open the browser again").
@@ -74,6 +78,7 @@ pub(super) struct Stops {
     pub again: FocusHandle,
     pub cancel: FocusHandle,
     pub retry: FocusHandle,
+    pub join: FocusHandle,
 }
 
 impl EventEmitter<SignInEvent> for SignIn {}
@@ -94,6 +99,7 @@ impl SignIn {
             device_id,
             host,
             notice,
+            joining: None,
             phase: Phase::Ready,
             flow: Flow::SignIn,
             link: None,
@@ -104,6 +110,7 @@ impl SignIn {
                 again: stop(cx),
                 cancel: stop(cx),
                 retry: stop(cx),
+                join: stop(cx),
             },
             _waiting: None,
         }
@@ -118,6 +125,19 @@ impl SignIn {
     #[must_use]
     pub const fn notice(&self) -> Option<&SharedString> {
         self.notice.as_ref()
+    }
+
+    /// An accepted invite to `workspace` waits for this sign-in: the page says so, through a
+    /// cancel or a failure too.
+    pub fn set_joining(&mut self, workspace: Option<SharedString>, cx: &mut Context<Self>) {
+        self.joining = workspace;
+        cx.notify();
+    }
+
+    /// The workspace an accepted invite waits to join, while one does.
+    #[must_use]
+    pub const fn joining(&self) -> Option<&SharedString> {
+        self.joining.as_ref()
     }
 
     /// Where keys go in this phase.

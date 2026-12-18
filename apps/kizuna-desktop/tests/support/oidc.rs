@@ -44,7 +44,7 @@ impl Fake {
             for stream in listener.incoming() {
                 let Ok(stream) = stream else { continue };
                 let nonce = signed.lock().unwrap().clone();
-                answer(stream, |method, path| {
+                answer(stream, |method, path, _| {
                     route(&me, &page, &nonce, exchange, method, path)
                 });
             }
@@ -100,8 +100,9 @@ fn route(
     }
 }
 
-/// Reads one request from `stream` and writes what `route` answers.
-fn answer(mut stream: TcpStream, route: impl Fn(&str, &str) -> (u16, String)) {
+/// Reads one request from `stream` and writes what `route` answers (given the method, the
+/// path without its query, and the body).
+pub fn answer(mut stream: TcpStream, route: impl Fn(&str, &str, &str) -> (u16, String)) {
     let mut reader = BufReader::new(stream.try_clone().unwrap());
     let mut line = String::new();
     reader.read_line(&mut line).unwrap();
@@ -121,7 +122,7 @@ fn answer(mut stream: TcpStream, route: impl Fn(&str, &str) -> (u16, String)) {
     let mut parts = line.split_whitespace();
     let (method, target) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
     let path = target.split('?').next().unwrap_or("");
-    let (status, answer) = route(method, path);
+    let (status, answer) = route(method, path, &String::from_utf8_lossy(&body));
     let _ = write!(
         stream,
         "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",

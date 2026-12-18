@@ -154,7 +154,11 @@ fn the_owner_cant_leave_and_hears_why() {
     assert!(!memo.model().owner && memo.model().leave.enabled);
 }
 
-fn policy(engine: &mut Engine, script: &Script, answer: Result<WorkspacePolicy, ApiError>) {
+pub(super) fn policy(
+    engine: &mut Engine,
+    script: &Script,
+    answer: Result<WorkspacePolicy, ApiError>,
+) {
     let Outcome::Sent(asked) = engine.handle(Intent::RefreshWorkspaces, now()) else {
         panic!("the list is fetched")
     };

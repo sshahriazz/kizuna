@@ -1,0 +1,13 @@
+Window "Kizuna"
+  Heading "Sign in to join" · level 1
+  Label "Tea Circle is one step away."
+  Group "Invite to Tea Circle"
+    Heading "Tea Circle" · level 2
+    Label "Community"
+    Label "Invited by Mei"
+    Label "42 members · Invite expires in 6 days"
+  Label "To join, sign in at your server's sign-in page in your browser, or create an account there with a passkey or password. K…"
+  Button "Create an account" · focusable
+  Button "Sign in" · focusable
+  Label "Then you're in: the invite is accepted when your browser sends you back."
+  Button "Not now" · focusable

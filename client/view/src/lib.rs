@@ -107,6 +107,8 @@
 //!   (S12).
 //! - [`forum`]: a forum's grid of posts, its tag filters and sort, and
 //!   starting a post (S16).
+//! - [`onboarding`]: the username step, join by invite with its preview,
+//!   and the first run (S19).
 //! - [`search`]: the quick switcher's results and the search overlay's
 //!   state and results (S15).
 //! - [`settings`]: Settings (S17): the pages, sessions and devices,
@@ -126,6 +128,7 @@ pub mod dms;
 pub mod forum;
 pub mod inbox;
 mod model;
+pub mod onboarding;
 pub mod people;
 mod role;
 pub mod search;

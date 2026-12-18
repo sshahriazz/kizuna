@@ -44,6 +44,8 @@ pub struct NewWorkspaceScreen {
     retry: FocusHandle,
     create_retry: FocusHandle,
     join_retry: FocusHandle,
+    /// Only the create form, inside another page (the first run, S19): no page of its own.
+    create_only: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -66,6 +68,13 @@ fn field_error(field: &Entity<TextField>, error: Option<&str>, cx: &mut App) {
 }
 
 impl NewWorkspaceScreen {
+    /// Only the create form, for a page that has its own way to join (the first run, S19).
+    pub fn create_only(session: Entity<Session>, cx: &mut Context<Self>) -> Self {
+        let mut screen = Self::new(session, cx);
+        screen.create_only = true;
+        screen
+    }
+
     pub fn new(session: Entity<Session>, cx: &mut Context<Self>) -> Self {
         let name = cx.new(|cx| TextField::single_line(NAME, cx));
         let code = cx.new(|cx| {
@@ -121,6 +130,7 @@ impl NewWorkspaceScreen {
             retry: stop(cx),
             create_retry: stop(cx),
             join_retry: stop(cx),
+            create_only: false,
             _subscriptions: subscriptions,
         };
         if screen.model.model().ask_policy {
@@ -305,6 +315,9 @@ impl Render for NewWorkspaceScreen {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         rendered(NEW_WORKSPACE_VIEW, cx);
         let create = self.create_part(cx);
+        if self.create_only {
+            return div().id("new-workspace").child(create).into_any_element();
+        }
         let failure = self.failure(
             "new-workspace-join-failed",
             self.join.error.as_ref(),
@@ -322,11 +335,15 @@ impl Render for NewWorkspaceScreen {
                     .on_click(cx.listener(|v, _, _, cx| v.join(cx))),
             )
             .children(failure);
-        div().id("new-workspace").size_full().child(
-            page_body("new-workspace-page")
-                .kind(PageKind::Onboarding)
-                .child(create)
-                .child(join),
-        )
+        div()
+            .id("new-workspace")
+            .size_full()
+            .child(
+                page_body("new-workspace-page")
+                    .kind(PageKind::Onboarding)
+                    .child(create)
+                    .child(join),
+            )
+            .into_any_element()
     }
 }

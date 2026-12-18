@@ -16,6 +16,8 @@
 //!   `line-strong` edge in `border-strong`.
 //! - **Add**: no fill, a dashed `line-strong` edge in `border-strong`, `plus` in
 //!   `text-secondary`, and no sticker.
+//! - **Decorative** ([`RailTile::decorative`]): a workspace's tile at rest beside its name, off
+//!   the rail (an invite's card, §9.11): no button, no tooltip, nothing heard.
 //! - **Badge** ([`RailTile::mentions`]): K17's count badge over the tile's bottom-right corner,
 //!   in a `line-badge-ring` ring of `bg-rail`. With the caller's motion
 //!   ([`RailTile::mentions_motion`]) it fades in and out with its ring (row 48) and its number
@@ -99,6 +101,7 @@ pub struct RailTile {
     focus: Option<FocusHandle>,
     press: Press,
     held: Option<Held>,
+    decorative: bool,
 }
 
 /// A `kind` tile with element `id`. Give it its count with [`RailTile::mentions`], its Tab stop
@@ -117,6 +120,7 @@ pub fn rail_tile(id: impl Into<ElementId>, kind: TileKind) -> RailTile {
         focus: None,
         press: Press::default(),
         held: None,
+        decorative: false,
     }
 }
 
@@ -172,6 +176,14 @@ impl RailTile {
     #[must_use]
     pub const fn held(mut self, held: Held) -> Self {
         self.held = Some(held);
+        self
+    }
+
+    /// A still tile beside the workspace's name (an invite's card, docs/04 §9.11): at rest,
+    /// no button, no tooltip, nothing heard (the name beside it says it).
+    #[must_use]
+    pub const fn decorative(mut self) -> Self {
+        self.decorative = true;
         self
     }
 
@@ -352,6 +364,10 @@ impl RenderOnce for RailTile {
             .when(matches!(self.kind, TileKind::Add), |el| el.border_dashed());
         let inherited = window.text_style().color;
         let (el, looks) = match self.held {
+            None if self.decorative => {
+                let looks = layers.resolve(press::Status::Ready, &theme);
+                (press::still(el, &looks.rest, &theme), looks)
+            }
             Some(held) => {
                 let (el, look) = picture(el, &name, &layers, held, false, &theme);
                 let still = Looks {
@@ -397,7 +413,7 @@ impl RenderOnce for RailTile {
             .child(face)
             .when(ringed, |el| el.child(ring_over(radius, &theme)))
             .when(frame.shown > 0.0, |el| el.child(badge(frame, &theme)));
-        if self.held.is_some() {
+        if self.held.is_some() || self.decorative {
             return el.into_any_element();
         }
         let el = self.press.wire(el, &layers, window, cx);

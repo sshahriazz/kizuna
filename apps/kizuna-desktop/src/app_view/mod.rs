@@ -36,6 +36,11 @@ pub struct AppView {
     stage: Stage,
     /// The launch's progress while it runs ([`flow`]).
     launch: Option<flow::Launching>,
+    /// The main view opened before the person's workspaces were in: if they come back empty,
+    /// the first run shows instead ([`flow`]).
+    arriving: bool,
+    /// Said once in the main view, kept while onboarding's last steps show.
+    note: Option<SharedString>,
     /// The fade each new screen enters with.
     entrance: Presence,
     root: FocusHandle,
@@ -64,6 +69,8 @@ impl AppView {
             prefs,
             stage: Stage::Launch(launch.clone()),
             launch: None,
+            arriving: false,
+            note: None,
             entrance: Presence::new(),
             root,
             _stage: None,
@@ -96,7 +103,10 @@ impl AppView {
                 self.require_update(notice, window, cx);
             }
             SessionEvent::SignedOut(reason) => self.session_ended(*reason, window, cx),
-            _ => self.launch_heard(event, window, cx),
+            _ => {
+                self.launch_heard(event, window, cx);
+                self.arrival_heard(event, window, cx);
+            }
         }
     }
 
@@ -128,6 +138,7 @@ impl AppView {
         if let Some(launch) = self.launch.take() {
             launch.screen.update(cx, |s, _| s.leave());
         }
+        self.note = None;
         self.show_onboarding(
             Step::SignIn,
             Some(signed_out_text(reason).into()),
@@ -136,7 +147,7 @@ impl AppView {
         );
     }
 
-    /// Onboarding at `step` (live, nobody signed in).
+    /// Onboarding at `step` (live: nobody signed in, or a signed-in person's last steps).
     pub fn show_onboarding(
         &mut self,
         step: Step,
@@ -144,24 +155,42 @@ impl AppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (base, device_id) = {
-            let s = self.session.read(cx);
-            (s.base_url().unwrap_or_default().to_owned(), s.device_id())
-        };
-        let view = cx.new(|cx| Onboarding::new(base, device_id, step, notice, window, cx));
+        self.arriving = false;
+        let session = self.session.clone();
+        let view = cx.new(|cx| Onboarding::for_session(session, step, notice, window, cx));
         let events = cx.subscribe_in(
             &view,
             window,
-            |app, _, event: &OnboardingEvent, window, cx| match event {
-                OnboardingEvent::SignedIn(account) => app.signed_in(account.clone(), window, cx),
+            |app, onboarding, event: &OnboardingEvent, window, cx| match event {
+                OnboardingEvent::SignedIn(account) => {
+                    app.signed_in(account.clone(), onboarding, window, cx);
+                }
+                OnboardingEvent::Finished(workspace) => {
+                    let note = app.note.take();
+                    app.show_main(note, window, cx);
+                    if let (Some(workspace), Stage::Main(shell)) = (workspace, &app.stage) {
+                        let nav = shell.read(cx).nav().clone();
+                        nav.update(cx, |nav, cx| nav.open_workspace(*workspace, cx));
+                    }
+                }
+                OnboardingEvent::SignedOut { notice } => {
+                    app.end_session(Some(notice.clone()), window, cx);
+                }
             },
         );
         self.show(Stage::Onboarding(view), Some(events), cx);
     }
 
     /// Signed in through the browser: what an earlier person left on this device goes
-    /// (F-C33), the session keeps the account, and the main view opens.
-    fn signed_in(&mut self, account: StoredSession, window: &mut Window, cx: &mut Context<Self>) {
+    /// (F-C33), the session keeps the account, then onboarding's last steps (the username, an
+    /// invite to join, the first run) or the main view.
+    fn signed_in(
+        &mut self,
+        account: StoredSession,
+        onboarding: &Entity<Onboarding>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.forget_account();
         let kept = self.session.update(cx, |s, cx| s.sign_in_as(account, cx));
         let note = kept.err().map(|err| {
@@ -170,7 +199,12 @@ impl AppView {
                 "This device couldn't keep you signed in, so you'll sign in again next time.",
             )
         });
-        self.show_main(note, window, cx);
+        let more = onboarding.update(cx, |o, cx| o.after_sign_in(window, cx));
+        if more {
+            self.note = note;
+        } else {
+            self.show_main(note, window, cx);
+        }
     }
 
     /// The main view (signed in, or the sample).
@@ -180,6 +214,9 @@ impl AppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.arriving = flow::workspaces_unknown(&self.session, cx);
+        // Said here or not at all: never kept for a later main view.
+        self.note = None;
         let session = self.session.clone();
         let view = cx.new(|cx| MainView::new(session, note, window, cx));
         window.focus(&view.focus_handle(cx), cx);
@@ -192,22 +229,31 @@ impl AppView {
                     // session's own `Prefs`), and ends it at the server. "Sign in" on a failure
                     // the server took no session for does the same: a session it no longer
                     // takes is no use here either.
-                    MainEvent::SignOut | MainEvent::SignIn => {
-                        app.session.update(cx, |s, cx| s.sign_out(cx));
-                        app.show_onboarding(Step::SignIn, None, window, cx);
-                    }
+                    MainEvent::SignOut | MainEvent::SignIn => app.end_session(None, window, cx),
                 },
             );
         self.show(Stage::Main(view), Some(events), cx);
     }
 
+    /// Signs out here (and at the server), then the sign-in, saying `notice` if there is one.
+    fn end_session(
+        &mut self,
+        notice: Option<SharedString>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.note = None;
+        self.session.update(cx, |s, cx| s.sign_out(cx));
+        self.show_onboarding(Step::SignIn, notice, window, cx);
+    }
+
     /// The menu's Sign Out: as the main pane's button and the presence picker's Sign out, when
-    /// someone is signed in on the main view.
+    /// someone is signed in, on the main view or in onboarding's last steps (the username, an
+    /// invite, the first run).
     fn sign_out(&mut self, _: &crate::menus::SignOut, window: &mut Window, cx: &mut Context<Self>) {
         let signed_in = self.session.read(cx).account().is_some();
-        if matches!(self.stage, Stage::Main(_)) && signed_in {
-            self.session.update(cx, |s, cx| s.sign_out(cx));
-            self.show_onboarding(Step::SignIn, None, window, cx);
+        if matches!(self.stage, Stage::Main(_) | Stage::Onboarding(_)) && signed_in {
+            self.end_session(None, window, cx);
         }
     }
 

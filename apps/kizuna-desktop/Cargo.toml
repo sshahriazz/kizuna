@@ -47,6 +47,8 @@ kizuna-feature-channels.workspace = true
 kizuna-feature-threads.workspace = true
 # Forum channels: the grid of posts and starting a post (S16).
 kizuna-feature-forum.workspace = true
+# The username step, join by invite and the first run (S19).
+kizuna-feature-onboarding.workspace = true
 # The quick switcher, search and jumping to a message (S15).
 kizuna-feature-search.workspace = true
 # Settings, and the appearance kept on this device and synced (S17).

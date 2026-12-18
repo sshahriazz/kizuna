@@ -16,12 +16,14 @@ use kizuna_ui_kit::button::{ButtonStyle, button};
 use kizuna_ui_kit::heading::headline;
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::layout::{PageKind, page_body};
+use kizuna_ui_kit::link::link;
 use kizuna_ui_kit::press::{Politeness, live};
 use kizuna_ui_kit::status::{callout, spinner};
+use kizuna_ui_kit::text::secondary;
 use kizuna_ui_kit::theme::Tone;
 use kizuna_ui_kit::traits::Clickable as _;
 
-use super::sign_in::{Phase, SignIn};
+use super::sign_in::{Phase, SignIn, SignInEvent};
 use crate::failure::{self, Actions};
 
 impl SignIn {
@@ -155,10 +157,39 @@ fn nothing_changed() -> String {
     "Nothing changed. Sign in or create an account when you're ready.".to_owned()
 }
 
+impl SignIn {
+    /// "Have an invite? Join with an invite" (v1's; S19), while not waiting for the browser.
+    fn join_row(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.phase == Phase::Waiting {
+            return None;
+        }
+        let gap = cx.theme().space.s1;
+        let row = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(gap)
+            .child(secondary("Have an invite?").readable("sign-in-have-invite"))
+            .child(
+                link("sign-in-join", "Join with an invite")
+                    .standalone(true)
+                    .focusable(&self.focus.join)
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(SignInEvent::Join))),
+            );
+        Some(row.into_any_element())
+    }
+}
+
 impl Render for SignIn {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (title, intro) = self.titles();
         let parts = self.phase_parts(cx);
+        let join = self.join_row(cx);
+        let joining = self.joining.as_ref().map(|workspace| {
+            secondary(format!("Signing in to join {workspace}."))
+                .readable("sign-in-joining")
+                .into_any_element()
+        });
         div()
             .id("sign-in")
             .size_full()
@@ -167,7 +198,9 @@ impl Render for SignIn {
                 page_body("sign-in-page")
                     .kind(PageKind::Onboarding)
                     .child(headline("sign-in-title", title).intro(intro))
-                    .children(parts),
+                    .children(joining)
+                    .children(parts)
+                    .children(join),
             )
     }
 }

@@ -8,9 +8,14 @@
 //!
 //! Try again asks the connection to try now (and the workspaces again); Work offline opens the
 //! app on what this device saved while the connection keeps trying.
+//!
+//! Signed in (live), the first screen may be onboarding's last steps (S19): the username, if
+//! the person never chose it, or the first run, if their workspaces came back empty. The main
+//! view opened before the list was in watches for it once: empty, the first run shows instead.
 
-use gpui::{Context, Entity, Focusable as _, Subscription, Window};
-use kizuna_session::{SessionEvent, Status};
+use gpui::{App, Context, Entity, Focusable as _, Subscription, Window};
+use kizuna_client_view::onboarding::Need;
+use kizuna_session::{Session, SessionEvent, Status};
 
 use super::AppView;
 use crate::launch::{LaunchEvent, LaunchScreen, Step};
@@ -155,7 +160,7 @@ impl AppView {
         };
         launch.screen.update(cx, |s, _| s.leave());
         if launch.signed_in {
-            self.show_main(None, window, cx);
+            self.open_signed_in(window, cx);
         } else {
             self.show_onboarding(OnboardingStep::Servers, None, window, cx);
         }
@@ -172,6 +177,54 @@ impl AppView {
         screen.update(cx, |s, cx| s.retry(cx));
         if screen.read(cx).launch().current() == Some(Step::Workspaces) {
             self.session.update(cx, |s, cx| s.refresh_workspaces(cx));
+        }
+    }
+}
+
+/// Live and signed in, the person's workspaces not in yet.
+pub(super) fn workspaces_unknown(session: &Entity<Session>, cx: &App) -> bool {
+    let s = session.read(cx);
+    s.is_live() && s.account().is_some() && Need::of(s.workspaces()) == Need::Unknown
+}
+
+impl AppView {
+    /// Someone signed in (or the sample) at launch: the username step if they never chose
+    /// it, the first run if they have no workspace, else the main view.
+    fn open_signed_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let step = {
+            let s = self.session.read(cx);
+            let unconfirmed = s.account().is_some_and(|a| !a.principal.username_confirmed);
+            if !s.is_live() || s.account().is_none() {
+                None
+            } else if unconfirmed {
+                Some(OnboardingStep::Username)
+            } else if Need::of(s.workspaces()) == Need::FirstRun {
+                Some(OnboardingStep::FirstRun)
+            } else {
+                None
+            }
+        };
+        match step {
+            Some(step) => self.show_onboarding(step, None, window, cx),
+            None => self.show_main(None, window, cx),
+        }
+    }
+
+    /// The main view opened before the workspaces were in: once they are, none means the
+    /// first run.
+    pub(super) fn arrival_heard(
+        &mut self,
+        event: &SessionEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.arriving || !matches!(event, SessionEvent::Workspaces) {
+            return;
+        }
+        match Need::of(self.session.read(cx).workspaces()) {
+            Need::Unknown => {}
+            Need::Workspaces => self.arriving = false,
+            Need::FirstRun => self.show_onboarding(OnboardingStep::FirstRun, None, window, cx),
         }
     }
 }

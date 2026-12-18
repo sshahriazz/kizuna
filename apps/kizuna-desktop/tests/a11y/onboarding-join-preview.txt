@@ -1,0 +1,15 @@
+Window "Kizuna"
+  Heading "Get started" · level 1
+  Label "Make a workspace for your team or community, or join one."
+  RadioGroup "How to start"
+    RadioButton "Create a workspace" · toggled false · focusable
+    RadioButton "Join with an invite" · toggled true · focusable
+    RadioButton "Discover communities" · toggled false
+      Label "Coming soon"
+  Group "Invite to Tea Circle"
+    Heading "Tea Circle" · level 2
+    Label "Community"
+    Label "Invited by Mei"
+    Label "42 members · Invite expires in 6 days"
+  Button "Accept invite" · focusable
+  Button "Not now" · focusable

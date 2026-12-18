@@ -1,0 +1,9 @@
+Window "Kizuna"
+  Heading "Join with an invite" · level 1
+  Label "Paste the invite link someone sent you, or type its code."
+  TextInput "Invite link or code" · focusable
+    TextRun ""
+  Button "Continue" · focusable
+  Button "Not now" · focusable
+  Label "Already have an account?"
+  Link "Sign in" · focusable

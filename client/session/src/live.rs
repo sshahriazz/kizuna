@@ -8,7 +8,7 @@ use std::sync::Arc;
 use gpui::{App, Context, Entity, Task};
 use kizuna_client_core::backend::invites::{self, InviteErrorCode, InvitePreview};
 use kizuna_client_core::invite_preview::PreviewFailure;
-use kizuna_client_core::sign_in::Principal;
+use kizuna_client_core::sign_in::{ApiFailure, ErrorCode, Principal};
 use kizuna_client_core::vault::{StoredSession, Vault};
 use kizuna_client_engine::{Intent, Mode};
 use kizuna_client_host_native::LiveBackend;
@@ -241,6 +241,29 @@ impl Session {
             None => Task::ready(Err(PreviewFailure {
                 code: Some(InviteErrorCode::Unavailable),
                 message: "Invites work with a server. Connect to one first.".to_owned(),
+            })),
+        }
+    }
+
+    /// Keeps `username` as the signed-in person's, for good (`POST /v1/identity/username`,
+    /// the username step after a new account's first sign-in), off the UI thread. The answer
+    /// is who they are now; [`Session::update_principal`] keeps it. Not live, or nobody
+    /// signed in: an `Unauthenticated` failure (there is no one to name).
+    pub fn confirm_username(
+        &self,
+        username: impl Into<String>,
+        cx: &App,
+    ) -> Task<Result<Principal, ApiFailure>> {
+        let username = username.into();
+        let base = self.host.base_url.clone().filter(|_| self.engine.is_live());
+        let token = self.engine.account().map(|a| a.token.clone());
+        match (base, token) {
+            (Some(base), Some(token)) => cx.background_executor().spawn(async move {
+                kizuna_client_host_native::sign_in::confirm_username(&base, &token, &username)
+            }),
+            _ => Task::ready(Err(ApiFailure {
+                code: Some(ErrorCode::Unauthenticated),
+                message: "Sign in to choose your username.".to_owned(),
             })),
         }
     }

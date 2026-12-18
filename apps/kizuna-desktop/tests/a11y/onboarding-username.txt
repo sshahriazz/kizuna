@@ -1,0 +1,9 @@
+Window "Kizuna"
+  Heading "Choose your username" · level 1
+  Label "It's how people find and mention you, like @sam. You can change your display name any time, but not this."
+  TextInput "Username" · focusable
+    TextRun "ada"
+  List "Username rules"
+    ListItem "3 to 32 characters: met" · 1 of 2
+    ListItem "Lowercase letters, digits, _ and .: met" · 2 of 2
+  Button "Continue" · focusable

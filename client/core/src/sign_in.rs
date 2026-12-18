@@ -11,7 +11,7 @@ use std::fmt::Display;
 use std::time::Duration;
 
 /// The contract's shapes, for the app (no direct contract dependency).
-pub use kizuna_contract_identity::{ErrorCode, Principal, SignedIn, check_username};
+pub use kizuna_contract_identity::{ErrorCode, Principal, SignedIn, USERNAME_LEN, check_username};
 
 /// How long the browser has to come back (the onboarding screen says "within
 /// 10 minutes").

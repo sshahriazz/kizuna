@@ -5,6 +5,8 @@
 #![allow(dead_code)] // each test binary uses its own part of this
 #![allow(clippy::unwrap_used)] // test helpers outside #[test] functions
 
+pub mod api;
+pub mod arrival;
 pub mod baseline;
 pub mod motion;
 pub mod oidc;
@@ -63,6 +65,7 @@ pub fn kit(cx: &mut TestAppContext) {
         kizuna_feature_settings::init(cx);
         let forum = kizuna_feature_forum::Clock::fixed(NOW_MS, Calendar::default());
         kizuna_feature_forum::set_clock(forum, cx);
+        kizuna_feature_onboarding::set_clock(kizuna_feature_onboarding::Clock::fixed(NOW_MS), cx);
     });
 }
 

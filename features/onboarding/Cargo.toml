@@ -1,0 +1,20 @@
+[package]
+name = "kizuna-feature-onboarding"
+description = "Kizuna's onboarding after the browser sign-in, live (S19): choose your username, join by invite with its preview, and the first run (create a workspace, join one, discover communities coming soon). Logic in kizuna-client-view's onboarding models; drawing in kizuna-ui-kit."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+# The username's answer and the invite's preview, as the host-native calls give them.
+kizuna-client-core.workspace = true
+# The onboarding models (S19) and S12's join form they reuse.
+kizuna-client-view.workspace = true
+# The engine driven from GPUI: the username call, the preview, the join, announcements.
+kizuna-session.workspace = true
+kizuna-ui-kit.workspace = true
+
+[lints]
+workspace = true

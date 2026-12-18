@@ -192,11 +192,11 @@ fn a_signed_in_connection_waits_for_the_workspaces(cx: &mut TestAppContext) {
     poke(&session, cx);
     assert_eq!(stage(&view, cx), "launch");
 
-    // Their answer does.
+    // Their answer does (none: the first run, S19's; see `onboarding.rs`).
     server.say(Event::Reply(
         asked,
         Ok(Reply::Directory(DirectoryReply::MyWorkspaces {
-            workspaces: Vec::new(),
+            workspaces: vec![support::world::workspace("acme")],
             policy: WorkspacePolicy {
                 admins_only: false,
                 may_create: true,

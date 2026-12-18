@@ -6,7 +6,8 @@
 //!   create form (a name, Team or Community) once the server's policy allows it (checking,
 //!   only admins, or the check failed with Try again), then "Join with an invite" (a link or a
 //!   code). Enter submits each form; a rule broken shows beside its field; the new workspace
-//!   opens once the server answers ([`NewWorkspaceEvent::Opened`]).
+//!   opens once the server answers ([`NewWorkspaceEvent::Opened`]). The first run (S19)
+//!   shows only its create form, inside its own page (`NewWorkspaceScreen::create_only`).
 //! - [`SidebarHead`]: the sidebar's head, the open workspace's name, the whole of it the
 //!   workspace menu's button (docs/04 §9.5). The menu: Invite people (disabled with why when
 //!   your roles don't allow it), Create channel, Create category, Workspace settings and
