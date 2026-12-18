@@ -212,6 +212,14 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends \
             pkg-config libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
             libxcb1-dev libx11-xcb-dev libfontconfig-dev libfreetype-dev libvulkan-dev
+      # SQLCipher's vendored OpenSSL is built from source on Windows, and Git
+      # Bash's own Perl lacks the modules its Configure needs.
+      - name: Perl for OpenSSL (Windows)
+        if: matrix.platform == 'windows'
+        run: |
+          perl_exe=/c/Strawberry/perl/bin/perl.exe
+          [[ -x $perl_exe ]] || choco install strawberryperl -y --no-progress
+          echo "OPENSSL_SRC_PERL=C:/Strawberry/perl/bin/perl.exe" >>"$GITHUB_ENV"
       - name: Toolchain (from rust-toolchain.toml) and target
         run: |
           rustup show active-toolchain || rustup toolchain install
