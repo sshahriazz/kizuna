@@ -236,6 +236,7 @@ fn making_things_and_invites_each_send_their_one_command() {
             Intent::CreateChannel {
                 workspace: team,
                 name: "plan".into(),
+                kind: ChannelKind::Forum,
                 category,
                 topic: "Next year".into(),
                 private: false,
@@ -244,7 +245,7 @@ fn making_things_and_invites_each_send_their_one_command() {
             Command::Conversation(ConversationCommand::CreateChannel {
                 workspace: team,
                 name: "plan".into(),
-                kind: ChannelKind::Text,
+                kind: ChannelKind::Forum,
                 category,
                 private: false,
                 topic: "Next year".into(),
@@ -255,6 +256,7 @@ fn making_things_and_invites_each_send_their_one_command() {
             Intent::CreateChannel {
                 workspace: team,
                 name: "budget".into(),
+                kind: ChannelKind::Text,
                 category: None,
                 topic: String::new(),
                 private: true,

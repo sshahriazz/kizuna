@@ -23,8 +23,8 @@ syntax = "proto3";
 
 package kizuna.conversation.v1;
 
-// What a channel is for. 5.1 offers text only; the others are refused
-// until their slices (announcement 10.4, forum 9.5).
+// What a channel is for. Text (5.1) and forum (9.5) are made; announcement
+// is refused until its slice (10.4).
 enum ChannelKind {
   CHANNEL_KIND_UNSPECIFIED = 0;
   CHANNEL_KIND_TEXT = 1;

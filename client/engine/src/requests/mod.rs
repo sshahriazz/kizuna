@@ -61,11 +61,12 @@ pub(crate) fn update_preferences(patch: PreferencesPatch) -> Command {
     Command::Identity(IdentityCommand::UpdatePreferences(patch))
 }
 
-/// `conversation.create_channel`: a text channel, public or private (with
-/// `members`).
+/// `conversation.create_channel`: a channel of `kind`, public or private
+/// (with `members`).
 pub(crate) fn create_channel(
     workspace: WorkspaceId,
     name: String,
+    kind: ChannelKind,
     category: Option<CategoryId>,
     topic: String,
     private: bool,
@@ -74,7 +75,7 @@ pub(crate) fn create_channel(
     Command::Conversation(ConversationCommand::CreateChannel {
         workspace,
         name,
-        kind: ChannelKind::Text,
+        kind,
         category,
         private,
         topic,

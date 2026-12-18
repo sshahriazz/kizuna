@@ -2,8 +2,8 @@
 //! [`crate::Engine::handle`]; and its [`Outcome`], the answer at once.
 
 use kizuna_client_core::backend::{
-    CategoryId, ChannelId, CommandId, Lifecycle, PersonId, PreferencesPatch, Refusal, RevokeTarget,
-    Simulation, WorkspaceId, WorkspaceKind,
+    CategoryId, ChannelId, ChannelKind, CommandId, Lifecycle, PersonId, PreferencesPatch, Refusal,
+    RevokeTarget, Simulation, WorkspaceId, WorkspaceKind,
 };
 use kizuna_client_core::sign_in::Principal;
 use kizuna_client_core::vault::StoredSession;
@@ -71,7 +71,8 @@ pub enum Intent {
     /// Ask the server for the person's workspaces again (Retry); nothing
     /// while a fetch is on its way, or nobody is signed in to a server.
     RefreshWorkspaces,
-    /// Make a text channel `name` in `workspace` (`category`: a
+    /// Make a channel `name` of `kind` in `workspace` (only
+    /// [`ChannelKind::is_offered`] kinds: text or forum; `category`: a
     /// category's id, `None` uncategorised; `topic` may be empty). A
     /// `private` one starts with its maker and `members` (members of the
     /// workspace), who post in it; a public one ignores `members`. Its
@@ -80,6 +81,7 @@ pub enum Intent {
     CreateChannel {
         workspace: WorkspaceId,
         name: String,
+        kind: ChannelKind,
         category: Option<CategoryId>,
         topic: String,
         private: bool,

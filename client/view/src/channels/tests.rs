@@ -6,8 +6,8 @@
 use std::sync::Arc;
 
 use kizuna_client_core::backend::{
-    ChannelDetails, ChannelList, Event, LayoutPatch, LayoutState, Push, Reply, SectionEdit,
-    WorkspaceKind,
+    ChannelDetails, ChannelKind, ChannelList, Event, LayoutPatch, LayoutState, Push, Reply,
+    SectionEdit, WorkspaceKind,
 };
 use kizuna_client_engine::{Engine, Intent, Outcome};
 
@@ -173,11 +173,18 @@ fn the_create_checks_say_each_rule_and_the_name_taken() {
         .map(|c| c.label)
         .collect();
     assert_eq!(choices, ["No category", "talk"]);
-    let kinds = create::kinds();
-    assert_eq!(kinds[0].soon, None, "text is offered");
-    assert!(
-        kinds[1].soon.is_some() && kinds[2].soon.is_some(),
-        "the rest are coming soon"
+    let kinds = create::kinds().map(|k| (k.kind, k.soon));
+    assert_eq!(
+        kinds,
+        [
+            (ChannelKind::Text, None),
+            (ChannelKind::Forum, None),
+            (
+                ChannelKind::Announcement,
+                Some("Only text and forum channels can be created for now.")
+            ),
+        ],
+        "text and forum are offered; announcement is coming soon"
     );
     let [channels, categories] = create::may_create(l);
     assert_eq!(channels, (true, None));

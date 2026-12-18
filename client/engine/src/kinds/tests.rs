@@ -1,6 +1,6 @@
 //! Each command's kind, by context.
 
-use kizuna_client_core::backend::{PreferencesPatch, RevokeTarget, SendOptions};
+use kizuna_client_core::backend::{ChannelKind, PreferencesPatch, RevokeTarget, SendOptions};
 
 use super::*;
 use crate::requests;
@@ -40,7 +40,15 @@ fn each_command_has_its_kind() {
         (requests::revoke_invite(team, "c".into()), Kind::Keyed),
         (requests::accept_invite("c".into()), Kind::Keyed),
         (
-            requests::create_channel(team, "x".into(), None, String::new(), false, Vec::new()),
+            requests::create_channel(
+                team,
+                "x".into(),
+                ChannelKind::Text,
+                None,
+                String::new(),
+                false,
+                Vec::new(),
+            ),
             Kind::Keyed,
         ),
         (requests::create_category(team, "x".into()), Kind::Keyed),

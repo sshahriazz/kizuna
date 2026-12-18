@@ -97,8 +97,8 @@ pub fn category_choices(list: Option<&WorkspaceChannels>) -> Vec<CategoryChoice>
 pub struct KindChoice {
     pub kind: ChannelKind,
     pub label: &'static str,
-    /// Why it can't be chosen yet ("Only text channels can be created for
-    /// now."); `None`: it can.
+    /// Why it can't be chosen yet ("Only text and forum channels can be
+    /// created for now."); `None`: it can.
     pub soon: Option<&'static str>,
 }
 

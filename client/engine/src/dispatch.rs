@@ -38,12 +38,13 @@ impl Engine {
             Intent::CreateChannel {
                 workspace,
                 name,
+                kind,
                 category,
                 topic,
                 private,
                 members,
             } => self.ask(
-                requests::create_channel(workspace, name, category, topic, private, members),
+                requests::create_channel(workspace, name, kind, category, topic, private, members),
                 now,
             ),
             Intent::CreateCategory { workspace, name } => {

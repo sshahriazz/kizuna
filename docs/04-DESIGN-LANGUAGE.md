@@ -2374,7 +2374,7 @@ On pointer hover it shows after `delay-tooltip`; on keyboard focus it shows at o
 - Focus starts on the first field, or on the safe choice (Cancel) when the dialog asks a question.
 - An **alert dialog** asks one question: `size-dialog-sm`, no ×, a click on the scrim doesn't close it, and a destructive confirmation is a danger button named with its verb ("Leave workspace").
 - A busy action keeps the dialog open until it finishes (the loading button, 9.1).
-- Dialogs in v2: invite people (a copy field, a people search, invites by email with `mail`), create a channel or category (the name with a `hash` prefix, kinds as choice cards, Forum and Announcement "Coming soon", a Private switch), confirmations, the custom status editor (an emoji button, a text field, a "Clear after" select, suggestions as menu rows), the search overlay (below).
+- Dialogs in v2: invite people (a copy field, a people search, invites by email with `mail`), create a channel or category (the name with a `hash` prefix, kinds as choice cards: Text and Forum, Announcement "Coming soon", a Private switch), confirmations, the custom status editor (an emoji button, a text field, a "Clear after" select, suggestions as menu rows), the search overlay (below).
 
 Elevation: level 4. Density: none. Motion: rows 6–7. Icons: `x`, `hash`, `lock`, `mail`, `copy`, `user-plus`.
 

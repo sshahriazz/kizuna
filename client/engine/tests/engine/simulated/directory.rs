@@ -2,8 +2,8 @@
 //! 5.1).
 
 use kizuna_client_core::backend::{
-    ChannelList, ConversationCommand, ConversationReply, DirectoryReply, Invite, Reply,
-    SignedOutReason, Workspace, WorkspaceVisibility, channels, invite_defaults,
+    ChannelKind, ChannelList, ConversationCommand, ConversationReply, DirectoryReply, Invite,
+    Reply, SignedOutReason, Workspace, WorkspaceVisibility, channels, invite_defaults,
 };
 use kizuna_client_engine::Topic;
 
@@ -110,6 +110,7 @@ fn a_team_s_channels_are_fetched_and_made() {
     let id = h.ask(Intent::CreateChannel {
         workspace: team,
         name: "plan-2027".into(),
+        kind: ChannelKind::Text,
         category: None,
         topic: "Next year".into(),
         private: false,
@@ -130,6 +131,7 @@ fn a_team_s_channels_are_fetched_and_made() {
     let again = h.ask(Intent::CreateChannel {
         workspace: team,
         name: "plan-2027".into(),
+        kind: ChannelKind::Text,
         category: None,
         topic: String::new(),
         private: false,
@@ -180,6 +182,7 @@ fn a_community_s_categories_come_in_order() {
     h.handle(Intent::CreateChannel {
         workspace: club,
         name: "roadmap".into(),
+        kind: ChannelKind::Text,
         category: Some(projects),
         topic: String::new(),
         private: false,
@@ -191,6 +194,7 @@ fn a_community_s_categories_come_in_order() {
     h.handle(Intent::CreateChannel {
         workspace: club,
         name: "lobby".into(),
+        kind: ChannelKind::Text,
         category: None,
         topic: String::new(),
         private: false,

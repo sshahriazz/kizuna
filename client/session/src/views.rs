@@ -4,8 +4,8 @@
 
 use gpui::Context;
 use kizuna_client_core::backend::{
-    CategoryId, ChannelId, CommandId, LayoutPatch, PersonId, PreferencesPatch, Refusal,
-    RevokeTarget, Simulation, WorkspaceId, WorkspaceKind,
+    CategoryId, ChannelId, ChannelKind, CommandId, LayoutPatch, PersonId, PreferencesPatch,
+    Refusal, RevokeTarget, Simulation, WorkspaceId, WorkspaceKind,
 };
 use kizuna_client_engine::{IdentityIntent, Intent, Outcome};
 use kizuna_client_store::LocalId;
@@ -187,6 +187,7 @@ impl Session {
         let intent = Intent::CreateChannel {
             workspace,
             name: name.into(),
+            kind: ChannelKind::Text,
             category,
             topic: topic.into(),
             private: false,
@@ -209,6 +210,7 @@ impl Session {
         let intent = Intent::CreateChannel {
             workspace,
             name: name.into(),
+            kind: ChannelKind::Text,
             category,
             topic: topic.into(),
             private: true,

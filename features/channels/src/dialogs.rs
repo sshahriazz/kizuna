@@ -2,7 +2,7 @@
 //! channel changes that need none (join, hide, star, move between sections, collapse):
 //!
 //! - **Create a channel** ([`ChannelDialogs::create`]): the sample's dialog
-//!   ([`crate::create`]); the channel opens once the server made it.
+//!   ([`crate::create`]); the channel (text or forum) opens once the server made it.
 //! - **Edit channel**, **Archive channel**, **Leave** a private channel, and the sections'
 //!   **New section**, **Rename section** and **Remove section** ([`crate::forms`]).
 //!
@@ -143,12 +143,14 @@ impl ChannelDialogs {
         let intent = match made {
             Made::Channel {
                 name,
+                kind,
                 topic,
                 category,
                 private,
             } => Intent::CreateChannel {
                 workspace,
                 name,
+                kind,
                 category,
                 topic,
                 private,

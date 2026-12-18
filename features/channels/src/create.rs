@@ -2,15 +2,15 @@
 //! the tabs Channel and Category over their panels.
 //!
 //! - **Channel:** the name with its rules ticked as it is typed (lowercase letters, digits and
-//!   hyphens; 80 characters or fewer; not used by another channel), the topic, the type (text;
-//!   forum and announcement are coming soon, disabled), the category when the workspace has
+//!   hyphens; 80 characters or fewer; not used by another channel), the topic, the type (text
+//!   or forum; announcement is coming soon, disabled), the category when the workspace has
 //!   any, and Private (the channel starts with you in it: adding people is coming soon).
 //! - **Category:** its name, for those who may make one; else why not.
 //!
 //! The dialog's Create asks [`CreateView::submit`]; a refusal shows under the field it is about.
 
 use gpui::{Context, Entity, EventEmitter, FocusHandle, SharedString, Subscription};
-use kizuna_client_core::backend::CategoryId;
+use kizuna_client_core::backend::{CategoryId, ChannelKind};
 use kizuna_client_view::channels::create::{
     CategoryChoice, NameCheck, category_choices, check_category, check_channel, kinds, may_create,
 };
@@ -35,6 +35,7 @@ use crate::names::CREATE_VIEW;
 pub(crate) enum Made {
     Channel {
         name: String,
+        kind: ChannelKind,
         topic: String,
         category: Option<CategoryId>,
         private: bool,
@@ -57,6 +58,8 @@ pub(crate) struct CreateView {
     topic: Entity<TextField>,
     category_name: Entity<TextField>,
     category: usize,
+    /// The chosen type: an index into [`kinds`] (0: Text).
+    kind: usize,
     private: bool,
     /// Create was pressed: the name's problem shows.
     tried: bool,
@@ -106,6 +109,7 @@ impl CreateView {
             topic,
             category_name,
             category: 0,
+            kind: 0,
             private: false,
             tried: false,
             problem: None,
@@ -157,8 +161,13 @@ impl CreateView {
         }
         let name = self.check(cx).name?;
         let category = self.choices(cx).get(self.category).and_then(|c| c.id);
+        let kind = kinds()
+            .get(self.kind)
+            .filter(|k| k.soon.is_none())
+            .map_or(ChannelKind::Text, |k| k.kind);
         Some(Made::Channel {
             name,
+            kind,
             topic: typed(&self.topic, cx).trim().to_owned(),
             category,
             private: self.private,
@@ -186,13 +195,21 @@ impl CreateView {
             });
         let kind_choices = kinds();
         let soon = kind_choices.iter().find_map(|k| k.soon);
+        let this = cx.weak_entity();
         let kind = kind_choices
             .iter()
             .fold(radio_group("create-kind", KIND), |group, k| {
                 group.child(radio(k.label).disabled(k.soon.is_some()))
             })
             .horizontal(true)
-            .chosen(Some(0));
+            .chosen(Some(self.kind))
+            .on_change(move |i, _, cx| {
+                this.update(cx, |v, cx| {
+                    v.kind = i;
+                    cx.notify();
+                })
+                .ok();
+            });
         let choices = self.choices(cx);
         let this = cx.weak_entity();
         let category = (choices.len() > 1).then(|| {

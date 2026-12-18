@@ -3,8 +3,8 @@
 use super::{CategoryId, ChannelId, ChannelUpdate, PersonId, WorkspaceId, WorkspaceKind};
 
 /// What a channel is for. Only [`ChannelKind::is_offered`] kinds can be
-/// created now (5.1: text); the others show as "Coming soon" (announcement
-/// 10.4, forum 9.5).
+/// created now (text, and forum since S16); the others show as "Coming
+/// soon" (announcement 10.4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub enum ChannelKind {
     #[default]

@@ -1,9 +1,10 @@
-//! Channels, headless (S14): the workspace menu creates a channel, which opens; the browser
-//! lists the workspace's channels and Enter joins one; the right panel's details ask for the
-//! open channel's only while they show, and archive asks first; the header's Pinned messages
-//! shows the pins panel; Saved shows its tabs; a channel's menu stars it into Starred at once
-//! and a category's header collapses it. All by keyboard, with accessibility baselines; a
-//! connection update redraws neither the details, the pins nor Saved.
+//! Channels, headless (S14): the workspace menu creates a channel, which opens (a forum as its
+//! grid); the browser lists the workspace's channels and Enter joins one; the right panel's
+//! details ask for the open channel's only while they show, and archive asks first; the
+//! header's Pinned messages shows the pins panel; Saved shows its tabs; a channel's menu stars
+//! it into Starred at once and a category's header collapses it. All by keyboard, with
+//! accessibility baselines; a connection update redraws neither the details, the pins nor
+//! Saved.
 
 #![allow(clippy::unwrap_used)]
 
@@ -14,8 +15,8 @@ use kizuna_client_core::backend::{Category, ChannelDetails, LayoutPatch, Pin};
 use kizuna_desktop::shell::Place;
 use kizuna_feature_channels::{ShowDetails, TogglePins};
 use kizuna_session::{
-    ChatMessage, Command, ConversationCommand, ConversationReply, Event, IdentityCommand,
-    MessageKind, MessagingCommand, MessagingReply, RenderCounts, Reply,
+    ChannelKind, ChatMessage, Command, ConversationCommand, ConversationReply, Event,
+    IdentityCommand, MessageKind, MessagingCommand, MessagingReply, RenderCounts, Reply,
 };
 use support::steps::{answer, down_to, me, outline, outline_of, tab_to};
 use support::world::{channel, connected, id, shell, shell_window};
@@ -80,6 +81,64 @@ fn the_workspace_menu_creates_a_channel_which_opens(cx: &mut TestAppContext) {
     assert!(
         find(&snapshot(cx), "Dialog", |_| true).is_none(),
         "the dialog closed"
+    );
+}
+
+#[gpui::test]
+fn a_forum_made_in_the_create_dialog_opens_as_its_grid(cx: &mut TestAppContext) {
+    let (view, server, session, cx) = shell_window(cx);
+    tab_to("Button", |l| l == "acme: workspace menu", cx);
+    activate(cx, "enter");
+    down_to("Create channel", cx);
+    activate(cx, "enter");
+    cx.simulate_input("ideas");
+    // The type: Tab lands on the chosen Text; → chooses Forum.
+    tab_to("RadioButton", |l| l == "Text", cx);
+    activate(cx, "right");
+    let tree = snapshot(cx);
+    let forum = find(&tree, "RadioButton", |l| l == "Forum").expect("the Forum kind");
+    assert!(
+        forum.focused && forum.outline().contains("toggled true"),
+        "Forum is chosen:\n{}",
+        tree.root.outline()
+    );
+    tab_to("Button", |l| l == "Create", cx);
+    activate(cx, "enter");
+    let made = server
+        .sent(|c| {
+            matches!(
+                c,
+                Command::Conversation(ConversationCommand::CreateChannel { name, kind, .. })
+                    if name == "ideas" && *kind == ChannelKind::Forum
+            )
+        })
+        .expect("a forum was asked for");
+    let mut ideas = channel("acme", "ideas", 2);
+    ideas.kind = ChannelKind::Forum;
+    server.say(Event::Reply(
+        made,
+        Ok(Reply::Conversation(ConversationReply::ChannelCreated(
+            ideas,
+        ))),
+    ));
+    poke(&session, cx);
+    let shell = shell(&view, cx);
+    let forum = shell.read_with(cx, |s, cx| s.nav().read(cx).forum());
+    assert_eq!(forum, Some(id("ideas")), "it opens as a forum");
+    assert!(
+        shell.read_with(cx, |s, cx| s.forum_screen(cx).is_some()),
+        "the grid shows, not a channel's messages:\n{}",
+        outline(cx)
+    );
+    assert!(
+        server
+            .sent(|c| matches!(
+                c,
+                Command::Conversation(ConversationCommand::FetchForumPosts(q))
+                    if q.forum == id("ideas")
+            ))
+            .is_some(),
+        "the grid asks for its posts"
     );
 }
 

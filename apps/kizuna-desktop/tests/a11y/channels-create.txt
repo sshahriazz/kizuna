@@ -16,7 +16,7 @@ Dialog "Create a channel" · focusable
       RadioButton "Text" · toggled true · 1 of 3 · focusable
       RadioButton "Forum" · toggled false · 2 of 3 · focusable
       RadioButton "Announcement" · toggled false · 3 of 3 · focusable
-    Label "Only text channels can be created for now."
+    Label "Only text and forum channels can be created for now."
     Switch "Private channel" · toggled false · focusable
   Button "Cancel" · focusable
   Button "Create" · focusable
