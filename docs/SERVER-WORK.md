@@ -48,7 +48,7 @@ This file is the checklist. It gives the order and status of the server work. Th
 | Status | Step | What | Who |
 |---|---|---|---|
 | ✅ | A.1 | First CI run of the Loadgen gate (5,000 connections, 1 CPU, 2 GB) on the pushed main: passed on a33d8c0 (2026-12-06) | me |
-| ⬜ | A.2 | Two-person check on the latest dev build: create an account, join by invite, chat; kill the server between commit and ack, then Retry | owner |
+| ✅ | A.2 | Two-person check on the latest dev build (passed 2026-12-18 on v2, macOS, two accounts on one Mac): create an account, join by invite, chat; kill the server between commit and ack, then Retry | owner |
 | ⬜ | A.3 | VoiceOver pass (`UPDATE=1 just a11y`) | owner |
 | ⬜ | A.4 | File the offline recovery kit, then delete its two HTML copies | owner |
 
