@@ -210,7 +210,7 @@ Builds follow the machine-heat rule: `CARGO_BUILD_JOBS=2`, `--test-threads 2`, n
 | Files over 500 lines in v2 crates | n/a | 0 (new files ≤ 500) | every phase |
 | Client logic checked for wasm32 in CI | 0 lines (5,800 checked by hand) | all portable crates | V1.C0 → V1.C3 |
 | v1's frame times, the floor v2 must beat | on 0.3.15, 2026-12-08, median / p99 / max in ms. `bench-app`: typing 0.70 / 1.13 / 3.10; pointer 0.46 / 0.64 / 2.89; switching 2.74 / 9.61 / 10.20; panels 1.15 / 3.37 / 4.70; full redraw 1.12 / 1.21 / 1.25; history (100,000 messages) 1.47 / 2.78 / 5.98. `bench-list` frame work 1.07 / 1.85 / 2.89 (GPU and copy back, not judged: 6.28 / 9.03 / 37.50). 237 shots accepted, copied to `target/ui-v1-reference-shots/`. **v2's shell** (T5, 2026-12-17, `bench-app`): connection update (cached) median 0.12 / p99 0.27 / max 0.35 ms against v1's typing 0.70 / 1.13 / 3.10; pointer 0.05 / 0.33 / 0.36 (v1 0.46 / 0.64 / 2.89); switching 0.34 / 0.56 / 0.85 (v1 on 0.3.16 1.52 / 5.92 / 8.00); panels 0.14 / 0.33 / 1.03 (v1 1.15 / 3.37 / 4.70); full redraw 0.36 / 0.55 / 0.56 (v1 1.12 / 1.21 / 1.25); typing and history wait for the composer and the message list (F-T5) | v2 at or below v1 on every measure | V0.1, then every phase |
-| GPUI version | `gpui-pre` 0.3.16 (P3, 2026-12-08; same or faster than 0.3.15: switching 1.52 / 5.92 / 8.00, history 1.36 / 1.94 / 2.34, `bench-list` 0.71 / 1.13 / 1.49; typing, pointer and redraw p99 within a few tenths of a ms; 237 shots byte-identical) | the latest weekly snapshot | V1.0, then weekly |
+| GPUI version | `gpui-pre` 0.3.16 (P3, 2026-12-08; same or faster than 0.3.15: switching 1.52 / 5.92 / 8.00, history 1.36 / 1.94 / 2.34, `bench-list` 0.71 / 1.13 / 1.49; typing, pointer and redraw p99 within a few tenths of a ms; 237 shots byte-identical) | the official `gpui` release after 0.3.0 (the weekly `gpui-pre` line seems to have stopped at 0.3.16; see [spikes/gpui-official-crates.md](design/spikes/gpui-official-crates.md)) | V1.0, then U1 |
 
 ## V0. Freeze v1 and design v2 (no app code)
 
@@ -232,7 +232,7 @@ Two tracks that touch different crates, so two agents can work on them at once (
 
 | Status | Step | What | Done when |
 |---|---|---|---|
-| ⬜ | V1.0 | Bump `gpui-pre` and `gpui-pre-platform` to 0.3.16. The API diff was checked on 2026-12-08: the one changed item we use, `run.glyphs[…]` in the ported text editor, still works through `Deref`. From then on, each Monday's release gets its own commit through the gate, and gpui-component follows (it pins an exact `gpui-pre`) | On 0.3.16; gate green |
+| ⬜ | V1.0 | Bump `gpui-pre` and `gpui-pre-platform` to 0.3.16. The API diff was checked on 2026-12-08: the one changed item we use, `run.glyphs[…]` in the ported text editor, still works through `Deref`. From then on, each Monday's release gets its own commit through the gate, and gpui-component follows (it pins an exact `gpui-pre`). **2026-12-18:** no snapshot after 0.3.16; GPUI now publishes `gpui` / `gpui_platform` from its own repo. The move waits for the release after 0.3.0 (worklist U1), together with every other crate's latest release | On 0.3.16; gate green |
 
 ### V1.C0 Guardrails
 
