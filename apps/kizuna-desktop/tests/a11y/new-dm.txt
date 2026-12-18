@@ -9,6 +9,7 @@ Window "Kizuna"
       Button "acme: workspace menu" · collapsed · focusable
     Button "Inbox" · focusable
     Button "Threads" · focusable
+    Button "Saved" · focusable
     Tree "Channels"
       TreeItem "general" · selected · level 1 · focusable
       TreeItem "design" · level 1 · focusable
@@ -24,7 +25,7 @@ Window "Kizuna"
     Heading "general" · level 1
     Label "All about general"
     Button "Members, 3" · toggled false · focusable
-    Button "Pinned messages"
+    Button "Pinned messages" · toggled false · focusable
     Button "Notifications" · collapsed · focusable
     Button "Call"
     Button "Details" · toggled false · keys Meta+. · focusable

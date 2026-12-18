@@ -1,0 +1,14 @@
+Complementary "Details" · focusable
+  Heading "Details" · level 2
+  Button "Close details" · keys Meta+. · focusable
+  Heading "# design" · level 3
+  Label "Public channel"
+  Label "All about design"
+  Label "3 members"
+  Label "Created by Ada on 1 January 1970"
+  Button "Members" · focusable
+  Button "Pinned messages" · focusable
+  Button "Files"
+  Button "Edit channel" · focusable
+  Button "Leave channel" · focusable
+  Button "Archive channel" · focusable

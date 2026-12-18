@@ -11,8 +11,10 @@
 //! opens, and F6 enters the panel there.
 
 use gpui::{AnyView, AppContext as _, Context, Entity, Subscription};
+use kizuna_client_view::channels::words as channel_words;
 use kizuna_client_view::people::words;
 use kizuna_client_view::threads::words as thread_words;
+use kizuna_feature_channels::PinsPanel;
 use kizuna_feature_people::{
     FullProfile, FullProfileEvent, MembersEvent, MembersPanel, PeopleEvent, ToggleMembers,
 };
@@ -30,6 +32,8 @@ pub(super) enum RightContent {
     Profile(Entity<FullProfile>),
     /// A thread (S9).
     Thread(Entity<ThreadPanel>),
+    /// The open channel's pinned messages (S14).
+    Pins(Entity<PinsPanel>),
 }
 
 impl RightContent {
@@ -38,13 +42,14 @@ impl RightContent {
             Self::Members(panel) => panel.clone().into(),
             Self::Profile(full) => full.clone().into(),
             Self::Thread(panel) => panel.clone().into(),
+            Self::Pins(panel) => panel.clone().into(),
         }
     }
 
     /// The right panel's landmark name while it shows this.
     const fn landmark(&self) -> &'static str {
         match self {
-            Self::Members(_) | Self::Profile(_) => names::DETAILS_LABEL,
+            Self::Members(_) | Self::Profile(_) | Self::Pins(_) => names::DETAILS_LABEL,
             Self::Thread(_) => thread_words::THREAD,
         }
     }
@@ -55,6 +60,7 @@ impl RightContent {
             Self::Members(_) => words::CLOSE_MEMBERS,
             Self::Profile(_) => words::CLOSE_PROFILE,
             Self::Thread(_) => thread_words::CLOSE,
+            Self::Pins(_) => channel_words::CLOSE_PINS,
         }
     }
 
@@ -64,6 +70,8 @@ impl RightContent {
             Self::Members(panel) => panel.update(cx, |panel, cx| panel.leave(cx)),
             Self::Profile(full) => full.update(cx, |full, cx| full.leave(cx)),
             Self::Thread(panel) => panel.update(cx, |panel, cx| panel.leave(cx)),
+            // Pins watch nothing; nothing to stop.
+            Self::Pins(_) => {}
         }
     }
 }
@@ -127,7 +135,7 @@ impl Shell {
     }
 
     /// `workspace`'s member list in the right panel (whether it is open or not).
-    fn show_members(
+    pub(super) fn show_members(
         &mut self,
         workspace: WorkspaceId,
         window: &mut Window,
@@ -216,9 +224,15 @@ impl Shell {
         let members = content
             .as_ref()
             .is_some_and(|(c, _)| matches!(c, RightContent::Members(_)));
-        self.header
-            .update(cx, |header, cx| header.set_members_open(members, cx));
+        let pins = content
+            .as_ref()
+            .is_some_and(|(c, _)| matches!(c, RightContent::Pins(_)));
+        self.header.update(cx, |header, cx| {
+            header.set_members_open(members, cx);
+            header.set_pins_open(pins, cx);
+        });
         self.right_content = content;
+        self.details_shown(cx);
     }
 
     /// The place changed: a member list follows the open workspace (the details show where

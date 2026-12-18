@@ -4,13 +4,12 @@
 //! alone, never the sidebar's rows. A workspace made or joined on "Create a workspace" lands
 //! focus here, on its head ([`Arrived`]).
 
-use gpui::{Context, Entity, FocusHandle, Global, Subscription};
+use gpui::{Context, Entity, EventEmitter, FocusHandle, Global, Subscription};
 use kizuna_client_engine::AccessIntent;
 use kizuna_client_view::workspaces::failure::sent;
 use kizuna_client_view::workspaces::menu::{
-    self, CREATE_CATEGORY, CREATE_CATEGORY_SOON, CREATE_CHANNEL, CREATE_CHANNEL_SOON, INVITE,
-    LEAVE, NOTIFICATIONS, NOTIFICATIONS_SOON, SETTINGS, SETTINGS_SOON, WorkspaceMenuArgs,
-    WorkspaceMenuModel,
+    self, BROWSE, CREATE_CATEGORY, CREATE_CHANNEL, INVITE, LEAVE, MenuAction, NOTIFICATIONS,
+    NOTIFICATIONS_SOON, SETTINGS, SETTINGS_SOON, WorkspaceMenuArgs, WorkspaceMenuModel,
 };
 use kizuna_session::{
     CommandId, Feed, Intent, Observed, Session, SessionEvent, Topic, WorkspaceId, observe_topic,
@@ -31,6 +30,15 @@ use crate::names::HEAD_VIEW;
 pub(crate) struct Arrived;
 
 impl Global for Arrived {}
+
+/// What the workspace menu asks of the app (S14: the channel feature's
+/// dialogs and browser, which the app wires in).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeadEvent {
+    CreateChannel,
+    CreateCategory,
+    BrowseChannels,
+}
 
 /// The sidebar's head and the overlays it opens.
 pub struct SidebarHead {
@@ -56,6 +64,8 @@ pub struct SidebarHead {
     _subscriptions: Vec<Subscription>,
     _observed: Observed,
 }
+
+impl EventEmitter<HeadEvent> for SidebarHead {}
 
 fn feed(head: &mut SidebarHead) -> &mut Feed<WorkspaceMenuModel> {
     &mut head.feed
@@ -195,20 +205,53 @@ impl SidebarHead {
             Some(why) => leave.reason(why),
             None => leave,
         };
+        // An item the app answers (S14): emitted once the menu closed.
+        let asks = {
+            let this = cx.weak_entity();
+            move |id: &'static str, label: &'static str, ask: HeadEvent, may: &MenuAction| {
+                let this = this.clone();
+                let row = item(id, label)
+                    .disabled(!may.enabled)
+                    .on_choose(move |window, cx| {
+                        let this = this.clone();
+                        window.defer(cx, move |_, cx| {
+                            this.update(cx, |_, cx| cx.emit(ask)).ok();
+                        });
+                    });
+                match &may.reason {
+                    Some(why) => row.reason(why.clone()),
+                    None => row,
+                }
+            }
+        };
         let entries: Vec<MenuEntry> = vec![
             invite.entry(),
-            soon(
+            asks(
                 "workspace-menu-channel",
                 CREATE_CHANNEL,
-                Some(Icon::Hash),
-                CREATE_CHANNEL_SOON,
-            ),
-            soon(
+                HeadEvent::CreateChannel,
+                &model.create_channel,
+            )
+            .icon(Icon::Hash)
+            .entry(),
+            asks(
                 "workspace-menu-category",
                 CREATE_CATEGORY,
-                None,
-                CREATE_CATEGORY_SOON,
-            ),
+                HeadEvent::CreateCategory,
+                &model.create_category,
+            )
+            .entry(),
+            asks(
+                "workspace-menu-browse",
+                BROWSE,
+                HeadEvent::BrowseChannels,
+                &MenuAction {
+                    enabled: true,
+                    reason: None,
+                },
+            )
+            .icon(Icon::Search)
+            .entry(),
             separator(),
             soon(
                 "workspace-menu-settings",

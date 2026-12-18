@@ -1,26 +1,23 @@
 //! The right panel (docs/04 §9.5 "Right panel"): a complementary landmark named "Details",
-//! headed "Details" with its close button (⌘. as well), where focus lands as it opens. What it will hold (the channel's
-//! details, members, pins, a thread) comes with S9, S11 and S14; until then it says so.
-//! The member list and a full profile (S11), and a thread (S9), show in it in place of the
+//! headed "Details" with its close button (⌘. as well), where focus lands as it opens, over the
+//! open channel's details (S14's `DetailsPanel`, the channel feature's). The member list and a
+//! full profile (S11), a thread (S9) and the pinned messages (S14) show in it in place of the
 //! details (`people::RightContent`), each headed with its own title and close button; while a
 //! thread shows, the landmark is named "Thread" (its pane's title).
 
-use gpui::{AnyView, Context, FocusHandle};
+use gpui::{AnyView, Context, Entity, FocusHandle};
+use kizuna_feature_channels::DetailsPanel;
 use kizuna_session::rendered;
 use kizuna_ui_kit::button::icon_button;
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::prelude::*;
+use kizuna_ui_kit::scroll::scroll_area;
 use kizuna_ui_kit::shell::{TitleKind, ToggleRightPanel, pane_header};
-use kizuna_ui_kit::text::muted;
 
 use super::names;
 
 /// Its close button's name.
 pub const CLOSE: &str = "Close details";
-
-/// What the panel says until its screens are built.
-pub const COMING_SOON: &str =
-    "Channel details are coming soon: its topic, members, pinned messages and files.";
 
 pub struct RightPanel {
     container: FocusHandle,
@@ -30,17 +27,24 @@ pub struct RightPanel {
     content: Option<AnyView>,
     /// The landmark's name: "Details", or the content's ("Thread").
     label: &'static str,
+    /// The open channel's details, under the "Details" header.
+    details: Entity<DetailsPanel>,
 }
 
 impl RightPanel {
     /// The panel tracking `container` (its F6 region's), its close button taking focus
     /// through `close` (the shell's: focus goes there as the panel opens).
-    pub const fn new(container: FocusHandle, close: FocusHandle) -> Self {
+    pub const fn new(
+        container: FocusHandle,
+        close: FocusHandle,
+        details: Entity<DetailsPanel>,
+    ) -> Self {
         Self {
             container,
             close,
             content: None,
             label: names::DETAILS_LABEL,
+            details,
         }
     }
 
@@ -67,7 +71,6 @@ impl Render for RightPanel {
         if let Some(content) = &self.content {
             return panel.child(content.clone());
         }
-        let s = cx.theme().space;
         let close = icon_button("details-close", Icon::X, CLOSE)
             .shortcut(names::TOGGLE_RIGHT_PANEL)
             .focusable(&self.close)
@@ -78,6 +81,11 @@ impl Render for RightPanel {
                     .kind(TitleKind::Pane)
                     .child(close),
             )
-            .child(div().p(s.s4_5).child(muted(COMING_SOON)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .child(scroll_area("details-scroll").child(self.details.clone())),
+            )
     }
 }

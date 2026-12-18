@@ -1,0 +1,6 @@
+Complementary "Details" · focusable
+  Heading "Pinned messages, 1" · level 2
+  Button "Close pinned messages" · focusable
+  List "Pinned messages"
+    ListItem "Ada, 11:00: Launch is Friday"
+      Button "Unpin"

@@ -96,7 +96,7 @@ fn the_stamp_names_exactly_the_topics_the_model_reads() {
     let memo = Memo::<ChannelListModel>::new(&e, args(Window::top(20)));
     assert_eq!(
         memo.stamp().topics().collect::<Vec<_>>(),
-        [Topic::Channels(ws()), Topic::Subscriptions]
+        [Topic::Channels(ws()), Topic::Subscriptions, Topic::Layout]
     );
     assert!(memo.stamp().covers(Topic::Subscriptions));
     assert!(!memo.stamp().covers(Topic::Connection));

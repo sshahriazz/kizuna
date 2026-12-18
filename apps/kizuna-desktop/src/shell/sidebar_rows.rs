@@ -1,12 +1,12 @@
-//! The sidebar's rows, drawn from its models: the Inbox and Threads shortcuts, the channel
-//! tree (categories and channels, docs/04 §9.5 "Sidebar" and §11.3 "Tree") with the Direct
+//! The sidebar's rows, drawn from its models: the Inbox, Threads and Saved shortcuts, the
+//! channel tree (sections, categories and channels, docs/04 §9.5 "Sidebar" and §11.3 "Tree") with the Direct
 //! messages section after them (its rows are the DM feature's), the list's note (loading, a
 //! failure with Retry, empty). The head is `kizuna_feature_workspaces::SidebarHead` (S12); the
 //! account strip is `kizuna_feature_people::AccountStrip` (S11).
 
 use gpui::{Context, FocusHandle};
 use kizuna_client_view::Glyph;
-use kizuna_client_view::channel_list::{CategoryRow, ChannelRow, Note};
+use kizuna_client_view::channel_list::{CategoryRow, ChannelRow, Group, Note};
 use kizuna_ui_kit::button::{ButtonStyle, button, icon_button};
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::list_item::{ChannelKind, RowRole, nav_item, section_header};
@@ -54,12 +54,24 @@ pub fn shortcut(
         .into_any_element()
 }
 
-/// A category's header in the tree (shown expanded: collapsing comes with the preference).
-pub fn category(row: &CategoryRow, index: usize, focus: &FocusHandle) -> AnyElement {
-    section_header(("sidebar-category", index), row.label.clone())
+/// A section's header in the tree: a category's collapses or expands when pressed (synced);
+/// the person's sections (Starred, their own) stay open.
+pub fn category(
+    row: &CategoryRow,
+    index: usize,
+    focus: &FocusHandle,
+    cx: &mut Context<Sidebar>,
+) -> AnyElement {
+    let header = section_header(("sidebar-category", index), row.label.clone())
         .tree_item(1)
-        .focusable(focus)
-        .into_any_element()
+        .collapsed(row.collapsed)
+        .focusable(focus);
+    match row.group {
+        Group::Category(_) => header
+            .on_click(cx.listener(move |sidebar, _, _, cx| sidebar.fold(index, cx)))
+            .into_any_element(),
+        _ => header.into_any_element(),
+    }
 }
 
 /// A channel in the tree, under its category (level 2) or on its own (level 1).

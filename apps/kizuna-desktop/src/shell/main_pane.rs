@@ -2,7 +2,8 @@
 //! cached region of its own); Direct messages, the DM list (S8, a cached region too); the Inbox,
 //! its notifications (S10, cached the same way, opening a notification where it happened);
 //! "Create a workspace", its page (S12, cached the same way, opening what it makes or joins);
-//! Threads, the threads inbox (S9, cached the same way). A thread summary pressed in a channel, a
+//! Threads, the threads inbox (S9, cached the same way); Browse channels and Saved, theirs (S14,
+//! cached the same way; what they open, the shell opens). A thread summary pressed in a channel, a
 //! threads inbox card, or an Inbox notification in a thread asks the shell to show the thread in
 //! the right panel ([`PaneEvent`]). Any other place: who is signed in (or that this is the sample) over a line saying messages open
 //! here when a channel is open, or, for a place whose screen isn't built, what it will do
@@ -22,6 +23,7 @@ use gpui::{
     AnyView, ClickEvent, Context, Entity, EventEmitter, FocusHandle, StyleRefinement, Subscription,
 };
 use kizuna_client_view::inbox::Target;
+use kizuna_feature_channels::{BrowseScreen, ChannelDialogs, ChannelsEvent, SavedScreen};
 use kizuna_feature_dms::{DmListScreen, DmsEvent};
 use kizuna_feature_inbox::{InboxEvent, InboxScreen};
 use kizuna_feature_messaging::{ChannelEvent, ChannelScreen};
@@ -51,6 +53,8 @@ pub const NO_CHANNEL: &str = "Open a channel to read its messages here.";
 pub enum PaneEvent {
     /// Show this thread in the right panel (S9).
     OpenThread(ThreadRef),
+    /// The channel browser or Saved opens something (S14).
+    Channels(ChannelsEvent),
 }
 
 pub struct MainPane {
@@ -71,6 +75,10 @@ pub struct MainPane {
     new_workspace: Option<(Entity<NewWorkspaceScreen>, Subscription)>,
     /// The threads inbox (S9), while Threads is the place, and where its cards open.
     threads: Option<(Entity<ThreadsScreen>, Subscription)>,
+    /// Browse channels or Saved (S14), while one is the place (with the workspace it browses).
+    channel_screen: Option<(Place, Option<WorkspaceId>, AnyView, Subscription)>,
+    /// The channel dialogs, the browser's.
+    dialogs: Entity<ChannelDialogs>,
     nav: Entity<Nav>,
     retry: FocusHandle,
     /// Redraws while a refused change counts down to Retry.
@@ -87,6 +95,7 @@ impl MainPane {
         session: Entity<Session>,
         nav: Entity<Nav>,
         people: Entity<PeopleHost>,
+        dialogs: Entity<ChannelDialogs>,
         note: Option<SharedString>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -102,6 +111,9 @@ impl MainPane {
                 pane.inbox(place == Some(Place::Inbox), cx);
                 pane.mount_new_workspace(cx);
                 pane.mount_threads(workspace, cx);
+                cx.notify();
+            }
+            if pane.mount_channels(workspace, cx) {
                 cx.notify();
             }
         });
@@ -124,6 +136,8 @@ impl MainPane {
             inbox: None,
             new_workspace: None,
             threads: None,
+            channel_screen: None,
+            dialogs,
             nav,
             retry: stop(cx),
             tick: Wake::new(),
@@ -134,7 +148,40 @@ impl MainPane {
         pane.inbox(place == Some(Place::Inbox), cx);
         pane.mount_new_workspace(cx);
         pane.mount_threads(workspace, cx);
+        pane.mount_channels(workspace, cx);
         pane
+    }
+
+    /// Browse channels (in `workspace`) and Saved show their screens while they are the place;
+    /// true when what shows changed.
+    fn mount_channels(&mut self, workspace: Option<WorkspaceId>, cx: &mut Context<Self>) -> bool {
+        let wanted = match (self.place, workspace) {
+            (Some(Place::BrowseChannels), Some(w)) => Some((Place::BrowseChannels, Some(w))),
+            (Some(Place::Saved), _) => Some((Place::Saved, None)),
+            _ => None,
+        };
+        let shown = self.channel_screen.as_ref().map(|(p, w, ..)| (*p, *w));
+        if shown == wanted {
+            return false;
+        }
+        let session = self.session.clone();
+        self.channel_screen = wanted.map(|(place, workspace)| {
+            let (view, opening): (AnyView, _) = match workspace {
+                Some(w) => {
+                    let dialogs = self.dialogs.clone();
+                    let screen = cx.new(|cx| BrowseScreen::new(session, dialogs, w, cx));
+                    let opening = cx.subscribe(&screen, forward);
+                    (screen.into(), opening)
+                }
+                None => {
+                    let screen = cx.new(|cx| SavedScreen::new(session, cx));
+                    let opening = cx.subscribe(&screen, forward);
+                    (screen.into(), opening)
+                }
+            };
+            (place, workspace, view, opening)
+        });
+        true
     }
 
     /// The open channel's (or DM's) screen.
@@ -328,7 +375,12 @@ impl Render for MainPane {
                 (None, None, Some((inbox, _)), _) => Some(inbox.clone().into()),
                 (None, None, None, Some((page, _))) => Some(page.clone().into()),
                 (None, None, None, None) => self.threads.as_ref().map(|(t, _)| t.clone().into()),
-            };
+            }
+            .or_else(|| {
+                self.channel_screen
+                    .as_ref()
+                    .map(|(.., view, _)| view.clone())
+            });
         if let Some(screen) = screen {
             let space = &cx.theme().space;
             let notices: Vec<AnyElement> = note
@@ -373,6 +425,11 @@ impl Render for MainPane {
             )
             .into_any_element()
     }
+}
+
+/// What the channel browser or Saved opens goes to the shell.
+fn forward<E>(_: &mut MainPane, _: Entity<E>, event: &ChannelsEvent, cx: &mut Context<MainPane>) {
+    cx.emit(PaneEvent::Channels(*event));
 }
 
 /// The channel `place` shows, if it is one (or a DM).

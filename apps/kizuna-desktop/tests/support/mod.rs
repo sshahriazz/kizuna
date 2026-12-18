@@ -8,6 +8,7 @@
 pub mod baseline;
 pub mod motion;
 pub mod oidc;
+pub mod steps;
 pub mod world;
 
 use std::cell::RefCell;
@@ -53,6 +54,8 @@ pub fn kit(cx: &mut TestAppContext) {
         let threads = kizuna_feature_threads::Clock::fixed(NOW_MS, Calendar::default());
         kizuna_feature_threads::set_clock(threads, cx);
         kizuna_feature_threads::init(cx);
+        let channels = kizuna_feature_channels::Clock::fixed(NOW_MS, Calendar::default());
+        kizuna_feature_channels::set_clock(channels, cx);
     });
 }
 

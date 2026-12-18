@@ -18,7 +18,7 @@ use crate::workspaces::create::{self, CreateAccess, CreateForm, JoinForm, NewWor
 use crate::workspaces::menu::{self, WorkspaceMenuArgs, WorkspaceMenuModel};
 use crate::{Memo, Refresh};
 
-pub(super) fn workspace(name: &str, kind: WorkspaceKind) -> Workspace {
+pub(crate) fn workspace(name: &str, kind: WorkspaceKind) -> Workspace {
     Workspace {
         id: id(name),
         slug: name.into(),

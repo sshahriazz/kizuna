@@ -2,25 +2,30 @@
 //! crate docs' rules, each followed here).
 //!
 //! - **Topics:** [`Topic::Channels`] of the workspace (the list, loading,
-//!   failure) and [`Topic::Subscriptions`] (which channel is open: the
-//!   selected row). Nothing else is read.
-//! - **Rows:** the uncategorised channels first, with no header; then each
-//!   category's header and its channels, indented (the store's order;
-//!   empty categories too). A channel whose category isn't known here is
-//!   uncategorised, as the store's `sections` has it.
+//!   failure), [`Topic::Subscriptions`] (which channel is open: the
+//!   selected row) and [`Topic::Layout`] (the person's sections and
+//!   collapsed categories, S14). Nothing else is read.
+//! - **Rows** ([`groups`]): with personal sections (slice 5.5;
+//!   docs/design/workspace-kinds.md §4), Starred and each section with its
+//!   channels first, then a "Channels" header over the rest; then, as
+//!   without sections, the uncategorised channels (no header without
+//!   sections), then each category's header and its channels, indented
+//!   (the store's order; empty categories too). A channel whose category
+//!   isn't known here is uncategorised, as the store's `sections` has it.
+//!   Channels the person hid are left out; a collapsed category shows its
+//!   header only.
 //! - **Window:** only the rows in [`ChannelListArgs::window`] are built;
-//!   [`Rows::total`] counts them all (channels plus categories).
+//!   [`Rows::total`] counts them all.
 //!
 //! Not yet: unread and mention badges (readstate, C23; they will read each
-//! visible channel's [`Topic::Head`]), collapsed categories (a preference),
-//! and a team's joined-only list (`ChannelList::Joined`, with joining in
-//! 5.2: until then every channel shows, as the store says).
+//! visible channel's [`Topic::Head`]).
 
+pub mod groups;
 #[cfg(test)]
 mod tests;
 
 use kizuna_client_core::backend::{
-    Category, CategoryId, Channel, ChannelId, ChannelKind, WorkspaceChannels, WorkspaceId,
+    CategoryId, Channel, ChannelId, ChannelKind, SectionId, WorkspaceChannels, WorkspaceId,
 };
 use kizuna_client_engine::{Engine, Topic};
 
@@ -71,17 +76,33 @@ pub struct Note {
     pub retry: bool,
 }
 
-/// A category's header.
+/// What a header heads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Group {
+    /// A category of the workspace's (it collapses).
+    Category(CategoryId),
+    /// The person's Starred section.
+    Starred,
+    /// One of the person's own sections (renamed and removed from its
+    /// menu).
+    Section(SectionId),
+    /// The channels in no section, when there are sections.
+    Channels,
+}
+
+/// A category's or section's header.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CategoryRow {
-    pub id: CategoryId,
-    /// Its name, as the server has it.
+    pub group: Group,
+    /// Its name, as the server or the person has it.
     pub label: String,
     /// How many channels it holds (all of them, in view or not).
     pub channels: usize,
     /// The list's first row (no gap above it).
     pub first: bool,
-    /// "Design, category, 3 channels".
+    /// Collapsed: its channels aren't rows (a category's, synced).
+    pub collapsed: bool,
+    /// "Design, category, 3 channels", "Starred, section, 2 channels".
     pub a11y_label: String,
 }
 
@@ -140,7 +161,11 @@ impl ViewModel for ChannelListModel {
     type Args = ChannelListArgs;
 
     fn topics(_engine: &Engine, args: &Self::Args) -> Vec<Topic> {
-        vec![Topic::Channels(args.workspace), Topic::Subscriptions]
+        vec![
+            Topic::Channels(args.workspace),
+            Topic::Subscriptions,
+            Topic::Layout,
+        ]
     }
 
     fn build(engine: &Engine, args: &Self::Args) -> Self {
@@ -157,7 +182,10 @@ impl ViewModel for ChannelListModel {
         };
         let note = note_for(state, list, error);
         let open = engine.messages().open();
-        let rows = list.map_or_else(Rows::default, |list| rows_in(list, args.window, open));
+        let layout = engine.layout().layout();
+        let rows = list.map_or_else(Rows::default, |list| {
+            groups::rows_in(list, layout, args.window, open)
+        });
         let a11y_summary = match (&note, list) {
             (None, Some(list)) => summary(list),
             (Some(note), _) => note.text.clone(),
@@ -209,82 +237,8 @@ fn note_for(
     }
 }
 
-/// The rows of `window`, `open` selected. Every row is walked past, but
-/// only those in the window are built.
-fn rows_in(
-    list: &WorkspaceChannels,
-    window: Window,
-    open: Option<ChannelId>,
-) -> Rows<ChannelListRow> {
-    // Each channel is uncategorised or in exactly one known category.
-    let total = list.channels.len().saturating_add(list.categories.len());
-    let known = |c: &Channel| c.category_id.is_some_and(|id| list.category(id).is_some());
-    let loose = list
-        .channels
-        .iter()
-        .filter(move |c| !known(c))
-        .enumerate()
-        .map(move |(i, c)| Source::Channel(c, false, i == 0));
-    let grouped = list.categories.iter().flat_map(move |category| {
-        let inside = move || {
-            list.channels
-                .iter()
-                .filter(move |c| c.category_id == Some(category.id))
-        };
-        std::iter::once(Source::Category(category, inside().count())).chain(
-            inside()
-                .enumerate()
-                .map(|(i, c)| Source::Channel(c, true, i == 0)),
-        )
-    });
-    Rows::collect(window, total, loose.chain(grouped), |index, source| {
-        source.row(index == 0, open)
-    })
-}
-
-/// A row before it is built (borrowed from the store; never leaves here).
-enum Source<'a> {
-    /// A category and how many channels it holds.
-    Category(&'a Category, usize),
-    /// A channel, whether it is indented, and whether it is first in its
-    /// group.
-    Channel(&'a Channel, bool, bool),
-}
-
-impl Source<'_> {
-    fn row(self, first: bool, open: Option<ChannelId>) -> ChannelListRow {
-        match self {
-            Self::Category(category, channels) => ChannelListRow::Category(CategoryRow {
-                id: category.id,
-                label: category.name.clone(),
-                channels,
-                first,
-                a11y_label: format!(
-                    "{}, category, {}",
-                    category.name,
-                    count(channels, "channel", "channels")
-                ),
-            }),
-            Self::Channel(channel, indented, first_in_group) => {
-                let read_only = !channel.can_post;
-                ChannelListRow::Channel(ChannelRow {
-                    id: channel.id,
-                    label: channel.name.clone(),
-                    glyph: glyph(channel),
-                    selected: open == Some(channel.id),
-                    private: channel.is_private,
-                    read_only,
-                    indented,
-                    first_in_group,
-                    a11y_label: channel_a11y(channel, read_only),
-                })
-            }
-        }
-    }
-}
-
 /// What the channel's icon stands for.
-fn glyph(channel: &Channel) -> Glyph {
+pub(crate) fn glyph(channel: &Channel) -> Glyph {
     match channel.kind {
         ChannelKind::Text if channel.is_private => Glyph::PrivateChannel,
         ChannelKind::Text => Glyph::TextChannel,
@@ -294,7 +248,7 @@ fn glyph(channel: &Channel) -> Glyph {
 }
 
 /// "general, private text channel, read only".
-fn channel_a11y(channel: &Channel, read_only: bool) -> String {
+pub(crate) fn channel_a11y(channel: &Channel, read_only: bool) -> String {
     let kind = match channel.kind {
         ChannelKind::Text => "text channel",
         ChannelKind::Announcement => "announcement channel",
@@ -315,6 +269,6 @@ fn summary(list: &WorkspaceChannels) -> String {
 }
 
 /// "1 channel", "3 channels".
-fn count(n: usize, one: &str, many: &str) -> String {
+pub(crate) fn count(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }

@@ -9,6 +9,7 @@ Window "Kizuna"
       Button "acme: workspace menu" · collapsed · focusable
     Button "Inbox, 2" · selected · focusable
     Button "Threads" · focusable
+    Button "Saved" · focusable
     Tree "Channels"
       TreeItem "general" · level 1 · focusable
       TreeItem "design" · level 1 · focusable

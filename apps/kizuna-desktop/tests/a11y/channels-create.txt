@@ -1,0 +1,22 @@
+Dialog "Create a channel" · focusable
+  Button "Close" · keys Escape · focusable
+  TabList "Create"
+    Tab "Channel" · selected · 1 of 2 · focusable
+    Tab "Category" · 2 of 2 · focusable
+  TabPanel "Channel"
+    TextInput "Channel name" · focusable
+      TextRun ""
+    List "Name rules"
+      ListItem "Lowercase letters, digits and hyphens: not met" · 1 of 3
+      ListItem "80 characters or fewer: not met" · 2 of 3
+      ListItem "Not used by another channel: not met" · 3 of 3
+    TextInput "Topic" · focusable
+      TextRun ""
+    RadioGroup "Type"
+      RadioButton "Text" · toggled true · 1 of 3 · focusable
+      RadioButton "Forum" · toggled false · 2 of 3 · focusable
+      RadioButton "Announcement" · toggled false · 3 of 3 · focusable
+    Label "Only text channels can be created for now."
+    Switch "Private channel" · toggled false · focusable
+  Button "Cancel" · focusable
+  Button "Create" · focusable

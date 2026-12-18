@@ -113,6 +113,7 @@
 pub mod body;
 pub mod channel;
 pub mod channel_list;
+pub mod channels;
 pub mod composer;
 pub mod dms;
 pub mod inbox;

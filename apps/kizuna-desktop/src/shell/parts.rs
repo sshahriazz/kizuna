@@ -1,8 +1,9 @@
 //! What the shell holds, for tests and the screens to come: the composer, where the window is,
-//! the panes' sizes, the F6 region holding focus, the open channel's screen and the people
-//! host and account strip.
+//! the panes' sizes, the F6 region holding focus, the open channel's screen, the people
+//! host and account strip, and the channel dialogs and details.
 
 use gpui::{App, Entity, Window};
+use kizuna_feature_channels::{ChannelDialogs, DetailsPanel};
 use kizuna_feature_composer::ComposerView;
 use kizuna_feature_messaging::ChannelScreen;
 use kizuna_feature_people::{AccountStrip, PeopleHost};
@@ -51,5 +52,17 @@ impl Shell {
     #[must_use]
     pub fn account_strip(&self, cx: &App) -> Entity<AccountStrip> {
         self.sidebar_rows.read(cx).strip().clone()
+    }
+
+    /// The channel dialogs (tests).
+    #[must_use]
+    pub const fn channel_dialogs(&self) -> &Entity<ChannelDialogs> {
+        &self.channels
+    }
+
+    /// The open channel's details, under the right panel's header (tests).
+    #[must_use]
+    pub const fn channel_details(&self) -> &Entity<DetailsPanel> {
+        &self.channel_details
     }
 }

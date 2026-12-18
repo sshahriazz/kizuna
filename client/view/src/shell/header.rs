@@ -2,7 +2,9 @@
 //! the open channel's kind, name and topic, and how many members see it.
 //!
 //! - **Topics:** [`Topic::Channels`] of the channel's workspace (the
-//!   channel as the list has it). Nothing else is read.
+//!   channel as the list has it) and [`Topic::Head`] of the channel (how
+//!   many messages are pinned: the Pins button's count, S14). Nothing else
+//!   is read.
 //!
 //! Not yet: the members button's three faces (the member list, S11).
 
@@ -31,6 +33,10 @@ pub struct HeaderChannel {
     pub members: u32,
     /// "Members, 12".
     pub members_label: String,
+    /// How many messages are pinned (its head's).
+    pub pins: u32,
+    /// "Pinned messages, 4" ("Pinned messages" with none).
+    pub pins_label: String,
 }
 
 /// The channel header: the channel, once its workspace's list has it.
@@ -49,10 +55,11 @@ impl ViewModel for ChannelHeaderModel {
     type Args = ChannelHeaderArgs;
 
     fn topics(_engine: &Engine, args: &Self::Args) -> Vec<Topic> {
-        vec![Topic::Channels(args.workspace)]
+        vec![Topic::Channels(args.workspace), Topic::Head(args.channel)]
     }
 
     fn build(engine: &Engine, args: &Self::Args) -> Self {
+        let pins = engine.messages().pin_count(args.channel);
         let channel = engine
             .channels()
             .get(args.workspace)
@@ -69,6 +76,8 @@ impl ViewModel for ChannelHeaderModel {
                 topic: c.topic.clone(),
                 members: c.member_count,
                 members_label: members_label(c.member_count),
+                pins,
+                pins_label: crate::channels::words::pins_label(pins),
             });
         Self { channel }
     }

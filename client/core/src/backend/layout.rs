@@ -11,6 +11,10 @@
 use std::ops::Deref;
 
 use kizuna_contract_identity::preferences as wire;
+use kizuna_contract_identity::sections;
+pub use kizuna_contract_identity::sections::SidebarSection;
+
+use super::{CategoryId, ChannelId, Id, WorkspaceId};
 
 pub use wire::{BAD_CATEGORY, BAD_WIDTH, PANEL_MAX, PANEL_MIN, SIDEBAR_MAX, SIDEBAR_MIN};
 
@@ -87,6 +91,122 @@ impl LayoutPatch {
             ..wire::UpdateLayout::default()
         })
     }
+
+    /// A patch collapsing the categories `collapse` and expanding
+    /// `expand` (by id, so two devices don't undo each other), and nothing
+    /// else.
+    #[must_use]
+    pub fn categories(collapse: &[CategoryId], expand: &[CategoryId]) -> Self {
+        Self(wire::UpdateLayout {
+            collapse_categories: collapse.iter().map(|id| id.to_wire()).collect(),
+            expand_categories: expand.iter().map(|id| id.to_wire()).collect(),
+            ..wire::UpdateLayout::default()
+        })
+    }
+
+    /// A patch making the personal section changes `edits`, in order
+    /// (slice 5.5), and nothing else.
+    #[must_use]
+    pub fn sections(edits: &[SectionEdit]) -> Self {
+        Self(wire::UpdateLayout {
+            sections: edits.iter().map(SectionEdit::to_wire).collect(),
+            ..wire::UpdateLayout::default()
+        })
+    }
+}
+
+/// What marks a personal sidebar section's id (slice 5.5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SectionMark {}
+
+/// A personal sidebar section's id, made by the app (a UUIDv7); a
+/// workspace's Starred section's is the workspace's.
+pub type SectionId = Id<SectionMark>;
+
+/// One change to the person's sidebar sections (the contract's
+/// `SectionChange`, slice 5.5), as the apps make it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SectionEdit {
+    /// A new section `name` (checked by the contract) at the end of
+    /// `workspace`'s.
+    Add {
+        id: SectionId,
+        workspace: WorkspaceId,
+        name: String,
+    },
+    Rename {
+        id: SectionId,
+        name: String,
+    },
+    /// The section goes; its channels go back to their usual places.
+    Remove {
+        id: SectionId,
+    },
+    /// `channel` into `workspace`'s Starred section (`on`), or out of it
+    /// into no section.
+    Star {
+        workspace: WorkspaceId,
+        channel: ChannelId,
+        on: bool,
+    },
+    /// `channel` to the end of `section`, or out of every section
+    /// (`None`).
+    Place {
+        workspace: WorkspaceId,
+        channel: ChannelId,
+        section: Option<SectionId>,
+    },
+}
+
+impl SectionEdit {
+    fn to_wire(&self) -> sections::SectionChange {
+        let place = |workspace: &WorkspaceId, channel: &ChannelId, section, starred| {
+            sections::Change::Place(sections::PlaceChannel {
+                workspace_id: workspace.to_wire(),
+                channel_id: channel.to_wire(),
+                section_id: section,
+                starred,
+                // Past the end: last.
+                position: u32::MAX,
+            })
+        };
+        let change = match self {
+            Self::Add {
+                id,
+                workspace,
+                name,
+            } => sections::Change::Add(sections::SidebarSection {
+                id: id.to_wire(),
+                workspace_id: workspace.to_wire(),
+                name: name.clone(),
+                starred: false,
+                channel_ids: Vec::new(),
+            }),
+            Self::Rename { id, name } => sections::Change::Rename(sections::RenameSection {
+                id: id.to_wire(),
+                name: name.clone(),
+            }),
+            Self::Remove { id } => sections::Change::Remove(id.to_wire()),
+            Self::Star {
+                workspace,
+                channel,
+                on,
+            } => place(workspace, channel, Vec::new(), *on),
+            Self::Place {
+                workspace,
+                channel,
+                section,
+            } => place(
+                workspace,
+                channel,
+                section.map(|s| s.to_wire()).unwrap_or_default(),
+                false,
+            ),
+        };
+        sections::SectionChange {
+            change: Some(change),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -134,5 +254,72 @@ mod tests {
             ..PanesPatch::default()
         });
         assert_eq!(layout.apply(&wide), Err(BAD_WIDTH), "the contract's ranges");
+    }
+
+    #[test]
+    fn category_and_section_patches_apply_by_the_contract_s_rules() {
+        let ws: WorkspaceId = Id::from_u128(1);
+        let (general, design): (ChannelId, ChannelId) = (Id::from_u128(2), Id::from_u128(3));
+        let talk: CategoryId = Id::from_u128(4);
+        let mine: SectionId = Id::from_u128(5);
+        let mut layout = LayoutState::default();
+        let collapse = LayoutPatch::categories(&[talk], &[]);
+        assert_eq!(layout.apply(&collapse), Ok(true));
+        assert_eq!(layout.collapsed_category_ids, vec![talk.to_wire()]);
+        let expand = LayoutPatch::categories(&[], &[talk]);
+        assert_eq!(layout.apply(&expand), Ok(true));
+        assert!(layout.collapsed_category_ids.is_empty());
+        let edits = [
+            SectionEdit::Star {
+                workspace: ws,
+                channel: general,
+                on: true,
+            },
+            SectionEdit::Add {
+                id: mine,
+                workspace: ws,
+                name: "Projects".into(),
+            },
+            SectionEdit::Place {
+                workspace: ws,
+                channel: design,
+                section: Some(mine),
+            },
+        ];
+        assert_eq!(layout.apply(&LayoutPatch::sections(&edits)), Ok(true));
+        let shown: Vec<(&str, bool, usize)> = layout
+            .sections
+            .iter()
+            .map(|s| (s.name.as_str(), s.starred, s.channel_ids.len()))
+            .collect();
+        assert_eq!(shown.len(), 2, "Starred, then Projects: {shown:?}");
+        assert_eq!(
+            layout.sections[0].id,
+            ws.to_wire(),
+            "Starred's id is the workspace's"
+        );
+        assert_eq!(layout.sections[1].channel_ids, vec![design.to_wire()]);
+        let rename = [SectionEdit::Rename {
+            id: mine,
+            name: "Work".into(),
+        }];
+        assert_eq!(layout.apply(&LayoutPatch::sections(&rename)), Ok(true));
+        assert_eq!(layout.sections[1].name, "Work");
+        let out = [
+            SectionEdit::Star {
+                workspace: ws,
+                channel: general,
+                on: false,
+            },
+            SectionEdit::Remove { id: mine },
+        ];
+        assert_eq!(layout.apply(&LayoutPatch::sections(&out)), Ok(true));
+        assert!(
+            layout
+                .sections
+                .iter()
+                .all(|s| s.channel_ids.is_empty() && s.id != mine.to_wire()),
+            "unstarred and removed"
+        );
     }
 }

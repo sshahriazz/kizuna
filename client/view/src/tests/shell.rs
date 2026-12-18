@@ -124,7 +124,7 @@ fn the_header_names_the_channel_once_its_list_has_it() {
             .stamp()
             .topics()
             .collect::<Vec<_>>(),
-        [Topic::Channels(ws())]
+        [Topic::Channels(ws()), Topic::Head(args.channel)]
     );
 }
 

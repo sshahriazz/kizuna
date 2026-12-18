@@ -30,7 +30,7 @@ mod leave;
 mod new_workspace;
 mod words;
 
-pub use head::SidebarHead;
+pub use head::{HeadEvent, SidebarHead};
 pub use new_workspace::{NewWorkspaceEvent, NewWorkspaceScreen};
 
 /// Each view's name in the render counts (`kizuna_session::rendered`).

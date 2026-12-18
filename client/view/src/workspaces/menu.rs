@@ -13,6 +13,9 @@
 //!   dialog).
 //! - **The owner can't leave** (they transfer ownership first): Leave
 //!   workspace is disabled with the contract's words.
+//! - **Create channel and Create category** (S14) follow the channel
+//!   list's rights ([`Topic::Channels`] of the open workspace): disabled
+//!   with the server's words without them, and until the list is in.
 
 use kizuna_client_core::backend::directory::limits::OWNER_STAYS;
 use kizuna_client_core::backend::{Allowed, WorkspaceId, WorkspaceKind};
@@ -33,15 +36,12 @@ pub const MENU: &str = "Workspace menu";
 pub const INVITE: &str = "Invite people";
 pub const CREATE_CHANNEL: &str = "Create channel";
 pub const CREATE_CATEGORY: &str = "Create category";
+pub const BROWSE: &str = "Browse channels";
 pub const SETTINGS: &str = "Workspace settings";
 pub const NOTIFICATIONS: &str = "Notification settings";
 pub const LEAVE: &str = "Leave workspace";
 
 /// Why the items whose screens aren't built yet are disabled.
-/// Not in docs/04 yet.
-pub const CREATE_CHANNEL_SOON: &str = "Creating channels here is coming soon.";
-/// Not in docs/04 yet.
-pub const CREATE_CATEGORY_SOON: &str = "Creating categories here is coming soon.";
 /// Not in docs/04 yet.
 pub const SETTINGS_SOON: &str = "Workspace settings are coming soon.";
 /// Not in docs/04 yet.
@@ -105,6 +105,8 @@ pub struct WorkspaceMenuModel {
     /// The head's name as a menu button ([`menu_label`]).
     pub a11y_label: String,
     pub invite: MenuAction,
+    pub create_channel: MenuAction,
+    pub create_category: MenuAction,
     pub leave: MenuAction,
     /// You own it (so you can't leave it).
     pub owner: bool,
@@ -129,6 +131,7 @@ impl ViewModel for WorkspaceMenuModel {
     fn topics(_engine: &Engine, args: &Self::Args) -> Vec<Topic> {
         let mut topics = vec![Topic::Workspaces, Topic::People, Topic::Connection];
         topics.extend(args.workspace.map(Topic::Access));
+        topics.extend(args.workspace.map(Topic::Channels));
         topics
     }
 
@@ -141,6 +144,8 @@ impl ViewModel for WorkspaceMenuModel {
                 kind: None,
                 a11y_label: MENU.to_owned(),
                 invite: MenuAction::allowed(),
+                create_channel: MenuAction::allowed(),
+                create_category: MenuAction::allowed(),
                 leave: MenuAction::allowed(),
                 owner: false,
                 ask_permissions: false,
@@ -160,7 +165,16 @@ impl ViewModel for WorkspaceMenuModel {
         } else {
             MenuAction::allowed()
         };
+        let [channel, category] = crate::channels::create::may_create(
+            engine.channels().get(workspace.id),
+        )
+        .map(|(may, why)| MenuAction {
+            enabled: may,
+            reason: why.map(str::to_owned),
+        });
         Self {
+            create_channel: channel,
+            create_category: category,
             workspace: Some(workspace.id),
             name: workspace.name.clone(),
             kind: Some(workspace.kind),

@@ -41,6 +41,8 @@ kizuna-feature-inbox.workspace = true
 kizuna-feature-workspaces.workspace = true
 # People: the account strip, profiles, custom status, the member list (S11).
 kizuna-feature-people.workspace = true
+# Channels, live: create, browse, details, sections, pins, saved and scheduled (S14).
+kizuna-feature-channels.workspace = true
 # The threads inbox and a thread in the right panel (S9).
 kizuna-feature-threads.workspace = true
 kizuna-notices.workspace = true

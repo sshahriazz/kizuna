@@ -1,0 +1,9 @@
+Main "Conversation" · focusable
+  Heading "Saved" · level 1
+  TabList "Saved items"
+    Tab "Saved" · selected · 1 of 3 · focusable
+    Tab "Completed" · 2 of 3 · focusable
+    Tab "Scheduled" · 3 of 3 · focusable
+  TabPanel "Saved"
+    Heading "Nothing saved yet." · level 2
+    Label "Saving from a message's actions is coming soon."

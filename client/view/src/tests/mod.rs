@@ -11,7 +11,7 @@ mod people;
 mod rules;
 mod shell;
 mod window;
-mod workspaces;
+pub(crate) mod workspaces;
 
 use std::cell::RefCell;
 use std::collections::VecDeque;

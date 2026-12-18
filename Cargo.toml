@@ -63,6 +63,7 @@ kizuna-feature-composer = { path = "features/composer" }
 kizuna-feature-inbox = { path = "features/inbox" }
 kizuna-feature-workspaces = { path = "features/workspaces" }
 kizuna-feature-people = { path = "features/people" }
+kizuna-feature-channels = { path = "features/channels" }
 kizuna-feature-threads = { path = "features/threads" }
 
 # ── rich text (ADR 026): proven crates under our editor, no home-grown document core.

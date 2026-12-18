@@ -1,0 +1,24 @@
+[package]
+name = "kizuna-feature-channels"
+description = "Kizuna's channels, live (S14): create a channel or a category, the channel browser (join, leave, hide), a channel's details and settings (edit, archive), personal sidebar sections and collapsed categories, the pins panel, and the Saved screen with scheduled messages. Logic in kizuna-client-view; the host wires the sidebar, the header and the right panel."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+# Channel, layout and saved types; section changes (LayoutPatch, SectionEdit).
+kizuna-client-core.workspace = true
+# The intents the screens send (browse, join, pin, save, schedule).
+kizuna-client-engine.workspace = true
+# The channel view models and words (client/view's channels).
+kizuna-client-view.workspace = true
+# The engine driven from GPUI: topics, intents, feeds.
+kizuna-session.workspace = true
+kizuna-ui-kit.workspace = true
+# A new personal section's id (a UUIDv7, made here: the contract's sections are the app's).
+uuid.workspace = true
+
+[lints]
+workspace = true

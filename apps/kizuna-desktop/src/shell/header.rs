@@ -1,8 +1,9 @@
 //! The main pane's header (docs/04 §9.5 "Channel header"): the open channel's glyph, name and
 //! topic, then its actions: Members (with the count), which shows or hides the member list in
-//! the right panel (S11), Pinned messages and Call, each "coming soon" until its screen is built
-//! (§9.8: shown, disabled, its tooltip saying what it will do), Notifications (S10: the
-//! channel's level menu, its own view), and Details, which shows or hides the right panel (⌘.).
+//! the right panel (S11), Pinned messages (with the count), which shows or hides the pins panel
+//! there (S14), Notifications (S10: the channel's level menu, its own view), Call, "coming soon"
+//! (§9.8: shown, disabled, its tooltip saying what it will do), and Details, which shows or
+//! hides the right panel (⌘.).
 //! An open DM's header is the DM feature's (S8), with the same Details. A place that isn't a
 //! conversation (the Inbox, say) is titled with its name.
 //!
@@ -39,6 +40,9 @@ pub struct Header {
     /// Whether the right panel shows the member list (the Members button's state).
     members_open: bool,
     members: FocusHandle,
+    /// Whether the right panel shows the pins (the Pinned messages button's state).
+    pins_open: bool,
+    pins: FocusHandle,
     _nav: Subscription,
 }
 
@@ -81,6 +85,8 @@ impl Header {
             notifications,
             members_open: false,
             members: cx.focus_handle().tab_stop(true),
+            pins_open: false,
+            pins: cx.focus_handle().tab_stop(true),
             _nav: observing,
         };
         header.follow(cx);
@@ -99,6 +105,14 @@ impl Header {
     pub fn set_members_open(&mut self, open: bool, cx: &mut Context<Self>) {
         if self.members_open != open {
             self.members_open = open;
+            cx.notify();
+        }
+    }
+
+    /// Whether the right panel shows the pins (the Pinned messages button's state).
+    pub fn set_pins_open(&mut self, open: bool, cx: &mut Context<Self>) {
+        if self.pins_open != open {
+            self.pins_open = open;
             cx.notify();
         }
     }
@@ -141,7 +155,7 @@ impl Header {
         }
     }
 
-    /// The channel's actions; Pinned messages and Call are coming soon.
+    /// The channel's actions; Call is coming soon.
     fn actions(&self, channel: &HeaderChannel) -> Vec<AnyElement> {
         let soon = |id: &'static str, glyph: Icon, label: SharedString, reason: &'static str| {
             icon_button(id, glyph, label)
@@ -155,12 +169,13 @@ impl Header {
                 .focusable(&self.members)
                 .on_click(|_, window, cx| window.dispatch_action(Box::new(ToggleMembers), cx))
                 .into_any_element(),
-            soon(
-                "header-pins",
-                Icon::Pin,
-                "Pinned messages".into(),
-                "Pinned messages are coming soon.",
-            ),
+            icon_button("header-pins", Icon::Pin, channel.pins_label.clone())
+                .toggle_state(self.pins_open)
+                .focusable(&self.pins)
+                .on_click(|_, window, cx| {
+                    window.dispatch_action(Box::new(kizuna_feature_channels::TogglePins), cx);
+                })
+                .into_any_element(),
             self.notifications.clone().into_any_element(),
             soon(
                 "header-call",

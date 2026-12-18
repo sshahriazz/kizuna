@@ -18,6 +18,10 @@ pub enum Place {
     Dm(ChannelId),
     Inbox,
     Threads,
+    /// Saved messages and scheduled ones (S14).
+    Saved,
+    /// The open workspace's channel browser (S14).
+    BrowseChannels,
     DirectMessages,
     Discover,
     /// Create a workspace (or join one).
@@ -34,6 +38,8 @@ impl Place {
             Self::Dm(_) => "Direct message",
             Self::Inbox => "Inbox",
             Self::Threads => "Threads",
+            Self::Saved => "Saved",
+            Self::BrowseChannels => "Browse channels",
             Self::DirectMessages => "Direct messages",
             Self::Discover => "Discover communities",
             Self::NewWorkspace => "Create a workspace",
@@ -48,19 +54,23 @@ impl Place {
     /// - this sentence (Discover's);
     /// - the main pane's "Open a channel to read its messages here." while no channel is
     ///   open (`main_pane::NO_CHANNEL`);
-    /// - the header's reasons: "Pinned messages are coming soon." (only "Voice calls are coming
-    ///   soon." is docs/04's), and its "Pinned messages", "Call" and "Details" labels;
-    /// - the right panel's "Channel details are coming soon: its topic, members, pinned
-    ///   messages and files." and "Close details";
+    /// - the header's "Call" and "Details" labels (its reason, "Voice calls are coming soon.",
+    ///   is docs/04's);
+    /// - the right panel's "Close details";
     /// - the landmarks' names "Sidebar" and "Conversation", the splitters' "Sidebar width" and
     ///   "Details width", and the rail's "<the error>. Try again".
     #[must_use]
     pub const fn coming_soon(self) -> Option<&'static str> {
         match self {
             // S9: Threads is the threads inbox.
-            Self::Channel(_) | Self::Dm(_) | Self::DirectMessages | Self::Inbox | Self::Threads => {
-                None
-            }
+            // S14: Saved and the browser are the channel feature's.
+            Self::Channel(_)
+            | Self::Dm(_)
+            | Self::DirectMessages
+            | Self::Inbox
+            | Self::Threads
+            | Self::Saved
+            | Self::BrowseChannels => None,
             Self::Discover => {
                 Some("Discovering communities is coming soon: find public ones to join.")
             }

@@ -1,0 +1,11 @@
+Main "Conversation" · focusable
+  Heading "Browse channels" · level 1
+  TextInput "Search channels" · focusable
+    TextRun ""
+  ListBox "Channels you can join"
+    ListBoxOption "design, public channel, 3 members, joined: All about design" · focusable
+      Button "Leave #design"
+    ListBoxOption "general, public channel, 3 members, joined: All about general" · focusable
+      Button "Leave #general"
+    ListBoxOption "random, public channel, 3 members: All about random" · focusable
+      Button "Join #random"

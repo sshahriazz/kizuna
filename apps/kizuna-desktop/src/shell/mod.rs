@@ -32,6 +32,7 @@
 
 mod actions;
 mod banner;
+mod channels;
 mod header;
 mod main_column;
 mod main_pane;
@@ -53,9 +54,10 @@ use gpui::{
     AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyUpEvent,
     MouseButton, MouseUpEvent, StyleRefinement, Subscription, WeakFocusHandle, px,
 };
+use kizuna_feature_channels::{ChannelDialogs, DetailsPanel};
 use kizuna_feature_composer::{ComposerView, WallClock};
 use kizuna_feature_dms::{DmDialogs, DmsEvent};
-use kizuna_feature_inbox::{Alerts, AlertsEvent, Focused};
+use kizuna_feature_inbox::Alerts;
 use kizuna_feature_messaging::Clock;
 use kizuna_feature_people::{Offers, PeopleHost};
 use kizuna_session::{Observed, Session, Topic, observe_topic};
@@ -112,6 +114,10 @@ pub struct Shell {
     composer: Entity<ComposerView>,
     /// The DM dialogs (new message, add people, rename, leave).
     dms: Entity<DmDialogs>,
+    /// The channel dialogs, and the open channel's details (S14).
+    channels: Entity<ChannelDialogs>,
+    channel_details: Entity<DetailsPanel>,
+    _channels: Vec<Subscription>,
     /// The do not disturb schedule's dialog, opened from the presence picker (S10's, S11).
     schedule: Slot<Dialog>,
     sidebar_splitter: FocusHandle,
@@ -156,7 +162,10 @@ impl Shell {
         });
         let place_moved = cx.observe_in(&nav, window, |shell, _, window, cx| {
             shell.follow_workspace(window, cx);
+            shell.follow_channels(window, cx);
         });
+        let (channels, channel_details, channels_asked) =
+            channels::parts(&session, &container(MAIN), window, cx);
         let rail = {
             let (session, nav, c) = (session.clone(), nav.clone(), container(RAIL));
             cx.new(|cx| rail::Rail::new(session, nav, c, cx))
@@ -166,8 +175,8 @@ impl Shell {
         });
         let sidebar_rows = {
             let (session, nav, c) = (session.clone(), nav.clone(), container(SIDEBAR));
-            let people = people.clone();
-            cx.new(|cx| sidebar::Sidebar::new(session, nav, c, people, cx))
+            let (people, dialogs) = (people.clone(), channels.clone());
+            cx.new(|cx| sidebar::Sidebar::new(session, nav, c, people, dialogs, window, cx))
         };
         let details_entry = cx.focus_handle().tab_stop(true);
         focus::name_with(
@@ -176,8 +185,12 @@ impl Shell {
             cx,
         );
         let details = {
-            let (c, close) = (container(DETAILS), details_entry.clone());
-            cx.new(|_| right_panel::RightPanel::new(c, close))
+            let (c, close, body) = (
+                container(DETAILS),
+                details_entry.clone(),
+                channel_details.clone(),
+            );
+            cx.new(|_| right_panel::RightPanel::new(c, close, body))
         };
         let shown = details.clone();
         // A pane that closes with focus in it gives it to the main pane.
@@ -211,15 +224,16 @@ impl Shell {
         };
         let main = {
             let (session, nav, people) = (session.clone(), nav.clone(), people.clone());
-            cx.new(|cx| main_pane::MainPane::new(session, nav, people, note, window, cx))
+            let dialogs = channels.clone();
+            cx.new(|cx| main_pane::MainPane::new(session, nav, people, dialogs, note, window, cx))
         };
         let forward = cx.subscribe(&main, |_, _, event: &MainEvent, cx| cx.emit(*event));
         let threads = cx.subscribe_in(
             &main,
             window,
-            |shell, _, event: &main_pane::PaneEvent, window, cx| {
-                let main_pane::PaneEvent::OpenThread(thread) = *event;
-                shell.open_thread(thread, window, cx);
+            |shell, _, event: &main_pane::PaneEvent, window, cx| match *event {
+                main_pane::PaneEvent::OpenThread(thread) => shell.open_thread(thread, window, cx),
+                main_pane::PaneEvent::Channels(asked) => shell.channels_asked(asked, window, cx),
             },
         );
         let banner = cx.new(|cx| banner::Banner::new(session.clone(), cx));
@@ -255,44 +269,11 @@ impl Shell {
             }
         });
         let panes = Panes::new(&session, cx);
-        let alerts = {
-            let (handle, nav) = (window.window_handle(), nav.downgrade());
-            let me = cx.weak_entity();
-            let focused: Focused = std::rc::Rc::new(move |cx: &App| {
-                let Some(nav) = nav.upgrade().filter(|_| cx.active_window() == Some(handle)) else {
-                    return Vec::new();
-                };
-                let mut open = match nav.read(cx).place() {
-                    Some(Place::Channel(channel) | Place::Dm(channel)) => vec![channel],
-                    _ => Vec::new(),
-                };
-                // A thread open beside it is in view too (S9).
-                open.extend(
-                    me.upgrade()
-                        .and_then(|shell| shell.read(cx).open_thread_channel(cx)),
-                );
-                open
-            });
-            let session = session.clone();
-            cx.new(|cx| Alerts::new(session, focused, cx))
-        };
-        let alerted = cx.subscribe_in(&alerts, window, |shell, _, event, window, cx| {
-            let AlertsEvent::Open(target) = *event;
-            window.activate_window();
-            shell.nav.update(cx, |nav, cx| match target {
-                Some(target) => nav.open_target(target, cx),
-                None => nav.open(Place::Inbox, cx),
-            });
-            // In a thread: the thread too, in the right panel (S9).
-            let thread = target.and_then(|t| main_pane::thread_of(t, &shell.session, cx));
-            if let Some(thread) = thread {
-                shell.open_thread(thread, window, cx);
-            }
-        });
+        let (alerts, alerted) = actions::alerts(&session, &nav, window, cx);
         let entry = composer.read(cx).focus_handle(cx);
         regions.set_entry(COMPOSER, &entry);
         regions.set_entry(DETAILS, &details_entry);
-        let shell = Self {
+        let mut shell = Self {
             session,
             root: cx.focus_handle(),
             regions,
@@ -312,6 +293,9 @@ impl Shell {
             status_bar,
             composer,
             dms,
+            channels,
+            channel_details,
+            _channels: channels_asked,
             schedule,
             sidebar_splitter: cx.focus_handle().tab_stop(true),
             right_splitter: cx.focus_handle().tab_stop(true),
@@ -330,6 +314,7 @@ impl Shell {
         };
         shell.follow_right(cx);
         shell.follow_channel(cx);
+        shell.follow_channels(window, cx);
         shell
     }
 
@@ -381,6 +366,8 @@ impl Render for Shell {
             .on_action(cx.listener(Self::toggle_members))
             .on_action(cx.listener(Self::dismiss))
             .on_action(cx.listener(Self::show_threads))
+            .on_action(cx.listener(Self::toggle_pins))
+            .on_action(cx.listener(Self::show_details))
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|shell, _: &MouseUpEvent, _, cx| shell.save(cx)),
@@ -490,6 +477,7 @@ impl Render for Shell {
                 window,
             ))
             .child(self.dms.clone())
+            .child(self.channels.clone())
             // The profile popover and the status editor, over everything.
             .child(self.people.clone())
             .children(self.schedule.render())
