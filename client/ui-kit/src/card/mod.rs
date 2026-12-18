@@ -30,6 +30,7 @@ use gpui::{
     Window, div,
 };
 
+pub(crate) use surface::raised;
 pub use surface::{Surface, SurfaceKind, panel, well};
 
 use crate::press::{Layers, Paint, Press, Shadow};

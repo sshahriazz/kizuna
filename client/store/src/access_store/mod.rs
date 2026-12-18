@@ -158,6 +158,18 @@ impl Access {
             .map_or(&[], Vec::as_slice)
     }
 
+    /// The roles `person` was last given in `workspace`, if any came (here
+    /// or pushed): unlike [`Self::held`], `None` tells "not heard" from
+    /// "none" (S18's member list, which falls back to the page's).
+    #[must_use]
+    pub fn held_known(&self, workspace: WorkspaceId, person: PersonId) -> Option<&[HeldRole]> {
+        self.places
+            .get(&workspace)?
+            .held
+            .get(&person)
+            .map(Vec::as_slice)
+    }
+
     /// The most senior of `held` that isn't the base role, by `workspace`'s
     /// roles once loaded (the catalog's `member_top_role`).
     #[must_use]

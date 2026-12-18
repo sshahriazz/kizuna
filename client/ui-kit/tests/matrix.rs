@@ -207,3 +207,23 @@ fn the_keys_move_and_toggle_and_the_owner_is_locked(cx: &mut TestAppContext) {
     let granted = view.read_with(cx, |b, cx| b.matrix.read(cx).is_granted(1, 1));
     assert!(granted);
 }
+
+#[gpui::test]
+fn a_box_locked_alone_refuses_and_its_neighbours_dont(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let matrix = view.read_with(cx, |b, _| b.matrix.clone());
+    cx.update(|_, cx| matrix.update(cx, |m, cx| m.set_locked(0, 1, true, cx)));
+    settle(cx);
+    assert!(view.read_with(cx, |_, cx| matrix.read(cx).is_locked(0, 1)));
+    press(cx, "tab right space");
+    assert_eq!(current(cx).as_deref(), Some("See channels, Admin"));
+    assert!(events(&view, cx).is_empty(), "the locked box refuses");
+    press(cx, "down space");
+    assert_eq!(events(&view, cx), vec![toggled(1, 1, true)]);
+    cx.update(|_, cx| matrix.update(cx, |m, cx| m.set_locked(0, 1, false, cx)));
+    press(cx, "up space");
+    assert_eq!(
+        events(&view, cx),
+        vec![toggled(1, 1, true), toggled(0, 1, true)]
+    );
+}

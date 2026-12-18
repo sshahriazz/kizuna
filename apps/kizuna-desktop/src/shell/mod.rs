@@ -32,10 +32,12 @@
 //! ([`kizuna_ui_kit::a11y::cached`]): GPUI keeps a reused cached view's nodes out of the tree.
 
 mod actions;
+mod admin;
 mod banner;
 mod channels;
 mod forum;
 mod header;
+mod joining;
 mod main_column;
 mod main_pane;
 pub mod names;
@@ -79,19 +81,7 @@ use self::panes::Panes;
 use crate::main_view::MainEvent;
 
 use names::{COMPOSER, DETAILS, MAIN, RAIL, SIDEBAR};
-
-/// The kit's tone for a view model's.
-const fn tone(tone: kizuna_client_view::Tone) -> Tone {
-    use kizuna_client_view::Tone as T;
-    match tone {
-        T::Neutral => Tone::Neutral,
-        T::Accent => Tone::Accent,
-        T::Success => Tone::Success,
-        T::Warning => Tone::Warning,
-        T::Danger => Tone::Danger,
-        T::Info => Tone::Info,
-    }
-}
+use parts::tone;
 
 pub struct Shell {
     session: Entity<Session>,
@@ -132,6 +122,8 @@ pub struct Shell {
     settings: settings::Open,
     sidebar_splitter: FocusHandle,
     right_splitter: FocusHandle,
+    /// A workspace's settings, open in place of the sidebar and the main pane (S18).
+    admin: Option<admin::Open>,
     /// The OS notifications this window answers.
     _alerts: Entity<Alerts>,
     _layout: Observed,
@@ -172,6 +164,7 @@ impl Shell {
         let place_moved = cx.observe_in(&nav, window, |shell, _, window, cx| {
             shell.follow_workspace(window, cx);
             shell.follow_channels(window, cx);
+            shell.follow_admin(window, cx);
         });
         let (channels, channel_details, channels_asked) =
             channels::parts(&session, &container(MAIN), window, cx);
@@ -310,6 +303,7 @@ impl Shell {
             settings: settings::Open::default(),
             sidebar_splitter: cx.focus_handle().tab_stop(true),
             right_splitter: cx.focus_handle().tab_stop(true),
+            admin: None,
             _alerts: alerts,
             _layout: layout,
             _subscriptions: [
@@ -367,8 +361,9 @@ impl Render for Shell {
         self.sidebar.update(cx, |p, _| p.set_placement(a.sidebar));
         self.right.update(cx, |p, _| p.set_placement(a.right));
         let settings = self.settings.view().cloned();
+        let covered = settings.is_some() || self.admin.is_some();
         self.regions
-            .set_revealable(SIDEBAR, settings.is_none() && !a.sidebar.is_shown());
+            .set_revealable(SIDEBAR, !covered && !a.sidebar.is_shown());
         if let Some(entry) = self.sidebar_rows.update(cx, |s, cx| s.entry(cx)) {
             self.regions.set_entry(SIDEBAR, &entry);
         }
@@ -384,6 +379,7 @@ impl Render for Shell {
             .on_action(cx.listener(Self::toggle_pins))
             .on_action(cx.listener(Self::show_details))
             .on_action(cx.listener(Self::open_settings_action))
+            .on_action(cx.listener(Self::open_admin))
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|shell, _: &MouseUpEvent, _, cx| shell.save(cx)),
@@ -404,14 +400,18 @@ impl Render for Shell {
                 StyleRefinement::default().flex_none().h_full().w(l.rail),
                 window,
             ));
-        // Settings in place of the sidebar, the main pane and the right panel (S17).
-        let row = match settings {
-            Some(settings) => row.child(a11y::cached(
+        // Settings in place of the sidebar, the main pane and the right panel (S17), over a
+        // workspace's settings (S18) if those are open too.
+        let row = match (settings, self.admin_screen()) {
+            (Some(settings), _) => row.child(a11y::cached(
                 settings,
                 StyleRefinement::default().flex_1().min_w_0().h_full(),
                 window,
             )),
-            None => self.panes(row, &a, window, cx),
+            (None, Some(screen)) => row.child(kizuna_feature_admin::AdminScreen::element(
+                &screen, window, cx,
+            )),
+            (None, None) => self.panes(row, &a, window, cx),
         };
         root.size_full()
             .flex()

@@ -4,7 +4,8 @@
 //! keyboard, `ring-focus`; ← → ↑ ↓ move it, Home and End to the row's ends, Ctrl+Home and
 //! Ctrl+End (⌘↑ and ⌘↓) to the corners, and Space or Enter toggle it (v1, as built). A role
 //! that can't be changed (the owner's) carries `lock` in its header and its boxes are disabled,
-//! still read by the cursor. Screen readers hear a grid of rows: a row header naming the
+//! still read by the cursor; so is a single box locked with [`PermissionMatrix::set_locked`]
+//! (a permission the person can't share). Screen readers hear a grid of rows: a row header naming the
 //! permission, then a cell per role holding a checkbox named "Manage channels, Admin".
 
 mod preview;
@@ -76,6 +77,8 @@ pub struct PermissionMatrix {
     roles: Vec<MatrixRole>,
     /// By permission, then role.
     granted: Vec<bool>,
+    /// Boxes locked one by one, by permission, then role.
+    locked: Vec<bool>,
     focus: FocusHandle,
     cursor: MatrixCursor,
 }
@@ -100,6 +103,7 @@ impl PermissionMatrix {
         let granted = vec![false; permissions.len() * roles.len()];
         Self {
             label: label.into(),
+            locked: granted.clone(),
             permissions,
             roles,
             granted,
@@ -148,15 +152,43 @@ impl PermissionMatrix {
         }
     }
 
+    /// Locks or unlocks one box (`role`'s `permission`): disabled, still read by the cursor.
+    pub fn set_locked(
+        &mut self,
+        permission: usize,
+        role: usize,
+        locked: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(slot) = self
+            .index(permission, role)
+            .and_then(|i| self.locked.get_mut(i))
+            && *slot != locked
+        {
+            *slot = locked;
+            cx.notify();
+        }
+    }
+
+    /// Whether `role`'s `permission` can't be changed: its role is locked, or the box is.
+    #[must_use]
+    pub fn is_locked(&self, permission: usize, role: usize) -> bool {
+        self.roles.get(role).is_none_or(MatrixRole::is_locked)
+            || self
+                .index(permission, role)
+                .and_then(|i| self.locked.get(i).copied())
+                .unwrap_or(true)
+    }
+
     fn index(&self, permission: usize, role: usize) -> Option<usize> {
         (permission < self.permissions.len() && role < self.roles.len())
             .then(|| permission * self.roles.len() + role)
     }
 
-    /// Ticks or unticks the box at `cursor`, unless its role is locked.
+    /// Ticks or unticks the box at `cursor`, unless it is locked.
     fn toggle(&mut self, cursor: MatrixCursor, cx: &mut Context<Self>) {
         let MatrixCursor { permission, role } = cursor;
-        if self.roles.get(role).is_none_or(MatrixRole::is_locked) {
+        if self.is_locked(permission, role) {
             return;
         }
         let granted = !self.is_granted(permission, role);

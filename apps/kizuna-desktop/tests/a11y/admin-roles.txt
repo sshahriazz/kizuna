@@ -1,0 +1,144 @@
+Main "Roles" · focusable
+  Heading "Roles" · level 1
+  Label "Roles decide what people can do. A role can manage the roles below it."
+  Group "Roles, most powerful first"
+    Heading "Roles, most powerful first" · level 2
+    ListBox "Roles, most powerful first"
+      ListItem "Admin, 1 member" · selected · focusable
+      ListItem "Moderator, 2 members" · focusable
+      ListItem "Member, 3 members" · focusable
+    Button "New role" · focusable
+  Group "Edit Admin"
+    Heading "Edit Admin" · level 2
+    Group "Role name"
+      TextInput "Role name"
+        TextRun "Admin"
+    Group "Anyone can mention this role"
+      Switch "Anyone can mention this role" · toggled false
+    Group "Show its members apart"
+      Switch "Show its members apart" · toggled false
+    Group "Colour"
+      ComboBox "Colour: —" · collapsed
+    Button "Save"
+    Button "Move up"
+    Button "Move down"
+    Button "Delete role"
+  Group "Who can do what, by role"
+    Heading "Who can do what, by role" · level 2
+    Grid "Who can do what, by role" · 15 rows · 4 columns · focusable
+      Row · row 1
+        ColumnHeader "Admin" · column 2
+        ColumnHeader "Moderator" · column 3
+        ColumnHeader "Member" · column 4
+      Row · row 2
+        RowHeader "Manage workspace" · column 1
+        GridCell "Manage workspace, Admin" · column 2
+          CheckBox "Manage workspace, Admin" · toggled false
+        GridCell "Manage workspace, Moderator" · column 3
+          CheckBox "Manage workspace, Moderator" · toggled false
+        GridCell "Manage workspace, Member" · column 4
+          CheckBox "Manage workspace, Member" · toggled false
+      Row · row 3
+        RowHeader "Manage roles" · column 1
+        GridCell "Manage roles, Admin" · column 2
+          CheckBox "Manage roles, Admin" · toggled false
+        GridCell "Manage roles, Moderator" · column 3
+          CheckBox "Manage roles, Moderator" · toggled true
+        GridCell "Manage roles, Member" · column 4
+          CheckBox "Manage roles, Member" · toggled false
+      Row · row 4
+        RowHeader "Create channels" · column 1
+        GridCell "Create channels, Admin" · column 2
+          CheckBox "Create channels, Admin" · toggled false
+        GridCell "Create channels, Moderator" · column 3
+          CheckBox "Create channels, Moderator" · toggled false
+        GridCell "Create channels, Member" · column 4
+          CheckBox "Create channels, Member" · toggled false
+      Row · row 5
+        RowHeader "Manage channels" · column 1
+        GridCell "Manage channels, Admin" · column 2
+          CheckBox "Manage channels, Admin" · toggled false
+        GridCell "Manage channels, Moderator" · column 3
+          CheckBox "Manage channels, Moderator" · toggled false
+        GridCell "Manage channels, Member" · column 4
+          CheckBox "Manage channels, Member" · toggled false
+      Row · row 6
+        RowHeader "Manage messages" · column 1
+        GridCell "Manage messages, Admin" · column 2
+          CheckBox "Manage messages, Admin" · toggled false
+        GridCell "Manage messages, Moderator" · column 3
+          CheckBox "Manage messages, Moderator" · toggled false
+        GridCell "Manage messages, Member" · column 4
+          CheckBox "Manage messages, Member" · toggled false
+      Row · row 7
+        RowHeader "Pin messages" · column 1
+        GridCell "Pin messages, Admin" · column 2
+          CheckBox "Pin messages, Admin" · toggled false
+        GridCell "Pin messages, Moderator" · column 3
+          CheckBox "Pin messages, Moderator" · toggled false
+        GridCell "Pin messages, Member" · column 4
+          CheckBox "Pin messages, Member" · toggled false
+      Row · row 8
+        RowHeader "Mention everyone" · column 1
+        GridCell "Mention everyone, Admin" · column 2
+          CheckBox "Mention everyone, Admin" · toggled false
+        GridCell "Mention everyone, Moderator" · column 3
+          CheckBox "Mention everyone, Moderator" · toggled false
+        GridCell "Mention everyone, Member" · column 4
+          CheckBox "Mention everyone, Member" · toggled false
+      Row · row 9
+        RowHeader "Kick members" · column 1
+        GridCell "Kick members, Admin" · column 2
+          CheckBox "Kick members, Admin" · toggled false
+        GridCell "Kick members, Moderator" · column 3
+          CheckBox "Kick members, Moderator" · toggled false
+        GridCell "Kick members, Member" · column 4
+          CheckBox "Kick members, Member" · toggled false
+      Row · row 10
+        RowHeader "Ban members" · column 1
+        GridCell "Ban members, Admin" · column 2
+          CheckBox "Ban members, Admin" · toggled false
+        GridCell "Ban members, Moderator" · column 3
+          CheckBox "Ban members, Moderator" · toggled false
+        GridCell "Ban members, Member" · column 4
+          CheckBox "Ban members, Member" · toggled false
+      Row · row 11
+        RowHeader "Time members out" · column 1
+        GridCell "Time members out, Admin" · column 2
+          CheckBox "Time members out, Admin" · toggled false
+        GridCell "Time members out, Moderator" · column 3
+          CheckBox "Time members out, Moderator" · toggled false
+        GridCell "Time members out, Member" · column 4
+          CheckBox "Time members out, Member" · toggled false
+      Row · row 12
+        RowHeader "Manage invites" · column 1
+        GridCell "Manage invites, Admin" · column 2
+          CheckBox "Manage invites, Admin" · toggled false
+        GridCell "Manage invites, Moderator" · column 3
+          CheckBox "Manage invites, Moderator" · toggled false
+        GridCell "Manage invites, Member" · column 4
+          CheckBox "Manage invites, Member" · toggled false
+      Row · row 13
+        RowHeader "View audit log" · column 1
+        GridCell "View audit log, Admin" · column 2
+          CheckBox "View audit log, Admin" · toggled false
+        GridCell "View audit log, Moderator" · column 3
+          CheckBox "View audit log, Moderator" · toggled false
+        GridCell "View audit log, Member" · column 4
+          CheckBox "View audit log, Member" · toggled false
+      Row · row 14
+        RowHeader "Manage integrations" · column 1
+        GridCell "Manage integrations, Admin" · column 2
+          CheckBox "Manage integrations, Admin" · toggled false
+        GridCell "Manage integrations, Moderator" · column 3
+          CheckBox "Manage integrations, Moderator" · toggled false
+        GridCell "Manage integrations, Member" · column 4
+          CheckBox "Manage integrations, Member" · toggled false
+      Row · row 15
+        RowHeader "Manage compliance" · column 1
+        GridCell "Manage compliance, Admin" · column 2
+          CheckBox "Manage compliance, Admin" · toggled false
+        GridCell "Manage compliance, Moderator" · column 3
+          CheckBox "Manage compliance, Moderator" · toggled false
+        GridCell "Manage compliance, Member" · column 4
+          CheckBox "Manage compliance, Member" · toggled false

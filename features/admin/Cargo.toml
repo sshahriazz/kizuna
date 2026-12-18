@@ -1,0 +1,22 @@
+[package]
+name = "kizuna-feature-admin"
+description = "Kizuna's workspace settings and Discover, live (S18): the side navigation and its pages (overview with stat tiles and charts, roles and the permission matrix, channel access, members, invites, moderation, rules screening, the audit log; compliance and apps coming soon) and Discover's public communities. Logic in kizuna-client-view; drawing from kizuna-ui-kit."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+# The wire's shapes the pages hand back (role drafts, grants, changes).
+kizuna-client-core.workspace = true
+# The intents the pages send (access, directory, messaging, compliance).
+kizuna-client-engine.workspace = true
+# The admin view models and words (client/view's admin).
+kizuna-client-view.workspace = true
+# The engine driven from GPUI: topics, intents, feeds, replies.
+kizuna-session.workspace = true
+kizuna-ui-kit.workspace = true
+
+[lints]
+workspace = true

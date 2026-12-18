@@ -1,0 +1,5 @@
+Group "Stat tile"
+  Group "Members: 1,284"
+  Group "Channels: 9"
+  Group "Messages this week: 18,406"
+  Group "Members: —"

@@ -260,7 +260,7 @@ fn the_status_bar_says_the_connection_going_and_coming_back(cx: &mut TestAppCont
 }
 
 #[gpui::test]
-fn choosing_a_place_that_isnt_built_says_it_is_coming(cx: &mut TestAppContext) {
+fn choosing_discover_shows_its_page(cx: &mut TestAppContext) {
     let (view, _server, _session, cx) = shell_window(cx);
     let shell = shell(&view, cx);
     let nav = shell.read_with(cx, |s, _| s.nav().clone());
@@ -274,10 +274,8 @@ fn choosing_a_place_that_isnt_built_says_it_is_coming(cx: &mut TestAppContext) {
         "{}",
         tree.root.outline()
     );
-    let says = tree.root.walk().into_iter().any(|(_, node)| {
-        node.label
-            .as_deref()
-            .is_some_and(|l| l.starts_with("Discovering communities is coming soon"))
-    });
-    assert!(says, "{}", tree.root.outline());
+    // S18: its page, not "coming soon".
+    let outline = tree.root.outline();
+    assert!(outline.contains("Find a community"), "{outline}");
+    assert!(!outline.contains("coming soon"), "{outline}");
 }

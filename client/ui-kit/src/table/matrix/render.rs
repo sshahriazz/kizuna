@@ -139,7 +139,7 @@ impl PermissionMatrix {
             .unwrap_or_default();
         let label = SharedString::from(format!("{name}, {}", r.name()));
         let value = ToggleState::from(self.is_granted(permission, role));
-        let locked = r.is_locked();
+        let locked = self.is_locked(permission, role);
         let here = self.cursor == cell;
         let (current, ringed) = (here && at.focused, here && at.ringed);
         // Unique in the window: the mark's moment is kept by it.

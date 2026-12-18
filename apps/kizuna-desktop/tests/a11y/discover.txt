@@ -1,0 +1,10 @@
+Main "Conversation" · focusable
+  Heading "Discover communities" · level 1
+  Label "Public communities anyone can join."
+  TextInput "Find a community" · focusable
+    TextRun ""
+  ComboBox "Category: All categories" · collapsed · focusable
+  ComboBox "Language: Any language" · collapsed · focusable
+  Label "1 community"
+  ListBox "Discover communities"
+    ListItem "Book Club, 1,284 members, Gaming · English" · focusable

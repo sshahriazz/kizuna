@@ -1,0 +1,21 @@
+Navigation "acme settings" · focusable
+  Button "Back" · focusable
+  Label "acme settings"
+  List "Workspace settings"
+    Label "Workspace"
+    Button "Overview" · selected · focusable
+    Button "Roles" · focusable
+    Button "Channel access" · focusable
+    Button "Members" · focusable
+    Button "Invites" · focusable
+    Label "Safety"
+    Button "Moderation" · focusable
+    Button "Rules screening" · focusable
+    Button "Audit log" · focusable
+    Label "Compliance"
+    Button "Retention" · focusable
+    Button "Legal holds" · focusable
+    Button "eDiscovery export" · focusable
+    Label "Apps"
+    Button "Integrations" · focusable
+    Button "Agents" · focusable

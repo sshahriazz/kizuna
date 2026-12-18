@@ -105,6 +105,9 @@
 //!   [`DmHeaderModel`] and the new-DM [`Picker`].
 //! - [`workspaces`]: create, join, the workspace menu, invites and leaving
 //!   (S12).
+//! - [`admin`]: workspace settings (roles, channel access, members,
+//!   invites, moderation, rules screening, the audit log, the overview's
+//!   numbers) and Discover (S18).
 //! - [`forum`]: a forum's grid of posts, its tag filters and sort, and
 //!   starting a post (S16).
 //! - [`onboarding`]: the username step, join by invite with its preview,
@@ -119,6 +122,7 @@
 //! [`Topic`]: kizuna_client_engine::Topic
 //! [`Revision`]: kizuna_client_engine::Revision
 
+pub mod admin;
 pub mod body;
 pub mod channel;
 pub mod channel_list;

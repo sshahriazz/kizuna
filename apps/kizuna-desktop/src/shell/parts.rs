@@ -80,3 +80,17 @@ impl Shell {
         &self.search
     }
 }
+
+/// The kit's tone for a view model's.
+pub(super) const fn tone(tone: kizuna_client_view::Tone) -> kizuna_ui_kit::theme::Tone {
+    use kizuna_client_view::Tone as T;
+    use kizuna_ui_kit::theme::Tone;
+    match tone {
+        T::Neutral => Tone::Neutral,
+        T::Accent => Tone::Accent,
+        T::Success => Tone::Success,
+        T::Warning => Tone::Warning,
+        T::Danger => Tone::Danger,
+        T::Info => Tone::Info,
+    }
+}

@@ -1,0 +1,14 @@
+Group "Bar chart"
+  Table "Members by role"
+    Row · row 1
+      ColumnHeader "Role"
+      ColumnHeader "Members"
+    Row · row 2
+      RowHeader "Admin"
+      Cell "3"
+    Row · row 3
+      RowHeader "Moderator"
+      Cell "12"
+    Row · row 4
+      RowHeader "Member"
+      Cell "1,284"

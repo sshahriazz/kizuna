@@ -28,6 +28,7 @@ pub mod badge;
 pub mod button;
 pub mod calendar;
 pub mod card;
+pub mod chart;
 pub mod chip;
 pub mod choice;
 pub mod clipboard;

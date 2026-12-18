@@ -1,6 +1,6 @@
 //! The panes the shell arranges after the rail (docs/04 §5.1): the sidebar, the main pane
 //! (the column over the composer) and the right panel, with their splitters. Settings (S17)
-//! stands in for all three while open.
+//! stands in for all three while open, and a workspace's settings (S18) the same.
 
 use std::sync::Arc;
 

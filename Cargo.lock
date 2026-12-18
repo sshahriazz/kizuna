@@ -4348,6 +4348,7 @@ dependencies = [
  "kizuna-client-engine",
  "kizuna-client-host-native",
  "kizuna-client-view",
+ "kizuna-feature-admin",
  "kizuna-feature-channels",
  "kizuna-feature-composer",
  "kizuna-feature-dms",
@@ -4366,6 +4367,18 @@ dependencies = [
  "kizuna-ui-kit",
  "log",
  "winresource",
+]
+
+[[package]]
+name = "kizuna-feature-admin"
+version = "0.1.0"
+dependencies = [
+ "gpui-pre",
+ "kizuna-client-core",
+ "kizuna-client-engine",
+ "kizuna-client-view",
+ "kizuna-session",
+ "kizuna-ui-kit",
 ]
 
 [[package]]

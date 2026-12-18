@@ -54,7 +54,6 @@ impl Place {
     ///
     /// **Not in docs/04 yet** (S2's wording, for a later copy pass), here and elsewhere in the
     /// shell:
-    /// - this sentence (Discover's);
     /// - the main pane's "Open a channel to read its messages here." while no channel is
     ///   open (`main_pane::NO_CHANNEL`);
     /// - the header's "Call" and "Details" labels (its reason, "Voice calls are coming soon.",
@@ -67,16 +66,15 @@ impl Place {
         match self {
             // S9: Threads is the threads inbox.
             // S14: Saved and the browser are the channel feature's.
+            // S18: Discover is its page.
             Self::Channel(_)
             | Self::Dm(_)
             | Self::DirectMessages
             | Self::Inbox
             | Self::Threads
             | Self::Saved
-            | Self::BrowseChannels => None,
-            Self::Discover => {
-                Some("Discovering communities is coming soon: find public ones to join.")
-            }
+            | Self::BrowseChannels
+            | Self::Discover => None,
             // S12's page: create one, or join with an invite.
             Self::NewWorkspace => None,
         }

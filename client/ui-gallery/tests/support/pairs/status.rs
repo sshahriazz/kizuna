@@ -112,6 +112,27 @@ const PROGRESS_BAR: [Pair; 5] = [
     decor("border-subtle", PAGE),
 ];
 
+/// A stat tile's label and value on its raised block, the block's edge (on the page and seen
+/// from inside); the captions.
+const STAT_TILE: [Pair; 8] = [
+    text("text-muted", PAGE),
+    text("text-muted", "bg-raised"),
+    text("text-primary", "bg-raised"),
+    decor("border-edge", PAGE),
+    decor("border-strong", PAGE),
+    decor("border-subtle", PAGE),
+    decor("border-edge", "bg-raised"),
+    decor("border-strong", "bg-raised"),
+];
+
+/// A bar chart's labels and numbers, its bars (graphics: 3:1) and its baseline; the caption.
+const BAR_CHART: [Pair; 4] = [
+    text("text-muted", PAGE),
+    text("text-secondary", PAGE),
+    ui("accent-solid", PAGE),
+    decor("border-subtle", PAGE),
+];
+
 /// Skeleton blocks (SVG, `bg-control`, decorative) in the preview's frame; the captions.
 const SKELETON: [Pair; 3] = [
     text("text-muted", PAGE),
@@ -216,6 +237,8 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
     ("Skeleton", &SKELETON),
     ("Spinner", &SPINNER),
     ("Progress bar", &PROGRESS_BAR),
+    ("Stat tile", &STAT_TILE),
+    ("Bar chart", &BAR_CHART),
     ("Live line", &LIVE_LINE),
     ("Screen-state frame", &SCREEN_FRAME),
     ("Connection banner", &CONNECTION_BANNER),

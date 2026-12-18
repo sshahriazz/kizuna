@@ -10,10 +10,11 @@
 //!   shows only its create form, inside its own page (`NewWorkspaceScreen::create_only`).
 //! - [`SidebarHead`]: the sidebar's head, the open workspace's name, the whole of it the
 //!   workspace menu's button (docs/04 §9.5). The menu: Invite people (disabled with why when
-//!   your roles don't allow it), Create channel, Create category, Workspace settings and
-//!   Notification settings (coming soon, disabled with why), and Leave workspace (disabled
-//!   for the owner, with the contract's words). It asks for your rights in the workspace once
-//!   it opens.
+//!   your roles don't allow it), Create channel, Create category and Browse channels (the app
+//!   answers [`HeadEvent`]: S14), Workspace settings ([`OpenWorkspaceSettings`], which the app
+//!   opens: S18), Notification settings (coming soon, disabled with why), and Leave workspace
+//!   (disabled for the owner, with the contract's words). It asks for your rights in the
+//!   workspace once it opens.
 //! - **Invite people** (`invite`): a dialog with the invite link in a copy field (reused if
 //!   yours still works, else "Create link"), "Expires after" and "Max uses", "Revoke link"
 //!   (asked first, in place), and a people search whose chosen people get personal invites
@@ -21,7 +22,7 @@
 //! - **Leave** (`leave`): the alert dialog "Leave Kizuna Core?" (§12.2), focus on Cancel; the
 //!   danger button waits for the server, and the shell opens the first workspace left.
 //!
-//! Switching is the rail's (S2); the rail's Discover tile stays coming soon (its own task).
+//! Switching is the rail's (S2); Discover is S18's (`kizuna_feature_admin`).
 //! What is left: F-S12 in docs/CLIENT-WORK.md.
 
 mod head;
@@ -33,6 +34,15 @@ mod words;
 
 pub use head::{HeadEvent, SidebarHead};
 pub use new_workspace::{NewWorkspaceEvent, NewWorkspaceScreen};
+
+gpui::actions!(
+    workspaces,
+    [
+        /// Open the open workspace's settings (the workspace menu's "Workspace settings"):
+        /// the app knows where they go (S18).
+        OpenWorkspaceSettings
+    ]
+);
 
 /// Each view's name in the render counts (`kizuna_session::rendered`).
 pub mod names {

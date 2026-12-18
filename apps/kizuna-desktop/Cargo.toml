@@ -45,6 +45,8 @@ kizuna-feature-people.workspace = true
 kizuna-feature-channels.workspace = true
 # The threads inbox and a thread in the right panel (S9).
 kizuna-feature-threads.workspace = true
+# Workspace settings and Discover (S18).
+kizuna-feature-admin.workspace = true
 # Forum channels: the grid of posts and starting a post (S16).
 kizuna-feature-forum.workspace = true
 # The username step, join by invite and the first run (S19).

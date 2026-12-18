@@ -9,7 +9,7 @@ use kizuna_client_engine::AccessIntent;
 use kizuna_client_view::workspaces::failure::sent;
 use kizuna_client_view::workspaces::menu::{
     self, BROWSE, CREATE_CATEGORY, CREATE_CHANNEL, INVITE, LEAVE, MenuAction, NOTIFICATIONS,
-    NOTIFICATIONS_SOON, SETTINGS, SETTINGS_SOON, WorkspaceMenuArgs, WorkspaceMenuModel,
+    NOTIFICATIONS_SOON, SETTINGS, WorkspaceMenuArgs, WorkspaceMenuModel,
 };
 use kizuna_session::{
     CommandId, Feed, Intent, Observed, Session, SessionEvent, Topic, WorkspaceId, observe_topic,
@@ -253,12 +253,16 @@ impl SidebarHead {
             .icon(Icon::Search)
             .entry(),
             separator(),
-            soon(
-                "workspace-menu-settings",
-                SETTINGS,
-                Some(Icon::Settings),
-                SETTINGS_SOON,
-            ),
+            // Workspace settings (S18): the app opens them, once the menu has closed and
+            // focus is back on the head (so they give focus back here as they close).
+            item("workspace-menu-settings", SETTINGS)
+                .icon(Icon::Settings)
+                .on_choose(|window, cx| {
+                    window.defer(cx, |window, cx| {
+                        window.dispatch_action(Box::new(crate::OpenWorkspaceSettings), cx);
+                    });
+                })
+                .entry(),
             soon(
                 "workspace-menu-notifications",
                 NOTIFICATIONS,

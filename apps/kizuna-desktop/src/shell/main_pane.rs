@@ -4,7 +4,8 @@
 //! "Create a workspace", its page (S12, cached the same way, opening what it makes or joins);
 //! Threads, the threads inbox (S9, cached the same way); a forum, its grid of posts (S16, cached
 //! the same way); Browse channels and Saved, theirs (S14, cached the same way; what they open,
-//! the shell opens). A thread summary pressed in a channel, a threads inbox card, a forum's
+//! the shell opens); Discover, public communities to join (S18, cached the same way, opening one
+//! joined). A thread summary pressed in a channel, a threads inbox card, a forum's
 //! post, or an Inbox notification in a thread asks the shell to show the thread in the right
 //! panel, and a forum's New post to start one there ([`PaneEvent`]). Any other place: who is signed in (or that this is the sample) over a line saying messages open
 //! here when a channel is open, or, for a place whose screen isn't built, what it will do
@@ -36,7 +37,7 @@ use kizuna_feature_messaging::{ChannelEvent, ChannelScreen};
 use kizuna_feature_people::PeopleHost;
 use kizuna_feature_settings::appearance;
 use kizuna_feature_threads::{ThreadRef, ThreadsEvent, ThreadsScreen};
-use kizuna_feature_workspaces::{NewWorkspaceEvent, NewWorkspaceScreen};
+use kizuna_feature_workspaces::NewWorkspaceScreen;
 use kizuna_session::{
     ChannelId, MessageId, Observed, Session, Topic, WorkspaceId, observe_topic, rendered,
 };
@@ -74,7 +75,7 @@ pub struct MainPane {
     pub(super) session: Entity<Session>,
     /// Said once, under the headline.
     note: Option<SharedString>,
-    place: Option<Place>,
+    pub(super) place: Option<Place>,
     /// The open channel's (or DM's) messages, and its asks (a profile to open).
     channel: Option<Entity<ChannelScreen>>,
     asks: Option<Subscription>,
@@ -84,8 +85,9 @@ pub struct MainPane {
     dms: Option<(Entity<DmListScreen>, Subscription)>,
     /// The Inbox, while it is the place open, and where its notifications open.
     inbox: Option<(Entity<InboxScreen>, Subscription)>,
-    /// "Create a workspace" (S12): its page, and what opens the workspace it makes or joins.
-    new_workspace: Option<(Entity<NewWorkspaceScreen>, Subscription)>,
+    /// "Create a workspace" (S12): its page, and what opens the workspace it makes or joins
+    /// ([`super::joining`]).
+    pub(super) new_workspace: Option<(Entity<NewWorkspaceScreen>, Subscription)>,
     /// The threads inbox (S9), while Threads is the place, and where its cards open.
     threads: Option<(Entity<ThreadsScreen>, Subscription)>,
     /// Browse channels or Saved (S14), while one is the place (with the workspace it browses).
@@ -97,7 +99,9 @@ pub struct MainPane {
     /// The open forum's grid (S16), in place of a channel's messages, and where its posts open
     /// ([`super::forum`]).
     pub(super) forum: Option<(Entity<ForumScreen>, Subscription)>,
-    nav: Entity<Nav>,
+    /// Discover (S18), while it is the place, and what opens a community.
+    pub(super) discover: Option<(Entity<kizuna_feature_admin::DiscoverScreen>, Subscription)>,
+    pub(super) nav: Entity<Nav>,
     retry: FocusHandle,
     /// Redraws while a refused change counts down to Retry.
     tick: Wake,
@@ -129,6 +133,7 @@ impl MainPane {
                 pane.inbox(place == Some(Place::Inbox), cx);
                 pane.mount_new_workspace(cx);
                 pane.mount_threads(workspace, cx);
+                pane.mount_discover(cx);
                 cx.notify();
             }
             if pane.mount_channels(workspace, cx) {
@@ -158,6 +163,7 @@ impl MainPane {
             dialogs,
             jump: None,
             forum: None,
+            discover: None,
             nav,
             retry: stop(cx),
             tick: Wake::new(),
@@ -169,6 +175,7 @@ impl MainPane {
         pane.mount_new_workspace(cx);
         pane.mount_threads(workspace, cx);
         pane.mount_channels(workspace, cx);
+        pane.mount_discover(cx);
         pane
     }
 
@@ -228,25 +235,6 @@ impl MainPane {
             });
             (screen, opening)
         });
-    }
-
-    /// "Create a workspace" shows its page while it is the place; what it makes or joins opens.
-    fn mount_new_workspace(&mut self, cx: &mut Context<Self>) {
-        if self.place != Some(Place::NewWorkspace) {
-            self.new_workspace = None;
-            return;
-        }
-        if self.new_workspace.is_some() {
-            return;
-        }
-        let session = self.session.clone();
-        let screen = cx.new(|cx| NewWorkspaceScreen::new(session, cx));
-        let opened = cx.subscribe(&screen, |pane, _, event: &NewWorkspaceEvent, cx| {
-            let NewWorkspaceEvent::Opened(workspace) = *event;
-            pane.nav
-                .update(cx, |nav, cx| nav.open_workspace(workspace, cx));
-        });
-        self.new_workspace = Some((screen, opened));
     }
 
     /// Threads shows the threads inbox (of `workspace`) while it is the place; a card pressed
@@ -414,7 +402,8 @@ impl Render for MainPane {
                 self.channel_screen
                     .as_ref()
                     .map(|(.., view, _)| view.clone())
-            });
+            })
+            .or_else(|| self.discover.as_ref().map(|(d, _)| d.clone().into()));
         if let Some(screen) = screen {
             let space = &cx.theme().space;
             let notices: Vec<AnyElement> = note
