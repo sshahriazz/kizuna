@@ -435,11 +435,11 @@ Each row lands with: view models in `client/view` (tested as plain Rust); a scre
 
 | Status | Step | Area | Catalog slices it uses |
 |---|---|---|---|
-| ⬜ | V4.1 | DMs and group DMs | 9.1, 9.2 |
+| ✅ | V4.1 | DMs and group DMs | 9.1, 9.2 |
 | ✅ | V4.2 | Threads and the threads inbox (S9; replying waits for S5's composer, F-S9) | 9.3, 9.4 |
-| ⬜ | V4.3 | Inbox and OS notifications, notification levels and the DND schedule | 13.1–13.3 |
-| ⬜ | V4.4 | People: profiles, presence, custom status, the member list | 3.4, 4.3, 8.1, 8.4 |
-| ⬜ | V4.5 | Workspaces: create, invite, join, switch, leave, overview | 4.1–4.7 |
+| ✅ | V4.3 | Inbox and OS notifications, notification levels and the DND schedule | 13.1–13.3 |
+| ✅ | V4.4 | People: profiles, presence, custom status, the member list | 3.4, 4.3, 8.1, 8.4 |
+| ✅ | V4.5 | Workspaces: create, invite, join, switch, leave, overview | 4.1–4.7 |
 | ⬜ | V4.6 | **Usable every day:** A.2's two-person check passes on v2, and dev releases resume (the archive is already gone: P6 deleted it on 2026-12-17) | Owner's check passed; v2 dev release published |
 | ⬜ | V4.7 | Channels: browse, join, private channels, settings, details, personal sections, pins, saved and scheduled | 5.1–5.5, 7.5 |
 | ⬜ | V4.8 | Search and the quick switcher; jump to a message | 12.1–12.3 |
