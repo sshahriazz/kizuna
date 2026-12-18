@@ -56,6 +56,7 @@ fn member(handle: &str, name: &str) -> Member {
         nickname: String::new(),
         joined_at_ms: 1,
         roles: Vec::new(),
+        role_until_ms: Some(Vec::new()),
         group: None,
         timed_out_until_ms: None,
         awaiting_rules: false,

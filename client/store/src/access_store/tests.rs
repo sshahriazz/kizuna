@@ -341,6 +341,7 @@ fn member(name: &str, roles: &[&str], group: Option<&str>) -> Member {
         nickname: String::new(),
         joined_at_ms: 1,
         roles: roles.iter().map(|r| id(r)).collect(),
+        role_until_ms: Some(vec![None; roles.len()]),
         group: group.map(id),
         timed_out_until_ms: None,
         awaiting_rules: false,

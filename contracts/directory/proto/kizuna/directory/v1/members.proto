@@ -83,7 +83,7 @@ message Member {
   string nickname = 4;
   int64 joined_at_ms = 5;
   // The roles they hold now, most senior first; the base role, which
-  // every member holds, isn't listed.
+  // every member holds, isn't listed. When each ends: role_until_ms.
   repeated bytes role_ids = 6;
   // With by_group: the group they are listed in (MemberGroup.role_id;
   // empty: "Members").
@@ -96,6 +96,13 @@ message Member {
   // when they agreed (Unix ms; 0: not asked, or not yet).
   bool awaiting_rules = 9;
   int64 rules_agreed_at_ms = 10;
+  // When each of role_ids ends, in the same order (Unix ms; 0: for
+  // good), for whoever gets role_ids: access.role_assigned tells every
+  // member the same ends. A role editor sends them back
+  // (access.set_member_roles replaces the whole set; a role sent without
+  // its end becomes permanent). A server from before it sends none: with
+  // role_ids not empty, the ends aren't known.
+  repeated int64 role_until_ms = 11;
 }
 
 // How someone stopped being a member.

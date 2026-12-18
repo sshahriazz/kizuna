@@ -75,6 +75,7 @@ fn member(m: directory::Member) -> Result<Member, IdError> {
     Ok(Member {
         person: id(&m.principal_id)?,
         roles: ids(&m.role_ids)?,
+        role_until_ms: ends(&m.role_ids, &m.role_until_ms),
         group: maybe_id(&m.group_role_id)?,
         timed_out_until_ms: (m.timed_out_until_ms > 0).then_some(m.timed_out_until_ms),
         rules_agreed_at_ms: (m.rules_agreed_at_ms > 0).then_some(m.rules_agreed_at_ms),
@@ -84,6 +85,12 @@ fn member(m: directory::Member) -> Result<Member, IdError> {
         display_name: m.display_name,
         nickname: m.nickname,
     })
+}
+
+/// When each role ends (0: for good), if the server said for every one;
+/// a server from before O8 sends none.
+fn ends(roles: &[Vec<u8>], ends: &[i64]) -> Option<Vec<Option<i64>>> {
+    (ends.len() == roles.len()).then(|| ends.iter().map(|&e| (e > 0).then_some(e)).collect())
 }
 
 /// One group's count in a grouped page (no role: the rest).

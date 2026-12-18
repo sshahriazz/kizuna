@@ -299,6 +299,7 @@ impl MockBackend {
                 nickname: String::new(),
                 joined_at_ms: w.joined_at_ms,
                 roles: Vec::new(),
+                role_until_ms: Some(Vec::new()),
                 group: None,
                 timed_out_until_ms: None,
                 awaiting_rules: false,

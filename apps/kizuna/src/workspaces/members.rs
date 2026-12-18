@@ -7,7 +7,9 @@
 //! - **Members, found by name:** directory gives the members (one index
 //!   range scan), identity matches their names, sorts and pages them with
 //!   the total (one statement), and access gives the roles each on the
-//!   page holds (one statement). Three reads, whatever the page; modules
+//!   page holds, with when each ends (one statement; O8: everyone who
+//!   sees the roles sees their ends, as `access.role_assigned` tells
+//!   every member). Three reads, whatever the page; modules
 //!   never read each other's tables. At the design point (100k members)
 //!   typeahead moves to the people search index (docs/03 §9).
 //! - **Some members by id** (3.4: a profile card's role): the same, among
@@ -190,18 +192,20 @@ impl Workspaces {
             .filter_map(|(p, group)| {
                 let id = Uuid::from_slice(&p.principal_id).ok()?;
                 let row = rows.get(&id)?;
+                let (role_ids, role_until_ms) = held
+                    .remove(&id)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|(r, until)| (r.as_bytes().to_vec(), until.unwrap_or(0)))
+                    .unzip();
                 Some(directory::Member {
                     principal_id: p.principal_id,
                     username: p.username,
                     display_name: p.display_name,
                     nickname: row.nickname.clone().unwrap_or_default(),
                     joined_at_ms: row.joined_at_ms,
-                    role_ids: held
-                        .remove(&id)
-                        .unwrap_or_default()
-                        .into_iter()
-                        .map(|r| r.as_bytes().to_vec())
-                        .collect(),
+                    role_ids,
+                    role_until_ms,
                     group_role_id: role_of(group),
                     timed_out_until_ms: timeouts.get(&id).copied().unwrap_or(0),
                     awaiting_rules: agreements.get(&id).is_some_and(|a| a.waiting()),

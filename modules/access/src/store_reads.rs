@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use uuid::Uuid;
 
-use super::Store;
+use super::{Held, Store};
 use crate::Error;
 
 /// A role of the workspace, as a mention sees it.
@@ -102,8 +102,9 @@ impl Store {
     }
 
     /// The roles each of `people` holds in `workspace` now (not expired),
-    /// most senior first; the base role, which everyone holds, isn't
-    /// stored per person. One query on the primary key.
+    /// most senior first, each with its end (O8: a role editor sends the
+    /// ends back); the base role, which everyone holds, isn't stored per
+    /// person. One query on the primary key.
     ///
     /// # Errors
     /// The database failed.
@@ -111,24 +112,27 @@ impl Store {
         &self,
         workspace: Uuid,
         people: &[Uuid],
-    ) -> Result<HashMap<Uuid, Vec<Uuid>>, Error> {
+    ) -> Result<HashMap<Uuid, Vec<Held>>, Error> {
         if people.is_empty() {
             return Ok(HashMap::new());
         }
         let rows = sqlx::query!(
-            "SELECT m.principal_id, m.role_id
-             FROM access.member_roles m JOIN access.roles r ON r.id = m.role_id
-             WHERE m.workspace_id = $1 AND m.principal_id = ANY($2)
-               AND (m.until IS NULL OR m.until > now())
-             ORDER BY r.position DESC, r.id",
+            r#"SELECT m.principal_id, m.role_id,
+                      (extract(epoch FROM m.until) * 1000)::int8 AS until_ms
+               FROM access.member_roles m JOIN access.roles r ON r.id = m.role_id
+               WHERE m.workspace_id = $1 AND m.principal_id = ANY($2)
+                 AND (m.until IS NULL OR m.until > now())
+               ORDER BY r.position DESC, r.id"#,
             workspace,
             people
         )
         .fetch_all(&self.pool)
         .await?;
-        let mut held: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
+        let mut held: HashMap<Uuid, Vec<Held>> = HashMap::new();
         for r in rows {
-            held.entry(r.principal_id).or_default().push(r.role_id);
+            held.entry(r.principal_id)
+                .or_default()
+                .push((r.role_id, r.until_ms));
         }
         Ok(held)
     }

@@ -5,7 +5,9 @@
 
 use kizuna_contract_directory as wire;
 
-use super::{ChannelId, PersonId, RoleId, WorkspaceId, WorkspaceKind, WorkspaceVisibility};
+use super::{
+    ChannelId, HeldRole, PersonId, RoleId, WorkspaceId, WorkspaceKind, WorkspaceVisibility,
+};
 
 /// What a community is about (the contract's list; unspecified: not
 /// given).
@@ -161,6 +163,12 @@ pub struct Member {
     pub joined_at_ms: i64,
     /// The roles they hold, most senior first (the base role left out).
     pub roles: Vec<RoleId>,
+    /// When each of `roles` ends, in the same order (Unix ms; `None`: for
+    /// good), as every member is told (O8). `None` when the server didn't
+    /// say (one from before O8 sends no ends while `roles` isn't empty):
+    /// then the set can't be sent back whole without making a timed role
+    /// permanent. [`Member::held`] pairs them.
+    pub role_until_ms: Option<Vec<Option<i64>>>,
     /// In a grouped page: the group they are listed in (`None`:
     /// "Members").
     pub group: Option<RoleId>,
@@ -171,6 +179,26 @@ pub struct Member {
     pub awaiting_rules: bool,
     /// When they agreed to the rules (Unix ms; only for moderators).
     pub rules_agreed_at_ms: Option<i64>,
+}
+
+impl Member {
+    /// The roles they hold with when each ends, most senior first: what
+    /// `access.set_member_roles` takes back whole. `None` when the server
+    /// didn't say when they end.
+    #[must_use]
+    pub fn held(&self) -> Option<Vec<HeldRole>> {
+        let ends = self.role_until_ms.as_ref()?;
+        (ends.len() == self.roles.len()).then(|| {
+            self.roles
+                .iter()
+                .zip(ends)
+                .map(|(role, until_ms)| HeldRole {
+                    role: *role,
+                    until_ms: *until_ms,
+                })
+                .collect()
+        })
+    }
 }
 
 /// A heading of the member list: a hoisted role (`None`: everyone

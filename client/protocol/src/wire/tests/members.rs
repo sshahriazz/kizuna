@@ -2,8 +2,8 @@
 //! invites (4.7) in and out of the wire.
 
 use kizuna_client_core::backend::{
-    Departure, DirectoryCommand, DirectoryReply, InvitesSent, Member, MemberGroup, MemberLeft,
-    MemberPage, MemberQuery, PersonalInvite, WorkspaceKind,
+    Departure, DirectoryCommand, DirectoryReply, HeldRole, InvitesSent, Member, MemberGroup,
+    MemberLeft, MemberPage, MemberQuery, PersonalInvite, WorkspaceKind,
 };
 use kizuna_contract_directory as directory;
 use kizuna_contract_envelope::Message as _;
@@ -47,6 +47,7 @@ fn the_member_list_round_trips() {
             nickname: "M".into(),
             joined_at_ms: 10,
             role_ids: vec![ADMIN.to_vec()],
+            role_until_ms: vec![1_700],
             group_role_id: ADMIN.to_vec(),
             timed_out_until_ms: 0,
             awaiting_rules: true,
@@ -74,6 +75,7 @@ fn the_member_list_round_trips() {
                 nickname: "M".into(),
                 joined_at_ms: 10,
                 roles: vec![id(&ADMIN)],
+                role_until_ms: Some(vec![Some(1_700)]),
                 group: Some(id(&ADMIN)),
                 timed_out_until_ms: None,
                 awaiting_rules: true,
@@ -103,6 +105,57 @@ fn the_member_list_round_trips() {
         result(&fetch, yes(directory::MEMBERS_TYPE, &broken)),
         Err(BackendError::NotUnderstood),
         "a bad role id"
+    );
+}
+
+/// O8: each role's end (0: for good) comes paired with its role; a
+/// server from before O8 sends no ends, and then they aren't known (not
+/// "for good", which would make a timed role permanent if sent back).
+#[test]
+fn role_ends_are_known_only_when_the_server_sends_them() {
+    let fetch = Command::Directory(DirectoryCommand::FetchMembers(MemberQuery::everyone(id(
+        &SPACE,
+    ))));
+    let with = |role_ids: Vec<Vec<u8>>, role_until_ms: Vec<i64>| -> Member {
+        let page = directory::Members {
+            members: vec![directory::Member {
+                principal_id: MEI.to_vec(),
+                role_ids,
+                role_until_ms,
+                ..directory::Member::default()
+            }],
+            total: 1,
+            groups: Vec::new(),
+        };
+        match result(&fetch, yes(directory::MEMBERS_TYPE, &page)) {
+            Ok(Reply::Directory(DirectoryReply::Members(mut p))) => p.members.remove(0),
+            other => panic!("{other:?}"),
+        }
+    };
+    let both = with(vec![ADMIN.to_vec(), ADA.to_vec()], vec![0, 1_700]);
+    assert_eq!(both.role_until_ms, Some(vec![None, Some(1_700)]));
+    assert_eq!(
+        both.held(),
+        Some(vec![
+            HeldRole {
+                role: id(&ADMIN),
+                until_ms: None
+            },
+            HeldRole {
+                role: id(&ADA),
+                until_ms: Some(1_700)
+            },
+        ])
+    );
+    let older = with(vec![ADMIN.to_vec()], Vec::new());
+    assert_eq!(
+        (older.held(), older.role_until_ms, older.roles.len()),
+        (None, None, 1)
+    );
+    let none = with(Vec::new(), Vec::new());
+    assert_eq!(
+        (none.held(), none.role_until_ms),
+        (Some(Vec::new()), Some(Vec::new()))
     );
 }
 

@@ -246,6 +246,118 @@ async fn members_are_found_by_name_with_their_roles() {
     assert!(found.members[0].role_ids.is_empty());
 }
 
+/// O8: each of a member's roles comes with its end (0: for good), in the
+/// same order as `role_ids`, to any member (not only role managers): the
+/// same ends `access.role_assigned` tells everyone, so a role editor can
+/// send the whole set back without making a timed role permanent. A role
+/// given again for good loses its end; someone without roles has none.
+#[tokio::test]
+async fn each_role_comes_with_its_end_as_the_push_tells_it() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let access = world.access().await;
+    let w = service(&world, &access);
+    let ada = person(&w, &world, "ada", "Ada Lovelace", None).await;
+    let mei = person(&w, &world, "mei", "Mei Chen", None).await;
+    let bo = person(&w, &world, "bo", "Bo Xu", None).await;
+    let made = w
+        .create(ada, "Studio", directory::Kind::Team)
+        .await
+        .unwrap();
+    join(&w, &access, &made, &[mei, bo]).await;
+    let ws = Uuid::from_slice(&made.id).unwrap();
+    let (admin, moderator) = (
+        super::super::tests::role(&world, ws, "Admin").await,
+        super::super::tests::role(&world, ws, "Moderator").await,
+    );
+    let later = now_ms() + 86_400_000;
+    let held = |held: &[(Uuid, i64)]| roles::roles::SetMemberRoles {
+        workspace_id: made.id.clone(),
+        principal_id: mei.as_bytes().to_vec(),
+        roles: held
+            .iter()
+            .map(|(r, until_ms)| roles::roles::HeldRole {
+                role_id: r.as_bytes().to_vec(),
+                until_ms: *until_ms,
+            })
+            .collect(),
+    };
+    let told = w
+        .set_member_roles(ada, &held(&[(moderator, later), (admin, 0)]))
+        .await
+        .unwrap()
+        .value;
+    let pushed: Vec<(Vec<u8>, i64)> = told
+        .roles
+        .iter()
+        .map(|h| (h.role_id.clone(), h.until_ms))
+        .collect();
+    let read = |m: &directory::Member| -> Vec<(Vec<u8>, i64)> {
+        assert_eq!(m.role_ids.len(), m.role_until_ms.len(), "aligned");
+        m.role_ids
+            .iter()
+            .cloned()
+            .zip(m.role_until_ms.iter().copied())
+            .collect()
+    };
+
+    // Bo, who may not manage roles, reads them: most senior first, each
+    // with its end, as the push said.
+    let all = w.fetch_members(bo, &ask(&made.id, "", 0, 0)).await.unwrap();
+    let m = all
+        .members
+        .iter()
+        .find(|m| m.display_name == "Mei Chen")
+        .unwrap();
+    assert_eq!(
+        read(m),
+        [
+            (admin.as_bytes().to_vec(), 0),
+            (moderator.as_bytes().to_vec(), later)
+        ]
+    );
+    assert_eq!(read(m), pushed);
+    for other in all.members.iter().filter(|m| m.display_name != "Mei Chen") {
+        assert!(other.role_until_ms.is_empty(), "{}", other.display_name);
+    }
+
+    // A profile card (some people by id) and the grouped list carry them
+    // too.
+    let card = w
+        .fetch_members(
+            bo,
+            &directory::FetchMembers {
+                principal_ids: vec![mei.as_bytes().to_vec()],
+                ..ask(&made.id, "", 0, 0)
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(read(&card.members[0]), pushed);
+    let grouped = w
+        .fetch_members(
+            bo,
+            &directory::FetchMembers {
+                by_group: true,
+                ..ask(&made.id, "mei", 0, 0)
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(read(&grouped.members[0]), pushed);
+
+    // Moderator given again for good: its end goes.
+    w.set_member_roles(ada, &held(&[(moderator, 0), (admin, 0)]))
+        .await
+        .unwrap();
+    let again = w
+        .fetch_members(ada, &ask(&made.id, "mei", 0, 0))
+        .await
+        .unwrap();
+    assert_eq!(again.members[0].role_until_ms, [0, 0]);
+}
+
 fn now_ms() -> i64 {
     i64::try_from(
         std::time::SystemTime::now()
