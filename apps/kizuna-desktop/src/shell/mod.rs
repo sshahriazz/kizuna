@@ -23,6 +23,7 @@
 //!   the account's layout, sent when the pointer or key comes up ([`panes`]).
 //! - **Focus** follows the panes ([`actions`]): into the sidebar's open row and the right
 //!   panel as they open, back as they close.
+//! - **⌘K** opens the quick switcher, **⌘F** the search overlay ([`search`], S15).
 //! - **OS notifications** ([`kizuna_feature_inbox::Alerts`], S10) post while this window
 //!   isn't showing their conversation; answering one brings the window forward where it
 //!   happened (a summary: the Inbox; a thread's: its channel, the thread in the right panel).
@@ -43,6 +44,7 @@ mod parts;
 mod people;
 mod rail;
 mod right_panel;
+mod search;
 mod sidebar;
 mod sidebar_rows;
 mod status_bar;
@@ -60,6 +62,7 @@ use kizuna_feature_dms::{DmDialogs, DmsEvent};
 use kizuna_feature_inbox::Alerts;
 use kizuna_feature_messaging::Clock;
 use kizuna_feature_people::{Offers, PeopleHost};
+use kizuna_feature_search::SearchHost;
 use kizuna_session::{Observed, Session, Topic, observe_topic};
 use kizuna_ui_kit::a11y;
 use kizuna_ui_kit::focus::{self, Regions};
@@ -118,6 +121,8 @@ pub struct Shell {
     channels: Entity<ChannelDialogs>,
     channel_details: Entity<DetailsPanel>,
     _channels: Vec<Subscription>,
+    /// The quick switcher and the search overlay (S15).
+    search: Entity<SearchHost>,
     /// The do not disturb schedule's dialog, opened from the presence picker (S10's, S11).
     schedule: Slot<Dialog>,
     sidebar_splitter: FocusHandle,
@@ -125,7 +130,7 @@ pub struct Shell {
     /// The OS notifications this window answers.
     _alerts: Entity<Alerts>,
     _layout: Observed,
-    _subscriptions: [Subscription; 8],
+    _subscriptions: [Subscription; 9],
 }
 
 impl EventEmitter<MainEvent> for Shell {}
@@ -254,6 +259,7 @@ impl Shell {
             let (session, fallback) = (session.clone(), container(MAIN));
             cx.new(|cx| DmDialogs::new(session, &fallback, cx))
         };
+        let (search, searched) = search::host(session.clone(), &nav, &container(MAIN), window, cx);
         let schedule = Slot::new(&container(MAIN));
         let dm_asked = cx.subscribe(&dms, |shell: &mut Self, _, event: &DmsEvent, cx| {
             let place = match *event {
@@ -296,6 +302,7 @@ impl Shell {
             channels,
             channel_details,
             _channels: channels_asked,
+            search,
             schedule,
             sidebar_splitter: cx.focus_handle().tab_stop(true),
             right_splitter: cx.focus_handle().tab_stop(true),
@@ -310,6 +317,7 @@ impl Shell {
                 people_asked,
                 place_moved,
                 threads,
+                searched,
             ],
         };
         shell.follow_right(cx);
@@ -374,6 +382,7 @@ impl Render for Shell {
             )
             .on_key_up(cx.listener(|shell, _: &KeyUpEvent, _, cx| shell.save(cx)));
         let root = kizuna_feature_dms::on_actions(root, &self.dms);
+        let root = kizuna_feature_search::on_actions(root, &self.search);
         let root = focus::region_keys(root, actions::regions, actions::reveal, cx);
 
         let mut row = div()
@@ -478,6 +487,7 @@ impl Render for Shell {
             ))
             .child(self.dms.clone())
             .child(self.channels.clone())
+            .child(self.search.clone())
             // The profile popover and the status editor, over everything.
             .child(self.people.clone())
             .children(self.schedule.render())

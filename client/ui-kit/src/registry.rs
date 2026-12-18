@@ -244,6 +244,7 @@ pub const COMPONENTS: &[Entry] = &[
     Entry::of::<crate::overlay::Popover>(),
     Entry::of::<crate::overlay::Tooltip>(),
     Entry::of::<crate::overlay::Dialog>(),
+    Entry::of::<crate::overlay::QuickSwitcher>(),
     Entry::of::<crate::overlay::Sheet>(),
     Entry::of::<crate::shortcut_sheet::ShortcutSheet>(),
     Entry::of::<crate::overlay::Toaster>(),

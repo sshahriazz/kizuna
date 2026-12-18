@@ -1,0 +1,16 @@
+Dialog "Search" · focusable
+  Button "Close" · keys Escape · focusable
+  TextInput "Search messages" · focusable
+    TextRun "rail"
+  Button "Clear search messages"
+  Group "Filters"
+    Button "From" · toggled false · focusable
+    Button "In" · toggled false · focusable
+    Button "Has a file" · toggled false · focusable
+    Button "Date" · toggled false · focusable
+    Button "Mentions me" · toggled false
+    Button "More filters"
+  ListBox "Results"
+    Group "#general, Today"
+      ListBoxOption "Mateo, 11:05: Fixed the rail spacing today"
+  Status "1 result"

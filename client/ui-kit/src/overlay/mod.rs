@@ -29,7 +29,8 @@
 //! - **The scrim** ([`scrim`]) for a pane over the main pane, and inside modal layers.
 //!
 //! On it (K16, docs/04 §9.9): the [`Popover`], [`tooltip`]s ([`Tooltip`], and [`truncated`]
-//! for a label cut short), the [`Dialog`] and alert dialog, the [`Sheet`], and the
+//! for a label cut short), the [`Dialog`] and alert dialog, the [`QuickSwitcher`]'s panel
+//! (S15), the [`Sheet`], and the
 //! [`Toaster`]'s toasts; and [`Aim`], with which a menu keeps a submenu open while the pointer
 //! heads into it.
 
@@ -44,6 +45,7 @@ mod shown;
 mod slot;
 mod stack;
 pub(crate) mod surface;
+mod switcher;
 mod toast;
 mod tooltip;
 
@@ -57,6 +59,7 @@ pub use sheet::Sheet;
 pub use shown::{Shown, Stage, tab_stop_unless};
 pub use slot::{Overlay, Slot};
 pub use stack::{TOASTS, TOOLTIPS, next_z, priority};
+pub use switcher::{HINTS, QuickSwitcher};
 pub use toast::{Toast, ToastId, ToastTone, Toaster, toast};
 pub use tooltip::{
     Hovering, Tip, Tooltip, tip, tooltip, tooltip_hovering, truncated, truncated_in,

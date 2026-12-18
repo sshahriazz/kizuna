@@ -81,6 +81,9 @@ pub const REACTIONS_FULL: &str = "A message can have up to 20 different reaction
 pub const JUMP_TO_PRESENT: &str = "Jump to present";
 /// The pill at the top when the first unread is above what is loaded.
 pub const JUMP_TO_FIRST_UNREAD: &str = "Jump to first unread";
+/// Jumping to a message (a search result, a reply's original) that couldn't be loaded
+/// (S15; not in docs/04 yet: the next copy pass).
+pub const JUMP_FAILED: &str = "Couldn't open that message.";
 /// A spoiler in a line read out or quoted: its words stay hidden.
 pub const SPOILER: &str = "(spoiler)";
 /// A time under a minute ago.

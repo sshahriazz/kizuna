@@ -32,6 +32,19 @@ pub enum Intent {
     /// Back to `channel`'s newest messages: its newest page again when the
     /// window doesn't reach it (or its first page failed).
     JumpToPresent { channel: ChannelId },
+    /// To `message` of `channel` (opened; a search result, S15): the page
+    /// around it loads in place of the window (`messaging.fetch_history`
+    /// around its id), unless the window has it already
+    /// ([`Outcome::Unchanged`]: the list shows it where it is). Jumping to
+    /// the present, or to another message, before it comes drops it.
+    JumpToMessage {
+        channel: ChannelId,
+        message: kizuna_client_core::backend::MessageId,
+    },
+    /// The jump to a message of `channel` is called off (the reader moved
+    /// the list, or left the channel): its page no longer replaces the
+    /// window when it comes ([`Outcome::Unchanged`] if no jump was on).
+    StopJumping { channel: ChannelId },
     /// Send `text` to `channel` of `workspace`: it shows at once among your
     /// messages on their way ([`kizuna_client_store::Messages::outgoing`]),
     /// [`Outcome::Posted`] with its local id; or [`Outcome::Refused`] with

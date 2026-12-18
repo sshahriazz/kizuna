@@ -243,6 +243,15 @@ impl ListItem {
             .gap(theme.space.s1)
             .child(label)
             .children(lock);
+        // A tall row's excerpt: two lines at most, its matched words marked.
+        let excerpt = self.excerpt.take().map(|(text, marks)| {
+            div()
+                .min_w_0()
+                .type_style(&theme.text.small)
+                .line_clamp(2)
+                .text_ellipsis()
+                .child(crate::text::marked(text, &marks, theme))
+        });
         if kind == RowKind::Tall {
             div()
                 .flex()
@@ -251,6 +260,7 @@ impl ListItem {
                 .min_w_0()
                 .child(first)
                 .children(detail)
+                .children(excerpt)
         } else {
             first
                 .flex_1()

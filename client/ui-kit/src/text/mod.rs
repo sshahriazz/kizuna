@@ -12,6 +12,7 @@
 //! | [`two_lines`] | strong over secondary, both truncating |
 //! | [`toned`] | `caption` in a tone's `-text` (queued, failed, over a limit) |
 //! | [`name`] | a row's name in `label`: unread `text-primary` at `label`'s unread weight, dimmed `text-muted` |
+//! | [`marked`] | text whose matched words sit on `bg-highlight` (a search result's excerpt) |
 //!
 //! Plain text is not in the accessibility tree (§11.3): [`Text::readable`] makes any role a
 //! `Label` a screen reader reads on its own, named by its text (or by [`Text::spoken`] words,
@@ -24,10 +25,13 @@
 
 mod preview;
 
+use std::ops::Range;
+
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    App, Div, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
+    App, Div, ElementId, HighlightStyle, Hsla, InteractiveElement as _, IntoElement,
+    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    Styled as _, StyledText, Window, div,
 };
 
 use crate::theme::Tone;
@@ -265,6 +269,35 @@ impl RenderOnce for Text {
             None => el.into_any_element(),
         }
     }
+}
+
+/// `content` with the words at `marks` (byte ranges of it, in order and apart) on
+/// `bg-highlight`: a search result's matched words (docs/04 §9.9 "Search overlay"). Ranges
+/// that aren't whole characters of it are left out. GPUI paints a run's background square: the
+/// marks don't take `radius-xs`.
+#[must_use]
+pub fn marked(
+    content: impl Into<SharedString>,
+    marks: &[Range<usize>],
+    theme: &Theme,
+) -> StyledText {
+    let content = content.into();
+    let style = HighlightStyle {
+        background_color: Some(theme.colors.bg_highlight),
+        ..HighlightStyle::default()
+    };
+    let whole = |r: &&Range<usize>| {
+        r.start < r.end
+            && r.end <= content.len()
+            && content.is_char_boundary(r.start)
+            && content.is_char_boundary(r.end)
+    };
+    let runs: Vec<(Range<usize>, HighlightStyle)> = marks
+        .iter()
+        .filter(whole)
+        .map(|r| (r.clone(), style))
+        .collect();
+    StyledText::new(content).with_highlights(runs)
 }
 
 /// `n` with its thousands grouped ("1,284"): a count in full, as a pane header shows it and

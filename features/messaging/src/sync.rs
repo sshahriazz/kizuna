@@ -193,6 +193,7 @@ impl ChannelScreen {
             self.seek(cx);
             cx.notify();
         }
+        self.land(cx);
         self.mark_read(cx);
     }
 
@@ -296,8 +297,11 @@ impl ChannelScreen {
             VirtualListEvent::NeedNewer => self.intent(Intent::LoadNewer { channel }, cx),
             VirtualListEvent::NeedLatest => self.intent(Intent::JumpToPresent { channel }, cx),
             VirtualListEvent::JumpChanged => self.mark_read(cx),
-            // The reader went elsewhere: the way to the first unread stops.
-            VirtualListEvent::ReaderMoved => self.seeking = false,
+            // The reader went elsewhere: the way to the first unread, or to a message, stops.
+            VirtualListEvent::ReaderMoved => {
+                self.seeking = false;
+                self.stop_jumping(cx);
+            }
             VirtualListEvent::Removed(position) => {
                 let gone = position
                     .checked_sub(self.frame.before.get())

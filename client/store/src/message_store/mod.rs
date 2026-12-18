@@ -97,6 +97,17 @@ pub enum Page {
     Older,
     /// Below the window (scrolling down, catching up).
     Newer,
+    /// The page around a message (jumping to it: a search result, S15):
+    /// the window becomes that page, as with [`Page::Latest`].
+    Around(MessageId),
+}
+
+impl Page {
+    /// The window becomes this page (not one added at an end).
+    #[must_use]
+    pub const fn replaces(self) -> bool {
+        matches!(self, Self::Latest | Self::Around(_))
+    }
 }
 
 /// A page asked for: which channel, which page, and where the window was
@@ -299,6 +310,7 @@ impl Messages {
         if let Some(w) = self.windows.get(&channel)
             && !w.loaded
             && w.newer.is_none()
+            && w.around.is_none()
             && w.error.is_none()
         {
             self.want(channel, Page::Latest);
@@ -344,13 +356,69 @@ impl Messages {
         let Some(w) = self.windows.get_mut(&channel) else {
             return false;
         };
+        // Back to the present instead of a message on its way (its page
+        // no longer fits when it comes).
+        let jumping = w.around.take().is_some();
+        self.wanted_pages
+            .retain(|(c, p)| *c != channel || !matches!(p, Page::Around(_)));
         if (w.at_latest && w.loaded) || (!w.loaded && w.newer.is_some()) {
-            return false;
+            return jumping;
         }
-        if matches!(w.error, Some((Page::Latest, _))) {
+        if w.error.as_ref().is_some_and(|(p, _)| p.replaces()) {
             w.error = None;
         }
         self.want(channel, Page::Latest)
+    }
+
+    /// Jumping to `message` of `channel` (opened): wants the page around
+    /// it unless the window has it loaded already (the list shows it
+    /// there); false if nothing is asked. The newest page still to be
+    /// asked for (just opened) gives way to it, and one on its way no
+    /// longer fits when it arrives.
+    pub fn want_around(&mut self, channel: ChannelId, message: MessageId) -> bool {
+        let Some(w) = self.windows.get_mut(&channel) else {
+            return false;
+        };
+        let page = Page::Around(message);
+        if w.loaded && w.messages.iter().any(|m| m.id == message) {
+            // Shown where it is: a jump elsewhere still to come is off.
+            w.around = None;
+            self.wanted_pages
+                .retain(|(c, p)| *c != channel || !matches!(p, Page::Around(_)));
+            return false;
+        }
+        let on_its_way = w
+            .around
+            .and_then(|id| self.asked.get(&id))
+            .is_some_and(|a| a.page == page);
+        if on_its_way || self.wanted_pages.contains(&(channel, page)) {
+            return false;
+        }
+        if w.error.as_ref().is_some_and(|(p, _)| p.replaces()) {
+            w.error = None;
+        }
+        self.wanted_pages
+            .retain(|(c, p)| *c != channel || !p.replaces());
+        self.want(channel, page)
+    }
+
+    /// The jump to a message of `channel` is called off (the reader moved
+    /// the list, or left the channel): its page, still to be asked for or
+    /// on its way, no longer replaces the window when it comes. A window
+    /// with no page yet wants the newest again. False if no jump was on.
+    pub fn stop_around(&mut self, channel: ChannelId) -> bool {
+        let Some(w) = self.windows.get_mut(&channel) else {
+            return false;
+        };
+        let on = w.around.take().is_some();
+        let before = self.wanted_pages.len();
+        self.wanted_pages
+            .retain(|(c, p)| *c != channel || !matches!(p, Page::Around(_)));
+        let wanted = self.wanted_pages.len() != before;
+        if on || wanted {
+            self.want_latest(channel);
+        }
+        on || wanted
     }
 
     /// At every catch-up, and on a resumed connection: the newest page for

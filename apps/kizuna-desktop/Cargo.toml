@@ -45,6 +45,8 @@ kizuna-feature-people.workspace = true
 kizuna-feature-channels.workspace = true
 # The threads inbox and a thread in the right panel (S9).
 kizuna-feature-threads.workspace = true
+# The quick switcher, search and jumping to a message (S15).
+kizuna-feature-search.workspace = true
 kizuna-notices.workspace = true
 kizuna-session.workspace = true
 kizuna-ui-kit.workspace = true

@@ -22,7 +22,7 @@ impl ChannelScreen {
     pub(crate) fn act(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
         let channel = self.channel;
         match act {
-            Act::JumpTo(message) => self.show(RowKey::Message(message), cx),
+            Act::JumpTo(message) => self.jump_to(message, cx),
             Act::RetryOlder => self.intent(Retry::Older.intent(channel), cx),
             Act::Retry(local) => self.intent(Intent::RetryMessage { local }, cx),
             Act::Discard(local) => self.intent(Intent::DiscardMessage { local }, cx),
@@ -43,13 +43,8 @@ impl ChannelScreen {
         self.react(message, emoji, true, cx);
     }
 
-    /// Brings `message` into view, as a reply quote does: its row shows the jumped-to tint.
-    pub fn jump_to(&self, message: MessageId, cx: &mut Context<Self>) {
-        self.show(self.key_of(message), cx);
-    }
-
     /// The key of `message`'s row among the loaded ones (yours keeps the key it was sent with).
-    fn key_of(&self, message: MessageId) -> RowKey {
+    pub(crate) fn key_of(&self, message: MessageId) -> RowKey {
         let view = self.view.borrow();
         view.model()
             .rows

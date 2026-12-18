@@ -114,3 +114,70 @@ fn history_loads_page_by_page_and_catches_up() {
         Outcome::Unchanged
     );
 }
+
+/// S15: jumping to a message (a search result) loads the page around it
+/// in place of the window, once; a message already loaded is shown where
+/// it is.
+#[test]
+fn jumping_to_a_message_loads_the_page_around_it() {
+    let (mut h, wire) = Wire::live(MockBackend::connected().with_history(500), Some(account()));
+    let (_, general, _) = team_with_channels(&mut h);
+    open(&mut h, general);
+    h.wait(20);
+    let message = |h: &Host, seq: u64| {
+        h.messages()
+            .get(general)
+            .iter()
+            .find(|m| m.seq == seq)
+            .map(|m| m.id)
+            .unwrap()
+    };
+    let target = message(&h, 400);
+    // Loaded: nothing to ask.
+    let jump = Intent::JumpToMessage {
+        channel: general,
+        message: target,
+    };
+    assert_eq!(h.handle(jump.clone()), Outcome::Unchanged);
+    // Scrolled up three pages: the newest page is let go.
+    for _ in 0..3 {
+        assert_eq!(
+            h.handle(Intent::LoadOlder { channel: general }),
+            Outcome::Done
+        );
+        h.wait(20);
+    }
+    assert_eq!(loaded(&h, general), (21, 380, 360));
+    assert_eq!(h.handle(jump.clone()), Outcome::Done);
+    assert_eq!(h.handle(jump.clone()), Outcome::Unchanged, "on its way");
+    assert!(h.messages().window(general).unwrap().jumping());
+    h.wait(20);
+    assert_eq!(loaded(&h, general), (340, 459, 120));
+    assert_eq!(
+        history_asked(&wire).last(),
+        Some(&HistoryAnchor::AroundId(target))
+    );
+    let w = h.messages().window(general).unwrap();
+    assert!(!w.jumping() && !w.at_latest());
+    assert_eq!(h.handle(jump), Outcome::Unchanged, "there now");
+
+    // A jump called off before its page comes: the page leaves the window.
+    let far = Intent::JumpToMessage {
+        channel: general,
+        message: message(&h, 360),
+    };
+    let stop = Intent::StopJumping { channel: general };
+    assert_eq!(h.handle(stop.clone()), Outcome::Unchanged, "no jump on");
+    let before = loaded(&h, general);
+    assert_eq!(
+        h.handle(Intent::JumpToPresent { channel: general }),
+        Outcome::Done
+    );
+    h.wait(20);
+    let present = loaded(&h, general);
+    assert_ne!(present, before);
+    assert_eq!(h.handle(far), Outcome::Done);
+    assert_eq!(h.handle(stop), Outcome::Done);
+    h.wait(20);
+    assert_eq!(loaded(&h, general), present);
+}

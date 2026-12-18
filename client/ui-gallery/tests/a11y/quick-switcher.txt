@@ -1,0 +1,9 @@
+Group "Quick switcher"
+  Button "Quick switcher…" · focusable
+  Group "The quick switcher, held still"
+    ListBox "Places"
+      Group "Recent"
+        ListBoxOption "design, Design Club"
+        ListBoxOption "launch-plan, Acme, private, unread"
+      Group "Channels"
+        ListBoxOption "design-crit, Design Club, 2 mentions"

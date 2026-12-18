@@ -285,3 +285,199 @@ fn messages_pushed_before_the_first_page_are_kept_with_it() {
     assert_eq!(span(&s, "general"), (81, 201, PAGE + 1));
     assert!(s.take_pages().is_empty(), "nothing missing");
 }
+
+impl Channel {
+    /// The page around `seq` (`messaging.fetch_history` around its id),
+    /// as the server reads it: half before, the rest after.
+    fn around(&self, seq: u64) -> Reply {
+        let limit = PAGE as u64;
+        let lo = seq.saturating_sub(limit / 2).max(1);
+        let hi = (lo + limit - 1).min(self.last);
+        Reply::Messaging(MessagingReply::History(History {
+            messages: (lo..=hi).map(|seq| self.message(seq)).collect(),
+            more_before: lo > 1,
+            more_after: hi < self.last,
+            last_seq: self.last,
+            quoted: Vec::new(),
+            threads: Vec::new(),
+        }))
+    }
+}
+
+#[test]
+fn jumping_to_a_message_loads_the_page_around_it() {
+    let c = Channel {
+        name: "general",
+        last: 1_000,
+    };
+    let (mut s, mut next) = opened(&c);
+    // Loaded already: the list shows it where it is.
+    assert!(!s.want_around(ch("general"), mid("m950")));
+    assert!(s.take_pages().is_empty());
+    assert!(s.want_around(ch("general"), mid("m300")));
+    let sent = send(&mut s, &mut next);
+    assert_eq!(sent[..], [(next, HistoryAnchor::AroundId(mid("m300")))]);
+    assert!(window(&s, "general").jumping());
+    s.replied(sent[0].0, &Ok(c.around(300)));
+    let w = window(&s, "general");
+    assert!(!w.jumping() && !w.at_latest() && w.more_before());
+    assert_eq!(span(&s, "general"), (240, 359, PAGE));
+    // Scrolling down from there, then back to the present.
+    assert!(s.want_newer(ch("general")));
+    assert_eq!(serve(&mut s, &c, &mut next), [HistoryAnchor::After(359)]);
+    assert!(s.want_present(ch("general")));
+    assert_eq!(serve(&mut s, &c, &mut next), [HistoryAnchor::Latest]);
+    assert_eq!(span(&s, "general"), (881, 1_000, PAGE));
+}
+
+#[test]
+fn a_jump_wins_over_the_newest_page_and_the_present_over_a_jump() {
+    let c = Channel {
+        name: "general",
+        last: 1_000,
+    };
+    let mut next = 100;
+    // Just opened: the newest page not asked for yet gives way.
+    let mut s = Messages::default();
+    s.opened(ch("general"));
+    assert!(s.want_around(ch("general"), mid("m300")));
+    let sent = send(&mut s, &mut next);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].1, HistoryAnchor::AroundId(mid("m300")));
+
+    // The newest page on its way: it no longer fits when it comes, before
+    // the jump's page or after it.
+    for latest_first in [true, false] {
+        let mut s = Messages::default();
+        s.opened(ch("general"));
+        let latest = send(&mut s, &mut next);
+        assert!(s.want_around(ch("general"), mid("m300")));
+        let around = send(&mut s, &mut next);
+        let (first, second) = if latest_first {
+            (
+                (latest[0].0, c.page(&latest[0].1)),
+                (around[0].0, c.around(300)),
+            )
+        } else {
+            (
+                (around[0].0, c.around(300)),
+                (latest[0].0, c.page(&latest[0].1)),
+            )
+        };
+        s.replied(first.0, &Ok(first.1));
+        s.replied(second.0, &Ok(second.1));
+        assert_eq!(span(&s, "general"), (240, 359, PAGE), "{latest_first}");
+        assert!(s.take_pages().is_empty());
+    }
+
+    // Back to the present before the jump's page comes: it is dropped.
+    let (mut s, mut next) = opened(&c);
+    assert!(s.want_around(ch("general"), mid("m300")));
+    let around = send(&mut s, &mut next);
+    assert!(s.want_present(ch("general")), "the jump is called off");
+    assert!(!window(&s, "general").jumping());
+    assert!(s.take_pages().is_empty(), "the window is at the newest");
+    s.replied(around[0].0, &Ok(c.around(300)));
+    assert_eq!(span(&s, "general"), (881, 1_000, PAGE));
+}
+
+#[test]
+fn a_jump_that_fails_leaves_the_window_and_says_why() {
+    let c = Channel {
+        name: "general",
+        last: 1_000,
+    };
+    let (mut s, mut next) = opened(&c);
+    assert!(s.want_around(ch("general"), mid("m300")));
+    let sent = send(&mut s, &mut next);
+    s.replied(
+        sent[0].0,
+        &Err(ApiError::new(ErrorCode::NotFound, messages::CANNOT_READ).into()),
+    );
+    let w = window(&s, "general");
+    assert_eq!(
+        w.error(),
+        Some((Page::Around(mid("m300")), messages::CANNOT_READ))
+    );
+    assert!(!w.jumping());
+    assert_eq!(span(&s, "general"), (881, 1_000, PAGE));
+    // Tried again, it clears.
+    assert!(s.want_around(ch("general"), mid("m300")));
+    let sent = send(&mut s, &mut next);
+    s.replied(sent[0].0, &Ok(c.around(300)));
+    assert_eq!(window(&s, "general").error(), None);
+}
+
+#[test]
+fn a_jump_called_off_drops_its_page_and_an_unloaded_window_wants_the_newest() {
+    let c = Channel {
+        name: "general",
+        last: 1_000,
+    };
+    // Loaded: the reader scrolled meanwhile; the late page leaves the window.
+    let (mut s, mut next) = opened(&c);
+    assert!(s.want_around(ch("general"), mid("m300")));
+    let around = send(&mut s, &mut next);
+    assert!(s.stop_around(ch("general")));
+    assert!(!window(&s, "general").jumping());
+    assert!(s.take_pages().is_empty(), "the window has its page");
+    s.replied(around[0].0, &Ok(c.around(300)));
+    assert_eq!(span(&s, "general"), (881, 1_000, PAGE));
+    assert!(!s.stop_around(ch("general")), "nothing to call off");
+
+    // Still to be asked for: it is never asked.
+    let (mut s, mut next) = opened(&c);
+    assert!(s.want_around(ch("general"), mid("m300")));
+    assert!(s.stop_around(ch("general")));
+    assert!(send(&mut s, &mut next).is_empty());
+
+    // Just opened (the jump took the newest page's place): the newest is
+    // wanted again.
+    let mut s = Messages::default();
+    s.opened(ch("general"));
+    assert!(s.want_around(ch("general"), mid("m300")));
+    let around = send(&mut s, &mut next);
+    assert!(s.stop_around(ch("general")));
+    assert_eq!(serve(&mut s, &c, &mut next), [HistoryAnchor::Latest]);
+    s.replied(around[0].0, &Ok(c.around(300)));
+    assert_eq!(span(&s, "general"), (881, 1_000, PAGE));
+}
+
+#[test]
+fn a_reconnect_waits_for_a_jumps_page() {
+    let c = Channel {
+        name: "general",
+        last: 1_000,
+    };
+    let mut next = 100;
+    let mut s = Messages::default();
+    s.opened(ch("general"));
+    assert!(s.want_around(ch("general"), mid("m300")));
+    let around = send(&mut s, &mut next);
+    // Not loaded, the jump's page on its way: no newest page besides it.
+    s.reconnected();
+    assert!(send(&mut s, &mut next).is_empty());
+    s.replied(around[0].0, &Ok(c.around(300)));
+    assert_eq!(span(&s, "general"), (240, 359, PAGE));
+}
+
+#[test]
+fn messages_pushed_while_a_jumps_page_comes_are_counted_below_it() {
+    let mut c = Channel {
+        name: "general",
+        last: 1_000,
+    };
+    let (mut s, mut next) = opened(&c);
+    assert!(s.want_around(ch("general"), mid("m300")));
+    let around = send(&mut s, &mut next);
+    let page = c.around(300);
+    // Read before this one came: it isn't in the page, and the window
+    // stops before the newest.
+    c.last = 1_001;
+    s.pushed(&Push::MessagePosted(Box::new(c.message(1_001)), None));
+    s.replied(around[0].0, &Ok(page));
+    assert_eq!(span(&s, "general"), (240, 359, PAGE));
+    let w = window(&s, "general");
+    assert!(!w.at_latest());
+    assert_eq!((w.unseen(), w.last_seq()), (1, 1_001));
+}

@@ -23,6 +23,9 @@ pub struct Window {
     pub(super) older: Option<CommandId>,
     /// The newest page, or the page below, on its way.
     pub(super) newer: Option<CommandId>,
+    /// The page around a message on its way (a jump, S15): the newest
+    /// page arriving meanwhile no longer fits.
+    pub(super) around: Option<CommandId>,
     pub(super) error: Option<(Page, String)>,
     /// Messages pushed while away from the newest.
     pub(super) unseen: usize,
@@ -70,6 +73,12 @@ impl Window {
     #[must_use]
     pub fn loading_newer(&self) -> bool {
         self.newer.is_some()
+    }
+
+    /// The page around a message is on its way (a jump).
+    #[must_use]
+    pub fn jumping(&self) -> bool {
+        self.around.is_some()
     }
 
     /// The last page that failed, and why (cleared when one arrives).
@@ -130,15 +139,23 @@ impl Window {
     /// Takes in a page of the kind asked for.
     pub(super) fn take(&mut self, page: Page, history: &History) {
         match page {
-            Page::Latest => self.latest(history),
+            // Around a message: the window is that page, as the newest is.
+            Page::Latest | Page::Around(_) => self.latest(history),
             Page::Older => self.older(history),
             Page::Newer => self.newer(history),
         }
     }
 
-    /// The newest page: the window is that page, and whatever arrived live
-    /// since it was read.
+    /// The newest page (or the page around a message): the window is that
+    /// page, and whatever arrived live since it was read when it reaches
+    /// the newest; when it doesn't (a jump's page with more after it),
+    /// what arrived live is counted as unseen, below the window.
     fn latest(&mut self, page: &History) {
+        let unseen = if self.loaded && !self.at_latest {
+            self.unseen
+        } else {
+            0
+        };
         let live: Vec<ChatMessage> = if self.loaded && !self.at_latest {
             Vec::new()
         } else {
@@ -148,6 +165,11 @@ impl Window {
                 .collect()
         };
         self.messages.clear();
+        let (live, unseen) = if page.more_after {
+            (Vec::new(), unseen + live.len())
+        } else {
+            (live, 0)
+        };
         for m in page.messages.iter().cloned().chain(live) {
             self.insert(m);
         }
@@ -160,7 +182,7 @@ impl Window {
             .map_or(page.last_seq, |m| m.seq)
             .max(if page.more_after { 0 } else { page.last_seq });
         self.last_seq = self.last_seq.max(page.last_seq);
-        self.unseen = 0;
+        self.unseen = unseen;
         self.absorb();
     }
 

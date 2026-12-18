@@ -26,6 +26,7 @@ impl Messages {
                     Page::Latest => HistoryAnchor::Latest,
                     Page::Older => HistoryAnchor::Before(w.first_seq()),
                     Page::Newer => HistoryAnchor::After(w.hi),
+                    Page::Around(message) => HistoryAnchor::AroundId(message),
                 };
                 Some((channel, page, anchor))
             })
@@ -38,13 +39,25 @@ impl Messages {
             return;
         };
         let at = match page {
-            Page::Latest => 0,
+            Page::Latest | Page::Around(_) => 0,
             Page::Older => w.first_seq(),
             Page::Newer => w.hi,
         };
         match page {
             Page::Older => w.older = Some(id),
             Page::Latest | Page::Newer => w.newer = Some(id),
+            Page::Around(_) => {
+                // The newest page on its way (the channel just opened) is
+                // no longer the one waited for.
+                let latest = w
+                    .newer
+                    .and_then(|n| self.asked.get(&n))
+                    .is_some_and(|a| a.page == Page::Latest);
+                if latest {
+                    w.newer = None;
+                }
+                w.around = Some(id);
+            }
         }
         self.asked.insert(id, Asked { channel, page, at });
     }
@@ -62,10 +75,22 @@ impl Messages {
         let slot = match asked.page {
             Page::Older => &mut w.older,
             Page::Latest | Page::Newer => &mut w.newer,
+            Page::Around(_) => &mut w.around,
         };
         // A later request for the same side is the one waited for.
-        if *slot == Some(id) {
+        let current = *slot == Some(id);
+        if current {
             *slot = None;
+        }
+        // A jump asked for since (or back to the present since, for a
+        // jump's page): this page no longer matters, failed or not.
+        let superseded = match asked.page {
+            Page::Latest => !current || w.around.is_some(),
+            Page::Around(_) => !current,
+            Page::Older | Page::Newer => false,
+        };
+        if superseded {
+            return;
         }
         let page = match result {
             Ok(Reply::Messaging(MessagingReply::History(page))) => page,
@@ -83,14 +108,16 @@ impl Messages {
         // A page for a window that moved on meanwhile (jumped, or dropped
         // that end) no longer fits it.
         let fits = match asked.page {
-            Page::Latest => true,
+            Page::Latest | Page::Around(_) => true,
             Page::Older => w.loaded && w.first_seq() == asked.at,
             Page::Newer => w.loaded && w.hi == asked.at,
         };
         if !fits {
             return;
         }
-        if w.error.as_ref().is_some_and(|(p, _)| *p == asked.page) {
+        // The window is a new page: what failed for the last one is past.
+        let cleared = |p: &Page| *p == asked.page || (p.replaces() && asked.page.replaces());
+        if w.error.as_ref().is_some_and(|(p, _)| cleared(p)) {
             w.error = None;
         }
         w.take(asked.page, page);
@@ -225,7 +252,8 @@ impl Messages {
         let Some(w) = self.windows.get_mut(&channel) else {
             return;
         };
-        if w.newer.is_some() {
+        // A jump's page on its way replaces the window when it comes.
+        if w.newer.is_some() || w.around.is_some() {
             return;
         }
         if !w.loaded {

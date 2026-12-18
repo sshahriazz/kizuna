@@ -109,6 +109,49 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
         ],
     ),
     (
+        "Quick switcher",
+        &[
+            // The captions, on the page.
+            text("text-muted", PAGE),
+            // The secondary trigger at rest, hovered and pressed; its edge and focus ring.
+            text("text-primary", "bg-raised"),
+            text("text-primary", "bg-hover@bg-raised"),
+            text("text-primary", "bg-pressed@bg-raised"),
+            decor("border-strong", PAGE),
+            decor("border-strong", "bg-raised"),
+            ui("focus-ring", PAGE),
+            // The panel and its edge against the page (border-strong in high contrast), and
+            // seen from inside, on the panel.
+            decor("border-edge", PAGE),
+            decor("border-strong", PAGE),
+            decor("border-edge", "bg-overlay"),
+            decor("border-strong", "bg-overlay"),
+            // The field: its icon and placeholder, the words typed.
+            text("text-muted", "bg-overlay"),
+            text("text-primary", "bg-overlay"),
+            // The group labels and the rows: a row's name and where it is, at rest and
+            // current, its glyph; the unread dot and the mention badge.
+            text("text-secondary", "bg-overlay"),
+            text("text-primary", "bg-hover@bg-overlay"),
+            text("text-muted", "bg-hover@bg-overlay"),
+            text("text-secondary", "bg-hover@bg-overlay"),
+            text("text-primary", "bg-pressed@bg-overlay"),
+            ui("unread-dot", "bg-overlay"),
+            ui("unread-dot", "bg-hover@bg-overlay"),
+            text("badge-text", "badge-bg"),
+            ui("badge-bg", "bg-overlay"),
+            ui("badge-bg", "bg-hover@bg-overlay"),
+            ui("focus-ring", "bg-overlay"),
+            // The rules under the field and over the footer, and the list box's edge.
+            decor("border-subtle", "bg-overlay"),
+            // The footer's key caps: keys on bg-control over the panel, their edge.
+            text("text-secondary", "bg-control@bg-overlay"),
+            decor("border-subtle", "bg-control@bg-overlay"),
+            // The preview's frame.
+            decor("border-subtle", PAGE),
+        ],
+    ),
+    (
         "Sheet",
         &[
             // The caption, on the page.

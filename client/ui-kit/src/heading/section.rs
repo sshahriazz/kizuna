@@ -9,6 +9,11 @@
 //!   section header's row with no chevron and no button; the collapsible header is
 //!   `list_item::SectionHeader`), inset like the rows' text when it
 //!   sits over rows, and no heading: the label names its group. Its rows follow directly.
+//! - A **place** section: a group of results under where they are (the search overlay's
+//!   heading rows, §9.9): the place's glyph at `size-icon-sm` in `text-muted`, its name in
+//!   `label`, and a note after it (the day) in `caption` `text-muted`, `space-1-5` apart on a
+//!   `size-row-section` row. Its group is named by [`Section::accessible_name`] when the
+//!   glyph says something ("#design, Today"), else by its title and note.
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
@@ -17,6 +22,8 @@ use gpui::{
 };
 
 use super::section_heading;
+use crate::icon::{Icon, IconColor, IconSize, icon};
+use crate::text::{Emphasis, caption, name};
 use crate::{ActiveTheme as _, TypographyExt as _};
 
 /// How a section is titled.
@@ -27,6 +34,9 @@ pub enum SectionKind {
     Heading,
     /// A quiet group label over list rows; not a heading.
     Label,
+    /// Where the rows under it are: a glyph, the place's name, a note ([`Section::glyph`],
+    /// [`Section::about`]); not a heading.
+    Place,
 }
 
 /// A titled group. Build it with [`section`]; its children are its content.
@@ -38,6 +48,8 @@ pub struct Section {
     level: usize,
     about: Option<SharedString>,
     row_inset: bool,
+    glyph: Option<Icon>,
+    name: Option<SharedString>,
     children: Vec<AnyElement>,
 }
 
@@ -51,6 +63,8 @@ pub fn section(id: impl Into<ElementId>, title: impl Into<SharedString>) -> Sect
         level: 2,
         about: None,
         row_inset: false,
+        glyph: None,
+        name: None,
         children: Vec::new(),
     }
 }
@@ -70,7 +84,23 @@ impl Section {
         self
     }
 
-    /// A line under a heading section's title, in `small` `text-secondary`.
+    /// A place section's glyph, before its name.
+    #[must_use]
+    pub const fn glyph(mut self, glyph: Icon) -> Self {
+        self.glyph = Some(glyph);
+        self
+    }
+
+    /// What its group is called, when the title alone doesn't say it (a place section whose
+    /// glyph tells a channel from a person: "#design, Today").
+    #[must_use]
+    pub fn accessible_name(mut self, name: impl Into<SharedString>) -> Self {
+        self.name = Some(name.into());
+        self
+    }
+
+    /// A line under a heading section's title, in `small` `text-secondary`; a place section's
+    /// note after its name.
     #[must_use]
     pub fn about(mut self, about: impl Into<SharedString>) -> Self {
         self.about = Some(about.into());
@@ -96,10 +126,16 @@ impl RenderOnce for Section {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let (c, s) = (&theme.colors, &theme.space);
+        let named = self.name.clone().unwrap_or_else(|| match &self.about {
+            Some(about) if self.kind == SectionKind::Place => {
+                format!("{}, {about}", self.title).into()
+            }
+            _ => self.title.clone(),
+        });
         let group = div()
             .id(self.id)
             .role(Role::Group)
-            .aria_label(self.title.clone())
+            .aria_label(named)
             .flex()
             .flex_col()
             .min_w_0();
@@ -131,6 +167,23 @@ impl RenderOnce for Section {
                         .type_style(&theme.text.caption_category)
                         .text_color(c.text_muted)
                         .child(div().min_w_0().truncate().child(self.title)),
+                )
+                .children(self.children),
+            SectionKind::Place => group
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(s.s1_5)
+                        .min_h(theme.size.row_section)
+                        .min_w_0()
+                        .when(self.row_inset, |el| el.px(s.row_x))
+                        .children(
+                            self.glyph
+                                .map(|g| icon(g).icon_size(IconSize::Sm).color(IconColor::Muted)),
+                        )
+                        .child(name(self.title, Emphasis::Normal).truncate())
+                        .children(self.about.map(caption)),
                 )
                 .children(self.children),
         }

@@ -188,5 +188,15 @@ pub fn search_query(raw: &str) -> Result<String, &'static str> {
     wire::search::query(raw)
 }
 
+/// How well a switcher query (as [`search_query`] gives it) matches a
+/// channel named `name` with `topic`, the server's ranking (12.1): lower is
+/// better, `None` not at all. The quick switcher ranks what it has loaded
+/// with it (a DM or a person by their name, with their username as the
+/// topic), so its first results and the server's agree.
+#[must_use]
+pub fn search_rank(name: &str, topic: &str, query: &str) -> Option<u8> {
+    wire::search::rank(name, topic, query)
+}
+
 #[cfg(test)]
 mod tests;

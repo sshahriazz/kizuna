@@ -14,6 +14,7 @@ use super::style::{self, Kind};
 use crate::avatar::{AvatarSize, Person, avatar};
 use crate::icon::{Icon, IconSize, glyph};
 use crate::motion::icon::Pose;
+use crate::overlay::{tip, tooltip};
 use crate::press::{Held, Looks, Press, follow, picture};
 use crate::traits::{Clickable, Disableable, ToggleState, Toggleable};
 use crate::{ActiveTheme as _, Theme, TypographyExt as _};
@@ -29,6 +30,8 @@ pub struct Chip {
     emoji: Option<SharedString>,
     press: Press,
     on_toggle: Option<OnToggle>,
+    /// Why it is disabled (a server part not built yet).
+    reason: Option<SharedString>,
     held: Option<Held>,
 }
 
@@ -42,6 +45,7 @@ fn chip(id: ElementId, label: SharedString, kind: Kind) -> Chip {
         emoji: None,
         press: Press::default(),
         on_toggle: None,
+        reason: None,
         held: None,
     }
 }
@@ -123,6 +127,17 @@ impl Chip {
             Kind::Filter => self.text(),
             Kind::Removable => format!("Remove {}", self.label).into(),
         }
+    }
+}
+
+impl Chip {
+    /// Why it is disabled ("Finding the messages that mention you is coming soon."), when a
+    /// missing server part is the reason (docs/04 §10.3): while disabled, its tooltip says it
+    /// and screen readers hear it as its description.
+    #[must_use]
+    pub fn reason(mut self, reason: impl Into<SharedString>) -> Self {
+        self.reason = Some(reason.into());
+        self
     }
 }
 
@@ -256,7 +271,19 @@ impl RenderOnce for Chip {
             }
             None => self.press,
         };
-        press.wire(el, &layers, window, cx).into_any_element()
+        let reason = self.reason.take().filter(|_| press.is_disabled());
+        let el = match &reason {
+            Some(reason) => el.aria_description(reason.clone()),
+            None => el,
+        };
+        let el = press.wire(el, &layers, window, cx);
+        match reason {
+            Some(reason) => {
+                let says = tip(self.label.clone()).reason(reason);
+                tooltip(el, &self.id, None, says, window, cx).into_any_element()
+            }
+            None => el.into_any_element(),
+        }
     }
 }
 

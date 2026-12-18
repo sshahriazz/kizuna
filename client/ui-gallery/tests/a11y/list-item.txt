@@ -11,6 +11,7 @@ Group "List item"
     Button "Mark as read"
   Button "Grace replied in launch-plan, Shipping on Thursday works for me., 09:41" · focusable
     Button "Mark as read"
+  Button "Mei Chen, 14:05: …the rail spacing feels tight next to the new sidebar…" · focusable
   Image "Nav, Hover"
   Image "Nav, Pressed"
   Image "Nav, Focus"

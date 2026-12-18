@@ -105,6 +105,8 @@
 //!   [`DmHeaderModel`] and the new-DM [`Picker`].
 //! - [`workspaces`]: create, join, the workspace menu, invites and leaving
 //!   (S12).
+//! - [`search`]: the quick switcher's results and the search overlay's
+//!   state and results (S15).
 //!
 //! [`Engine`]: kizuna_client_engine::Engine
 //! [`Topic`]: kizuna_client_engine::Topic
@@ -120,6 +122,7 @@ pub mod inbox;
 mod model;
 pub mod people;
 mod role;
+pub mod search;
 pub mod shell;
 pub mod threads;
 mod window;

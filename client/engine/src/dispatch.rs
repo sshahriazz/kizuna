@@ -14,6 +14,10 @@ impl Engine {
             Intent::LoadOlder { channel } => done(self.messages.want_older(channel)),
             Intent::LoadNewer { channel } => done(self.messages.want_newer(channel)),
             Intent::JumpToPresent { channel } => done(self.messages.want_present(channel)),
+            Intent::JumpToMessage { channel, message } => {
+                done(self.messages.want_around(channel, message))
+            }
+            Intent::StopJumping { channel } => done(self.messages.stop_around(channel)),
             Intent::SendMessage {
                 workspace,
                 channel,

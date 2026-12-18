@@ -65,6 +65,7 @@ kizuna-feature-workspaces = { path = "features/workspaces" }
 kizuna-feature-people = { path = "features/people" }
 kizuna-feature-channels = { path = "features/channels" }
 kizuna-feature-threads = { path = "features/threads" }
+kizuna-feature-search = { path = "features/search" }
 
 # ── rich text (ADR 026): proven crates under our editor, no home-grown document core.
 # Loro: rich text with marks, stable cursors, undo; drafts sync between devices later.

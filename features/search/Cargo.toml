@@ -1,0 +1,22 @@
+[package]
+name = "kizuna-feature-search"
+description = "Kizuna's quick switcher, message search and jumping to a result, live (S15): the switcher's and the search overlay's views over kizuna-client-view's search models, drawn with kizuna-ui-kit's parts."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+# The contract's limits (a search's matches, a page of members).
+kizuna-client-core.workspace = true
+# The intents: search channels, DMs, members and messages; join a channel; open a DM.
+kizuna-client-engine.workspace = true
+# The switcher's and the results' models, the search's state and their words (S15).
+kizuna-client-view.workspace = true
+# The engine driven from GPUI: topics, intents, replies.
+kizuna-session.workspace = true
+kizuna-ui-kit.workspace = true
+
+[lints]
+workspace = true

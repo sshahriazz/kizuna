@@ -7,6 +7,7 @@ Window "Kizuna"
   Navigation "Sidebar" · focusable
     Heading "acme" · level 2
       Button "acme: workspace menu" · collapsed · focusable
+    Button "Search" · keys Meta+F · focusable
     Button "Inbox" · focusable
     Button "Threads" · focusable
     Button "Saved" · focusable

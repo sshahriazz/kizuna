@@ -39,6 +39,7 @@
 //! focus of its own (the plate is the list item screen readers hear).
 
 mod count;
+mod excerpt;
 mod jump;
 mod marks;
 mod name;
@@ -218,6 +219,8 @@ pub struct ListItem {
     leading: Option<Leading>,
     lock_after: bool,
     detail: Option<SharedString>,
+    /// A tall row's excerpt under its label, its matched words marked (byte ranges).
+    excerpt: Option<excerpt::Excerpt>,
     marks: Marks,
     dimmed: bool,
     end: End,
@@ -246,6 +249,7 @@ pub fn list_item(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Li
         leading: None,
         lock_after: false,
         detail: None,
+        excerpt: None,
         marks: Marks::default(),
         dimmed: false,
         end: End::None,

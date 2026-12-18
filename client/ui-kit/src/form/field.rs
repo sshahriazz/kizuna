@@ -4,6 +4,7 @@
 //! | Where | Label | Control | Gap |
 //! |---|---|---|---|
 //! | Dialogs and compact windows ([`FieldLayout::Above`]) | above, `small` `text-primary` | full width | `space-1-5` |
+//! | Search fields ([`FieldLayout::Hidden`]) | none: the control is still named | full width | — |
 //! | Settings, wide windows ([`FieldLayout::Columns`]) | a `size-label-column` column, on the field's first line | up to `size-field-max` | `space-4` |
 //! | Settings, medium windows | a `size-label-column-medium` column | up to `size-field-max` | `space-3` |
 //!
@@ -39,6 +40,9 @@ pub enum FieldLayout {
     /// In the label column of a settings page in medium and wide windows; above in compact
     /// ones (§5.1: labels go above their fields).
     Columns,
+    /// No visible label: a search field whose icon and placeholder say what it is (§9.11's
+    /// search overlay). The control is still named; the hint and error lines stay.
+    Hidden,
 }
 
 /// What the field holds.
@@ -218,7 +222,10 @@ impl RenderOnce for FormField {
                         .children(lines),
                 )
             });
-        let label = parts.label.map(|text| label_text(text, &theme));
+        let label = parts
+            .label
+            .filter(|_| self.layout != FieldLayout::Hidden)
+            .map(|text| label_text(text, &theme));
         let column = match (self.layout, WindowClass::of(window, cx).width) {
             (FieldLayout::Columns, SizeClass::Wide) => Some((size.label_column, s.s4)),
             (FieldLayout::Columns, SizeClass::Medium) => Some((size.label_column_medium, s.s3)),

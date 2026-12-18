@@ -1,5 +1,5 @@
-//! The sidebar (docs/04 §9.5 "Sidebar"): the open workspace's name, the Inbox and Threads
-//! shortcuts, its channels as a tree, the Direct messages section with the person's DMs (S8;
+//! The sidebar (docs/04 §9.5 "Sidebar"): the open workspace's name, the search field trigger
+//! (S15: it opens the search overlay, ⌘F), the Inbox and Threads shortcuts, its channels as a tree, the Direct messages section with the person's DMs (S8;
 //! its + starts a new message), and who is signed in (the account strip, S11's
 //! [`AccountStrip`], a cached view of its own). A navigation landmark named "Sidebar"; its rows
 //! are one roving list (one Tab stop, ↑ ↓, type-ahead) whose active item is the open channel or
@@ -29,6 +29,7 @@ use kizuna_session::{Feed, Intent, Observed, Session, Topic, observe_topic, rend
 use kizuna_ui_kit::OpenContextMenu;
 use kizuna_ui_kit::a11y;
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
+use kizuna_ui_kit::form::{TriggerPlace, field_trigger};
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::menu::Menu;
 use kizuna_ui_kit::overlay::{Slot, TriggerBounds};
@@ -55,6 +56,8 @@ pub struct Sidebar {
     retry: FocusHandle,
     /// The DM list's Try again (outside the tree, after it).
     dm_retry: FocusHandle,
+    /// The search field trigger's Tab stop.
+    search: FocusHandle,
     /// The account strip: your presence, the presence picker, your status.
     strip: Entity<AccountStrip>,
     channels: Option<Feed<ChannelListModel>>,
@@ -149,6 +152,7 @@ impl Sidebar {
             container,
             retry: cx.focus_handle().tab_stop(true),
             dm_retry: cx.focus_handle().tab_stop(true),
+            search: cx.focus_handle().tab_stop(true),
             strip,
             channels: None,
             dms: dm_list,
@@ -410,6 +414,21 @@ impl Render for Sidebar {
             .flex()
             .flex_col()
             .child(self.head.clone())
+            .child(
+                // `space-2` above the shortcuts (the list's own top padding).
+                div().flex_none().px(s.sidebar_inset).pt(s.s2).child(
+                    field_trigger("sidebar-search", kizuna_client_view::search::words::SEARCH)
+                        .place(TriggerPlace::Sidebar)
+                        .shortcut(kizuna_feature_search::names::SEARCH)
+                        .focusable(&self.search)
+                        .on_click(|_, window, cx| {
+                            window.dispatch_action(
+                                Box::new(kizuna_feature_search::SearchMessages),
+                                cx,
+                            );
+                        }),
+                ),
+            )
             .child(
                 scroller
                     .child(scroll_area("sidebar-scroll").child(list.child(tree).children(dm_note))),

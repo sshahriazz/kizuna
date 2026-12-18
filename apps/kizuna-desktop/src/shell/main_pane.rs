@@ -15,6 +15,10 @@
 //! A message's author name opens their profile popover (S11: the channel screen asks, the
 //! people host opens it).
 //!
+//! A jump to a message (S15: a search result opened) waits for its channel's screen, then hands
+//! the message to it: the screen shows it in context and marks it (`MainPane::jump`, in
+//! [`super::search`]).
+//!
 //! It redraws when the place or the account changes, never for the connection.
 
 use std::rc::Rc;
@@ -30,7 +34,9 @@ use kizuna_feature_messaging::{ChannelEvent, ChannelScreen};
 use kizuna_feature_people::PeopleHost;
 use kizuna_feature_threads::{ThreadRef, ThreadsEvent, ThreadsScreen};
 use kizuna_feature_workspaces::{NewWorkspaceEvent, NewWorkspaceScreen};
-use kizuna_session::{ChannelId, Observed, Session, Topic, WorkspaceId, observe_topic, rendered};
+use kizuna_session::{
+    ChannelId, MessageId, Observed, Session, Topic, WorkspaceId, observe_topic, rendered,
+};
 use kizuna_ui_kit::a11y;
 use kizuna_ui_kit::heading::headline;
 use kizuna_ui_kit::layout::{PageKind, page_body};
@@ -79,6 +85,8 @@ pub struct MainPane {
     channel_screen: Option<(Place, Option<WorkspaceId>, AnyView, Subscription)>,
     /// The channel dialogs, the browser's.
     dialogs: Entity<ChannelDialogs>,
+    /// A message to show once its channel's screen is up (S15, [`super::search`]).
+    pub(super) jump: Option<(ChannelId, MessageId)>,
     nav: Entity<Nav>,
     retry: FocusHandle,
     /// Redraws while a refused change counts down to Retry.
@@ -138,6 +146,7 @@ impl MainPane {
             threads: None,
             channel_screen: None,
             dialogs,
+            jump: None,
             nav,
             retry: stop(cx),
             tick: Wake::new(),
@@ -261,13 +270,22 @@ impl MainPane {
         let channel = channel_of(place);
         let workspace = workspace.filter(|_| matches!(place, Some(Place::Channel(_))));
         if self.channel.as_ref().map(|s| s.read(cx).channel()) == channel {
+            self.land(cx);
             return;
         }
-        if let Some(left) = self.channel.take()
-            && channel.is_none()
-        {
-            // Another channel's screen says it is viewed instead.
-            left.update(cx, |screen, cx| screen.leave(cx));
+        // A jump waiting for another channel's screen is off once this one shows.
+        if self.jump.is_some_and(|(c, _)| Some(c) != channel) {
+            self.jump = None;
+        }
+        if let Some(left) = self.channel.take() {
+            // Another channel's screen says it is viewed instead; its jump is off either way.
+            left.update(cx, |screen, cx| {
+                if channel.is_none() {
+                    screen.leave(cx);
+                } else {
+                    screen.stop_jumping(cx);
+                }
+            });
         }
         self.channel = channel.map(|channel| {
             let session = self.session.clone();
@@ -285,6 +303,7 @@ impl MainPane {
                 },
             )
         });
+        self.land(cx);
     }
 
     /// Shows the DM list (made as it shows), or drops it; a row pressed opens its DM.

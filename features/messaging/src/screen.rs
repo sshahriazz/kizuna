@@ -80,6 +80,10 @@ pub struct ChannelScreen {
     /// On the way to the first unread message (the top pill was pressed); the reader moving the
     /// list (`VirtualListEvent::ReaderMoved`) or leaving the channel stops it.
     pub(crate) seeking: bool,
+    /// On the way to a message not loaded (`jump`): its page is asked for.
+    pub(crate) jumping: Option<MessageId>,
+    /// The last message a jump landed on (tests).
+    pub(crate) landed: Option<MessageId>,
     /// New messages said politely.
     pub(crate) announcer: Announcer,
     /// A refresh is on its way.
@@ -228,6 +232,8 @@ impl ChannelScreen {
             frame,
             divider: None,
             seeking: false,
+            jumping: None,
+            landed: None,
             announcer: Announcer::default(),
             pending: false,
             me,
@@ -288,6 +294,7 @@ impl ChannelScreen {
     /// the first unread stops. (A thread's replies never said they were viewed.)
     pub fn leave(&mut self, cx: &mut Context<Self>) {
         self.seeking = false;
+        self.stop_jumping(cx);
         if self.replies.is_some() {
             return;
         }

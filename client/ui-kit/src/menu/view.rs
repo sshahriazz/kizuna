@@ -291,7 +291,7 @@ impl Render for Menu {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let toward = match self.place {
             Place::Attached { side, .. } => side.toward(),
-            Place::Centred | Place::Edge | Place::Corner => Toward::Down,
+            Place::Centred | Place::Upper | Place::Edge | Place::Corner => Toward::Down,
         };
         let entrance = choreography::menu(&cx.theme().motion, toward, self.nested);
         let stage = self.shown.stage(Kind::Menu, &entrance, window, cx);

@@ -111,6 +111,7 @@ pub fn init(startup: &Startup, cx: &mut App) -> Entity<Session> {
         kizuna_feature_channels::Clock::system(calendar::device()),
         cx,
     );
+    kizuna_feature_search::set_clock(kizuna_feature_search::Clock::system(calendar::device()), cx);
     menus::install(cx);
     session
 }

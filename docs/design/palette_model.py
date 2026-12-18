@@ -299,6 +299,9 @@ def checks():
     # A row's actions (icon buttons) under the pointer, on the row's own hover layer (the inbox).
     c += [("text-primary", f"{layer}@bg-hover@bg-app", TEXT) for layer in ("bg-hover", "bg-pressed")]
     c += [("badge-text", "badge-bg", TEXT)] + [("badge-bg", bg, UI) for bg in ("bg-rail", "bg-sidebar", "bg-selected")]
+    # The quick switcher's rows (§9.9, S15): the unread dot and the mention badge at a row's end
+    # on the panel, at rest and as the keyboard's current row.
+    c += [(mark, bg, UI) for mark in ("unread-dot", "badge-bg") for bg in ("bg-overlay", "bg-hover@bg-overlay")]
     # Presence marks (§9.7, K18; contrast decides): each shape on every ground its ring is cut
     # into, plain and under the row's hover and pressed layers (the ring follows the row's state
     # through the press core's group), so a mark on a hovered, pressed or selected row holds too.

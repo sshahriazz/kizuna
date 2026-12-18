@@ -49,8 +49,9 @@ impl Component for Section {
     const SCOPE: Scope = Scope::Text;
     const STATUS: Status = Status::Draft;
     const DESCRIPTION: &'static str = "A titled group (docs/04 §9.10): a heading with a line \
-        about it over its content, or a quiet group label over list rows, which names its \
-        group without being a heading.";
+        about it over its content, a quiet group label over list rows, which names its \
+        group without being a heading, or where the rows under it are (a glyph, a name and a \
+        note: the search overlay's results).";
 
     fn preview(_: &mut Window, cx: &mut App) -> AnyElement {
         let theme = Arc::clone(cx.theme());
@@ -83,6 +84,21 @@ impl Component for Section {
                     .text_color(theme.colors.text_secondary)
                     .child(name("Mei Chen", Emphasis::Dimmed).readable("mei")),
             );
+        let place = section("section-place", "design")
+            .kind(SectionKind::Place)
+            .glyph(crate::icon::Icon::Hash)
+            .about("Today")
+            .accessible_name("#design, Today")
+            .over_rows()
+            .child(
+                div()
+                    .px(theme.space.row_x)
+                    .h(theme.size.row_nav)
+                    .flex()
+                    .items_center()
+                    .text_color(theme.colors.text_secondary)
+                    .child(name("Mei Chen", Emphasis::Normal).readable("mei-result")),
+            );
         div()
             .flex()
             .flex_col()
@@ -91,6 +107,8 @@ impl Component for Section {
             .child(heading)
             .child(divider())
             .child(div().w(theme.layout.sidebar).child(rows))
+            .child(divider())
+            .child(div().w(theme.layout.sidebar).child(place))
             .into_any_element()
     }
 }

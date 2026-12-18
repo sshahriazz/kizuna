@@ -39,6 +39,10 @@ pub fn dismisser<T: EventEmitter<DismissEvent>>(cx: &Context<T>) -> OnDismiss {
     })
 }
 
+/// How far down the window an [`Place::Upper`] panel's top sits: a fifth of its height
+/// (docs/04 §9.9 "Quick switcher": not a token, the page's own words).
+const UPPER_FRACTION: f32 = 0.2;
+
 /// Where the panel sits.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Place {
@@ -48,6 +52,10 @@ pub enum Place {
     Attached { trigger: Bounds<Pixels>, side: Side },
     /// In the middle of the window, moving by its entrance's travel (a dialog rises).
     Centred,
+    /// Centred across the window, its top a fifth of the window's height down (the quick
+    /// switcher, docs/04 §9.9): it stays put as its results grow and shrink. Moves by its
+    /// entrance's travel.
+    Upper,
     /// A sheet (docs/04 §9.9 *Sheet*): against the window's right edge, full height and
     /// `size-sheet` wide; in compact windows against its bottom edge, full width and
     /// `compact-sheet-height-fraction` tall. It moves by the stage's offset (its slide).
@@ -180,7 +188,7 @@ impl Layer {
                     .left(stage.offset.x)
                     .into_any_element()
             }
-            Place::Centred | Place::Corner => wrapper
+            Place::Centred | Place::Upper | Place::Corner => wrapper
                 .top(stage.offset.y)
                 .left(stage.offset.x)
                 .into_any_element(),
@@ -202,6 +210,11 @@ impl Layer {
             .h(viewport.height)
             .map(|d| match self.place {
                 Place::Centred => d.flex().items_center().justify_center(),
+                Place::Upper => d
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .pt(viewport.height * UPPER_FRACTION),
                 Place::Edge if compact => d.flex().flex_col().justify_end(),
                 Place::Edge => d.flex().justify_end(),
                 Place::Corner => d

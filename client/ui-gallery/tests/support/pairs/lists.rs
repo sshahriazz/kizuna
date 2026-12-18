@@ -45,6 +45,10 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             // The list box's edge.
             decor("border-subtle", PAGE),
             decor("border-subtle", "bg-overlay"),
+            // A tall row's excerpt: its matched words marked on bg-highlight (the search
+            // overlay's results).
+            decor("bg-highlight", PAGE),
+            text("text-primary", "bg-highlight"),
         ],
     ),
     (

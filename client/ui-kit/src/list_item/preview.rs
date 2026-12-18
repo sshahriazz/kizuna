@@ -100,6 +100,19 @@ impl Component for ListItem {
                 false,
             )
             .focusable(&next()),
+            // A search result: the excerpt under the author, its matched words marked.
+            list_item("tall-result", "Mei Chen")
+                .kind(RowKind::Tall)
+                .time("14:05")
+                .excerpt(
+                    "…the rail spacing feels tight next to the new sidebar…",
+                    vec![7..11, 12..19],
+                )
+                .accessible_name(
+                    "Mei Chen, 14:05: …the rail spacing feels tight next to the new sidebar…",
+                )
+                .on_click(|_, _, _| {})
+                .focusable(&next()),
         ]);
         let states = |kind: RowKind| {
             let id = |state: &str| SharedString::from(format!("{}-{state}", kind.name()));

@@ -344,6 +344,10 @@ Columns: result, foreground, background, foreground hex, background hex, ratio, 
  PASS badge-bg             bg-rail                            #cc1182 #f2ecf6   4.56  3.0
  PASS badge-bg             bg-sidebar                         #cc1182 #f8f4fc   4.87  3.0
  PASS badge-bg             bg-selected                        #cc1182 #ffdcea   4.20  3.0
+ PASS unread-dot           bg-overlay                         #cc1182 #ffffff   5.29  3.0
+ PASS unread-dot           bg-hover@bg-overlay                #cc1182 #f1eef2   4.60  3.0
+ PASS badge-bg             bg-overlay                         #cc1182 #ffffff   5.29  3.0
+ PASS badge-bg             bg-hover@bg-overlay                #cc1182 #f1eef2   4.60  3.0
  PASS presence-online      bg-app                             #008258 #fdfbff   4.71  3.0
  PASS presence-online      bg-sidebar                         #008258 #f8f4fc   4.46  3.0
  PASS presence-online      bg-raised                          #008258 #fefdff   4.78  3.0
@@ -407,7 +411,7 @@ Columns: result, foreground, background, foreground hex, background hex, ratio, 
  PASS accent-text          bg-hover@bg-overlay                #af0f6f #f1eef2   5.85  4.5
  PASS focus-ring           bg-hover@bg-app                    #cc1182 #efeaf2   4.46  3.0
  PASS accent-solid         bg-hover@bg-app                    #cc1182 #efeaf2   4.46  3.0
-Light                  400 of 400 pass
+Light                  404 of 404 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #f7ebff #110a15  16.96  4.5
@@ -747,6 +751,10 @@ Light                  400 of 400 pass
  PASS badge-bg             bg-rail                            #f978b6 #110a15   7.78  3.0
  PASS badge-bg             bg-sidebar                         #f978b6 #131114   7.50  3.0
  PASS badge-bg             bg-selected                        #f978b6 #4a012c   6.30  3.0
+ PASS unread-dot           bg-overlay                         #f978b6 #29242d   6.06  3.0
+ PASS unread-dot           bg-hover@bg-overlay                #f978b6 #38333c   4.92  3.0
+ PASS badge-bg             bg-overlay                         #f978b6 #29242d   6.06  3.0
+ PASS badge-bg             bg-hover@bg-overlay                #f978b6 #38333c   4.92  3.0
  PASS presence-online      bg-app                             #3ed196 #1a161c   9.16  3.0
  PASS presence-online      bg-sidebar                         #3ed196 #131114   9.63  3.0
  PASS presence-online      bg-raised                          #3ed196 #221d25   8.47  3.0
@@ -810,7 +818,7 @@ Light                  400 of 400 pass
  PASS accent-text          bg-hover@bg-overlay                #ff9ec9 #38333c   6.44  4.5
  PASS focus-ring           bg-hover@bg-app                    #f978b6 #2a262c   5.94  3.0
  PASS accent-solid         bg-hover@bg-app                    #f978b6 #2a262c   5.94  3.0
-Dark                   400 of 400 pass
+Dark                   404 of 404 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #0f0813 #f8f4fc  18.17  7.0
@@ -1150,6 +1158,10 @@ Dark                   400 of 400 pass
  PASS badge-bg             bg-rail                            #8b0657 #f8f4fc   8.55  4.5
  PASS badge-bg             bg-sidebar                         #8b0657 #fdfbff   9.03  4.5
  PASS badge-bg             bg-selected                        #8b0657 #ffe7f0   7.93  4.5
+ PASS unread-dot           bg-overlay                         #810850 #ffffff  10.08  4.5
+ PASS unread-dot           bg-hover@bg-overlay                #810850 #eeeaef   8.47  4.5
+ PASS badge-bg             bg-overlay                         #8b0657 #ffffff   9.29  4.5
+ PASS badge-bg             bg-hover@bg-overlay                #8b0657 #eeeaef   7.81  4.5
  PASS presence-online      bg-app                             #006443 #ffffff   7.23  4.5
  PASS presence-online      bg-sidebar                         #006443 #fdfbff   7.03  4.5
  PASS presence-online      bg-raised                          #006443 #ffffff   7.23  4.5
@@ -1213,7 +1225,7 @@ Dark                   400 of 400 pass
  PASS accent-text          bg-hover@bg-overlay                #810850 #eeeaef   8.47  7.0
  PASS focus-ring           bg-hover@bg-app                    #810850 #eeeaef   8.47  4.5
  PASS accent-solid         bg-hover@bg-app                    #8b0657 #eeeaef   7.81  4.5
-High contrast light    400 of 400 pass
+High contrast light    404 of 404 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -1553,6 +1565,10 @@ High contrast light    400 of 400 pass
  PASS badge-bg             bg-rail                            #ffafd1 #000000  12.30  4.5
  PASS badge-bg             bg-sidebar                         #ffafd1 #000000  12.30  4.5
  PASS badge-bg             bg-selected                        #ffafd1 #501f37   7.73  4.5
+ PASS unread-dot           bg-overlay                         #ffbfda #1c1521  11.64  4.5
+ PASS unread-dot           bg-hover@bg-overlay                #ffbfda #37303c   8.31  4.5
+ PASS badge-bg             bg-overlay                         #ffafd1 #1c1521  10.44  4.5
+ PASS badge-bg             bg-hover@bg-overlay                #ffafd1 #37303c   7.46  4.5
  PASS presence-online      bg-app                             #5cdda5 #0a050d  11.86  4.5
  PASS presence-online      bg-sidebar                         #5cdda5 #000000  12.34  4.5
  PASS presence-online      bg-raised                          #5cdda5 #150e19  11.13  4.5
@@ -1616,9 +1632,9 @@ High contrast light    400 of 400 pass
  PASS accent-text          bg-hover@bg-overlay                #ffbfda #37303c   8.31  7.0
  PASS focus-ring           bg-hover@bg-app                    #ffbfda #27222a  10.17  4.5
  PASS accent-solid         bg-hover@bg-app                    #ffafd1 #27222a   9.12  4.5
-High contrast dark     400 of 400 pass
+High contrast dark     404 of 404 pass
 
-matsuri: 1600 of 1600 pairs pass; 83 tokens, 4 themes; 0 fail.
+matsuri: 1616 of 1616 pairs pass; 83 tokens, 4 themes; 0 fail.
 
 ######## washi
 
@@ -1960,6 +1976,10 @@ matsuri: 1600 of 1600 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS badge-bg             bg-rail                            #007c79 #f4eee7   4.38  3.0
  PASS badge-bg             bg-sidebar                         #007c79 #faf5ef   4.66  3.0
  PASS badge-bg             bg-selected                        #007c79 #cff0ee   4.17  3.0
+ PASS unread-dot           bg-overlay                         #24201a #fffffe  16.19  3.0
+ PASS unread-dot           bg-hover@bg-overlay                #24201a #f4f3f2  14.62  3.0
+ PASS badge-bg             bg-overlay                         #007c79 #fffffe   5.05  3.0
+ PASS badge-bg             bg-hover@bg-overlay                #007c79 #f4f3f2   4.56  3.0
  PASS presence-online      bg-app                             #39863f #fefaf7   4.35  3.0
  PASS presence-online      bg-sidebar                         #39863f #faf5ef   4.16  3.0
  PASS presence-online      bg-raised                          #39863f #fffdfa   4.44  3.0
@@ -2023,7 +2043,7 @@ matsuri: 1600 of 1600 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS accent-text          bg-hover@bg-overlay                #006966 #f4f3f2   5.90  4.5
  PASS focus-ring           bg-hover@bg-app                    #007c79 #f3efeb   4.41  3.0
  PASS accent-solid         bg-hover@bg-app                    #007c79 #f3efeb   4.41  3.0
-Light                  400 of 400 pass
+Light                  404 of 404 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #f2ece4 #0e0c09  16.64  4.5
@@ -2363,6 +2383,10 @@ Light                  400 of 400 pass
  PASS badge-bg             bg-rail                            #48c7c3 #0e0c09   9.52  3.0
  PASS badge-bg             bg-sidebar                         #48c7c3 #12100e   9.25  3.0
  PASS badge-bg             bg-selected                        #48c7c3 #002b2a   7.42  3.0
+ PASS unread-dot           bg-overlay                         #f2ece4 #28241e  13.14  3.0
+ PASS unread-dot           bg-hover@bg-overlay                #f2ece4 #34302a  11.17  3.0
+ PASS badge-bg             bg-overlay                         #48c7c3 #28241e   7.52  3.0
+ PASS badge-bg             bg-hover@bg-overlay                #48c7c3 #34302a   6.39  3.0
  PASS presence-online      bg-app                             #5bb661 #191512   7.18  3.0
  PASS presence-online      bg-sidebar                         #5bb661 #12100e   7.51  3.0
  PASS presence-online      bg-raised                          #5bb661 #211d18   6.63  3.0
@@ -2426,7 +2450,7 @@ Light                  400 of 400 pass
  PASS accent-text          bg-hover@bg-overlay                #73d8d4 #34302a   7.80  4.5
  PASS focus-ring           bg-hover@bg-app                    #48c7c3 #26221f   7.69  3.0
  PASS accent-solid         bg-hover@bg-app                    #48c7c3 #26221f   7.69  3.0
-Dark                   400 of 400 pass
+Dark                   404 of 404 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #0e0b07 #faf5ef  18.11  7.0
@@ -2766,6 +2790,10 @@ Dark                   400 of 400 pass
  PASS badge-bg             bg-rail                            #005351 #faf5ef   8.22  4.5
  PASS badge-bg             bg-sidebar                         #005351 #fefaf7   8.59  4.5
  PASS badge-bg             bg-selected                        #005351 #dcf5f4   7.81  4.5
+ PASS unread-dot           bg-overlay                         #0e0b07 #ffffff  19.63  4.5
+ PASS unread-dot           bg-hover@bg-overlay                #0e0b07 #ebe9e8  16.22  4.5
+ PASS badge-bg             bg-overlay                         #005351 #ffffff   8.91  4.5
+ PASS badge-bg             bg-hover@bg-overlay                #005351 #ebe9e8   7.37  4.5
  PASS presence-online      bg-app                             #236228 #ffffff   7.37  4.5
  PASS presence-online      bg-sidebar                         #236228 #fefaf7   7.10  4.5
  PASS presence-online      bg-raised                          #236228 #ffffff   7.37  4.5
@@ -2829,7 +2857,7 @@ Dark                   400 of 400 pass
  PASS accent-text          bg-hover@bg-overlay                #004745 #ebe9e8   8.73  7.0
  PASS focus-ring           bg-hover@bg-app                    #005351 #ebe9e8   7.37  4.5
  PASS accent-solid         bg-hover@bg-app                    #005351 #ebe9e8   7.37  4.5
-High contrast light    400 of 400 pass
+High contrast light    404 of 404 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -3169,6 +3197,10 @@ High contrast light    400 of 400 pass
  PASS badge-bg             bg-rail                            #7be6e2 #000000  14.26  4.5
  PASS badge-bg             bg-sidebar                         #7be6e2 #000000  14.26  4.5
  PASS badge-bg             bg-selected                        #7be6e2 #023634   9.03  4.5
+ PASS unread-dot           bg-overlay                         #ffffff #181512  18.18  4.5
+ PASS unread-dot           bg-hover@bg-overlay                #ffffff #33302d  13.11  4.5
+ PASS badge-bg             bg-overlay                         #7be6e2 #181512  12.35  4.5
+ PASS badge-bg             bg-hover@bg-overlay                #7be6e2 #33302d   8.90  4.5
  PASS presence-online      bg-app                             #7dd881 #090705  11.50  4.5
  PASS presence-online      bg-sidebar                         #7dd881 #000000  12.01  4.5
  PASS presence-online      bg-raised                          #7dd881 #14110e  10.76  4.5
@@ -3232,9 +3264,9 @@ High contrast light    400 of 400 pass
  PASS accent-text          bg-hover@bg-overlay                #97e9e5 #33302d   9.43  7.0
  PASS focus-ring           bg-hover@bg-app                    #81ede8 #262421  11.21  4.5
  PASS accent-solid         bg-hover@bg-app                    #7be6e2 #262421  10.51  4.5
-High contrast dark     400 of 400 pass
+High contrast dark     404 of 404 pass
 
-washi: 1600 of 1600 pairs pass; 83 tokens, 4 themes; 0 fail.
+washi: 1616 of 1616 pairs pass; 83 tokens, 4 themes; 0 fail.
 
 ######## sumi
 
@@ -3576,6 +3608,10 @@ washi: 1600 of 1600 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS badge-bg             bg-rail                            #141618 #eff1f3  16.02  3.0
  PASS badge-bg             bg-sidebar                         #141618 #f6f8fa  17.04  3.0
  PASS badge-bg             bg-selected                        #141618 #e1e3e5  14.10  3.0
+ PASS unread-dot           bg-overlay                         #a84800 #ffffff   5.85  3.0
+ PASS unread-dot           bg-hover@bg-overlay                #a84800 #f1f1f1   5.18  3.0
+ PASS badge-bg             bg-overlay                         #141618 #ffffff  18.14  3.0
+ PASS badge-bg             bg-hover@bg-overlay                #141618 #f1f1f1  16.06  3.0
  PASS presence-online      bg-app                             #14833e #fcfeff   4.78  3.0
  PASS presence-online      bg-sidebar                         #14833e #f6f8fa   4.54  3.0
  PASS presence-online      bg-raised                          #14833e #fefeff   4.79  3.0
@@ -3639,7 +3675,7 @@ washi: 1600 of 1600 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS accent-text          bg-hover@bg-overlay                #a84800 #f1f1f1   5.18  4.5
  PASS focus-ring           bg-hover@bg-app                    #a84800 #eef0f1   5.11  3.0
  PASS accent-solid         bg-hover@bg-app                    #de6100 #eef0f1   3.16  3.0
-Light                  400 of 400 pass
+Light                  404 of 404 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #eceff1 #070708  17.43  4.5
@@ -3979,6 +4015,10 @@ Light                  400 of 400 pass
  PASS badge-bg             bg-rail                            #eceff1 #070708  17.43  3.0
  PASS badge-bg             bg-sidebar                         #eceff1 #0a0b0c  17.06  3.0
  PASS badge-bg             bg-selected                        #eceff1 #2b2d2e  11.98  3.0
+ PASS unread-dot           bg-overlay                         #f7721a #1c1e1f   5.88  3.0
+ PASS unread-dot           bg-hover@bg-overlay                #f7721a #292b2c   5.00  3.0
+ PASS badge-bg             bg-overlay                         #eceff1 #1c1e1f  14.49  3.0
+ PASS badge-bg             bg-hover@bg-overlay                #eceff1 #292b2c  12.32  3.0
  PASS presence-online      bg-app                             #4ac06c #101112   8.14  3.0
  PASS presence-online      bg-sidebar                         #4ac06c #0a0b0c   8.49  3.0
  PASS presence-online      bg-raised                          #4ac06c #161718   7.73  3.0
@@ -4042,7 +4082,7 @@ Light                  400 of 400 pass
  PASS accent-text          bg-hover@bg-overlay                #ff9a66 #292b2c   6.82  4.5
  PASS focus-ring           bg-hover@bg-app                    #f7721a #1e1f20   5.80  3.0
  PASS accent-solid         bg-hover@bg-app                    #f7721a #1e1f20   5.80  3.0
-Dark                   400 of 400 pass
+Dark                   404 of 404 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #000000 #f6f8fa  19.73  7.0
@@ -4382,6 +4422,10 @@ Dark                   400 of 400 pass
  PASS badge-bg             bg-rail                            #000000 #f6f8fa  19.73  4.5
  PASS badge-bg             bg-sidebar                         #000000 #fcfeff  20.76  4.5
  PASS badge-bg             bg-selected                        #000000 #d7d9db  14.84  4.5
+ PASS unread-dot           bg-overlay                         #000000 #ffffff  21.00  4.5
+ PASS unread-dot           bg-hover@bg-overlay                #000000 #e7e7e7  16.98  4.5
+ PASS badge-bg             bg-overlay                         #000000 #ffffff  21.00  4.5
+ PASS badge-bg             bg-hover@bg-overlay                #000000 #e7e7e7  16.98  4.5
  PASS presence-online      bg-app                             #005725 #ffffff   8.79  4.5
  PASS presence-online      bg-sidebar                         #005725 #fcfeff   8.69  4.5
  PASS presence-online      bg-raised                          #005725 #ffffff   8.79  4.5
@@ -4445,7 +4489,7 @@ Dark                   400 of 400 pass
  PASS accent-text          bg-hover@bg-overlay                #6d2c00 #e7e7e7   8.45  7.0
  PASS focus-ring           bg-hover@bg-app                    #753000 #e7e7e7   7.79  4.5
  PASS accent-solid         bg-hover@bg-app                    #863800 #e7e7e7   6.58  4.5
-High contrast light    400 of 400 pass
+High contrast light    404 of 404 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -4785,6 +4829,10 @@ High contrast light    400 of 400 pass
  PASS badge-bg             bg-rail                            #ffffff #000000  21.00  4.5
  PASS badge-bg             bg-sidebar                         #ffffff #000000  21.00  4.5
  PASS badge-bg             bg-selected                        #ffffff #313335  12.68  4.5
+ PASS unread-dot           bg-overlay                         #ffffff #151617  18.12  4.5
+ PASS unread-dot           bg-hover@bg-overlay                #ffffff #353637  12.11  4.5
+ PASS badge-bg             bg-overlay                         #ffffff #151617  18.12  4.5
+ PASS badge-bg             bg-hover@bg-overlay                #ffffff #353637  12.11  4.5
  PASS presence-online      bg-app                             #71e48e #000000  13.19  4.5
  PASS presence-online      bg-sidebar                         #71e48e #000000  13.19  4.5
  PASS presence-online      bg-raised                          #71e48e #0e1011  11.98  4.5
@@ -4848,6 +4896,6 @@ High contrast light    400 of 400 pass
  PASS accent-text          bg-hover@bg-overlay                #ffc6aa #353637   8.02  7.0
  PASS focus-ring           bg-hover@bg-app                    #ffb895 #232323   9.39  4.5
  PASS accent-solid         bg-hover@bg-app                    #ffa477 #232323   8.10  4.5
-High contrast dark     400 of 400 pass
+High contrast dark     404 of 404 pass
 
-sumi: 1600 of 1600 pairs pass; 83 tokens, 4 themes; 0 fail.
+sumi: 1616 of 1616 pairs pass; 83 tokens, 4 themes; 0 fail.

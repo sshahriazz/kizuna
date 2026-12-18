@@ -1,12 +1,13 @@
 //! What the shell holds, for tests and the screens to come: the composer, where the window is,
 //! the panes' sizes, the F6 region holding focus, the open channel's screen, the people
-//! host and account strip, and the channel dialogs and details.
+//! host and account strip, the channel dialogs and details, and the search host.
 
 use gpui::{App, Entity, Window};
 use kizuna_feature_channels::{ChannelDialogs, DetailsPanel};
 use kizuna_feature_composer::ComposerView;
 use kizuna_feature_messaging::ChannelScreen;
 use kizuna_feature_people::{AccountStrip, PeopleHost};
+use kizuna_feature_search::SearchHost;
 
 use super::Shell;
 use super::nav::Nav;
@@ -64,5 +65,11 @@ impl Shell {
     #[must_use]
     pub const fn channel_details(&self) -> &Entity<DetailsPanel> {
         &self.channel_details
+    }
+
+    /// The quick switcher's and the search overlay's host (tests).
+    #[must_use]
+    pub const fn search(&self) -> &Entity<SearchHost> {
+        &self.search
     }
 }

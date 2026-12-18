@@ -36,14 +36,18 @@
 //!   person's calendar: their time zone and date words); the screen hands the model the minute
 //!   and turns it each minute.
 //!
+//! - **Jumping to a message** (`jump`, S15): a reply's original or a search result
+//!   ([`ChannelScreen::jump_to`]): shown where it is if loaded, else once the page around it
+//!   comes; its row shows the jumped-to tint, settling (S6's motion, row 22).
+//!
 //! Not built here yet (F-S4 and F-S6 in docs/CLIENT-WORK.md): the hover toolbar and the
-//! message actions' keys, attachments (none before F-C24), and jumping to a message not
-//! loaded.
+//! message actions' keys, and attachments (none before F-C24).
 
 mod actions;
 mod announce;
 mod clock;
 mod frame;
+mod jump;
 mod rows;
 mod screen;
 mod sync;

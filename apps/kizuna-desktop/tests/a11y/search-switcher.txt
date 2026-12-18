@@ -1,0 +1,6 @@
+Dialog "Quick switcher" · focusable
+  TextInput "Go to" · focusable
+    TextRun "des"
+  ListBox "Places"
+    Group "Channels"
+      ListBoxOption "design, acme"
