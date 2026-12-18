@@ -2,7 +2,7 @@
 
 The tasks of [CLIENT-WORK.md](CLIENT-WORK.md), cut small and ordered by what each one needs. **Status lives here;** the plan explains each step (the *Plan* column). When a task's status changes, update it in the same commit as the work.
 
-> **In flight (2026-12-18).** Main has S7 passed and the V4 batch (S8, S10, S12, S11, S9) landed. **Next: S13**, the owner's two-person check on v2, with dev releases resumed. S14, S15 and S17 are written and reviewed (branches `s14-channels`, `s15-search`, `s17-settings`, worktrees `kizuna-s14/15/17`, on the batch's pre-landing tip `30712904`); they rebase onto main and land after S13 passes. Then S16, S18, S19 and U2. Builds: two cargo runs at once through the slot script, `CARGO_BUILD_JOBS=3`, `nextest -j 3`; stop below 15 GB free. The dev server runs `a274e69` (O7).
+> **In flight (2026-12-18).** Main has S7 passed and the V4 batch (S8, S10, S12, S11, S9) landed. **Next: S13**, the owner's two-person check on v2, with dev releases resumed. S14, S15 and S17 are written and reviewed (branches `s14-channels`, `s15-search`, `s17-settings`, worktrees `kizuna-s14/15/17`, on the batch's pre-landing tip `30712904`); they rebase onto main and land after S13 passes. **Owner, 2026-12-18:** S16, S18 and S19 also start now, ahead of S13, on main (`kizuna-s16/18/19`); they land after S13 too. Then U2. Builds: two cargo runs at once through the slot script, `CARGO_BUILD_JOBS=3`, `nextest -j 3`; stop below 15 GB free. The dev server runs `a274e69` (O7).
 
 **Status:** ✅ Done · 🚧 In progress · ⬜ To do · ⏸ Blocked (reason in the row)  
 **Size:** S ≈ half a day of one agent · M ≈ one to two days  
