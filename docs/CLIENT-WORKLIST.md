@@ -2,7 +2,7 @@
 
 The tasks of [CLIENT-WORK.md](CLIENT-WORK.md), cut small and ordered by what each one needs. **Status lives here;** the plan explains each step (the *Plan* column). When a task's status changes, update it in the same commit as the work.
 
-> **In flight (2026-12-18).** S13 passed and S14, S15, S16, S17 and S19 landed. **Left: S18** (admin, branch `s18-admin`, reviewed and fixed), which now uses the role end dates in the member read (O8, deployed to dev 2026-12-18). Then U1 and U2, **only when the owner says** (2026-12-18). Desktop dev releases are back on (`release.yml`); macOS's CI build is ignored (owner, 2026-12-18: GitHub's Apple silicon runners kept going unassigned, and the Mac is tested locally). Builds: two cargo runs at once through the slot script, `CARGO_BUILD_JOBS=3`, `nextest -j 3`; stop below 15 GB free.
+> **In flight (2026-12-18).** S13 to S19 are all done: S18 landed last, with O8's role end dates (deployed to dev). **Left: U1 (blocked) and U2, only when the owner says** (2026-12-18). Desktop dev releases are back on (`release.yml`); macOS's CI build is ignored (owner, 2026-12-18: GitHub's Apple silicon runners kept going unassigned, and the Mac is tested locally). Builds: two cargo runs at once through the slot script, `CARGO_BUILD_JOBS=3`, `nextest -j 3`; stop below 15 GB free.
 
 **Status:** ✅ Done · 🚧 In progress · ⬜ To do · ⏸ Blocked (reason in the row)  
 **Size:** S ≈ half a day of one agent · M ≈ one to two days  
