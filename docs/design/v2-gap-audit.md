@@ -293,22 +293,22 @@ The code shows these are done or out of date; the rows in `docs/CLIENT-WORK.md` 
 | F-S19 (1) | Discover card waits for Discover | Discover is live since S18 (G73) |
 | F-O2 (2), F-O5 (4), F-O5 (6), F-T2 (5) | Open | Accepted behaviour or framework notes; close them as notes |
 
-## Owner decisions needed
+## Owner decisions (answered 2026-12-18)
 
-1. **OWNER-D1, composer column (G12).** docs/04 §9.3 says the composer runs "from the pane's sides", while §5.1 and §9.6 cap the message list. Proposal: the composer frame aligns with the list's reading column. Needs sign-off on the new §9.3 wording.
-2. **OWNER-D2, right panel close (G17).** Today docs/04 §7.3 row 2 says the content fades out, then the surface narrows; that leaves a blank column for about 0.3 s. Proposal: start the surface's narrowing together with the content fade.
-3. **OWNER-D3, row motion cost (G51).** Make the views above the message list thin and uncached, and change the render-count tests that forbid it today.
-4. **OWNER-D4, server work for sample features.** Under the new rule, a sample feature may stay "coming soon" only when the server truly lacks it. Which of these get server slices now: retention, legal holds, eDiscovery, integrations and agents (G140); activity over time (G139); consents (G141); invite by email (G142); link-card image and remove (G101); video and audio playback (G103); calls (G166); mute, block and report (G159); member list per channel (G160); "Mentions me" (G57); scheduled send now (G150); notification text privacy (X29); animate emoji (X28); one-thread lookup (G86)?
-5. **OWNER-D5, Forward, Copy link, Mark unread (G116).** Not in v1 or docs/04, and the server has none of them. Wanted?
-6. **OWNER-D6, role colour (G126).** The kit needs a swatch picker; the question was already open.
-7. **OWNER-D7, Always show focus rings and Underline links (G127),** plus the other open Settings questions (F-S17 (7)).
-8. **OWNER-D8, shared people picker and A–Z sort (G66, G147).**
-9. **OWNER-D9, new dependencies or `unsafe`:** code highlighter (G88), notification sounds (G158), OS motion and contrast on Windows and Linux (X20), push network watcher (X21).
-10. **OWNER-D10, deep links (G78).** The `kizuna://` scheme and the https domain for invite links.
-11. **OWNER-D11, retry rule for set-state commands (X01).**
-12. **OWNER-D12, manual runs:** Local Network prompt check on a release build (G81), `just shots-accept` (X25), clippy with `profiler` (X17; CI is not edited).
-13. **OWNER-D13, docs/04 copy pass (X30)** and the "Can't connect" status words (X10).
-14. **OWNER-D14, questions left on rows:** may coming-soon places be activated (F-S2 (14)); New post in the right panel (F-S16 (8)); keep the macOS menu "Sign Out" (F-S11 (9)); invite search wording while slow (G131); email verification in the browser only (G138).
+1. **D1, composer column (G12): both full width.** Remove the message list's 860 cap so the rows, the thread root, the typing line and the composer all span the pane, as in v1. docs/04 §5.1, §9.3 and §9.6 are brought in line.
+2. **D2, right panel close (G17): fade and narrow together.** The surface starts narrowing as its content fades, so no blank column is left; docs/04 §7.3 row 2 is updated.
+3. **D3, row motion cost (G51): yes.** Make the views above the message list thin and uncached so only the animating row redraws, and change the render-count tests to the new shape.
+4. **D4, server work now: the messaging extras only.** Video and audio playback (G103), link-card image and remove (G101), mute, block and report (G159), the member list per channel (G160), "Mentions me" (G57), scheduled "send now" (G150) and the one-thread lookup (G86) get server slices. Compliance pages (G139–G141), invite by email (G142), notification text privacy (X29), animated emoji (X28), calls (G166), integrations and agents (G140) stay coming soon for now.
+5. **D5, extra message actions (G116): build all three:** Copy link, Mark unread and Forward (each needs its server and contract part). Pin and Unpin from a message are part of batch 1 (G07); the pins list already exists (S14).
+6. **D6, role colour (G126): a kit swatch picker** with a fixed palette tuned per identity, readable in light, dark and high contrast.
+7. **D7, accessibility (G127): turn on** Always show focus rings and Underline links.
+8. **D8 (G66, G147): one shared people picker** in the kit, used for private channel members, group DMs, invites and roles; an **A–Z sort** option beside the manual order; **drag and keyboard reordering** of channels, sections and rail tiles.
+9. **D9, new dependencies:** a small OSI-licensed audio crate for **notification sounds** only. No code highlighter, no Windows and Linux OS-settings crates or `unsafe`, no push network watcher for now.
+10. **D10, deep links (G78): both** a `kizuna://` scheme and https links on the server's domain that open the app when installed and a web page otherwise.
+11. **D11, retry rule (X01): retry set-state commands** after a reconnect (sending the same state twice changes nothing).
+12. **D12, manual runs:** the owner does the Local Network prompt check on a release build (G81) and `just shots-accept` (X25); clippy with `profiler` stays out of CI (X17).
+13. **D13 (X10, X30): "Can't connect" with Retry,** and a restart resumes; the docs/04 copy pass is done as part of the batches.
+14. **D14:** coming-soon places are turned on as soon as they work end to end, without asking each time (F-S2 (14)); New post stays in the right panel (F-S16 (8)); the macOS menu keeps Sign Out (F-S11 (9)); email verification stays in the browser (G138); the invite search wording while slow follows the kit's usual "Still looking…" line (G131).
 
 ## Fix plan
 
