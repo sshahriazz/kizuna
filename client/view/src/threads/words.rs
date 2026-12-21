@@ -17,6 +17,8 @@
 //!   small numbers: "3 with new replies").
 //! - [`also_send`] "Also send to #design" ("Also send to the channel"
 //!   where its name isn't known; the option shown with it).
+//! - [`FOLLOW`] "Follow thread" (the panel header's toggle, pressed while
+//!   you follow it; G107, not in the sample).
 
 use crate::channel::words::{grouped, replies, thread_spoken};
 
@@ -53,6 +55,9 @@ pub const CLOSE: &str = "Close thread";
 pub const REPLIES: &str = "Replies";
 /// A thread with no replies (the sample's, its inbox's words).
 pub const NO_REPLIES: &str = "No replies yet";
+/// The panel header's toggle: pressed while you follow the thread (its
+/// replies count as unread and it is in your threads inbox).
+pub const FOLLOW: &str = "Follow thread";
 
 /// "3 with new replies" (or [`ALL_CAUGHT_UP`] for none).
 #[must_use]
@@ -80,13 +85,15 @@ pub fn summary(reply_count: u32, last: Option<(String, String)>) -> (String, Str
 }
 
 /// The panel's subtitle: "#design · 12 replies" ("12 replies" where the
-/// channel's name isn't known here).
+/// channel's name isn't known here; only "#design" while the count isn't).
 #[must_use]
-pub fn place_line(place: Option<&str>, reply_count: u32) -> String {
-    let n = replies(reply_count);
-    match place {
-        Some(place) => format!("{place} · {n}"),
-        None => n,
+pub fn place_line(place: Option<&str>, reply_count: Option<u32>) -> String {
+    let n = reply_count.map(replies);
+    match (place, n) {
+        (Some(place), Some(n)) => format!("{place} · {n}"),
+        (Some(place), None) => place.to_owned(),
+        (None, Some(n)) => n,
+        (None, None) => String::new(),
     }
 }
 

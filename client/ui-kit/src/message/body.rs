@@ -8,7 +8,7 @@
 //! | Inline code | the code face, `code-inline-text` on `code-inline-bg` |
 //! | Link | `accent-text`, always underlined; a click, or Enter while it has keyboard focus, opens the browser (http, https and mailto are all a body carries) |
 //! | Mention | `mention-pill-text` on `mention-pill-bg`, at the role's mention weight |
-//! | Spoiler | hidden on a `bg-pressed` fill (the author reads it) |
+//! | Spoiler | hidden on a `bg-pressed` fill until the reader shows it (`spoiler`); the author reads it |
 //! | List item | its marker in `text-secondary` in a `space-6` gutter per level (• ◦ ▪, or its number, tabular) |
 //! | Quote | a `line-quote` bar in `border-strong`, its text inset `space-3-5`, in `text-secondary` |
 //! | Code block | [`super::code_block`] |
@@ -29,17 +29,15 @@ use std::sync::Arc;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, ElementId, FocusHandle, Font, FontStyle, Hsla, InteractiveElement as _,
-    InteractiveText, IntoElement, ParentElement as _, RenderOnce, SharedString, StrikethroughStyle,
-    Styled as _, StyledText, TextRun, UnderlineStyle, Window, div,
+    AnyElement, App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _,
+    RenderOnce, SharedString, Styled as _, Window, div,
 };
 
+use super::code_block;
 use super::jumbo::jumbo;
-use super::link::{link_ring, link_stop};
-use super::{code_block, keyed_focus};
+use super::line::line;
 use crate::emoji::Playback;
-use crate::typography::TypeStyle;
-use crate::{ActiveTheme as _, Theme, TypographyExt as _};
+use crate::{ActiveTheme as _, TypographyExt as _};
 
 /// How a run of text looks.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
@@ -65,21 +63,23 @@ pub struct Run {
 
 /// A link in a line: where its words are, where it goes, and its words.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-struct LineLink {
-    range: Range<usize>,
-    url: SharedString,
-    words: SharedString,
+pub(super) struct LineLink {
+    pub range: Range<usize>,
+    pub url: SharedString,
+    pub words: SharedString,
 }
 
 /// A line of runs, put together once: its whole text, each run's length and marks, and its
 /// links. Cloning shares it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BodyLine {
-    text: SharedString,
-    runs: Arc<[(usize, Marks)]>,
-    links: Arc<[LineLink]>,
+    pub(super) text: SharedString,
+    pub(super) runs: Arc<[(usize, Marks)]>,
+    pub(super) links: Arc<[LineLink]>,
+    /// Where its spoilers' words are (neighbouring spoiler runs are one).
+    pub(super) spoilers: Arc<[Range<usize>]>,
     /// One run with no marks: drawn as a plain string, no runs or fonts made.
-    plain: bool,
+    pub(super) plain: bool,
 }
 
 impl BodyLine {
@@ -111,11 +111,13 @@ impl BodyLine {
             link.words = SharedString::from(text[link.range.clone()].to_owned());
         }
         let plain = matches!(parts.as_slice(), [(_, marks)] if *marks == Marks::default());
+        let spoilers = super::spoiler::ranges(parts.iter().map(|(len, m)| (*len, m.spoiler)));
         Self {
             plain,
             text: text.into(),
             runs: parts.into(),
             links: links.into(),
+            spoilers: spoilers.into(),
         }
     }
 
@@ -235,154 +237,6 @@ impl MessageBody {
         self.own = own;
         self
     }
-}
-
-/// A font from a role.
-fn font(style: &TypeStyle) -> Font {
-    Font {
-        family: style.family.clone(),
-        features: style.features.clone(),
-        fallbacks: style.fallbacks.clone(),
-        weight: style.weight,
-        style: FontStyle::Normal,
-    }
-}
-
-/// The run for `len` bytes that look like `marks`, on text in `ink` (the composer's styling,
-/// `text_editor/sources.rs`).
-fn run(len: usize, marks: &Marks, ink: Hsla, own: bool, theme: &Theme) -> TextRun {
-    let c = &theme.colors;
-    let text = theme.message_text();
-    let mut font = if marks.code {
-        font(&theme.text.code)
-    } else {
-        font(text)
-    };
-    let mut color = ink;
-    let mut background = None;
-    let mut underline = None;
-    let line = |color| UnderlineStyle {
-        color: Some(color),
-        thickness: theme.line.text,
-        wavy: false,
-    };
-    if marks.code {
-        color = c.code_inline_text;
-        background = Some(c.code_inline_bg);
-    }
-    if marks.link.is_some() {
-        color = c.accent_text;
-        underline = Some(line(color));
-    }
-    if marks.mention {
-        font.weight = theme.message_mention().weight;
-        color = c.mention_pill_text;
-        background = Some(c.mention_pill_bg);
-    } else if marks.bold && !marks.code {
-        // The code face is never bold (docs/04 §3.2).
-        font.weight = theme.text.body_strong.weight;
-    }
-    if marks.italic && !marks.code {
-        font.style = FontStyle::Italic;
-        if !marks.bold
-            && !marks.mention
-            && let Some(weight) = text.italic_weight
-        {
-            font.weight = weight;
-        }
-    }
-    if marks.spoiler {
-        background = Some(c.bg_pressed);
-        if !own {
-            // Hidden: the words in the fill's own colour, no line.
-            color = c.bg_pressed;
-            underline = None;
-        }
-    }
-    TextRun {
-        len,
-        font,
-        color,
-        background_color: background,
-        underline,
-        strikethrough: marks.strike.then_some(StrikethroughStyle {
-            color: Some(color),
-            thickness: theme.line.text,
-        }),
-    }
-}
-
-/// A line in `ink`, as one shaped text with element `id`; `path` names where its links' Tab
-/// stops are kept. Links open the browser.
-fn line(
-    id: ElementId,
-    path: &[ElementId],
-    body: &BodyLine,
-    ink: Hsla,
-    own: bool,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
-    if body.plain {
-        // Most lines: the body's own style in `ink`, a plain string.
-        return div()
-            .min_w_0()
-            .text_color(ink)
-            .child(body.text.clone())
-            .into_any_element();
-    }
-    let theme = std::sync::Arc::clone(cx.theme());
-    if body.text.is_empty() {
-        // A blank line keeps its height.
-        return div().h(theme.message_text().line_height).into_any_element();
-    }
-    let stops: Vec<FocusHandle> = (0..body.links.len())
-        .map(|i| {
-            let key = ElementId::NamedInteger(SharedString::new_static("link"), i as u64);
-            keyed_focus(path, key, window, cx)
-        })
-        .collect();
-    // The ring shows as every ring does (`focus::rings_shown`).
-    let focused = stops
-        .iter()
-        .position(|f| f.is_focused(window))
-        .filter(|_| crate::focus::rings_shown(window, cx));
-    let focused = focused.map(|i| body.links[i].range.clone());
-    let runs: Vec<TextRun> = body
-        .runs
-        .iter()
-        .map(|(len, marks)| run(*len, marks, ink, own, &theme))
-        .collect();
-    let styled = StyledText::new(body.text.clone()).with_runs(runs);
-    let ring = focused.map(|range| link_ring(styled.layout().clone(), range, &theme));
-    if body.links.is_empty() {
-        // Nothing to reach: a plain element (most lines), no state of its own.
-        return div().min_w_0().child(styled).into_any_element();
-    }
-    let el = div().id(id).relative().min_w_0();
-    let ranges: Vec<Range<usize>> = body.links.iter().map(|l| l.range.clone()).collect();
-    let links = Arc::clone(&body.links);
-    let targets: Vec<AnyElement> = body
-        .links
-        .iter()
-        .zip(&stops)
-        .enumerate()
-        .map(|(i, (link, focus))| {
-            let url = link.url.clone();
-            let open = move |_: &mut Window, cx: &mut App| cx.open_url(&url);
-            link_stop(i, link.words.clone(), focus, open, window, cx)
-        })
-        .collect();
-    el.child(
-        InteractiveText::new("text", styled).on_click(ranges, move |ix, _, cx| {
-            if let Some(link) = links.get(ix) {
-                cx.open_url(&link.url);
-            }
-        }),
-    )
-    .children(targets)
-    .children(ring)
-    .into_any_element()
 }
 
 impl RenderOnce for MessageBody {

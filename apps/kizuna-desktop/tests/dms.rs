@@ -422,3 +422,52 @@ fn nearing_the_sidebars_end_loads_the_next_page_of_dms(cx: &mut TestAppContext) 
     cx.run_until_parked();
     assert_eq!(more(&server).len(), 1, "one on its way at a time");
 }
+
+/// G47: an empty DM says whose conversation it starts under the DM glyph, as v1's did, never a
+/// channel's words; a group says its title.
+#[gpui::test]
+fn an_empty_dm_says_whose_conversation_it_starts(cx: &mut TestAppContext) {
+    use kizuna_session::{History, MessagingReply};
+
+    let (view, server, session, cx) = dm_window(cx);
+    let shell = shell(&view, cx);
+    for (channel, sentence) in [
+        (
+            "with-lars",
+            "This is the start of your conversation with Lars.",
+        ),
+        ("plans", "This is the start of Mei, Priya."),
+    ] {
+        shell.update(cx, |s, cx| {
+            s.nav()
+                .update(cx, |nav, cx| nav.open(Place::Dm(id(channel)), cx));
+        });
+        cx.run_until_parked();
+        let asked = server
+            .sent(|c| {
+                matches!(
+                    c,
+                    Command::Messaging(MessagingCommand::FetchHistory { channel: at, .. })
+                        if *at == id(channel)
+                )
+            })
+            .expect("its history was asked for");
+        let empty = History {
+            messages: Vec::new(),
+            more_before: false,
+            more_after: false,
+            last_seq: 0,
+            quoted: Vec::new(),
+            threads: Vec::new(),
+        };
+        server.say(Event::Reply(
+            asked,
+            Ok(Reply::Messaging(MessagingReply::History(empty))),
+        ));
+        poke(&session, cx);
+        let tree = snapshot(cx);
+        let outline = tree.root.outline();
+        assert!(outline.contains(sentence), "{channel}:\n{outline}");
+        assert!(outline.contains("No messages yet"), "{channel}:\n{outline}");
+    }
+}

@@ -17,6 +17,7 @@ use crate::ActiveTheme as _;
 use crate::TypographyExt as _;
 use crate::button::{IconButton, icon_button};
 use crate::icon::Icon;
+use crate::layout::ReadingColumn as _;
 use crate::registry::{Component, Scope, Status};
 use crate::text_editor::TextEditor;
 use crate::traits::Disableable as _;
@@ -188,14 +189,15 @@ impl Component for Composer {
 
     fn preview(window: &mut Window, cx: &mut App) -> AnyElement {
         let theme = Arc::clone(cx.theme());
+        // Each in the reading column, as a message pane sets it (its sides meet the plates').
         let rows = states(window, cx).into_iter().map(|(caption, state)| {
             div()
                 .flex()
                 .flex_col()
                 .gap(theme.space.s1_5)
+                .reading_column(&theme)
                 .child(
                     div()
-                        .px(theme.space.composer_edge)
                         .type_style(&theme.text.caption)
                         .text_color(theme.colors.text_muted)
                         .child(caption),

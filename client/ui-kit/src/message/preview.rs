@@ -82,6 +82,10 @@ fn rows() -> Vec<AnyElement> {
         bold: true,
         ..Marks::default()
     };
+    let spoiler = Marks {
+        spoiler: true,
+        ..Marks::default()
+    };
     vec![
         first(
             "aiko",
@@ -179,7 +183,11 @@ fn rows() -> Vec<AnyElement> {
             )
             .child(message_body(
                 "body",
-                vec![BodyBlock::line(&[words("On it, 8 px it is.")])],
+                vec![BodyBlock::line(&[
+                    words("On it. The winner: "),
+                    marked("8 px", spoiler),
+                    words("."),
+                ])],
             ))
             .into_any_element(),
         message_row("noa-2", Lead::Time("09:32".into()))
@@ -231,8 +239,8 @@ impl Component for MessageRow {
     const STATUS: Status = Status::Draft;
     const DESCRIPTION: &'static str = "A message in the list (docs/04 §9.6): the first of a run \
         with its avatar, name and time; continuations with their time on hover; replies, \
-        mentions, reactions, threads, code, link cards, jumbo emoji, tombstones, your pending \
-        and failed messages, system messages and the dividers between them.";
+        mentions, reactions, threads, code, link cards, a spoiler (click or its Tab stop shows \
+        it), jumbo emoji, tombstones, your pending and failed messages, system messages and the dividers between them.";
 
     fn preview(_: &mut Window, cx: &mut App) -> AnyElement {
         let theme = cx.theme();

@@ -82,6 +82,10 @@ pub struct Row {
     /// Space above the row that is not part of it (between groups of messages): outside its
     /// hover fill and its focus ring. A theme value (`space-message-group`), or zero.
     pub space_before: Pixels,
+    /// Drawn above the row, after its space, outside its plate: not part of the row (no hover
+    /// fill, no ring, not in its label), and scrolling with it. A thread's root over its
+    /// replies leads the replies' first row: it has its own plate, focus and actions.
+    pub lead: Option<AnyElement>,
 }
 
 impl Row {
@@ -92,6 +96,7 @@ impl Row {
             label: label.into(),
             element: element.into_any_element(),
             space_before: Pixels::ZERO,
+            lead: None,
         }
     }
 
@@ -99,6 +104,13 @@ impl Row {
     #[must_use]
     pub fn space_before(mut self, space: Pixels) -> Self {
         self.space_before = space;
+        self
+    }
+
+    /// `lead` drawn above the row, outside it, scrolling with it (a thread's root).
+    #[must_use]
+    pub fn lead(mut self, lead: impl gpui::IntoElement) -> Self {
+        self.lead = Some(lead.into_any_element());
         self
     }
 }

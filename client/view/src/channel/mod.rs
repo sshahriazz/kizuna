@@ -47,6 +47,7 @@ mod build;
 mod context;
 pub mod dates;
 mod edits;
+mod empty;
 mod parts;
 pub mod reactors;
 mod rows;
@@ -71,6 +72,7 @@ pub use attachments::{
 };
 pub use dates::{Calendar, Date, DateOrder, DateWords, HourCycle, Local, Minute, Zone};
 pub use edits::ListEdit;
+pub use empty::{EmptyKind, EmptyWords, empty_words};
 pub use rows::{
     AddReaction, ChannelRow, Content, DayRow, Edge, Edited, Face, MentionName, MessageRow,
     NewMessagesRow, Reaction, Reactions, ReplyQuote, RowKey, SendState, SystemEvent, SystemPart,
@@ -170,6 +172,8 @@ pub struct ChannelModel {
     pub present: Present,
     /// The list's region: "Messages in #general".
     pub a11y_label: String,
+    /// What it says while it has no messages: a channel's words, or a DM's.
+    pub empty: EmptyWords,
     /// Every loaded row's key, oldest first: the list's positions (its
     /// item count is their number), to find a message's place by.
     pub keys: Vec<RowKey>,
@@ -186,6 +190,7 @@ impl ChannelModel {
             note: None,
             present: Present::default(),
             a11y_label: words::REGION.to_owned(),
+            empty: EmptyWords::default(),
             keys: Vec::new(),
             rows: Rows::default(),
         }
@@ -241,6 +246,9 @@ fn topics(args: &ChannelArgs) -> Vec<Topic> {
     ];
     if let Some(ws) = args.workspace {
         topics.extend([Topic::Channels(ws), Topic::Access(ws)]);
+    } else {
+        // A DM's name, for its empty state.
+        topics.push(Topic::Dms);
     }
     topics
 }

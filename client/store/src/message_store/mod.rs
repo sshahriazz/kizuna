@@ -55,8 +55,13 @@
 //!   channel takes your next message ([`Messages::slow_mode_remaining`]).
 //! - Signing out or in forgets it all.
 //!
+//! - **One message on its own** (G13): a thread's root that no window,
+//!   quote or inbox row has is fetched by itself (`singles`), with the
+//!   thread under it, and kept as a quoted original is.
+//!
 //! The parts: [`Window`] and how pages change it (`window`), pages asked
-//! and answered (`paging`), what the server pushes (`live`), your changes
+//! and answered (`paging`), one message asked for (`singles`), what the
+//! server pushes (`live`), your changes
 //! and slow mode (`changes`), your messages on their way (`outbox`), the
 //! windows kept between runs (`cache`, O5), and here the store itself.
 
@@ -80,6 +85,7 @@ mod jumps;
 mod live;
 mod outbox;
 mod paging;
+mod singles;
 mod window;
 
 /// How many recently opened channels stay subscribed besides the open one
@@ -182,6 +188,9 @@ pub struct Messages {
     quoted: HashMap<MessageId, ChatMessage>,
     /// The threads under messages, by their root (9.3).
     threads: HashMap<MessageId, ThreadSummary>,
+    /// Messages wanted on their own (`singles`), and those on their way.
+    wanted_singles: Vec<(ChannelId, MessageId)>,
+    singles: HashMap<CommandId, (ChannelId, MessageId)>,
     /// Slow mode (10.4): when each channel takes your next message.
     slow_until: HashMap<ChannelId, Moment>,
     /// Your changes to messages on their way, by command (C22).
@@ -416,6 +425,10 @@ impl Messages {
         }
         if let Some(asked) = self.filling.remove(&id) {
             self.filled(&asked, result);
+            return false;
+        }
+        if let Some((channel, message)) = self.singles.remove(&id) {
+            self.single_answered(channel, message, result);
             return false;
         }
         if self.heading.remove(&id).is_some() {

@@ -33,6 +33,7 @@ use kizuna_ui_kit::message::{OnPick, OnPress};
 use cache::Prepared;
 pub use cache::RowCache;
 use motion::RowMotion;
+pub use other::divider_row;
 pub use views::RowViews;
 
 use crate::screen::ChannelScreen;

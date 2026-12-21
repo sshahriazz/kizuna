@@ -26,6 +26,16 @@ pub(crate) fn history(channel: ChannelId, anchor: HistoryAnchor) -> Command {
     })
 }
 
+/// `messaging.fetch_history` for `message` of `channel` alone (one message
+/// around its id), with the thread under it.
+pub(crate) fn one_message(channel: ChannelId, message: MessageId) -> Command {
+    messaging(MessagingCommand::FetchHistory {
+        channel,
+        anchor: HistoryAnchor::AroundId(message),
+        limit: 1,
+    })
+}
+
 /// `messaging.fetch_channel_deltas`: what changed past each cursor.
 pub(crate) fn channel_deltas(cursors: Vec<ChannelCursor>) -> Command {
     messaging(MessagingCommand::FetchChannelDeltas { cursors })

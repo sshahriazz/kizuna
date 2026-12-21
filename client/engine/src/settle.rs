@@ -10,6 +10,8 @@ use crate::{Engine, Notice, Topic, requests};
 impl Engine {
     pub(crate) fn settle(&mut self, now: Moment) {
         let pages = self.messages.take_pages();
+        // Messages wanted on their own (a thread's root nothing loaded has).
+        let singles = self.messages.take_singles();
         // Nobody to fetch for (signed out, or the simulation): dropped.
         if self.signed_in_live() {
             for (channel, page, anchor) in pages {
@@ -17,6 +19,10 @@ impl Engine {
                 self.messages.asked_page(id, channel, page);
                 // Loading shows.
                 self.messages.mark_changed(channel);
+            }
+            for (channel, message) in singles {
+                let id = self.send(requests::one_message(channel, message), now);
+                self.messages.asked_single(id, channel, message);
             }
         }
         for author in self.messages.take_authors() {

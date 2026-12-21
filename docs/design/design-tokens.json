@@ -869,7 +869,7 @@
     {
      "name": "space-composer-edge",
      "value": null,
-     "usage": "Composer from the pane's sides and bottom",
+     "usage": "Composer from the pane's bottom (its sides: the reading column)",
      "density": true
     },
     {
@@ -1514,7 +1514,7 @@
     {
      "name": "layout-reading-max",
      "value": 860,
-     "usage": "Message list cap, centred in wide windows"
+     "usage": "Reading cap of the threads inbox, forum grid and Gallery specimens (the message list spans the pane, D1)"
     },
     {
      "name": "layout-panel",
@@ -6633,7 +6633,7 @@
       "name": "space-composer-edge",
       "comfortable": 14,
       "compact": 10,
-      "usage": "Composer from the pane's sides and bottom"
+      "usage": "Composer from the pane's bottom (its sides: the reading column)"
      },
      {
       "name": "space-composer-field",
@@ -10104,7 +10104,7 @@
       "name": "space-composer-edge",
       "comfortable": 16,
       "compact": 12,
-      "usage": "Composer from the pane's sides and bottom"
+      "usage": "Composer from the pane's bottom (its sides: the reading column)"
      },
      {
       "name": "space-composer-field",
@@ -13607,7 +13607,7 @@
       "name": "space-composer-edge",
       "comfortable": 16,
       "compact": 12,
-      "usage": "Composer from the pane's sides and bottom"
+      "usage": "Composer from the pane's bottom (its sides: the reading column)"
      },
      {
       "name": "space-composer-field",

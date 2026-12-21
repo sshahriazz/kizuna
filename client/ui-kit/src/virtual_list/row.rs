@@ -1,6 +1,7 @@
 //! A row's plate (docs/04 §9.6): what the list draws around each row the owner gives it. The
-//! plate is `radius-md`, inset `space-message-plate` from the list's left edge and clear of the
-//! scrollbar's track on the right, capped at `layout-reading-max` and centred. It shows
+//! plate is `radius-md`, in the reading column ([`crate::layout::ReadingColumn`]: inset
+//! `space-message-plate` from the list's left edge and clear of the scrollbar's track on the
+//! right), spanning the pane (owner decision D1: no cap, as in the sample). It shows
 //! `bg-hover` under the pointer (at once, §7.1) and at the keyboard's place while the keyboard
 //! moves (§11.2), with `ring-focus` inside it (so the text never shifts). Screen readers hear
 //! the row as a list item with its position in the whole set.
@@ -12,6 +13,7 @@ use gpui::{
 
 use super::Row;
 use crate::Theme;
+use crate::layout::ReadingColumn as _;
 
 /// How one row is drawn this frame.
 #[derive(Debug, Clone, Copy)]
@@ -43,7 +45,6 @@ impl Plate {
             opacity,
         } = self;
         let hover = theme.colors.bg_hover;
-        let right = theme.space.message_plate.max(theme.size.scrollbar.track);
         div()
             .id(("row", position))
             .debug_selector(move || format!("row-{position}"))
@@ -53,11 +54,8 @@ impl Plate {
             .aria_size_of_set(total)
             .when(current, |d| d.aria_active_descendant())
             .relative()
-            .flex_1()
             .min_w_0()
-            .max_w(theme.layout.reading_max)
-            .ml(theme.space.message_plate)
-            .mr(right)
+            .reading_column(theme)
             .rounded(theme.radius.md)
             .hover(move |s| s.bg(hover))
             .when(active, |d| d.bg(hover))
@@ -68,7 +66,7 @@ impl Plate {
 }
 
 /// A row drawn on its own as the list draws its rows (a thread's root over its replies): the
-/// same plate, inset, capped and rounded, `bg-hover` under the pointer and while it acts
+/// same plate, in the reading column and rounded, `bg-hover` under the pointer and while it acts
 /// (`shown`: hovered, held by its toolbar, or the keyboard's place while the keyboard moves),
 /// with `ring-focus` inside it while its focus shows (`ringed`, [`crate::focus::rings_shown`]). A group named `label`; give it its focus and pointer
 /// handlers, and draw its row inside [`super::while_drawing`] with the same `shown`.
@@ -81,30 +79,32 @@ pub fn lone_plate(
     theme: &Theme,
 ) -> Stateful<Div> {
     let hover = theme.colors.bg_hover;
-    let right = theme.space.message_plate.max(theme.size.scrollbar.track);
     div()
         .id(id)
         .role(Role::Group)
         .aria_label(label)
         .relative()
-        .flex_1()
         .min_w_0()
-        .max_w(theme.layout.reading_max)
-        .ml(theme.space.message_plate)
-        .mr(right)
+        .reading_column(theme)
         .rounded(theme.radius.md)
         .hover(move |s| s.bg(hover))
         .when(shown.acting(), |d| d.bg(hover))
         .when(ringed, |d| d.shadow(theme.shadow.ring_focus.clone()))
 }
 
-/// The row's slot in the list: the space above it, then its plate centred in the width.
-pub(super) fn slot(space_before: Pixels, plate: impl IntoElement) -> AnyElement {
+/// The row's slot in the list: the space above it, what leads it (outside its plate), then its
+/// plate across the width.
+pub(super) fn slot(
+    space_before: Pixels,
+    lead: Option<AnyElement>,
+    plate: impl IntoElement,
+) -> AnyElement {
     div()
         .w_full()
         .pt(space_before)
         .flex()
-        .justify_center()
+        .flex_col()
+        .children(lead)
         .child(plate)
         .into_any_element()
 }

@@ -25,6 +25,9 @@ impl Engine {
                 done(first.is_some_and(|seq| self.messages.want_around_seq(channel, seq)))
             }
             Intent::StopJumping { channel } => done(self.messages.stop_around(channel)),
+            Intent::FetchMessage { channel, message } => {
+                done(self.messages.want_message(channel, message))
+            }
             Intent::SendMessage {
                 workspace,
                 channel,

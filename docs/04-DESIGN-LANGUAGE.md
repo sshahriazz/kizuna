@@ -540,10 +540,10 @@ The window, left to right: the workspace rail, the sidebar, the main pane, and t
 | Title bar | `layout-titlebar` | 40 | fixed | Native traffic lights on macOS; the search field centred |
 | Sidebar | `layout-sidebar` | **D** | 220–360, collapsible | Head as tall as the pane header, with the workspace name. Rows inset `space-sidebar-inset` **D**. Section headings in sentence case |
 | Pane header | `layout-header` | **D** | fixed | `title` (§3), topic in `small` `text-muted` after a `line-divider` divider, actions on the right; padding `space-4-5` left, `space-3` right (§9.5) |
-| Main pane | `layout-main-min` | flexible | min 480 | The message list is capped at `layout-reading-max` 860 and centred in wide windows |
+| Main pane | `layout-main-min` | flexible | min 480 | The message list, the typing line and the composer span the pane in its **reading column**: in `space-message-plate` **D** from the left edge, and on the right by the larger of `space-message-plate` and the scrollbar's track (`size-scrollbar`'s 12), so a plate never runs under the scrollbar. No reading cap, as in v1 (owner decision D1): `layout-reading-max` 860 caps only the threads inbox's cards, the forum's grid and the Gallery's specimens |
 | Right panel | `layout-panel` | 360 | 320–520, closable | Threads, members, details, search results |
-| Composer | n/a | one text line + its tool row | grows to 40 % of the pane | `space-composer-edge` **D** from the pane's sides and bottom; field padding `space-composer-field` **D** |
-| Typing line | `layout-typing-line` | 24 | fixed | Between the list and the composer; always reserved, so the list never moves |
+| Composer | n/a | one text line + its tool row | grows to 40 % of the pane | In the reading column (its sides line up with the plates'), `space-composer-edge` **D** from the pane's bottom; field padding `space-composer-field` **D** |
+| Typing line | `layout-typing-line` | 24 | fixed | Between the list and the composer, in the reading column; always reserved, so the list never moves |
 | Status bar | `layout-statusbar` | 24 | fixed | Along the window's bottom, under every region: connection, round trip, sync, slow down (§9.5) |
 
 **Messages in the list.** Each message is a row with a rounded plate (`radius-md`) inset `space-message-plate` **D** from the pane's edges, with `space-message-x` **D** padding inside it, so content starts `space-message-plate` + `space-message-x` from the edge. Avatar column `size-avatar-message` **D**, `space-avatar-gap` **D** to the text; `space-message-y` **D** above and below each message (a continuation: below only, as every D0 page draws runs); `space-message-group` **D** more above a run by a new author. Continuations keep the avatar column empty. Day dividers sit `space-day` **D** above and below. The plate shows on hover, on a mention of you (with the mention bar) and at the keyboard's place while the keyboard moves (§11.2: a click into the list lights nothing).
@@ -592,7 +592,7 @@ Kizuna adapts its **layout** to the window, never by scaling the UI. Every scree
 |---|---|---|
 | **Compact** | < 700 px (min 360) | One column. The sidebar collapses to the rail (opens as an overlay); the right panel, pickers and secondary panes open as bottom sheets 85 % of the window's height (§10; owner, 2026-12-21); multi-column grids reflow to one column; dialogs go full width with a 16-px margin; form labels go above their fields |
 | **Medium** | 700–899 px | Sidebar beside the main pane; the right panel overlays the main pane instead of pushing it |
-| **Wide** | ≥ 900 px | Full layout: rail, sidebar, main pane, pushing right panel; the message list capped at the 860-px reading width and centred |
+| **Wide** | ≥ 900 px | Full layout: rail, sidebar, main pane, pushing right panel; the message list and the composer span the main pane's reading column (§5), as in v1 |
 | **Short** (height) | < 560 px | Tighter vertical rhythm whatever the density: headers at `layout-header`'s compact value, the composer at most 30 % of the pane, banners collapse to one line |
 
 Breakpoints are tokens: `layout-breakpoint-medium` 700, `layout-breakpoint-wide` 900, `layout-breakpoint-short` 560; window minimum `layout-window-min-width` 360 × `layout-window-min-height` 480.
@@ -652,7 +652,7 @@ Every token that changes (each part's §6 gives both values):
 | `space-message-group` | More above a new author's run |
 | `space-avatar-gap` | Avatar to text |
 | `space-day` | Above and below a day divider |
-| `space-composer-edge` | Composer from the pane's sides and bottom |
+| `space-composer-edge` | Composer from the pane's bottom (its sides: the reading column) |
 | `space-composer-field` | Composer field padding: top × sides × bottom |
 | `space-typing-dot` | Between the typing dots |
 | `space-button-x` | Button side padding |
@@ -1714,7 +1714,7 @@ Hover: edge `border-strong`. Elevation: none. Density: the heights are **D**. Mo
 
 | Part | Tokens |
 |---|---|
-| Frame | `bg-raised`, `border-control` at `line-control`, `radius-composer`, `shadow-composer`. `space-composer-edge` from the pane's sides and bottom. Grows with its text to 40 % of the pane (30 % in short windows, §5.1), then scrolls inside |
+| Frame | `bg-raised`, `border-control` at `line-control`, `radius-composer`, `shadow-composer`. In the pane's reading column (§5: its sides line up with the message plates'), `space-composer-edge` from the pane's bottom. Grows with its text to 40 % of the pane (30 % in short windows, §5.1), then scrolls inside |
 | Context bar (reply and edit modes) | At the frame's top: `reply` or `pencil` at `size-icon-sm` in `text-muted`; "Replying to **Aiko Tanaka**" or "Editing message" in `small`, `text-secondary` (the name `text-primary`); an `x` icon button (`size-tool`) at the end. Padding `space-1-5` × `space-3`; a `line-divider` rule in `border-subtle` under it |
 | Attachment tray | Upload tiles (below) in a wrapping row, `space-2` apart, padding `space-2` × `space-3`, between the context bar and the field |
 | Field | The rich editor (below). Padding `space-composer-field`: more above than below, so the text sits close to its tool row, as every D0 page draws it. Text `body` in both densities (only message text in the list changes size, §6). Placeholder "Message #design" in `text-muted` |
@@ -1751,7 +1751,7 @@ The same rendering in the composer, an edited message and message bodies in the 
 | Inline code | The code face at the `code` role's size (§3.2), `code-inline-text` on `code-inline-bg`, `radius-xs`, padding `space-1` at the sides. Inline code has its own pair, apart from the block's `code-text` on `code-bg` (9.6), so an identity can put blocks on a dark card and keep inline code a light chip in running text |
 | Link | `accent-text`, always underlined |
 | Mention | A pill: `mention-pill-text` on `mention-pill-bg`, `radius-mention`, padding `space-1` at the sides, the surrounding role at its mention weight (§3.2). It is one atomic piece while editing. Channel links (`#design`) use the same pill |
-| Spoiler | Hidden text on a `bg-pressed` fill, `radius-xs`, until clicked; the author always reads it |
+| Spoiler | Hidden text on a `bg-pressed` fill (its words drawn in the fill's colour), `radius-xs`, until shown; the author always reads it. A click on its words shows it and another hides it; from the keyboard each has a Tab stop of its own beside the text, like a link's, named "Show spoiler" while hidden (its words aren't heard: the line is heard with "(spoiler)" in their place) and "Hide spoiler, …" with its words once shown, Enter or Space toggling it, with `ring-focus` round its words while the stop is focused. A link inside a hidden spoiler is pressed only once it shows. Shown stays shown while the message is on screen |
 | Lists | Markers in `text-secondary` in a `space-6` gutter per level (• ◦ ▪; numbers count per level, tabular) |
 | Quote | A `line-quote` bar in `border-strong`, text inset `space-3-5`, in `text-secondary` |
 | Code block | As 9.6's code block |
@@ -1957,6 +1957,8 @@ A toggle that is on is `bg-selected` with its icon in `accent-text`. Elevation: 
 
 `layout-panel` wide (320–520). Beside the main pane it is `bg-app` with the splitter on its left edge; over the main pane in a medium window it is level 3: `bg-overlay`, `shadow-3`, sliding in from the right; in a compact window it rises from the bottom as a sheet 85 % of the window's height (§5.1's size-class table), level 4: `shadow-4`, its top corners `radius-xl`. It holds a pane header and one of the thread, members, details, pins, files or full profile; its landmark is named after what it holds ("Thread", "Members", "Details", "Pinned messages", "Profile", "New post"), also while it closes. Motion: rows 1–3 and 5. Density: none.
 
+**The thread** in the right panel: its pane header is titled "Thread", with the place and the reply count as its subtitle ("#design · 12 replies": the root's summary, else the threads inbox's row, else the replies when all are loaded; only the place while the count isn't known, never a wrong "0 replies"), then **Follow thread** (a toggle icon button, pressed while you follow it: `bell`, else `bell-off`; shown once it is known whether you follow it) and Close thread. Under it the root leads the replies (9.6), then the composer and "Also send to #design".
+
 #### Splitter
 
 A `line-divider` line in `border-subtle` with an 8-px grab area (`space-2`) and the resize cursor; `border-strong` on hover; `line-focus` in `focus-ring` while focused or dragged. It is a focusable separator with its value (keys in §5). Dragging follows the pointer with no animation (row 4). Motion: rows 1–4.
@@ -2007,10 +2009,10 @@ The Kizuna mark (the kit's `Mark`, §8.1: `kizuna-mark.svg` at `size-mark` in `a
 
 | Part | Tokens |
 |---|---|
-| List | `bg-app`. Content capped at `layout-reading-max` and centred in wide windows. Newest at the bottom; only rows on screen (plus the layout rule `list_overdraw`, 800 px, either side) are laid out; rows not yet laid out count at the mean height of the rows on screen, so the scrollbar is near right before they are measured |
+| List | `bg-app`. Full width, in the pane's reading column (§5; no cap, as in v1). Newest at the bottom; only rows on screen (plus the layout rule `list_overdraw`, 800 px, either side) are laid out; rows not yet laid out count at the mean height of the rows on screen, so the scrollbar is near right before they are measured |
 | Ends | At the bottom it stays there as messages arrive; scrolled up, nothing moves and the jump pill counts what arrived. Older history loads a page at a time as the reader nears the oldest loaded message, and what is on screen doesn't move (v1, as built) |
 | Keyboard place | The plate of the keyboard's message shows `bg-hover` and `ring-focus` inside it, so the text never shifts |
-| Typing line | Its `layout-typing-line` is reserved under the list (§5), so the list never moves when someone starts typing |
+| Typing line | Its `layout-typing-line` is reserved under the list (§5), so the list never moves when someone starts typing; in the reading column, its content where the plates' starts |
 
 Elevation: none. Density: through its rows. Motion: rows 22–23, 30–35. Icons: through its parts.
 
@@ -2060,7 +2062,7 @@ Elevation: none. Density: through its rows. Motion: rows 22–23, 30–35. Icons
 
 **The hover toolbar's place** (as the sample's): its top `space-3` above the plate's top edge, its right edge `space-4` in from the plate's, over the row above. Like everything drawn over other content, it blocks the pointer from what is under it (the row above isn't hovered or clicked through it) and lets the wheel through, so the list still scrolls under it. While the pointer is on it its own row stays hovered; that hold goes when the pointer leaves it, and whenever the toolbar can no longer be under the pointer (its row deleted or left without actions, scrolled, or moved by a change above it). Where you can't post, its Reply, Reply in thread (unless it opens one) and Edit show disabled, saying why, as the menu does. A row keeps its toolbar while its own menu is open.
 
-**A thread's root** (over its replies in the thread panel) acts as a message in a list: a Tab stop, its plate showing under the pointer and while focused (`ring-focus` from the keyboard), its hover toolbar (without Reply in thread), right-click, Enter, Shift+F10 or the Menu key for its actions, and the message keys, for its own channel. Reply goes to the thread's composer (a reply in the thread answers the root); Edit goes to the thread's composer too, as in the sample (it edits the root in the root's channel, which the main pane may not show).
+**A thread's root** leads its replies in the thread panel, as in v1: it is drawn at the top of the replies' list, over a divider (the day divider's `chip` look) saying how many replies there are ("12 replies"; "Replies" while the count isn't known), and scrolls with them. Before any reply is loaded, or with none, it stands alone at the top of the panel. A thread opened from a notification whose root nothing loaded has fetches the root on its own, once. ↓ (or Page Down) on the root goes into the list at the divider, End to the newest reply, and ↑ on the divider comes back to the root. It acts as a message in a list: a Tab stop, its plate showing under the pointer and while focused (`ring-focus` from the keyboard), its hover toolbar (without Reply in thread), right-click, Enter, Shift+F10 or the Menu key for its actions, and the message keys, for its own channel. Reply goes to the thread's composer (a reply in the thread answers the root); Edit goes to the thread's composer too, as in the sample (it edits the root in the root's channel, which the main pane may not show).
 
 Elevation: none (no blurred shadow on anything repeated in a list, §4.1). Density: as above. Motion: rows 22, 25–30, 35–36, 39–41, 61; §8.6 `check`, `pin` and `bookmark`. Icons: `robot`, `check`, `pin` and `bookmark` (active), `clock`, `alert-circle`, `cloud-off`, `trash`, `user-plus`, `pin`, `pencil`, `info-circle`.
 
@@ -2167,7 +2169,7 @@ Hover: level 2 and `border-strong`. Elevation: level 1. Motion: rows 39–41. Ic
 
 #### Typing indicator
 
-A line `layout-typing-line` tall (§5) between the list and the composer, starting where the plate's content starts: three dots, each `size-typing-dot` across with `corner-dot` corners, `space-typing-dot` apart, in `text-muted`, looping as the `typing-dots` variant says (§9.0); then `space-2` later "**Aiko** and **Mateo** are typing…" in `small` at its typing size and typing weight, `text-muted`, with the names at its typing-name weight in `text-secondary` (every D0 page sets the line at `caption`'s size, in the text face, which `small` always is). It is exposed as text but not announced (it would interrupt). Motion: rows 37–38. Icons: none (the dots are drawn by the kit).
+A line `layout-typing-line` tall (§5) between the list and the composer, in the reading column (§5), starting where the plate's content starts: three dots, each `size-typing-dot` across with `corner-dot` corners, `space-typing-dot` apart, in `text-muted`, looping as the `typing-dots` variant says (§9.0); then `space-2` later "**Aiko** and **Mateo** are typing…" in `small` at its typing size and typing weight, `text-muted`, with the names at its typing-name weight in `text-secondary` (every D0 page sets the line at `caption`'s size, in the text face, which `small` always is). It is exposed as text but not announced (it would interrupt). When the last person stops, the line fades out with the words it had (row 37), then its space stays empty. Motion: rows 37–38. Icons: none (the dots are drawn by the kit).
 
 ### 9.7 People, marks and labels (K18; dot and pill K17)
 
@@ -2296,6 +2298,8 @@ A banner has no `line-tone` bar: its fill and rule carry its tone (lead, K19, 20
 | Headline | `display` when the state fills a main pane or window; `heading` inside a panel, card or the right panel. `space-3` under the icon |
 | Sentence | One, `body`, `text-secondary`, `space-3` under the headline |
 | Action | One primary button `space-6` under the sentence; optionally a ghost button beside it |
+
+**An empty conversation** says what it is under its kind's glyph, never another kind's words: a channel `hash`, "No messages yet. Say hello 👋"; a DM `dm`, the same headline and "This is the start of your conversation with Aiko Tanaka." (as v1's DM did); a group DM `users`, "This is the start of Design crew." (its name, else its people).
 
 Inside a list or card that is otherwise empty, an **inline empty** line is enough: `small`, `text-muted`, with `space-4` round it. Elevation: none. Motion: none. Icons: per screen (`inbox`, `threads`, `bookmark`, `search`, `users`, `history`, `robot`, …).
 

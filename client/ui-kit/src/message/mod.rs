@@ -29,12 +29,14 @@
 mod body;
 mod code;
 mod jumbo;
+mod line;
 mod link;
 mod name_line;
 mod parts;
 mod preview;
 mod reactions;
 mod row;
+mod spoiler;
 mod system;
 mod typing;
 
@@ -52,7 +54,7 @@ pub use typing::{TypingLine, typing_line};
 
 use std::rc::Rc;
 
-use gpui::{App, ElementId, FocusHandle, Window};
+use gpui::{App, Context, ElementId, Entity, FocusHandle, Window};
 
 /// What a press on a part does (jump to a message, open a link, try again).
 pub type OnPress = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -67,13 +69,26 @@ pub(crate) fn keyed_focus(
     window: &mut Window,
     cx: &mut App,
 ) -> FocusHandle {
+    keyed_state(path, key, window, cx, |_, cx| {
+        cx.focus_handle().tab_stop(true)
+    })
+    .read(cx)
+    .clone()
+}
+
+/// State kept from frame to frame while its part is drawn, known by `key` under `path` (as
+/// [`keyed_focus`]); `init` makes it the first time. Notifying it draws its view again.
+pub(crate) fn keyed_state<S: 'static>(
+    path: &[ElementId],
+    key: ElementId,
+    window: &mut Window,
+    cx: &mut App,
+    init: impl FnOnce(&mut Window, &mut Context<S>) -> S,
+) -> Entity<S> {
     match path.split_first() {
-        Some((head, rest)) => {
-            window.with_id(head.clone(), |window| keyed_focus(rest, key, window, cx))
-        }
-        None => window
-            .use_keyed_state(key, cx, |_, cx| cx.focus_handle().tab_stop(true))
-            .read(cx)
-            .clone(),
+        Some((head, rest)) => window.with_id(head.clone(), |window| {
+            keyed_state(rest, key, window, cx, init)
+        }),
+        None => window.use_keyed_state(key, cx, init),
     }
 }

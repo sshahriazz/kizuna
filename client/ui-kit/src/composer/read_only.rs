@@ -1,6 +1,6 @@
 //! The read-only strip (docs/04 §9.3 "Composer", *Read-only*): when you may read a channel but
-//! not post, it stands where the frame would, at the same distances from the pane's edges and
-//! with its radius: `bg-sunken`, `border-subtle` at `line-edge`, no shadow; `eye` at
+//! not post, it stands where the frame would (`space-composer-edge` from the pane's bottom, in
+//! the reading column its owner sets) with its radius: `bg-sunken`, `border-subtle` at `line-edge`, no shadow; `eye` at
 //! `size-icon-md` and the caller's words ("You can read #deploys but not post.") in `small`
 //! `text-muted`. It is text read on its own, not a Tab stop.
 
@@ -66,7 +66,6 @@ impl RenderOnce for ReadOnlyStrip {
             .id(self.id)
             .w_full()
             .min_w_0()
-            .px(s.composer_edge)
             .pb(s.composer_edge)
             .child(strip)
     }

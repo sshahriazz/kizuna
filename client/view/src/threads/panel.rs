@@ -1,11 +1,18 @@
 //! A thread's panel (9.3; the sample's thread pane): its header's words
-//! ([`PanelModel`]) and its root message over the replies
-//! ([`RootModel`]). The replies are the thread's own channel, a
-//! [`crate::ChannelModel`] of their own.
+//! ([`PanelModel`]: where it is, how many replies, whether you follow it)
+//! and its root message leading the replies ([`RootModel`], with the
+//! replies' count for the divider under it). The replies are the thread's
+//! own channel, a [`crate::ChannelModel`] of their own.
+//!
+//! **The reply count** comes from the best that is known: the replies
+//! themselves once all of them are loaded (kept live while open), else the
+//! root's thread summary (a page of its channel, a push, or the root
+//! fetched on its own), a forum post's head, the inbox's row. Unknown, the
+//! panel says only where the thread is (never a wrong "0 replies").
 
 use std::sync::Arc;
 
-use kizuna_client_core::backend::ForumPost;
+use kizuna_client_core::backend::{ForumPost, MessageKind};
 use kizuna_client_engine::{Engine, Topic};
 
 use super::{ThreadRef, listed, place, root_message, words};
@@ -55,6 +62,9 @@ pub struct PanelModel {
     /// send to #design"); `None` in a forum post (a forum takes posts
     /// only).
     pub also_send: Option<String>,
+    /// You follow the thread (its replies count as unread, it is in your
+    /// threads inbox); `None` while not known.
+    pub following: Option<bool>,
     /// A forum post's title and replies as the forums store has them now
     /// (`None` while it doesn't show the post): the host keeps them as
     /// [`PanelArgs::post`], the last known.
@@ -66,10 +76,15 @@ impl ViewModel for PanelModel {
 
     fn topics(_engine: &Engine, args: &PanelArgs) -> Vec<Topic> {
         // The reply count: the channel's thread summaries, else the
-        // inbox's row, else a forum post's (no root: the forum's); the
-        // place: the workspace's channels.
+        // inbox's row, else a forum post's (no root: the forum's), else the
+        // replies loaded; the place: the workspace's channels; following:
+        // the threads.
         let open = args.open;
-        let mut topics = vec![Topic::Messages(open.channel), Topic::Threads];
+        let mut topics = vec![
+            Topic::Messages(open.channel),
+            Topic::Messages(open.thread),
+            Topic::Threads,
+        ];
         topics.extend(open.workspace.map(Topic::Channels));
         if open.root.is_none() {
             topics.push(Topic::Forum(open.channel));
@@ -88,33 +103,71 @@ impl ViewModel for PanelModel {
             .flatten()
             .map(PostHead::of);
         let head = post.as_ref().or(args.post.as_ref());
-        let reply_count = open
-            .root
-            .and_then(|root| engine.messages().thread(root))
-            .map(|summary| summary.reply_count)
-            .or_else(|| head.map(|p| p.reply_count))
-            .or_else(|| listed(engine, open.thread).map(|row| row.reply_count))
-            .unwrap_or(0);
+        let count = reply_count(engine, &open, head);
+        let following = engine
+            .threads()
+            .following(open.thread)
+            .or_else(|| engine.thread(open.thread).map(|t| t.following));
         Self {
             open,
             title: head.map_or_else(|| words::THREAD.to_owned(), |p| p.title.clone()),
-            place_line: words::place_line(place.as_deref(), reply_count),
+            place_line: words::place_line(place.as_deref(), count),
             // Only a forum post's thread has no root.
             also_send: open
                 .root
                 .is_some()
                 .then(|| words::also_send(place.as_deref())),
+            following,
             post,
         }
     }
 }
 
+/// How many replies thread `open` has, from the best that is known (the
+/// module's note); `head`: a forum post's, when it is one.
+fn reply_count(engine: &Engine, open: &ThreadRef, head: Option<&PostHead>) -> Option<u32> {
+    // A message's thread with every reply loaded (kept live while it is open): they are the
+    // count, the deleted ones aside; else what the root's summary, the post's head or the
+    // inbox's row last said. (A forum post's channel opens with the post itself: its head says.)
+    let whole = open
+        .root
+        .and(engine.messages().window(open.thread))
+        .and_then(|window| {
+            let whole = window.is_loaded() && !window.more_before() && window.at_latest();
+            whole.then(|| {
+                let n = window
+                    .messages()
+                    .iter()
+                    .filter(|m| !matches!(m.kind, MessageKind::Deleted))
+                    .count();
+                u32::try_from(n).unwrap_or(u32::MAX)
+            })
+        });
+    whole
+        .or_else(|| {
+            open.root
+                .and_then(|root| engine.messages().thread(root))
+                .map(|summary| summary.reply_count)
+        })
+        .or_else(|| head.map(|p| p.reply_count))
+        .or_else(|| listed(engine, open.thread).map(|row| row.reply_count))
+}
+
 /// A thread's root over its replies, as its channel's list draws it (the
 /// first of a group, without its thread line); `None` when it is gone or
-/// not loaded (neither the channel's window nor the inbox has it).
+/// not loaded (neither the channel's window, the originals quoted, a fetch
+/// of it, nor the inbox has it: [`RootModel::fetch`] says to ask for it).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RootModel {
     pub root: Option<ChannelRow>,
+    /// The divider under it: "12 replies" (`None`: not known yet).
+    pub replies: Option<String>,
+    /// The root isn't loaded anywhere: fetch it on its own
+    /// ([`kizuna_client_engine::Intent::FetchMessage`]), once.
+    pub fetch: Option<(
+        kizuna_client_core::backend::ChannelId,
+        kizuna_client_core::backend::MessageId,
+    )>,
 }
 
 impl ViewModel for RootModel {
@@ -127,6 +180,7 @@ impl ViewModel for RootModel {
         let open = args.open;
         let mut topics = vec![
             Topic::Messages(open.channel),
+            Topic::Messages(open.thread),
             Topic::Threads,
             Topic::People,
             Topic::Connection,
@@ -146,8 +200,16 @@ impl ViewModel for RootModel {
             now: args.now,
             calendar: Arc::clone(&args.calendar),
         };
+        let root = root_message(engine, &open);
+        let fetch = match (open.root, &root) {
+            (Some(message), None) => Some((open.channel, message)),
+            _ => None,
+        };
         Self {
-            root: root_message(engine, &open).map(|m| lone_row(engine, &read_in, &m)),
+            root: root.map(|m| lone_row(engine, &read_in, &m)),
+            replies: reply_count(engine, &open, args.post.as_ref())
+                .map(crate::channel::words::replies),
+            fetch,
         }
     }
 }

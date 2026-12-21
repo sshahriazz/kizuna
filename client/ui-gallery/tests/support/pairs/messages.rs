@@ -1,5 +1,5 @@
 //! The colour pairs of the message list's parts (S4, docs/04 §9.6): message rows (at rest, a
-//! mention of you, yours sending, yours failed), their bodies, code blocks, reply quotes, link
+//! mention of you, yours sending, yours failed), their bodies (a spoiler hidden and shown), code blocks, reply quotes, link
 //! cards, reactions and thread summaries, system rows, and the typing line. Kept apart so
 //! `pairs.rs` stays short.
 //!
@@ -89,7 +89,9 @@ const ROW: [Pair; 63] = [
     // The ring of keyboard focus, on the list and on a card.
     ui("focus-ring", PAGE),
     ui("focus-ring", "bg-raised"),
-    // Plain links pressed (the reply quote, the thread summary, the send note's links).
+    // Plain links pressed (the reply quote, the thread summary, the send note's links); a
+    // spoiler's words once shown, on its `bg-pressed` fill (hidden, they are drawn in the fill's
+    // own colour: no words to read, its Tab stop says "Show spoiler").
     text("accent-text", "bg-pressed@bg-app"),
     text("text-primary", "bg-pressed@bg-app"),
 ];

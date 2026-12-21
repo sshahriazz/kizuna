@@ -477,7 +477,7 @@ Comfortable is the page's medium density; compact is the page's compact column.
 | `space-message-group` | 10 | 6 | More above a new author's run |
 | `space-avatar-gap` | 14 | 10 | Avatar to text |
 | `space-day` | 14 | 10 | Above and below a day divider |
-| `space-composer-edge` | 14 | 10 | Composer from the pane's sides and bottom |
+| `space-composer-edge` | 14 | 10 | Composer from the pane's bottom (its sides: the reading column) |
 | `space-composer-field` | 11 × 14 × 4 | 9 × 12 × 2 | Composer field padding: top × sides × bottom |
 | `space-typing-dot` | 4 | 4 | Between the typing dots |
 | `space-button-x` | 16 | 12 | Button side padding |

@@ -31,7 +31,8 @@
 //!   window is in front, that it is read up to it (again as the window comes back).
 //! - **Threads** (`thread`, S9): a thread summary pressed asks the host to open its thread
 //!   ([`ChannelEvent::OpenThread`]); [`ChannelScreen::replies`] is the screen on a thread's
-//!   own channel for the thread panel, its root drawn over the list.
+//!   own channel for the thread panel, its root leading the list (the lead of its first row,
+//!   v1's "N replies" divider), fetched on its own when nothing loaded has it.
 //! - **Time**: the model reads no clock. The host installs a [`Clock`] (the wall clock and the
 //!   person's calendar: their time zone and date words); the screen hands the model the minute
 //!   and turns it each minute.
@@ -59,6 +60,7 @@ mod doing;
 mod frame;
 mod jump;
 pub mod keys;
+mod list;
 mod menu;
 mod root;
 mod rows;

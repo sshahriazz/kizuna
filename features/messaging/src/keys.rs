@@ -123,6 +123,12 @@ impl ChannelScreen {
     /// `list` (the list's region) with the message keys on it.
     pub(crate) fn keyed(&self, list: Div, cx: &mut Context<Self>) -> Div {
         list.key_context(MESSAGE_LIST)
+            // ↑ on the replies' first row goes back to the thread's root leading them (`root`).
+            .capture_action(cx.listener(|s, _: &kizuna_ui_kit::SelectPrev, window, cx| {
+                if s.up_to_root(window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
             .on_action(cx.listener(|s, _: &MessageActions, window, cx| {
                 s.by_key(window, cx, Focused::menu);
             }))
@@ -162,13 +168,16 @@ impl ChannelScreen {
             }))
             .on_action(cx.listener(|s, _: &Dismiss, window, cx| {
                 let list = s.list.focus_handle(cx);
-                if (list.is_focused(window) || s.root_focused(window)) && s.may_post(cx) {
+                let root = s.root_focused(window);
+                if (list.is_focused(window) || root) && s.may_post(cx) {
                     cx.emit(ChannelEvent::Compose);
-                } else if list.contains_focused(window, cx) && !list.is_focused(window) {
+                } else if s.in_root(window, cx) {
+                    // In the thread's root's control (it leads the replies, inside the list):
+                    // back to the root.
+                    s.focus_root(window, cx);
+                } else if list.contains_focused(window, cx) && !list.is_focused(window) && !root {
                     // In a row's control (its reactions bar): back to the message.
                     window.focus(&list, cx);
-                } else if s.in_root(window, cx) {
-                    s.focus_root(window, cx);
                 } else {
                     // Where you can't post the composer can't take it: Esc goes on.
                     cx.propagate();

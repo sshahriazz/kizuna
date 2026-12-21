@@ -1,5 +1,8 @@
 //! Drawing the composer from its model: the read-only strip, or the frame with its context
-//! bar, tray, field and tool row; a refusal said over it; its height measured as it draws.
+//! bar, tray, field and tool row; a refusal said over it; its height measured as it draws. All
+//! of it sits in the message pane's reading column (the kit's `ReadingColumn`, owner decision
+//! D1), so the frame's sides line up with the message plates' above it, in a channel, a DM and a
+//! thread alike.
 
 use gpui::{
     AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _, Render, Role,
@@ -16,6 +19,7 @@ use kizuna_ui_kit::composer::{
     read_only_strip, save_button, upload_tile,
 };
 use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::layout::ReadingColumn as _;
 use kizuna_ui_kit::media::MediaSource;
 use kizuna_ui_kit::prelude::ActiveTheme as _;
 use kizuna_ui_kit::press::{Politeness, live};
@@ -191,13 +195,11 @@ impl Render for ComposerView {
             });
         }
         self.tick(cx);
-        let edge = cx.theme().space.composer_edge;
-        let gap = cx.theme().space.s2;
-        // Set in as the frame is, over it.
+        let theme = std::sync::Arc::clone(cx.theme());
+        // In the column, as the frame is, over it.
         let refused = self.refused.clone().map(|why| {
             div()
-                .px(edge)
-                .pb(gap)
+                .pb(theme.space.s2)
                 .child(inline_error("composer-refused", why))
         });
         // Slow mode, said once as it starts (the countdown itself isn't read out each second).
@@ -214,9 +216,11 @@ impl Render for ComposerView {
         });
         // Taller or shorter: the host lays it out at the new height next frame.
         let measure = a11y::measure(&self.height);
+        // The reading column: the frame's sides meet the plates' above it.
         let content = div()
             .relative()
-            .w_full()
+            .reading_column(&theme)
+            .min_w_0()
             .flex()
             .flex_col()
             .children(refused)

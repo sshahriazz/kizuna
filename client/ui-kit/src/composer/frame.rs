@@ -1,6 +1,8 @@
 //! The composer's frame (docs/04 §9.3 "Composer"): `bg-raised`, `border-control` at
 //! `line-control`, `radius-composer`, `shadow-composer` (level 2), `space-composer-edge` from
-//! the pane's sides and bottom. With keyboard focus in its field the frame shows `ring-focus`
+//! the pane's bottom. It fills the width it is given: its owner sets it in the reading column
+//! ([`crate::layout::ReadingColumn`]), so its sides line up with the message plates' (owner
+//! decision D1). With keyboard focus in its field the frame shows `ring-focus`
 //! and its edge turns `focus-ring`; the shadow stays (no glow in any identity). A pointer
 //! click shows no ring (§11.2).
 //!
@@ -123,7 +125,8 @@ impl RenderOnce for Composer {
             .children(tray)
             .children(field)
             .children(self.tools);
-        // Set in from the pane's sides and bottom; it grows upward from there.
+        // Set in from the pane's bottom (its owner's reading column sets its sides); it grows
+        // upward from there.
         div()
             .id(self.id)
             .flex()
@@ -131,7 +134,6 @@ impl RenderOnce for Composer {
             .justify_end()
             .w_full()
             .min_w_0()
-            .px(s.composer_edge)
             .pb(s.composer_edge)
             .child(frame)
     }

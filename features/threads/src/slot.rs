@@ -7,6 +7,7 @@ use std::rc::Rc;
 use gpui::{AnyView, FocusHandle, StyleRefinement};
 use kizuna_ui_kit::a11y;
 use kizuna_ui_kit::choice::checkbox;
+use kizuna_ui_kit::layout::ReadingColumn as _;
 use kizuna_ui_kit::prelude::*;
 
 /// Turns "Also send to" on or off in the host's composer.
@@ -31,7 +32,8 @@ pub fn composer(
             .toggle_state(on)
             .focusable(focus)
             .on_toggle(move |state, window, cx| toggle(state.is_on(), window, cx));
-        div().px(s.s4).pb(s.s3).child(option)
+        // In the reading column, under the composer's frame (its left edge).
+        div().reading_column(theme).pb(s.s3).child(option)
     });
     div()
         .id("thread-composer")

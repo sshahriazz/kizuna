@@ -16,5 +16,7 @@ Group "Message row"
   Group "Gallery"
     Link "Gallery" · focusable
   Link "Noa Kim"
+  Label "On it. The winner: (spoiler)."
+  Button "Show spoiler" · focusable
   Link "Try again" · focusable
   Link "Delete" · focusable

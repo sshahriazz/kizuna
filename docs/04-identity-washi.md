@@ -468,7 +468,7 @@ Comfortable is Washi's own spacing; compact is Sumi's compact spacing worn by Wa
 | `space-message-group` | 8 | 4 | More above a new author's run |
 | `space-avatar-gap` | 14 | 10 | Avatar to text |
 | `space-day` | 14 | 10 | Above and below a day divider |
-| `space-composer-edge` | 16 | 12 | Composer from the pane's sides and bottom |
+| `space-composer-edge` | 16 | 12 | Composer from the pane's bottom (its sides: the reading column) |
 | `space-composer-field` | 11 × 14 × 4 | 9 × 12 × 2 | Composer field padding: top × sides × bottom |
 | `space-typing-dot` | 3 | 3 | Between the typing dots |
 | `space-button-x` | 16 | 12 | Button side padding |

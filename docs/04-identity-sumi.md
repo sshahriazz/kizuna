@@ -462,7 +462,7 @@ Compact is the D0 page's own spacing (it was compact by default); comfortable is
 | `space-message-group` | 12 | 8 | More above a new author's run |
 | `space-avatar-gap` | 12 | 10 | Avatar to text |
 | `space-day` | 12 | 10 | Above and below a day divider |
-| `space-composer-edge` | 16 | 12 | Composer from the pane's sides and bottom |
+| `space-composer-edge` | 16 | 12 | Composer from the pane's bottom (its sides: the reading column) |
 | `space-composer-field` | 11 × 12 × 4 | 9 × 12 × 2 | Composer field padding: top × sides × bottom |
 | `space-typing-dot` | 3 | 3 | Between the typing dots |
 | `space-button-x` | 12 | 10 | Button side padding |

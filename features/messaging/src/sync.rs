@@ -112,6 +112,8 @@ impl ChannelScreen {
         };
         self.apply(update, cx);
         self.want_saved(cx);
+        // A thread's root nothing loaded has: asked for on its own.
+        self.fetch_root(cx);
     }
 
     /// A topic moved: one refresh, after the session's update is done.
@@ -138,6 +140,8 @@ impl ChannelScreen {
         };
         if self.refresh_root(cx) {
             cx.notify();
+            // The root leads the list's first row: that row draws again.
+            self.list.update(cx, |_, cx| cx.notify());
         }
         self.apply(update, cx);
         self.check_hold(cx);

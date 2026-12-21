@@ -7,21 +7,29 @@
 //! reply in the thread answers the root); Edit goes there too, as in v1's thread pane (the app
 //! has it edit the root in the root's channel); Esc goes back to the thread's composer where you
 //! may post.
+//!
+//! Leading the replies in their list (G15), it is the first message the arrows reach, as v1's
+//! root row was: ↓ (Page Down, End) from it goes into the list, at the divider under it (or the
+//! newest); ↑ from the list's first row comes back to it (`keys`); ↑, Page Up and Home on it
+//! stay.
 
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, Bounds, Context, FocusHandle, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, Pixels, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
-    canvas, point,
+    AnyElement, App, Bounds, Context, FocusHandle, Focusable as _, InteractiveElement as _,
+    IntoElement as _, ParentElement as _, Pixels, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Window, canvas, point,
 };
 use kizuna_client_view::channel::{AddReaction, ChannelArgs, ChannelRow, MessageRow, RowKey};
 use kizuna_session::MessageId;
 use kizuna_ui_kit::focus::rings_shown;
 use kizuna_ui_kit::prelude::ActiveTheme as _;
 use kizuna_ui_kit::virtual_list::{RowShown, lone_plate};
+use kizuna_ui_kit::{
+    SelectFirst, SelectLast, SelectNext, SelectPageDown, SelectPageUp, SelectPrev,
+};
 
 use crate::keys::Focused;
 use crate::screen::ChannelScreen;
@@ -80,6 +88,13 @@ impl RootPlace {
             .track_focus(&self.focus)
             .py(theme.space.s3)
             .on_hover(cx.listener(|s, over: &bool, _, cx| s.root_hovered(*over, cx)))
+            // The first message the arrows reach: down goes into the replies; up stays.
+            .on_action(cx.listener(|s, _: &SelectNext, w, cx| s.root_down(false, w, cx)))
+            .on_action(cx.listener(|s, _: &SelectPageDown, w, cx| s.root_down(false, w, cx)))
+            .on_action(cx.listener(|s, _: &SelectLast, w, cx| s.root_down(true, w, cx)))
+            .on_action(|_: &SelectPrev, _, _| {})
+            .on_action(|_: &SelectPageUp, _, _| {})
+            .on_action(|_: &SelectFirst, _, _| {})
             .child(
                 canvas(move |b, _, _| bounds.set(Some(b)), |_, (), _, _| {})
                     .absolute()
@@ -114,7 +129,7 @@ impl ChannelScreen {
     }
 
     /// The root has focus itself (not a control inside it).
-    pub(crate) fn root_focused(&self, window: &Window) -> bool {
+    pub fn root_focused(&self, window: &Window) -> bool {
         self.replies
             .as_ref()
             .is_some_and(|r| r.place.focus.is_focused(window))
@@ -158,6 +173,51 @@ impl ChannelScreen {
             at,
             bounds,
         })
+    }
+
+    /// ↓ (or End: `newest`) on the root: into the replies' list, at the divider under the root
+    /// (or the newest), as v1's next row was.
+    fn root_down(&mut self, newest: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let head = self.head_position();
+        self.list.update(cx, |list, cx| {
+            let last = (list.first_loaded() + list.loaded()).checked_sub(1);
+            if let Some(position) = if newest { last } else { head.or(last) } {
+                list.select(position, cx);
+            }
+        });
+        let focus = self.list.focus_handle(cx);
+        window.focus(&focus, cx);
+    }
+
+    /// ↑ on the replies' first row (the divider under the root): back to the root; false if the
+    /// list isn't there (it moves as before).
+    pub(crate) fn up_to_root(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.root_row().is_none() || !self.list_focused(window, cx) {
+            return false;
+        }
+        let Some(head) = self.head_position() else {
+            return false;
+        };
+        if self.list.read(cx).active() != Some(head) {
+            return false;
+        }
+        // The root shows above the divider it leads.
+        self.list.update(cx, |list, cx| list.select(head, cx));
+        self.focus_root(window, cx);
+        true
+    }
+
+    /// Where the replies' head (their start, the root leading it) is in the list, once their
+    /// start is loaded.
+    pub fn head_position(&self) -> Option<usize> {
+        self.replies.as_ref()?.open.root?;
+        let view = self.view.borrow();
+        match view.model().rows.get(0)? {
+            ChannelRow::Top(top) if top.edge == kizuna_client_view::channel::Edge::Start => {
+                Some(self.frame.before.get())
+            }
+            _ => None,
+        }
     }
 
     /// The pointer came onto the root's plate or left it.

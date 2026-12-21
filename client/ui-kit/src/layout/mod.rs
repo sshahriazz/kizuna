@@ -16,7 +16,11 @@
 //! page built round one long list ([`PageBody::fill`]: workspace members) doesn't: its column
 //! fills the pane's height, its title and search stay, and the list (the child the page makes
 //! `flex_1`) scrolls inside it, so an action bar can stay pinned at the pane's foot.
+//!
+//! A message pane's parts sit in the [`ReadingColumn`] (`column`): the rows, a thread's root,
+//! the typing line and the composer share its insets, so their edges line up.
 
+mod column;
 mod divider;
 mod preview;
 mod side_nav;
@@ -27,6 +31,7 @@ use gpui::{
     ScrollHandle, Styled as _, Window, div,
 };
 
+pub use column::{ReadingColumn, reading_insets};
 pub use divider::{Divider, divider};
 pub use side_nav::{SideNav, side_nav};
 

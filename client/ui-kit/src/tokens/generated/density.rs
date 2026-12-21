@@ -75,7 +75,7 @@ pub struct DensitySet {
     pub space_avatar_gap: Pixels,
     /// Above and below a day divider
     pub space_day: Pixels,
-    /// Composer from the pane's sides and bottom
+    /// Composer from the pane's bottom (its sides: the reading column)
     pub space_composer_edge: Pixels,
     /// Composer field padding: top × sides × bottom
     pub space_composer_field: SpaceComposerField,
@@ -152,7 +152,7 @@ pub struct Space {
     pub avatar_gap: Pixels,
     /// Above and below a day divider
     pub day: Pixels,
-    /// Composer from the pane's sides and bottom
+    /// Composer from the pane's bottom (its sides: the reading column)
     pub composer_edge: Pixels,
     /// Composer field padding: top × sides × bottom
     pub composer_field: SpaceComposerField,

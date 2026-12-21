@@ -52,6 +52,17 @@ pub enum Intent {
     /// the list, or left the channel): its page no longer replaces the
     /// window when it comes ([`Outcome::Unchanged`] if no jump was on).
     StopJumping { channel: ChannelId },
+    /// `message` of `channel` on its own, when nothing loaded has it (a
+    /// thread's root whose channel isn't open, G13): it is asked for once
+    /// (`messaging.fetch_history` around its id, one message), with the
+    /// thread under it, and kept beside the windows as a quoted original is
+    /// ([`kizuna_client_store::Messages::quoted`]; its thread summary in
+    /// [`kizuna_client_store::Messages::thread`]). [`Outcome::Unchanged`] if
+    /// it is loaded, or asked for already.
+    FetchMessage {
+        channel: ChannelId,
+        message: kizuna_client_core::backend::MessageId,
+    },
     /// Send `text` to `channel` of `workspace`: it shows at once among your
     /// messages on their way ([`kizuna_client_store::Messages::outgoing`]),
     /// [`Outcome::Posted`] with its local id; or [`Outcome::Refused`] with

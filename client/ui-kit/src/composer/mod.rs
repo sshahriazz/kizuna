@@ -4,8 +4,9 @@
 //!
 //! - [`composer`]: the frame (`bg-raised`, `border-control`, `radius-composer`,
 //!   `shadow-composer`; the keyboard's ring while its field has focus from the keyboard), set
-//!   `space-composer-edge` from the pane's sides and bottom, stacking the context bar, the
-//!   attachment tray, the field and the tool row.
+//!   `space-composer-edge` from the pane's bottom (its owner sets its sides in the reading
+//!   column, `layout::ReadingColumn`), stacking the context bar, the attachment tray, the field
+//!   and the tool row.
 //! - [`context_bar`]: the reply or edit bar at the frame's top, with its `x`.
 //! - [`upload_tile`]: a file in the attachment tray: its kind, name, size or progress, a
 //!   failure with "Try again", and its `x`.

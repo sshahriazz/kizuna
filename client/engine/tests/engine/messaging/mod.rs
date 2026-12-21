@@ -19,6 +19,7 @@ mod formatted;
 mod kept;
 mod reconnect;
 mod resume;
+mod single;
 mod slow_mode;
 
 fn messaging(intent: MessagingIntent) -> Intent {

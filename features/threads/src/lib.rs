@@ -10,14 +10,14 @@
 //!   the end loads the next page. Loading shows the skeleton, a failed first page the screen
 //!   error with Try again, an empty inbox says how threads get here.
 //! - [`ThreadPanel`]: a thread in the right panel, headed "Thread" with where it is and how
-//!   many replies it has, and Close thread. Its root over its replies: the replies are the
+//!   many replies it has, Follow thread (a toggle; G107) and Close thread. Its root leading its
+//!   replies (v1's "N replies" divider under it, scrolling with them): the replies are the
 //!   message list's channel screen on the thread's own channel, which the host makes and hands
 //!   in (a feature never depends on another), so they read, react, group and mark read as any
 //!   channel does. Under them, S5's composer on the thread's channel (the host's too), then
 //!   "Also send to #design", which sends each reply to the thread's channel as well.
 //!
-//! Not built here yet (F-S9 in docs/CLIENT-WORK.md): following or unfollowing a thread (no
-//! control in the sample), and starting a thread from a message (S5's message actions).
+//! Starting a thread from a message is the message actions' (Reply in thread, `messaging`).
 
 mod card;
 mod clock;

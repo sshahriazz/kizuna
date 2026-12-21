@@ -477,3 +477,39 @@ fn a_muted_dm_says_so_and_loses_its_unread_until_its_mute_ends() {
     assert!(row(&later, "Lars Eriksen").muted);
     assert_eq!(later.mute_ends_ms, None);
 }
+
+#[test]
+fn an_empty_dm_says_whose_conversation_it_starts() {
+    use std::sync::Arc;
+
+    use crate::channel::{
+        Calendar, ChannelArgs, EmptyKind, Minute, empty_words, words as said_words,
+    };
+
+    let (e, _s) = sample();
+    let args = |channel: &str, workspace| ChannelArgs {
+        channel: id(channel),
+        workspace,
+        window: Window::top(50),
+        now: Minute::of_unix_ms(0),
+        calendar: Arc::new(Calendar::default()),
+    };
+    let one = empty_words(&e, &args("aiko", None));
+    assert_eq!(one.kind, EmptyKind::Dm);
+    assert_eq!(one.headline, said_words::EMPTY);
+    assert_eq!(
+        one.sentence.as_deref(),
+        Some("This is the start of your conversation with Aiko Tanaka.")
+    );
+    let group = empty_words(&e, &args("plans", None));
+    assert_eq!(group.kind, EmptyKind::Group);
+    assert_eq!(
+        group.sentence.as_deref(),
+        Some("This is the start of Mei Chen, Priya Nair.")
+    );
+    // A channel, or a DM not listed yet: a channel's words.
+    for channel in [args("general", Some(id("ws"))), args("unknown", None)] {
+        let words = empty_words(&e, &channel);
+        assert_eq!((words.kind, words.sentence), (EmptyKind::Channel, None));
+    }
+}

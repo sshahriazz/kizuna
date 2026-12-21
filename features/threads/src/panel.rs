@@ -1,6 +1,7 @@
 //! A thread in the right panel (9.3; the sample's thread pane): headed "Thread" (docs/04
-//! §9.5: a pane's title, level 2 under the main pane's) with "#design · 12 replies" after it
-//! and Close thread; under it the root over the replies (the message list's channel screen on
+//! §9.5: a pane's title, level 2 under the main pane's) with "#design · 12 replies" after it,
+//! Follow thread (a toggle, pressed while you follow it: `bell`, else `bell-off`; G107) and
+//! Close thread; under it the root leading the replies (the message list's channel screen on
 //! the thread's own channel, which the host makes; drawn thin, its rows the cached parts),
 //! then the composer the host mounts (S5's, on the thread's channel; a cached region of the
 //! height it drew) and "Also send to #design"
@@ -56,11 +57,14 @@ pub struct ThreadViews {
 
 /// A thread in the right panel. Make it with `cx.new` and [`ThreadPanel::new`].
 pub struct ThreadPanel {
+    session: Entity<Session>,
     feed: Feed<PanelModel>,
     views: ThreadViews,
     /// "Also send to #design": on or off, and its Tab stop.
     also: bool,
     also_focus: FocusHandle,
+    /// Follow thread's Tab stop.
+    follow: FocusHandle,
     close: FocusHandle,
 }
 
@@ -101,10 +105,12 @@ impl ThreadPanel {
         let feed = Feed::new(&session, args, feed, cx);
         let views = views(cx);
         Self {
+            session,
             feed,
             views,
             also: false,
             also_focus: cx.focus_handle().tab_stop(true),
+            follow: cx.focus_handle().tab_stop(true),
             close,
         }
     }
@@ -145,6 +151,17 @@ impl ThreadPanel {
         (self.views.leave)(cx);
     }
 
+    /// Follows the thread, or stops (Follow thread pressed).
+    pub fn set_following(&mut self, following: bool, cx: &mut Context<Self>) {
+        let thread = self.thread().thread;
+        self.session.update(cx, |s, cx| {
+            s.handle(
+                Intent::Conversation(ConversationIntent::SetThreadFollowing { thread, following }),
+                cx,
+            );
+        });
+    }
+
     /// Turns "Also send to" `on` or off (its checkbox does): the composer is told.
     pub fn set_also_send(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.also = on;
@@ -165,6 +182,16 @@ impl Render for ThreadPanel {
         let theme = std::sync::Arc::clone(cx.theme());
         let model = self.feed.model();
         let me = cx.weak_entity();
+        // Shown once it is known whether you follow it (a forum post's thread too).
+        let follow = model.following.map(|following| {
+            let glyph = if following { Icon::Bell } else { Icon::BellOff };
+            icon_button("thread-follow", glyph, words::FOLLOW)
+                .toggle_state(following)
+                .focusable(&self.follow)
+                .on_click(cx.listener(move |panel, _: &ClickEvent, _, cx| {
+                    panel.set_following(!following, cx);
+                }))
+        });
         let close = icon_button("thread-close", Icon::X, words::CLOSE)
             .shortcut(TOGGLE_RIGHT_PANEL)
             .focusable(&self.close)
@@ -180,6 +207,7 @@ impl Render for ThreadPanel {
                 pane_header("thread-title", model.title.clone(), 2)
                     .kind(TitleKind::Pane)
                     .subtitle("thread-place", model.place_line.clone())
+                    .children(follow)
                     .child(close),
             )
             // Thin, uncached: the replies' rows are the cached parts, so one reply's motion

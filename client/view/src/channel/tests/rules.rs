@@ -76,11 +76,13 @@ fn a_workspace_channel_reads_its_names_and_access_too() {
     let topics = ChannelModel::topics(&chat.engine, &chat.args);
     assert_eq!(
         topics.len(),
-        7,
-        "messages, people, read states, connection, saved, file saves, downloads"
+        8,
+        "messages, people, read states, connection, saved, file saves, downloads, and the DMs \
+         (no workspace: a DM's empty state names it)"
     );
     chat.named();
     let topics = ChannelModel::topics(&chat.engine, &chat.args);
+    assert!(!topics.contains(&kizuna_client_engine::Topic::Dms));
     assert!(topics.contains(&kizuna_client_engine::Topic::Channels(ws())));
     assert!(topics.contains(&kizuna_client_engine::Topic::Access(ws())));
 }

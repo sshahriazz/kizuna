@@ -69,8 +69,9 @@ impl Rows {
             // newest row the keyboard's place, and a toolbar there would read as a selection.
             keyboard: current && self.lit,
         };
-        let row = while_drawing(shown, || (self.render_row)(position, window, cx));
+        let mut row = while_drawing(shown, || (self.render_row)(position, window, cx));
         let space = row.space_before;
+        let lead = row.lead.take();
         let plate = Plate {
             position,
             total: self.total,
@@ -110,7 +111,7 @@ impl Rows {
                 .ok();
             })
             .child(self.record(ix, space, opacity));
-        slot(space, plate)
+        slot(space, lead, plate)
     }
 
     /// Records where the row landed (for the keyboard, paging and the estimates), and near an

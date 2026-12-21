@@ -358,7 +358,7 @@ pub struct Layout {
     pub header: Pixels,
     /// Narrowest main pane before the panes beside it give way
     pub main_min: Pixels,
-    /// Message list cap, centred in wide windows
+    /// Reading cap of the threads inbox, forum grid and Gallery specimens (the message list spans the pane, D1)
     pub reading_max: Pixels,
     /// Right panel default width; closable
     pub panel: Pixels,

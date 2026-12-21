@@ -11,7 +11,7 @@ use gpui::{
     ParentElement as _, Render, SharedString, StyleRefinement, Styled as _, Subscription, Task,
     Window, canvas, div,
 };
-use kizuna_client_view::channel::{ChannelArgs, ListState, RowKey, words};
+use kizuna_client_view::channel::{ChannelArgs, EmptyKind, ListState, RowKey, words};
 use kizuna_client_view::{ChannelView, Window as ListWindow};
 use kizuna_session::{
     ChannelId, CommandId, Intent, MessageId, Observed, PersonId, ReadStateIntent, Session,
@@ -27,13 +27,13 @@ use kizuna_ui_kit::prelude::ActiveTheme as _;
 use kizuna_ui_kit::status::{
     SkeletonShape, empty_state, inline_empty, inline_error, screen_error, skeleton,
 };
-use kizuna_ui_kit::virtual_list::{Row, VirtualList, VirtualListEvent, drawing};
+use kizuna_ui_kit::virtual_list::{VirtualList, VirtualListEvent};
 
 use crate::announce::Announcer;
 use crate::clock::Clock;
 use crate::frame::Frame;
-use crate::names::{BLANK_ROW, LIST_VIEW, REPLIES_LIST_VIEW, REPLIES_VIEW, SCREEN_VIEW};
-use crate::rows::{self, Acts, RowCache, RowViews};
+use crate::names::{LIST_VIEW, REPLIES_LIST_VIEW, REPLIES_VIEW, SCREEN_VIEW};
+use crate::rows::{Acts, RowCache, RowViews};
 use crate::thread::Replies;
 use crate::typing::TypingView;
 use crate::who::Tips;
@@ -173,51 +173,24 @@ impl ChannelScreen {
         } else {
             LIST_VIEW
         };
-        let list = {
-            let (view, frame, cache, views) = (
-                Rc::clone(&view),
-                Rc::clone(&frame),
-                Rc::clone(&cache),
-                Rc::clone(&views),
-            );
-            cx.new(|cx| {
-                VirtualList::new(
-                    label,
-                    0,
-                    0,
-                    move |position, window, cx| {
-                        // Counted once per row laid out: the list redrew.
-                        rendered(list_view, cx);
-                        acts.after_frame(cx);
-                        let prepared = {
-                            let view = view.borrow();
-                            position
-                                .checked_sub(frame.before.get())
-                                .and_then(|i| view.model().rows.get(i))
-                                .map(|row| (row.key(), cache.borrow_mut().get(row)))
-                        };
-                        match prepared {
-                            Some((key, prepared)) => {
-                                let shown = drawing().unwrap_or_default();
-                                let (label, space) = rows::meta(&prepared, cx);
-                                let mut views = views.borrow_mut();
-                                let row = views.view(key, &prepared, shown, &acts, cx);
-                                let element = views.element(&row, window, cx);
-                                Row::new(label, element).space_before(space)
-                            }
-                            None => {
-                                // Outside the model's window: the screen moves it here after
-                                // this frame; until then it holds the place of a row.
-                                rendered(BLANK_ROW, cx);
-                                frame.missed.borrow_mut().insert(position);
-                                Row::new(SharedString::default(), div().h(frame.estimate.get()))
-                            }
-                        }
-                    },
-                    cx,
-                )
-            })
-        };
+        let list = crate::list::make(
+            crate::list::Shared {
+                view: Rc::clone(&view),
+                frame: Rc::clone(&frame),
+                cache: Rc::clone(&cache),
+                views: Rc::clone(&views),
+                acts,
+                counted: list_view,
+                // A message's thread: its replies' start is the thread's head (the root leading
+                // it). A forum post's has no root: its start is a conversation's.
+                thread: replies
+                    .as_ref()
+                    .is_some_and(|r| r.open.root.is_some())
+                    .then(|| cx.weak_entity()),
+            },
+            label,
+            cx,
+        );
         let bottom = cx.new(|cx| JumpPill::new(&list, cx));
         let top = cx.new(|cx| JumpPill::first_unread(&list, cx));
         let typing = cx.new(|cx| TypingView::new(&session, channel, cx));
@@ -370,11 +343,23 @@ impl Render for ChannelScreen {
         if self.activation.is_none() {
             self.watch_activation(window, cx);
         }
-        let thread_root = self.root_element(window, cx);
-        let (state, note, empty) = {
+        let (state, note, empty, empty_words) = {
             let view = self.view.borrow();
             let model = view.model();
-            (model.state, model.note.clone(), model.keys.is_empty())
+            (
+                model.state,
+                model.note.clone(),
+                model.keys.is_empty(),
+                model.empty.clone(),
+            )
+        };
+        // A thread's root leads the replies in the list once their start is loaded
+        // (`thread_head`); until a reply is listed it stands at the top.
+        let listed = state == ListState::Ready && !empty;
+        let thread_root = if listed {
+            None
+        } else {
+            self.root_element(window, cx)
         };
         let typing_line = cx.theme().layout.typing_line;
         let retry = cx.listener(|screen: &mut Self, _: &gpui::ClickEvent, _, cx| {
@@ -403,7 +388,18 @@ impl Render for ChannelScreen {
                 inline_empty("replies-empty", Self::no_replies(), theme).into_any_element()
             }
             ListState::Ready if empty => {
-                empty_state("channel-empty", Icon::Hash, words::EMPTY).into_any_element()
+                // A DM's or a group's own words, never a channel's (G47).
+                let glyph = match empty_words.kind {
+                    EmptyKind::Channel => Icon::Hash,
+                    EmptyKind::Dm => Icon::Dm,
+                    EmptyKind::Group => Icon::Users,
+                };
+                let state = empty_state("channel-empty", glyph, empty_words.headline);
+                match empty_words.sentence {
+                    Some(sentence) => state.sentence(sentence),
+                    None => state,
+                }
+                .into_any_element()
             }
             ListState::Ready => self
                 .keyed(div(), cx)
