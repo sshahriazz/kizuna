@@ -128,6 +128,7 @@ pub fn square_png(bytes: &[u8]) -> Result<(Vec<u8>, u32), SquareError> {
             width: side.min(SIDE_MAX),
             height: side.min(SIDE_MAX),
             fit: Fit::Cover,
+            animate: false,
         },
     );
     for max in SIDES {
@@ -139,6 +140,7 @@ pub fn square_png(bytes: &[u8]) -> Result<(Vec<u8>, u32), SquareError> {
                 width: target,
                 height: target,
                 fit: Fit::Cover,
+                animate: false,
             };
             png(&scale(largest.clone(), want))?
         };
