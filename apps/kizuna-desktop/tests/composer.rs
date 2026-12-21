@@ -229,13 +229,11 @@ fn a_long_draft_and_its_sync_redraw_other_regions_only_as_the_field_grows(cx: &m
     for region in [RAIL_VIEW, SIDEBAR_VIEW, DETAILS_VIEW] {
         assert!(!redrawn.contains_key(region), "{region}: {redrawn:?}");
     }
-    for region in [HEADER_VIEW] {
-        let times = redrawn.get(region).copied().unwrap_or(0);
-        assert!(
-            times <= grew as u64,
-            "{region} {times} times, the field grew {grew}"
-        );
-    }
+    let times = redrawn.get(HEADER_VIEW).copied().unwrap_or(0);
+    assert!(
+        times <= grew as u64,
+        "the header drew {times} times, the field grew {grew}"
+    );
 }
 
 #[gpui::test]
