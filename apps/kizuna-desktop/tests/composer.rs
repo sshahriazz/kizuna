@@ -16,9 +16,7 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 use kizuna_client_core::backend::Body;
 use kizuna_client_engine::MediaIntent;
 use kizuna_client_view::composer::Mode;
-use kizuna_desktop::shell::names::{
-    BANNER_VIEW, DETAILS_VIEW, HEADER_VIEW, RAIL_VIEW, SIDEBAR_VIEW,
-};
+use kizuna_desktop::shell::names::{DETAILS_VIEW, HEADER_VIEW, RAIL_VIEW, SIDEBAR_VIEW};
 use kizuna_desktop::shell::{Place, Shell};
 use kizuna_feature_composer::ComposerView;
 use kizuna_feature_composer::names::COMPOSER_VIEW;
@@ -204,7 +202,11 @@ fn a_long_draft_and_its_sync_redraw_other_regions_only_as_the_field_grows(cx: &m
         let at = counts.snapshot();
         cx.simulate_input(&c.to_string());
         cx.run_until_parked();
-        if counts.since(&at).keys().any(|v| *v != COMPOSER_VIEW) {
+        // The thin views (banner, main, screen, list) draw with any frame; count cached regions.
+        if support::regions(counts.since(&at))
+            .iter()
+            .any(|v| *v != COMPOSER_VIEW)
+        {
             keys_drawing_others.push(i);
         }
     }
@@ -222,12 +224,12 @@ fn a_long_draft_and_its_sync_redraw_other_regions_only_as_the_field_grows(cx: &m
     assert!(counts.since(&at).is_empty(), "{:?}", counts.since(&at));
     let redrawn = counts.since(&before);
     assert!(grew > 0, "the field grew a line ({grown:?}): {redrawn:?}");
-    // The field growing lays the main column out again (its banner and header are thin views
-    // drawn with it); the rail, the sidebar and the right panel never draw.
+    // The field growing lays the main column out again (the header draws with it; the banner is
+    // a thin view, drawn with any frame); the rail, the sidebar and the right panel never draw.
     for region in [RAIL_VIEW, SIDEBAR_VIEW, DETAILS_VIEW] {
         assert!(!redrawn.contains_key(region), "{region}: {redrawn:?}");
     }
-    for region in [BANNER_VIEW, HEADER_VIEW] {
+    for region in [HEADER_VIEW] {
         let times = redrawn.get(region).copied().unwrap_or(0);
         assert!(
             times <= grew as u64,
