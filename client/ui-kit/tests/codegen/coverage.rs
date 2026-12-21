@@ -56,6 +56,7 @@ const READ: &[&str] = &[
     "identities.*.meta.kanji",
     "identities.*.meta.meaning",
     "identities.*.color.tokens",
+    "identities.*.color.people",
     "identities.*.type.faces",
     "identities.*.type.tokens",
     "identities.*.type.avatar_initials",
@@ -180,10 +181,6 @@ const SKIPPED: &[(&str, &str)] = &[
     ("identities.*.meta.d0_page", "the identity's design page"),
     (
         "identities.*.color.scales",
-        "palette.py's inputs, design-time only",
-    ),
-    (
-        "identities.*.color.people",
         "palette.py's inputs, design-time only",
     ),
     (

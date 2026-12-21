@@ -70,30 +70,8 @@ pub const REASON: &str = "Reason:";
 pub const REASON_LABEL: &str = "Reason (optional)";
 pub const NO_REASON: &str = "No reason given";
 
-// Overview.
-pub const TILE_MEMBERS: &str = "Members";
-pub const TILE_CHANNELS: &str = "Channels";
-pub const TILE_MESSAGES: &str = "Messages this week";
-pub const NUMBERS: &str = "The workspace in numbers";
-pub const MEMBERS_BY_ROLE: &str = "Members by role";
-pub const MEMBERS_BY_ROLE_ABOUT: &str = "How many hold each role. Everyone holds the base role.";
-pub const ACTIVITY: &str = "Activity over time";
-pub const ACTIVITY_SOON: &str = "Messages per day over time are coming soon.";
-pub const COLUMN_ROLE: &str = "Role";
-pub const COLUMN_MEMBERS: &str = "Members";
-pub const TEAM: &str = "Team";
-pub const COMMUNITY: &str = "Community";
-pub const DETAILS: &str = "Details";
-pub const NAME: &str = "Name";
-pub const DESCRIPTION: &str = "Description";
-pub const DESCRIPTION_ABOUT: &str = "Shown on invites and, for a public community, in Discover.";
-pub const DEFAULT_CHANNEL: &str = "Default channel";
-pub const DEFAULT_CHANNEL_ABOUT: &str = "Where new members land.";
-pub const ICON_COLOUR: &str = "Icon colour";
-pub const ICON_COLOUR_SOON: &str = "Choosing the icon colour here is coming soon.";
-pub const OWNER: &str = "Owner";
-pub const TRANSFER: &str = "Transfer ownership";
-pub const TRANSFER_SOON: &str = "Handing the workspace to someone else is coming soon.";
+// Overview and the audit log's export: their own file.
+pub use super::words_overview::*;
 
 // Roles.
 pub const HIERARCHY: &str = "Roles, most powerful first";
@@ -348,8 +326,6 @@ pub const ENTRIES: &str = "entries";
 pub const SYSTEM: &str = "Kizuna";
 pub const CHANGED_FROM: &str = "changed from";
 pub const NOTHING_LOGGED: &str = "Nothing matches these filters.";
-pub const EXPORT: &str = "Export";
-pub const EXPORT_SOON: &str = "Exporting the audit log is coming soon.";
 
 /// Each workspace action's words (the contract's `WORKSPACE_ACTIONS`).
 pub const ACTION_WORDS: [(&str, &str); 30] = [

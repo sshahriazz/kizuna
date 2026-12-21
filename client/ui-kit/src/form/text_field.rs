@@ -95,6 +95,19 @@ impl TextField {
         Self::new(Trailing::None, cx, |cx| TextEditor::single_line(label, cx))
     }
 
+    /// A field over several lines named `label` (a description), saying `placeholder` while
+    /// empty: three lines tall, growing with its text (§9.3 *Text field*, Multi-line). Enter
+    /// starts a new line.
+    pub fn multi_line(
+        label: impl Into<SharedString>,
+        placeholder: impl Into<SharedString>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self::new(Trailing::None, cx, |cx| {
+            TextEditor::multi_line(label, cx).placeholder(placeholder)
+        })
+    }
+
     /// A search field named `label`: a leading `search` icon, a clear button, Esc clears.
     pub fn search(label: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         let mut field = Self::new(Trailing::Clear, cx, |cx| {

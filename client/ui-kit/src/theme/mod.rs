@@ -59,6 +59,9 @@ pub struct Theme {
     pub tile_monogram_size_factor: f32,
     /// A title the title face can't draw is drawn whole in this (docs/04 §3.1).
     pub title_fallback: FamilyWeight,
+    /// The people hues' names (`avatar-1` … `avatar-6`, then `avatar-self`): a colour choice's
+    /// words ([`crate::avatar::Hue::colour_name`]).
+    pub hue_names: [&'static str; 7],
     tones: [ToneColors; 6],
     edges: [Option<Hsla>; 5],
     /// The pane header in a short window (compact density's).
@@ -100,6 +103,7 @@ impl Theme {
             tile_monogram: ramp.font(tokens.type_.tile_monogram),
             tile_monogram_size_factor: tokens.type_.tile_monogram_size_factor,
             title_fallback: ramp.font(tokens.type_.title_fallback),
+            hue_names: tokens.hue_names,
             tones: tone::tones(&colors),
             edges: shadows::edges(&colors, variant),
             short_header: tokens.density[Density::Compact.index()].layout_header,

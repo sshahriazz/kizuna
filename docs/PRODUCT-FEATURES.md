@@ -95,8 +95,8 @@ What stands out:
 | Invite people by username (search the server's people) | ✓ Invite modal | Built 4.7 | 🟡 | No debounce, ↓ doesn't enter results: G131 |
 | Invite people by email | – (v1 had username only) | Not built | 🔜 | G142; D4 keeps it coming soon |
 | Leave a workspace, with a confirmation | ✓ Confirmations | Built 4.5 | ✅ | – |
-| Owners hand the workspace to an admin (transfer ownership), then may leave | ✓ v1 `features/admin/src/overview.rs` | Built 4.6 | ❌ | G68, b5 |
-| Community owner sets public or private, Discover category and language | – (slice 4.8) | Built 4.8 | ❌ | G71, b5 |
+| Owners hand the workspace to an admin (transfer ownership), then may leave | ✓ v1 `features/admin/src/overview.rs` | Built 4.6 | ✅ | – |
+| Community owner sets public or private, Discover category and language | – (slice 4.8) | Built 4.8 | ✅ | – |
 
 ## 4. Channels
 
@@ -343,18 +343,18 @@ Voice channels are in §23, Calls.
 | Feature | In v1 mock? | Server | Desktop v2 | What finishes it |
 |---|---|---|---|---|
 | Workspace settings open from the workspace menu | ✓ v1 `features/admin/src/lib.rs` | n/a | ✅ | – |
-| Settings work in short and narrow windows (navigation scrolls, rows adapt) | ✓ v1 `features/admin/src/ui.rs` | n/a | ❌ | G29, G30, G34, b5 (owner report) |
-| Errors appear beside the control; pages keep their height while loading | – | n/a | ❌ | G31, G35, b5 (owner report) |
-| Overview: name, multi-line description, default channel, Save feedback | ✓ Overview | Built 4.6 | 🟡 | Labels crushed by fields: G23, G72, G118, b5 (owner report) |
+| Settings work in short and narrow windows (navigation scrolls, rows adapt) | ✓ v1 `features/admin/src/ui.rs` | n/a | ✅ | – |
+| Errors appear beside the control; pages keep their height while loading | – | n/a | ✅ | – |
+| Overview: name, multi-line description, default channel, Save feedback | ✓ Overview | Built 4.6 | ✅ | – |
 | Overview: members, channels and messages this week | ✓ v1 `features/admin/src/overview.rs` | Built 4.6 | ✅ | – |
 | Overview: activity over time chart | ✓ v1 `features/admin/src/overview.rs` | Not built | 🔜 | G139 |
-| Icon colour | ✓ v1 `features/admin/src/overview.rs` ("Icon colour") | Built 4.6 | ❌ | G69, b5 |
-| Workspace picture | ✓ v1 `features/admin/src/overview.rs` ("Icon") | Built 11.5 | ❌ | G70, b5 |
+| Icon colour | ✓ v1 `features/admin/src/overview.rs` ("Icon colour") | Built 4.6 | ✅ | – |
+| Workspace picture | ✓ v1 `features/admin/src/overview.rs` ("Icon") | Built 11.5 | 🟡 | Upload, remove and the preview of a picture made here are built; showing a picture set from another device waits for batch 1b's picture reader |
 | Members: search, rows with avatar, @username, role chips, badges | ✓ Members; Members › search | Built 4.3 | 🟡 | G28, G75, b5 |
 | Members: choose someone, act from a bar pinned at the bottom | ✓ v1 `features/admin/src/members.rs` | Built 4.5, 10.4 | ❌ | Actions drawn under the list: G24, b5 (owner report) |
 | Invites page: list with uses and expiry, revoke, create, copy link | ✓ Invites | Built 4.2 | 🟡 | No create or copy; fixed-height box: G32, b5 |
 | Audit log with filters | ✓ Audit log viewer | Built 10.5 | ✅ | – |
-| Audit log export (CSV, made on your device) | ✓ v1 `features/admin/src/audit.rs` | Built 10.5 | ❌ | G119, b5 |
+| Audit log export (CSV, made on your device) | ✓ v1 `features/admin/src/audit.rs` | Built 10.5 | ✅ | – |
 | Rules screening on or off | – (slice 10.6) | Built 10.6 | ✅ | – |
 
 ## 14. Personal settings

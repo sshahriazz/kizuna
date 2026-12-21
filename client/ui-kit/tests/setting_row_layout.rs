@@ -17,6 +17,7 @@ use kizuna_ui_kit::theme::Preferences;
 
 const NAME: &str = "Workspace name";
 const EXPORT: &str = "Export your data";
+const ICON: &str = "Icon";
 
 struct Page {
     field: Entity<TextField>,
@@ -38,6 +39,16 @@ impl Render for Page {
                         setting_row("export", EXPORT)
                             .about("A copy of your messages and files, by email.")
                             .control(button("export-data", "Request export")),
+                    )
+                    .child(
+                        setting_row("icon", ICON).about("Its picture.").group(
+                            div()
+                                .debug_selector(|| "group".into())
+                                .flex()
+                                .gap_2()
+                                .child(button("upload", "Upload picture"))
+                                .child(button("remove", "Remove picture")),
+                        ),
                     ),
             ),
         )
@@ -133,4 +144,43 @@ fn a_compact_window_puts_the_label_above_its_field(cx: &mut TestAppContext) {
         "the field takes the line: {end:?} in {panel:?}"
     );
     assert!(end.right() <= panel.right(), "{end:?} inside {panel:?}");
+}
+
+#[gpui::test]
+fn a_fields_error_shows_under_it_inside_the_panel(cx: &mut TestAppContext) {
+    cx.update(|cx| kizuna_ui_kit::init(Preferences::default(), cx));
+    let (page, cx) = cx.add_window_view(|_, cx| Page {
+        field: cx.new(|cx| TextField::single_line(NAME, cx)),
+        width: px(720.),
+    });
+    cx.simulate_resize(size(px(1400.), px(700.)));
+    cx.run_until_parked();
+    let before = bounds(cx, &format!("setting-end:{NAME}"));
+    let editor = cx.update(|_, cx| page.read(cx).field.read(cx).editor().clone());
+    cx.update(|_, cx| {
+        editor.update(cx, |e, cx| {
+            e.set_error(Some("Give the workspace a name.".into()), cx);
+        });
+    });
+    cx.run_until_parked();
+    let after = bounds(cx, &format!("setting-end:{NAME}"));
+    let panel = bounds(cx, "panel");
+    assert!(
+        after.size.height > before.size.height,
+        "the error takes a line under the field: {before:?} {after:?}"
+    );
+    assert!(after.right() <= panel.right(), "{after:?} {panel:?}");
+    assert_eq!(after.origin.x, before.origin.x, "the field stays put");
+}
+
+#[gpui::test]
+fn a_group_of_controls_follows_the_label_column(cx: &mut TestAppContext) {
+    let cx = open(cx, 1400., 720.);
+    let label_column = cx.update(|_, cx| cx.theme().size.label_column);
+    let text = bounds(cx, &format!("setting-text:{ICON}"));
+    let group = bounds(cx, "group");
+    let panel = bounds(cx, "panel");
+    assert_eq!(text.size.width, label_column);
+    assert!(group.origin.x >= text.right(), "{text:?} {group:?}");
+    assert!(group.right() <= panel.right(), "{group:?} {panel:?}");
 }

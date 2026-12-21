@@ -20,7 +20,9 @@ pub use wire::Departure;
 pub mod limits {
     /// A workspace icon that isn't one (11.5, C24).
     pub use kizuna_contract_directory::BAD_ICON;
-    pub use kizuna_contract_directory::category::{BAD_LANGUAGE, LANGUAGE_TAG_MAX, language_tag};
+    pub use kizuna_contract_directory::category::{
+        BAD_LANGUAGE, LANGUAGE_TAG_MAX, LISTING_OWNER_ONLY, language_tag,
+    };
     pub use kizuna_contract_directory::discover::{
         DISCOVER_PAGE_DEFAULT, DISCOVER_PAGE_MAX, DISCOVER_QUERY_MAX, HIDDEN_PAGE_MAX, NOT_LISTED,
         NOT_SERVER_ADMIN, QUERY_TOO_LONG as DISCOVER_QUERY_TOO_LONG, TEAMS_ARE_PRIVATE,

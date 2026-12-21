@@ -624,6 +624,15 @@ pub static TOKENS: IdentityTokens = IdentityTokens {
         typing_dots: TypingDots::Wave,
         bell: Bell::Swing,
     },
+    hue_names: [
+        "Tangerine",
+        "Amber",
+        "Mint",
+        "Lagoon",
+        "Periwinkle",
+        "Grape",
+        "Fuchsia",
+    ],
     icons: IconStyle {
         weight: IconWeight::Duotone,
         mark_weight: IconWeight::Regular,

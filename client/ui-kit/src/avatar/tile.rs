@@ -261,7 +261,7 @@ pub(super) fn layers(kind: &TileKind, selected: bool, theme: &Theme) -> Layers {
             style: Paint::CLEAR
                 .fill(workspace.hue().fill(theme))
                 .edge(c.border_strong)
-                .content(c.text_on_avatar)
+                .content(workspace.hue().ink(theme))
                 .shadow(Shadow::Sticker),
             value: if selected && workspace.picture_source().is_none() {
                 Paint::CLEAR.fill(c.accent_solid).content(c.text_on_accent)

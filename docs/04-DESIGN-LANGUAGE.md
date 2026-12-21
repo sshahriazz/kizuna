@@ -1843,8 +1843,12 @@ A column `layout-sidebar` wide on `bg-sidebar`, with a `line-divider` edge in `b
 | Text | The setting's name in `body`, `text-primary`; a line about it under it in `small`, `text-muted` |
 | Control | At the row's end (a switch, select, segmented control or button), top-aligned with the name's line. In the label-column layouts of §5 the text takes the label column; in compact windows the control drops under the text, and a field's label goes above it, both the row's full width |
 | Locked | When a policy or a role decides it: the control disabled, then `lock` at `size-icon-sm` and "Set by your admin" in `small`, `text-muted` |
+| Error | A text field's error shows under the field, as a form field's does (9.3), announced as it appears, and goes as the text is fixed |
+| Group | Several controls as one (the workspace icon: its preview, its colour and its picture's buttons), in the label-column layout; each control is disabled by what owns it |
 
 Elevation: none (inside a level-1 panel). Density: `size-control` is **D**. Icons: `lock`.
+
+**Workspace settings' Overview** (the sample's): the details (a one-line name, a description over several lines, "What is this workspace for?" while empty, the icon, the default channel) and, for a community, its Discover listing (who can join, category, language: the owner's alone, disabled with the contract's words for others) are saved together. Save is disabled with nothing changed ("Nothing has changed yet."); an empty name says "Give the workspace a name." under the field and nothing goes; once the server has it, "Changes saved." is said beside Save until the next change. The **workspace icon** is a 64-px preview of the icon as everyone sees it (its picture, or its initials on its colour), its colour (Default, the colour its ID picks, or one of eight: Grey, `bg-control` with initials in `text-secondary`; the accent hue; the six people hues, each named in the identity's words), and Upload picture: the picture is made square on the device (its centre, at most 512 px, a PNG under 512 KiB) and put to use once uploaded; Remove picture goes back to the initials. The **owner** (a person, not a role) may Transfer ownership: a dialog finds a member who can manage the workspace (no one else is offered) and says what it means; confirm "Transfer ownership" (danger); once done, "Ada owns the workspace now." is said. The **audit log's Export** writes the log for the filters chosen to a CSV file on the device (UTC times, a header row, formulas never run): the save panel, then the rest of the log fetched, then "Exported 128 entries.", or why not with Try again.
 
 #### Expandable row
 
@@ -2247,7 +2251,7 @@ Elevation: cards and panels level 1, hovered cards level 2, wells and toned pane
 
 #### Stat tile and chart
 
-A **stat tile** is a card holding a label in `small` `text-muted`, the value in `heading` with tabular figures (numbers are never in the title face, §3.3), and an optional change in `caption`, `success-text` or `danger-text`, with `arrow-up` or `arrow-down` at `size-icon-sm`. **Charts** (borrowed `chart`, workspace overview). **Wrapper sets:** one series in `accent-solid` and a comparison in `border-strong` (people and status colours are not decoration, §2.3); grid lines `border-subtle`; axis labels `caption` `text-muted`, tabular; no animation; and a table of the same numbers for screen readers. Elevation: level 1.
+A **stat tile** is a card holding a label in `small` `text-muted`, the value in `heading` with tabular figures (numbers are never in the title face, §3.3; while it loads, a skeleton bar at the value's line height, so the tile keeps its height, heard "Members: loading"), and an optional change in `caption`, `success-text` or `danger-text`, with `arrow-up` or `arrow-down` at `size-icon-sm`. **Charts** (borrowed `chart`, workspace overview). **Wrapper sets:** one series in `accent-solid` and a comparison in `border-strong` (people and status colours are not decoration, §2.3); grid lines `border-subtle`; axis labels `caption` `text-muted`, tabular; no animation; and a table of the same numbers for screen readers. Elevation: level 1.
 
 #### Banner
 
@@ -2291,7 +2295,7 @@ Every screen draws the same seven states (inventory): **loading** (skeletons sha
 | Part | Tokens |
 |---|---|
 | Block | A monochrome SVG rectangle sized by layout, `bg-control`, `radius-xs`; `corner-avatar` where it stands for an avatar |
-| Shape | Like what it stands for: a message is an avatar block at `size-avatar-message`, a name bar and two text bars at 60–90 % of the line; a bar is as tall as its role's font size, centred in the role's line height |
+| Shape | Like what it stands for: a message is an avatar block at `size-avatar-message`, a name bar and two text bars at 60–90 % of the line; a chart is its rows (a label bar in the label column, a bar, a value bar); a bar is as tall as its role's font size, centred in the role's line height |
 | Group | A container named for what is loading ("Loading messages"), marked busy |
 
 It appears only if loading takes longer than `delay-pending`, so fast loads go straight to content. Skeletons pulse, they never sweep (§7.3 row 62). Elevation: none. Motion: row 62. Icons: none.

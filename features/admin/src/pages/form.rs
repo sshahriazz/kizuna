@@ -8,7 +8,7 @@
 use std::rc::Rc;
 
 use gpui::{AppContext as _, Context, Entity, FocusHandle, Render, Subscription, Window};
-use kizuna_client_core::backend::{PersonId, WorkspaceId};
+use kizuna_client_core::backend::{Member, PersonId, WorkspaceId};
 use kizuna_client_view::admin::members::member_name;
 use kizuna_client_view::admin::words as w;
 use kizuna_session::{CommandId, Session};
@@ -26,6 +26,9 @@ use super::typed;
 /// A choice in a form: its label and its options.
 pub(crate) type Choices = Vec<(&'static str, Vec<SharedString>)>;
 
+/// Which members a form's picker offers.
+pub(crate) type Only = Rc<dyn Fn(&Member) -> bool>;
+
 /// What a dialog asks for.
 #[derive(Default)]
 pub(crate) struct FormSpec {
@@ -39,11 +42,18 @@ pub(crate) struct FormSpec {
     pub choices: Choices,
     /// A reason, optional.
     pub reason: bool,
+    /// Only the members this keeps may be picked (transfer ownership: those who can manage
+    /// the workspace); `None`: anyone found.
+    pub only: Option<Only>,
+    /// What an empty pick says (`None`: "Nobody found").
+    pub nobody: Option<&'static str>,
 }
 
 /// What the form holds when the button is pressed.
 pub(crate) struct Filled {
     pub person: Option<PersonId>,
+    /// The picked person's name, as the picker shows it.
+    pub name: String,
     /// The option chosen in each choice.
     pub choices: Vec<usize>,
     /// Trimmed; empty: none given.
@@ -67,6 +77,8 @@ pub(crate) struct ActionForm {
     choices: Vec<Choice>,
     reason: Option<Entity<TextField>>,
     failure: Option<SharedString>,
+    only: Option<Only>,
+    nobody: &'static str,
     _subs: Vec<Subscription>,
 }
 
@@ -81,11 +93,10 @@ impl ActionForm {
                 |form: &mut Self, cx| form.find(false, cx),
             ));
             subs.push(cx.subscribe(&session, |form: &mut Self, _, event, cx| {
-                if let Some(f) = form.finder.as_mut()
-                    && f.heard(event, cx)
-                {
-                    if form.picked.is_none_or(|i| i >= f.members().len()) {
-                        form.picked = (!f.members().is_empty()).then_some(0);
+                if form.finder.as_mut().is_some_and(|f| f.heard(event, cx)) {
+                    let found = form.found().len();
+                    if form.picked.is_none_or(|i| i >= found) {
+                        form.picked = (found > 0).then_some(0);
                     }
                     cx.notify();
                 }
@@ -112,6 +123,8 @@ impl ActionForm {
                 .reason
                 .then(|| cx.new(|cx| TextField::single_line(w::REASON_LABEL, cx))),
             failure: None,
+            only: spec.only,
+            nobody: spec.nobody.unwrap_or(w::NOBODY_FOUND),
             _subs: subs,
         };
         form.find(true, cx);
@@ -138,14 +151,22 @@ impl ActionForm {
             .or_else(|| self.reason.as_ref().map(field))
     }
 
+    /// The members found that may be picked.
+    fn found(&self) -> Vec<&Member> {
+        let Some(f) = self.finder.as_ref() else {
+            return Vec::new();
+        };
+        f.members()
+            .iter()
+            .filter(|m| self.only.as_ref().is_none_or(|keep| keep(m)))
+            .collect()
+    }
+
     fn filled(&self, cx: &App) -> Filled {
+        let picked = self.picked.and_then(|i| self.found().get(i).copied());
         Filled {
-            person: self
-                .finder
-                .as_ref()
-                .zip(self.picked)
-                .and_then(|(f, i)| f.members().get(i))
-                .map(|m| m.person),
+            person: picked.map(|m| m.person),
+            name: picked.map(member_name).unwrap_or_default(),
             choices: self.choices.iter().map(|c| c.chosen).collect(),
             reason: self
                 .reason
@@ -157,14 +178,14 @@ impl ActionForm {
 
     fn picker(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let f = self.finder.as_ref()?;
-        let names: Vec<_> = f
-            .members()
-            .iter()
+        let names: Vec<_> = self
+            .found()
+            .into_iter()
             .map(|m| option(member_name(m)).detail(format!("@{}", m.username)))
             .collect();
         let me = cx.weak_entity();
         let found = if f.shown().loaded() && names.is_empty() {
-            muted(w::NOBODY_FOUND)
+            muted(self.nobody)
                 .readable("form-nobody")
                 .into_any_element()
         } else {

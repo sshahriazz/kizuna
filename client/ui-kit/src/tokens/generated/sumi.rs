@@ -541,6 +541,15 @@ pub static TOKENS: IdentityTokens = IdentityTokens {
         typing_dots: TypingDots::Step,
         bell: Bell::Tick,
     },
+    hue_names: [
+        "Rose",
+        "Olive",
+        "Green",
+        "Teal",
+        "Blue",
+        "Violet",
+        "Signal orange",
+    ],
     icons: IconStyle {
         weight: IconWeight::Light,
         mark_weight: IconWeight::Light,

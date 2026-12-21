@@ -67,7 +67,7 @@ fn pixels(origin: &Origin) -> Result<RgbaImage, String> {
 }
 
 /// Encoded bytes, decoded, turned upright.
-fn decode(bytes: &[u8]) -> Result<RgbaImage, String> {
+pub(super) fn decode(bytes: &[u8]) -> Result<RgbaImage, String> {
     let reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .map_err(|e| e.to_string())?;

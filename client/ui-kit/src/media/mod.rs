@@ -36,6 +36,7 @@ mod limits;
 mod picture;
 mod preview;
 mod source;
+mod square;
 mod store;
 #[cfg(test)]
 mod tests;
@@ -45,6 +46,10 @@ use gpui::{App, ImageCacheError, ImageId, ImageSource, Pixels, SharedString, Siz
 pub use limits::Limits;
 pub use picture::{Picture, picture};
 pub use source::{Fetch, Fetched, Fit, MediaSource, fit_within};
+pub use square::{
+    SIDE_MAX as PICTURE_SIDE_MAX, SIDE_MIN as PICTURE_SIDE_MIN, SIZE_MAX as PICTURE_SIZE_MAX,
+    Square, SquareError, make_square, square_png,
+};
 pub(crate) use store::{Shown, hold, sweeps};
 
 /// What the cache holds now.

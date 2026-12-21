@@ -11,13 +11,16 @@ use crate::media::MediaSource;
 
 /// A person hue (docs/04 §2.2): one of six slots, or yours. The same slot colours an avatar's
 /// fallback fill (`avatar-1` … `avatar-6`, `avatar-self`) and, where names are coloured by
-/// person, the name (`name-1` … `name-6`, `name-self`).
+/// person, the name (`name-1` … `name-6`, `name-self`). A workspace's icon may also be grey
+/// ([`Hue::Neutral`], its icon colour 0: [`Hue::icon_colour`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Hue {
     /// A people slot, `0..6`.
     Slot(u8),
     /// You: the accent's hue, which no one else gets.
     You,
+    /// Grey: a neutral tile (`text-secondary` on `bg-control`), for a workspace's icon only.
+    Neutral,
 }
 
 impl Hue {
@@ -60,6 +63,17 @@ impl Hue {
             Self::Slot(4) => c.avatar_5,
             Self::Slot(_) => c.avatar_6,
             Self::You => c.avatar_self,
+            Self::Neutral => c.bg_control,
+        }
+    }
+
+    /// The initials' colour on [`Self::fill`]: `text-on-avatar`, or `text-secondary` on the
+    /// neutral tile (the neutral tag's pair, docs/04 §9.7).
+    #[must_use]
+    pub const fn ink(self, theme: &Theme) -> Hsla {
+        match self {
+            Self::Neutral => theme.colors.text_secondary,
+            _ => theme.colors.text_on_avatar,
         }
     }
 
@@ -76,6 +90,7 @@ impl Hue {
             Self::Slot(4) => c.name_5,
             Self::Slot(_) => c.name_6,
             Self::You => c.name_self,
+            Self::Neutral => c.text_secondary,
         }
     }
 
@@ -90,7 +105,46 @@ impl Hue {
             Self::Slot(4) => "avatar-5",
             Self::Slot(_) => "avatar-6",
             Self::You => "avatar-self",
+            Self::Neutral => "bg-control",
         }
+    }
+
+    /// What the colour is called in `theme`'s identity ("Moss", "Grey"): a colour choice's
+    /// words, from its part of docs/04.
+    #[must_use]
+    pub fn colour_name(self, theme: &Theme) -> &'static str {
+        let names = &theme.hue_names;
+        match self {
+            Self::Slot(n) => names[usize::from(n.min(Self::SLOTS - 1))],
+            Self::You => names[6],
+            Self::Neutral => "Grey",
+        }
+    }
+
+    /// How many icon colours a workspace may have (the contract's `ICON_COLOURS`).
+    pub const ICON_COLOURS: u32 = 8;
+
+    /// A workspace's icon colour `colour` (`0..`[`Self::ICON_COLOURS`], the v1 sample's order:
+    /// grey, the accent's hue, then the six people hues), or `None` past the palette.
+    #[must_use]
+    pub const fn icon_colour(colour: u32) -> Option<Self> {
+        match colour {
+            0 => Some(Self::Neutral),
+            1 => Some(Self::You),
+            // 2..8: the six slots (`as u8` can't truncate below 8).
+            #[allow(clippy::cast_possible_truncation)]
+            2..8 => Some(Self::Slot((colour - 2) as u8)),
+            _ => None,
+        }
+    }
+
+    /// A workspace's hue: its chosen icon colour, or the one its ID picks when none is chosen
+    /// (or one past the palette).
+    #[must_use]
+    pub fn of_workspace(id: &str, colour: Option<u32>) -> Self {
+        colour
+            .and_then(Self::icon_colour)
+            .unwrap_or_else(|| Self::of(id))
     }
 }
 
@@ -136,6 +190,13 @@ impl Person {
     pub fn picture(mut self, picture: MediaSource) -> Self {
         self.picture = Some(picture);
         self
+    }
+
+    /// A workspace `id` called `name`, in its chosen icon colour (`colour`, see
+    /// [`Hue::of_workspace`]): its rail tile's and its settings' face.
+    #[must_use]
+    pub fn workspace(id: &str, name: impl Into<SharedString>, colour: Option<u32>) -> Self {
+        Self::new(id, name).in_hue(Hue::of_workspace(id, colour))
     }
 
     /// In `hue` whatever their account ID hashes to: the Gallery shows every hue with it.
@@ -237,6 +298,65 @@ mod tests {
             }
         }
         assert!(seen.iter().all(|s| *s), "every slot is reached: {seen:?}");
+    }
+
+    #[test]
+    fn icon_colours_follow_the_samples_order_and_name_their_colour() {
+        let theme = Theme::new(Identity::Washi, Variant::Light, Density::Comfortable, 1.0);
+        let names: Vec<&str> = (0..Hue::ICON_COLOURS)
+            .filter_map(Hue::icon_colour)
+            .map(|h| h.colour_name(&theme))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "Grey",
+                "Tea-green",
+                "Terracotta",
+                "Ochre",
+                "Moss",
+                "Blue",
+                "Plum",
+                "Rose"
+            ]
+        );
+        assert_eq!(Hue::icon_colour(Hue::ICON_COLOURS), None);
+        // None chosen (or one past the palette): the ID's own hue.
+        assert_eq!(Hue::of_workspace("ws-1", None), Hue::of("ws-1"));
+        assert_eq!(Hue::of_workspace("ws-1", Some(99)), Hue::of("ws-1"));
+        assert_eq!(Hue::of_workspace("ws-1", Some(4)), Hue::Slot(2));
+        let acme = Person::workspace("ws-1", "Acme", Some(0));
+        assert_eq!(acme.hue(), Hue::Neutral);
+        assert_eq!(acme.hue().ink(&theme), theme.colors.text_secondary);
+        assert_eq!(Hue::You.ink(&theme), theme.colors.text_on_avatar);
+    }
+
+    #[test]
+    fn grey_initials_meet_text_contrast_on_their_tile() {
+        for identity in Identity::ALL {
+            let colors = &identity.tokens().colors;
+            for variant in Variant::ALL {
+                let minimum = Kind::Text.minimum(variant);
+                // The tile sits on a panel or the page.
+                for ground in ["bg-raised", "bg-app"] {
+                    let tile = format!("bg-control@{ground}");
+                    let ink = format!("text-secondary@{tile}");
+                    let (Some(bg), Some(on)) = (
+                        layered(&tile, colors, variant),
+                        layered(&ink, colors, variant),
+                    ) else {
+                        panic!("colour tokens");
+                    };
+                    let measured = ratio(on, bg);
+                    assert!(
+                        measured >= minimum,
+                        "{} {} on {ground}: grey initials measure {measured:.2}:1",
+                        identity.name(),
+                        variant.id()
+                    );
+                }
+            }
+        }
     }
 
     #[test]

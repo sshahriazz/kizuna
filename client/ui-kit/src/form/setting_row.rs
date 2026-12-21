@@ -11,6 +11,8 @@
 //!   control don't fit side by side (a field narrower than `size-label-column`, a select past
 //!   the row's end) the control drops under the text. In a compact window a field's label
 //!   sits above it and the field takes the whole line (§5).
+//! - **Errors**: a text field's error (its editor's, [`crate::TextEditor::set_error`]) shows
+//!   under the field, as a form field's does (§9.3), announced as it appears.
 //! - **Locked** ([`SettingRow::locked`]): a policy or a role decides it. The row disables its
 //!   control itself ([`SettingRow::control`] takes only controls that can be disabled; a text
 //!   field, [`SettingRow::field`], must already be, which debug builds assert), then adds
@@ -29,6 +31,7 @@ use gpui::{
 };
 
 use crate::form::TextField;
+use crate::form::lines::error_line;
 use crate::icon::{Icon, IconColor, IconSize, icon};
 use crate::responsive::{SizeClass, WindowClass};
 use crate::traits::Disableable;
@@ -43,6 +46,9 @@ enum Control {
     Plain(Box<dyn FnOnce(bool) -> AnyElement>),
     /// A text field, which disables itself (its state lives in its entity).
     Field(Entity<TextField>),
+    /// Several controls together, each disabled by its caller (an icon's preview, its colour
+    /// and its picture's buttons).
+    Group(AnyElement),
 }
 
 /// A setting. Build it with [`setting_row`].
@@ -98,6 +104,15 @@ impl SettingRow {
         self
     }
 
+    /// Several controls as its control (a preview and the buttons that change it), in the
+    /// label column's layout. Each must already be disabled while the row is locked: the row
+    /// can't reach inside.
+    #[must_use]
+    pub fn group(mut self, controls: impl IntoElement) -> Self {
+        self.control = Some(Control::Group(controls.into_any_element()));
+        self
+    }
+
     /// A policy or a role decides it: the row disables its control and adds "Set by your
     /// admin" with a lock after it.
     #[must_use]
@@ -134,16 +149,30 @@ impl RenderOnce for SettingRow {
         let locked = self.locked;
         // A text field always takes the label-column layout (§5): it has no width of its own
         // to sit at the row's end with.
-        let columns = self.columns || matches!(self.control, Some(Control::Field(_)));
+        let columns =
+            self.columns || matches!(self.control, Some(Control::Field(_) | Control::Group(_)));
         let control = self.control.map(|control| match control {
             Control::Plain(make) => make(locked),
+            Control::Group(controls) => controls,
             Control::Field(field) => {
+                let editor = field.read(cx).editor().read(cx);
                 debug_assert!(
-                    !locked || field.read(cx).editor().read(cx).is_disabled(),
+                    !locked || editor.is_disabled(),
                     "a locked setting row's field must be disabled: {}",
                     self.name
                 );
-                field.into_any_element()
+                // What is wrong with it, under it (§9.3 *Form field*): announced as it
+                // appears, and the field's description too.
+                let error = editor.error().cloned();
+                div()
+                    .w_full()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(s.s1_5)
+                    .child(field)
+                    .children(error.map(|why| error_line("error", why, &theme)))
+                    .into_any_element()
             }
         });
         let named = self.name.clone();

@@ -141,7 +141,7 @@ fn face(
     let strong = theme.colors.border_strong;
     let text = person.initials(size.two_initials(theme)).clone();
     let style = theme.initials_style(side);
-    let (fill, ink) = (person.hue().fill(theme), theme.colors.text_on_avatar);
+    let (fill, ink) = (person.hue().fill(theme), person.hue().ink(theme));
     let initials = move || -> Div {
         shape(side, radius)
             .bg(fill)

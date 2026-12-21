@@ -50,7 +50,7 @@ mod preview;
 mod preview_frame;
 mod preview_loading;
 mod progress;
-mod skeleton;
+pub(crate) mod skeleton;
 pub(crate) mod skeleton_block;
 mod spinner;
 

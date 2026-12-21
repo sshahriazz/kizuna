@@ -11,6 +11,7 @@
 
 use std::sync::Arc;
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
     App, Div, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
     Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, relative,
@@ -31,6 +32,9 @@ pub enum SkeletonShape {
     Rows(usize),
     /// Lines of text.
     Lines(usize),
+    /// A bar chart's bars (`chart::bar_chart`): a label, a bar and a number each, at the
+    /// chart's own row height and gap, so the chart lands where its skeleton stood.
+    Chart(usize),
 }
 
 /// The bars' widths, as shares of their line, taken in turn (60–90 %).
@@ -114,8 +118,17 @@ impl RenderOnce for Skeleton {
                     })
                     .collect(),
             ),
+            SkeletonShape::Chart(n) => (
+                s.s2,
+                (0..n)
+                    .map(|i| chart_row(i, &mut key, &theme, window, cx))
+                    .collect(),
+            ),
         };
+        // A chart's heard-only header row takes a gap above its first bar.
+        let header_gap = matches!(self.shape, SkeletonShape::Chart(_));
         let group = holder
+            .when(header_gap, |d| d.pt(gap))
             .role(Role::Group)
             .aria_label(self.label)
             .flex()
@@ -162,6 +175,54 @@ fn bar(id: ElementId, role: &TypeStyle, share: f32, window: &mut Window, cx: &mu
                 .w(relative(share))
                 .h(role.size),
         )
+}
+
+/// A value still loading in `role` (a stat tile's number), keyed `id`: a line of `role`'s
+/// height, its bar `share` wide once loading has taken `delay-pending`, so the value that
+/// replaces it lands where it stood.
+pub(crate) fn value_bar(
+    id: &ElementId,
+    role: &TypeStyle,
+    share: f32,
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
+    if pending::due(id, window, cx) {
+        bar(child_id(id, "bar"), role, share, window, cx)
+    } else {
+        div().w_full().h(role.line_height)
+    }
+}
+
+/// The `i`th bar of a chart: its label, its bar and its number, a caption line tall (the
+/// chart's row: `chart::bar_chart`).
+fn chart_row(i: usize, key: &mut Keys, theme: &Theme, window: &mut Window, cx: &mut App) -> Div {
+    let caption = &theme.text.caption;
+    div()
+        .flex()
+        .items_center()
+        .gap(theme.space.s3)
+        .child(div().flex_none().w(theme.size.label_column).child(bar(
+            key.next(),
+            caption,
+            NAME * 2.,
+            window,
+            cx,
+        )))
+        .child(
+            div().flex_1().min_w_0().child(
+                block(key.next(), Corners::Bar, window, cx)
+                    .w(relative(WIDTHS[i % WIDTHS.len()]))
+                    .h(theme.size.progress),
+            ),
+        )
+        .child(div().flex_none().w(theme.size.icon_lg).child(bar(
+            key.next(),
+            caption,
+            1.,
+            window,
+            cx,
+        )))
 }
 
 /// The `i`th message: an avatar block, a name bar and two text bars.

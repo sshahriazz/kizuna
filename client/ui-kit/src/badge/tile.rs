@@ -144,7 +144,7 @@ impl RenderOnce for IconTile {
                 let two = side >= theme.size.avatar_28;
                 plate(side, theme.radius.md, who.hue().fill(theme))
                     .type_style(&theme.initials_style(side))
-                    .text_color(theme.colors.text_on_avatar)
+                    .text_color(who.hue().ink(theme))
                     .whitespace_nowrap()
                     .child(who.initials(two).clone())
             }

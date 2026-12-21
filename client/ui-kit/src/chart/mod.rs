@@ -2,7 +2,10 @@
 //!
 //! - [`StatTile`]: a number at a glance. A raised block (`bg-raised`, `border-edge`,
 //!   `radius-md`) with its label in `small` `text-muted` over its value in `heading`
-//!   `text-primary`, tabular. Heard as one group named "Members: 1,284".
+//!   `text-primary`, tabular. Heard as one group named "Members: 1,284". Still loading
+//!   ([`StatTile::loading`]), its value is a skeleton bar in the value's line (once loading
+//!   has taken `delay-pending`), so the tile keeps its height and the number lands in place;
+//!   heard as "Members: loading", busy.
 //! - [`BarChart`]: one series of whole numbers as horizontal bars, longest at the most. Each
 //!   bar is `accent-solid` on a baseline in `border-subtle` (the grid), its label in `caption`
 //!   `text-secondary` before it and its value in `caption` `text-muted`, tabular, after it. No
@@ -20,6 +23,7 @@ use gpui::{
 };
 
 use crate::card::raised;
+use crate::press::busy_region;
 use crate::theme::Elevation;
 use crate::{ActiveTheme as _, TypographyExt as _};
 
@@ -29,6 +33,7 @@ pub struct StatTile {
     id: ElementId,
     label: SharedString,
     value: SharedString,
+    loading: bool,
 }
 
 /// A tile saying `value` ("1,284", or "—" while it isn't known) for `label` ("Members").
@@ -42,16 +47,45 @@ pub fn stat_tile(
         id: id.into(),
         label: label.into(),
         value: value.into(),
+        loading: false,
     }
 }
 
+impl StatTile {
+    /// Its value is still on its way: a skeleton bar holds the value's line.
+    #[must_use]
+    pub const fn loading(mut self, loading: bool) -> Self {
+        self.loading = loading;
+        self
+    }
+}
+
+/// What a value still loading is heard as.
+const LOADING: &str = "loading";
+
 impl RenderOnce for StatTile {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = Arc::clone(cx.theme());
         let (c, s) = (&theme.colors, &theme.space);
-        let name: SharedString = format!("{}: {}", self.label, self.value).into();
+        let heard = if self.loading {
+            LOADING.into()
+        } else {
+            self.value.clone()
+        };
+        let name: SharedString = format!("{}: {heard}", self.label).into();
         let selector = self.id.to_string();
-        raised(div(), Elevation::Sheet, &theme)
+        let heading = theme.text.heading.tabular();
+        let value = if self.loading {
+            let bar = crate::status::skeleton::value_bar(&self.id, &heading, 0.4, window, cx);
+            bar.into_any_element()
+        } else {
+            div()
+                .type_style(&heading)
+                .text_color(c.text_primary)
+                .child(self.value)
+                .into_any_element()
+        };
+        let tile = raised(div(), Elevation::Sheet, &theme)
             .id(self.id)
             .debug_selector(move || selector)
             .role(Role::Group)
@@ -70,12 +104,12 @@ impl RenderOnce for StatTile {
                     .text_color(c.text_muted)
                     .child(self.label),
             )
-            .child(
-                div()
-                    .type_style(&theme.text.heading.tabular())
-                    .text_color(c.text_primary)
-                    .child(self.value),
-            )
+            .child(value);
+        if self.loading {
+            busy_region(tile)
+        } else {
+            tile
+        }
     }
 }
 

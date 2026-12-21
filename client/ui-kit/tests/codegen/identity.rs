@@ -120,6 +120,13 @@ pub fn data_file(json: &Value, id: &str) -> String {
         super::variants::value(json, id)
     ));
     let icons = &ident["icons"];
+    // The people hues' names, the six slots then yours ("Fuchsia (the accent)" is "Fuchsia").
+    let hues: Vec<String> = arr(&ident["color"]["people"]["names"])
+        .iter()
+        .map(|n| string(str_of(n).split(" (").next().unwrap_or_default()))
+        .collect();
+    assert_eq!(hues.len(), 7, "{id}: six people hues and yours");
+    out.push_str(&format!("hue_names: [{}],\n", hues.join(", ")));
     out.push_str(&format!(
         "icons: IconStyle {{ weight: {}, mark_weight: {}, active_weight: {} }},\n",
         weight(&icons["weight"]),

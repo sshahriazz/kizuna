@@ -3,6 +3,7 @@
 //! the parts they share: the minute, and the commands a page sent with what failed.
 
 mod audit;
+mod audit_export;
 mod channel_access;
 mod channel_access_parts;
 mod finder;
@@ -17,6 +18,9 @@ mod members_view;
 mod moderation;
 mod moderation_parts;
 mod overview;
+mod overview_icon;
+mod overview_owner;
+mod overview_parts;
 mod roles;
 mod roles_editor;
 mod roles_list;
@@ -49,7 +53,9 @@ pub(crate) fn make<V: 'static>(
     let s = session.clone();
     let w = workspace;
     match page {
-        Page::Overview => cx.new(|cx| overview::OverviewPage::new(s, w, cx)).into(),
+        Page::Overview => cx
+            .new(|cx| overview::OverviewPage::new(s, w, window, cx))
+            .into(),
         Page::Roles => cx.new(|cx| roles::RolesPage::new(s, w, window, cx)).into(),
         Page::Members => cx.new(|cx| members::MembersPage::new(s, w, cx)).into(),
         Page::ChannelAccess => cx

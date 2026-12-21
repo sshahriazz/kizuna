@@ -4,7 +4,9 @@
 //!
 //! - [`Page`] and [`GROUPS`]: the side navigation's pages, in the sample's order and groups.
 //! - [`OverviewModel`] (`overview`): the workspace's numbers as stat tiles, members by role as
-//!   a chart (with the same numbers as a table), and its name, description and owner.
+//!   a chart (with the same numbers as a table), its name, description, icon, default channel,
+//!   a community's Discover listing, and its owner; what the person changed and hasn't saved
+//!   is an [`overview_draft::OverviewDraft`].
 //! - [`RolesModel`] (`roles`): the hierarchy, the selected role's editor and the permission
 //!   matrix (Zanzibar-native: a role is a group, a checkbox is a grant; the owner is a person).
 //! - [`ChannelAccessModel`] (`channel_access`): who can see, post in and manage a channel
@@ -16,7 +18,7 @@
 //!   review queue, bans and timeouts.
 //! - [`ScreeningModel`] (`screening`): rules screening and its rules channel.
 //! - [`AuditModel`] (`audit`): the workspace's audit log, filtered, newest first, each entry
-//!   opening to what it changed.
+//!   opening to what it changed; [`audit_csv::audit_csv`] writes it as a CSV on the device.
 //! - [`DiscoverPages`] and [`DiscoverModel`] (`discover`): public communities by category,
 //!   language and words, and a preview before joining.
 //!
@@ -25,16 +27,19 @@
 //! store, the audit log and the held messages, per topic.
 
 pub mod audit;
+pub mod audit_csv;
 pub mod channel_access;
 pub mod discover;
 pub mod invites;
 pub mod members;
 pub mod moderation;
 pub mod overview;
+pub mod overview_draft;
 mod page;
 pub mod roles;
 pub mod screening;
 pub mod words;
+mod words_overview;
 
 #[cfg(test)]
 mod tests;

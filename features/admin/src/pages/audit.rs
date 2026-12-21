@@ -1,8 +1,9 @@
 //! The audit log (slice 10.5; the sample's `admin.audit-log`): filtered by actor and action
 //! (selects, asked again at once), "N entries", then the entries, newest first, one Tab stop
 //! (↑ ↓ between them); Enter or a click opens one to the fields it changed and the reason.
-//! Load more; new entries arrive live. Export is coming soon (disabled, saying so). Without
-//! View audit log it says so in place. The engine's log closes when the page goes.
+//! Load more; new entries arrive live. Export writes the log for the filters chosen to a CSV
+//! file (`audit_export`). Without View audit log it says so in place. The engine's log closes
+//! when the page goes.
 
 use gpui::{AppContext as _, Context, Entity, FocusHandle, Render, Subscription, Task, Window};
 use kizuna_client_core::backend::audit::WorkspaceLogFilter;
@@ -10,8 +11,7 @@ use kizuna_client_core::backend::{AuditEntryId, WorkspaceId};
 use kizuna_client_engine::ComplianceIntent;
 use kizuna_client_view::admin::audit::{AuditArgs, AuditModel, AuditRow};
 use kizuna_client_view::admin::{Loading, Page, words as w};
-use kizuna_session::{Feed, Intent, Session, rendered};
-use kizuna_ui_kit::badge::coming_soon;
+use kizuna_session::{Feed, Intent, Session, SessionEvent, rendered};
 use kizuna_ui_kit::button::{ButtonStyle, button};
 use kizuna_ui_kit::card::panel;
 use kizuna_ui_kit::expandable::expandable_row;
@@ -24,19 +24,24 @@ use kizuna_ui_kit::status::{
 };
 use kizuna_ui_kit::text::{muted, secondary};
 
+use super::audit_export::Export;
 use super::{ask, body, minutes, now};
 use crate::names::AUDIT_VIEW;
 
 /// The audit log page.
 pub(crate) struct AuditPage {
-    session: Entity<Session>,
+    pub(super) session: Entity<Session>,
     feed: Feed<AuditModel>,
     rows: Entity<RovingList>,
     actor: FocusHandle,
     action: FocusHandle,
     more: FocusHandle,
     retry: FocusHandle,
+    pub(super) export: Export,
+    pub(super) export_focus: FocusHandle,
+    pub(super) export_retry: FocusHandle,
     _closed: Subscription,
+    _replies: Subscription,
     _minutes: Task<()>,
 }
 
@@ -65,6 +70,9 @@ impl AuditPage {
                 s.handle(Intent::Compliance(ComplianceIntent::CloseAuditLog), cx);
             });
         });
+        let replies = cx.subscribe(&session, |page: &mut Self, _, event: &SessionEvent, cx| {
+            page.export_heard(event, cx);
+        });
         let stop = |cx: &mut Context<Self>| cx.focus_handle().tab_stop(true);
         let page = Self {
             feed: Feed::new(&session, args, feed, cx),
@@ -74,7 +82,11 @@ impl AuditPage {
             action: stop(cx),
             more: stop(cx),
             retry: stop(cx),
+            export: Export::Idle,
+            export_focus: stop(cx),
+            export_retry: stop(cx),
             _closed: closed,
+            _replies: replies,
             _minutes: minutes(cx, Self::tick),
         };
         let workspace_permissions =
@@ -82,6 +94,10 @@ impl AuditPage {
         let _ = ask(&page.session, Intent::Access(workspace_permissions), cx);
         page.fetch(cx);
         page
+    }
+
+    pub(super) fn workspace(&self) -> WorkspaceId {
+        self.feed.memo().args().workspace
     }
 
     fn tick(&mut self, cx: &mut Context<Self>) {
@@ -156,20 +172,23 @@ impl AuditPage {
         .on_change(move |i, _, cx| {
             let _ = me.update(cx, |p, cx| p.filter_action(i, cx));
         });
-        let export = button("audit-export", w::EXPORT)
-            .icon(Icon::Download)
-            .variant(ButtonStyle::Secondary)
-            .disabled(true)
-            .reason(w::EXPORT_SOON);
+        let export = self.export_button(model.state == Loading::Ready, cx);
+        let status = self.export_status(cx);
         div()
             .flex()
-            .flex_wrap()
-            .items_center()
+            .flex_col()
             .gap(cx.theme().space.s2)
-            .child(actors)
-            .child(actions)
-            .child(export)
-            .child(coming_soon("audit-export-soon"))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(cx.theme().space.s2)
+                    .child(actors)
+                    .child(actions)
+                    .child(export),
+            )
+            .children(status)
             .into_any_element()
     }
 

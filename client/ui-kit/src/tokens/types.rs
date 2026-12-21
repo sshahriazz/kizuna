@@ -36,6 +36,9 @@ pub struct IdentityTokens {
     pub motion: MotionTokens,
     /// The structure variants this identity draws (docs/04 §9.0).
     pub variants: Variants,
+    /// The people hues' names (`avatar-1` … `avatar-6`, then `avatar-self`), as its part of
+    /// docs/04 names them: what a colour choice is called ("Moss").
+    pub hue_names: [&'static str; 7],
     pub icons: IconStyle,
 }
 
