@@ -78,6 +78,7 @@ fn message(m: &ChatMessage, cx: &Context<'_>, h: &mut DefaultHasher) {
     for card in &m.link_cards {
         (&card.url, &card.site, &card.title, &card.description).hash(h);
     }
+    super::attachments::sign(&m.attachments, cx.files, h);
     if let Some(thread) = cx.messages.thread(m.id) {
         (thread.thread, thread.reply_count).hash(h);
         if thread.last_reply_at_ms > 0 {
@@ -128,4 +129,6 @@ fn local(o: &Outgoing, cx: &Context<'_>, h: &mut DefaultHasher) {
     if let Some(original) = o.options.reply_to {
         quote(original, cx, h);
     }
+    let files = super::build::local_files(o, cx);
+    super::attachments::sign(&files, cx.files, h);
 }

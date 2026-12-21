@@ -7,6 +7,7 @@ use std::sync::Arc;
 use kizuna_client_core::backend::{AttachmentId, ChannelId, LinkCard, MessageId, PersonId};
 use kizuna_client_store::{LocalId, People};
 
+use super::attachments::AttachmentView;
 use super::words;
 use crate::body::{BodyForm, Mention};
 
@@ -339,8 +340,8 @@ pub struct MessageRow {
     pub edited: Option<Edited>,
     pub reply: Option<ReplyQuote>,
     pub link_cards: Vec<LinkCard>,
-    /// The files sent with it: none until messages carry them (F-C24).
-    pub attachments: Vec<AttachmentId>,
+    /// The files sent with it, in the order attached (`attachments`).
+    pub attachments: Vec<AttachmentView>,
     pub reactions: Option<Reactions>,
     pub thread: Option<ThreadLine>,
     /// A thread reply also sent to the channel: the thread it came from.

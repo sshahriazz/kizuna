@@ -1,0 +1,114 @@
+//! The words of a message's files (docs/04 §9.6 "Attachments"), one place
+//! each.
+
+use std::fmt::Write as _;
+
+use crate::composer::words as files;
+
+/// A file whose name can't be opened just now.
+pub const NAMELESS: &str = "Attachment";
+/// Saved: where it went.
+pub const SAVED: &str = "Saved to Downloads";
+/// Failed: the person may not read it now, or it is gone.
+pub const UNAVAILABLE: &str = "This file isn't available.";
+/// Failed: the server wasn't reached, or the download broke off.
+pub const UNREACHABLE: &str = "Couldn't download.";
+/// Failed: it couldn't be written on this device.
+pub const UNWRITABLE: &str = "Couldn't save it to Downloads.";
+/// Failed's action.
+pub const TRY_AGAIN: &str = "Try again";
+/// Playing a video in place: the server can't stream one yet (owner D4).
+pub const VIDEO_SOON: &str = "Playing videos in the app is coming soon.";
+/// Playing audio in place: the server can't stream it yet (owner D4).
+pub const AUDIO_SOON: &str = "Playing audio in the app is coming soon.";
+/// The play button's name.
+pub const PLAY: &str = "Play";
+/// Shows the saved file in the system's file manager.
+pub const REVEAL: &str = if cfg!(target_os = "macos") {
+    "Show in Finder"
+} else {
+    "Show in folder"
+};
+
+/// The download button's name: "Download report.pdf".
+#[must_use]
+pub fn download(name: &str) -> String {
+    format!("Download {name}")
+}
+
+/// The open button's name, once saved: "Open report.pdf".
+#[must_use]
+pub fn open(name: &str) -> String {
+    format!("Open {name}")
+}
+
+/// The button that stops a download: "Stop downloading report.pdf".
+#[must_use]
+pub fn stop(name: &str) -> String {
+    format!("Stop downloading {name}")
+}
+
+/// The progress bar's name: "Downloading report.pdf".
+#[must_use]
+pub fn downloading(name: &str) -> String {
+    format!("Downloading {name}")
+}
+
+/// How far a download is: "1.2 of 4.8 MB".
+#[must_use]
+pub fn progress(got: u64, total: u64) -> String {
+    files::progress(got, total)
+}
+
+/// A length as a player shows it: "0:42", "12:05", "1:02:03".
+#[must_use]
+pub fn duration(ms: u32) -> String {
+    let all = ms / 1000;
+    let (h, m, s) = (all / 3600, all / 60 % 60, all % 60);
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
+    }
+}
+
+/// A file's details under its name: "PDF · 2.4 MB", with a video's or
+/// audio's length, "MP4 · 12.4 MB · 1:23".
+#[must_use]
+pub fn details(name: &str, bytes: u64, duration_ms: u32) -> String {
+    let mut out = files::ready(name, bytes);
+    if duration_ms > 0 {
+        let _ = write!(out, " · {}", duration(duration_ms));
+    }
+    out
+}
+
+/// What a file is, said first: "Image", "Video", "Audio", "File".
+#[must_use]
+pub const fn kind_spoken(kind: super::AttachmentKind) -> &'static str {
+    match kind {
+        super::AttachmentKind::Image => "Image",
+        super::AttachmentKind::Video => "Video",
+        super::AttachmentKind::Audio => "Audio",
+        super::AttachmentKind::File => "File",
+    }
+}
+
+/// How many files a message has, as its row's label says it: "1 image",
+/// "2 images, 1 file".
+#[must_use]
+pub fn count_spoken(images: usize, others: usize) -> String {
+    let part = |n: usize, one: &str, many: &str| match n {
+        0 => None,
+        1 => Some(format!("1 {one}")),
+        n => Some(format!("{n} {many}")),
+    };
+    [
+        part(images, "image", "images"),
+        part(others, "file", "files"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(", ")
+}

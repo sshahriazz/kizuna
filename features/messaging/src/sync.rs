@@ -32,6 +32,9 @@ impl ChannelScreen {
             Topic::People,
             Topic::ReadStates,
             Topic::Saved,
+            // attachments (batch 1b): downloads, and the links pictures wait for.
+            Topic::FileSaves,
+            Topic::Downloads,
         ];
         if let Some(ws) = args.workspace {
             topics.extend([Topic::Channels(ws), Topic::Access(ws)]);

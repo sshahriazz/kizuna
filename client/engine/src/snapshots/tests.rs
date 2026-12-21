@@ -9,6 +9,8 @@ use kizuna_client_core::backend::{
     WorkspaceCategory, WorkspaceChannels, WorkspaceKind, WorkspaceVisibility,
 };
 
+use kizuna_client_core::backend::media::{FilePreview, FileState, MediaFile};
+
 use super::record::{Part, bytes, key, part_of};
 use super::{body, directory, dms, message};
 
@@ -124,6 +126,33 @@ fn full_message(seq: u64) -> ChatMessage {
         title: "A".into(),
         description: "About A".into(),
     }];
+    let file = |n: u8, name: &str, content_type: &str| MediaFile {
+        id: id(n),
+        channel: Some(id(1)),
+        state: FileState::Ready,
+        filename: name.into(),
+        content_type: content_type.into(),
+        size_bytes: 2_400_000,
+        width: 0,
+        height: 0,
+        duration_ms: 0,
+        blurhash: String::new(),
+        preview: None,
+        preview_of: None,
+        picture: None,
+    };
+    let mut photo = file(10, "cat.jpg", "image/jpeg");
+    (photo.width, photo.height) = (4032, 3024);
+    photo.blurhash = "LEHV6nWB2yk8pyo0adR*.7kCMdnj".into();
+    photo.preview = Some(FilePreview {
+        id: id(11),
+        content_type: "image/jpeg".into(),
+        width: 640,
+        height: 480,
+    });
+    let mut clip = file(12, "", "video/mp4");
+    clip.duration_ms = 83_000;
+    m.attachments = vec![photo, clip, file(13, "notes.pdf", "application/pdf")];
     m
 }
 

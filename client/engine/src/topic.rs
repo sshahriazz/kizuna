@@ -115,6 +115,9 @@ pub enum Topic {
     /// The download links given and the files refused
     /// ([`crate::Engine::downloads`]).
     Downloads,
+    /// The files downloaded to this device, with their progress and
+    /// failures ([`crate::Engine::file_saves`], C24).
+    FileSaves,
     /// One channel's files, with loading and failure
     /// (`engine.channel_files().files(channel)`).
     ChannelFiles(ChannelId),

@@ -2,6 +2,7 @@
 //! them.
 
 use super::body::Body;
+use super::media::MediaFile;
 use super::messaging::{LinkCard, ReactionCount, ThreadSummary};
 use super::{ChannelId, CustomStatus, IdempotencyKey, MessageId, PersonId, RoleId, WorkspaceId};
 
@@ -89,6 +90,14 @@ pub struct ChatMessage {
     pub pinned: bool,
     /// Cards for its first links (11.3).
     pub link_cards: Vec<LinkCard>,
+    /// The files sent with it (11.1, the wire's `Message.attachments`), in
+    /// the order they were attached: each [`FileState::Ready`] in the
+    /// message's channel, with its preview (11.2) if its sender's app made
+    /// one. One whose name can't be opened just now has an empty
+    /// `filename`.
+    ///
+    /// [`FileState::Ready`]: super::media::FileState::Ready
+    pub attachments: Vec<MediaFile>,
     /// The idempotency key of your send that wrote it, on your own copies
     /// only (pushed, and in pages and resyncs, while the server keeps the
     /// key): the outbox knows its send landed by it (O7). `None` on
@@ -99,7 +108,7 @@ pub struct ChatMessage {
 impl ChatMessage {
     /// Message `id` at `seq` of `channel_id` by `author_id`, saying `kind`
     /// at `created_at_ms`: not a reply, mentioning nobody, with no
-    /// reactions, thread, pin, link cards or send key, never edited.
+    /// reactions, thread, pin, link cards, files or send key, never edited.
     #[must_use]
     pub fn new(
         channel_id: ChannelId,
@@ -124,6 +133,7 @@ impl ChatMessage {
             from_thread: None,
             pinned: false,
             link_cards: Vec::new(),
+            attachments: Vec::new(),
             send_key: None,
         }
     }
@@ -154,14 +164,15 @@ impl ChatMessage {
         }
     }
 
-    /// Emptied to a tombstone (7.1): its words, mentions, reactions, pin
-    /// and cards gone; its place, author, time and reply kept.
+    /// Emptied to a tombstone (7.1): its words, mentions, reactions, pin,
+    /// cards and files gone; its place, author, time and reply kept.
     pub fn delete(&mut self) {
         self.kind = MessageKind::Deleted;
         self.mentions = Mentions::default();
         self.reactions.clear();
         self.pinned = false;
         self.link_cards.clear();
+        self.attachments.clear();
     }
 
     /// `emoji`'s count on it is `count` now (0: gone), and whether the
@@ -321,10 +332,26 @@ mod tests {
         assert_eq!(m.reactions.len(), 1, "0 takes it off; nothing new at 0");
         m.pinned = true;
         m.reply_to = Some(Id::from_u128(9));
+        m.attachments.push(crate::backend::media::MediaFile {
+            id: Id::from_u128(10),
+            channel: Some(m.channel_id),
+            state: crate::backend::media::FileState::Ready,
+            filename: "cat.png".into(),
+            content_type: "image/png".into(),
+            size_bytes: 1,
+            width: 1,
+            height: 1,
+            duration_ms: 0,
+            blurhash: String::new(),
+            preview: None,
+            preview_of: None,
+            picture: None,
+        });
         m.delete();
         assert_eq!(m.kind, MessageKind::Deleted);
         assert_eq!(m.text(), None);
         assert!(m.reactions.is_empty() && !m.pinned);
+        assert!(m.attachments.is_empty(), "its files go with its words");
         assert_eq!(m.reply_to, Some(Id::from_u128(9)), "the reply is kept");
     }
 }

@@ -38,6 +38,7 @@
 mod body;
 mod directory;
 mod dms;
+mod files;
 mod message;
 mod record;
 mod write;

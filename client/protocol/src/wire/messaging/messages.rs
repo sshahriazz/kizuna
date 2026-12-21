@@ -1,9 +1,11 @@
 //! Messages themselves on the wire: a message as the app keeps it (6.1,
-//! with its reply, mentions, reactions, edit, thread, pin and cards:
-//! 7.x, 9.3, 11.3; on your own, your send's key: O7), a channel's head,
+//! with its reply, mentions, reactions, edit, thread, pin, cards and
+//! files: 7.x, 9.3, 11.1 to 11.3; on your own, your send's key: O7), a
+//! channel's head,
 //! a thread's summary, sending (with a reply, a thread's copy, a forum
 //! post or files), history pages (6.2) and resync's deltas (2.4).
 
+use kizuna_client_core::backend::media::{FilePreview, FileState, MediaFile};
 use kizuna_client_core::backend::{
     ChannelCursor, ChannelDelta, ChannelDeltas, ChannelHead, ChannelId, ChatMessage, Formatted,
     History, HistoryAnchor, IdError, IdempotencyKey, LinkCard, LinkCards, Mentions, MessageKind,
@@ -175,6 +177,8 @@ pub(super) fn chat_message(m: messaging::ChatMessage) -> Result<Option<ChatMessa
     message.from_thread = maybe_id(&m.sent_from_thread_id)?;
     message.pinned = m.pinned;
     message.link_cards = m.link_cards.into_iter().map(link_card).collect();
+    // Its files (11.1), sent in its channel and so ready there.
+    message.attachments = all(m.attachments, |a| attachment(channel_id, a))?;
     // On your own copies only (O7); one of another length is no key.
     message.send_key = <[u8; 16]>::try_from(m.idempotency_key.as_slice())
         .ok()
@@ -221,6 +225,36 @@ pub(super) fn thread_start(t: &threads::ThreadStarted) -> Result<ThreadStart, Id
         message: id(&t.message_id)?,
         thread: id(&t.thread_id)?,
         seq: t.seq,
+    })
+}
+
+/// A file on a message in `channel` (11.1), as the app keeps any file:
+/// ready (only a ready file is sent), with its preview if it has one
+/// (11.2). A bad id, its own or its preview's, is an error.
+fn attachment(channel: ChannelId, a: messaging::Attachment) -> Result<MediaFile, IdError> {
+    let preview = match a.preview {
+        Some(p) => Some(FilePreview {
+            id: id(&p.id)?,
+            content_type: p.content_type,
+            width: p.width,
+            height: p.height,
+        }),
+        None => None,
+    };
+    Ok(MediaFile {
+        id: id(&a.id)?,
+        channel: Some(channel),
+        state: FileState::Ready,
+        filename: a.filename,
+        content_type: a.content_type,
+        size_bytes: a.size_bytes,
+        width: a.width,
+        height: a.height,
+        duration_ms: a.duration_ms,
+        blurhash: a.blurhash,
+        preview,
+        preview_of: None,
+        picture: None,
     })
 }
 

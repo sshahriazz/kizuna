@@ -11,6 +11,7 @@ use kizuna_client_core::backend::{
 use kizuna_client_engine::Engine;
 use kizuna_client_store::{Messages, People, Saved};
 
+use super::attachments::Stores;
 use super::dates::Calendar;
 use super::{ChannelArgs, Face, MentionName, words};
 use crate::body::Mention;
@@ -24,6 +25,9 @@ pub(super) struct Context<'e> {
     pub messages: &'e Messages,
     /// Your saved messages, as this device knows them (the saved mark).
     saved: &'e Saved,
+    /// What a message's files are drawn from: the files sent from here,
+    /// the download links, and the downloads to this device.
+    pub files: Stores<'e>,
     /// You (`None`: nobody yet): your rows, your reactions, your pings.
     pub me: Option<PersonId>,
     /// You may react here: an add chip, and others' chips toggle.
@@ -86,6 +90,11 @@ impl<'e> Context<'e> {
             people: engine.people(),
             messages,
             saved: engine.saved(),
+            files: Stores {
+                uploads: engine.uploads(),
+                downloads: engine.downloads(),
+                saves: engine.file_saves(),
+            },
             me,
             may_react,
             may_post,

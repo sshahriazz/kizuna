@@ -65,10 +65,32 @@ impl Downloads {
             .map(|g| g.path.as_str())
     }
 
+    /// Whether anything is known of `file`'s link: one was given (good or
+    /// not now), or the file was refused. Until then a picture of it waits
+    /// for its link before it is read.
+    #[must_use]
+    pub fn known(&self, file: AttachmentId) -> bool {
+        self.links.contains_key(&file) || self.refused.contains(&file)
+    }
+
     /// The person may not read `file` (or it isn't ready).
     #[must_use]
     pub fn refused(&self, file: AttachmentId) -> bool {
         self.refused.contains(&file)
+    }
+
+    /// Every link good at `now`, by file (for the host's readers off the
+    /// UI thread).
+    pub fn good(&self, now: Moment) -> impl Iterator<Item = (AttachmentId, &str)> {
+        self.links
+            .iter()
+            .filter(move |(_, g)| now < g.until)
+            .map(|(file, g)| (*file, g.path.as_str()))
+    }
+
+    /// Every file refused.
+    pub fn refused_files(&self) -> impl Iterator<Item = AttachmentId> + '_ {
+        self.refused.iter().copied()
     }
 
     /// A link for `file` is on its way.
@@ -183,6 +205,9 @@ mod tests {
         assert_eq!(d.link(id("cat"), at(1)), Some(cat.as_str()));
         assert!(d.refused(id("dog")) && d.link(id("dog"), at(1)).is_none());
         assert!(d.to_ask(&shown, at(1)).is_empty());
+        let good: Vec<_> = d.good(at(1)).collect();
+        assert_eq!(good, [(id("cat"), cat.as_str())]);
+        assert_eq!(d.refused_files().collect::<Vec<_>>(), [id("dog")]);
         // Good until its life less the margin, from when it was asked.
         let end = at(u64::try_from(limits::DOWNLOAD_TOKEN_MS - LINK_MARGIN_MS).unwrap_or(0));
         assert!(d.link(id("cat"), end - Duration::from_millis(1)).is_some());

@@ -25,7 +25,8 @@ use kizuna_client_core::backend::{
     WorkspaceChange,
 };
 use kizuna_client_store::{
-    ChannelFiles, Downloads, UploadFor, UploadId, UploadState, UploadStep, Uploads,
+    ChannelFiles, Downloads, FileSaves, SaveFailure, UploadFor, UploadId, UploadState, UploadStep,
+    Uploads,
 };
 
 use crate::{Effect, Engine, Outcome, Topic, requests};
@@ -79,6 +80,27 @@ pub enum MediaIntent {
     /// The host's read of `file` with its link was turned away: asked for
     /// again once.
     DownloadFailed { file: AttachmentId },
+    /// Download `file` (`filename`, `size_bytes`, as its message shows it)
+    /// to this device ([`crate::Engine::file_saves`]): once it has a link,
+    /// the host writes it ([`Effect::SaveFile`]). Nothing while it is on
+    /// its way already.
+    SaveFile {
+        file: AttachmentId,
+        filename: String,
+        size_bytes: u64,
+    },
+    /// The host has written `got` bytes of `file`. Said every so often (a
+    /// few times a second at most).
+    SaveProgress { file: AttachmentId, got: u64 },
+    /// The host finished writing `file`: the path it wrote, or why not
+    /// (not found: its link was turned away, asked for again once).
+    SaveFinished {
+        file: AttachmentId,
+        result: Result<String, SaveFailure>,
+    },
+    /// Forget `file`'s download (its note dismissed); one still going is
+    /// stopped.
+    ForgetSave { file: AttachmentId },
     /// `channel`'s files of `kind` (the details panel's Files), newest
     /// first; fetched again on every signed-in connection not resumed.
     FetchChannelFiles { channel: ChannelId, kind: FileKind },
@@ -98,8 +120,10 @@ pub struct MadePreview {
 #[derive(Debug, Default)]
 pub(crate) struct Media {
     uploads: Uploads,
-    downloads: Downloads,
+    pub(crate) downloads: Downloads,
     files: ChannelFiles,
+    /// The files downloaded to this device (`file_saves`).
+    pub(crate) saves: FileSaves,
 }
 
 impl Media {
@@ -185,6 +209,17 @@ impl Engine {
                 }
                 crate::done(changed)
             }
+            I::SaveFile {
+                file,
+                filename,
+                size_bytes,
+            } => self.save_file(file, filename, size_bytes, now),
+            I::SaveProgress { file, got } => {
+                let changed = self.media.saves.progress(file, got);
+                self.saves_changed(changed)
+            }
+            I::SaveFinished { file, result } => self.save_finished(file, result, now),
+            I::ForgetSave { file } => self.forget_save(file),
             I::FetchChannelFiles { channel, kind } => {
                 let query = ChannelFilesQuery::first(channel, kind);
                 Outcome::Sent(self.fetch_channel_files(&query, now))
@@ -278,7 +313,7 @@ impl Engine {
     }
 
     /// Asks links for the `files` shown that need one.
-    fn show_files(&mut self, files: &[AttachmentId], now: Moment) -> Outcome {
+    pub(crate) fn show_files(&mut self, files: &[AttachmentId], now: Moment) -> Outcome {
         let batches = self.media.downloads.to_ask(files, now);
         if batches.is_empty() {
             return Outcome::Unchanged;
@@ -413,6 +448,7 @@ impl Engine {
         self.uploads_changed(changed, steps, now);
         if self.media.downloads.replied(id, result) {
             self.topics.mark(Topic::Downloads);
+            self.saves_go(false, now);
         }
         if let Some(channel) = self.media.files.replied(id, result) {
             self.topics.mark(Topic::ChannelFiles(channel));
@@ -443,6 +479,7 @@ impl Engine {
             self.media.downloads.clear();
             self.topics.mark(Topic::Downloads);
         }
+        self.forget_saves();
         for channel in self.media.files.clear() {
             self.topics.mark(Topic::ChannelFiles(channel));
         }

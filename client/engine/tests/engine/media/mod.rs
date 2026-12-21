@@ -18,6 +18,7 @@ use kizuna_client_store::{UploadId, UploadState};
 use crate::support::*;
 
 mod files;
+mod saves;
 mod sending;
 
 fn media(intent: MediaIntent) -> Intent {

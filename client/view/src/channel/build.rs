@@ -1,12 +1,13 @@
 //! The rows themselves, made from their sources (only for the rows in the
 //! window), each with what screen readers hear for it (docs/04 §11.3:
-//! author, time, content, edited, state, reactions, thread).
+//! author, time, content, edited, state, files, reactions, thread).
 
 use std::sync::Arc;
 
 use kizuna_client_core::backend::{ChatMessage, MessageKind};
 use kizuna_client_store::{Delivery, Outgoing};
 
+use super::attachments;
 use super::context::Context;
 use super::parts::{
     add_reaction, line_of, mentions_in, reactions, reply_quote, sentence, system, thread_line,
@@ -124,7 +125,7 @@ fn message_with(
         edited,
         reply: m.reply_to.map(|to| reply_quote(to, cx)),
         link_cards: m.link_cards.clone(),
-        attachments: Vec::new(),
+        attachments: attachments::views(&m.attachments, cx.files),
         reactions: reactions(&m.reactions, cx),
         thread: if with_thread {
             thread_line(m.id, cx)
@@ -175,7 +176,8 @@ fn local(o: &Outgoing, first: bool, cx: &Context<'_>) -> MessageRow {
         edited: None,
         reply: o.options.reply_to.map(|to| reply_quote(to, cx)),
         link_cards: Vec::new(),
-        attachments: Vec::new(),
+        // Your files as sent from here (those this run remembers).
+        attachments: attachments::views(&local_files(o, cx), cx.files),
         reactions: None,
         thread: None,
         from_thread: None,
@@ -190,6 +192,21 @@ fn local(o: &Outgoing, first: bool, cx: &Context<'_>) -> MessageRow {
     };
     row.a11y_label = label(&row, &spoken);
     row
+}
+
+/// The files of your message `o` on its way: those this run sent from
+/// here, in order (a send kept from an earlier run shows its files once
+/// the server has it).
+pub(super) fn local_files(
+    o: &Outgoing,
+    cx: &Context<'_>,
+) -> Vec<kizuna_client_core::backend::MediaFile> {
+    o.options
+        .files
+        .iter()
+        .filter_map(|f| cx.files.uploads.sent_file(*f))
+        .map(|s| s.file.clone())
+        .collect()
 }
 
 /// What screen readers hear for a message row (§11.3), each item whole on
@@ -233,6 +250,8 @@ fn label(row: &MessageRow, spoken: &str) -> String {
         })
         .collect();
     parts.extend(cards.iter().map(String::as_str));
+    let files = attachments::spoken(&row.attachments);
+    parts.push(&files);
     if let Some(state) = row.state.spoken() {
         parts.push(state);
     }

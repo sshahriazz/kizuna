@@ -23,7 +23,7 @@ use crate::{ActiveTheme as _, Theme};
 type Rgb = [u8; 3];
 
 /// A scene's colours: the sky from top to horizon, the sun, the far and near hills.
-struct Palette {
+pub(super) struct Palette {
     top: Rgb,
     horizon: Rgb,
     sun: Rgb,
@@ -32,7 +32,7 @@ struct Palette {
 }
 
 /// Morning over green hills.
-const MEADOW: Palette = Palette {
+pub(super) const MEADOW: Palette = Palette {
     top: [86, 140, 214],
     horizon: [206, 226, 240],
     sun: [255, 236, 170],
@@ -41,7 +41,7 @@ const MEADOW: Palette = Palette {
 };
 
 /// Dusk over dark ridges.
-const DUSK: Palette = Palette {
+pub(super) const DUSK: Palette = Palette {
     top: [52, 46, 110],
     horizon: [238, 140, 110],
     sun: [255, 210, 140],
@@ -50,7 +50,7 @@ const DUSK: Palette = Palette {
 };
 
 /// Noon over the sea.
-const COAST: Palette = Palette {
+pub(super) const COAST: Palette = Palette {
     top: [60, 150, 220],
     horizon: [190, 230, 246],
     sun: [255, 250, 220],
@@ -59,7 +59,7 @@ const COAST: Palette = Palette {
 };
 
 /// Pale snow, a picture as light as the page (the hairline keeps its edge).
-const SNOW: Palette = Palette {
+pub(super) const SNOW: Palette = Palette {
     top: [226, 234, 242],
     horizon: [248, 250, 252],
     sun: [255, 255, 255],
@@ -114,12 +114,21 @@ fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
 }
 
 /// A drawn scene, filed under `key`.
-fn drawn(key: &'static str, width: u32, height: u32, palette: &'static Palette) -> MediaSource {
+pub(super) fn drawn(
+    key: &'static str,
+    width: u32,
+    height: u32,
+    palette: &'static Palette,
+) -> MediaSource {
     MediaSource::fetch(key, move || Ok(scene(width, height, palette)))
 }
 
 /// `element` above `caption`.
-fn captioned(element: impl gpui::IntoElement, caption: &'static str, theme: &Theme) -> AnyElement {
+pub(super) fn captioned(
+    element: impl gpui::IntoElement,
+    caption: &'static str,
+    theme: &Theme,
+) -> AnyElement {
     div()
         .flex()
         .flex_col()

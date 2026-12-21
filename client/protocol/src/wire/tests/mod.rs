@@ -7,6 +7,7 @@ use kizuna_contract_envelope::Frame;
 use kizuna_contract_envelope::v1::reply;
 
 mod access;
+mod attachments;
 mod audit;
 mod channel_settings;
 mod compliance;

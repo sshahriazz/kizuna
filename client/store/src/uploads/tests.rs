@@ -83,6 +83,12 @@ fn a_file_is_begun_streamed_ready_and_sent() {
     assert!(u.ready_files(id("random")).is_empty());
     assert!(u.sent(&[id("cat")]).is_empty());
     assert!(u.list().is_empty());
+    // Remembered for the run, with where its bytes are here.
+    let sent = u.sent_file(id("cat")).expect("remembered");
+    assert_eq!(
+        (&sent.file, sent.source.as_str()),
+        (&file("cat"), "/tmp/cat")
+    );
     // An answer for nothing on the list changes nothing.
     assert!(u.replied(9, &begun("dog"), at(6)).is_empty());
 }
@@ -291,4 +297,19 @@ fn a_picture_the_server_wont_use_is_kept_to_try_again() {
     u.use_replied(first, &Err(refused));
     u.add(UploadFor::Picture(icon), "/p.png".into(), "icon".into(), 10);
     assert_eq!(u.unused(icon), None);
+}
+
+#[test]
+fn only_the_last_files_sent_are_remembered() {
+    let mut u = Uploads::default();
+    for n in 0..=SENT_KEPT {
+        let name = format!("f{n}");
+        let up = sending(&mut u, &name, n as CommandId + 1);
+        u.finished(up, Ok(file(&name)), at(1));
+        u.sent(&[id(&name)]);
+    }
+    assert!(u.sent_file(id("f0")).is_none(), "the oldest went");
+    assert!(u.sent_file(id(&format!("f{SENT_KEPT}"))).is_some());
+    u.clear();
+    assert!(u.sent_file(id(&format!("f{SENT_KEPT}"))).is_none());
 }

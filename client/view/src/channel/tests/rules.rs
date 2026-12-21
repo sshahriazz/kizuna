@@ -76,8 +76,8 @@ fn a_workspace_channel_reads_its_names_and_access_too() {
     let topics = ChannelModel::topics(&chat.engine, &chat.args);
     assert_eq!(
         topics.len(),
-        5,
-        "messages, people, read states, connection, saved"
+        7,
+        "messages, people, read states, connection, saved, file saves, downloads"
     );
     chat.named();
     let topics = ChannelModel::topics(&chat.engine, &chat.args);

@@ -1,0 +1,268 @@
+//! A message's images (docs/04 §9.6 "Attachments"): one alone at its own shape within
+//! `size-attachment-max` square; several in a grid of two columns `space-1` apart, square
+//! cells covering them, the last of an odd count spanning both, only the grid's outer corners
+//! rounded (`radius-md`, §4). Every box is sized before its picture loads (from the shape the
+//! message says), so the list never jumps.
+//!
+//! Each image is a picture (skeleton or BlurHash while it loads, the failed well with "Try
+//! again"), with a `line-edge` hairline in `border-subtle`; hovered, level 2 and
+//! `border-strong` (§4.1). Its download button sits at its top-right corner, see-through until
+//! the image is hovered or the button has focus, and shown while a download is under way, done
+//! or failed; while one is under way a bar runs along the image's bottom.
+
+use std::sync::Arc;
+
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
+    AnyElement, App, Corners, ElementId, InteractiveElement as _, IntoElement, ParentElement as _,
+    Pixels, RenderOnce, SharedString, Size, Styled, Window, div, px, size,
+};
+
+use super::attachment::{OnSave, SaveLook, SaveWords, end_button, part_id, tab_stop};
+use super::picture::picture;
+use super::source::{Fit, MediaSource, fit_within};
+use crate::ActiveTheme as _;
+use crate::button::IconButtonSize;
+use crate::status::progress_bar;
+use crate::theme::Elevation;
+
+/// The hover group of one image.
+const GROUP: &str = "attachment-image";
+
+/// One image of a grid.
+pub struct GridImage {
+    /// Where its bytes are.
+    pub source: MediaSource,
+    /// What stands in while it loads (its BlurHash).
+    pub stand_in: Option<MediaSource>,
+    /// Not to be read yet (its download link isn't known): drawn loading.
+    pub waiting: bool,
+    /// Its shape in pixels, upright.
+    pub width: u32,
+    pub height: u32,
+    /// What screen readers hear for it ("Image, beach.jpg, JPEG · 2.4 MB").
+    pub label: SharedString,
+    /// How its download stands, its controls' words, and what they do.
+    pub look: SaveLook,
+    pub words: SaveWords,
+    pub on_save: OnSave,
+    /// Also done when its picture is tried again.
+    pub on_retry: Option<crate::message::OnPress>,
+}
+
+/// A message's images. Build it with [`image_grid`].
+#[derive(IntoElement)]
+pub struct ImageGrid {
+    id: ElementId,
+    images: Vec<GridImage>,
+}
+
+/// The grid of `images`, element `id`.
+#[must_use]
+pub const fn image_grid(id: ElementId, images: Vec<GridImage>) -> ImageGrid {
+    ImageGrid { id, images }
+}
+
+/// Where cell `i` of `count` sits: its column (0, 1) and whether it spans both, and its row.
+const fn place(i: usize, count: usize) -> (usize, bool, usize) {
+    let spans = count % 2 == 1 && i == count - 1 && count > 1;
+    (i % 2, spans, i / 2)
+}
+
+/// The corners cell `i` of `count` rounds by `r` (only the grid's outer ones).
+#[must_use]
+pub fn cell_corners(i: usize, count: usize, r: Pixels) -> Corners<Pixels> {
+    if count <= 1 {
+        return Corners::all(r);
+    }
+    let (col, spans, row) = place(i, count);
+    let last_row = (count - 1) / 2;
+    let left = col == 0 || spans;
+    let right = col == 1 || spans;
+    let pick = |on: bool| if on { r } else { px(0.) };
+    Corners {
+        top_left: pick(row == 0 && left),
+        top_right: pick(row == 0 && right),
+        bottom_left: pick(row == last_row && left),
+        bottom_right: pick(row == last_row && right),
+    }
+}
+
+/// The box of cell `i` of `count` images in a grid `max` wide with `gap` between cells; one
+/// alone takes its own `shape` within `max` square.
+#[must_use]
+pub fn cell_size(
+    i: usize,
+    count: usize,
+    shape: (u32, u32),
+    max: Pixels,
+    gap: Pixels,
+) -> Size<Pixels> {
+    if count <= 1 {
+        return fit_within(shape, size(max, max));
+    }
+    let side = (max - gap) / 2.;
+    let (_, spans, _) = place(i, count);
+    if spans {
+        size(max, side)
+    } else {
+        size(side, side)
+    }
+}
+
+/// `el` with `corners`.
+fn rounded<E: Styled>(el: E, corners: Corners<Pixels>) -> E {
+    el.rounded_tl(corners.top_left)
+        .rounded_tr(corners.top_right)
+        .rounded_br(corners.bottom_right)
+        .rounded_bl(corners.bottom_left)
+}
+
+impl RenderOnce for ImageGrid {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = Arc::clone(cx.theme());
+        let (c, s) = (&theme.colors, &theme.space);
+        let count = self.images.len();
+        let (max, gap) = (theme.size.attachment_max, s.s1);
+        let lifted = theme.elevation(Elevation::Lifted).to_vec();
+        let strong = c.border_strong;
+        let edge_width = theme.line.edge;
+        let mut cells: Vec<AnyElement> = Vec::with_capacity(count);
+        for (i, image) in self.images.into_iter().enumerate() {
+            let id = ElementId::NamedInteger(SharedString::new_static("image"), i as u64);
+            let corners = cell_corners(i, count, theme.radius.md);
+            let box_size = cell_size(i, count, (image.width, image.height), max, gap);
+            let fit = if count <= 1 { Fit::Contain } else { Fit::Cover };
+            let on_retry = image.on_retry.clone();
+            let pic = picture("picture", &image.source, box_size)
+                .fit(fit)
+                .corners(corners)
+                .hairline()
+                .label(image.label)
+                .stand_in(image.stand_in)
+                .waiting(image.waiting)
+                .when_some(on_retry, |p, f| p.on_retry(move |w, cx| f(w, cx)));
+            let focused = tab_stop(&part_id(&id, "save"), window, cx).is_focused(window);
+            let shown = focused || !matches!(image.look, SaveLook::Idle);
+            let button = end_button(
+                &id,
+                &image.look,
+                &image.words,
+                &image.on_save,
+                IconButtonSize::Tool,
+                window,
+                cx,
+            );
+            let corner = div()
+                .absolute()
+                .top(s.s1)
+                .right(s.s1)
+                .rounded(theme.radius.md)
+                .bg(c.bg_raised)
+                .shadow(theme.elevation(Elevation::Sheet).to_vec())
+                // See-through, not hidden, at rest: still a Tab stop, shown as it takes focus.
+                .when(!shown, |d| d.opacity(0.))
+                .group_hover(GROUP, |st| st.opacity(1.))
+                .child(button);
+            let bar =
+                match &image.look {
+                    SaveLook::Saving { fraction, .. } => {
+                        Some(div().absolute().left(s.s2).right(s.s2).bottom(s.s2).child(
+                            progress_bar(
+                                part_id(&id, "bar"),
+                                image.words.progress.clone(),
+                                *fraction,
+                            ),
+                        ))
+                    }
+                    _ => None,
+                };
+            let edge = rounded(
+                // Drawn only under the pointer: over the picture's own hairline, it moves no
+                // layout (it is absolute).
+                div()
+                    .absolute()
+                    .inset_0()
+                    .group_hover(GROUP, move |st| st.border(edge_width).border_color(strong)),
+                corners,
+            );
+            let hover_shadow = lifted.clone();
+            let cell = rounded(
+                div()
+                    .id(id)
+                    .group(GROUP)
+                    .relative()
+                    .flex_none()
+                    .w(box_size.width)
+                    .h(box_size.height)
+                    .hover(move |st| st.shadow(hover_shadow.clone())),
+                corners,
+            )
+            .child(pic)
+            .child(edge)
+            .children(bar)
+            .child(corner);
+            cells.push(cell.into_any_element());
+        }
+        div()
+            .id(self.id)
+            .flex()
+            .flex_wrap()
+            .gap(gap)
+            .max_w(max)
+            .children(cells)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_grid_s_outer_corners_are_rounded() {
+        let r = px(8.);
+        let z = px(0.);
+        // Two: one row.
+        let a = cell_corners(0, 2, r);
+        let b = cell_corners(1, 2, r);
+        assert_eq!(
+            (a.top_left, a.top_right, a.bottom_left, a.bottom_right),
+            (r, z, r, z)
+        );
+        assert_eq!(
+            (b.top_left, b.top_right, b.bottom_left, b.bottom_right),
+            (z, r, z, r)
+        );
+        // Three: the last spans the bottom row.
+        let last = cell_corners(2, 3, r);
+        assert_eq!((last.top_left, last.top_right), (z, z));
+        assert_eq!((last.bottom_left, last.bottom_right), (r, r));
+        let first = cell_corners(0, 3, r);
+        assert_eq!(first.bottom_left, z);
+        // Four: the middle has none.
+        assert_eq!(cell_corners(1, 4, r).bottom_right, z);
+        assert_eq!(cell_corners(3, 4, r).bottom_right, r);
+        assert_eq!(cell_corners(0, 1, r), Corners::all(r));
+    }
+
+    #[test]
+    fn boxes_are_sized_before_anything_loads() {
+        let (max, gap) = (px(360.), px(4.));
+        assert_eq!(
+            cell_size(0, 1, (1200, 600), max, gap),
+            size(px(360.), px(180.))
+        );
+        assert_eq!(
+            cell_size(0, 1, (100, 50), max, gap),
+            size(px(100.), px(50.))
+        );
+        assert_eq!(
+            cell_size(0, 2, (1200, 600), max, gap),
+            size(px(178.), px(178.))
+        );
+        assert_eq!(
+            cell_size(2, 3, (10, 10), max, gap),
+            size(px(360.), px(178.))
+        );
+    }
+}

@@ -3,7 +3,8 @@
 //! - **Tile:** `bg-sunken`, `border-subtle` at `line-edge`, `radius-md`, padding `space-2`,
 //!   `space-2` between its parts; no wider than an attachment (`size-attachment-max`).
 //! - **Preview:** an icon tile at `size-control-sm`, `file` or `photo` in `info-text` on
-//!   `info-bg`.
+//!   `info-bg`; for a picture, the picture itself covering the same box (`radius-sm`), its
+//!   skeleton while it decodes, the `photo` tile if it can't be read.
 //! - **Name and size:** the name in `small` `text-primary`, cut in the middle (§3.5); under it
 //!   the caller's detail ("1.2 of 4.8 MB", "PDF · 2.4 MB") in `caption` `text-muted`, tabular.
 //! - **Progress:** a progress bar along the tile's bottom while uploading, set for the sunken
@@ -30,6 +31,7 @@ use crate::badge::{TileSize, icon_tile};
 use crate::button::{IconButtonSize, icon_button};
 use crate::icon::{Icon, IconColor, IconSize, icon};
 use crate::link::link;
+use crate::media::{MediaSource, picture};
 use crate::status::progress_bar;
 use crate::theme::Tone;
 use crate::traits::Clickable as _;
@@ -50,6 +52,7 @@ pub struct UploadTile {
     name: SharedString,
     detail: SharedString,
     image: bool,
+    picture: Option<MediaSource>,
     /// On its way (or where it stopped): how far (0–1), and the bar's name.
     bar: Option<(f32, SharedString)>,
     failed: Option<Failed>,
@@ -69,6 +72,7 @@ pub fn upload_tile(
         name: name.into(),
         detail: detail.into(),
         image: false,
+        picture: None,
         bar: None,
         failed: None,
         remove: None,
@@ -81,6 +85,13 @@ impl UploadTile {
     #[must_use]
     pub const fn image(mut self, image: bool) -> Self {
         self.image = image;
+        self
+    }
+
+    /// A picture's own pixels in place of its `photo` tile.
+    #[must_use]
+    pub fn picture(mut self, picture: Option<MediaSource>) -> Self {
+        self.picture = picture;
         self
     }
 
@@ -137,9 +148,19 @@ impl RenderOnce for UploadTile {
             .a11y_label
             .unwrap_or_else(|| SharedString::from(format!("{}, {}", self.name, self.detail)));
         let failed = self.failed.is_some();
-        let preview = icon_tile(if self.image { Icon::Photo } else { Icon::File })
+        let tile = icon_tile(if self.image { Icon::Photo } else { Icon::File })
             .tone(Tone::Info)
             .tile_size(TileSize::Small);
+        let preview = match &self.picture {
+            Some(source) => {
+                let side = TileSize::Small.of(&theme);
+                picture(part_id(&id, "picture"), source, gpui::size(side, side))
+                    .rounded(theme.radius.sm)
+                    .fallback(move |_, _| tile.into_any_element())
+                    .into_any_element()
+            }
+            None => tile.into_any_element(),
+        };
         let name = div()
             .min_w_0()
             .type_style(&t.small)

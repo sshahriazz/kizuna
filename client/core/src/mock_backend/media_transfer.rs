@@ -257,6 +257,16 @@ impl MockBackend {
         })
     }
 
+    /// `files` as a message carries them (11.1): each ready file, in the
+    /// order given, with its preview; one not kept is left out.
+    pub(super) fn attachments_of(&self, files: &[AttachmentId]) -> Vec<MediaFile> {
+        files
+            .iter()
+            .filter_map(|f| self.media.get(*f))
+            .map(|s| s.file.clone())
+            .collect()
+    }
+
     /// `files` (and their previews) went with `message`, written at
     /// `at_ms`: sent, so never again.
     pub(super) fn attach(&mut self, files: &[AttachmentId], message: MessageId, at_ms: i64) {

@@ -23,6 +23,7 @@ mod data_requests;
 mod dm_store;
 mod downloads;
 mod draft_store;
+mod file_saves;
 mod forum_store;
 mod held_store;
 mod invitations;
@@ -51,6 +52,7 @@ pub use data_requests::{DataRequests, ExportDownload};
 pub use dm_store::Dms;
 pub use downloads::Downloads;
 pub use draft_store::Drafts;
+pub use file_saves::{FileSave, FileSaves, SaveFailure, SaveState, What as SaveFinished};
 pub use forum_store::Forums;
 pub use held_store::HeldMessages;
 pub use invitations::Invitations;
@@ -72,7 +74,7 @@ pub use thread_lookup::ThreadLookups;
 pub use thread_store::Threads;
 pub use typing_store::{TypingLine, TypingNow};
 pub use uploads::{
-    BEGINS_MAX, Unused, Upload, UploadFor, UploadId, UploadState, UploadStep, Uploads,
+    BEGINS_MAX, SentFile, Unused, Upload, UploadFor, UploadId, UploadState, UploadStep, Uploads,
 };
 pub use workspaces::Workspaces;
 

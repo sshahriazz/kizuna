@@ -89,8 +89,11 @@ impl MockBackend {
             None => channel,
         };
         let kind = MessageKind::Text(body);
+        // The message carries its files as the server's does (11.1).
+        let attachments = self.attachments_of(&options.files);
         let message = self.post(target, place.workspace, kind, |m| {
             m.reply_to = options.reply_to;
+            m.attachments = attachments;
         });
         self.attach(&options.files, message.id, message.created_at_ms);
         // The mock person's copy names the send (O7).

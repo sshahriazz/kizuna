@@ -2,9 +2,11 @@
 //! decoded at full size (EXIF orientation applied, as GPUI's own loader does), cropped to the
 //! box's shape for [`Fit::Cover`], scaled down to the box in device pixels (never up: GPUI
 //! scales a small picture up when it draws it), and swapped to the BGRA GPUI draws. Only the
-//! scaled picture outlives the call. Animated GIF and WebP give their first frame. Nothing
-//! read or decoded is unbounded: no file read over [`READ_MAX`], no side over [`SIDE_MAX`], no
-//! canvas over [`CANVAS_BYTES_MAX`].
+//! scaled picture outlives the call. Animated GIF and WebP give their first frame, unless
+//! every frame is asked for ([`Want::animate`]): then each frame is composed, scaled the same
+//! way and kept with its delay, within [`FRAMES_MAX`] frames and [`ANIMATION_BYTES_MAX`] bytes
+//! (past either, the first frame only). Nothing read or decoded is unbounded: no file read over
+//! [`READ_MAX`], no side over [`SIDE_MAX`], no canvas over [`CANVAS_BYTES_MAX`].
 
 use std::io::Cursor;
 use std::sync::Arc;
@@ -65,9 +67,85 @@ pub(crate) struct Decoded {
     pub source: (u32, u32),
 }
 
+/// The most frames an animated picture keeps.
+pub(crate) const FRAMES_MAX: usize = 400;
+/// The most bytes of decoded pixels an animated picture's frames take, all told (48 MB).
+pub(crate) const ANIMATION_BYTES_MAX: usize = 48 * 1024 * 1024;
+
 /// Reads, decodes and scales `origin` for `want`. Runs on the background executor.
 pub(crate) fn run(origin: &Origin, want: Want) -> Result<Decoded, String> {
-    let rgba = pixels(origin)?;
+    if want.animate
+        && let Some(bytes) = encoded(origin)?
+    {
+        if let Some(decoded) = animation(&bytes, want) {
+            return Ok(decoded);
+        }
+        return still(decode(&bytes)?, want);
+    }
+    still(pixels(origin)?, want)
+}
+
+/// `origin`'s encoded bytes, read whole (`None`: the caller's loader gave pixels).
+fn encoded(origin: &Origin) -> Result<Option<Vec<u8>>, String> {
+    match origin {
+        Origin::Bytes(bytes) => Ok(Some(bytes.to_vec())),
+        Origin::File(path) => std::fs::read(path)
+            .map(Some)
+            .map_err(|e| format!("reading {}: {e}", path.to_string_lossy())),
+        Origin::Fetch(fetch) => match fetch()? {
+            Fetched::Encoded(bytes) => Ok(Some(bytes)),
+            Fetched::Pixels { .. } => Ok(None),
+        },
+    }
+}
+
+/// Every frame of an animated GIF or WebP in `bytes`, scaled for `want`; `None` for a still
+/// picture, one that doesn't decode as frames, or one past the frame budget.
+fn animation(bytes: &[u8], want: Want) -> Option<Decoded> {
+    use image::AnimationDecoder as _;
+    use image::codecs::gif::GifDecoder;
+    use image::codecs::webp::WebPDecoder;
+    let frames = match image::guess_format(bytes).ok()? {
+        image::ImageFormat::Gif => GifDecoder::new(Cursor::new(bytes)).ok()?.into_frames(),
+        image::ImageFormat::WebP => {
+            let decoder = WebPDecoder::new(Cursor::new(bytes)).ok()?;
+            if !decoder.has_animation() {
+                return None;
+            }
+            decoder.into_frames()
+        }
+        _ => return None,
+    };
+    let mut out = Vec::new();
+    let (mut total, mut source) = (0usize, (0, 0));
+    for frame in frames.take(FRAMES_MAX + 1) {
+        let frame = frame.ok()?;
+        let delay = frame.delay();
+        let rgba = frame.into_buffer();
+        source = rgba.dimensions();
+        let mut bgra = scale(rgba, want);
+        for pixel in bgra.as_chunks_mut::<4>().0 {
+            pixel.swap(0, 2);
+        }
+        let (w, h) = bgra.dimensions();
+        total += (w as usize) * (h as usize) * 4;
+        if out.len() >= FRAMES_MAX || total > ANIMATION_BYTES_MAX {
+            return None;
+        }
+        out.push(Frame::from_parts(bgra, 0, 0, delay));
+    }
+    if out.len() < 2 || source.0 == 0 || source.1 == 0 {
+        return None;
+    }
+    Some(Decoded {
+        image: Arc::new(RenderImage::new(out)),
+        bytes: total,
+        source,
+    })
+}
+
+/// `rgba` scaled for `want`, as one frame.
+fn still(rgba: RgbaImage, want: Want) -> Result<Decoded, String> {
     let source = rgba.dimensions();
     if source.0 == 0 || source.1 == 0 {
         return Err("the picture has no pixels".to_owned());

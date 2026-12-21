@@ -16,6 +16,7 @@ use kizuna_ui_kit::composer::{
     read_only_strip, save_button, upload_tile,
 };
 use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::media::MediaSource;
 use kizuna_ui_kit::prelude::ActiveTheme as _;
 use kizuna_ui_kit::press::{Politeness, live};
 use kizuna_ui_kit::shortcuts::actions::Dismiss;
@@ -55,6 +56,11 @@ impl ComposerView {
             tile.detail.clone(),
         )
         .image(tile.image)
+        .picture(tile.picture.as_ref().map(|path| {
+            MediaSource::file(std::sync::Arc::<std::path::Path>::from(
+                std::path::Path::new(path),
+            ))
+        }))
         .a11y_label(tile.a11y_label.clone())
         .on_remove(
             tile.remove_label.clone(),

@@ -12,6 +12,7 @@ use kizuna_client_core::backend::{
 use serde::{Deserialize, Serialize};
 
 use super::body::{self, BodyValue};
+use super::files::{self, FileValue};
 use super::record::{id, parse, parse_all};
 
 /// The most of each a kept page may hold: a page.
@@ -58,6 +59,8 @@ struct MessageValue {
     pinned: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     cards: Vec<CardValue>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    files: Vec<FileValue>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -152,6 +155,7 @@ fn message(m: &ChatMessage) -> MessageValue {
                 description: c.description.clone(),
             })
             .collect(),
+        files: m.attachments.iter().map(files::encode).collect(),
     }
 }
 
@@ -250,5 +254,10 @@ fn chat_message(channel: ChannelId, m: MessageValue) -> Result<ChatMessage, Stri
             description: c.description,
         })
         .collect();
+    out.attachments = m
+        .files
+        .into_iter()
+        .map(|f| files::decode(channel, f))
+        .collect::<Result<_, _>>()?;
     Ok(out)
 }

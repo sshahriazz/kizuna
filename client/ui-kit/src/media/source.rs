@@ -44,6 +44,8 @@ pub struct MediaSource {
     key: SharedString,
     pub(crate) origin: Origin,
     pub(crate) pool: Pool,
+    /// Every frame of an animated GIF or WebP is decoded (else its first).
+    pub(crate) animate: bool,
 }
 
 /// Which share of the cache's budget a picture counts against ([`super::Limits`]).
@@ -65,6 +67,7 @@ impl MediaSource {
             key: key.into(),
             origin: Origin::Bytes(bytes.into()),
             pool: Pool::Pictures,
+            animate: false,
         }
     }
 
@@ -76,6 +79,7 @@ impl MediaSource {
             key: format!("file:{}", path.to_string_lossy()).into(),
             origin: Origin::File(path),
             pool: Pool::Pictures,
+            animate: false,
         }
     }
 
@@ -91,7 +95,18 @@ impl MediaSource {
             key: key.into(),
             origin: Origin::Fetch(Arc::new(fetch)),
             pool: Pool::Pictures,
+            animate: false,
         }
+    }
+
+    /// The same source, playing if it is an animated GIF or WebP: every frame is decoded
+    /// (within a budget; past it, the first frame only), and the picture plays while it shows,
+    /// stopping under reduce motion and in a window not in front (GPUI's `img`). Its frames
+    /// count against the cache's budget.
+    #[must_use]
+    pub const fn animated(mut self) -> Self {
+        self.animate = true;
+        self
     }
 
     /// The same source counted in the emoji's share of the budget (the kit's emoji art).
@@ -146,12 +161,19 @@ pub(crate) struct Want {
     pub width: u32,
     pub height: u32,
     pub fit: Fit,
+    /// Every frame, for a picture that may play ([`MediaSource::animated`]).
+    pub animate: bool,
 }
 
 impl Want {
     #[cfg(test)]
     pub(crate) const fn new(width: u32, height: u32, fit: Fit) -> Self {
-        Self { width, height, fit }
+        Self {
+            width,
+            height,
+            fit,
+            animate: false,
+        }
     }
 }
 
@@ -171,6 +193,7 @@ pub(crate) fn want(size: Size<Pixels>, scale: f32, fit: Fit) -> Want {
         width: device(size.width),
         height: device(size.height),
         fit,
+        animate: false,
     }
 }
 

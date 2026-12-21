@@ -8,7 +8,7 @@
 //!   A picture that replaces its loading block fades in once (§7.3 row 20, instant under
 //!   reduce motion); one already decoded when it is first drawn shows at once.
 //! - **Loading:** K19's pulsing skeleton block (§9.8) in the picture's own corners, since it
-//!   stands in for the picture. An attachment's shows after `delay-pending` (§9.8's rule for
+//!   stands in for the picture; or, given one ([`Picture::stand_in`]), its BlurHash's colours. An attachment's shows after `delay-pending` (§9.8's rule for
 //!   skeletons; §9.10 says only "a skeleton block"), so a quick load never flashes it; an
 //!   avatar's shows at once ([`Picture::block_at_once`], §9.7). While another size of the same
 //!   picture is decoded (the window moved to another display), that one is drawn instead.
@@ -59,6 +59,7 @@ pub fn picture(id: impl Into<ElementId>, source: &MediaSource, size: Size<Pixels
         fallback: None,
         on_retry: None,
         held: false,
+        stand_in: None,
     }
 }
 
@@ -81,6 +82,7 @@ pub struct Picture {
     fallback: Option<Fallback>,
     on_retry: Option<OnRetry>,
     held: bool,
+    stand_in: Option<MediaSource>,
 }
 
 /// What a picture keeps between frames: whether it was last drawn loading, and its fade in.
@@ -154,6 +156,22 @@ impl Picture {
         self
     }
 
+    /// What shows in its box while it loads, in place of the skeleton block, once decoded: a
+    /// BlurHash's colours ([`super::blurhash::stand_in`]).
+    #[must_use]
+    pub fn stand_in(mut self, stand_in: Option<MediaSource>) -> Self {
+        self.stand_in = stand_in;
+        self
+    }
+
+    /// Not to be read yet (`waiting`): drawn loading (its stand-in, else the skeleton block)
+    /// and nothing asked of the cache, as an attachment waits for its download link.
+    #[must_use]
+    pub const fn waiting(mut self, waiting: bool) -> Self {
+        self.held |= waiting;
+        self
+    }
+
     /// Held loading, whatever the cache has (the Gallery).
     #[must_use]
     pub(crate) const fn held_loading(mut self) -> Self {
@@ -213,6 +231,17 @@ impl RenderOnce for Picture {
                 self.ready(frame.opacity(opacity), image, corners, &theme)
             }
             Shown::Loading { block } => {
+                let stood_in = self.stand_in.as_ref().and_then(|stand_in| {
+                    match store::request(stand_in, self.size, Fit::Cover, window, cx) {
+                        Shown::Ready(image) => Some(image),
+                        Shown::Loading { .. } | Shown::Failed => None,
+                    }
+                });
+                if let Some(image) = stood_in {
+                    let blur =
+                        rounded(img(image).size_full().object_fit(ObjectFit::Cover), corners);
+                    return named(frame.child(blur), self.label, Some(LOADING));
+                }
                 let frame = if block || self.at_once {
                     let id = self.child_id("block");
                     let corners = BlockCorners::Picture(corners);
@@ -240,8 +269,13 @@ impl Picture {
             Fit::Cover => ObjectFit::Cover,
             Fit::Contain => ObjectFit::Contain,
         };
+        // An id keeps an animated picture's frame between draws (GPUI's `img`).
+        let picture = img(image)
+            .size_full()
+            .object_fit(fit)
+            .id(self.child_id("img"));
         let frame = frame
-            .child(rounded(img(image).size_full().object_fit(fit), corners))
+            .child(rounded(picture, corners))
             .when(self.hairline, |f| {
                 f.child(rounded(
                     div()

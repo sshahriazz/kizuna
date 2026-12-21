@@ -443,6 +443,24 @@ fn a_send_carries_its_files_once() {
         panic!("the file is listed: {listed:?}")
     };
     assert_eq!((shown.file.id, shown.message), (notes, id));
+    // The message carries the file, as its row shows it.
+    let Ok(Reply::Messaging(MessagingReply::History(h))) = answer(
+        &mut b,
+        Command::Messaging(MessagingCommand::FetchHistory {
+            channel: general,
+            anchor: crate::backend::HistoryAnchor::Latest,
+            limit: 10,
+        }),
+    ) else {
+        panic!("a page")
+    };
+    let posted = h.messages.iter().find(|m| m.id == id).expect("posted");
+    let files: Vec<(AttachmentId, &str)> = posted
+        .attachments
+        .iter()
+        .map(|f| (f.id, f.filename.as_str()))
+        .collect();
+    assert_eq!(files, [(notes, "notes.txt")]);
     // Sent once; not uploaded yet; nobody's; too many; twice in one send.
     assert_eq!(
         send(&mut b, vec![notes]),

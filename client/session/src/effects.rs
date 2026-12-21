@@ -68,7 +68,11 @@ impl Session {
                 Topic::Inbox => SessionEvent::Inbox,
                 Topic::NotificationPrefs => SessionEvent::NotificationPrefs,
                 Topic::Uploads => SessionEvent::Uploads,
-                Topic::Downloads => SessionEvent::Downloads,
+                Topic::Downloads => {
+                    self.refresh_links(self.now(cx));
+                    SessionEvent::Downloads
+                }
+                Topic::FileSaves => SessionEvent::FileSaves,
                 Topic::ChannelFiles(channel) => SessionEvent::ChannelFiles { channel },
                 Topic::Access(workspace) => SessionEvent::Access { workspace },
                 Topic::AuditLog => SessionEvent::AuditLog,
@@ -149,6 +153,13 @@ impl Session {
                 size_bytes,
             } => self.start_upload(upload, source, ticket, size_bytes, cx),
             Effect::StopUpload { upload } => self.stop_upload(upload),
+            Effect::SaveFile {
+                file,
+                path,
+                filename,
+                size_bytes,
+            } => self.start_save(file, path, &filename, size_bytes, cx),
+            Effect::StopSave { file } => self.stop_save(file),
             Effect::DownloadExport {
                 request,
                 into,

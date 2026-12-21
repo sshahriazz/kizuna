@@ -53,8 +53,10 @@ mod feed;
 mod live;
 mod local;
 mod os;
+mod pictures;
 mod reads;
 mod render_count;
+mod saves;
 mod screen_state;
 mod transfers;
 mod views;
@@ -64,8 +66,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub use kizuna_client_store::{
-    Channels, Delivery, DeviceSessions, KEEP, LOCAL_PREFIX, LocalId, MessageKey, Messages,
-    NOT_SENT, Outgoing, Page, People, RECENT, Settings, Window, Workspaces,
+    Channels, Delivery, DeviceSessions, FileSave, FileSaves, KEEP, LOCAL_PREFIX, LocalId,
+    MessageKey, Messages, NOT_SENT, Outgoing, Page, People, RECENT, SaveFailure, SaveState,
+    Settings, Window, Workspaces,
 };
 
 pub use feed::{Feed, FeedOf, Retime};
@@ -75,9 +78,10 @@ use gpui::{
 /// The computer sleeping and waking, and a new network (C5.2).
 pub use kizuna_client_core::backend::Lifecycle;
 pub use kizuna_client_core::backend::invites::{InviteErrorCode, InvitePreview, Problem};
+pub use kizuna_client_core::backend::media::PreviewDraft;
 pub use kizuna_client_core::backend::{
-    Answered, ApiError, Backend, BackendError, Category, CategoryId, Channel, ChannelHead,
-    ChannelId, ChannelKind, ChannelList, ChannelRef, ChatMessage, Command, CommandId,
+    Answered, ApiError, AttachmentId, Backend, BackendError, Category, CategoryId, Channel,
+    ChannelHead, ChannelId, ChannelKind, ChannelList, ChannelRef, ChatMessage, Command, CommandId,
     ConversationCommand, ConversationReply, DeviceSession, DeviceSessionId, DirectoryCommand,
     DirectoryReply, ErrorCode, Event, History, HistoryAnchor, Id, IdError, IdentityCommand,
     IdentityReply, Invite, MessageId, MessageKind, MessagingCommand, MessagingReply, MockBackend,
@@ -90,8 +94,8 @@ pub use kizuna_client_core::invite_preview::PreviewFailure;
 pub use kizuna_client_core::time::Moment;
 pub use kizuna_client_core::vault::{MemoryVault, StoredSession, Vault};
 pub use kizuna_client_engine::{
-    Engine, Intent, MessagingIntent, Mode, Notice, Outcome, ReadStateIntent, Revision, Topic,
-    UpdateRequired, seconds,
+    Engine, Intent, MediaIntent, MessagingIntent, Mode, Notice, Outcome, ReadStateIntent, Revision,
+    Topic, UpdateRequired, seconds,
 };
 pub use kizuna_client_host_native::LiveBackend;
 use kizuna_client_host_native::clock::HostClock;
@@ -103,6 +107,7 @@ pub use live::{init_as_server, init_as_server_at, init_as_server_keeping};
 #[cfg(any(test, feature = "test-support"))]
 pub use local::memory::MemoryStores;
 pub use local::{LocalStores, OpenError, app_stores};
+pub use pictures::{FileReader, LINK_WAIT, ReadFailure};
 pub use render_count::{RenderCounts, rendered};
 pub use screen_state::{ScreenState, screen_state};
 pub use watch::{Observed, Watch, observe_topic};
@@ -208,6 +213,9 @@ pub enum SessionEvent {
     Uploads,
     /// Download links arrived or were refused: [`Session::downloads`].
     Downloads,
+    /// A file downloaded to this device went further, was saved, failed
+    /// or was forgotten: [`Session::file_saves`].
+    FileSaves,
     /// `channel`'s files changed (a page arrived or failed, or the list
     /// was forgotten): [`Session::channel_files`].
     ChannelFiles { channel: ChannelId },
@@ -279,6 +287,11 @@ pub struct Session {
     os: Option<os::Following>,
     /// The data exports downloading now (C25).
     exports: exports::Exports,
+    /// The files downloading to this device now (C24).
+    saves: saves::Saves,
+    /// The download links, for the readers of files shown
+    /// ([`Session::file_reader`]).
+    links: Arc<pictures::LinkBook>,
     /// Whose local database was last opened (or tried): wiped when the
     /// engine forgets them.
     local_person: Option<String>,
@@ -320,6 +333,8 @@ fn start(backend: Box<dyn Backend>, mode: Mode, host: Host, cx: &mut App) -> Ent
             transfers: transfers::Transfers::default(),
             os: None,
             exports: exports::Exports::default(),
+            saves: saves::Saves::default(),
+            links: Arc::default(),
             local_person: None,
             unkept: false,
             local_lost: false,

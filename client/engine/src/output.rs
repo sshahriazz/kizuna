@@ -71,6 +71,23 @@ pub enum Effect {
     StopUpload {
         upload: kizuna_client_store::UploadId,
     },
+    /// Download `file` (C24) to this device's Downloads folder as
+    /// `filename` (or a name like it not taken there): `GET` `path` (its
+    /// download link, with the token) on the server's address, streamed,
+    /// at most `size_bytes`, never all in memory, saying how far it got
+    /// and how it ended (`MediaIntent::SaveProgress`, `SaveFinished`). Its
+    /// `Debug` hides the link.
+    SaveFile {
+        file: kizuna_client_core::backend::AttachmentId,
+        path: LinkPath,
+        filename: String,
+        size_bytes: u64,
+    },
+    /// Stop downloading `file` (signed out): how it ends is no longer
+    /// wanted.
+    StopSave {
+        file: kizuna_client_core::backend::AttachmentId,
+    },
     /// Download ready export `request` (C25) into `into` (the file the
     /// person chose): `GET` its path on the server's address with
     /// `Authorization: Bearer` the session's token, streamed, at most
@@ -126,4 +143,14 @@ pub enum Notice {
     /// agrees. What it is about is in [`Topic::Inbox`] and
     /// [`Topic::ReadStates`] too.
     Alerted(Box<Alert>),
+}
+
+/// A download link's path, with its token (secret): its `Debug` hides it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct LinkPath(pub String);
+
+impl std::fmt::Debug for LinkPath {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("LinkPath(..)")
+    }
 }

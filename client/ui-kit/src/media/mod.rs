@@ -30,8 +30,12 @@
 //!
 //! [`snapshot`] reads what the cache holds, for tests and diagnostics.
 
+mod attachment;
+mod attachment_preview;
+pub mod blurhash;
 mod cache;
 mod decode;
+mod gallery;
 mod limits;
 mod picture;
 mod preview;
@@ -40,9 +44,12 @@ mod square;
 mod store;
 #[cfg(test)]
 mod tests;
+pub mod thumbnail;
 
 use gpui::{App, ImageCacheError, ImageId, ImageSource, Pixels, SharedString, Size, Window};
 
+pub use attachment::{FileCard, OnSave, SaveAct, SaveLook, SaveWords, file_card};
+pub use gallery::{GridImage, ImageGrid, cell_corners, cell_size, image_grid};
 pub use limits::Limits;
 pub use picture::{Picture, picture};
 pub use source::{Fetch, Fetched, Fit, MediaSource, fit_within};
@@ -101,6 +108,7 @@ pub(crate) fn request_whole(source: &MediaSource, window: &mut Window, cx: &mut 
         width: source::MAX_SIDE,
         height: source::MAX_SIDE,
         fit: Fit::Contain,
+        animate: false,
     };
     store::request_want(source, want, std::time::Duration::ZERO, window, cx)
 }

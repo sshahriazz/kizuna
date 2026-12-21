@@ -22,8 +22,10 @@
 //! - **Topics**: the channel's [`Topic::Messages`] (its window and yours
 //!   on their way), [`Topic::People`] (names and faces),
 //!   [`Topic::ReadStates`] (the "New messages" divider),
-//!   [`Topic::Connection`] (who you are, as sends are written) and, in a
-//!   workspace, its [`Topic::Channels`] (channel names) and
+//!   [`Topic::Connection`] (who you are, as sends are written),
+//!   [`Topic::Saved`] (the saved mark), [`Topic::FileSaves`] (how each
+//!   file's download stands), [`Topic::Downloads`] (a picture is read once
+//!   its link is known) and, in a workspace, its [`Topic::Channels`] (channel names) and
 //!   [`Topic::Access`] (roles, what you may do, the roles you hold).
 //! - **Time**: no clock is read. The host hands in the minute it is now
 //!   ([`Minute`]) and the person's [`Calendar`] (their time zone, from
@@ -34,12 +36,13 @@
 //!   out when asked ([`message_actions`]); **who reacted** (`reactors`):
 //!   the sentence a reaction chip says. The saved mark is the saved
 //!   store's ([`Topic::Saved`]).
+//! - **Files** (`attachments`): each row's [`AttachmentView`]s.
 //!
-//! Not yet: files (no message carries them before F-C24: each row's
-//! `attachments` stays empty), and names of people mentioned whom no message here was
-//! written by (shown as "@Someone" until their profile is known).
+//! Not yet: names of people mentioned whom no message here was written by
+//! (shown as "@Someone" until their profile is known).
 
 pub mod actions;
+pub mod attachments;
 mod build;
 mod context;
 pub mod dates;
@@ -63,6 +66,9 @@ use kizuna_client_engine::{Engine, Intent, Topic};
 use kizuna_client_store::{Page, Window as Loaded};
 
 pub use actions::{MessageActions, ThreadOffer, message_actions};
+pub use attachments::{
+    AttachmentKind, AttachmentPicture, AttachmentView, PictureFrom, SaveView, Stores,
+};
 pub use dates::{Calendar, Date, DateOrder, DateWords, HourCycle, Local, Minute, Zone};
 pub use edits::ListEdit;
 pub use rows::{
@@ -230,6 +236,8 @@ fn topics(args: &ChannelArgs) -> Vec<Topic> {
         Topic::ReadStates,
         Topic::Connection,
         Topic::Saved,
+        Topic::FileSaves,
+        Topic::Downloads,
     ];
     if let Some(ws) = args.workspace {
         topics.extend([Topic::Channels(ws), Topic::Access(ws)]);

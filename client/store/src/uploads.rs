@@ -17,7 +17,10 @@
 //!   it once uploaded. One that fails is dropped: the file goes without.
 //! - **Removed** (the composer's ×): what was begun is cancelled at the
 //!   server, and a stream still going is stopped.
-//! - **Sent** with a message ([`Uploads::sent`]): off the list.
+//! - **Sent** with a message ([`Uploads::sent`]): off the list, and
+//!   remembered for the run ([`Uploads::sent_file`], the last
+//!   [`SENT_KEPT`]): the rows show your own files from this device, never
+//!   downloading what is already here.
 //! - **Pictures** leave the list once uploaded: the profile or the
 //!   workspace takes them ([`UploadStep::Use`]). One the server won't put
 //!   to use is kept with why ([`Uploads::unused`]), to try again.
@@ -39,6 +42,9 @@ use kizuna_client_core::backend::{
 
 /// How many times one upload is begun before it is given up on.
 pub const BEGINS_MAX: u32 = 3;
+
+/// How many files sent from here are remembered ([`Uploads::sent_file`]).
+pub const SENT_KEPT: usize = 64;
 
 /// An upload, by this device's count (never sent to the server).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -129,10 +135,21 @@ pub enum UploadStep {
     Use(PictureFor, AttachmentId),
 }
 
+/// A file sent from this device this run: what the server has, and where
+/// its bytes are here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SentFile {
+    pub file: MediaFile,
+    /// The host's handle on the bytes it was sent from.
+    pub source: String,
+}
+
 /// The uploads store.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Uploads {
     list: Vec<Upload>,
+    /// Files sent from here, oldest first, at most [`SENT_KEPT`].
+    sent: Vec<SentFile>,
     /// The last id given.
     last: u64,
     /// Begins on their way whose upload was removed: cancelled once begun.
@@ -153,6 +170,13 @@ impl Uploads {
     #[must_use]
     pub fn get(&self, id: UploadId) -> Option<&Upload> {
         self.list.iter().find(|u| u.id == id)
+    }
+
+    /// File `id`, if it was sent from here this run (one of the last
+    /// [`SENT_KEPT`]).
+    #[must_use]
+    pub fn sent_file(&self, id: AttachmentId) -> Option<&SentFile> {
+        self.sent.iter().rev().find(|s| s.file.id == id)
     }
 
     /// The files attached in `channel`'s composer, in the order attached.
@@ -331,12 +355,26 @@ impl Uploads {
             .collect();
         let mut steps = Vec::new();
         for id in done {
+            if let Some(Upload {
+                state: UploadState::Ready(file),
+                source,
+                ..
+            }) = self.get(id)
+            {
+                let sent = SentFile {
+                    file: file.clone(),
+                    source: source.clone(),
+                };
+                self.sent.push(sent);
+            }
             for preview in self.previews_of(id).collect::<Vec<_>>() {
                 let stops = self.remove(preview).into_iter();
                 steps.extend(stops.filter(|s| matches!(s, UploadStep::Stop(_))));
             }
             self.list.retain(|u| u.id != id);
         }
+        let over = self.sent.len().saturating_sub(SENT_KEPT);
+        self.sent.drain(..over);
         steps
     }
 

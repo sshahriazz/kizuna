@@ -10,9 +10,9 @@ use kizuna_client_core::vault::StoredSession;
 use kizuna_client_engine::{Engine, UpdateRequired};
 use kizuna_client_store::{Access, Notifications, ReadStates};
 use kizuna_client_store::{
-    AuditLog, ChannelFiles, Channels, DataRequests, DeviceSessions, Dms, Downloads, Drafts, Forums,
-    HeldMessages, Invitations, Layout, Messages, People, Pins, Presences, Saved, Scheduled,
-    Settings, Threads, TypingLine, Uploads, Workspaces,
+    AuditLog, ChannelFiles, Channels, DataRequests, DeviceSessions, Dms, Downloads, Drafts,
+    FileSaves, Forums, HeldMessages, Invitations, Layout, Messages, People, Pins, Presences, Saved,
+    Scheduled, Settings, Threads, TypingLine, Uploads, Workspaces,
 };
 
 use crate::{Announcement, ScreenState, Session, screen_state};
@@ -168,6 +168,13 @@ impl Session {
     #[must_use]
     pub fn downloads(&self) -> &Downloads {
         self.engine.downloads()
+    }
+
+    /// The files downloaded to this device (C24): on their way, saved or
+    /// failed.
+    #[must_use]
+    pub fn file_saves(&self) -> &FileSaves {
+        self.engine.file_saves()
     }
 
     /// Each channel's files asked for (C24): a page at a time.

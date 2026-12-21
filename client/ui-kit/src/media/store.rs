@@ -72,7 +72,8 @@ pub(crate) fn request(
     window: &mut Window,
     cx: &mut App,
 ) -> Shown {
-    let want = want(size, window.scale_factor(), fit);
+    let mut want = want(size, window.scale_factor(), fit);
+    want.animate = source.animate;
     let delay = cx.theme().motion.delay.pending;
     request_want(source, want, delay, window, cx)
 }
