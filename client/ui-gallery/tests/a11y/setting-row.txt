@@ -9,3 +9,11 @@ Group "Setting row"
   Group "Display name"
     TextInput "Display name" · focusable
       TextRun "Aiko Tanaka"
+  Group "Invite link"
+    TextInput "Invite link" · focusable
+      TextRun "kizuna core"
+    Alert "Use letters, numbers and dashes."
+  Group "Icon"
+    Image "Kizuna Core"
+    Button "Upload picture"
+    Button "Remove"

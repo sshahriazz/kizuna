@@ -4,7 +4,8 @@
 //! over several lines, the icon, the default channel) and Save with what it said.
 
 use gpui::Context;
-use kizuna_client_view::admin::overview::{CHART_ROWS_LOADING, OverviewModel};
+use kizuna_client_view::admin::overview::OverviewModel;
+use kizuna_client_view::admin::overview_draft::OverviewDraft;
 use kizuna_client_view::admin::{Loading, words as w};
 use kizuna_ui_kit::badge::coming_soon;
 use kizuna_ui_kit::button::{ButtonStyle, button};
@@ -47,7 +48,7 @@ impl OverviewPage {
             Loading::Loading => skeleton(
                 "overview-chart-loading",
                 w::MEMBERS_BY_ROLE,
-                SkeletonShape::Chart(CHART_ROWS_LOADING),
+                SkeletonShape::Chart(self.chart_rows),
             )
             .into_any_element(),
             Loading::Failed => {
@@ -96,7 +97,12 @@ impl OverviewPage {
             .into_any_element()
     }
 
-    pub(super) fn details(&mut self, model: &OverviewModel, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn details(
+        &mut self,
+        model: &OverviewModel,
+        draft: &OverviewDraft,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let locked = !model.may_edit.yes;
         let name_locked = lock(&self.name, locked, cx);
         let description_locked = lock(&self.description, locked, cx);
@@ -115,7 +121,7 @@ impl OverviewPage {
                 p.edited(cx);
             });
         });
-        let icon = self.icon(model, cx);
+        let icon = self.icon(model, draft, cx);
         section("overview-details", w::DETAILS)
             .child(
                 panel()
@@ -143,9 +149,14 @@ impl OverviewPage {
 
     /// Save, busy while it goes, disabled with nothing to save, and what it said beside it:
     /// "Changes saved." (a live line), or why it failed.
-    pub(super) fn save_row(&self, model: &OverviewModel, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn save_row(
+        &self,
+        model: &OverviewModel,
+        draft: &OverviewDraft,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let locked = !model.may_edit.yes;
-        let dirty = self.draft(model, cx).dirty(model);
+        let dirty = draft.dirty(model);
         let save = button("overview-save", w::SAVE)
             .variant(ButtonStyle::Primary)
             .focusable(&self.focus.save)

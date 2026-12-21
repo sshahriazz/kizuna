@@ -356,8 +356,9 @@ impl Render for Rail {
             .gap(s.rail_gap);
         for (i, workspace) in model.workspaces.iter() {
             let id = workspace.id;
-            // Its ID's hue: a chosen icon colour waits on its mapping (G39, owner decision 15).
-            let person = Person::new(&id.to_string(), workspace.name.clone());
+            // Its chosen icon colour, else its ID's hue: the same face as its Overview preview.
+            let person =
+                Person::workspace(&id.to_string(), workspace.name.clone(), workspace.colour);
             let open = workspace.selected;
             let badge = self.badges.entry(id).or_default().clone();
             let tile = rail_tile(("rail-workspace", i), TileKind::Workspace(person))

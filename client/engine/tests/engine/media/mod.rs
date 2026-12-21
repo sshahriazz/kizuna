@@ -391,3 +391,58 @@ fn a_new_picture_goes_on_the_profile_once_uploaded() {
     );
     assert!(e.uploads().list().is_empty());
 }
+
+#[test]
+fn a_picture_the_server_wont_use_is_said_and_tried_again() {
+    let (mut e, script) = signed_in();
+    let icon = PictureFor::Icon(id("acme"));
+    let picture = media(MediaIntent::SetPicture {
+        of: icon,
+        source: "/tmp/icon.png".into(),
+        size_bytes: 2048,
+    });
+    let Outcome::Attached(upload) = e.handle(picture, at(1)) else {
+        panic!("attached")
+    };
+    let (begin, _) = sent_one(&script);
+    script.say(Event::Reply(
+        begin,
+        answer(MediaReply::UploadBegun(ticket("icon"))),
+    ));
+    e.poll(at(1));
+    e.handle(
+        media(MediaIntent::UploadFinished {
+            upload,
+            result: Ok(MediaFile {
+                channel: None,
+                ..file("icon")
+            }),
+        }),
+        at(2),
+    );
+    let (used, _) = sent_one(&script);
+    e.poll(at(2));
+    let refused = kizuna_client_core::backend::ApiError::new(
+        kizuna_client_core::backend::ErrorCode::Forbidden,
+        "Only people who can manage the workspace can change it.",
+    );
+    script.say(Event::Reply(used, Err(refused.into())));
+    assert!(e.poll(at(3)).topics.contains(&Topic::Uploads));
+    assert_eq!(
+        e.uploads().unused(icon).map(|u| u.why.as_str()),
+        Some("Only people who can manage the workspace can change it.")
+    );
+    let again = media(MediaIntent::UsePictureAgain { of: icon });
+    assert_eq!(e.handle(again.clone(), at(4)), Outcome::Done);
+    let (_, command) = sent_one(&script);
+    assert_eq!(
+        command,
+        Command::Directory(
+            kizuna_client_core::backend::DirectoryCommand::UpdateWorkspace(
+                kizuna_client_core::backend::WorkspaceChange::icon(id("acme"), Some(id("icon")))
+            )
+        )
+    );
+    assert_eq!(e.uploads().unused(icon), None);
+    assert_eq!(e.handle(again, at(5)), Outcome::Unchanged);
+}

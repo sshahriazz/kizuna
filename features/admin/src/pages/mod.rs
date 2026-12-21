@@ -68,7 +68,7 @@ pub(crate) fn make<V: 'static>(
         Page::Moderation => cx
             .new(|cx| moderation::ModerationPage::new(s, w, cx))
             .into(),
-        Page::AuditLog => cx.new(|cx| audit::AuditPage::new(s, w, cx)).into(),
+        Page::AuditLog => cx.new(|cx| audit::AuditPage::new(s, w, window, cx)).into(),
         Page::Retention
         | Page::LegalHolds
         | Page::Ediscovery

@@ -18,7 +18,7 @@ use kizuna_ui_kit::menu::{option, select};
 use kizuna_ui_kit::overlay::{Dialog, Kind, Outcome, Slot, dialog_action};
 use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::status::inline_error;
-use kizuna_ui_kit::text::{muted, secondary};
+use kizuna_ui_kit::text::{muted, secondary, strong};
 
 use super::finder::Finder;
 use super::typed;
@@ -28,6 +28,12 @@ pub(crate) type Choices = Vec<(&'static str, Vec<SharedString>)>;
 
 /// Which members a form's picker offers.
 pub(crate) type Only = Rc<dyn Fn(&Member) -> bool>;
+/// What the form says once someone is picked, given their name: a question and what it means.
+pub(crate) type Named = Rc<dyn Fn(&str) -> (String, String)>;
+
+/// Pages of members asked for, at most, while none found may be picked (the server can't
+/// filter by what they may do).
+const PAGES_SEARCHED: u8 = 10;
 
 /// What a dialog asks for.
 #[derive(Default)]
@@ -47,6 +53,11 @@ pub(crate) struct FormSpec {
     pub only: Option<Only>,
     /// What an empty pick says (`None`: "Nobody found").
     pub nobody: Option<&'static str>,
+    /// No one is picked at first: the confirming button waits, saying this, until someone is
+    /// (a transfer: never a person picked for you). `None`: the first found is picked.
+    pub choose: Option<&'static str>,
+    /// Once someone is picked, what the form says, named for them.
+    pub named: Option<Named>,
 }
 
 /// What the form holds when the button is pressed.
@@ -79,6 +90,10 @@ pub(crate) struct ActionForm {
     failure: Option<SharedString>,
     only: Option<Only>,
     nobody: &'static str,
+    choose: Option<&'static str>,
+    named: Option<Named>,
+    /// Pages asked for since the search began while none found could be picked.
+    searched: u8,
     _subs: Vec<Subscription>,
 }
 
@@ -94,11 +109,7 @@ impl ActionForm {
             ));
             subs.push(cx.subscribe(&session, |form: &mut Self, _, event, cx| {
                 if form.finder.as_mut().is_some_and(|f| f.heard(event, cx)) {
-                    let found = form.found().len();
-                    if form.picked.is_none_or(|i| i >= found) {
-                        form.picked = (found > 0).then_some(0);
-                    }
-                    cx.notify();
+                    form.found_more(cx);
                 }
             }));
         }
@@ -125,10 +136,37 @@ impl ActionForm {
             failure: None,
             only: spec.only,
             nobody: spec.nobody.unwrap_or(w::NOBODY_FOUND),
+            choose: spec.choose,
+            named: spec.named,
+            searched: 0,
             _subs: subs,
         };
         form.find(true, cx);
         form
+    }
+
+    /// A page of members came: the first picked (unless the person must choose), or, while
+    /// none of them may be picked, the next page asked for.
+    fn found_more(&mut self, cx: &mut Context<Self>) {
+        let found = self.found().len();
+        if self.choose.is_some() {
+            self.picked = self.picked.filter(|i| *i < found);
+        } else if self.picked.is_none_or(|i| i >= found) {
+            self.picked = (found > 0).then_some(0);
+        }
+        if found == 0 && self.only.is_some() && self.searched < PAGES_SEARCHED {
+            self.searched += 1;
+            let session = self.session.clone();
+            if let Some(f) = self.finder.as_mut() {
+                f.more(&session, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    /// Whether the confirming button waits for someone to be picked: why, if it does.
+    fn waiting(&self) -> Option<&'static str> {
+        self.choose.filter(|_| self.picked.is_none())
     }
 
     fn find(&mut self, again: bool, cx: &mut Context<Self>) {
@@ -136,6 +174,7 @@ impl ActionForm {
         if let Some(f) = self.finder.as_mut()
             && f.find(&session, again, cx)
         {
+            self.searched = 0;
             self.picked = None;
             cx.notify();
         }
@@ -174,6 +213,21 @@ impl ActionForm {
                 .map(|r| typed(r, cx).trim().to_owned())
                 .unwrap_or_default(),
         }
+    }
+
+    /// What the form says of the person picked ("Make Ada the owner?" and what it means).
+    fn named_lines(&self) -> Option<AnyElement> {
+        let named = self.named.as_ref()?;
+        let person = self.picked.and_then(|i| self.found().get(i).copied())?;
+        let (question, means) = named(&member_name(person));
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .child(strong(question).readable("form-named"))
+                .child(secondary(means).readable("form-named-means"))
+                .into_any_element(),
+        )
     }
 
     fn picker(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -250,6 +304,7 @@ impl Render for ActionForm {
                     .map(|a| secondary(a).readable("form-about")),
             )
             .children(picker)
+            .children(self.named_lines())
             .children(choices)
             .children(
                 self.reason
@@ -343,8 +398,11 @@ pub(crate) fn open<V: 'static>(
         Kind::Dialog,
         slot,
         move |_, cx| {
+            // The confirming button reads the form: it draws again as the form changes.
+            cx.observe(&form, |_, _, cx| cx.notify()).detach();
             let body = form.clone();
             let pressed = form.clone();
+            let waits = form.clone();
             let cancel = dialog_action("form-cancel", w::CANCEL);
             let dialog = Dialog::new(title, cx);
             let dialog = if alert { dialog.alert() } else { dialog };
@@ -355,6 +413,7 @@ pub(crate) fn open<V: 'static>(
                         if alert { cancel.safe() } else { cancel },
                         dialog_action(confirm_id, confirm_label)
                             .variant(style)
+                            .blocked_while(move |cx| waits.read(cx).waiting().map(Into::into))
                             .on_press(move |_, cx| {
                                 let filled = pressed.read(cx).filled(cx);
                                 let pressed = pressed.clone();

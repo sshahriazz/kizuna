@@ -15,11 +15,13 @@
 //! - **Draft:** what the person changed and hasn't saved is the page's
 //!   ([`super::overview_draft::OverviewDraft`]): the change it makes, and what is wrong with it.
 
+use std::sync::Arc;
+
 use kizuna_client_core::backend::directory::limits as rules;
 use kizuna_client_core::backend::media::PictureFor;
 use kizuna_client_core::backend::{
-    ChannelId, PersonId, RoleId, Subject, WorkspaceCategory, WorkspaceId, WorkspaceKind,
-    WorkspaceStats, WorkspaceVisibility,
+    AttachmentId, ChannelId, PersonId, RoleId, Subject, WorkspaceCategory, WorkspaceId,
+    WorkspaceKind, WorkspaceStats, WorkspaceVisibility,
 };
 use kizuna_client_engine::{Engine, Topic};
 use kizuna_client_store::{Fetch, UploadId, UploadState};
@@ -76,6 +78,8 @@ pub enum PictureUpload {
     Going { upload: UploadId, percent: u8 },
     /// Given up on: the words, and Try again.
     Failed { upload: UploadId, why: String },
+    /// Uploaded, but the server wouldn't put it on the workspace: its words, and Try again.
+    NotUsed { why: String },
 }
 
 /// A community's Discover listing: its owner's to change.
@@ -86,9 +90,9 @@ pub struct Listing {
     /// A BCP 47 tag; empty: not given.
     pub language: String,
     /// "Not given", then the fixed categories.
-    pub categories: Vec<(WorkspaceCategory, &'static str)>,
+    pub categories: Arc<[(WorkspaceCategory, &'static str)]>,
     /// "Not given", then the languages offered (and this one, if it isn't).
-    pub languages: Vec<(String, String)>,
+    pub languages: Arc<[(String, String)]>,
     /// Only the owner may make it public or private (the contract's words when not).
     pub may: May,
     /// Only the owner may set its category and language.
@@ -138,6 +142,8 @@ pub struct OverviewModel {
     pub icon_colour: Option<u32>,
     /// It has an uploaded picture for its icon.
     pub has_picture: bool,
+    /// That picture.
+    pub icon: Option<AttachmentId>,
     pub picture: PictureUpload,
     /// A community's listing; `None` for a team.
     pub listing: Option<Listing>,
@@ -196,7 +202,7 @@ impl ViewModel for OverviewModel {
             categories: std::iter::once((WorkspaceCategory::Unspecified, w::NOT_GIVEN))
                 .chain(WorkspaceCategory::ALL.iter().map(|c| (*c, c.label())))
                 .collect(),
-            languages: language_choices(&about.language),
+            languages: language_choices(&about.language).into(),
             language: about.language.clone(),
             may: if you_own {
                 May::yes()
@@ -238,6 +244,7 @@ impl ViewModel for OverviewModel {
             default_channel,
             icon_colour: about.icon_colour,
             has_picture: about.icon.is_some(),
+            icon: about.icon,
             picture: picture(engine, ws),
             listing,
             may_edit,
@@ -311,8 +318,14 @@ fn language_choices(current: &str) -> Vec<(String, String)> {
 
 /// The icon picture on its way, if one is.
 fn picture(engine: &Engine, ws: WorkspaceId) -> PictureUpload {
-    match engine.uploads().picture(PictureFor::Icon(ws)) {
-        None => PictureUpload::Idle,
+    let of = PictureFor::Icon(ws);
+    match engine.uploads().picture(of) {
+        None => engine
+            .uploads()
+            .unused(of)
+            .map_or(PictureUpload::Idle, |u| PictureUpload::NotUsed {
+                why: u.why.clone(),
+            }),
         Some(u) => match &u.state {
             UploadState::Failed(why) => PictureUpload::Failed {
                 upload: u.id,

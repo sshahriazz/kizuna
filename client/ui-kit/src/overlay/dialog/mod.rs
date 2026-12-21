@@ -19,6 +19,7 @@
 //! `size-dialog-sm`, no ×, a press on the scrim doesn't close it, and a destructive
 //! confirmation is a danger button named with its verb ("Leave workspace").
 //!
+//! An action may wait for a choice ([`DialogAction::blocked_while`]): disabled, saying why.
 //! An action answers with an [`Outcome`]: close, stay, or **busy**: its button shows the
 //! loader, the others and the × are disabled, and nothing closes the dialog until its owner
 //! calls [`Dialog::finish`].
@@ -59,6 +60,7 @@ pub enum Outcome {
 }
 
 type Run = Rc<dyn Fn(&mut Window, &mut App) -> Outcome>;
+type Blocked = Rc<dyn Fn(&App) -> Option<SharedString>>;
 type Draw = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
 
 /// One of a dialog's buttons. Build it with [`dialog_action`].
@@ -68,6 +70,7 @@ pub struct DialogAction {
     style: ButtonStyle,
     safe: bool,
     run: Run,
+    blocked: Option<Blocked>,
 }
 
 /// An action labelled `label` (sentence case, its verb: "Leave workspace"), with element `id`.
@@ -80,6 +83,7 @@ pub fn dialog_action(id: impl Into<SharedString>, label: impl Into<SharedString>
         style: ButtonStyle::Secondary,
         safe: false,
         run: Rc::new(|_, _| Outcome::Close),
+        blocked: None,
     }
 }
 
@@ -95,6 +99,18 @@ impl DialogAction {
     #[must_use]
     pub const fn safe(mut self) -> Self {
         self.safe = true;
+        self
+    }
+
+    /// Disabled while `blocked` gives a reason (heard as its description): a confirmation
+    /// that waits for a choice ("Choose who to make the owner."). Asked each time the dialog
+    /// draws; the dialog draws again when its body's view changes.
+    #[must_use]
+    pub fn blocked_while(
+        mut self,
+        blocked: impl Fn(&App) -> Option<SharedString> + 'static,
+    ) -> Self {
+        self.blocked = Some(Rc::new(blocked));
         self
     }
 
@@ -295,11 +311,17 @@ impl Dialog {
             .enumerate()
             .map(|(i, (action, focus))| {
                 let (run, this) = (Rc::clone(&action.run), this.clone());
-                button(action.id.clone(), action.label.clone())
+                let blocked = action.blocked.as_ref().and_then(|b| b(cx));
+                let button = button(action.id.clone(), action.label.clone())
                     .variant(action.style)
                     .focusable(&self.shown.handle(focus))
                     .loading(busy == Some(i))
-                    .disabled(busy.is_some_and(|b| b != i))
+                    .disabled(busy.is_some_and(|b| b != i) || blocked.is_some());
+                let button = match blocked {
+                    Some(why) => button.reason(why),
+                    None => button,
+                };
+                button
                     .on_click(move |_, window, cx| {
                         // Run outside the dialog's update: the action may read or change it.
                         let outcome = run(window, cx);

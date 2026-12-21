@@ -2,11 +2,13 @@
 
 use std::sync::Arc;
 
-use gpui::{AnyElement, App, IntoElement as _, ParentElement as _, Window};
+use gpui::{AnyElement, App, IntoElement as _, ParentElement as _, Styled as _, Window, div};
 
 use super::{captioned, page};
 use crate::ActiveTheme as _;
 use crate::TextEditor;
+use crate::avatar::{AvatarSize, Person};
+use crate::badge::{TileSize, monogram};
 use crate::button::button;
 use crate::button::preview::{row, stops};
 use crate::card::panel;
@@ -92,17 +94,55 @@ impl Component for SettingRow {
                     .locked(true)
                     .control(button("retention-change", "Change").size(Size::Small)),
             );
-        let column = panel().rows().child(
-            setting_row("display-name", "Display name")
-                .about("Shown next to your messages.")
-                .columns()
-                .field(&name),
-        );
+        let link = window.use_keyed_state("setting-row-link", cx, |_, cx| {
+            TextField::new(Trailing::None, cx, |cx| {
+                let mut field = TextEditor::single_line("Invite link", cx);
+                field.update_editor(cx, |m| m.insert_text("kizuna core"));
+                field.set_error(Some("Use letters, numbers and dashes.".into()), cx);
+                field
+            })
+        });
+        let face = Person::workspace("ws-kizuna", "Kizuna Core", Some(4));
+        let icon = div()
+            .flex()
+            .items_center()
+            .gap(theme.space.s3)
+            .child(
+                monogram(&face)
+                    .tile_size(TileSize::Avatar(AvatarSize::S64))
+                    .label("setting-row-icon-face", "Kizuna Core"),
+            )
+            .child(button("setting-row-upload", "Upload picture").size(Size::Small))
+            .child(
+                button("setting-row-remove", "Remove")
+                    .size(Size::Small)
+                    .disabled(true),
+            );
+        let column = panel()
+            .rows()
+            .child(
+                setting_row("display-name", "Display name")
+                    .about("Shown next to your messages.")
+                    .columns()
+                    .field(&name),
+            )
+            .child(
+                setting_row("invite-link", "Invite link")
+                    .about("Its last part, after kizuna.app/join/.")
+                    .columns()
+                    .field(&link),
+            )
+            .child(
+                setting_row("icon", "Icon")
+                    .about("Its initials on its colour, or a picture.")
+                    .group(icon),
+            );
         page(
             [
                 captioned("Rows in a panel", rows.into_any_element(), &theme),
                 captioned(
-                    "In the label column (the control under the text in compact windows)",
+                    "In the label column (the control under the text in compact windows): a field, one \
+                     with its error under it, and a group of controls",
                     column.into_any_element(),
                     &theme,
                 ),

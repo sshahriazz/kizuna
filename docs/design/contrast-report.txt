@@ -224,6 +224,7 @@ Columns: result, foreground, background, foreground hex, background hex, ratio, 
  PASS text-on-avatar       avatar-self                        #241b2a #ffbfda  10.84  4.5
  PASS text-primary         bg-hover@bg-rail                   #221927 #e5dcea  12.74  3.0
  PASS text-primary         bg-pressed@bg-rail                 #221927 #dbd1e1  11.50  3.0
+ PASS text-secondary       bg-control@bg-rail                 #443c4a #e0d7e5   7.54  4.5
  PASS text-primary         bg-control@bg-overlay              #221927 #ebe8ed  13.99  4.5
  PASS text-primary         bg-hover@bg-pressed@bg-overlay     #221927 #d9d2dd  11.50  4.5
  PASS name-1               bg-app                             #9d3900 #fdfbff   6.76  4.5
@@ -411,7 +412,7 @@ Columns: result, foreground, background, foreground hex, background hex, ratio, 
  PASS accent-text          bg-hover@bg-overlay                #af0f6f #f1eef2   5.85  4.5
  PASS focus-ring           bg-hover@bg-app                    #cc1182 #efeaf2   4.46  3.0
  PASS accent-solid         bg-hover@bg-app                    #cc1182 #efeaf2   4.46  3.0
-Light                  404 of 404 pass
+Light                  405 of 405 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #f7ebff #110a15  16.96  4.5
@@ -631,6 +632,7 @@ Light                  404 of 404 pass
  PASS text-on-avatar       avatar-self                        #1b1220 #e793b8   8.03  4.5
  PASS text-primary         bg-hover@bg-rail                   #f7ebff #211a25  14.75  3.0
  PASS text-primary         bg-pressed@bg-rail                 #f7ebff #2d2631  12.76  3.0
+ PASS text-secondary       bg-control@bg-rail                 #c6bdcc #261f2a   8.81  4.5
  PASS text-primary         bg-control@bg-overlay              #f7ebff #3c3740  10.09  4.5
  PASS text-primary         bg-hover@bg-pressed@bg-overlay     #f7ebff #4f4a53   7.50  4.5
  PASS name-1               bg-app                             #ffad8d #1a161c   9.88  4.5
@@ -818,7 +820,7 @@ Light                  404 of 404 pass
  PASS accent-text          bg-hover@bg-overlay                #ff9ec9 #38333c   6.44  4.5
  PASS focus-ring           bg-hover@bg-app                    #f978b6 #2a262c   5.94  3.0
  PASS accent-solid         bg-hover@bg-app                    #f978b6 #2a262c   5.94  3.0
-Dark                   404 of 404 pass
+Dark                   405 of 405 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #0f0813 #f8f4fc  18.17  7.0
@@ -1038,6 +1040,7 @@ Dark                   404 of 404 pass
  PASS text-on-avatar       avatar-self                        #0f0813 #ffcee2  14.26  7.0
  PASS text-primary         bg-hover@bg-rail                   #0f0813 #e7e0ed  15.30  4.5
  PASS text-primary         bg-pressed@bg-rail                 #0f0813 #dad1e1  13.33  4.5
+ PASS text-secondary       bg-control@bg-rail                 #28212d #e9e3ef  12.41  7.0
  PASS text-primary         bg-control@bg-overlay              #0f0813 #f0edf1  16.99  7.0
  PASS text-primary         bg-hover@bg-pressed@bg-overlay     #0f0813 #d1c9d6  12.25  7.0
  PASS name-1               bg-app                             #6e2500 #ffffff  10.89  7.0
@@ -1225,7 +1228,7 @@ Dark                   404 of 404 pass
  PASS accent-text          bg-hover@bg-overlay                #810850 #eeeaef   8.47  7.0
  PASS focus-ring           bg-hover@bg-app                    #810850 #eeeaef   8.47  4.5
  PASS accent-solid         bg-hover@bg-app                    #8b0657 #eeeaef   7.81  4.5
-High contrast light    404 of 404 pass
+High contrast light    405 of 405 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -1445,6 +1448,7 @@ High contrast light    404 of 404 pass
  PASS text-on-avatar       avatar-self                        #000000 #fdb6d4  12.82  7.0
  PASS text-primary         bg-hover@bg-rail                   #ffffff #1e1e1f  16.66  4.5
  PASS text-primary         bg-pressed@bg-rail                 #ffffff #2d2c2d  13.91  4.5
+ PASS text-secondary       bg-control@bg-rail                 #eae6ee #19191a  14.27  7.0
  PASS text-primary         bg-control@bg-overlay              #ffffff #322c37  13.54  7.0
  PASS text-primary         bg-hover@bg-pressed@bg-overlay     #ffffff #5a535e   7.41  7.0
  PASS name-1               bg-app                             #ffcab5 #0a050d  13.81  7.0
@@ -1632,9 +1636,9 @@ High contrast light    404 of 404 pass
  PASS accent-text          bg-hover@bg-overlay                #ffbfda #37303c   8.31  7.0
  PASS focus-ring           bg-hover@bg-app                    #ffbfda #27222a  10.17  4.5
  PASS accent-solid         bg-hover@bg-app                    #ffafd1 #27222a   9.12  4.5
-High contrast dark     404 of 404 pass
+High contrast dark     405 of 405 pass
 
-matsuri: 1616 of 1616 pairs pass; 83 tokens, 4 themes; 0 fail.
+matsuri: 1620 of 1620 pairs pass; 83 tokens, 4 themes; 0 fail.
 
 ######## washi
 
@@ -1856,6 +1860,7 @@ matsuri: 1616 of 1616 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS text-on-avatar       avatar-self                        #ffffff #007976   5.25  4.5
  PASS text-primary         bg-hover@bg-rail                   #24201a #eae3dc  12.74  3.0
  PASS text-primary         bg-pressed@bg-rail                 #24201a #dfd9d1  11.56  3.0
+ PASS text-secondary       bg-control@bg-rail                 #47413a #e6dfd8   7.63  4.5
  PASS text-primary         bg-control@bg-overlay              #24201a #f0efed  14.09  4.5
  PASS text-primary         bg-hover@bg-pressed@bg-overlay     #24201a #dfdeda  12.03  4.5
  PASS name-1               bg-app                             #8b3c31 #fefaf7   7.26  4.5
@@ -2043,7 +2048,7 @@ matsuri: 1616 of 1616 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS accent-text          bg-hover@bg-overlay                #006966 #f4f3f2   5.90  4.5
  PASS focus-ring           bg-hover@bg-app                    #007c79 #f3efeb   4.41  3.0
  PASS accent-solid         bg-hover@bg-app                    #007c79 #f3efeb   4.41  3.0
-Light                  404 of 404 pass
+Light                  405 of 405 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #f2ece4 #0e0c09  16.64  4.5
@@ -2263,6 +2268,7 @@ Light                  404 of 404 pass
  PASS text-on-avatar       avatar-self                        #ffffff #007270   5.77  4.5
  PASS text-primary         bg-hover@bg-rail                   #f2ece4 #1c1a16  14.80  3.0
  PASS text-primary         bg-pressed@bg-rail                 #f2ece4 #2b2825  12.49  3.0
+ PASS text-secondary       bg-control@bg-rail                 #c4bcb3 #201e1b   8.86  4.5
  PASS text-primary         bg-control@bg-overlay              #f2ece4 #38342e  10.53  4.5
  PASS text-primary         bg-hover@bg-pressed@bg-overlay     #f2ece4 #4c4842   7.74  4.5
  PASS name-1               bg-app                             #f2a89b #191512   9.37  4.5
@@ -2450,7 +2456,7 @@ Light                  404 of 404 pass
  PASS accent-text          bg-hover@bg-overlay                #73d8d4 #34302a   7.80  4.5
  PASS focus-ring           bg-hover@bg-app                    #48c7c3 #26221f   7.69  3.0
  PASS accent-solid         bg-hover@bg-app                    #48c7c3 #26221f   7.69  3.0
-Dark                   404 of 404 pass
+Dark                   405 of 405 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #0e0b07 #faf5ef  18.11  7.0
@@ -2670,6 +2676,7 @@ Dark                   404 of 404 pass
  PASS text-on-avatar       avatar-self                        #ffffff #004d4b   9.71  7.0
  PASS text-primary         bg-hover@bg-rail                   #0e0b07 #e6e0da  15.00  4.5
  PASS text-primary         bg-pressed@bg-rail                 #0e0b07 #dbd5cd  13.47  4.5
+ PASS text-secondary       bg-control@bg-rail                 #28231e #ece7e0  12.65  7.0
  PASS text-primary         bg-control@bg-overlay              #0e0b07 #f1f0ef  17.25  7.0
  PASS text-primary         bg-hover@bg-pressed@bg-overlay     #0e0b07 #cecbc8  12.15  7.0
  PASS name-1               bg-app                             #68231b #ffffff  11.38  7.0
@@ -2857,7 +2864,7 @@ Dark                   404 of 404 pass
  PASS accent-text          bg-hover@bg-overlay                #004745 #ebe9e8   8.73  7.0
  PASS focus-ring           bg-hover@bg-app                    #005351 #ebe9e8   7.37  4.5
  PASS accent-solid         bg-hover@bg-app                    #005351 #ebe9e8   7.37  4.5
-High contrast light    404 of 404 pass
+High contrast light    405 of 405 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -3077,6 +3084,7 @@ High contrast light    404 of 404 pass
  PASS text-on-avatar       avatar-self                        #ffffff #004d4b   9.71  7.0
  PASS text-primary         bg-hover@bg-rail                   #ffffff #1e1e1d  16.68  4.5
  PASS text-primary         bg-pressed@bg-rail                 #ffffff #2d2c2b  13.94  4.5
+ PASS text-secondary       bg-control@bg-rail                 #ebe7e2 #191918  14.29  7.0
  PASS text-primary         bg-control@bg-overlay              #ffffff #2f2c28  13.89  7.0
  PASS text-primary         bg-hover@bg-pressed@bg-overlay     #ffffff #575350   7.61  7.0
  PASS name-1               bg-app                             #ffc9bf #090705  13.75  7.0
@@ -3264,9 +3272,9 @@ High contrast light    404 of 404 pass
  PASS accent-text          bg-hover@bg-overlay                #97e9e5 #33302d   9.43  7.0
  PASS focus-ring           bg-hover@bg-app                    #81ede8 #262421  11.21  4.5
  PASS accent-solid         bg-hover@bg-app                    #7be6e2 #262421  10.51  4.5
-High contrast dark     404 of 404 pass
+High contrast dark     405 of 405 pass
 
-washi: 1616 of 1616 pairs pass; 83 tokens, 4 themes; 0 fail.
+washi: 1620 of 1620 pairs pass; 83 tokens, 4 themes; 0 fail.
 
 ######## sumi
 
@@ -3488,6 +3496,7 @@ washi: 1616 of 1616 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS text-on-avatar       avatar-self                        #ffffff #805945   6.12  4.5
  PASS text-primary         bg-hover@bg-rail                   #141618 #e2e4e6  14.23  3.0
  PASS text-primary         bg-pressed@bg-rail                 #141618 #d7d9db  12.82  3.0
+ PASS text-secondary       bg-control@bg-rail                 #404345 #e0e2e4   7.67  4.5
  PASS text-primary         bg-control@bg-overlay              #141618 #eeefef  15.75  4.5
  PASS text-primary         bg-hover@bg-pressed@bg-overlay     #141618 #d9d9da  12.86  4.5
  PASS name-1               bg-app                             #7b445a #fcfeff   7.37  4.5
@@ -3675,7 +3684,7 @@ washi: 1616 of 1616 pairs pass; 83 tokens, 4 themes; 0 fail.
  PASS accent-text          bg-hover@bg-overlay                #a84800 #f1f1f1   5.18  4.5
  PASS focus-ring           bg-hover@bg-app                    #a84800 #eef0f1   5.11  3.0
  PASS accent-solid         bg-hover@bg-app                    #de6100 #eef0f1   3.16  3.0
-Light                  404 of 404 pass
+Light                  405 of 405 pass
 
 == Dark (4.5:1 text, 3:1 UI)
  PASS text-primary         bg-rail                            #eceff1 #070708  17.43  4.5
@@ -3895,6 +3904,7 @@ Light                  404 of 404 pass
  PASS text-on-avatar       avatar-self                        #ffffff #7a5340   6.69  4.5
  PASS text-primary         bg-hover@bg-rail                   #eceff1 #151516  15.80  3.0
  PASS text-primary         bg-pressed@bg-rail                 #eceff1 #242425  13.43  3.0
+ PASS text-secondary       bg-control@bg-rail                 #b1b5b7 #1a1a1b   8.42  4.5
  PASS text-primary         bg-control@bg-overlay              #eceff1 #2d2f30  11.65  4.5
  PASS text-primary         bg-hover@bg-pressed@bg-overlay     #eceff1 #424445   8.48  4.5
  PASS name-1               bg-app                             #e3acc0 #101112   9.84  4.5
@@ -4082,7 +4092,7 @@ Light                  404 of 404 pass
  PASS accent-text          bg-hover@bg-overlay                #ff9a66 #292b2c   6.82  4.5
  PASS focus-ring           bg-hover@bg-app                    #f7721a #1e1f20   5.80  3.0
  PASS accent-solid         bg-hover@bg-app                    #f7721a #1e1f20   5.80  3.0
-Dark                   404 of 404 pass
+Dark                   405 of 405 pass
 
 == High contrast light (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #000000 #f6f8fa  19.73  7.0
@@ -4302,6 +4312,7 @@ Dark                   404 of 404 pass
  PASS text-on-avatar       avatar-self                        #ffffff #5d3826  10.20  7.0
  PASS text-primary         bg-hover@bg-rail                   #000000 #dfe1e3  16.02  4.5
  PASS text-primary         bg-pressed@bg-rail                 #000000 #d2d4d6  14.13  4.5
+ PASS text-secondary       bg-control@bg-rail                 #202223 #e6e8ea  13.01  7.0
  PASS text-primary         bg-control@bg-overlay              #000000 #eeefef  18.23  7.0
  PASS text-primary         bg-hover@bg-pressed@bg-overlay     #000000 #c5c6c6  12.27  7.0
  PASS name-1               bg-app                             #5d293f #ffffff  11.32  7.0
@@ -4489,7 +4500,7 @@ Dark                   404 of 404 pass
  PASS accent-text          bg-hover@bg-overlay                #6d2c00 #e7e7e7   8.45  7.0
  PASS focus-ring           bg-hover@bg-app                    #753000 #e7e7e7   7.79  4.5
  PASS accent-solid         bg-hover@bg-app                    #863800 #e7e7e7   6.58  4.5
-High contrast light    404 of 404 pass
+High contrast light    405 of 405 pass
 
 == High contrast dark (7:1 text, 4.5:1 UI)
  PASS text-primary         bg-rail                            #ffffff #000000  21.00  7.0
@@ -4709,6 +4720,7 @@ High contrast light    404 of 404 pass
  PASS text-on-avatar       avatar-self                        #ffffff #5d3826  10.20  7.0
  PASS text-primary         bg-hover@bg-rail                   #ffffff #232323  15.72  4.5
  PASS text-primary         bg-pressed@bg-rail                 #ffffff #2d2d2d  13.77  4.5
+ PASS text-secondary       bg-control@bg-rail                 #e6e8ea #191919  14.31  7.0
  PASS text-primary         bg-control@bg-overlay              #ffffff #2c2d2e  13.80  7.0
  PASS text-primary         bg-hover@bg-pressed@bg-overlay     #ffffff #58595a   7.02  7.0
  PASS name-1               bg-app                             #f9c8d9 #000000  14.29  7.0
@@ -4896,6 +4908,6 @@ High contrast light    404 of 404 pass
  PASS accent-text          bg-hover@bg-overlay                #ffc6aa #353637   8.02  7.0
  PASS focus-ring           bg-hover@bg-app                    #ffb895 #232323   9.39  4.5
  PASS accent-solid         bg-hover@bg-app                    #ffa477 #232323   8.10  4.5
-High contrast dark     404 of 404 pass
+High contrast dark     405 of 405 pass
 
-sumi: 1616 of 1616 pairs pass; 83 tokens, 4 themes; 0 fail.
+sumi: 1620 of 1620 pairs pass; 83 tokens, 4 themes; 0 fail.

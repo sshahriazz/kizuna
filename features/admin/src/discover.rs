@@ -23,6 +23,8 @@ use kizuna_client_view::admin::{Answer, Loading, words as w};
 use kizuna_client_view::kept::Kept;
 use kizuna_session::{CommandId, Feed, Intent, Outcome, Reply, Session, SessionEvent, rendered};
 use kizuna_ui_kit::Dismiss;
+use kizuna_ui_kit::avatar::{AvatarSize, Person};
+use kizuna_ui_kit::badge::{TileSize, monogram};
 use kizuna_ui_kit::button::{ButtonStyle, button};
 use kizuna_ui_kit::card::panel;
 use kizuna_ui_kit::focus::{Axis, RovingList, keyed_keys};
@@ -359,7 +361,14 @@ impl DiscoverScreen {
                 let item = list_item(("discover-card", i), card.name.clone())
                     .role(RowRole::Item)
                     .kind(RowKind::Tall)
-                    .icon(Icon::Users)
+                    .leading(
+                        monogram(&Person::workspace(
+                            &id.to_string(),
+                            card.name.clone(),
+                            card.icon_colour,
+                        ))
+                        .tile_size(TileSize::Avatar(AvatarSize::S32)),
+                    )
                     .detail(detail)
                     .accessible_name(card.a11y_label.clone())
                     .focusable(&self.cards.read(cx).handle(i))

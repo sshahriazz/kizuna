@@ -52,9 +52,8 @@ pub struct RailWorkspace {
     pub selected: bool,
     /// Where it opens (#general when it was made).
     pub default_channel: Option<ChannelId>,
-    /// Its icon colour (`0..ICON_COLOURS`), chosen in its settings; `None`: none chosen. Not
-    /// drawn yet: the tile takes its ID's hue until G39 maps the chosen colours (owner
-    /// decision 15).
+    /// Its icon colour (`0..ICON_COLOURS`), chosen in its settings; `None`: none chosen, and
+    /// the tile takes its ID's hue.
     pub colour: Option<u32>,
     /// Its uploaded icon, read like a file; `None`: its initials on its colour.
     pub icon: Option<AttachmentId>,

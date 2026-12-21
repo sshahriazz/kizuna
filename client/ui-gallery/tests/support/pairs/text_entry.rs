@@ -121,6 +121,14 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             text("text-primary", "bg-sunken"),
             ui("border-control", "bg-raised"),
             ui("border-control", "bg-sunken"),
+            // One in error: its edge (seen from inside too), and the error line's words and
+            // icon under it on the panel.
+            ui("danger-solid", "bg-raised"),
+            ui("danger-solid", "bg-sunken"),
+            text("danger-text", "bg-raised"),
+            ui("danger-text", "bg-raised"),
+            // A group: the icon's monogram, its initials on its hue.
+            text("text-on-avatar", "avatar-3"),
         ],
     ),
 ];

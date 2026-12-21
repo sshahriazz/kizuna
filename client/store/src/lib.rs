@@ -71,7 +71,9 @@ pub use settings::Settings;
 pub use thread_lookup::ThreadLookups;
 pub use thread_store::Threads;
 pub use typing_store::{TypingLine, TypingNow};
-pub use uploads::{BEGINS_MAX, Upload, UploadFor, UploadId, UploadState, UploadStep, Uploads};
+pub use uploads::{
+    BEGINS_MAX, Unused, Upload, UploadFor, UploadId, UploadState, UploadStep, Uploads,
+};
 pub use workspaces::Workspaces;
 
 /// A test's id named `name`: its letters as the id's bytes (zeros after),

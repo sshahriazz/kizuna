@@ -277,6 +277,9 @@ def checks():
     # pointer, as an icon button's) on the rail's hovered and pressed layers. A workspace tile's
     # monogram takes no layer: over its hue it falls under 7:1 in high-contrast dark (K18).
     c += [("text-primary", f"{layer}@bg-rail", UI) for layer in ("bg-hover", "bg-pressed")]
+    # A workspace in its chosen grey (icon colour 0, G39): its initials in text-secondary on
+    # bg-control, on the rail as on the page and on its settings' panel.
+    c += [("text-secondary", "bg-control@bg-rail", TEXT)]
     # Chips (§9.7, K18) in the search overlay and the new-DM dialog: a chosen person's chip at
     # rest (text-primary on bg-control) and pressed (bg-hover over bg-pressed, the soft button's
     # rule). Hovered is a row's pressed layer, checked with the rows.

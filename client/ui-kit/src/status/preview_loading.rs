@@ -23,7 +23,7 @@ impl Component for Skeleton {
     const SCOPE: Scope = Scope::Surfaces;
     const STATUS: Status = Status::Draft;
     const DESCRIPTION: &'static str = "Blocks shaped like the content that is loading (docs/04 \
-        §9.8): messages, rows or lines, pulsing together, shown only after delay-pending. One \
+        §9.8): messages, rows, lines or a chart's bars, pulsing together, shown only after delay-pending. One \
         group named for what is loading, marked busy.";
 
     fn preview(_: &mut Window, cx: &mut App) -> AnyElement {
@@ -43,12 +43,19 @@ impl Component for Skeleton {
             SkeletonShape::Lines(3),
         )
         .at_once(true);
+        let chart = skeleton(
+            "skeleton-chart",
+            "Loading members by role",
+            SkeletonShape::Chart(3),
+        )
+        .at_once(true);
         div()
             .flex()
             .flex_col()
             .gap(t.space.s4)
             .w(t.size.dialog_md)
             .child(row("Messages", [framed(messages, t).w_full()], t))
+            .child(row("A chart's bars", [framed(chart, t).w_full()], t))
             .child(row("Rows", [framed(rows, t).w_full()], t))
             .child(row("Lines of text", [framed(lines, t).w_full()], t))
             .into_any_element()

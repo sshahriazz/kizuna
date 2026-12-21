@@ -1,8 +1,9 @@
 //! Overview's details and owner, and the audit log's export, headless (batch 5b). Save is
 //! disabled until something changes; an empty name is said under the field and nothing goes;
 //! once the server has the change, "Changes saved." shows. Transfer ownership offers only the
-//! members who can manage the workspace and says who owns it once done. Export fetches the
-//! rest of the log, then writes every entry to the file chosen.
+//! members who can manage the workspace, waits until one is chosen, names them, and says who
+//! owns it once done. Export asks for the log in its own pages (the largest, never the list
+//! shown), writing each to the file chosen as it comes.
 
 #![allow(clippy::unwrap_used)]
 
@@ -21,7 +22,7 @@ use support::admin::{
     usable,
 };
 use support::world::{id, shell_window, workspace};
-use support::{TestServer, poke};
+use support::{TestServer, activate, poke, snapshot};
 
 fn fetch_permissions(c: &Command) -> bool {
     matches!(
@@ -133,8 +134,27 @@ fn ownership_goes_only_to_someone_who_can_manage_the_workspace(cx: &mut TestAppC
     ));
     answer(&server, &session, fetch_members, found, cx);
     let shown = outline(cx);
-    assert!(shown.contains("@ada"), "{shown}");
     assert!(!shown.contains("@cy"), "cy can't manage it:\n{shown}");
+    assert!(
+        !shown.contains("Make @ada the owner?"),
+        "no one is picked for them:\n{shown}"
+    );
+    // The dialog's own button (the page's stays behind it), disabled until someone is chosen.
+    let waits = |cx: &mut VisualTestContext| {
+        snapshot(cx).root.walk().into_iter().any(|(_, n)| {
+            n.role == "Button" && n.label.as_deref() == Some("Transfer ownership") && !n.focusable
+        })
+    };
+    assert!(waits(cx), "it waits for someone to be chosen:\n{shown}");
+    tab_to("ComboBox", "Who", cx);
+    cx.simulate_keystrokes("home");
+    cx.run_until_parked();
+    let shown = outline(cx);
+    assert!(shown.contains("@ada"), "{shown}");
+    activate(cx, "enter");
+    let shown = outline(cx);
+    assert!(shown.contains("Make @ada the owner?"), "named:\n{shown}");
+    assert!(!waits(cx), "chosen, it may go:\n{shown}");
     press("Transfer ownership", cx);
     let Some(Command::Directory(DirectoryCommand::TransferOwnership { to, .. })) =
         server.command(server.sent(transfer).expect("the transfer went"))
@@ -180,7 +200,7 @@ fn export_fetches_the_whole_log_and_writes_every_entry(cx: &mut TestAppContext) 
             total: 2,
         }))
     };
-    answer(&server, &session, fetch, page("e1", true), cx);
+    answer(&server, &session, fetch, page("shown", true), cx);
     let asked = server.all_sent(fetch).len();
     press("Export", cx);
     let folder = std::env::temp_dir().join(format!("kizuna-export-{}", std::process::id()));
@@ -189,8 +209,24 @@ fn export_fetches_the_whole_log_and_writes_every_entry(cx: &mut TestAppContext) 
     let into = file.clone();
     cx.simulate_new_path_selection(move |_| Some(into));
     poke(&session, cx);
-    assert_eq!(server.all_sent(fetch).len(), asked + 1, "the next page");
+    assert_eq!(
+        server.all_sent(fetch).len(),
+        asked + 1,
+        "its own first page"
+    );
+    let limit = |server: &TestServer| match server.command(server.sent(fetch).unwrap()) {
+        Some(Command::Audit(AuditCommand::FetchAuditEvents(q))) => (q.limit, q.before.is_some()),
+        _ => unreachable!(),
+    };
+    assert_eq!(
+        limit(&server),
+        (100, false),
+        "the largest page, from the top"
+    );
     assert!(outline(cx).contains("Exporting…"), "{}", outline(cx));
+    answer(&server, &session, fetch, page("e1", true), cx);
+    assert_eq!(server.all_sent(fetch).len(), asked + 2, "the next page");
+    assert_eq!(limit(&server), (100, true), "after the last one written");
     answer(&server, &session, fetch, page("e2", false), cx);
     cx.run_until_parked();
     let shown = outline(cx);

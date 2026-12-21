@@ -1,4 +1,5 @@
 Group "Skeleton"
   Group "Loading messages"
+  Group "Loading members by role"
   Group "Loading channels"
   Group "Loading the topic"

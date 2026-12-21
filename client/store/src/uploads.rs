@@ -19,10 +19,14 @@
 //!   server, and a stream still going is stopped.
 //! - **Sent** with a message ([`Uploads::sent`]): off the list.
 //! - **Pictures** leave the list once uploaded: the profile or the
-//!   workspace takes them ([`UploadStep::Use`]).
+//!   workspace takes them ([`UploadStep::Use`]). One the server won't put
+//!   to use is kept with why ([`Uploads::unused`]), to try again.
 //! - Signing out or in forgets them (streams still going are stopped).
 
 mod again;
+mod using;
+
+pub use using::Unused;
 
 use std::collections::BTreeSet;
 
@@ -133,6 +137,10 @@ pub struct Uploads {
     last: u64,
     /// Begins on their way whose upload was removed: cancelled once begun.
     abandoned: BTreeSet<CommandId>,
+    /// Pictures being put to use: the command, for what, the file.
+    using: Vec<(CommandId, PictureFor, AttachmentId)>,
+    /// Pictures the server wouldn't put to use.
+    unused: Vec<Unused>,
 }
 
 impl Uploads {
@@ -206,6 +214,9 @@ impl Uploads {
         filename: String,
         size_bytes: u64,
     ) -> UploadId {
+        if let UploadFor::Picture(picture) = &of {
+            self.unused.retain(|u| u.of != *picture);
+        }
         self.last = self.last.saturating_add(1);
         let id = UploadId(self.last);
         self.list.push(Upload {

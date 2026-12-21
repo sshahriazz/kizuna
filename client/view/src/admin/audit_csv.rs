@@ -1,16 +1,20 @@
 //! The audit log as a CSV file, made on the viewer's device (G119; the catalog's audit log has
-//! no export command: the export is the viewer screen's own). Every entry the log holds for
-//! the filters chosen, newest first, one row each: when (UTC, ISO 8601), who, the action, its
-//! target, the fields it changed ("Name: Mods → Moderators", joined by "; ") and the reason.
+//! no export command: the export is the viewer screen's own). The [`header`], then each page
+//! of the log for the filters chosen ([`CsvPage`]), newest first, one row an entry: when (UTC,
+//! ISO 8601), who, the action, its target, the fields it changed ("Name: Mods → Moderators",
+//! joined by "; ") and the reason. A page's names are looked up with the engine; its rows are
+//! made anywhere (off the main thread), so the file is written as the pages come.
 //!
 //! RFC 4180: a header row, fields quoted when they hold a comma, a quote or a line break
 //! (quotes doubled), rows ended by CRLF; a UTF-8 byte order mark first, so spreadsheet apps
 //! read names in every script. A field that a spreadsheet would run as a formula (it starts
-//! with `=`, `+`, `-`, `@`, a tab or a carriage return) is written after a `'`, so a name or
-//! reason someone typed is never run.
+//! with `=`, `+`, `-`, `@`, their full-width forms, a tab, a carriage return or a line feed)
+//! is written after a `'`, so a name or reason someone typed is never run.
 
-use kizuna_client_core::backend::WorkspaceId;
-use kizuna_client_core::backend::audit::{AuditEntry, AuditScope};
+use std::collections::BTreeMap;
+
+use kizuna_client_core::backend::PersonId;
+use kizuna_client_core::backend::audit::AuditEntry;
 use kizuna_client_engine::Engine;
 
 use super::audit::{action_words, field_words};
@@ -23,48 +27,78 @@ const BOM: &str = "\u{feff}";
 /// A day, in milliseconds.
 const DAY_MS: i64 = 86_400_000;
 
-/// The CSV of `workspace`'s log as the engine holds it, and how many entries it has. Empty
-/// (the header only) while the log shown is another's.
+/// The file's start: the byte order mark and the header row.
 #[must_use]
-pub fn audit_csv(engine: &Engine, workspace: WorkspaceId) -> (String, usize) {
-    let log = engine.audit_log();
-    let ours = log.query().is_some_and(|q| match &q.scope {
-        AuditScope::Workspace(f) => f.workspace == workspace,
-        AuditScope::Mine { .. } => false,
-    });
-    let entries: Vec<&AuditEntry> = if ours {
-        log.entries()
-            .iter()
-            .filter(|e| e.is_workspace_entry())
-            .collect()
-    } else {
-        Vec::new()
-    };
+pub fn header() -> String {
     let mut out = String::from(BOM);
     push_row(&mut out, w::CSV_COLUMNS.iter().map(|c| (*c).to_owned()));
-    for e in &entries {
-        let who = e
-            .actor
-            .map_or_else(|| w::SYSTEM.to_owned(), |p| name_of(engine, p));
-        let changes = e
-            .changes
+    out
+}
+
+/// One page of the log to write, with the names of who did each entry: looked up where the
+/// engine is (the main thread), written anywhere ([`CsvPage::rows`] reads nothing else).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CsvPage {
+    entries: Vec<AuditEntry>,
+    names: BTreeMap<PersonId, String>,
+}
+
+impl CsvPage {
+    /// `entries` (a workspace's log; anything else is left out) and their actors' names.
+    #[must_use]
+    pub fn of(engine: &Engine, entries: Vec<AuditEntry>) -> Self {
+        let entries: Vec<AuditEntry> = entries
+            .into_iter()
+            .filter(AuditEntry::is_workspace_entry)
+            .collect();
+        let names = entries
             .iter()
-            .map(|c| format!("{}: {} → {}", field_words(&c.field), c.before, c.after))
-            .collect::<Vec<_>>()
-            .join("; ");
-        push_row(
-            &mut out,
-            [
-                utc(e.occurred_at_ms),
-                who,
-                action_words(&e.action),
-                e.target_label.clone(),
-                changes,
-                e.reason.clone(),
-            ],
-        );
+            .filter_map(|e| e.actor)
+            .map(|p| (p, name_of(engine, p)))
+            .collect();
+        Self { entries, names }
     }
-    (out, entries.len())
+
+    /// How many entries it writes.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// Its rows, newest first, each ended by CRLF.
+    #[must_use]
+    pub fn rows(&self) -> String {
+        let mut out = String::new();
+        for e in &self.entries {
+            let who = e.actor.map_or_else(
+                || w::SYSTEM.to_owned(),
+                |p| self.names.get(&p).cloned().unwrap_or_default(),
+            );
+            let changes = e
+                .changes
+                .iter()
+                .map(|c| format!("{}: {} → {}", field_words(&c.field), c.before, c.after))
+                .collect::<Vec<_>>()
+                .join("; ");
+            push_row(
+                &mut out,
+                [
+                    utc(e.occurred_at_ms),
+                    who,
+                    action_words(&e.action),
+                    e.target_label.clone(),
+                    changes,
+                    e.reason.clone(),
+                ],
+            );
+        }
+        out
+    }
 }
 
 /// The file's suggested name: "acme-audit-log-2026-12-21.csv" (the workspace's name in
@@ -119,7 +153,7 @@ fn push_row(out: &mut String, fields: impl IntoIterator<Item = String>) {
 
 /// One field, made safe for a spreadsheet and quoted when it must be.
 fn cell(raw: &str) -> String {
-    let runs = raw.starts_with(['=', '+', '-', '@', '\t', '\r']);
+    let runs = raw.starts_with(['=', '+', '-', '@', '\t', '\r', '\n', '＝', '＋', '－', '＠']);
     let text = if runs {
         format!("'{raw}")
     } else {
@@ -146,6 +180,9 @@ mod tests {
         assert_eq!(cell("+1"), "'+1");
         assert_eq!(cell("-5"), "'-5");
         assert_eq!(cell("@ada"), "'@ada");
+        assert_eq!(cell("\nx"), "\"'\nx\"");
+        assert_eq!(cell("＝SUM(A1)"), "'＝SUM(A1)");
+        assert_eq!(cell("＠ada"), "'＠ada");
     }
 
     #[test]

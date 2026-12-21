@@ -2,7 +2,9 @@
 //! decoded at full size (EXIF orientation applied, as GPUI's own loader does), cropped to the
 //! box's shape for [`Fit::Cover`], scaled down to the box in device pixels (never up: GPUI
 //! scales a small picture up when it draws it), and swapped to the BGRA GPUI draws. Only the
-//! scaled picture outlives the call. Animated GIF and WebP give their first frame.
+//! scaled picture outlives the call. Animated GIF and WebP give their first frame. Nothing
+//! read or decoded is unbounded: no file read over [`READ_MAX`], no side over [`SIDE_MAX`], no
+//! canvas over [`CANVAS_BYTES_MAX`].
 
 use std::io::Cursor;
 use std::sync::Arc;
@@ -11,6 +13,48 @@ use gpui::RenderImage;
 use image::{DynamicImage, Frame, ImageDecoder as _, ImageReader, RgbaImage, imageops};
 
 use super::source::{Fetched, Fit, Origin, Want};
+
+/// The longest side a picture may have to be decoded.
+pub(crate) const SIDE_MAX: u32 = 8192;
+/// The most bytes one decoded canvas may take (RGBA, 128 MB).
+pub(crate) const CANVAS_BYTES_MAX: u64 = 128 * 1024 * 1024;
+/// The most bytes of a file read to decode it (the contract's largest file).
+pub(crate) const READ_MAX: u64 = 100 * 1024 * 1024;
+
+/// Whether a canvas `width` × `height` may be decoded.
+pub(crate) const fn fits(width: u32, height: u32) -> bool {
+    width <= SIDE_MAX
+        && height <= SIDE_MAX
+        && (width as u64) * (height as u64) * 4 <= CANVAS_BYTES_MAX
+}
+
+/// The limits every decoder is given.
+fn limits() -> image::Limits {
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(SIDE_MAX);
+    limits.max_image_height = Some(SIDE_MAX);
+    limits.max_alloc = Some(CANVAS_BYTES_MAX);
+    limits
+}
+
+/// The file at `path`, read whole if it is no bigger than [`READ_MAX`] (100 MB): never more is
+/// read, whatever the file claims or grows to.
+///
+/// # Errors
+/// It can't be read, or is bigger.
+pub(crate) fn read_capped(path: &std::path::Path) -> Result<Vec<u8>, String> {
+    use std::io::Read as _;
+    let shown = || path.to_string_lossy().into_owned();
+    let file = std::fs::File::open(path).map_err(|e| format!("reading {}: {e}", shown()))?;
+    let mut bytes = Vec::new();
+    file.take(READ_MAX + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("reading {}: {e}", shown()))?;
+    if bytes.len() as u64 > READ_MAX {
+        return Err(format!("{} is too big to show", shown()));
+    }
+    Ok(bytes)
+}
 
 /// A decoded picture, ready to draw.
 pub(crate) struct Decoded {
@@ -46,11 +90,7 @@ pub(crate) fn run(origin: &Origin, want: Want) -> Result<Decoded, String> {
 fn pixels(origin: &Origin) -> Result<RgbaImage, String> {
     match origin {
         Origin::Bytes(bytes) => decode(bytes),
-        Origin::File(path) => {
-            let bytes = std::fs::read(path)
-                .map_err(|e| format!("reading {}: {e}", path.to_string_lossy()))?;
-            decode(&bytes)
-        }
+        Origin::File(path) => decode(&read_capped(path)?),
         Origin::Fetch(fetch) => match fetch()? {
             Fetched::Encoded(bytes) => decode(&bytes),
             Fetched::Pixels {
@@ -66,12 +106,18 @@ fn pixels(origin: &Origin) -> Result<RgbaImage, String> {
     }
 }
 
-/// Encoded bytes, decoded, turned upright.
-pub(super) fn decode(bytes: &[u8]) -> Result<RgbaImage, String> {
-    let reader = ImageReader::new(Cursor::new(bytes))
+/// Encoded bytes, decoded within the limits (no side over [`SIDE_MAX`], no canvas over
+/// [`CANVAS_BYTES_MAX`]: checked from the header, then enforced by the decoder), turned upright.
+pub(crate) fn decode(bytes: &[u8]) -> Result<RgbaImage, String> {
+    let mut reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .map_err(|e| e.to_string())?;
+    reader.limits(limits());
     let mut decoder = reader.into_decoder().map_err(|e| e.to_string())?;
+    let (w, h) = decoder.dimensions();
+    if !fits(w, h) {
+        return Err(format!("{w} × {h} is too big to show"));
+    }
     let orientation = decoder.orientation().map_err(|e| e.to_string())?;
     let mut image = DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
     image.apply_orientation(orientation);

@@ -178,13 +178,19 @@ impl Component for IconTile {
             .into_iter()
             .chain([monogram(&github)
                 .tile_size(TileSize::Avatar(AvatarSize::S44))
-                .label("tile-github", "GitHub")]);
+                .label("tile-github", "GitHub")])
+            // A workspace in its chosen icon colour, grey (colour 0: secondary on a control).
+            .chain([
+                monogram(&Person::workspace("ws-quiet", "Quiet Room", Some(0)))
+                    .tile_size(TileSize::Avatar(AvatarSize::S44))
+                    .label("tile-quiet", "Quiet Room, grey"),
+            ]);
         page(
             [
                 row("Neutral: small, default, 44 and 64", neutral, t),
                 row("Toned, named on their own", toned, t),
                 row(
-                    "Monograms: one initial under 28 px, two from 28",
+                    "Monograms: one initial under 28 px, two from 28; a workspace in grey",
                     monograms,
                     t,
                 ),

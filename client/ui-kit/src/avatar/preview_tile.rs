@@ -121,6 +121,11 @@ impl Component for RailTile {
             )
             .held(Held::Focus),
             rail_tile("rail-tile-many", acme).mentions(120),
+            // Its chosen icon colour, grey (colour 0), not its ID's hue.
+            rail_tile(
+                "rail-tile-grey",
+                TileKind::Workspace(Person::workspace("ws-quiet", "Quiet Room", Some(0))),
+            ),
         ];
         let mut rows = vec![row(
             "Direct messages with 2 unread, the separator, a workspace with 3 mentions, the open \
@@ -131,7 +136,7 @@ impl Component for RailTile {
         )];
         rows.extend(held_rows);
         rows.push(row(
-            "Selected with focus, a picture with focus, 120 mentions",
+            "Selected with focus, a picture with focus, 120 mentions, in its chosen grey",
             [band(selected, t)],
             t,
         ));

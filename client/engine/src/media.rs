@@ -69,6 +69,9 @@ pub enum MediaIntent {
         source: String,
         size_bytes: u64,
     },
+    /// Put `of`'s picture the server wouldn't use to use again (the
+    /// uploads' `unused`); unchanged if there is none.
+    UsePictureAgain { of: PictureFor },
     /// These files show: links are asked for those without a good one.
     /// Send it whenever they show; nothing goes unless something is
     /// needed.
@@ -166,6 +169,14 @@ impl Engine {
                 source,
                 size_bytes,
             } => self.set_picture(of, source, size_bytes, now),
+            I::UsePictureAgain { of } => match self.media.uploads.use_again(of) {
+                Some(file) => {
+                    self.use_picture(of, file, now);
+                    self.topics.mark(Topic::Uploads);
+                    Outcome::Done
+                }
+                None => Outcome::Unchanged,
+            },
             I::ShowFiles { files } => self.show_files(&files, now),
             I::DownloadFailed { file } => {
                 let changed = self.media.downloads.failed(file);
@@ -362,15 +373,21 @@ impl Engine {
             UploadStep::Cancel(file) => {
                 self.send(requests::cancel_upload(file), now);
             }
-            UploadStep::Use(PictureFor::Avatar, file) => {
-                let patch = ProfilePatch::picture(Some(file));
-                self.send(requests::update_profile(patch), now);
-            }
-            UploadStep::Use(PictureFor::Icon(workspace), file) => {
-                let change = WorkspaceChange::icon(workspace, Some(file));
-                self.send(requests::update_workspace(change), now);
-            }
+            UploadStep::Use(of, file) => self.use_picture(of, file, now),
         }
+    }
+
+    /// Puts picture `file` on the profile or the workspace; a refusal is
+    /// kept with the uploads, to try again.
+    fn use_picture(&mut self, of: PictureFor, file: AttachmentId, now: Moment) {
+        let command = match of {
+            PictureFor::Avatar => requests::update_profile(ProfilePatch::picture(Some(file))),
+            PictureFor::Icon(workspace) => {
+                requests::update_workspace(WorkspaceChange::icon(workspace, Some(file)))
+            }
+        };
+        let id = self.send(command, now);
+        self.media.uploads.using(id, of, file);
     }
 
     /// Uploads waiting to go again whose time has come (each poll).
@@ -387,7 +404,11 @@ impl Engine {
         now: Moment,
     ) {
         let before = self.media.uploads.clone();
-        let steps = self.media.uploads.replied(id, result, now);
+        let steps = if self.media.uploads.use_replied(id, result) {
+            Vec::new()
+        } else {
+            self.media.uploads.replied(id, result, now)
+        };
         let changed = self.media.uploads != before;
         self.uploads_changed(changed, steps, now);
         if self.media.downloads.replied(id, result) {

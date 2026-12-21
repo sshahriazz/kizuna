@@ -294,3 +294,65 @@ fn a_ready_export_is_downloaded_by_the_host() {
         refused(limits::CANT_EXPORT_NOW)
     );
 }
+
+#[test]
+fn an_export_asks_for_its_own_pages_and_leaves_the_log_shown_alone() {
+    let (mut e, script) = signed_in();
+    let team = WorkspaceLogFilter::all(id("team"));
+    let shown = compliance(ComplianceIntent::FetchAuditLog {
+        filter: team.clone(),
+    });
+    let Outcome::Sent(first) = e.handle(shown, at(1)) else {
+        panic!("sent")
+    };
+    script.take_sent();
+    let entry = |name: &str, at_ms: i64| AuditEntry::new(id(name), at_ms, "role.updated");
+    script.say(Event::Reply(first, events(vec![entry("a", 20)], true, 3)));
+    e.poll(at(2));
+
+    let query = AuditQuery::workspace(team.clone());
+    let export = compliance(ComplianceIntent::FetchAuditExport {
+        query: query.clone(),
+    });
+    let Outcome::Sent(page) = e.handle(export, at(3)) else {
+        panic!("sent")
+    };
+    let (_, asked) = sent_one(&script);
+    let want = AuditQuery {
+        limit: audit_limits::AUDIT_PAGE_MAX,
+        ..query
+    };
+    assert_eq!(asked, Command::Audit(AuditCommand::FetchAuditEvents(want)));
+    script.say(Event::Reply(
+        page,
+        events(
+            vec![entry("a", 20), entry("b", 10), entry("c", 5)],
+            false,
+            3,
+        ),
+    ));
+    let polled = e.poll(at(4));
+    assert!(!polled.topics.contains(&Topic::AuditLog), "{polled:?}");
+    assert_eq!(
+        e.audit_log().entries().len(),
+        1,
+        "the log shown is as it was"
+    );
+    assert!(e.audit_log().more());
+
+    // Checked as the server checks it; a person's own activity isn't exported here.
+    let bad = AuditQuery::workspace(WorkspaceLogFilter {
+        actions: vec!["auth.signed_in".into()],
+        ..team
+    });
+    let export = compliance(ComplianceIntent::FetchAuditExport { query: bad });
+    assert_eq!(
+        e.handle(export, at(5)),
+        refused(audit_limits::UNKNOWN_ACTION)
+    );
+    let mine = compliance(ComplianceIntent::FetchAuditExport {
+        query: AuditQuery::mine(Vec::new()),
+    });
+    assert!(matches!(e.handle(mine, at(5)), Outcome::Refused(_)));
+    assert!(script.take_sent().is_empty());
+}

@@ -43,6 +43,7 @@ pub const PICTURE_UPLOADING: &str = "Uploading the picture…";
 pub const PICTURE_SET: &str = "Picture set.";
 pub const PICTURE_REMOVED: &str = "Picture removed.";
 pub const PICTURE_FAILED: &str = "The picture didn't upload.";
+pub const PICTURE_NOT_USED: &str = "The picture uploaded but couldn't be put on the workspace.";
 pub const PICTURE_UNREADABLE: &str =
     "Kizuna can't read this file as a picture. Choose a PNG, JPEG or WebP.";
 pub const PICTURE_TOO_SMALL: &str =
@@ -68,11 +69,27 @@ pub const OWNER: &str = "Owner";
 /// Under the owner's name (the sample's).
 pub const OWNER_ABOUT: &str = "A person, not a role: the owner can always do everything.";
 pub const TRANSFER: &str = "Transfer ownership";
-/// The transfer dialog's line (the sample's words, with who it can go to).
-pub const TRANSFER_ABOUT: &str = "Ownership goes to a member who can manage the workspace. They can then do everything here, and only they can hand it on. You keep your roles.";
+/// The transfer dialog's line, before anyone is picked.
+pub const TRANSFER_ABOUT: &str = "Ownership can go only to a member who can manage the workspace.";
+/// Why Transfer ownership waits in the dialog.
+pub const CHOOSE_OWNER: &str = "Choose who to make the owner.";
+
+/// "Make Ada Lovelace the owner?" (the sample's question).
+#[must_use]
+pub fn make_owner(name: &str) -> String {
+    format!("Make {name} the owner?")
+}
+
+/// What it means (the sample's words).
+#[must_use]
+pub fn owner_means(name: &str) -> String {
+    format!(
+        "{name} can then do everything here, and only they can hand it on. You keep your roles."
+    )
+}
+
 pub const FIND_MANAGER: &str = "Find someone who can manage it";
-pub const NO_MANAGER_FOUND: &str =
-    "No one found who can manage the workspace. Give someone a role that can, then try again.";
+pub const NO_MANAGER_FOUND: &str = "No one found who can manage the workspace. Type a name to look further, or give someone a role that can.";
 
 /// "Ada Lovelace owns the workspace now."
 #[must_use]
@@ -98,6 +115,8 @@ pub const NOT_GIVEN: &str = "Not given";
 pub const EXPORT: &str = "Export";
 pub const EXPORTING: &str = "Exporting…";
 pub const EXPORT_FAILED: &str = "The audit log couldn't be saved. Try again.";
+/// Said when the page closes while an export runs (the half-made file is removed).
+pub const EXPORT_STOPPED: &str = "The audit log export stopped: its page was closed.";
 /// The CSV's columns.
 pub const CSV_COLUMNS: [&str; 6] = ["Time (UTC)", "Who", "Action", "Target", "Changes", "Reason"];
 

@@ -14,7 +14,8 @@ impl Component for StatTile {
     const SCOPE: Scope = Scope::Surfaces;
     const STATUS: Status = Status::Draft;
     const DESCRIPTION: &'static str = "A number at a glance (docs/04 §9.8): its label small and \
-        muted over its value, tabular, on a raised block. Heard as one group, \"Members: 1,284\".";
+        muted over its value, tabular, on a raised block; while it loads, a skeleton bar holds the \
+        value's line. Heard as one group, \"Members: 1,284\".";
 
     fn preview(_: &mut Window, cx: &mut App) -> AnyElement {
         let theme = Arc::clone(cx.theme());
@@ -25,17 +26,18 @@ impl Component for StatTile {
             .child(stat_tile("tile-members", "Members", "1,284"))
             .child(stat_tile("tile-channels", "Channels", "9"))
             .child(stat_tile("tile-messages", "Messages this week", "18,406"));
-        let waiting =
-            div()
-                .flex()
-                .w(theme.size.dialog_sm)
-                .child(stat_tile("tile-waiting", "Members", "—"));
+        let waiting = div()
+            .flex()
+            .gap(theme.space.s3)
+            .w(theme.size.dialog_sm)
+            .child(stat_tile("tile-waiting", "Members", "—"))
+            .child(stat_tile("tile-loading", "Channels", "").loading(true));
         div()
             .flex()
             .flex_col()
             .gap(theme.space.s4)
             .child(row("Known", [tiles], &theme))
-            .child(row("Not known yet", [waiting], &theme))
+            .child(row("Not known; still loading", [waiting], &theme))
             .into_any_element()
     }
 }

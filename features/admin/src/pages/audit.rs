@@ -11,7 +11,7 @@ use kizuna_client_core::backend::{AuditEntryId, WorkspaceId};
 use kizuna_client_engine::ComplianceIntent;
 use kizuna_client_view::admin::audit::{AuditArgs, AuditModel, AuditRow};
 use kizuna_client_view::admin::{Loading, Page, words as w};
-use kizuna_session::{Feed, Intent, Session, SessionEvent, rendered};
+use kizuna_session::{Feed, Intent, Session, rendered};
 use kizuna_ui_kit::button::{ButtonStyle, button};
 use kizuna_ui_kit::card::panel;
 use kizuna_ui_kit::expandable::expandable_row;
@@ -53,6 +53,7 @@ impl AuditPage {
     pub(crate) fn new(
         session: Entity<Session>,
         workspace: WorkspaceId,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let (now_ms, calendar) = now(cx);
@@ -66,12 +67,13 @@ impl AuditPage {
         };
         // One log at a time in the engine: this one closes with the page.
         let closed = cx.on_release(|page: &mut Self, cx| {
+            page.export_left(cx);
             page.session.update(cx, |s, cx| {
                 s.handle(Intent::Compliance(ComplianceIntent::CloseAuditLog), cx);
             });
         });
-        let replies = cx.subscribe(&session, |page: &mut Self, _, event: &SessionEvent, cx| {
-            page.export_heard(event, cx);
+        let replies = cx.subscribe_in(&session, window, |page: &mut Self, _, event, window, cx| {
+            page.export_heard(event, window, cx);
         });
         let stop = |cx: &mut Context<Self>| cx.focus_handle().tab_stop(true);
         let page = Self {
@@ -112,12 +114,18 @@ impl AuditPage {
         cx.notify();
     }
 
-    /// The log, asked for again with the filters as they are.
-    fn fetch(&self, cx: &mut Context<Self>) {
+    /// The filters as they are.
+    pub(super) fn filter(&self) -> WorkspaceLogFilter {
         let args = self.feed.memo().args();
         let mut filter = WorkspaceLogFilter::all(args.workspace);
         filter.actor = args.actor;
         filter.actions = args.action.map(str::to_owned).into_iter().collect();
+        filter
+    }
+
+    /// The log, asked for again with the filters as they are.
+    fn fetch(&self, cx: &mut Context<Self>) {
+        let filter = self.filter();
         let intent = Intent::Compliance(ComplianceIntent::FetchAuditLog { filter });
         let _ = ask(&self.session, intent, cx);
     }

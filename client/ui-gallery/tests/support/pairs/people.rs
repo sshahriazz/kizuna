@@ -117,8 +117,9 @@ const AVATAR_BUTTON: [Pair; 23] = concat(
 /// ring. The edges seen from inside: a workspace tile's outline on its hue (and selected, on
 /// the accent), a glyph tile's edge on its layers, and the focused edge on each fill. The badge
 /// is a child of the tile, so GPUI paints the tile's edge over it where it covers the corner
-/// (F-K25: the edge should pass under the badge).
-const RAIL_TILE: [Pair; 36] = concat(
+/// (F-K25: the edge should pass under the badge). A workspace in its chosen grey: its initials
+/// in `text-secondary` on `bg-control` over the rail, and its outline there.
+const RAIL_TILE: [Pair; 38] = concat(
     &concat::<21>(&HUES, &concat::<14>(&OUTLINES, &RINGED)),
     &[
         text("text-muted", PAGE),
@@ -135,6 +136,8 @@ const RAIL_TILE: [Pair; 36] = concat(
         ring_edge("accent-solid"),
         ui("badge-bg", "bg-rail"),
         text("badge-text", "badge-bg"),
+        text("text-secondary", "bg-control@bg-rail"),
+        decor("border-strong", "bg-control@bg-rail"),
         FRAME,
     ],
 );
@@ -216,9 +219,10 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             ui("warning-text", "warning-bg"),
             ui("danger-text", "danger-bg"),
             ui("accent-text", "accent-subtle"),
-            // Monograms on their hues.
+            // Monograms on their hues, and a workspace's in its chosen grey.
             text("text-on-avatar", "avatar-3"),
             text("text-on-avatar", "avatar-6"),
+            text("text-secondary", "bg-control@bg-app"),
             FRAME,
         ],
     ),

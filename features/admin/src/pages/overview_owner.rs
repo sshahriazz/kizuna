@@ -2,15 +2,19 @@
 //! can join (public, listed; or private, by invite), its category and its language, saved
 //! with the details; others see them disabled, the section saying only the owner can. The
 //! **owner** (the sample's: a person, not a role) with **Transfer ownership**: a dialog to
-//! find a member who can manage the workspace (only they are offered), saying what it means,
-//! then the confirming button; it takes effect once the server has it, and the page says who
-//! owns the workspace now.
+//! find a member who can manage the workspace (only they are offered; further pages are asked
+//! for while none of those found can), no one picked at first. Once someone is, it asks the
+//! sample's question ("Make Ada the owner?") and says what it means; the danger button waits
+//! until then. It takes effect once the server has it; the page says who owns the workspace
+//! now, and focus goes to the owner's row.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui::{Context, Window};
 use kizuna_client_engine::DirectoryIntent;
 use kizuna_client_view::admin::overview::OverviewModel;
+use kizuna_client_view::admin::overview_draft::OverviewDraft;
 use kizuna_client_view::admin::words as w;
 use kizuna_session::Intent;
 use kizuna_ui_kit::button::{ButtonStyle, button};
@@ -30,10 +34,10 @@ impl OverviewPage {
     pub(super) fn listing(
         &self,
         model: &OverviewModel,
+        draft: &OverviewDraft,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let listing = model.listing.as_ref()?;
-        let draft = self.draft(model, cx);
         let me = cx.weak_entity();
         let visibility = select(
             "overview-visibility",
@@ -50,7 +54,7 @@ impl OverviewPage {
         })
         .disabled(!listing.may.yes);
         let me = cx.weak_entity();
-        let categories = listing.categories.clone();
+        let categories = Arc::clone(&listing.categories);
         let category = select(
             "overview-category",
             w::CATEGORY,
@@ -67,7 +71,7 @@ impl OverviewPage {
         })
         .disabled(!listing.may_list.yes);
         let me = cx.weak_entity();
-        let languages = listing.languages.clone();
+        let languages = Arc::clone(&listing.languages);
         let language = select(
             "overview-language",
             w::LANGUAGE,
@@ -125,15 +129,20 @@ impl OverviewPage {
             .clone()
             .map(|words| live_line("overview-owner-said", Tone::Success, words));
         let about = format!("{} · {}", model.owner, model.kind_line);
+        // Focus lands here once the workspace is handed on (Transfer ownership turns disabled).
+        let row = div()
+            .id("overview-owner-row")
+            .track_focus(&self.focus.owner)
+            .role(Role::Group)
+            .aria_label(SharedString::from(format!("{}: {about}", w::OWNER)))
+            .child(
+                setting_row("overview-owner", w::OWNER)
+                    .about(about)
+                    .control(transfer),
+            );
         section("overview-owner-section", w::OWNER)
             .about(w::OWNER_ABOUT)
-            .child(
-                panel().rows().child(
-                    setting_row("overview-owner", w::OWNER)
-                        .about(about)
-                        .control(transfer),
-                ),
-            )
+            .child(panel().rows().child(row))
             .children(handed)
             .into_any_element()
     }
@@ -157,12 +166,16 @@ impl OverviewPage {
                 find: Some((workspace, w::FIND_MANAGER)),
                 only: Some(Rc::new(move |m| managers.includes(m.person, &m.roles))),
                 nobody: Some(w::NO_MANAGER_FOUND),
+                choose: Some(w::CHOOSE_OWNER),
+                named: Some(Rc::new(|name: &str| {
+                    (w::make_owner(name), w::owner_means(name))
+                })),
                 ..FormSpec::default()
             },
         };
         let send: form::Send<Self> = Rc::new(move |page, filled: Filled, cx| {
             let Some(to) = filled.person else {
-                return Err(w::NO_MANAGER_FOUND.into());
+                return Err(w::CHOOSE_OWNER.into());
             };
             let intent = Intent::Directory(DirectoryIntent::TransferOwnership { workspace, to });
             let id = page

@@ -6,8 +6,9 @@
 //!
 //! **One log shows at a time**, a page at a time by the server's cursor:
 //! another log or other filters start over, and entries pushed while it
-//! shows go in their place. Exporting the log (a CSV) pages through the
-//! same query; nothing holds the whole log.
+//! shows go in their place. Exporting the log (a CSV) pages through its
+//! own pages ([`ComplianceIntent::FetchAuditExport`]), answered to the one
+//! exporting and never kept: nothing holds the whole log.
 //!
 //! **Bytes never pass through the engine.** A ready export's archive is
 //! the host's to stream into the file the person chose
@@ -16,7 +17,9 @@
 //! download endpoint, so downloading there is refused in the server's
 //! words for an export that can't be had now.
 
-use kizuna_client_core::backend::audit::{AuditQuery, SecurityKind, WorkspaceLogFilter};
+use kizuna_client_core::backend::audit::{
+    AuditQuery, AuditScope, SecurityKind, WorkspaceLogFilter, limits as audit_limits,
+};
 use kizuna_client_core::backend::compliance::{
     ExportFailure, NOT_AVAILABLE, check_confirm, limits,
 };
@@ -41,6 +44,11 @@ pub enum ComplianceIntent {
     FetchAuditLog { filter: WorkspaceLogFilter },
     /// The next page of the log shown; unchanged if there is no more.
     FetchMoreAudit,
+    /// A page of a workspace's log for an export (a CSV made on the
+    /// device): `query`, checked as the server checks it, sent at
+    /// [`audit_limits::AUDIT_PAGE_MAX`] a page. Its answer is the
+    /// exporter's alone (the reply's page): the log shown is untouched.
+    FetchAuditExport { query: AuditQuery },
     /// The log no longer shows: forgotten.
     CloseAuditLog,
     /// The person's requests (Privacy), newest first; from then on fetched
@@ -111,6 +119,17 @@ impl Engine {
             I::FetchMoreAudit => match self.compliance.log.next_page() {
                 Some(query) => self.fetch_audit(&query, now),
                 None => Outcome::Unchanged,
+            },
+            I::FetchAuditExport { query } => match query.check() {
+                Ok(()) if matches!(query.scope, AuditScope::Workspace(_)) => {
+                    let query = AuditQuery {
+                        limit: audit_limits::AUDIT_PAGE_MAX,
+                        ..query
+                    };
+                    Outcome::Sent(self.send(requests::fetch_audit_events(query), now))
+                }
+                Ok(()) => refused(audit_limits::UNKNOWN_ACTION),
+                Err(why) => refused(why),
             },
             I::CloseAuditLog => {
                 let shown = self.compliance.log.clear();

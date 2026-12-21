@@ -169,15 +169,12 @@ fn an_empty_name_is_said_under_the_name_in_the_samples_words() {
 
 #[test]
 fn the_audit_csv_has_every_entry_safe_for_a_spreadsheet() {
-    use kizuna_client_core::backend::AuditReply;
-    use kizuna_client_core::backend::audit::WorkspaceLogFilter;
-    use kizuna_client_core::backend::audit::{AuditChange, AuditEntry, AuditPage, AuditTarget};
+    use crate::admin::audit_csv::{CsvPage, header};
+    use kizuna_client_core::backend::audit::{AuditChange, AuditEntry, AuditTarget};
     let (mut e, s) = engine();
     joined(&mut e, &s, "owner");
-    let (csv, n) = crate::admin::audit_csv::audit_csv(&e, ws());
-    assert_eq!(n, 0, "no log yet: the header only");
     assert_eq!(
-        csv,
+        header(),
         "\u{feff}Time (UTC),Who,Action,Target,Changes,Reason\r\n"
     );
     let mut entry = AuditEntry::new(id("e1"), 1_797_850_683_000, "role.updated");
@@ -189,21 +186,17 @@ fn the_audit_csv_has_every_entry_safe_for_a_spreadsheet() {
         after: "Moderators".into(),
     }];
     entry.reason = "tidy, at last".into();
-    let filter = WorkspaceLogFilter::all(ws());
-    answer(
-        &mut e,
-        &s,
-        Intent::Compliance(kizuna_client_engine::ComplianceIntent::FetchAuditLog { filter }),
-        Reply::Audit(AuditReply::Events(AuditPage {
-            entries: vec![entry],
-            more: false,
-            total: 1,
-        })),
+    let mut security = AuditEntry::new(id("e2"), 1, "auth.signed_in");
+    security.kind = Some(kizuna_client_core::backend::audit::SecurityKind::SignIn);
+    let page = CsvPage::of(&e, vec![entry, security]);
+    assert_eq!(
+        page.len(),
+        1,
+        "a person's own activity is never in a workspace's file"
     );
-    let (csv, n) = crate::admin::audit_csv::audit_csv(&e, ws());
-    assert_eq!(n, 1);
-    let row = csv.split("\r\n").nth(1).expect("a row");
-    assert!(row.starts_with("2026-12-21T10:58:03Z,"), "{row}");
+    let rows = page.rows();
+    let row = rows.split("\r\n").next().expect("a row");
+    assert!(row.starts_with("2026-12-21T10:58:03Z,Kizuna,"), "{row}");
     assert!(
         row.contains(",'=Moderators,"),
         "a formula never runs: {row}"

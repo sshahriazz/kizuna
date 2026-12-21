@@ -6,8 +6,8 @@
 //!
 //! - Fetched (`audit.fetch_audit_events`) when shown; another log or
 //!   other filters start over, and a fetch still on its way is
-//!   superseded. Only the server's pages are held: an export of the log
-//!   pages through them too, never all at once.
+//!   superseded. Only the server's pages shown are held: an export of
+//!   the log asks for its own pages, never kept here.
 //! - An entry pushed (`audit.event_recorded`) goes in its place when it
 //!   belongs in what is shown (the query admits it), each once. A
 //!   workspace's entry doesn't say which workspace: the server pushes

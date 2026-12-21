@@ -269,3 +269,26 @@ fn a_picture_is_put_to_use_once_in() {
     assert_eq!(u.clear(), [UploadStep::Stop(cat)]);
     assert_eq!(u, Uploads::default());
 }
+
+#[test]
+fn a_picture_the_server_wont_use_is_kept_to_try_again() {
+    let mut u = Uploads::default();
+    let icon = PictureFor::Icon(id("acme"));
+    let (first, second): (CommandId, CommandId) = (7, 8);
+    u.using(first, icon, id("pic"));
+    assert!(u.use_replied(first, &Ok(Reply::Pong)), "it was the use");
+    assert_eq!(u.unused(icon), None, "used");
+    u.using(second, icon, id("pic"));
+    let refused: BackendError = ApiError::new(ErrorCode::Forbidden, "Not yours.").into();
+    assert!(u.use_replied(second, &Err(refused)));
+    assert!(!u.use_replied(second, &Ok(Reply::Pong)), "answered once");
+    assert_eq!(u.unused(icon).map(|x| x.why.as_str()), Some("Not yours."));
+    assert_eq!(u.use_again(icon), Some(id("pic")));
+    assert_eq!(u.unused(icon), None);
+    // A new picture for the same replaces one kept.
+    u.using(first, icon, id("pic"));
+    let refused: BackendError = ApiError::new(ErrorCode::Forbidden, "No.").into();
+    u.use_replied(first, &Err(refused));
+    u.add(UploadFor::Picture(icon), "/p.png".into(), "icon".into(), 10);
+    assert_eq!(u.unused(icon), None);
+}

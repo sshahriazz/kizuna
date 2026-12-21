@@ -13,11 +13,15 @@
 use std::path::PathBuf;
 
 use gpui::{AppContext as _, Context, Entity, FocusHandle, Render, Subscription, Window};
-use kizuna_client_core::backend::{WorkspaceCategory, WorkspaceChange, WorkspaceStats};
+use kizuna_client_core::backend::{
+    AttachmentId, WorkspaceCategory, WorkspaceChange, WorkspaceStats,
+};
 use kizuna_client_engine::{AccessIntent, DirectoryIntent, MessagingIntent};
-use kizuna_client_view::admin::overview::{OverviewArgs, OverviewModel};
+use kizuna_client_view::admin::overview::{
+    CHART_ROWS_LOADING, OverviewArgs, OverviewModel, PictureUpload,
+};
 use kizuna_client_view::admin::overview_draft::{Field, OverviewDraft};
-use kizuna_client_view::admin::{Answer, Page, words as w};
+use kizuna_client_view::admin::{Answer, Loading, Page, words as w};
 use kizuna_session::{
     CommandId, Feed, Intent, MessagingReply, Outcome, Reply, Session, SessionEvent, WorkspaceId,
     rendered,
@@ -54,6 +58,10 @@ pub(crate) struct OverviewPage {
     pub(super) said: Option<Said>,
     /// The square picture made here for the icon, shown while it is the workspace's.
     pub(super) made: Option<PathBuf>,
+    /// A picture sent: the icon it replaces, until the workspace has the new one.
+    pub(super) setting_from: Option<Option<AttachmentId>>,
+    /// How many roles the chart showed last (its skeleton's rows while it loads again).
+    pub(super) chart_rows: usize,
     /// A change sent from the icon's part, and what it says once done.
     pub(super) pending: Option<(CommandId, Said)>,
     /// The transfer on its way, and what the page says once it is done.
@@ -96,6 +104,8 @@ pub(super) struct Focus {
     pub language: FocusHandle,
     pub save: FocusHandle,
     pub transfer: FocusHandle,
+    /// The owner's row, where focus goes once the workspace is handed on.
+    pub owner: FocusHandle,
     pub retry: FocusHandle,
 }
 
@@ -144,9 +154,17 @@ impl OverviewPage {
             language: stop(cx),
             save: stop(cx),
             transfer: stop(cx),
+            owner: cx.focus_handle(),
             retry: stop(cx),
         };
-        let mut subs = vec![replies];
+        // A picture made here goes with the page, unless an upload still streams from it.
+        let release = cx.on_release(|page: &mut Self, _| {
+            let going = matches!(page.feed.model().picture, PictureUpload::Going { .. });
+            if let Some(made) = page.made.take().filter(|_| !going) {
+                super::overview_icon::forget(&made);
+            }
+        });
+        let mut subs = vec![replies, release];
         subs.extend(edits);
         let mut page = Self {
             feed: Feed::new(&session, args, feed, cx),
@@ -161,6 +179,8 @@ impl OverviewPage {
             just_saved: false,
             said: None,
             made: None,
+            setting_from: None,
+            chart_rows: CHART_ROWS_LOADING,
             pending: None,
             handing: None,
             handed: None,
@@ -229,6 +249,10 @@ impl OverviewPage {
         if let Some((sent, words)) = self.handing.take() {
             if sent == id {
                 self.handed = ok.then_some(words);
+                if ok {
+                    // Transfer ownership turns disabled: focus goes to the owner's row.
+                    self.focus.owner.focus(window, cx);
+                }
             } else {
                 self.handing = Some((sent, words));
             }
@@ -359,12 +383,17 @@ impl Render for OverviewPage {
             fill(&self.name, &model.name, cx);
             fill(&self.description, &model.description, cx);
         }
+        if model.chart == Loading::Ready && !model.members_by_role.is_empty() {
+            self.chart_rows = model.members_by_role.len();
+        }
+        // What the page shows now, worked out once a frame.
+        let draft = self.draft(&model, cx);
         let numbers = self.numbers(&model, cx);
         let chart = self.chart(&model);
         let activity = self.activity(cx);
-        let details = self.details(&model, cx);
-        let listing = self.listing(&model, cx);
-        let save = self.save_row(&model, cx);
+        let details = self.details(&model, &draft, cx);
+        let listing = self.listing(&model, &draft, cx);
+        let save = self.save_row(&model, &draft, cx);
         let owner = self.owner(&model, cx);
         div()
             .id("admin-overview")
