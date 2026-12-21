@@ -78,6 +78,8 @@ pub struct Pane {
     /// The window's size class when it last drew.
     class: Option<SizeClass>,
     content: AnyView,
+    /// At rest, the content is drawn uncached (see [`Self::set_thin`]).
+    thin: bool,
     on_dismiss: Option<Callback>,
     on_closed: Option<Callback>,
     /// Tracked around the content, to tell whether focus is in the pane.
@@ -111,6 +113,7 @@ impl Pane {
             class: None,
             content: content.into(),
             on_dismiss: None,
+            thin: false,
             on_closed: None,
             inside: cx.focus_handle(),
             fallback: fallback.clone(),
@@ -156,6 +159,17 @@ impl Pane {
         }
     }
 
+    /// Whether the content is drawn thin (uncached) while the pane is at rest: for content
+    /// whose own rows move (a thread's replies), so a row's motion redraws that row alone and
+    /// not every view inside the pane (docs/04 §7.3 "Row"). While the pane moves the content
+    /// is cached all the same, so it draws once, not each frame.
+    pub fn set_thin(&mut self, thin: bool, cx: &mut Context<Self>) {
+        if self.thin != thin {
+            self.thin = thin;
+            cx.notify();
+        }
+    }
+
     /// Replaces the content (another conversation's thread in the right panel).
     pub fn set_content(&mut self, content: impl Into<AnyView>, cx: &mut Context<Self>) {
         self.content = content.into();
@@ -180,7 +194,14 @@ impl Pane {
             .bottom_0()
             .left_0()
             .w(w)
-            .child(a11y::cached(self.content.clone(), style, window))
+            .child(if self.thin && frame.at_rest() {
+                div()
+                    .size_full()
+                    .child(self.content.clone())
+                    .into_any_element()
+            } else {
+                a11y::cached(self.content.clone(), style, window)
+            })
             // On its way out it takes no clicks (§7.1 rule 4).
             .when(!frame.interactive, |d| {
                 d.child(div().absolute().top_0().bottom_0().w(w).occlude())
@@ -261,6 +282,13 @@ impl Pane {
         let rail = theme.layout.rail;
         let hidden = w * (1.0 - frame.open);
         let sheet = matches!(frame.placement, Placement::Sheet(_));
+        // A sheet (the compact right panel) is level 4 with `radius-xl` on its inner corners
+        // (docs/04 §4.1, the Sheet row of §10); a pane over the main pane, level 3.
+        let level = if sheet {
+            Elevation::Modal
+        } else {
+            Elevation::Overlay
+        };
         let selector = self.name.clone();
         let mut surface = div()
             .id(self.name.clone())
@@ -270,14 +298,20 @@ impl Pane {
             .overflow_hidden()
             .opacity(frame.opacity)
             .bg(c.bg_overlay)
-            .shadow(theme.elevation(Elevation::Overlay).to_vec())
+            .shadow(theme.elevation(level).to_vec())
             .child(self.content(w, frame, window));
         surface = if sheet {
-            surface.h_full().top(relative(1.0 - frame.open))
+            // Full height, as docs/04 §5.1's size-class table says (§10's Panel row says 85 %).
+            let radius = theme.radius.xl;
+            surface
+                .h_full()
+                .top(relative(1.0 - frame.open))
+                .rounded_tl(radius)
+                .rounded_tr(radius)
         } else {
             surface.top_0().bottom_0()
         };
-        if let Some(edge) = theme.edge(Elevation::Overlay) {
+        if let Some(edge) = theme.edge(level) {
             surface = match (sheet, self.side) {
                 (true, _) => surface.border_t(theme.line.edge),
                 (false, Side::Left) => surface.border_r(theme.line.edge),
@@ -369,7 +403,9 @@ impl Render for Pane {
             if before.is_some()
                 && let Some(closed) = self.on_closed.clone()
             {
-                cx.defer_in(window, move |_, window, cx| closed(window, cx));
+                // Deferred to after this frame, with the pane free again (what it calls may
+                // change the pane).
+                window.defer(cx, move |window, cx| closed(window, cx));
             }
             return div().into_any_element();
         };

@@ -34,7 +34,7 @@ use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::responsive::SizeClass;
 use kizuna_ui_kit::shell::{ToggleRightPanel, ToggleSidebar};
 
-use super::names::{COMPOSER, DETAILS, MAIN, RAIL, SIDEBAR};
+use super::names::{DETAILS, MAIN, RAIL, SIDEBAR};
 use super::nav::{Nav, Place};
 use super::people::RightContent;
 use super::rail::RailEvent;
@@ -69,25 +69,30 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.right_opens(open, true, window, cx);
+        self.right_opens(open, false, window, cx);
     }
 
-    /// [`Self::set_right_open`]; `focus`: opening may move focus into it.
+    /// [`Self::set_right_open`], or (`remote`) the account's layout heard from elsewhere:
+    /// that opens it without moving focus (wherever focus is, a dialog, Settings, the
+    /// switcher, the sidebar or the composer, it stays) and saves nothing back (a drag here
+    /// may be half way).
     fn right_opens(
         &mut self,
         open: bool,
-        focus: bool,
+        remote: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let was = self.panes.sizes.right_open;
         self.panes.sizes.right_open = open;
-        self.panes.save(&self.session, cx);
+        if !remote {
+            self.panes.save(&self.session, cx);
+        }
         if open && !was {
-            // Opened again while closing, it shows what it showed.
-            self.right_reopened(cx);
+            // Opened again while closing, it shows what it showed (if it still belongs here).
+            self.right_reopened(window, cx);
             self.before_details = window.focused(cx).map(|h| h.downgrade());
-            if focus {
+            if !remote {
                 window.focus(&self.details_entry, cx);
             }
         } else if was && !open {
@@ -101,8 +106,7 @@ impl Shell {
     }
 
     /// The account's layout changed (another device, or the server): the panes follow. The
-    /// right panel opens or closes as it does here, but opening it doesn't take focus from the
-    /// composer.
+    /// right panel opens or closes as it does here, but opening it never moves focus.
     pub(super) fn layout_heard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let was = self.panes.sizes.right_open;
         if !self.panes.heard(&self.session, cx) {
@@ -111,11 +115,7 @@ impl Shell {
         let open = self.panes.sizes.right_open;
         if open != was {
             self.panes.sizes.right_open = was;
-            let typing = self
-                .regions
-                .container(COMPOSER)
-                .contains_focused(window, cx);
-            self.right_opens(open, !typing, window, cx);
+            self.right_opens(open, true, window, cx);
         }
         self.follow_right(cx);
         cx.notify();
@@ -181,9 +181,15 @@ impl Shell {
                     composer
                 });
                 let (also, gone) = (composer.downgrade(), composer.downgrade());
+                let measured = composer.downgrade();
                 ThreadViews {
                     replies: AnyView::from(replies),
                     composer: AnyView::from(composer),
+                    composer_height: Rc::new(move |cx| {
+                        measured
+                            .upgrade()
+                            .map_or(Pixels::ZERO, |c| c.read(cx).height())
+                    }),
                     also_send: Rc::new(move |on, _, cx| {
                         let _ = also.update(cx, |composer, _| composer.set_also_to_channel(on));
                     }),

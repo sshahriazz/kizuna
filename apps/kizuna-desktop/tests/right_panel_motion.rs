@@ -9,8 +9,10 @@
 //!   what it shows ("Members").
 //! - **⌘. pressed again while it closes** brings back what it showed.
 //! - **Reduce motion**: the same, with the reduced fade and no slide.
-//! - **Another device** opening the panel opens it here, without taking the composer's focus;
-//!   closing it there closes it here.
+//! - **Changed place while it closes**: ⌘. pressed again shows the new workspace's members,
+//!   not the old one's.
+//!
+//! (Another device opening it: `right_panel_remote.rs`.)
 
 #![allow(clippy::unwrap_used)]
 
@@ -18,11 +20,12 @@ mod people_world;
 mod support;
 
 use gpui::{Entity, TestAppContext, VisualTestContext};
-use kizuna_client_core::backend::{LayoutPatch, LayoutState, PanesPatch};
 use kizuna_desktop::app_view::AppView;
 use kizuna_desktop::shell::Shell;
-use kizuna_desktop::shell::names::{COMPOSER_VIEW, DETAILS_VIEW, HEADER_VIEW, MAIN, RAIL_VIEW};
-use kizuna_feature_messaging::names::ROW_VIEW;
+use kizuna_desktop::shell::names::{
+    BANNER_VIEW, COMPOSER_VIEW, DETAILS_VIEW, HEADER_VIEW, MAIN, MAIN_VIEW, RAIL_VIEW,
+};
+use kizuna_feature_messaging::names::{ROW_VIEW, SCREEN_VIEW};
 use kizuna_feature_people::ToggleMembers;
 use kizuna_feature_people::names::MEMBERS_VIEW;
 use kizuna_session::{Event, Push, RenderCounts, Session};
@@ -31,7 +34,7 @@ use kizuna_ui_kit::shell::ToggleRightPanel;
 use people_world::{answer_members, member};
 use support::motion::{frame, on_screen, open, quiet};
 use support::poke;
-use support::world::{region, shell};
+use support::world::{id, region, shell, workspace};
 use support::{TestServer, snapshot};
 
 /// #general open with real motion, counting renders.
@@ -110,6 +113,14 @@ fn opening_and_closing_draw_the_content_once_and_no_message_row(cx: &mut TestApp
         row_draws <= rows + 2,
         "rows lay out once: {drawn:?} over {frames} frames"
     );
+    // The thin views over the list arrange again with the shell, at most once a frame.
+    for thin in [BANNER_VIEW, MAIN_VIEW, SCREEN_VIEW] {
+        let n = drawn.get(thin).copied().unwrap_or(0);
+        assert!(
+            n <= frames + 1,
+            "{thin} at most once a frame: {drawn:?} over {frames}"
+        );
+    }
     for quiet_view in [HEADER_VIEW, COMPOSER_VIEW, RAIL_VIEW] {
         assert!(!drawn.contains_key(quiet_view), "{quiet_view}: {drawn:?}");
     }
@@ -248,49 +259,40 @@ fn under_reduce_motion_it_fades_in_place_and_still_keeps_its_content(cx: &mut Te
 }
 
 #[gpui::test]
-fn opened_on_another_device_it_opens_here_without_taking_the_composers_focus(
-    cx: &mut TestAppContext,
-) {
+fn reopened_after_the_place_changed_it_shows_the_new_place(cx: &mut TestAppContext) {
     let (shell, server, session, _counts, cx) = opened(cx);
-    let composer = shell.read_with(cx, |s, _| s.composer().clone());
-    composer.update_in(cx, |c, window, cx| c.focus(window, cx));
-    cx.run_until_parked();
-    assert_eq!(region(&shell, cx), Some("composer"));
-
-    let say = |open: bool, cx: &mut VisualTestContext| {
-        let mut layout = session.read_with(cx, |s, _| s.engine().layout().layout().clone());
-        let panes = PanesPatch {
-            right_panel_open: Some(open),
-            ..PanesPatch::default()
-        };
-        layout.apply(&LayoutPatch::panes(panes)).unwrap();
-        layout.0.version += 1;
-        server.say(Event::Pushed(Push::LayoutUpdated(LayoutState(layout.0))));
-        poke(&session, cx);
-        quiet(cx);
+    server.say(Event::Pushed(Push::WorkspaceCreated(workspace("beta"))));
+    poke(&session, cx);
+    members(&server, &session, cx);
+    let listed = |cx: &mut VisualTestContext| {
+        shell.read_with(cx, |s, cx| {
+            s.members_panel().map(|p| p.read(cx).workspace())
+        })
     };
-    say(true, cx);
+    assert_eq!(listed(cx), Some(id("acme")));
+
+    // Closing, then another workspace, then ⌘. before the panel has gone.
+    cx.dispatch_action(ToggleMembers);
+    cx.run_until_parked();
+    frame(cx, 16);
+    let nav = shell.read_with(cx, |s, _| s.nav().clone());
+    nav.update(cx, |nav, cx| nav.open_workspace(id("beta"), cx));
+    cx.run_until_parked();
+    // The place focus was in has gone with acme's channel: as a person would, focus the
+    // sidebar (its account strip) before pressing ⌘.
+    let strip = shell.read_with(cx, |s, cx| s.account_strip(cx));
+    let button = strip.read_with(cx, |s, _| s.focus().clone());
+    cx.update(|window, cx| window.focus(&button, cx));
+    cx.run_until_parked();
+    frame(cx, 16);
     assert!(
-        shell.read_with(cx, |s, _| s.sizes().right_open),
-        "it opens here"
+        shell.read_with(cx, |s, _| s.members_panel().is_none()),
+        "still closing"
     );
-    assert_eq!(
-        region(&shell, cx),
-        Some("composer"),
-        "you were typing: focus stays"
-    );
-    assert!(
-        cx.debug_bounds(kizuna_desktop::shell::names::DETAILS)
-            .is_some()
-    );
-    say(false, cx);
-    assert!(
-        !shell.read_with(cx, |s, _| s.sizes().right_open),
-        "it closes here"
-    );
-    assert!(
-        cx.debug_bounds(kizuna_desktop::shell::names::DETAILS)
-            .is_none()
-    );
-    assert_eq!(region(&shell, cx), Some("composer"));
+    cx.dispatch_action(ToggleRightPanel);
+    cx.run_until_parked();
+    assert!(shell.read_with(cx, |s, _| s.sizes().right_open));
+    assert_eq!(listed(cx), Some(id("beta")), "beta's members, not acme's");
+    quiet(cx);
+    assert_eq!(listed(cx), Some(id("beta")));
 }

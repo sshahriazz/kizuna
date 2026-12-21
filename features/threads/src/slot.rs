@@ -4,21 +4,24 @@
 
 use std::rc::Rc;
 
-use gpui::{AnyView, FocusHandle};
+use gpui::{AnyView, FocusHandle, StyleRefinement};
+use kizuna_ui_kit::a11y;
 use kizuna_ui_kit::choice::checkbox;
 use kizuna_ui_kit::prelude::*;
 
 /// Turns "Also send to" on or off in the host's composer.
 pub type AlsoSend = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 
-/// The composer, then its option saying `also_send` ("Also send to #design"; none in a forum
-/// post, S16), on if `on`; pressing it asks `toggle` for the other value.
+/// The composer, a cached region of the `height` it drew last (drawn uncached until it has
+/// drawn), then its option saying `also_send` ("Also send to #design"; none in a forum post,
+/// S16), on if `on`; pressing it asks `toggle` for the other value.
 pub fn composer(
-    composer: &AnyView,
+    (composer, height): (&AnyView, Pixels),
     also_send: Option<&str>,
     on: bool,
     focus: &FocusHandle,
     toggle: impl Fn(bool, &mut Window, &mut App) + 'static,
+    window: &Window,
     cx: &App,
 ) -> Stateful<Div> {
     let theme = cx.theme();
@@ -36,6 +39,14 @@ pub fn composer(
         .w_full()
         .flex()
         .flex_col()
-        .child(composer.clone())
+        .child(if height > Pixels::ZERO {
+            a11y::cached(
+                composer.clone(),
+                StyleRefinement::default().flex_none().w_full().h(height),
+                window,
+            )
+        } else {
+            composer.clone().into_any_element()
+        })
         .children(option)
 }

@@ -159,7 +159,7 @@ fn it_shows_under_the_channel_named_for_it(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn typing_redraws_neither_the_list_nor_its_screen(cx: &mut TestAppContext) {
+fn typing_redraws_no_message_row_and_no_other_region(cx: &mut TestAppContext) {
     let (_server, _session, _shell, composer, cx) = open(cx);
     focus(&composer, cx);
     let counts = cx.update(|_, cx| RenderCounts::install(cx));

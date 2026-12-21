@@ -236,13 +236,16 @@ impl Shell {
     }
 
     /// The right panel opens again: what it still drew as it closed is back (⌘. pressed twice
-    /// reverses the close), unless something else has taken its place.
-    pub(super) fn right_reopened(&mut self, cx: &mut Context<Self>) {
+    /// reverses the close), unless something else has taken its place; then it follows the
+    /// place as it would have open (another workspace's members, another channel's pins).
+    pub(super) fn right_reopened(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.right_content.is_none()
             && let Some(back) = self.right_leaving.take()
         {
             self.right_content = Some(back);
             self.follow_content(cx);
+            self.follow_workspace(window, cx);
+            self.follow_channels(window, cx);
         }
     }
 
@@ -273,6 +276,10 @@ impl Shell {
             .map_or(names::DETAILS_LABEL, |(c, _)| c.landmark());
         self.details
             .update(cx, |panel, cx| panel.show(view, label, cx));
+        // A thread's replies move row by row: at rest the panel draws it thin, so a reply's
+        // motion redraws that row alone (docs/04 §7.3 "Row"); anything else stays cached.
+        let thin = matches!(content, Some((RightContent::Thread(_), _)));
+        self.right.update(cx, |pane, cx| pane.set_thin(thin, cx));
         self.right_content = content;
         self.follow_content(cx);
     }

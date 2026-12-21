@@ -1,8 +1,9 @@
 //! A thread in the right panel (9.3; the sample's thread pane): headed "Thread" (docs/04
 //! §9.5: a pane's title, level 2 under the main pane's) with "#design · 12 replies" after it
 //! and Close thread; under it the root over the replies (the message list's channel screen on
-//! the thread's own channel, which the host makes: a cached region of its own), then the
-//! composer the host mounts (S5's, on the thread's channel) and "Also send to #design"
+//! the thread's own channel, which the host makes; drawn thin, its rows the cached parts),
+//! then the composer the host mounts (S5's, on the thread's channel; a cached region of the
+//! height it drew) and "Also send to #design"
 //! ([`crate::slot`]). A forum post (S16) shows the same way, headed by its title, its first
 //! message the first in the list (it has no root over it), with no "Also send to".
 //!
@@ -14,11 +15,10 @@
 pub use crate::slot::AlsoSend;
 use std::rc::Rc;
 
-use gpui::{AnyView, Context, Entity, EventEmitter, FocusHandle, StyleRefinement};
+use gpui::{AnyView, Context, Entity, EventEmitter, FocusHandle};
 use kizuna_client_engine::ConversationIntent;
 use kizuna_client_view::threads::{PanelArgs, PanelModel, PostHead, ThreadRef, words};
 use kizuna_session::{Feed, Intent, Session, rendered};
-use kizuna_ui_kit::a11y;
 use kizuna_ui_kit::button::icon_button;
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::prelude::*;
@@ -44,6 +44,9 @@ pub struct ThreadViews {
     pub replies: AnyView,
     /// The composer writing to the thread's channel (S5's).
     pub composer: AnyView,
+    /// How tall the composer drew last (zero before it has): the panel keeps it a cached
+    /// region of that height, so the replies' motion doesn't draw it again.
+    pub composer_height: Rc<dyn Fn(&App) -> Pixels>,
     /// Turns the composer's "Also send to" on or off.
     pub also_send: AlsoSend,
     /// The thread stops showing: the composer keeps its text and syncs it now (the pause
@@ -179,11 +182,15 @@ impl Render for ThreadPanel {
                     .subtitle("thread-place", model.place_line.clone())
                     .child(close),
             )
-            .child(a11y::cached(
-                self.views.replies.clone(),
-                StyleRefinement::default().flex_1().min_h_0().w_full(),
-                window,
-            ))
+            // Thin, uncached: the replies' rows are the cached parts, so one reply's motion
+            // redraws that row alone (docs/04 §7.3 "Row"; the right panel draws a thread thin).
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .child(self.views.replies.clone()),
+            )
             .child(
                 div()
                     .flex_none()
@@ -191,13 +198,14 @@ impl Render for ThreadPanel {
                     .border_t(theme.line.divider)
                     .border_color(theme.colors.border_subtle)
                     .child(slot::composer(
-                        &self.views.composer,
+                        (&self.views.composer, (self.views.composer_height)(cx)),
                         model.also_send.as_deref(),
                         self.also,
                         &self.also_focus,
                         move |on, window, cx| {
                             let _ = me.update(cx, |panel, cx| panel.set_also_send(on, window, cx));
                         },
+                        window,
                         cx,
                     )),
             )
