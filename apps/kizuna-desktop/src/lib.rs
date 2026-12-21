@@ -8,7 +8,8 @@
 //! app is ready the window shows the shell (S2): its regions as cached views, live workspaces and
 //! channels, and the open channel's messages (S4, `kizuna-feature-messaging`); the inbox, the
 //! OS notifications and the notification levels (S10, `kizuna-feature-inbox`); Settings, and
-//! the appearance kept on this device and synced (S17, `kizuna-feature-settings`).
+//! the appearance kept on this device and synced (S17, `kizuna-feature-settings`). Invite links
+//! opened from outside the app reach the window through [`opened`] (G78).
 
 pub mod app_view;
 pub mod calendar;
@@ -20,6 +21,7 @@ pub mod logging;
 pub mod main_view;
 pub mod menus;
 pub mod onboarding;
+pub mod opened;
 pub mod shell;
 pub mod timing;
 pub mod update;
@@ -122,6 +124,7 @@ pub fn init(startup: &Startup, cx: &mut App) -> Entity<Session> {
     kizuna_feature_search::set_clock(kizuna_feature_search::Clock::system(calendar::device()), cx);
     kizuna_feature_forum::set_clock(kizuna_feature_forum::Clock::system(calendar::device()), cx);
     kizuna_feature_onboarding::set_clock(kizuna_feature_onboarding::Clock::system(), cx);
+    kizuna_feature_workspaces::set_clock(kizuna_feature_workspaces::Clock::system(), cx);
     kizuna_feature_admin::set_clock(kizuna_feature_admin::Clock::system(calendar::device()), cx);
     menus::install(cx);
     session
@@ -201,36 +204,57 @@ fn main_window_bounds(cx: &App) -> WindowBounds {
 pub fn run() {
     launch::mark_process_start();
     logging::init();
-    gpui_platform::application()
+    // Invite links handed to the app (G78): on the command line (Linux, Windows) or from the
+    // OS (macOS), kept until the main window takes them.
+    let links = opened::Opened::default();
+    links.push(opened::from_args(std::env::args().skip(1)));
+    let app = gpui_platform::application()
         // The kit's embedded icons, served as `icons/<weight>/<name>.svg`.
-        .with_assets(kizuna_ui_kit::icon::Assets)
-        .run(|cx: &mut App| {
-            // A GPUI build without a real text system draws every window without text: refuse.
-            if cx.text_system().all_font_names().is_empty() {
-                log::error!("GPUI has no text system (font-kit missing); exiting");
+        .with_assets(kizuna_ui_kit::icon::Assets);
+    let handed = links.clone();
+    app.on_open_urls(move |urls| handed.push(urls));
+    app.run(move |cx: &mut App| {
+        // A GPUI build without a real text system draws every window without text: refuse.
+        if cx.text_system().all_font_names().is_empty() {
+            log::error!("GPUI has no text system (font-kit missing); exiting");
+            cx.quit();
+            return;
+        }
+        let startup = Startup::from_env();
+        let session = init(&startup, cx);
+        kizuna_ui_kit::a11y::use_os_settings(cx);
+        clipboard::install(cx);
+        // Sleep, wake and a new network reach the connection at once (O2).
+        session.update(cx, |s, cx| s.follow_os(cx));
+        cx.on_window_closed(|cx, _| {
+            if cx.windows().is_empty() {
                 cx.quit();
-                return;
             }
-            let startup = Startup::from_env();
-            let session = init(&startup, cx);
-            kizuna_ui_kit::a11y::use_os_settings(cx);
-            clipboard::install(cx);
-            // Sleep, wake and a new network reach the connection at once (O2).
-            session.update(cx, |s, cx| s.follow_os(cx));
-            cx.on_window_closed(|cx, _| {
-                if cx.windows().is_empty() {
-                    cx.quit();
-                }
-            })
-            .detach();
-            let opening = open_main(session, startup.prefs, cx);
-            cx.spawn(async move |cx| match opening.await {
-                Ok(_) => cx.update(|cx| cx.activate(true)),
+        })
+        .detach();
+        let opening = open_main(session, startup.prefs, cx);
+        cx.spawn(async move |cx| {
+            let window = match opening.await {
+                Ok(window) => window,
                 Err(err) => {
                     log::error!("the main window didn't open: {err:#}");
                     cx.update(|cx| cx.quit());
+                    return;
                 }
-            })
-            .detach();
-        });
+            };
+            cx.update(|cx| cx.activate(true));
+            // The links handed to the app, for as long as its window is open.
+            loop {
+                let urls = links.next().await;
+                let taken = window.update(cx, |app, window, cx| {
+                    cx.activate(true);
+                    app.open_urls(&urls, window, cx);
+                });
+                if taken.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+    });
 }

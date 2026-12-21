@@ -1,7 +1,9 @@
 //! Workspaces, headless (S12): the sidebar's head is the workspace menu's button and the menu
 //! says what each item does; Invite people shows the link and sends personal invites; Leave
 //! workspace asks first and the shell opens the next workspace; "Create a workspace" waits for
-//! the server's policy, creates and joins, each opening the workspace with focus on its head.
+//! the server's policy and creates, opening the workspace with focus on its head (joining
+//! there, with its preview, is `join_links.rs`'s; the invite search's pause is
+//! `invite_search.rs`'s).
 //! All by keyboard, with accessibility baselines, and the page is a cached region a connection
 //! update (or another command's answer) never redraws. A button gone with its answer hands
 //! focus on.
@@ -19,8 +21,9 @@ use kizuna_session::{
     Command, DirectoryCommand, DirectoryReply, Event, IdentityCommand, IdentityReply, Invite,
     PersonId, Profile, Push, RenderCounts, Reply, Session, WorkspacePolicy,
 };
+use std::time::Duration;
 use support::world::{connected, id, shell, shell_window, workspace};
-use support::{TestServer, activate, baseline, find, poke, snapshot};
+use support::{TestServer, activate, baseline, find, poke, snapshot, wait};
 
 /// Ada, the test person ([`kizuna_session::init_as_server`]).
 fn me() -> PersonId {
@@ -150,9 +153,9 @@ fn invite_people_shows_your_link_and_sends_personal_invites(cx: &mut TestAppCont
         "{outline}"
     );
     assert!(tree.problems().is_empty(), "{:?}", tree.problems());
-    // Focus starts in the search: type a name.
+    // Focus starts in the search: type a name; it goes after the pause (G131).
     cx.simulate_input("mei");
-    cx.run_until_parked();
+    wait(Duration::from_millis(300), cx);
     let mei = PersonFound {
         profile: Profile::new(id("mei"), "mei", "Mei Chen"),
         member: false,
@@ -297,7 +300,7 @@ fn creating_a_workspace_opens_it(cx: &mut TestAppContext) {
         ("Button", "Create workspace"),
         ("Heading", "Join with an invite"),
         ("TextInput", "Invite link or code"),
-        ("Button", "Join workspace"),
+        ("Button", "Continue"),
     ] {
         assert!(
             find(&tree, role, |l| l == name).is_some(),
@@ -331,30 +334,6 @@ fn creating_a_workspace_opens_it(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn joining_reads_the_link_and_opens_the_workspace(cx: &mut TestAppContext) {
-    let (nav, server, session, cx) = create_page(EVERYONE, cx);
-    tab_to("TextInput", "Invite link or code", cx);
-    cx.simulate_input("8XK2");
-    cx.simulate_keystrokes("enter");
-    cx.run_until_parked();
-    let join = |c: &Command| matches!(c, Command::Directory(DirectoryCommand::AcceptInvite { .. }));
-    assert!(server.sent(join).is_none(), "unfinished: nothing sent");
-    cx.simulate_input("-PQ7M-4D9R");
-    cx.simulate_keystrokes("enter");
-    cx.run_until_parked();
-    let joined = Reply::Directory(DirectoryReply::Joined(workspace("tea")));
-    answer(&server, &session, join, joined, cx);
-    assert_eq!(nav.read_with(cx, |n, _| n.workspace()), Some(id("tea")));
-    let said = session.read_with(cx, |s, _| s.announcement().map(|a| a.text.to_string()));
-    assert_eq!(said.as_deref(), Some("Joined tea."));
-    assert!(
-        focused("tea: workspace menu", cx),
-        "{}",
-        snapshot(cx).root.outline()
-    );
-}
-
-#[gpui::test]
 fn only_admins_hear_why_and_can_still_join(cx: &mut TestAppContext) {
     let admins = WorkspacePolicy {
         admins_only: true,
@@ -374,7 +353,7 @@ fn only_admins_hear_why_and_can_still_join(cx: &mut TestAppContext) {
     });
     assert!(says, "{outline}");
     assert!(
-        find(&tree, "Button", |l| l == "Join workspace").is_some(),
+        find(&tree, "Button", |l| l == "Continue").is_some(),
         "{outline}"
     );
 }

@@ -114,7 +114,8 @@ pub struct InviteLink {
     /// then when it has choices the selects don't offer). Other choices
     /// offer "Create new link".
     link: Option<(Invite, (usize, usize))>,
-    asking: Option<(CommandId, Ask)>,
+    /// The asks on their way, each with its command (G134: more than one at a time).
+    asking: Vec<(CommandId, Ask)>,
     /// The links were fetched once (reused or not).
     looked: bool,
     confirming: bool,
@@ -138,8 +139,8 @@ pub struct InviteLinkView {
     pub uses: usize,
     /// The create button's words, while one is needed.
     pub create: Option<&'static str>,
-    /// What is on its way (its button loads).
-    pub busy: Option<Ask>,
+    /// What is on its way (each one's button loads).
+    pub busy: Vec<Ask>,
     pub can_revoke: bool,
     /// Revoke asked first: the question shows with Revoke and Keep.
     pub confirming: bool,
@@ -195,7 +196,7 @@ impl InviteLink {
             expiry: index_of(&EXPIRY_CHOICES, expires),
             uses: index_of(&MAX_USES_CHOICES, uses),
             link: None,
-            asking: None,
+            asking: Vec::new(),
             looked: false,
             confirming: false,
             revoked: false,
@@ -207,7 +208,7 @@ impl InviteLink {
     /// (a second press would drop the first one's answer).
     #[must_use]
     pub fn intent(&self, ask: Ask) -> Option<Intent> {
-        if self.asking.is_some_and(|(_, asked)| asked == ask) {
+        if self.asking.iter().any(|&(_, asked)| asked == ask) {
             return None;
         }
         let workspace = self.workspace;
@@ -232,7 +233,7 @@ impl InviteLink {
         self.confirming &= ask == Ask::Revoke && matches!(sent, Ok(Some(_)));
         match sent {
             Ok(Some(id)) => {
-                self.asking = Some((id, ask));
+                self.asking.push((id, ask));
                 self.failure = None;
             }
             Ok(None) => {}
@@ -243,14 +244,15 @@ impl InviteLink {
     /// Whether command `id` is one this waits for.
     #[must_use]
     pub fn waits_for(&self, id: CommandId) -> bool {
-        self.asking.is_some_and(|(asked, _)| asked == id)
+        self.asking.iter().any(|&(asked, _)| asked == id)
     }
 
     /// What command `id` asks, while this waits for it.
     #[must_use]
     pub fn asked(&self, id: CommandId) -> Option<Ask> {
         self.asking
-            .and_then(|(asked, ask)| (asked == id).then_some(ask))
+            .iter()
+            .find_map(|&(asked, ask)| (asked == id).then_some(ask))
     }
 
     /// Command `id` was answered `result` at `now_ms`; true if anything
@@ -261,10 +263,10 @@ impl InviteLink {
         result: &Result<Reply, BackendError>,
         now_ms: i64,
     ) -> bool {
-        let Some((_, ask)) = self.asking.filter(|(asked, _)| *asked == id) else {
+        let Some(at) = self.asking.iter().position(|&(asked, _)| asked == id) else {
             return false;
         };
-        self.asking = None;
+        let (_, ask) = self.asking.remove(at);
         if ask == Ask::Revoke {
             self.confirming = false;
         }
@@ -272,8 +274,9 @@ impl InviteLink {
             Ok(Reply::Directory(DirectoryReply::Invites(list))) => {
                 self.looked = true;
                 // The newest of yours that still works (the list's order
-                // isn't promised); the selects show its own choices.
-                self.link = list
+                // isn't promised); the selects show its own choices. A link
+                // made while the list was on its way stays if it has none.
+                let found = list
                     .iter()
                     .filter(|i| self.me.is_some_and(|me| i.created_by == me))
                     .filter(|i| works(i, now_ms))
@@ -283,6 +286,7 @@ impl InviteLink {
                         (self.expiry, self.uses) = made;
                         (i.clone(), made)
                     });
+                self.link = found.or_else(|| self.link.take());
             }
             Ok(Reply::Directory(DirectoryReply::Invite(invite))) if invite.revoked => {
                 self.link = None;
@@ -329,7 +333,7 @@ impl InviteLink {
     /// in the simulation: the code alone), at `now_ms`.
     #[must_use]
     pub fn view(&self, server: Option<&str>, now_ms: i64) -> InviteLinkView {
-        let busy = self.asking.map(|(_, ask)| ask);
+        let busy = self.asking.iter().map(|&(_, ask)| ask).collect();
         let choices = (self.expiry, self.uses);
         let chosen = lasts(
             EXPIRY_CHOICES.get(self.expiry).copied().unwrap_or(0),

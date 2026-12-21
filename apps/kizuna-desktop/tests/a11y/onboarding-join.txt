@@ -4,6 +4,5 @@ Window "Kizuna"
   TextInput "Invite link or code" · focusable
     TextRun ""
   Button "Continue" · focusable
-  Button "Not now" · focusable
   Label "Already have an account?"
   Link "Sign in" · focusable

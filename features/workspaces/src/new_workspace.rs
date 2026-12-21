@@ -1,9 +1,12 @@
 //! The "Create a workspace" page (the rail's tile, docs/04 §9.5): the create form under the
-//! header's title, then "Join with an invite". Each form submits with Enter in its field or
+//! header's title, then "Join with an invite". The app hands in S19's join screen for that part
+//! ([`NewWorkspaceScreen::with_join`], G79): the link or code is looked up first and the
+//! invite previewed (the workspace, who invited you, its members and expiry) before Accept
+//! invite joins. Without it (tests, a host that has none) the part joins at once. Each form submits with Enter in its field or
 //! its button; a rule broken shows beside the field and clears as the person types; anything
 //! else shows under the button, with Try again when trying again may help.
 
-use gpui::{Context, Entity, EventEmitter, FocusHandle, Subscription};
+use gpui::{AnyView, Context, Entity, EventEmitter, FocusHandle, Subscription};
 use kizuna_client_view::workspaces::create::{
     self, CODE, CREATE, CreateAccess, CreateForm, JoinForm, KIND, KINDS, NAME, NewWorkspaceModel,
     kind_hint,
@@ -21,7 +24,6 @@ use kizuna_ui_kit::layout::{PageKind, page_body};
 use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::status::{callout, inline_error};
 
-use crate::head::Arrived;
 use crate::names::NEW_WORKSPACE_VIEW;
 
 /// What the page asks of its host.
@@ -46,6 +48,8 @@ pub struct NewWorkspaceScreen {
     join_retry: FocusHandle,
     /// Only the create form, inside another page (the first run, S19): no page of its own.
     create_only: bool,
+    /// S19's join screen, handed in by the app: the join part with its preview (G79).
+    join_view: Option<AnyView>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -72,6 +76,14 @@ impl NewWorkspaceScreen {
     pub fn create_only(session: Entity<Session>, cx: &mut Context<Self>) -> Self {
         let mut screen = Self::new(session, cx);
         screen.create_only = true;
+        screen
+    }
+
+    /// The page, its join part being `join` (S19's join screen, embedded: a preview before
+    /// joining, G79). What it joins is the join screen's to tell.
+    pub fn with_join(session: Entity<Session>, join: AnyView, cx: &mut Context<Self>) -> Self {
+        let mut screen = Self::new(session, cx);
+        screen.join_view = Some(join);
         screen
     }
 
@@ -131,6 +143,7 @@ impl NewWorkspaceScreen {
             create_retry: stop(cx),
             join_retry: stop(cx),
             create_only: false,
+            join_view: None,
             _subscriptions: subscriptions,
         };
         if screen.model.model().ask_policy {
@@ -198,8 +211,9 @@ impl NewWorkspaceScreen {
         cx.notify();
     }
 
-    /// The server answered command `id`: the workspace made or joined opens (focus lands on
-    /// the sidebar's head, naming it); a failure shows. Other commands' answers change nothing.
+    /// The server answered command `id`: the workspace made or joined opens (the host lands
+    /// focus on the sidebar's head, naming it); a failure shows. Other commands' answers change
+    /// nothing.
     fn answered(
         &mut self,
         id: kizuna_session::CommandId,
@@ -227,7 +241,6 @@ impl NewWorkspaceScreen {
         }
         if let Some(workspace) = opened {
             cx.emit(NewWorkspaceEvent::Opened(workspace));
-            cx.set_global(Arrived);
         }
         cx.notify();
     }
@@ -317,6 +330,19 @@ impl Render for NewWorkspaceScreen {
         let create = self.create_part(cx);
         if self.create_only {
             return div().id("new-workspace").child(create).into_any_element();
+        }
+        if let Some(join_view) = self.join_view.clone() {
+            let join = section("new-workspace-join", create::JOIN_TITLE).child(join_view);
+            return div()
+                .id("new-workspace")
+                .size_full()
+                .child(
+                    page_body("new-workspace-page")
+                        .kind(PageKind::Onboarding)
+                        .child(create)
+                        .child(join),
+                )
+                .into_any_element();
         }
         let failure = self.failure(
             "new-workspace-join-failed",

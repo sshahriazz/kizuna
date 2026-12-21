@@ -1,0 +1,10 @@
+Window "Kizuna"
+  Heading "Get started" · level 1
+  Label "Make a workspace for your team or community, or join one."
+  RadioGroup "How to start"
+    RadioButton "Create a workspace" · toggled false · focusable
+    RadioButton "Join with an invite" · toggled false · focusable
+    RadioButton "Discover communities" · toggled true · focusable
+  Label "Public communities on this server, by topic and language."
+  Button "Browse communities" · focusable
+  Button "Not now" · focusable

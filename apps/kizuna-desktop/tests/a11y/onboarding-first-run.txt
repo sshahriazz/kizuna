@@ -4,8 +4,7 @@ Window "Kizuna"
   RadioGroup "How to start"
     RadioButton "Create a workspace" · toggled true · focusable
     RadioButton "Join with an invite" · toggled false · focusable
-    RadioButton "Discover communities" · toggled false
-      Label "Coming soon"
+    RadioButton "Discover communities" · toggled false · focusable
   TextInput "Workspace name" · focusable
     TextRun ""
   RadioGroup "Kind"
@@ -13,3 +12,4 @@ Window "Kizuna"
     RadioButton "Community" · toggled false · 2 of 2 · focusable
   Label "Private: people join by invite, and every member can make channels."
   Button "Create workspace" · focusable
+  Button "Not now" · focusable

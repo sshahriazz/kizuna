@@ -11,7 +11,8 @@
 //!
 //! Signed in (live), the first screen may be onboarding's last steps (S19): the username, if
 //! the person never chose it, or the first run, if their workspaces came back empty. The main
-//! view opened before the list was in watches for it once: empty, the first run shows instead.
+//! view opened before the list was in stays when it comes back empty: its main pane shows Get
+//! started (the first run's choices) in place of a channel, and nothing typed is lost (G80).
 
 use gpui::{App, Context, Entity, Focusable as _, Subscription, Window};
 use kizuna_client_view::onboarding::Need;
@@ -213,21 +214,15 @@ impl AppView {
         }
     }
 
-    /// The main view opened before the workspaces were in: once they are, none means the
-    /// first run.
-    pub(super) fn arrival_heard(
-        &mut self,
-        event: &SessionEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    /// The main view opened before the workspaces were in: once they are, it stays (none
+    /// means its Get started page, shown in the main pane, G80: what the person was typing
+    /// stays where it was).
+    pub(super) fn arrival_heard(&mut self, event: &SessionEvent, cx: &mut Context<Self>) {
         if !self.arriving || !matches!(event, SessionEvent::Workspaces) {
             return;
         }
-        match Need::of(self.session.read(cx).workspaces()) {
-            Need::Unknown => {}
-            Need::Workspaces => self.arriving = false,
-            Need::FirstRun => self.show_onboarding(OnboardingStep::FirstRun, None, window, cx),
+        if Need::of(self.session.read(cx).workspaces()) != Need::Unknown {
+            self.arriving = false;
         }
     }
 }

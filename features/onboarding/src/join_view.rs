@@ -98,8 +98,9 @@ impl JoinScreen {
                 .on_click(cx.listener(|v, _, _, cx| v.look_up(cx)))
                 .into_any_element(),
         ];
-        // On its own page, a way out: back to the sign-in, or on to the first run.
-        let not_now = (!self.embedded).then(|| {
+        // On its own page, signed in, a way out: on to the first run. Signed out, "Already have
+        // an account? Sign in" is that way (one, not both: G133); Esc goes back either way.
+        let not_now = (!self.embedded && !signed_out).then(|| {
             button("join-enter-not-now", NOT_NOW)
                 .variant(ButtonStyle::Ghost)
                 .focusable(&self.focus.not_now)
@@ -115,7 +116,7 @@ impl JoinScreen {
     }
 
     /// The invite: the workspace's tile, who invited you, its members and expiry.
-    fn invite_card(card_of: &InviteCard, cx: &App) -> AnyElement {
+    fn invite_card(card_of: &InviteCard, level: usize, cx: &App) -> AnyElement {
         let space = &cx.theme().space;
         // The invite doesn't carry the workspace's id: its name picks the hue.
         let workspace = Person::new(&card_of.workspace, card_of.workspace.clone());
@@ -128,7 +129,7 @@ impl JoinScreen {
         card("join-invite", format!("Invite to {}", card_of.workspace))
             .header(card_of.workspace.clone())
             .header_detail(card_of.kind)
-            .level(2)
+            .level(level)
             .child(
                 div()
                     .flex()
@@ -145,7 +146,7 @@ impl JoinScreen {
     /// The invite, Accept invite and Not now.
     fn preview(&self, card_of: &InviteCard, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let parts = [
-            Self::invite_card(card_of, cx),
+            Self::invite_card(card_of, self.card_level, cx),
             button("join-accept", ACCEPT)
                 .variant(ButtonStyle::Primary)
                 .focusable(&self.focus.accept)
@@ -173,7 +174,7 @@ impl JoinScreen {
             .unwrap_or(SIGN_IN_PAGE)
             .to_owned();
         vec![
-            Self::invite_card(card_of, cx),
+            Self::invite_card(card_of, self.card_level, cx),
             secondary(invite::account_about(&host))
                 .readable("join-account-about")
                 .into_any_element(),

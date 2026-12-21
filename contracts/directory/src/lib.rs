@@ -32,6 +32,8 @@ pub mod discover;
 
 pub mod invites;
 
+pub mod links;
+
 /// `Command.type`: [`FetchMembers`] → [`Members`] (an active member).
 pub const FETCH_MEMBERS: &str = "directory.fetch_members";
 /// [`Members`] as the reply's `Any`.

@@ -6,9 +6,11 @@
 //! step back. The drawing is [`crate::join_view`]'s.
 
 use gpui::{Context, Entity, EventEmitter, FocusHandle, Focusable as _, Subscription, Task};
+use kizuna_client_view::onboarding::LinkOpened;
 use kizuna_client_view::onboarding::invite::{
     self, Accept, FIELD, InviteCard, JoinInvite, LOOKING_UP,
 };
+use kizuna_client_view::onboarding::link::elsewhere;
 use kizuna_session::invites::EMPTY;
 use kizuna_session::{BackendError, CommandId, Reply, Session, SessionEvent, WorkspaceId};
 use kizuna_ui_kit::TextEditorEvent;
@@ -45,6 +47,8 @@ pub struct JoinScreen {
     pub(crate) field: Entity<TextField>,
     /// Inside another page (the first run): no page, no headline of its own.
     pub(crate) embedded: bool,
+    /// The invite card's heading level: 2, or 3 under a host's section heading.
+    pub(crate) card_level: usize,
     /// The step changed: its first control takes the keys as it is drawn.
     pub(crate) refocus: bool,
     pub(crate) focus: Stops,
@@ -129,6 +133,7 @@ impl JoinScreen {
             model,
             field,
             embedded,
+            card_level: 2,
             refocus: false,
             focus: Stops {
                 look_up: stop(cx),
@@ -171,6 +176,41 @@ impl JoinScreen {
     fn moved(&mut self, cx: &mut Context<Self>) {
         self.refocus = true;
         cx.notify();
+    }
+
+    /// An invite link opened from outside the app (G78): back to the first step, the code in
+    /// the field and looked up at once; or, for another server's invite, why it can't be.
+    pub fn open_link(&mut self, link: LinkOpened, cx: &mut Context<Self>) {
+        while !self.model.is_joining() && self.model.back() {}
+        let editor = self.field.read(cx).editor().clone();
+        let text = match &link {
+            LinkOpened::Invite { shown_code } => shown_code.clone(),
+            LinkOpened::Elsewhere { .. } => String::new(),
+        };
+        editor.update(cx, |e, cx| {
+            e.update_editor(cx, |e| {
+                e.clear();
+                if !text.is_empty() {
+                    e.insert_text(&text);
+                }
+            });
+        });
+        match link {
+            LinkOpened::Invite { .. } => self.look_up(cx),
+            LinkOpened::Elsewhere { theirs, ours } => {
+                let said = elsewhere(&theirs, &ours);
+                self.model.elsewhere(said.clone());
+                field_error(&self.field, None, cx);
+                self.announce(said, true, cx);
+            }
+        }
+        self.moved(cx);
+    }
+
+    /// Inside a host's section ("Create a workspace"'s "Join with an invite"): the invite card's
+    /// heading goes a level down, under the section's.
+    pub fn set_under_section(&mut self) {
+        self.card_level = 3;
     }
 
     /// Continue, or Enter in the field: asks the server about the code.

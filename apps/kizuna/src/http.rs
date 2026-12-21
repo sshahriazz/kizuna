@@ -3,7 +3,8 @@
 //! (contract: kizuna-contract-envelope; see `gateway`), signing in under
 //! `/v1/identity` (contract: kizuna-contract-identity; module
 //! kizuna-module-identity), invite previews at `/v1/invites/{code}`
-//! (see `invite_preview`), and the per-request telemetry middleware.
+//! (see `invite_preview`), an invite link's page at `/invite/{code}` (see
+//! `invite_page`), and the per-request telemetry middleware.
 
 use std::panic::AssertUnwindSafe;
 use std::time::Instant;
@@ -136,6 +137,9 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::compliance_http::router(
             state.workspaces.clone(),
             state.identity.clone(),
+        ))
+        .merge(crate::invite_page::router(
+            state.gateway.policy().release_url.clone(),
         ))
         .merge(crate::mail::unsubscribe::router(
             state.workspaces.clone(),

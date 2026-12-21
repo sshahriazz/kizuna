@@ -49,6 +49,7 @@ Exec=$1 %U
 Icon=$2
 Terminal=false
 Categories=Network;Chat;InstantMessaging;
+MimeType=x-scheme-handler/kizuna;
 StartupWMClass=$id
 DESKTOP
 }

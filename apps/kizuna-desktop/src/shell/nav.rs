@@ -29,6 +29,8 @@ pub enum Place {
     Discover,
     /// Create a workspace (or join one).
     NewWorkspace,
+    /// The first run (S19) in the pane: the person has no workspace (G80).
+    GetStarted,
 }
 
 impl Place {
@@ -46,7 +48,18 @@ impl Place {
             Self::DirectMessages => "Direct messages",
             Self::Discover => "Discover communities",
             Self::NewWorkspace => "Create a workspace",
+            Self::GetStarted => kizuna_client_view::onboarding::first_run::PLACE,
         }
+    }
+
+    /// A page no workspace owns: opened before the first workspace is known (an invite link
+    /// at launch, the Inbox), it stays as that workspace opens behind it.
+    #[must_use]
+    pub const fn stays(self) -> bool {
+        matches!(
+            self,
+            Self::Dm(_) | Self::DirectMessages | Self::Inbox | Self::Discover | Self::NewWorkspace
+        )
     }
 
     /// What the main pane says in place of a screen not built yet (docs/04 §9.8: say what it
@@ -75,8 +88,8 @@ impl Place {
             | Self::Saved
             | Self::BrowseChannels
             | Self::Discover => None,
-            // S12's page: create one, or join with an invite.
-            Self::NewWorkspace => None,
+            // S12's page: create one, or join with an invite; S19's first run.
+            Self::NewWorkspace | Self::GetStarted => None,
         }
     }
 }
@@ -224,15 +237,36 @@ impl Nav {
             }
         };
         match pick {
+            // None was open: a page opened meanwhile (an invite link, the Inbox) stays.
+            Some(id) if self.workspace.is_none() && self.place.is_some_and(Place::stays) => {
+                self.workspace = Some(id);
+                self.watch_channels(cx);
+                cx.notify();
+            }
             Some(id) => self.open_workspace(id, cx),
             None if self.workspace.is_some() => {
                 self.workspace = None;
                 self.place = None;
                 self.forum = false;
                 self.channels = None;
+                self.get_started(cx);
                 cx.notify();
             }
-            None => {}
+            None => self.get_started(cx),
+        }
+    }
+
+    /// None at all (the list is in and empty): the pane shows Get started, the first run, in
+    /// place of a channel (G80). The main view stays, so nothing typed elsewhere goes, and the
+    /// rail, Direct messages and Settings stay at hand (G133). A place opened since stays.
+    fn get_started(&mut self, cx: &mut Context<Self>) {
+        let none = {
+            let w = self.session.read(cx).workspaces();
+            w.list().is_empty() && w.loaded() && !w.fetching()
+        };
+        if none && matches!(self.place, None | Some(Place::Channel(_))) {
+            self.place = Some(Place::GetStarted);
+            cx.notify();
         }
     }
 

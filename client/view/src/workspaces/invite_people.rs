@@ -34,6 +34,8 @@ pub const MEMBER: &str = "Already a member";
 pub const INVITED: &str = "Invited already";
 /// Nobody matched. Not in docs/04 yet.
 pub const NOBODY: &str = "Nobody on this server matches.";
+/// Said once a search has waited `delay-pending` (G131, D14: the kit's usual line).
+pub const SEARCHING: &str = "Searching…";
 /// "Send invites" with nobody chosen. Not in docs/04 yet.
 pub const CHOOSE_FIRST: &str = "Choose someone to invite first, or share the link.";
 /// Success (§12.1 "Invite sent").

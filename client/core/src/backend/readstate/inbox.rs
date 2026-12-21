@@ -167,6 +167,10 @@ pub enum AlertKind {
     Message,
     /// What was held during the do not disturb schedule, once it ends.
     Summary,
+    /// Someone invited the person to a workspace (G27). Never on the wire: the app makes it
+    /// from `directory.invite_received`, so the invite is posted through the OS as the
+    /// server's alerts are (desktop notifications on here, do not disturb not holding it).
+    Invite,
 }
 
 /// What was held during the do not disturb schedule ([`AlertKind::Summary`]).

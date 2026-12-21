@@ -318,7 +318,35 @@ fn accepting_signed_in_joins_and_opens_the_workspace() {
 }
 
 #[test]
-fn the_choices_are_create_join_and_discover_coming_soon() {
+fn leaving_a_refused_invite_takes_one_step() {
+    let card = InviteCard::of(&preview(None), NOW_MS);
+    let mut join = JoinInvite::with(card);
+    let Accept::Send(_) = join.accept(true) else {
+        panic!("signed in: it goes");
+    };
+    join.sent(&Outcome::Sent(7));
+    let banned = ApiError::new(Code::Forbidden, "You can't join this workspace.");
+    assert_eq!(join.answered(7, &Err(BackendError::Api(banned))), None);
+    assert!(join.error.as_ref().is_some_and(|e| !e.retry));
+    assert!(!join.back(), "refused: Not now leaves at once (G133)");
+    assert_eq!((join.phase(), join.card()), (JoinPhase::Enter, None));
+    assert!(join.error.is_none());
+}
+
+#[test]
+fn an_invite_for_another_server_says_whose_it_is() {
+    let mut join = JoinInvite::default();
+    join.elsewhere(crate::onboarding::link::elsewhere("a.org", "b.org"));
+    let error = join.error.clone().expect("said");
+    assert!(
+        !error.invalid && !error.retry,
+        "under the field, no Try again"
+    );
+    assert!(error.text.starts_with("This invite is for a.org"));
+}
+
+#[test]
+fn the_choices_are_create_join_and_discover() {
     let titles: Vec<&str> = Choice::ALL.iter().map(|c| c.title()).collect();
     assert_eq!(
         titles,
@@ -328,8 +356,10 @@ fn the_choices_are_create_join_and_discover_coming_soon() {
             "Discover communities"
         ]
     );
-    assert!(Choice::Create.ready() && Choice::Join.ready());
-    assert!(!Choice::Discover.ready(), "coming soon");
+    assert!(
+        Choice::ALL.iter().all(|c| c.ready()),
+        "Discover is live (G73)"
+    );
     assert_eq!(Choice::at(1), Choice::Join);
     assert_eq!(Choice::at(9), Choice::Create);
     assert_eq!(Choice::Discover.index(), 2);

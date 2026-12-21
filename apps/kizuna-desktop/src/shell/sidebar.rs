@@ -121,6 +121,11 @@ fn rows_of(sidebar: &mut Sidebar) -> &mut RovingList {
 }
 
 impl Sidebar {
+    /// A workspace made or joined here opened: focus goes to the head (G134).
+    pub(super) fn arrived(&mut self, cx: &mut Context<Self>) {
+        self.head.update(cx, |head, cx| head.arrive(cx));
+    }
+
     pub fn new(
         session: Entity<Session>,
         nav: Entity<Nav>,

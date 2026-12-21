@@ -2580,6 +2580,13 @@ purpose = "unauthenticated, rate-limited per IP: previews an invite (workspace, 
 http = "/v1/invites/{code}"
 
 [[endpoint]]
+name = "directory.invite_page"
+context = "directory"
+slice = "4.2"
+purpose = "GET /invite/{code} (no session; owner decision D10, G78): the page an invite link opens in a browser. A small self-contained HTML page (no scripts, no outside resources, not framed, not cached, no referrer): Open in Kizuna (the app link kizuna://<host>/invite/<code>, which the desktop registers), and without the app where to get it and the code to paste. A code that isn't whole answers 404 with the same kind of page. Reads nothing from the database; the app looks the invite up itself (directory.preview_invite)."
+http = "/invite/{code}"
+
+[[endpoint]]
 name = "media.upload"
 context = "media"
 slice = "11.1"

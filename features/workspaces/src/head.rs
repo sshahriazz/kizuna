@@ -2,9 +2,10 @@
 //! head the workspace menu's button (Enter, Space or a click opens it under the head; Esc
 //! closes it and focus comes back). Its own view, so a menu or dialog opening redraws it
 //! alone, never the sidebar's rows. A workspace made or joined on "Create a workspace" lands
-//! focus here, on its head ([`Arrived`]).
+//! focus here, on its head: the window's host says so ([`SidebarHead::arrive`], per window,
+//! G134).
 
-use gpui::{Context, Entity, EventEmitter, FocusHandle, Global, Subscription};
+use gpui::{Context, Entity, EventEmitter, FocusHandle, Subscription};
 use kizuna_client_engine::AccessIntent;
 use kizuna_client_view::workspaces::failure::sent;
 use kizuna_client_view::workspaces::menu::{
@@ -24,12 +25,6 @@ use kizuna_ui_kit::shell::workspace_head;
 use crate::invite::{InviteEvent, InviteView};
 use crate::leave::Leaving;
 use crate::names::HEAD_VIEW;
-
-/// Set as "Create a workspace" opens the workspace it made or joined: its form's button is
-/// gone, so focus lands on the head, which names the workspace now open.
-pub(crate) struct Arrived;
-
-impl Global for Arrived {}
 
 /// What the workspace menu asks of the app (S14: the channel feature's
 /// dialogs and browser; the inbox's notification settings), which the app wires in.
@@ -92,10 +87,6 @@ impl SidebarHead {
                 head.leave_answered(*id, result, cx);
             }
         });
-        let arrived = cx.observe_global::<Arrived>(|head, cx| {
-            head.focus_wanted = true;
-            cx.notify();
-        });
         // The list arriving (or changing) may make the workspace known: ask for your rights
         // then, after the model is rebuilt.
         let observed = observe_topic(&session, Topic::Workspaces, cx, |_: &mut Self, _, cx| {
@@ -118,11 +109,19 @@ impl SidebarHead {
             asking: None,
             leaving: Leaving::default(),
             invite: None,
-            _subscriptions: vec![replies, arrived],
+            _subscriptions: vec![replies],
             _observed: observed,
         };
         head.ask_permissions(cx);
         head
+    }
+
+    /// A workspace made or joined in this window opened ("Create a workspace", Get started,
+    /// an invite accepted): the page's button is gone, so focus lands here, on the head that
+    /// names it, as it next draws.
+    pub fn arrive(&mut self, cx: &mut Context<Self>) {
+        self.focus_wanted = true;
+        cx.notify();
     }
 
     /// The open workspace changed (the sidebar follows the shell's).

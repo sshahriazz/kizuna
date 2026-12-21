@@ -1,0 +1,3 @@
+Region "Before you post"
+  Note "Agree to acme's rules to post here."
+  Button "Agree to the rules" · focusable

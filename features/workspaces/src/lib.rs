@@ -5,8 +5,10 @@
 //! - [`NewWorkspaceScreen`]: the main pane's page for the rail's "Create a workspace" tile: the
 //!   create form (a name, Team or Community) once the server's policy allows it (checking,
 //!   only admins, or the check failed with Try again), then "Join with an invite" (a link or a
-//!   code). Enter submits each form; a rule broken shows beside its field; the new workspace
-//!   opens once the server answers ([`NewWorkspaceEvent::Opened`]). The first run (S19)
+//!   code, with the invite's preview before joining, G79, when the host hands it S19's join
+//!   screen: `NewWorkspaceScreen::with_join`). Enter submits each form; a rule broken shows
+//!   beside its field; the new workspace opens once the server answers
+//!   ([`NewWorkspaceEvent::Opened`]). The first run (S19)
 //!   shows only its create form, inside its own page (`NewWorkspaceScreen::create_only`).
 //! - [`SidebarHead`]: the sidebar's head, the open workspace's name, the whole of it the
 //!   workspace menu's button (docs/04 §9.5). The menu: Invite people (disabled with why when
@@ -18,13 +20,15 @@
 //! - **Invite people** (`invite`): a dialog with the invite link in a copy field (reused if
 //!   yours still works, else "Create link"), "Expires after" and "Max uses", "Revoke link"
 //!   (asked first, in place), and a people search whose chosen people get personal invites
-//!   ("Send invites"). Invites by email are coming soon (a disabled button with `mail`).
+//!   ("Send invites"). Invites by email are coming soon (a disabled button with `mail`). The
+//!   link's time left reads the host's [`Clock`] (G134).
 //! - **Leave** (`leave`): the alert dialog "Leave Kizuna Core?" (§12.2), focus on Cancel; the
 //!   danger button waits for the server, and the shell opens the first workspace left.
 //!
 //! Switching is the rail's (S2); Discover is S18's (`kizuna_feature_admin`).
 //! What is left: F-S12 in docs/CLIENT-WORK.md.
 
+mod clock;
 mod head;
 mod invite;
 mod invite_people;
@@ -32,6 +36,7 @@ mod leave;
 mod new_workspace;
 mod words;
 
+pub use clock::{Clock, set_clock};
 pub use head::{HeadEvent, SidebarHead};
 pub use new_workspace::{NewWorkspaceEvent, NewWorkspaceScreen};
 

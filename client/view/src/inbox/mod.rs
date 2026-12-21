@@ -15,6 +15,7 @@
 //!
 //! Not yet: the actors' faces (avatars come with the member list, S11).
 
+pub mod invites;
 pub mod levels;
 pub mod notice;
 pub mod place;

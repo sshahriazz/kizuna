@@ -1693,7 +1693,7 @@ A swatch is a 20-px colour disc (`size-icon-lg`) centred in a round 28-px target
 | Trailing (optional) | A clear `x` (an icon button with a 24 × 24 hit area), a unit in `small` `text-muted`, or for secret fields a show or hide toggle (`eye`, `eye-off`) |
 | Multi-line | Grows from three lines to its cap, then scrolls inside, keeping the caret in view |
 
-- **Search field:** a text field with a leading `search` icon. When a search has waited on the server longer than `delay-pending`, the icon sways (§8.6 `search`) and "Searching…" goes to the field's live region; it stops when results arrive. It sways in the search overlay, the member list's filter, the DM list's filter, the new-DM picker and the admin members search. Fields that filter only what is already loaded (the emoji picker, the quick switcher's first results) never sway. Esc clears the field, and a second Esc closes what it is in.
+- **Search field:** a text field with a leading `search` icon. When a search has waited on the server longer than `delay-pending`, the icon sways (§8.6 `search`) and "Searching…" goes to the field's live region; it stops when results arrive. It sways in the search overlay, the member list's filter, the DM list's filter, the new-DM picker, the admin members search and the invite dialog's people search (which asks after `delay-search`, Enter at once, and whose ↓ goes into its results). Fields that filter only what is already loaded (the emoji picker, the quick switcher's first results) never sway. Esc clears the field, and a second Esc closes what it is in.
 - **Copy field:** a read-only text field (§10) holding something to copy (an invite link, a code), followed `space-2` later by a Small secondary button "Copy" with `copy`, which swaps to `check` in `success-text` (§8.6 `copy`) and says "Copied" to the live region. Codes use the `code` role. The button may name what it copies (the invites page's says "Copy link", and its live region "Link copied"). Workspace settings' invites page shows a new invite's link in one, under "Invite ABCD-EFGH-JKMN is ready" (a group heard as "Invite ABCD-EFGH-JKMN created"), focus on its Copy link; the panel goes when the form opens again, when that invite is revoked, or when a refetch no longer lists it; "Create invite" there opens a short form (Expires after, Max uses, starting at the workspace kind's defaults; Cancel, Create) above the list.
 - **Rules checklist:** under a field, a list of `small` lines `space-1` apart, each with `check` in `success-text` (met) or `minus` in `text-muted` (not met yet) at `size-icon-sm`, `space-1-5` before the text; it ticks as people type and reads "6 to 8 digits: met" (v1, as built). Used by the username step.
 
@@ -2519,8 +2519,8 @@ Every item of `docs/design/screen-inventory.md`, and what draws it:
 | Server picker | Onboarding page, line rows (`server`), text field, inline empty |
 | Sign in: browser, create an account, cancelled and failed | Onboarding page, primary button (`external-link`), spinner, callout, inline error |
 | Choose your username | Onboarding page, form field, text field (`at`), rules checklist |
-| Join by invite: accept; sign in then join | Onboarding page, card with a workspace tile, buttons |
-| First run: create or join | Onboarding page, choice cards (`plus`, `user-plus`, `compass`) |
+| Join by invite: accept; sign in then join; an invite link opened from outside the app (`kizuna://<server>/invite/<code>` or the server's own `https://<server>/invite/<code>`, whose page offers "Open in Kizuna" and "Get Kizuna"), or one for another server, said under the field | Onboarding page, card with a workspace tile, buttons; in the main pane, "Create a workspace"'s join section is the same join, its preview card before Accept invite |
+| First run: create, join or discover (Browse communities opens Discover); Not now on its own page; in the main pane as Get started while the person has no workspace, so the main view (and what was typed there) stays | Onboarding page, choice cards (`plus`, `user-plus`, `compass`), secondary button (`compass`), ghost button |
 | Workspace rail: icons, unread dot, mention badge, drag to reorder, add or join | Rail (9.5), tile, unread pill, count badge, reordering (9.4) |
 | Sidebar: header menu, search trigger, shortcuts, categories, channels, DMs with presence | Sidebar (9.5), menu, field trigger, nav rows, section header, count badge, avatar, presence, account strip |
 | Main pane | Message list, pane header |
@@ -2529,7 +2529,7 @@ Every item of `docs/design/screen-inventory.md`, and what draws it:
 | Channel header: name, topic, members count, pins, call (later), details | Channel header (9.5), avatar stack, icon buttons, coming soon |
 | Message list: day dividers, "New messages", grouping, hover toolbar, edited, deleted, system messages, reply quote, thread summary, reactions, attachments, link cards, code blocks, mentions, jump to present | 9.6: every entry; hover toolbar (9.1); rich text (9.3) |
 | Typing indicator | Typing indicator (9.6) |
-| Composer: rich text, mentions, emoji, attachments with progress, edit and reply modes, slow mode, no permission, offline queued | Composer, rich text, pickers, upload tile, progress bar (9.3, 9.8) |
+| Composer: rich text, mentions, emoji, attachments with progress, edit and reply modes, slow mode, no permission, offline queued; rules screening's "Before you post" step in its place until the newcomer agrees | Composer, rich text, pickers, upload tile, progress bar (9.3, 9.8); the step: a region with an accent callout (`shield`), a secondary button (`hash`, Open #rules) and the primary Agree to the rules, an inline error |
 | Thread panel; threads inbox | Right panel, message rows; cards or tall rows, tabs |
 | DM list; new DM or group DM picker | Line rows, search field; dialog, removable chips, list box |
 | Forum channel: posts, tags, sort | Cards (forum post), tags, filter chips, select (`sort`) |
@@ -2540,7 +2540,7 @@ Every item of `docs/design/screen-inventory.md`, and what draws it:
 | Search overlay with filters and results in context | Search overlay (9.9) |
 | Emoji picker | Emoji picker (9.9, §8.8.4) |
 | Invite modal; create channel or category; confirmations | Dialogs, copy field, choice cards, coming soon, switch; alert dialog |
-| Inbox: mentions, replies, reactions | Pane header, filter chips (`at`, `reply`, `add-reaction`), tall rows, plain count, empty state |
+| Inbox: mentions, replies, reactions; invites received ("Mei invited you to Tea Circle", View invites) with their list, Accept and Decline | Pane header, filter chips (`at`, `reply`, `add-reaction`), tall rows, plain count, empty state; an accent callout (`user-plus`) over the list, a large dialog of cards with a workspace tile, Accept (primary) and Decline (secondary), skeletons, an inline error and empty state |
 | OS notification | Drawn by the OS; the in-app preview is a toast |
 | DND schedule | Settings page, setting rows, switch, time fields, segmented control (days) |
 | Settings, user: profile, sessions (revoke), notifications, appearance (identity, mode, contrast, density, font size), accessibility, keybindings, privacy (export, delete, consents), security activity | Side navigation, pages, panels, setting rows, switches, selects, segmented controls, avatar, tall rows (`device-desktop`, `device-mobile`, `world`), key caps, alert dialogs, danger buttons, expandable rows |

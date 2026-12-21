@@ -4,6 +4,7 @@
 //! does, so Tab and the shortcuts always reach the window (K5).
 
 mod flow;
+mod links;
 
 use gpui::{
     AnyElement, AppContext as _, Context, Entity, FocusHandle, Focusable, InteractiveElement as _,
@@ -19,6 +20,7 @@ use kizuna_ui_kit::theme;
 use crate::launch::LaunchScreen;
 use crate::main_view::{MainEvent, MainView};
 use crate::onboarding::{Onboarding, OnboardingEvent, Step};
+use crate::shell::Place;
 use crate::update::{UpdateNotice, UpdateScreen};
 
 /// What the window shows.
@@ -36,11 +38,12 @@ pub struct AppView {
     stage: Stage,
     /// The launch's progress while it runs ([`flow`]).
     launch: Option<flow::Launching>,
-    /// The main view opened before the person's workspaces were in: if they come back empty,
-    /// the first run shows instead ([`flow`]).
+    /// The main view opened before the person's workspaces were in ([`flow`]).
     arriving: bool,
     /// Said once in the main view, kept while onboarding's last steps show.
     note: Option<SharedString>,
+    /// An invite link handed to the app, waiting for a screen that can take it ([`links`]).
+    link: Option<kizuna_client_view::onboarding::LinkOpened>,
     /// The fade each new screen enters with.
     entrance: Presence,
     root: FocusHandle,
@@ -71,6 +74,7 @@ impl AppView {
             launch: None,
             arriving: false,
             note: None,
+            link: None,
             entrance: Presence::new(),
             root,
             _stage: None,
@@ -105,7 +109,7 @@ impl AppView {
             SessionEvent::SignedOut(reason) => self.session_ended(*reason, window, cx),
             _ => {
                 self.launch_heard(event, window, cx);
-                self.arrival_heard(event, window, cx);
+                self.arrival_heard(event, cx);
             }
         }
     }
@@ -169,8 +173,18 @@ impl AppView {
                     let note = app.note.take();
                     app.show_main(note, window, cx);
                     if let (Some(workspace), Stage::Main(shell)) = (workspace, &app.stage) {
+                        let (shell, workspace) = (shell.clone(), *workspace);
                         let nav = shell.read(cx).nav().clone();
-                        nav.update(cx, |nav, cx| nav.open_workspace(*workspace, cx));
+                        nav.update(cx, |nav, cx| nav.open_workspace(workspace, cx));
+                        shell.update(cx, |s, cx| s.arrived(cx));
+                    }
+                }
+                OnboardingEvent::Discover => {
+                    let note = app.note.take();
+                    app.show_main(note, window, cx);
+                    if let Stage::Main(shell) = &app.stage {
+                        let nav = shell.read(cx).nav().clone();
+                        nav.update(cx, |nav, cx| nav.open(Place::Discover, cx));
                     }
                 }
                 OnboardingEvent::SignedOut { notice } => {
@@ -179,6 +193,7 @@ impl AppView {
             },
         );
         self.show(Stage::Onboarding(view), Some(events), cx);
+        self.give_link(window, cx);
     }
 
     /// Signed in through the browser: what an earlier person left on this device goes
@@ -233,6 +248,7 @@ impl AppView {
                 },
             );
         self.show(Stage::Main(view), Some(events), cx);
+        self.give_link(window, cx);
     }
 
     /// Signs out here (and at the server), then the sign-in, saying `notice` if there is one.

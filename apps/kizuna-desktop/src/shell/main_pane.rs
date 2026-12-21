@@ -27,12 +27,11 @@ use gpui::{
 use kizuna_feature_channels::{BrowseScreen, ChannelDialogs, ChannelsEvent, SavedScreen};
 use kizuna_feature_dms::{DmListScreen, DmsEvent};
 use kizuna_feature_forum::ForumScreen;
-use kizuna_feature_inbox::{InboxEvent, InboxScreen};
+use kizuna_feature_inbox::InboxScreen;
 use kizuna_feature_messaging::{ChannelEvent, ChannelScreen};
 use kizuna_feature_people::PeopleHost;
 use kizuna_feature_settings::appearance;
 use kizuna_feature_threads::{ThreadRef, ThreadsEvent, ThreadsScreen};
-use kizuna_feature_workspaces::NewWorkspaceScreen;
 use kizuna_session::{
     ChannelId, MessageId, Observed, Session, Topic, WorkspaceId, observe_topic, rendered,
 };
@@ -68,6 +67,8 @@ pub enum PaneEvent {
     },
     /// The open channel's list asks the composer (reply, edit, back to it).
     Message(super::message_asks::MessageAsk),
+    /// A workspace made or joined here opened: focus goes to the sidebar's head (G134).
+    Arrived,
 }
 
 pub struct MainPane {
@@ -83,10 +84,12 @@ pub struct MainPane {
     /// The DM list, while it shows; where its rows go.
     dms: Option<(Entity<DmListScreen>, Subscription)>,
     /// The Inbox, while it is the place open, and where its notifications open.
-    inbox: Option<(Entity<InboxScreen>, Subscription)>,
-    /// "Create a workspace" (S12): its page, and what opens the workspace it makes or joins
-    /// ([`super::joining`]).
-    pub(super) new_workspace: Option<(Entity<NewWorkspaceScreen>, Subscription)>,
+    pub(super) inbox: Option<(Entity<InboxScreen>, Subscription)>,
+    /// "Create a workspace" (S12) or Get started (S19): its page, and what opens the
+    /// workspace it makes or joins ([`super::joining`]).
+    pub(super) new_workspace: Option<super::joining::Mounted>,
+    /// An invite link opened from outside, waiting for its page to mount (G78).
+    pub(super) link: Option<kizuna_client_view::onboarding::LinkOpened>,
     /// The threads inbox (S9), while Threads is the place, and where its cards open.
     threads: Option<(Entity<ThreadsScreen>, Subscription)>,
     /// Browse channels or Saved (S14), while one is the place (with the workspace it browses).
@@ -157,6 +160,7 @@ impl MainPane {
             dms: None,
             inbox: None,
             new_workspace: None,
+            link: None,
             threads: None,
             channel_screen: None,
             dialogs,
@@ -213,27 +217,6 @@ impl MainPane {
     /// The open channel's (or DM's) screen.
     pub const fn channel(&self) -> Option<&Entity<ChannelScreen>> {
         self.channel.as_ref()
-    }
-
-    /// Shows the Inbox (`shown`) or lets it go.
-    fn inbox(&mut self, shown: bool, cx: &mut Context<Self>) {
-        if shown == self.inbox.is_some() {
-            return;
-        }
-        self.inbox = shown.then(|| {
-            let session = self.session.clone();
-            let screen = cx.new(|cx| InboxScreen::new(session, cx));
-            let nav = self.nav.clone();
-            let opening = cx.subscribe(&screen, move |pane, _, event: &InboxEvent, cx| {
-                let InboxEvent::Open(target) = *event;
-                nav.update(cx, |nav, cx| nav.open_target(target, cx));
-                // In a thread: the thread too, in the right panel (S9).
-                if let Some(thread) = thread_of(target, &pane.session, cx) {
-                    cx.emit(PaneEvent::OpenThread(thread));
-                }
-            });
-            (screen, opening)
-        });
     }
 
     /// Threads shows the threads inbox (of `workspace`) while it is the place; a card pressed
@@ -403,7 +386,7 @@ impl Render for MainPane {
             .or_else(|| self.forum.as_ref().map(|(f, _)| f.clone().into()))
             .or_else(|| self.dms.as_ref().map(|(list, _)| list.clone().into()))
             .or_else(|| self.inbox.as_ref().map(|(inbox, _)| inbox.clone().into()))
-            .or_else(|| self.new_workspace.as_ref().map(|(p, _)| p.clone().into()))
+            .or_else(|| self.new_workspace.as_ref().map(|m| m.view.clone()))
             .or_else(|| self.threads.as_ref().map(|(t, _)| t.clone().into()))
             .or_else(|| {
                 self.channel_screen

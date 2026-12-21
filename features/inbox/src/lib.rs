@@ -8,6 +8,9 @@
 //!   ones loading as the list nears its end. Enter (or a click) opens one where it happened
 //!   and marks it read; M marks it read or unread. The skeleton while the first page loads,
 //!   the screen error with Try again if it failed, each filter's empty state.
+//! - **Invites received** ([`invites`], G27): a row over the notifications while any invite
+//!   waits, opening the list (Accept, Decline) in a dialog; an invite that arrives is posted
+//!   through the OS too.
 //! - [`Alerts`]: OS notifications. Each alert the server sends (`readstate.alert`) is posted
 //!   through the OS (GPUI's system notifications; never the engine) when this device's half
 //!   of `should_notify` agrees: desktop notifications on here, its conversation not open and
@@ -29,6 +32,7 @@
 mod alerts;
 mod clock;
 pub mod device;
+pub mod invites;
 mod level;
 mod rows;
 pub mod schedule;

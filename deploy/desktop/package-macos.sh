@@ -69,6 +69,14 @@ cat >"$app/Contents/Info.plist" <<PLIST
   <key>NSHighResolutionCapable</key><true/>
   <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
   <key>LSFileQuarantineEnabled</key><true/>
+  <!-- Invite links (kizuna://<server>/invite/<code>) open the app (G78). -->
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key><string>$id.invite</string>
+      <key>CFBundleURLSchemes</key><array><string>kizuna</string></array>
+    </dict>
+  </array>
 </dict>
 </plist>
 PLIST

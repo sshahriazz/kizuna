@@ -1,0 +1,18 @@
+Main "Conversation" · focusable
+  Heading "Create a workspace" · level 1
+  TextInput "Workspace name" · focusable
+    TextRun ""
+  RadioGroup "Kind"
+    RadioButton "Team" · toggled true · 1 of 2 · focusable
+    RadioButton "Community" · toggled false · 2 of 2 · focusable
+  Label "Private: people join by invite, and every member can make channels."
+  Button "Create workspace" · focusable
+  Group "Join with an invite"
+    Heading "Join with an invite" · level 2
+    Group "Invite to Tea Circle"
+      Heading "Tea Circle" · level 3
+      Label "Community"
+      Label "Invited by Mei"
+      Label "42 members · Invite expires in 6 days"
+    Button "Accept invite" · focusable
+    Button "Not now" · focusable

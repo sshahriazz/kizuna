@@ -14,10 +14,11 @@ use gpui::{
 use kizuna_client_core::backend::{NotificationId, NotificationKind, NotificationTarget};
 use kizuna_client_engine::ReadStateIntent;
 use kizuna_client_view::Window as ListWindow;
+use kizuna_client_view::inbox::invites::{self as invite_words, InvitesArgs, InvitesModel};
 use kizuna_client_view::inbox::{
     InboxArgs, InboxModel, InboxState, KINDS, Target, kind_label, words,
 };
-use kizuna_session::{Feed, Intent, Session, rendered};
+use kizuna_session::{Feed, Intent, Session, WorkspaceId, rendered};
 use kizuna_ui_kit::button::{ButtonStyle, Popup, button, icon_button};
 use kizuna_ui_kit::chip::filter_chip;
 use kizuna_ui_kit::focus::{Axis, RovingList, keyed, keyed_keys};
@@ -25,11 +26,12 @@ use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::overlay::{Dialog, Slot};
 use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::scroll::scroll_area;
+use kizuna_ui_kit::status::callout;
 use kizuna_ui_kit::status::{SkeletonShape, empty_state, inline_error, screen_error, skeleton};
 
 use crate::clock::Clock;
 use crate::names::SCREEN_VIEW;
-use crate::{INBOX_LIST, ToggleRead, rows, settings};
+use crate::{INBOX_LIST, ToggleRead, invites, rows, settings};
 
 /// How many rows the skeleton stands for.
 const SKELETON_ROWS: usize = 6;
@@ -39,6 +41,8 @@ const SKELETON_ROWS: usize = 6;
 pub enum InboxEvent {
     /// Show where a notification happened.
     Open(Target),
+    /// An invite was accepted: open the workspace joined (G27).
+    Joined(WorkspaceId),
 }
 
 /// The Inbox. Make it with `cx.new` and [`InboxScreen::new`]; keep it while the shell lives.
@@ -48,12 +52,18 @@ pub struct InboxScreen {
     root: FocusHandle,
     mark_all: FocusHandle,
     settings: FocusHandle,
+    /// The invites row's View invites (G27).
+    view_invites: FocusHandle,
+    /// The invites waiting, for the row over the list.
+    invites: Feed<InvitesModel>,
     retry: FocusHandle,
     /// The rows' roving focus, labelled by their notifications' ids (so focus stays on a row
     /// as others come and go).
     pub(crate) list: Entity<RovingList>,
     pub(crate) scroll: ScrollHandle,
     pub(crate) dialog: Slot<Dialog>,
+    /// The invites' dialog (its own, so only View invites reads as expanded).
+    pub(crate) invites_dialog: Slot<Dialog>,
     /// How many rows there were when the list nearing its end asked for the next page: asked
     /// once per page.
     pub(crate) asked_at: Option<usize>,
@@ -70,6 +80,10 @@ fn feed(screen: &mut InboxScreen) -> &mut Feed<InboxModel> {
     &mut screen.feed
 }
 
+fn invites_feed(screen: &mut InboxScreen) -> &mut Feed<InvitesModel> {
+    &mut screen.invites
+}
+
 impl InboxScreen {
     pub fn new(session: Entity<Session>, cx: &mut Context<Self>) -> Self {
         let clock = Clock::current(cx);
@@ -79,14 +93,20 @@ impl InboxScreen {
             calendar: clock.calendar().clone(),
         };
         let feed = Feed::new(&session, args, feed, cx);
+        let now_ms = clock.now_ms();
+        invites::want(&session, cx);
+        let invites = Feed::new(&session, InvitesArgs { now_ms }, invites_feed, cx);
         let list = cx.new(|cx| RovingList::new(Vec::new(), false, cx));
         let root = cx.focus_handle();
         let stop = |cx: &mut Context<Self>| cx.focus_handle().tab_stop(true);
         let mut screen = Self {
             mark_all: stop(cx),
             settings: stop(cx),
+            view_invites: stop(cx),
+            invites,
             retry: stop(cx),
             dialog: Slot::new(&root),
+            invites_dialog: Slot::new(&root),
             root,
             session,
             feed,
@@ -300,6 +320,40 @@ impl InboxScreen {
     }
 }
 
+impl InboxScreen {
+    /// The invites waiting (G27): one line over the notifications, with View invites, which
+    /// opens the list in a dialog; accepting one there opens its workspace.
+    fn invites_row(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let summary = self.invites.model().summary.clone()?;
+        let open = button("inbox-view-invites", invite_words::VIEW)
+            .popup(Popup::Dialog)
+            .expanded(self.invites_dialog.is_open())
+            .focusable(&self.view_invites)
+            .on_click(cx.listener(|s, _, window, cx| {
+                invites::open(
+                    s,
+                    |s: &mut Self| &mut s.invites_dialog,
+                    |_, workspace, cx| cx.emit(InboxEvent::Joined(workspace)),
+                    window,
+                    cx,
+                );
+            }));
+        let theme = cx.theme();
+        Some(
+            div()
+                .flex_none()
+                .px(theme.space.s4)
+                .pb(theme.space.s2)
+                .child(
+                    callout("inbox-invites", Tone::Accent, summary)
+                        .icon(Icon::UserPlus)
+                        .action(open),
+                )
+                .into_any_element(),
+        )
+    }
+}
+
 impl Render for InboxScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         rendered(SCREEN_VIEW, cx);
@@ -344,6 +398,7 @@ impl Render for InboxScreen {
             })
         });
         let overlay = self.dialog.render();
+        let invites = self.invites_dialog.render();
         div()
             .id("inbox-screen")
             .track_focus(&self.root)
@@ -352,8 +407,10 @@ impl Render for InboxScreen {
             .flex()
             .flex_col()
             .child(toolbar)
+            .children(self.invites_row(cx))
             .child(div().flex_1().min_h_0().w_full().child(body))
             .children(more_failed)
             .children(overlay)
+            .children(invites)
     }
 }

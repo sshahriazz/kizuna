@@ -10,8 +10,6 @@
 //! pressed that goes as its answer arrives hands focus on: "Create link" to the new link's
 //! Copy, Revoke to "Create link".
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use gpui::{Context, Entity, EventEmitter, FocusHandle, Subscription};
 use kizuna_client_view::workspaces::invite_link::{
     self, Ask, CREATE, EXPIRES_AFTER, InviteLink, KEEP, MAX_USES, REVOKE, expiry_options,
@@ -21,7 +19,7 @@ use kizuna_client_view::workspaces::invite_people::{self as people_words, Invite
 use kizuna_session::{Session, SessionEvent, WorkspaceId, WorkspaceKind, rendered};
 use kizuna_ui_kit::a11y;
 use kizuna_ui_kit::button::{ButtonStyle, button};
-use kizuna_ui_kit::form::{CopyField, TextField};
+use kizuna_ui_kit::form::{CopyField, Debounce, TextField};
 use kizuna_ui_kit::heading::section;
 use kizuna_ui_kit::menu::{ListBoxState, option, select};
 use kizuna_ui_kit::overlay::{Dialog, DialogSize, Kind, Outcome, Slot, dialog_action};
@@ -42,11 +40,10 @@ pub(crate) enum InviteEvent {
     NotSent,
 }
 
-/// Now, as Unix milliseconds (the link's time left; the models read no clock).
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+/// Now, as Unix milliseconds, from the host's clock (the link's time left; the models read
+/// no clock).
+fn now_ms(cx: &gpui::App) -> i64 {
+    crate::Clock::of(cx).now_ms()
 }
 
 /// The dialog's content.
@@ -60,6 +57,8 @@ pub(crate) struct InviteView {
     shown: Option<String>,
     pub(crate) search: Entity<TextField>,
     pub(crate) results: Entity<ListBoxState>,
+    /// The pause before a search goes (`delay-search`).
+    pub(crate) pause: Debounce,
     pub(crate) focus: Focus,
     pub(crate) chips: Vec<FocusHandle>,
     _subscriptions: Vec<Subscription>,
@@ -98,7 +97,7 @@ impl InviteView {
         };
         let copy = cx.new(|cx| CopyField::new(label, "", cx));
         let search = cx.new(|cx| {
-            let field = TextField::search(people_words::SEARCH, cx);
+            let field = TextField::filter(people_words::SEARCH, cx);
             field
                 .editor()
                 .update(cx, |e, cx| e.set_placeholder(people_words::PLACEHOLDER, cx));
@@ -135,6 +134,7 @@ impl InviteView {
             shown: None,
             search,
             results,
+            pause: Debounce::default(),
             focus,
             chips: Vec::new(),
             _subscriptions: subscriptions,
@@ -162,8 +162,8 @@ impl InviteView {
         cx: &mut Context<Self>,
     ) {
         let asked = self.link.asked(id);
-        if self.link.answered(id, result, now_ms()) {
-            let view = self.link.view(self.server.as_deref(), now_ms());
+        if self.link.answered(id, result, now_ms(cx)) {
+            let view = self.link.view(self.server.as_deref(), now_ms(cx));
             if view.value != self.shown {
                 let text = view.value.clone().unwrap_or_default();
                 self.copy.update(cx, |c, cx| c.set_value(&text, cx));
@@ -203,7 +203,7 @@ impl InviteView {
 
     /// The link's part.
     fn link_part(&self, cx: &mut Context<Self>) -> AnyElement {
-        let view = self.link.view(self.server.as_deref(), now_ms());
+        let view = self.link.view(self.server.as_deref(), now_ms(cx));
         let this = cx.weak_entity();
         let expiry = {
             let this = this.clone();
@@ -236,7 +236,7 @@ impl InviteView {
             })
             .ok();
         });
-        let busy = view.busy;
+        let busy = &view.busy;
         let create = view.create.map(|label| {
             let style = if label == CREATE {
                 ButtonStyle::Primary
@@ -246,7 +246,7 @@ impl InviteView {
             button("invite-create", label)
                 .variant(style)
                 .focusable(&self.focus.create)
-                .loading(busy == Some(Ask::Create))
+                .loading(busy.contains(&Ask::Create))
                 .on_click(cx.listener(|v, _, _, cx| v.ask(Ask::Create, cx)))
                 .into_any_element()
         });
@@ -255,7 +255,7 @@ impl InviteView {
                 button("invite-revoke-confirm", REVOKE)
                     .variant(ButtonStyle::Danger)
                     .focusable(&self.focus.revoke)
-                    .loading(busy == Some(Ask::Revoke))
+                    .loading(busy.contains(&Ask::Revoke))
                     .on_click(cx.listener(|v, _, _, cx| v.ask(Ask::Revoke, cx)))
                     .into_any_element(),
                 button("invite-revoke-keep", KEEP)

@@ -62,7 +62,10 @@ impl Shell {
         // composer goes under the column, at the height it measured (drawn uncached until it
         // has).
         let composer = self.composer.read(cx);
-        let composer = composer.channel().is_some().then(|| {
+        // A newcomer who hasn't agreed to the rules yet: the step in its place (G26).
+        let rules = (composer.channel().is_some() && self.rules_shown(cx))
+            .then(|| div().flex_none().w_full().child(self.rules.view.clone()));
+        let composer = (composer.channel().is_some() && rules.is_none()).then(|| {
             let height = composer.height();
             if height > px(0.) {
                 a11y::cached(
@@ -89,6 +92,7 @@ impl Shell {
                 .flex_col()
                 // Thin: drawn each frame, its regions reused (see the module's note).
                 .child(div().flex_1().min_h_0().w_full().child(self.column.clone()))
+                .children(rules)
                 .children(composer),
         );
         if let Placement::Docked(w) = a.right {

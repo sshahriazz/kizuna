@@ -7,6 +7,7 @@
 mod body;
 mod inbox;
 mod invites;
+mod invites_received;
 mod onboarding;
 mod people;
 mod rules;

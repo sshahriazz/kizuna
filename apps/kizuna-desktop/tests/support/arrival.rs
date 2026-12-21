@@ -15,6 +15,9 @@ use super::api::Api;
 use super::world::connected;
 use super::{TestServer, find, kit, poke, snapshot, stage, window};
 
+/// Ada, the test person.
+pub const ADA: &str = "00000000-0000-7000-8000-000000000001";
+
 /// Everyone may create workspaces (owner decision).
 pub const EVERYONE: WorkspacePolicy = WorkspacePolicy {
     admins_only: false,
@@ -38,7 +41,7 @@ pub fn session_at(
             session_id: "test-session".into(),
             device_id: "test-device".into(),
             principal: Principal {
-                id: "00000000-0000-7000-8000-000000000001".into(),
+                id: ADA.into(),
                 username: "ada".into(),
                 username_confirmed: false,
                 display_name: "Ada".into(),
@@ -60,6 +63,33 @@ pub fn connected_window<'a>(
     cx.update(|window, _| window.set_window_title("Kizuna"));
     server.say(Event::Status(connected(10)));
     poke(session, cx);
+    (view, cx)
+}
+
+/// The window on `session` at launch, its workspaces coming back empty while it waits for
+/// them: onboarding's first run opens.
+pub fn launch_empty<'a>(
+    session: &Entity<Session>,
+    server: &TestServer,
+    cx: &'a mut TestAppContext,
+) -> (Entity<AppView>, &'a mut VisualTestContext) {
+    let (view, cx) = window(session, cx);
+    cx.update(|window, _| window.set_window_title("Kizuna"));
+    server.say(Event::Status(connected(10)));
+    server.say(Event::Welcome(kizuna_session::ServerInfo {
+        server_version: "test".into(),
+        protocol: 1,
+        min_client_version: "0.0.0".into(),
+        heartbeat_interval: std::time::Duration::from_secs(30),
+        session_id: "test-session".into(),
+        principal_id: Some(kizuna_session::PersonId::parse(ADA).unwrap()),
+        start: kizuna_client_core::backend::SessionStart::New,
+        presence_kept: false,
+    }));
+    poke(session, cx);
+    assert_eq!(stage(&view, cx), "launch", "waiting for the workspaces");
+    answer_workspaces(server, session, Vec::new(), cx);
+    assert_eq!(step(&view, cx), Step::FirstRun);
     (view, cx)
 }
 

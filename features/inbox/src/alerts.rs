@@ -59,6 +59,8 @@ pub struct Alerts {
     asked_for: Option<PersonId>,
     /// The tags of notices taken away with an account (newest last): their answers ignored.
     gone: VecDeque<String>,
+    /// The invites known (G27), once the first list is in: one not among them is new.
+    invites_seen: Option<Vec<String>>,
     _session: gpui::Subscription,
     _release: gpui::Subscription,
 }
@@ -71,6 +73,7 @@ impl Alerts {
             &session,
             |alerts, _, event: &SessionEvent, cx| match event {
                 SessionEvent::Alert(alert) => alerts.alerted(alert, cx),
+                SessionEvent::Invitations => alerts.invited(cx),
                 SessionEvent::Account => {
                     alerts.account_changed(cx);
                     alerts.fetch(cx);
@@ -94,6 +97,7 @@ impl Alerts {
             shown: VecDeque::new(),
             asked_for: None,
             gone: VecDeque::new(),
+            invites_seen: None,
             _session: events,
             _release: release,
         };
@@ -120,6 +124,7 @@ impl Alerts {
             return;
         }
         self.asked_for = None;
+        self.invites_seen = None;
         for notice in self.shown.drain(..) {
             cx.dismiss_system_notification(&notice.tag).detach();
             if self.gone.len() >= KEPT {
@@ -154,14 +159,43 @@ impl Alerts {
                 cx,
             );
         }
+        // The Inbox's invites row, and each new one posted (G27).
+        crate::invites::want(&self.session, cx);
+    }
+
+    /// The invites changed: each one new since the list was first in is posted, as an alert
+    /// is (desktop notifications on here, do not disturb not holding it). The first list is
+    /// only noted: it holds what the person may have seen already.
+    fn invited(&mut self, cx: &mut Context<Self>) {
+        let (loaded, list) = {
+            let store = self.session.read(cx).invitations();
+            (store.loaded(), store.list().to_vec())
+        };
+        if !loaded {
+            return;
+        }
+        let codes: Vec<String> = list.iter().map(|i| i.code.clone()).collect();
+        let Some(seen) = self.invites_seen.replace(codes) else {
+            return;
+        };
+        for invite in list.iter().filter(|i| !seen.contains(&i.code)) {
+            let (alert, notice) = kizuna_client_view::inbox::invites::notice(invite);
+            self.post(&alert, notice, cx);
+        }
     }
 
     /// The server's alert: posted if this device agrees.
     fn alerted(&mut self, alert: &Alert, cx: &mut Context<Self>) {
+        let notice = notice(self.session.read(cx).engine(), alert);
+        self.post(alert, notice, cx);
+    }
+
+    /// Posts `notice` for `alert` if this device agrees.
+    fn post(&mut self, alert: &Alert, notice: Notice, cx: &mut Context<Self>) {
         let clock = Clock::current(cx);
         let focused = (self.focused)(cx);
         let desktop = device::desktop(cx);
-        let (post, notice) = {
+        let post = {
             let engine = self.session.read(cx).engine();
             let local = engine
                 .notifications()
@@ -169,8 +203,7 @@ impl Alerts {
                 .schedule
                 .as_ref()
                 .and_then(|s| clock.local_in(&s.timezone));
-            let post = engine.should_notify(alert, &focused, desktop, clock.now_ms(), local);
-            (post, notice(engine, alert))
+            engine.should_notify(alert, &focused, desktop, clock.now_ms(), local)
         };
         if !post {
             return;

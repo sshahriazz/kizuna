@@ -82,7 +82,7 @@ fn opening_reuses_your_newest_working_link() {
     );
     assert_eq!(view.status, invite_link::ANYONE);
     assert_eq!(view.create, None, "reused as it is");
-    assert!(view.can_revoke && view.busy.is_none());
+    assert!(view.can_revoke && view.busy.is_empty());
     // In the simulation there's no server address: the code alone.
     let simulated = link.view(None, NOW_MS);
     assert_eq!(simulated.value.as_deref(), Some("NEWE-RXXX-XXXX"));
@@ -112,7 +112,7 @@ fn with_no_link_create_makes_one_with_the_choices_shown() {
             max_uses: 5
         }
     );
-    assert_eq!(link.view(Some(SERVER), NOW_MS).busy, Some(Ask::Create));
+    assert_eq!(link.view(Some(SERVER), NOW_MS).busy, [Ask::Create]);
     let made = invite("MADEXXXXXXXX", "me", 50);
     link.answered(2, &directory(DirectoryReply::Invite(made)), NOW_MS);
     let view = link.view(Some(SERVER), NOW_MS);
@@ -157,7 +157,7 @@ fn revoking_asks_first_then_the_link_is_gone() {
     );
     let view = link.view(Some(SERVER), NOW_MS);
     assert!(view.confirming, "the question stays while revoking");
-    assert_eq!(view.busy, Some(Ask::Revoke));
+    assert_eq!(view.busy, [Ask::Revoke]);
     assert_eq!(
         link.intent(Ask::Revoke),
         None,
@@ -185,7 +185,7 @@ fn a_revoke_that_fails_drops_the_question_and_says_so() {
     let busy = ApiError::new(ErrorCode::Unavailable, "The server is busy.");
     link.answered(2, &Err(busy.into()), NOW_MS);
     let view = link.view(Some(SERVER), NOW_MS);
-    assert!(!view.confirming && view.busy.is_none());
+    assert!(!view.confirming && view.busy.is_empty());
     assert_eq!(view.failure.map(|(asked, _)| asked), Some(Ask::Revoke));
     assert!(view.can_revoke, "the link still works");
     assert!(
@@ -419,4 +419,30 @@ fn the_summarys_words() {
         summary(&none, name),
         "Already a member: Ada. Couldn't invite: Bo."
     );
+}
+
+#[test]
+fn asks_on_their_way_together_each_get_their_answer() {
+    // G134: a fetch still on its way as Create goes: both answers count.
+    let mut link = InviteLink::new(ws(), WorkspaceKind::Team, Some(me()));
+    ask(&mut link, Ask::Fetch, 1);
+    ask(&mut link, Ask::Create, 2);
+    assert!(link.waits_for(1) && link.waits_for(2));
+    assert_eq!(
+        link.view(Some(SERVER), NOW_MS).busy,
+        [Ask::Fetch, Ask::Create]
+    );
+    assert!(link.intent(Ask::Create).is_none(), "the same ask goes once");
+    let made = invite("MADEXXXXXXXX", "me", 50);
+    assert!(link.answered(2, &directory(DirectoryReply::Invite(made)), NOW_MS));
+    assert_eq!(link.view(Some(SERVER), NOW_MS).busy, [Ask::Fetch]);
+    assert!(link.answered(1, &directory(DirectoryReply::Invites(Vec::new())), NOW_MS));
+    assert!(!link.waits_for(1) && !link.waits_for(2));
+    let shown = link.invite().map(|i| i.code.as_str());
+    assert_eq!(
+        shown,
+        Some("MADEXXXXXXXX"),
+        "the late list keeps the link made"
+    );
+    assert_eq!(link.asked(2), None);
 }

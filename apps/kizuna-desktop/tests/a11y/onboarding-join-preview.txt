@@ -4,8 +4,7 @@ Window "Kizuna"
   RadioGroup "How to start"
     RadioButton "Create a workspace" · toggled false · focusable
     RadioButton "Join with an invite" · toggled true · focusable
-    RadioButton "Discover communities" · toggled false
-      Label "Coming soon"
+    RadioButton "Discover communities" · toggled false · focusable
   Group "Invite to Tea Circle"
     Heading "Tea Circle" · level 2
     Label "Community"

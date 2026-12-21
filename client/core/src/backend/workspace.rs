@@ -41,6 +41,8 @@ impl Invite {
 
 /// Invite codes, links, choices and the preview (the contract's).
 pub use kizuna_contract_directory::invites;
+/// Invite links handed to the app from outside (the contract's, G78).
+pub use kizuna_contract_directory::links;
 
 /// Where a new invite in a workspace of `kind` starts: (seconds it lasts,
 /// most uses), 0 meaning never and no limit (owner decision 2026-12-05).

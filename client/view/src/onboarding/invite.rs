@@ -305,9 +305,16 @@ impl JoinInvite {
         if self.join.is_joining() {
             return true;
         }
-        self.error = None;
+        let refused = self.error.take().is_some_and(|e| !e.retry);
         match self.phase {
             JoinPhase::Enter => false,
+            // Refused (banned, used up meanwhile): nothing left to do with it, so out at once
+            // (G133), not back to the field first.
+            JoinPhase::Preview if refused => {
+                self.phase = JoinPhase::Enter;
+                self.card = None;
+                false
+            }
             JoinPhase::Preview => {
                 self.phase = JoinPhase::Enter;
                 self.card = None;
@@ -318,6 +325,21 @@ impl JoinInvite {
                 true
             }
         }
+    }
+}
+
+impl JoinInvite {
+    /// An invite link opened from outside for another server (G78): said under the field,
+    /// nothing looked up.
+    pub fn elsewhere(&mut self, text: String) {
+        self.phase = JoinPhase::Enter;
+        self.card = None;
+        self.looking_up = None;
+        self.error = Some(Failure {
+            text,
+            retry: false,
+            invalid: false,
+        });
     }
 }
 

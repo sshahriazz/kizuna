@@ -610,6 +610,8 @@ sequenceDiagram
 3. To join they must be signed in: Sign in, or Create an account, as above.
 4. `invite.accept`, now signed in, validates the invite; kizuna creates the membership in one transaction, which also writes the authz outbox (§9.7).
 
+**Invite links** (D10, G78; contract `contracts/directory/src/links.rs`, catalog `directory.invite_page`; code `apps/kizuna/src/invite_page.rs`, `html_page.rs`). An invite link is `{public_url}/invite/<code>`, and the app's own is `kizuna://<server host>/invite/<code>`. The desktop app registers the `kizuna` scheme (the macOS bundle's `CFBundleURLTypes`, the Linux `.desktop` file's `x-scheme-handler/kizuna`, the Windows installer's `HKCU\Software\Classes\kizuna`), so a click opens it at the join preview; a link for another server says whose it is. `GET /invite/{code}` serves a small self-contained page (no scripts, `default-src 'none'`, not framed, not cached, no referrer) with "Open in Kizuna" (the `kizuna://` link, built from the request's `Host` only when it is a plain host name) and "Get Kizuna" (the release page); a malformed code gets a 404 page. It reads nothing from the database and reveals nothing about the invite: the app's preview (step 2) does that. Opening https links straight in the app (universal links, App Links) needs a signed app and a file on the domain, so it waits for signed builds.
+
 ### 9.7 Permission changes reach SpiceDB (ADR 028)
 
 ```mermaid

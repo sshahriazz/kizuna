@@ -21,7 +21,7 @@ use kizuna_session::{
 };
 use support::api::{self, Api};
 use support::arrival::{
-    answer_workspaces, connected_window, focused, onboarding, outline, session_at, step, tab_to,
+    connected_window, focused, launch_empty, onboarding, outline, session_at, step, tab_to,
 };
 use support::world::{id, shell, workspace};
 use support::{NOW_MS, TestServer, activate, baseline, find, poke, snapshot, stage};
@@ -92,9 +92,7 @@ fn opened_tea(view: &Entity<AppView>, cx: &mut VisualTestContext) {
 fn the_first_run_previews_an_invite_then_joins(cx: &mut TestAppContext) {
     let api = previews();
     let (session, server) = session_at(&api, true, cx);
-    let (view, cx) = connected_window(&session, &server, cx);
-    answer_workspaces(&server, &session, Vec::new(), cx);
-    assert_eq!(step(&view, cx), Step::FirstRun);
+    let (view, cx) = launch_empty(&session, &server, cx);
     cx.simulate_keystrokes("right");
     tab_to("TextInput", "Invite link or code", cx);
 
@@ -288,14 +286,10 @@ fn a_join_refused_after_signing_in_still_leads_on(cx: &mut TestAppContext) {
         Some("This invite has expired. Ask Mei for a new one.")
     );
 
-    // Not now: back to the link or code; Not now (or Esc) again: on, signed in (the list not
-    // in yet: the main view, which knows what to do once it is).
+    // Not now: on at once (G133: a refused invite takes one step), signed in (the list not in
+    // yet: the main view, which knows what to do once it is).
     tab_to("Button", "Not now", cx);
     activate(cx, "enter");
-    assert_eq!(join_phase(&view, cx), JoinPhase::Enter);
-    assert!(focused("TextInput", "Invite link or code", cx));
-    cx.simulate_keystrokes("escape");
-    cx.run_until_parked();
     assert_eq!(stage(&view, cx), "main", "never back to the sign-in");
     assert!(
         session.read_with(cx, |s, _| s.account().is_some()),

@@ -1,0 +1,49 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    Button "Direct messages" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "acme" · selected · 1 of 1 · focusable
+    Button "Create a workspace" · focusable
+    Button "Discover communities" · focusable
+  Navigation "Sidebar" · focusable
+    Heading "acme" · level 2
+      Button "acme: workspace menu" · collapsed · focusable
+    Button "Search" · keys Meta+F · focusable
+    Button "Inbox" · selected · focusable
+    Button "Threads" · focusable
+    Button "Saved" · focusable
+    Button "Browse channels" · focusable
+    Tree "Channels"
+      TreeItem "general" · level 1 · focusable
+      TreeItem "design" · level 1 · focusable
+      TreeItem "Direct messages" · expanded · level 1 · focusable
+        Button "New message" · keys Meta+N
+    Status "Loading direct messages…"
+    Button "You: Ada, offline" · collapsed · focusable
+  Splitter "Sidebar width" · focusable
+  Main "Conversation" · focusable
+    Heading "Inbox" · level 1
+    Group "Show"
+      Button "All" · toggled true · focusable
+      Button "Mentions" · toggled false · focusable
+      Button "Replies" · toggled false · focusable
+      Button "Reactions" · toggled false · focusable
+    Button "Mark all read"
+    Button "Notification settings" · collapsed · focusable
+    Note "Mei invited you to Tea Circle"
+      Button "View invites" · expanded · focusable
+    Group "Loading your inbox"
+  Status "Connected"
+    Label "Connected"
+    Label "10 ms"
+    Label "Syncing…"
+  Dialog "Invites" · focusable
+    Button "Close" · keys Escape · focusable
+    List "Invites"
+      Group "Invite to Tea Circle from Mei"
+        Heading "Tea Circle" · level 3
+        Label "Community"
+        Label "Invited by Mei"
+        Label "42 members · Expires in 6 days"
+        Button "Accept" · focusable
+        Button "Decline" · focusable

@@ -38,7 +38,9 @@ mod banner;
 mod channels;
 mod forum;
 mod header;
+mod inbox_place;
 mod joining;
+mod link;
 mod main_column;
 mod main_pane;
 mod message_asks;
@@ -51,6 +53,7 @@ mod rail;
 mod reopen;
 mod right_panel;
 mod row;
+mod rules;
 mod search;
 mod settings;
 mod sidebar;
@@ -115,6 +118,8 @@ pub struct Shell {
     status_bar: Entity<status_bar::StatusBar>,
     /// The open channel's composer, under the main column.
     composer: Entity<ComposerView>,
+    /// The newcomer's rules step, in the composer's place while it shows (G26).
+    rules: rules::Rules,
     /// The DM dialogs (new message, add people, rename, leave).
     dms: Entity<DmDialogs>,
     /// The channel dialogs, and the open channel's details (S14).
@@ -281,6 +286,7 @@ impl Shell {
         let lost = actions::on_focus_lost(window, cx);
         let entry = composer.read(cx).focus_handle(cx);
         regions.set_entry(COMPOSER, &entry);
+        let rules = rules::Rules::new(session.clone(), cx);
         regions.set_entry(DETAILS, &details_entry);
         let mut shell = Self {
             session,
@@ -303,6 +309,7 @@ impl Shell {
             column,
             status_bar,
             composer,
+            rules,
             dms,
             channels,
             channel_details,
@@ -351,6 +358,7 @@ impl Shell {
         };
         self.composer
             .update(cx, |composer, cx| composer.open(open, cx));
+        self.follow_rules(cx);
         cx.notify();
     }
 }

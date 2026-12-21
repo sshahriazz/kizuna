@@ -1,0 +1,35 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    Button "Direct messages" · focusable
+    Button "Create a workspace" · focusable
+    Button "Discover communities" · focusable
+  Navigation "Sidebar" · focusable
+    Button "Search" · keys Meta+F · focusable
+    Button "Inbox" · focusable
+    Button "Threads" · focusable
+    Button "Saved" · focusable
+    Button "Browse channels" · focusable
+    Tree "Channels"
+      TreeItem "Direct messages" · expanded · level 1 · focusable
+        Button "New message" · keys Meta+N
+    Status "Loading direct messages…"
+    Button "You: Ada, offline" · collapsed · focusable
+  Splitter "Sidebar width" · focusable
+  Main "Conversation" · focusable
+    Heading "Get started" · level 1
+    Label "Make a workspace for your team or community, or join one."
+    RadioGroup "How to start"
+      RadioButton "Create a workspace" · toggled true · focusable
+      RadioButton "Join with an invite" · toggled false · focusable
+      RadioButton "Discover communities" · toggled false · focusable
+    TextInput "Workspace name" · focusable
+      TextRun ""
+    RadioGroup "Kind"
+      RadioButton "Team" · toggled true · 1 of 2 · focusable
+      RadioButton "Community" · toggled false · 2 of 2 · focusable
+    Label "Private: people join by invite, and every member can make channels."
+    Button "Create workspace" · focusable
+  Status "Connected"
+    Label "Connected"
+    Label "10 ms"
+    Label "Syncing…"

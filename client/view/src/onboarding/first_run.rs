@@ -5,7 +5,10 @@
 //!
 //! - **Create a workspace:** S12's create form (a name, Team or Community).
 //! - **Join with an invite:** the join screen, with its preview ([`super::invite`]).
-//! - **Discover communities:** coming soon (slice 4.8 isn't built), disabled, never hidden.
+//! - **Discover communities:** live since slice 4.8 (G73): choosing it offers Browse
+//!   communities, which opens Discover (S18's page).
+//! - **Not now** (G133): the first run is never a dead end. Out of it, the main view shows
+//!   Get started in its pane, with the rail, Direct messages and Settings around it.
 //!
 //! Everyone may create workspaces (owner decision 2026-12-05); a server set to admins only
 //! says so in the create form, and joining still works.
@@ -18,6 +21,14 @@ pub const TITLE: &str = "Get started";
 pub const INTRO: &str = "Make a workspace for your team or community, or join one.";
 /// The choice cards' group, for screen readers. Not in docs/04 yet.
 pub const CHOICES: &str = "How to start";
+/// Under the Discover card, and its button (not in docs/04 yet).
+pub const DISCOVER_ABOUT: &str = "Public communities on this server, by topic and language.";
+/// Opens Discover.
+pub const BROWSE: &str = "Browse communities";
+/// Out of the onboarding page, into the main view (G133).
+pub const NOT_NOW: &str = "Not now";
+/// The main pane's place that shows the first run (G80).
+pub const PLACE: &str = "Get started";
 
 /// A way to start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -25,7 +36,7 @@ pub enum Choice {
     #[default]
     Create,
     Join,
-    /// Coming soon (4.8).
+    /// Public communities (4.8, S18's Discover).
     Discover,
 }
 
@@ -53,10 +64,10 @@ impl Choice {
         }
     }
 
-    /// Whether it can be chosen yet.
+    /// Whether it can be chosen yet (every card can, since Discover went live: G73).
     #[must_use]
     pub const fn ready(self) -> bool {
-        !matches!(self, Self::Discover)
+        true
     }
 
     /// The card at `index` (out of range: the first).
