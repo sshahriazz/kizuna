@@ -227,6 +227,7 @@ pub fn welcome(signed_in: bool) -> ServerInfo {
         session_id: "s1".into(),
         principal_id: signed_in.then(ada),
         start: SessionStart::New,
+        presence_kept: false,
     }
 }
 

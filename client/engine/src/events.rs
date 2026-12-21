@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use kizuna_client_core::backend::{
     BackendError, ChannelDeltas, ChatMessage, CommandId, Event, MessagingReply, Moment, PersonId,
-    Push, Reply, ServerInfo, Status, WorkspaceId,
+    Push, Reply, ServerInfo, SessionStart, Status, WorkspaceId,
 };
 
 use crate::retrying::Class;
@@ -230,6 +230,12 @@ impl Engine {
         // The last connection's replay, if it never ended, is over.
         self.release_held_alerts();
         let (signed_in, start) = (info.principal_id.is_some(), info.start);
+        // The server holds no presence for the person (a day with nothing
+        // of theirs open, or it restarted): their choice goes again, so the
+        // picker never shows one the server dropped. Held, what they last
+        // chose on any device stands (a phone's online over this device's
+        // old do not disturb, G65).
+        let forgotten = signed_in && start != SessionStart::Resumed && !info.presence_kept;
         self.server = Some(info.clone());
         // It took this build.
         self.update_required = None;
@@ -237,6 +243,10 @@ impl Engine {
         self.notices.push(Notice::Welcomed(info));
         if signed_in {
             self.catch_up_after(start, now);
+        }
+        if let Some(choice) = self.presences.choice().filter(|_| forgotten) {
+            let id = self.send(requests::set_presence(choice), now);
+            self.presences.asked_set(id);
         }
     }
 
@@ -260,14 +270,9 @@ impl Engine {
         self.access_welcomed(now);
         self.compliance_welcomed(now);
         // The server forgot whose presence this device watches: the set
-        // goes again (at settle). And it may have forgotten the person's
-        // own choice (do not disturb, away, appear offline): it goes again
-        // now, so the picker never shows one the server dropped.
+        // goes again (at settle). The person's own choice goes again only
+        // if the welcome says the server forgot it too (`welcomed`).
         self.presences.reconnected();
-        if let Some(choice) = self.presences.choice() {
-            let id = self.send(requests::set_presence(choice), now);
-            self.presences.asked_set(id);
-        }
         let asked: Vec<WorkspaceId> = self.channels.workspaces().collect();
         for workspace in asked {
             self.ask_channels(workspace, now);

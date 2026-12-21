@@ -754,7 +754,7 @@ mod tests {
         pub(super) async fn access(&self) -> Access {
             let clients = kizuna_contract_authz::Clients::new(
                 self.spicedb.channel(),
-                kizuna_contract_authz::Bearer::new("workspaces").unwrap(),
+                self.spicedb.bearer("workspaces"),
             );
             let breaker = self.kernel.breaker(
                 "spicedb",

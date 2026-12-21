@@ -256,3 +256,33 @@ fn the_tick_lets_go_of_what_is_gone() {
     presence.tick();
     assert!(presence.state().people.contains_key(&ada));
 }
+
+/// G65: a Welcome says whether the person's presence is held. Someone
+/// never seen isn't; once connected they are, and still after leaving
+/// with nothing chosen (online is a choice a waking device takes as told).
+#[test]
+fn a_person_s_presence_is_held_after_they_leave() {
+    let sessions = Sessions::default();
+    let presence = Presence::new(sessions.clone());
+    let ada = Uuid::now_v7();
+    assert!(!presence.holds(ada), "never seen");
+    let (ada_mac, _ada_hears, _) = open(&sessions, ada);
+    presence.connections_changed(ada);
+    assert!(presence.holds(ada));
+    drop(ada_mac);
+    presence.connections_changed(ada);
+    presence.tick();
+    // Offline for an hour, then for longer than a choice is kept.
+    let gone_for = |presence: &Presence, d: Duration| {
+        let mut state = presence.state();
+        let p = state.people.get_mut(&ada).expect("held");
+        p.shown = Shown::OFFLINE;
+        p.absent_since = Some(Instant::now() - d);
+    };
+    gone_for(&presence, Duration::from_secs(60 * 60));
+    presence.tick();
+    assert!(presence.holds(ada), "kept with nothing chosen");
+    gone_for(&presence, CHOICE_KEPT + Duration::from_secs(1));
+    presence.tick();
+    assert!(!presence.holds(ada), "a day with nothing open: let go");
+}

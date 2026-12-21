@@ -158,12 +158,13 @@ impl Workspaces {
         self.their_own(principal, &standing, capability).await?;
         let label = self.who_label(who).await;
         let mut tx = self.pool.begin().await.map_err(unavailable)?;
-        let changes = Store::grant_in(&mut tx, workspace, capability, who, until, Some(principal))
-            .await
-            .map_err(store_error)?;
+        let (changes, set) =
+            Store::grant_in(&mut tx, workspace, capability, who, until, Some(principal))
+                .await
+                .map_err(store_error)?;
         // Already granted with the same end: nothing changed, so nothing is
-        // logged or announced (as a ban of someone banned).
-        let set = !changes.is_empty();
+        // logged or announced (as a ban of someone banned); the relationship
+        // is still written, so granting again mends SpiceDB.
         let entry = set.then(|| {
             Logged::new(workspace, principal, audit::PERMISSION_GRANTED)
                 .on(target_kind(who), who.id(), label)

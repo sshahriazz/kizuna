@@ -516,12 +516,15 @@ impl Store {
         by: Option<Uuid>,
     ) -> Result<(), Error> {
         let mut tx = self.pool.begin().await?;
-        let changes = Self::grant_in(&mut tx, workspace, capability, who, until_ms, by).await?;
+        let (changes, _) =
+            Self::grant_in(&mut tx, workspace, capability, who, until_ms, by).await?;
         self.finish(tx, workspace, &changes).await
     }
 
-    /// [`Store::grant`] in the caller's transaction (`tx`), with the
-    /// relationship change for its outbox (none: it was already granted,
+    /// [`Store::grant`] in the caller's transaction (`tx`): the
+    /// relationship change for its outbox, written even when nothing
+    /// changed (a touch is idempotent, and granting again mends SpiceDB if
+    /// it drifted), and whether the grant changed (false: already granted,
     /// with the same end).
     ///
     /// # Errors
@@ -533,7 +536,7 @@ impl Store {
         who: Who,
         until_ms: Option<i64>,
         by: Option<Uuid>,
-    ) -> Result<Vec<Change>, Error> {
+    ) -> Result<(Vec<Change>, bool), Error> {
         future(until_ms)?;
         Self::subject_in(&mut *tx, workspace, who).await?;
         let set = sqlx::query!(
@@ -553,11 +556,8 @@ impl Store {
         .execute(&mut *tx)
         .await?
         .rows_affected();
-        if set == 0 {
-            return Ok(Vec::new());
-        }
         let t = tuple::grant(&workspace.to_string(), capability, &who.subject()).until(until_ms);
-        Ok(vec![Change::touch(t)])
+        Ok((vec![Change::touch(t)], set > 0))
     }
 
     /// `who` no longer may use `capability` (directly; a role they hold

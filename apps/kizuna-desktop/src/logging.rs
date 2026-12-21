@@ -74,18 +74,25 @@ fn line(record: &Record) -> String {
 }
 
 /// Opens (appending) the log in `dir`, making the folder if needed; moves a log over
-/// [`KEEP_BYTES`] to [`OLD`] first. Returns the file and its path.
+/// [`KEEP_BYTES`] to [`OLD`] first. On Unix only its owner may read it (0600). Returns the
+/// file and its path.
 fn open_log(dir: &Path) -> Option<(File, PathBuf)> {
     std::fs::create_dir_all(dir).ok()?;
     let path = dir.join(FILE);
     if std::fs::metadata(&path).is_ok_and(|m| m.len() > KEEP_BYTES) {
         let _ = std::fs::rename(&path, dir.join(OLD));
     }
-    let file = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&path)
-        .ok()?;
+    let mut options = OpenOptions::new();
+    options.create(true).append(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let file = options.open(&path).ok()?;
+    // Only the person reads it (a log made before this rule too).
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let _ = file.set_permissions(std::fs::Permissions::from_mode(0o600));
+    }
     Some((file, path))
 }
 
@@ -174,6 +181,12 @@ mod tests {
             written,
             "kizuna-desktop ERROR kizuna: panicked at src/list.rs:12\n"
         );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600, "only the person reads it");
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

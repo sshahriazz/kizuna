@@ -173,6 +173,10 @@ pub struct ServerInfo {
     /// How the session began: new, resumed, or new because resuming
     /// failed (slice 2.4).
     pub start: SessionStart,
+    /// The server still holds the person's presence (`Welcome.presence_kept`):
+    /// what they last chose on any device stands. `false`: it holds none,
+    /// and the app sends its choice again (G65).
+    pub presence_kept: bool,
 }
 
 /// How a connection's session began (`Welcome.resumed` / `Welcome.resync`).

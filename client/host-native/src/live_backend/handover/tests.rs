@@ -72,6 +72,7 @@ fn welcome() -> Event {
         session_id: "ab01".to_owned(),
         principal_id: None,
         start: SessionStart::New,
+        presence_kept: false,
     })
 }
 

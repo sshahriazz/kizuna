@@ -41,6 +41,7 @@ fn it_opens_says_hello_and_is_welcomed() {
                 session_id: "ab01".to_owned(),
                 principal_id: None,
                 start: SessionStart::New,
+                presence_kept: false,
             }),
             // The first round trip is Hello → Welcome.
             Event::Status(Status::Connected { rtt: ms(30) }),

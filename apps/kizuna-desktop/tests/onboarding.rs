@@ -149,6 +149,7 @@ fn an_empty_list_at_launch_opens_the_first_run(cx: &mut TestAppContext) {
         session_id: "test-session".into(),
         principal_id: Some(kizuna_session::PersonId::parse(ADA).unwrap()),
         start: kizuna_client_core::backend::SessionStart::New,
+        presence_kept: false,
     }));
     poke(&session, cx);
     assert_eq!(stage(&view, cx), "launch", "waiting for the workspaces");

@@ -130,5 +130,7 @@ pub fn admit(policy: &Policy, protocol: u32, hello: &Hello) -> Admission {
         resume_token: Vec::new(),
         resumed: false,
         replay_last_seq: 0,
+        // Set once the caller is known.
+        presence_kept: false,
     })
 }

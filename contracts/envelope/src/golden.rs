@@ -62,6 +62,7 @@ pub(crate) fn samples() -> Vec<(&'static str, Frame)> {
                 resume_token: vec![],
                 resumed: false,
                 replay_last_seq: 0,
+                presence_kept: false,
             })),
         ),
         (
@@ -77,6 +78,7 @@ pub(crate) fn samples() -> Vec<(&'static str, Frame)> {
                 resume_token: vec![0x5a; 32],
                 resumed: false,
                 replay_last_seq: 0,
+                presence_kept: false,
             })),
         ),
         (
@@ -92,6 +94,7 @@ pub(crate) fn samples() -> Vec<(&'static str, Frame)> {
                 resume_token: vec![0x5b; 32],
                 resumed: true,
                 replay_last_seq: 4_214,
+                presence_kept: false,
             })),
         ),
         (

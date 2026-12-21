@@ -41,6 +41,7 @@ async fn it_says_hello_then_answers_pings() {
         session_id: "ab01".to_owned(),
         principal_id: None,
         start: SessionStart::New,
+        presence_kept: false,
     })));
     assert!(backend.status().is_connected());
     assert!(hello.session_token.is_empty(), "signed out");

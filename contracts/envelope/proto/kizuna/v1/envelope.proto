@@ -86,6 +86,12 @@ message Welcome {
   // arrived, what follows is live (O1). 0: nothing was missed (or not
   // resumed).
   uint64 replay_last_seq = 10;
+  // Signed in: this server still holds the person's presence (one of their
+  // connections was open within the last day), so what they last chose on
+  // any device stands and the app takes it as told. False: it holds none (a
+  // day with nothing open, or the server restarted), so the app sends its
+  // choice again (slice 8.1, G65).
+  bool presence_kept = 11;
 }
 
 // A request from the client.

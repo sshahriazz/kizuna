@@ -16,7 +16,7 @@
 //!   cards, itself), checked by the caller; the set is replaced each time.
 //! - **The tick** ([`Presence::tick`], every [`TICK`]): ends grace periods
 //!   and do-not-disturb that ran out, and lets go of what belonged to
-//!   connections that are gone and of people offline with nothing chosen.
+//!   connections that are gone and of people offline for [`CHOICE_KEPT`].
 //! - **The do not disturb schedule** (13.3, [`schedule`]): inside it the
 //!   person shows as do not disturb, unless they chose it themselves (their
 //!   own end shows); after it, as they chose. Flipped at the window's edges
@@ -44,8 +44,9 @@ pub const GRACE: Duration = Duration::from_secs(10);
 /// How often [`Presence::tick`] runs: someone whose last connection went
 /// shows as offline within `GRACE + TICK`.
 pub const TICK: Duration = Duration::from_secs(2);
-/// How long a choice (do not disturb, idle, invisible) is kept for someone
-/// with nothing open; apps send theirs again when they connect.
+/// How long a person's presence (their choice, online included) is kept
+/// with nothing open; a Welcome says whether it still is
+/// ([`Presence::holds`]), and apps send theirs again when it isn't.
 pub const CHOICE_KEPT: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// What the person chose; the default is online.
@@ -439,9 +440,18 @@ impl Presence {
         contract::Presences { presences }
     }
 
+    /// Whether `who`'s presence is held here: one of their connections was
+    /// open within [`CHOICE_KEPT`], so what they last chose (online
+    /// included) stands. Asked before their new connection registers.
+    #[must_use]
+    pub fn holds(&self, who: Uuid) -> bool {
+        self.state().people.contains_key(&who)
+    }
+
     /// Ends grace periods and do-not-disturb that ran out, and lets go of
-    /// what belonged to connections gone and of people offline with
-    /// nothing chosen (or for longer than [`CHOICE_KEPT`]).
+    /// what belonged to connections gone and of people offline for longer
+    /// than [`CHOICE_KEPT`] (a choice of online too: another device of
+    /// theirs, waking, takes it as told).
     pub fn tick(&self) {
         let (live, known) = self.sessions.live();
         let (now, ms) = (Instant::now(), now_ms());
@@ -464,11 +474,10 @@ impl Presence {
         }
         state.people.retain(|who, p| {
             let offline = p.shown.state == PresenceState::Offline && !live.contains_key(who);
-            let nothing_chosen = p.choice == Choice::Online && !p.invisible;
             let long_gone = p
                 .absent_since
                 .is_none_or(|s| now.saturating_duration_since(s) > CHOICE_KEPT);
-            !(offline && (nothing_chosen || long_gone))
+            !(offline && long_gone)
         });
         drop(state);
         self.tell(told, Uuid::nil());

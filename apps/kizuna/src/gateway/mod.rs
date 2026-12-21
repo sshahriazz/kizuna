@@ -313,6 +313,9 @@ async fn handshake(mut socket: WebSocket, state: AppState, ip: IpAddr) {
                 }
             };
             metrics::handshake("welcome");
+            // Before this connection counts: whether the person's presence
+            // was still held (G65).
+            welcome.presence_kept = caller.is_some_and(|c| gw.presence().holds(c.principal));
             let resumed = match caller {
                 Some(c) if !hello.resume_token.is_empty() => {
                     let back = gw.sessions().resume(

@@ -162,12 +162,14 @@ impl World {
         })
     }
 
+    /// The preshared key of SpiceDB's datastore `key`, unique to this run.
+    fn bearer(&self, key: &str) -> kizuna_contract_authz::Bearer {
+        self.spicedb_db.as_ref().expect("running").bearer(key)
+    }
+
     /// SpiceDB's datastore `key`, with the schema loaded.
     async fn spicedb(&self, key: &str) -> SpiceDb {
-        let clients = kizuna_contract_authz::Clients::new(
-            self.endpoint.clone(),
-            kizuna_contract_authz::Bearer::new(key).unwrap(),
-        );
+        let clients = kizuna_contract_authz::Clients::new(self.endpoint.clone(), self.bearer(key));
         let breaker = self.kernel.breaker(
             "spicedb",
             BreakerConfig {
@@ -692,6 +694,45 @@ async fn the_reconcile_repairs_drift_and_the_rebuild_refills() {
     world.finish().await;
 }
 
+/// A grant that changes nothing (already granted, same end) still writes
+/// its relationship: granting again mends SpiceDB if it drifted.
+#[tokio::test]
+async fn granting_again_mends_a_grant_spicedb_lost() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let access = world.access("grant-again", CacheConfig::default()).await;
+    let w = workspace(&access).await;
+    relay_all(&access).await;
+    let grant = tuple::grant(
+        &w.id.to_string(),
+        Capability::BanMembers,
+        &Who::Role(w.moderator).subject(),
+    );
+    access.spicedb().write(vec![grant.delete()]).await.unwrap();
+
+    // The same grant again (the workspace's helper gave it): nothing new in
+    // Postgres, the relationship written all the same.
+    access
+        .store()
+        .grant(
+            w.id,
+            Capability::BanMembers,
+            Who::Role(w.moderator),
+            None,
+            Some(w.olu),
+        )
+        .await
+        .unwrap();
+    relay_all(&access).await;
+    assert_eq!(
+        access.reconcile(&w.facts).await.unwrap().fixed(),
+        0,
+        "SpiceDB has it again"
+    );
+    world.finish().await;
+}
+
 #[tokio::test]
 async fn another_node_s_change_reaches_the_cache_through_watch() {
     let Some(world) = World::new().await else {
@@ -1073,10 +1114,8 @@ async fn refusals_don_t_open_the_breaker_so_a_rebuild_can_load_the_schema() {
     let Some(world) = World::new().await else {
         return;
     };
-    let clients = kizuna_contract_authz::Clients::new(
-        world.endpoint.clone(),
-        kizuna_contract_authz::Bearer::new("no-schema").unwrap(),
-    );
+    let clients =
+        kizuna_contract_authz::Clients::new(world.endpoint.clone(), world.bearer("no-schema"));
     // As the server's (apps/kizuna/src/authz.rs).
     let breaker = world.kernel.breaker(
         "spicedb",
@@ -1116,10 +1155,8 @@ async fn a_burst_of_checks_takes_turns_and_every_one_is_answered() {
     let Some(world) = World::new().await else {
         return;
     };
-    let clients = kizuna_contract_authz::Clients::new(
-        world.endpoint.clone(),
-        kizuna_contract_authz::Bearer::new("burst").unwrap(),
-    );
+    let clients =
+        kizuna_contract_authz::Clients::new(world.endpoint.clone(), world.bearer("burst"));
     let spicedb =
         SpiceDb::new(clients, server_breaker(&world.kernel)).with_reads(2, Duration::from_secs(30));
     spicedb.write_schema().await.expect("schema");
@@ -1148,10 +1185,7 @@ async fn busy_isn_t_an_outage_so_the_breaker_stays_closed() {
     let Some(world) = World::new().await else {
         return;
     };
-    let clients = kizuna_contract_authz::Clients::new(
-        world.endpoint.clone(),
-        kizuna_contract_authz::Bearer::new("busy").unwrap(),
-    );
+    let clients = kizuna_contract_authz::Clients::new(world.endpoint.clone(), world.bearer("busy"));
     // No places at all: every read waits 20 ms and is turned away.
     let spicedb = SpiceDb::new(clients, server_breaker(&world.kernel))
         .with_reads(0, Duration::from_millis(20));

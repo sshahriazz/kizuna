@@ -131,6 +131,7 @@ fn bigger_text_is_kept_when_another_preference_changes(cx: &mut TestAppContext) 
         session_id: "test-session".into(),
         principal_id: Some(me()),
         start: SessionStart::New,
+        presence_kept: false,
     }));
     poke(&session, cx);
     open(&view, cx);

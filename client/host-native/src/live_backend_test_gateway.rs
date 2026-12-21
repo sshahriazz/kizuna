@@ -89,6 +89,7 @@ pub(super) fn welcome(heartbeat_ms: u32) -> Body {
         resume_token: vec![],
         resumed: false,
         replay_last_seq: 0,
+        presence_kept: false,
     })
 }
 

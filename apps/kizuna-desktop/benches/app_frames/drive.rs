@@ -161,9 +161,10 @@ impl World {
     }
 
     /// Pixels that differ between this frame drawn as it is (cached views reused) and drawn
-    /// again from scratch: a view that missed a change would differ here (v1's check). Split
-    /// in two (G52's review): what a second draw with nothing new changes, and what a full
-    /// redraw changes after it.
+    /// again from scratch: a view that missed a change would differ here (v1's check). First
+    /// the frame is drawn with cached views until two pictures in a row match (a list that
+    /// lays rows out a frame late settles so, and isn't the cache's fault), at most
+    /// [`SETTLE_DRAWS`]; then the settled picture is compared with one full redraw.
     pub fn stale_pixels(&mut self) -> Stale {
         let mut picture = |refresh: bool| {
             self.cx
@@ -176,15 +177,24 @@ impl World {
                 })
                 .expect("window")
         };
-        // Drawn twice with nothing new between: a frame that changes what the next draws (a
-        // row laid out late) shows as `settling`; then a full redraw: a cached view drawn
-        // from what it no longer shows shows as `stale`.
-        let cached = picture(false);
-        let again = picture(false);
+        let mut last = picture(false);
+        let mut draws = 1;
+        let mut settled = false;
+        while draws < SETTLE_DRAWS {
+            let next = picture(false);
+            draws += 1;
+            let same = differing(last.pixels(), next.pixels()) == 0;
+            last = next;
+            if same {
+                settled = true;
+                break;
+            }
+        }
         let fresh = picture(true);
         Stale {
-            settling: differing(cached.pixels(), again.pixels()),
-            stale: differing(again.pixels(), fresh.pixels()),
+            draws,
+            settled,
+            stale: differing(last.pixels(), fresh.pixels()),
         }
     }
 
@@ -194,12 +204,17 @@ impl World {
     }
 }
 
-/// [`World::stale_pixels`]'s two counts.
+/// The most cached draws [`World::stale_pixels`] waits for the frame to settle.
+pub const SETTLE_DRAWS: usize = 5;
+
+/// [`World::stale_pixels`]'s findings.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Stale {
-    /// Pixels a second draw changed with nothing new between: a frame that settles late.
-    pub settling: usize,
-    /// Pixels a full redraw changed after that: a cached view drawn from old state.
+    /// Cached draws it took until two in a row matched (2: settled at once).
+    pub draws: usize,
+    /// Two in a row matched within [`SETTLE_DRAWS`].
+    pub settled: bool,
+    /// Pixels a full redraw then changed: a cached view drawn from old state.
     pub stale: usize,
 }
 

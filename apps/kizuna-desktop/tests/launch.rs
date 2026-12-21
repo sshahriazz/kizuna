@@ -180,6 +180,7 @@ fn a_signed_in_connection_waits_for_the_workspaces(cx: &mut TestAppContext) {
         session_id: "test-session".into(),
         principal_id: Some(PersonId::parse(ADA).unwrap()),
         start: SessionStart::New,
+        presence_kept: false,
     }));
     poke(&session, cx);
     assert_eq!(stage(&view, cx), "launch");
@@ -222,6 +223,7 @@ fn the_workspaces_that_dont_come_can_be_left_behind(cx: &mut TestAppContext) {
         session_id: "test-session".into(),
         principal_id: Some(PersonId::parse(ADA).unwrap()),
         start: SessionStart::New,
+        presence_kept: false,
     }));
     poke(&session, cx);
     assert_eq!(step(&view, cx), Some(Step::Workspaces));

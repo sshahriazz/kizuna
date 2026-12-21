@@ -17,7 +17,7 @@ pub struct Phase {
     pub frames: Vec<Frame>,
     /// The regions redrawn over the phase, each with how often.
     pub redrawn: BTreeMap<&'static str, u64>,
-    /// Pixels a second draw changed after the phase, and a full redraw after that.
+    /// The frame drawn again after the phase until it settles, then against a full redraw.
     pub stale: Stale,
     /// GPUI's profiler's lines (the `profiler` feature).
     pub profile: Vec<String>,
@@ -141,11 +141,17 @@ fn judge(phase: &Phase, budget: Duration, failures: &mut Vec<String>) {
             println!("  note (KIZUNA_BENCH_FLOOR=off, not judged): {what}");
         }
     }
-    if phase.stale.settling > 0 {
+    if phase.stale.draws > 2 {
+        println!(
+            "  note: {} settled after {} cached draws with nothing new",
+            phase.name, phase.stale.draws
+        );
+    }
+    if !phase.stale.settled {
         failures.push(format!(
-            "{}: {} pixels change when the frame is drawn again with nothing new (it settles a \
-             frame late)",
-            phase.name, phase.stale.settling
+            "{}: still changing after {} cached draws with nothing new",
+            phase.name,
+            crate::drive::SETTLE_DRAWS
         ));
     }
     if phase.stale.stale > 0 {

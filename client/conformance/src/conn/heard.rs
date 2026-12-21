@@ -186,6 +186,7 @@ mod tests {
             session_id: "test".to_owned(),
             principal_id: None,
             start,
+            presence_kept: false,
         })
     }
 

@@ -224,7 +224,7 @@ impl DbNode {
                 let kernel = kizuna_kernel::Kernel::start();
                 let clients = kizuna_contract_authz::Clients::new(
                     spicedb.channel(),
-                    kizuna_contract_authz::Bearer::new("gateway").unwrap(),
+                    spicedb.bearer("gateway"),
                 );
                 let breaker = kernel.breaker(
                     "spicedb",

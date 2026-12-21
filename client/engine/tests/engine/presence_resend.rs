@@ -1,5 +1,7 @@
-//! Your presence choice sent again (G65), scripted: on each connection
-//! the server didn't resume, so do not disturb never lapses there.
+//! Your presence choice sent again (G65), scripted: on a connection the
+//! server didn't resume whose welcome says it holds no presence for you
+//! (`presence_kept` false), so do not disturb never lapses there; never
+//! while it holds one, so another device's choice stands.
 
 use kizuna_client_core::backend::{IdentityCommand, PresenceChange, PresenceState};
 use kizuna_client_engine::IdentityIntent;
@@ -8,7 +10,8 @@ use super::identity::identity;
 use crate::support::*;
 
 /// Your presence choice is sent again on every connection the server
-/// didn't resume (it forgets it once you have no connection for long), so
+/// didn't resume and holds no presence for (it forgets it once you have no
+/// connection for a day; `welcome` says so), so
 /// do not disturb never lapses on the server while the picker shows it;
 /// a resumed session keeps it, and nothing chosen sends nothing.
 #[test]
@@ -157,5 +160,61 @@ fn a_choice_made_on_another_device_is_the_one_sent_again() {
     assert!(
         sent.iter()
             .any(|(_, c)| *c == Command::Identity(IdentityCommand::SetPresence(online)))
+    );
+}
+
+/// M1, the laptop asleep: do not disturb here, then the laptop sleeps (it
+/// hears nothing), the phone switches to online, and the laptop wakes on a
+/// connection that isn't resumed. The server still holds the phone's
+/// choice: nothing goes again over it. Only once a welcome says the server
+/// forgot does the kept choice go again.
+#[test]
+fn a_device_waking_never_sends_its_old_choice_over_one_the_server_holds() {
+    let set_presence =
+        |c: &Command| matches!(c, Command::Identity(IdentityCommand::SetPresence(_)));
+    let (mut e, script) = signed_in();
+    script.say(Event::Welcome(welcome(true)));
+    e.poll(at(1));
+    let dnd = PresenceChange {
+        state: Some(PresenceState::Dnd),
+        dnd_until_ms: None,
+        invisible: Some(false),
+        away: None,
+    };
+    e.handle(identity(IdentityIntent::SetPresence { change: dnd }), at(2));
+    script.take_sent();
+
+    // Asleep: the phone's online is never heard here. Awake: a new
+    // session, the server holding the person's presence.
+    let mut woke = welcome(true);
+    woke.presence_kept = true;
+    script.say(Event::Welcome(woke));
+    e.poll(at(3));
+    assert!(
+        !script.take_sent().iter().any(|(_, c)| set_presence(c)),
+        "the phone's choice stands"
+    );
+
+    // A resync (the session couldn't be resumed) that the server still
+    // holds: the same.
+    let mut resync = welcome(true);
+    resync.start = SessionStart::Resync;
+    resync.presence_kept = true;
+    script.say(Event::Welcome(resync));
+    e.poll(at(4));
+    assert!(!script.take_sent().iter().any(|(_, c)| set_presence(c)));
+
+    // A day with nothing open: the server forgot, so it goes again.
+    script.say(Event::Welcome(welcome(true)));
+    e.poll(at(5));
+    let again: Vec<Command> = script
+        .take_sent()
+        .into_iter()
+        .map(|(_, c)| c)
+        .filter(set_presence)
+        .collect();
+    assert_eq!(
+        again,
+        [Command::Identity(IdentityCommand::SetPresence(dnd))]
     );
 }

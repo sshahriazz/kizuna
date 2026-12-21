@@ -148,6 +148,9 @@ impl MockBackend {
             session_id: "mock".to_owned(),
             principal_id: Some(ME_ID),
             start,
+            // As a server that forgot: the app's choice goes again (the
+            // mock keeps nothing apart from it).
+            presence_kept: false,
         }));
     }
 }

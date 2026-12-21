@@ -96,6 +96,7 @@ pub fn server_info(w: Welcome) -> Result<ServerInfo, IdError> {
             ms => Duration::from_millis(ms.into()),
         },
         session_id: hex(&w.session_id),
+        presence_kept: w.presence_kept,
     })
 }
 
