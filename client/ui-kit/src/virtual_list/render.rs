@@ -65,6 +65,9 @@ impl Rows {
         let shown = RowShown {
             hovered: self.hovered == Some(position),
             current,
+            // Like the plate, only while the keyboard moves: a click into the list makes the
+            // newest row the keyboard's place, and a toolbar there would read as a selection.
+            keyboard: current && self.ringed,
         };
         let row = while_drawing(shown, || (self.render_row)(position, window, cx));
         let space = row.space_before;
@@ -199,7 +202,7 @@ impl VirtualList {
             total: self.total,
             len: self.state.item_count(),
             active: self.active,
-            hovered: self.hovered,
+            hovered: self.held.or(self.hovered),
             ringed,
             lit,
             wants_older: self.first > 0 && !self.waiting,

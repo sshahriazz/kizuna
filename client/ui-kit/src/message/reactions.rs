@@ -30,6 +30,7 @@ pub struct ReactionsBar {
     label: SharedString,
     chips: Vec<(SharedString, ReactionChip)>,
     add: Option<(ReactionChip, Option<OnPick>)>,
+    enter: bool,
 }
 
 /// A toolbar named `label` ("Reactions"), with element `id`.
@@ -40,6 +41,7 @@ pub fn reactions_bar(id: impl Into<ElementId>, label: impl Into<SharedString>) -
         label: label.into(),
         chips: Vec::new(),
         add: None,
+        enter: false,
     }
 }
 
@@ -48,6 +50,13 @@ impl ReactionsBar {
     #[must_use]
     pub fn chip(mut self, name: impl Into<SharedString>, chip: ReactionChip) -> Self {
         self.chips.push((name.into(), chip));
+        self
+    }
+
+    /// Focus goes into the bar (its active chip) as it draws: → on its message (§11.2).
+    #[must_use]
+    pub const fn enter(mut self, enter: bool) -> Self {
+        self.enter = enter;
         self
     }
 
@@ -77,6 +86,12 @@ impl RenderOnce for ReactionsBar {
             });
             (list, bounds)
         });
+        if self.enter {
+            let list = list.clone();
+            window.defer(cx, move |window, cx| {
+                list.update(cx, |list, cx| list.focus_active(window, cx));
+            });
+        }
         let handles: Vec<_> = {
             let list = list.read(cx);
             (0..list.len()).map(|i| list.handle(i)).collect()

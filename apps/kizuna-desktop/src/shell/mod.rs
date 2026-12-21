@@ -41,6 +41,7 @@ mod header;
 mod joining;
 mod main_column;
 mod main_pane;
+mod message_asks;
 pub mod names;
 mod nav;
 mod panes;

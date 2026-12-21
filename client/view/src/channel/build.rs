@@ -8,11 +8,13 @@ use kizuna_client_core::backend::{ChatMessage, MessageKind};
 use kizuna_client_store::{Delivery, Outgoing};
 
 use super::context::Context;
-use super::parts::{line_of, mentions_in, reactions, reply_quote, sentence, system, thread_line};
+use super::parts::{
+    add_reaction, line_of, mentions_in, reactions, reply_quote, sentence, system, thread_line,
+};
 use super::spine::Slot;
 use super::{
-    ChannelRow, Content, DayRow, Edge, Edited, MessageRow, NewMessagesRow, RowKey, SendState,
-    SystemRow, TimeLabel, TopRow, words,
+    AddReaction, ChannelRow, Content, DayRow, Edge, Edited, MessageRow, NewMessagesRow, RowKey,
+    SendState, SystemRow, TimeLabel, TopRow, words,
 };
 
 /// `slot`'s row.
@@ -136,6 +138,8 @@ fn message_with(
             SendState::Posted
         },
         pinned: m.pinned,
+        saved: cx.saved(m.id),
+        react: add_reaction(m.reactions.len(), cx),
         mentions_you: cx.mentions_you(m),
         actions: matches!(m.kind, MessageKind::Text(_)),
         a11y_label: String::new(),
@@ -176,6 +180,8 @@ fn local(o: &Outgoing, first: bool, cx: &Context<'_>) -> MessageRow {
         from_thread: None,
         state,
         pinned: false,
+        saved: false,
+        react: AddReaction::NotAllowed,
         mentions_you: false,
         actions: false,
         a11y_label: String::new(),
@@ -203,6 +209,9 @@ fn label(row: &MessageRow, spoken: &str) -> String {
     }
     if row.pinned {
         parts.push(words::PINNED_SPOKEN);
+    }
+    if row.saved {
+        parts.push(words::SAVED_SPOKEN);
     }
     if row.mentions_you {
         parts.push(words::MENTIONS_YOU);

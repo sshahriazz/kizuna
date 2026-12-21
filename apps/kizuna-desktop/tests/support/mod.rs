@@ -40,6 +40,7 @@ pub fn kit(cx: &mut TestAppContext) {
         theme::set_motion_zeroed(true, cx);
         let clock = kizuna_feature_messaging::Clock::fixed(NOW_MS, Calendar::default());
         kizuna_feature_messaging::set_clock(clock, cx);
+        kizuna_feature_messaging::init(cx);
         let clock = kizuna_feature_inbox::Clock::fixed(NOW_MS, Calendar::default(), "UTC");
         kizuna_feature_inbox::set_clock(clock, cx);
         kizuna_feature_inbox::init(cx);

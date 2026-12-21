@@ -113,7 +113,7 @@ impl ChannelScreen {
         let row = replies.root.model().root.as_ref()?;
         let prepared = replies.prepared.get(row);
         replies.prepared.keep([row]);
-        let acts = Acts::new(cx.weak_entity());
+        let acts = Acts::new(cx.weak_entity(), true, std::rc::Rc::clone(&self.tips));
         // Drawn still: the root stands over the replies, not arriving (S6's motion is the
         // replies' rows').
         let (label, _) = rows::meta(&prepared, cx);

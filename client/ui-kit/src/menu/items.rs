@@ -335,7 +335,10 @@ impl Menu {
             let sub = open_sub == Some(here);
             let row = Row {
                 icon: item.icon,
-                lead: item.presence.map(super::row::Lead::Presence),
+                lead: item
+                    .presence
+                    .map(super::row::Lead::Presence)
+                    .or_else(|| item.emoji.clone().map(super::row::Lead::Emoji)),
                 detail: item.detail.clone(),
                 shortcut: item
                     .shortcut

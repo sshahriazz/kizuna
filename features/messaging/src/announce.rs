@@ -90,6 +90,15 @@ impl ChannelScreen {
         }
     }
 
+    /// Says `words` politely whatever "Announce new messages" is: what an action did ("Copied
+    /// the message's text."), or why it can't.
+    pub(crate) fn say(&mut self, words: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.announcer.waiting.push(words.into());
+        if self.announcer.quiet.is_none() {
+            self.say_waiting(cx);
+        }
+    }
+
     /// Says what waits (if anything), then waits before saying more.
     fn say_waiting(&mut self, cx: &mut Context<Self>) {
         let Some(words) = self.announcer.words() else {

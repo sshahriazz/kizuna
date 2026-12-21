@@ -2,8 +2,10 @@
 //! `text-primary`; the time in `caption`, `text-muted`, tabular, whose tooltip gives the full
 //! date, placed by the `message-time` variant (§9.0: `space-2` after the name on the same
 //! baseline, or first in a `size-time-lead` column); then the marks after the time, `space-1-5`
-//! apart: your message once the server has it (`check`), pinned (`pin`, active), "(edited)" in
-//! `caption`, `text-muted`, whose tooltip gives when. `space-0-5` under it comes the body.
+//! apart: your message once the server has it (`check`), pinned (`pin`, active), saved by you
+//! (`bookmark`, active), "(edited)" in `caption`, `text-muted`, whose tooltip gives when.
+//! `space-0-5` under it comes the body. A continuation has no name line: its marks (pinned,
+//! saved, edited) follow its body on a line of their own ([`message_marks`]).
 //!
 //! Its words are in the row's label, so only the tooltips' triggers are named here, and the
 //! name: a link to the author's profile ([`NameLine::on_profile`], given where it opens;
@@ -44,6 +46,7 @@ pub struct NameLine {
     /// The sent check's moment (the caller's), or drawn still.
     check: Option<MomentPlayer>,
     pinned: bool,
+    saved: bool,
     edited: Option<(SharedString, SharedString)>,
     soon: Option<SharedString>,
     /// Its tooltips can show: hovered, the keyboard's place, or not in a list.
@@ -68,6 +71,7 @@ pub fn name_line(
         sent: false,
         check: None,
         pinned: false,
+        saved: false,
         edited: None,
         soon: None,
         hot: drawing().is_none_or(RowShown::hot),
@@ -96,6 +100,13 @@ impl NameLine {
     #[must_use]
     pub const fn pinned(mut self, pinned: bool) -> Self {
         self.pinned = pinned;
+        self
+    }
+
+    /// Saved by you.
+    #[must_use]
+    pub const fn saved(mut self, saved: bool) -> Self {
+        self.saved = saved;
         self
     }
 
@@ -146,15 +157,16 @@ fn with_tip(
 }
 
 /// The marks after the time (and after a continuation's body, [`marks`]).
-pub(super) fn marks(
+fn marks(
     sent: Option<Pose>,
     pinned: bool,
+    saved: bool,
     edited: Option<(SharedString, SharedString)>,
     hot: bool,
     window: &mut Window,
     cx: &mut App,
 ) -> Option<AnyElement> {
-    if sent.is_none() && !pinned && edited.is_none() {
+    if sent.is_none() && !pinned && !saved && edited.is_none() {
         return None;
     }
     let theme = std::sync::Arc::clone(cx.theme());
@@ -186,6 +198,7 @@ pub(super) fn marks(
             .gap(gap)
             .children(check)
             .when(pinned, |d| d.child(small(Icon::Pin, true)))
+            .when(saved, |d| d.child(small(Icon::Bookmark, true)))
             .children(edited)
             .into_any_element(),
     )
@@ -202,7 +215,8 @@ impl RenderOnce for NameLine {
         });
         let (time, marks) = window.with_id(self.id.clone(), |window| {
             let time = with_tip("time".into(), self.time, self.full_time, hot, window, cx);
-            (time, marks(sent, self.pinned, self.edited, hot, window, cx))
+            let marks = marks(sent, self.pinned, self.saved, self.edited, hot, window, cx);
+            (time, marks)
         });
         let theme = std::sync::Arc::clone(cx.theme());
         let s = &theme.space;
@@ -276,5 +290,54 @@ impl RenderOnce for NameLine {
                 .child(name)
                 .when_some(marks, |d, marks| d.child(div().ml(s.s2).child(marks))),
         }
+    }
+}
+
+/// A continuation's marks (docs/04 §9.6 "Continuation"): pinned, saved by you and "(edited)"
+/// (its tooltip gives when), as the name line shows them after the time, on a line of their own
+/// under the body, `space-0-5` under it. Build it with [`message_marks`]; it draws nothing when
+/// there is no mark.
+#[derive(IntoElement)]
+pub struct MessageMarks {
+    id: ElementId,
+    pinned: bool,
+    saved: bool,
+    edited: Option<(SharedString, SharedString)>,
+    hot: bool,
+}
+
+/// A continuation's marks, with element `id`.
+#[must_use]
+pub fn message_marks(
+    id: impl Into<ElementId>,
+    pinned: bool,
+    saved: bool,
+    edited: Option<(SharedString, SharedString)>,
+) -> MessageMarks {
+    MessageMarks {
+        id: id.into(),
+        pinned,
+        saved,
+        edited,
+        hot: drawing().is_none_or(RowShown::hot),
+    }
+}
+
+impl MessageMarks {
+    /// Whether it has any mark to draw.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        !self.pinned && !self.saved && self.edited.is_none()
+    }
+}
+
+impl RenderOnce for MessageMarks {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let (pinned, saved, edited, hot) = (self.pinned, self.saved, self.edited, self.hot);
+        let marks = window.with_id(self.id.clone(), |window| {
+            marks(None, pinned, saved, edited, hot, window, cx)
+        });
+        let gap = cx.theme().space.s0_5;
+        div().id(self.id).flex().mt(gap).children(marks)
     }
 }

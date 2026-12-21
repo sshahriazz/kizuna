@@ -112,6 +112,10 @@ pub struct RowShown {
     pub hovered: bool,
     /// It is the keyboard's place.
     pub current: bool,
+    /// It is the keyboard's place while the keyboard moves in the focused list (as the plate is
+    /// lit): the message's hover toolbar shows there (docs/04 §9.6 "Keyboard place"), as it
+    /// does under the pointer.
+    pub keyboard: bool,
 }
 
 impl RowShown {
@@ -119,6 +123,13 @@ impl RowShown {
     #[must_use]
     pub const fn hot(self) -> bool {
         self.hovered || self.current
+    }
+
+    /// Hovered, or the keyboard's place while the list has focus: where a message's hover
+    /// toolbar shows.
+    #[must_use]
+    pub const fn acting(self) -> bool {
+        self.hovered || self.keyboard
     }
 }
 
@@ -187,6 +198,9 @@ pub struct VirtualList {
     active: Option<usize>,
     /// The row under the pointer (a position in the whole set).
     hovered: Option<usize>,
+    /// The row a part of it drawn outside its plate holds as hovered while the pointer is on
+    /// that part ([`VirtualList::hold_hover`]).
+    held: Option<usize>,
     /// Rows that arrived while the reader was scrolled up.
     unseen: usize,
     /// `NeedOlder` went out and nothing has been prepended since.
@@ -255,6 +269,7 @@ impl VirtualList {
             after: 0,
             active: None,
             hovered: None,
+            held: None,
             unseen: 0,
             waiting: false,
             waiting_newer: false,
@@ -303,6 +318,15 @@ impl VirtualList {
     #[must_use]
     pub fn active(&self) -> Option<usize> {
         self.active.map(|ix| self.first + ix)
+    }
+
+    /// Row `position` stays hovered while the pointer is on a part of it drawn outside its
+    /// plate (a message's hover toolbar over the row above); `None`: the part was left.
+    pub fn hold_hover(&mut self, position: Option<usize>, cx: &mut Context<Self>) {
+        if self.held != position {
+            self.held = position;
+            cx.notify();
+        }
     }
 
     /// Rows that arrived while scrolled up (the pill's count).

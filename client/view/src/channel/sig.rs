@@ -66,6 +66,7 @@ fn message(m: &ChatMessage, cx: &Context<'_>, h: &mut DefaultHasher) {
     }
     m.edited_at_ms.hash(h);
     m.pinned.hash(h);
+    cx.saved(m.id).hash(h);
     m.from_thread.hash(h);
     cx.mentions_you(m).hash(h);
     if let Some(original) = m.reply_to {

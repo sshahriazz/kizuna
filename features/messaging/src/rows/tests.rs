@@ -24,6 +24,7 @@ fn chip(emoji: &str, count: u32, mine: bool) -> PreparedChip {
     PreparedChip {
         emoji: SharedString::from(emoji.to_owned()),
         name: SharedString::from(emoji.to_owned()),
+        counted: (SharedString::default(), SharedString::default()),
         count,
         mine,
         toggles: true,

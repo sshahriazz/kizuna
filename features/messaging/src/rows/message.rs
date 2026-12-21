@@ -7,8 +7,8 @@
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _,
-    SharedString, Styled as _,
+    AnyElement, App, ElementId, InteractiveElement as _, IntoElement, MouseButton,
+    ParentElement as _, SharedString, Styled as _,
 };
 use gpui::{Window, div};
 use kizuna_client_view::channel::{Content, SendState, words};
@@ -16,13 +16,13 @@ use kizuna_ui_kit::ActiveTheme as _;
 use kizuna_ui_kit::avatar::{AvatarSize, avatar};
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::message::{
-    Lead, MessageRow, RowTint, SendNote, link_card, message_body, message_row, name_line,
-    reply_quote, send_note, thread_line, tombstone,
+    Lead, MessageRow, RowTint, SendNote, link_card, message_body, message_marks, message_row,
+    name_line, reply_quote, send_note, thread_line, tombstone,
 };
 
 use super::cache::PreparedMessage;
 use super::motion::{Fills, RowMotion};
-use super::{Act, Acts, reactions};
+use super::{Act, Acts, reactions, toolbar};
 use crate::names::{JUMPED_ROW, SEND_NOTE};
 
 /// The row's fill at rest: a mention of you, or the surface.
@@ -136,6 +136,7 @@ pub fn message(
             .sent(row.state == SendState::Sent)
             .when_some(motion, |line, motion| line.sent_check(motion.check()))
             .pinned(row.pinned)
+            .saved(row.saved)
             .on_profile(acts.profile(row.author.id));
         if let Some((label, full)) = &m.edited {
             line = line.edited(label.clone(), full.clone());
@@ -166,6 +167,14 @@ pub fn message(
         _ => el.child(tombstone(Icon::Trash, words::DELETED)),
     };
 
+    if !row.first_in_group {
+        // A continuation has no name line: its marks sit under its body (docs/04 §9.6).
+        let marks = message_marks("marks", row.pinned, row.saved, m.edited.clone());
+        if !marks.is_empty() {
+            el = el.child(marks);
+        }
+    }
+
     // attachments (batch 1b)
     if let Some(files) = super::attachments(m, acts, window, cx) {
         el = el.child(files);
@@ -191,7 +200,7 @@ pub fn message(
         );
         let chips = motion.map(|motion| motion.chips(&timing, now, reduce));
         let chips = chips.as_deref().map(Vec::as_slice);
-        if let Some(bar) = reactions::bar(message, m.reactions.as_ref(), chips, acts) {
+        if let Some(bar) = reactions::bar(message, row.key, m.reactions.as_ref(), chips, acts) {
             el = el.child(bar);
         }
     }
@@ -240,6 +249,20 @@ pub fn message(
             .when(opacity < 1.0, |d| d.opacity(opacity));
         el = el.child(note.child(line));
     }
+    // The hover toolbar over the plate's top edge, outside the row (a tinted row clips), and
+    // right-click for the actions menu.
+    let toolbar = toolbar::toolbar_for(m, acts, cx);
+    let menu = right_click(m, acts);
+    let el = div()
+        .relative()
+        .child(el)
+        .children(toolbar)
+        .when_some(menu, |d, menu| {
+            d.on_mouse_down(MouseButton::Right, move |event, window, cx| {
+                cx.stop_propagation();
+                menu(event.position, window, cx);
+            })
+        });
     if fills.is_some_and(|f| f.jump > 0.0) {
         // Jumped to (tests find it while its tint shows).
         return div()
@@ -248,4 +271,25 @@ pub fn message(
             .into_any_element();
     }
     el.into_any_element()
+}
+
+/// What right-clicking message `m` does: its actions menu, or the menu of yours that failed to
+/// send; none for a row with neither.
+fn right_click(
+    m: &PreparedMessage,
+    acts: &Acts,
+) -> Option<impl Fn(gpui::Point<gpui::Pixels>, &mut Window, &mut App) + 'static> {
+    let row = &m.row;
+    let failed = match row.state {
+        SendState::Failed { .. } => Some(true),
+        SendState::Rejected { .. } => Some(false),
+        _ => None,
+    };
+    let act: Box<dyn Fn(gpui::Point<gpui::Pixels>) -> Act> = match (row.id, row.local, failed) {
+        (Some(message), _, _) if row.actions => Box::new(move |at| Act::More(message, at)),
+        (None, Some(local), Some(retry)) => Box::new(move |at| Act::Failed(local, retry, at)),
+        _ => return None,
+    };
+    let acts = acts.clone();
+    Some(move |at, window: &mut Window, cx: &mut App| acts.run(act(at), window, cx))
 }

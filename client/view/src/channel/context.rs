@@ -9,7 +9,7 @@ use kizuna_client_core::backend::{
     ChatMessage, MessageId, PersonId, Profile, RoleId, Roles, WorkspaceChannels,
 };
 use kizuna_client_engine::Engine;
-use kizuna_client_store::{Messages, People};
+use kizuna_client_store::{Messages, People, Saved};
 
 use super::dates::Calendar;
 use super::{ChannelArgs, Face, MentionName, words};
@@ -22,6 +22,8 @@ const REACT: &str = "react";
 pub(super) struct Context<'e> {
     pub people: &'e People,
     pub messages: &'e Messages,
+    /// Your saved messages, as this device knows them (the saved mark).
+    saved: &'e Saved,
     /// You (`None`: nobody yet): your rows, your reactions, your pings.
     pub me: Option<PersonId>,
     /// You may react here: an add chip, and others' chips toggle.
@@ -56,14 +58,9 @@ impl<'e> Context<'e> {
             .and_then(|list| list.channel(args.channel))
             .map(|c| c.name.as_str());
         let access = engine.access();
-        let may_react = args.workspace.is_none_or(|ws| {
-            // Until what you may do here is known (or in a channel it
-            // doesn't list), the server decides: offered.
-            let listed = access
-                .permissions(ws)
-                .is_some_and(|p| p.channels.iter().any(|c| c.channel == args.channel));
-            !listed || access.may_in(ws, args.channel, REACT).is_yes()
-        });
+        // Until what you may do here is known (or in a channel it doesn't
+        // list), the server decides: offered.
+        let may_react = super::actions::allowed(engine, args, REACT);
         let held = match (args.workspace, me) {
             (Some(ws), Some(me)) => access
                 .held(ws, me)
@@ -85,6 +82,7 @@ impl<'e> Context<'e> {
         Self {
             people: engine.people(),
             messages,
+            saved: engine.saved(),
             me,
             may_react,
             channel_name,
@@ -97,6 +95,11 @@ impl<'e> Context<'e> {
             loaded,
             base: base.finish(),
         }
+    }
+
+    /// Message `id` is saved by you, as far as this device knows.
+    pub fn saved(&self, id: MessageId) -> bool {
+        self.saved.is_saved(id)
     }
 
     /// Person `id`'s profile, if known.

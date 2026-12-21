@@ -84,6 +84,7 @@ pub fn init(startup: &Startup, cx: &mut App) -> Entity<Session> {
         kizuna_feature_messaging::Clock::system(calendar::device()),
         cx,
     );
+    kizuna_feature_messaging::init(cx);
     kizuna_feature_inbox::set_clock(
         kizuna_feature_inbox::Clock::system(
             calendar::device(),

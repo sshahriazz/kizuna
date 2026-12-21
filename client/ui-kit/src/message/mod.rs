@@ -8,7 +8,8 @@
 //!   yours on its way, failed, jumped to) and its spacing (§9.6, §6).
 //! - [`name_line`]: the author's name, the time (`message-time` variant: after the name, or
 //!   first in a `size-time-lead` column) with its full date as a tooltip, and the marks after
-//!   it (sent, pinned, "(edited)").
+//!   it (sent, pinned, saved, "(edited)"); [`message_marks`]: a continuation's marks, under its
+//!   body.
 //! - [`message_body`]: rich text as 9.3 draws it (bold, italic, strikethrough, inline code,
 //!   links, mention pills, spoilers, lists, quotes, code blocks), or jumbo emoji.
 //! - [`code_block`]: a code block with its language and a copy button on hover.
@@ -39,7 +40,7 @@ mod typing;
 
 pub use body::{BodyBlock, BodyLine, ItemMarker, Marks, MessageBody, Run, message_body};
 pub use code::{CodeBlock, code_block};
-pub use name_line::{NameLine, name_line};
+pub use name_line::{MessageMarks, NameLine, message_marks, name_line};
 pub use parts::{
     LinkCard, ReplyQuote, SendNote, SendNoteLine, ThreadLine, Tombstone, link_card, reply_quote,
     send_note, thread_line, tombstone,

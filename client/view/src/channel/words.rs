@@ -103,6 +103,8 @@ pub const A_MESSAGE: &str = "a message";
 pub const EDITED_SPOKEN: &str = "edited";
 /// In a row's label: it is pinned.
 pub const PINNED_SPOKEN: &str = "pinned";
+/// In a row's label: you saved it.
+pub const SAVED_SPOKEN: &str = "saved";
 /// In a row's label: it mentions you.
 pub const MENTIONS_YOU: &str = "mentions you";
 /// In a row's label: also sent to the channel from a thread.

@@ -213,6 +213,12 @@ impl RovingList {
         }
     }
 
+    /// Focuses the active item (a key moved focus into the list from outside it).
+    pub fn focus_active(&mut self, window: &mut Window, cx: &mut App) {
+        let index = self.roving.active();
+        self.focus(index, window, cx);
+    }
+
     /// Moves inside the list and focuses the new item.
     pub fn go(&mut self, step: Step, window: &mut Window, cx: &mut App) -> usize {
         self.sync(window);

@@ -347,6 +347,12 @@ pub struct MessageRow {
     pub from_thread: Option<ChannelId>,
     pub state: SendState,
     pub pinned: bool,
+    /// Saved by you (`bookmark` after the time), as far as this device
+    /// knows (the store's `Saved::is_saved`).
+    pub saved: bool,
+    /// Adding a reaction here, with or without reactions yet: the hover
+    /// toolbar's `add-reaction`, the More menu's and + (§8.8.5).
+    pub react: AddReaction,
     /// It pings you (a mention of you, @here, @channel, a role of yours,
     /// a reply to you): `mention-bg` and the bar.
     pub mentions_you: bool,

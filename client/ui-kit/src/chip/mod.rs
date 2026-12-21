@@ -45,7 +45,9 @@ mod style;
 use gpui::{App, Window};
 
 pub use filter::{Chip, filter_chip, removable_chip};
-pub use reaction::{ReactionChip, add_reaction_chip, reaction_chip, reaction_count, spoken_count};
+pub use reaction::{
+    ReactionChip, TipWanted, add_reaction_chip, reaction_chip, reaction_count, spoken_count,
+};
 
 use crate::traits::ToggleState;
 

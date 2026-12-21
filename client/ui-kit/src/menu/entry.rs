@@ -55,6 +55,8 @@ pub struct MenuItem {
     pub(crate) icon: Option<Icon>,
     /// A presence mark in the icon column ([`MenuItem::presence`]).
     pub(crate) presence: Option<Presence>,
+    /// An emoji's still in the icon column ([`MenuItem::emoji`]).
+    pub(crate) emoji: Option<SharedString>,
     pub(crate) detail: Option<SharedString>,
     pub(crate) shortcut: Option<&'static str>,
     pub(crate) destructive: bool,
@@ -75,6 +77,7 @@ pub fn item(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Menu
         label: label.into(),
         icon: None,
         presence: None,
+        emoji: None,
         detail: None,
         shortcut: None,
         destructive: false,
@@ -110,6 +113,14 @@ impl MenuItem {
     #[must_use]
     pub const fn presence(mut self, presence: Presence) -> Self {
         self.presence = Some(presence);
+        self
+    }
+
+    /// The emoji written `text`, its still in the icon column at `size-emoji-menu` (a
+    /// message's quick reactions, docs/04 §8.8.5).
+    #[must_use]
+    pub fn emoji(mut self, text: impl Into<SharedString>) -> Self {
+        self.emoji = Some(text.into());
         self
     }
 

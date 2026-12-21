@@ -74,7 +74,11 @@ fn a_change_outside_the_window_redraws_nothing() {
 fn a_workspace_channel_reads_its_names_and_access_too() {
     let mut chat = Chat::new();
     let topics = ChannelModel::topics(&chat.engine, &chat.args);
-    assert_eq!(topics.len(), 4);
+    assert_eq!(
+        topics.len(),
+        5,
+        "messages, people, read states, connection, saved"
+    );
     chat.named();
     let topics = ChannelModel::topics(&chat.engine, &chat.args);
     assert!(topics.contains(&kizuna_client_engine::Topic::Channels(ws())));

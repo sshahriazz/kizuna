@@ -34,6 +34,20 @@ impl ChannelScreen {
             Act::Pick(message, at) => self.pick(message, at, window, cx),
             Act::Profile(person, at) => cx.emit(ChannelEvent::Profile { person, at }),
             Act::OpenThread { thread, root } => self.open_thread(thread, root, cx),
+            Act::Quick(message, at) => self.quick(message, at, window, cx),
+            Act::Reply(message) => self.reply(message, cx),
+            Act::Thread(message) => self.reply_in_thread(message, cx),
+            Act::Edit(message) => self.edit(message, cx),
+            Act::More(message, at) => self.more(message, at, window, cx),
+            Act::Pin(message) => self.pin(message, cx),
+            Act::Delete(message) => self.ask_delete(message, window, cx),
+            Act::Failed(local, retry, at) => self.open_failed(local, retry, at, window, cx),
+            Act::Hold(key, over) => self.hold(key, over, cx),
+            Act::WhoReacted {
+                message,
+                emoji,
+                count,
+            } => self.who_reacted(message, emoji, count, cx),
         }
     }
 
@@ -59,7 +73,7 @@ impl ChannelScreen {
 
     /// Your reaction with `emoji` on `message`, added or taken back. An add pops its chip when
     /// it shows as yours (§7.3 rows 52–54).
-    fn react(&self, message: MessageId, emoji: &str, add: bool, cx: &mut Context<Self>) {
+    pub(crate) fn react(&self, message: MessageId, emoji: &str, add: bool, cx: &mut Context<Self>) {
         if add {
             let key = self.key_of(message);
             self.views
@@ -76,7 +90,7 @@ impl ChannelScreen {
     }
 
     /// Opens the emoji picker by the add chip drawn at `at`; a pick reacts to `message`.
-    fn pick(
+    pub(crate) fn pick(
         &mut self,
         message: MessageId,
         at: Bounds<Pixels>,
@@ -99,6 +113,16 @@ impl ChannelScreen {
         });
         self.slot.keep(picked);
         cx.notify();
+    }
+
+    /// Row `key` stays hovered while the pointer is on its toolbar (`over`).
+    fn hold(&self, key: RowKey, over: bool, cx: &mut Context<Self>) {
+        let position = over
+            .then(|| self.view.borrow().model().position(key))
+            .flatten()
+            .map(|at| self.frame.before.get() + at);
+        self.list
+            .update(cx, |list, cx| list.hold_hover(position, cx));
     }
 
     /// Brings the row known by `key` into view as the keyboard's place, if it is loaded.

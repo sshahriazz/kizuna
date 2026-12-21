@@ -30,16 +30,22 @@
 //!   their profile or the device, and the words dates are written in).
 //! - **Words**: `words`, one place each.
 //!
+//! - **Actions** (`actions`): what you may do with one message, worked
+//!   out when asked ([`message_actions`]); **who reacted** (`reactors`):
+//!   the sentence a reaction chip says. The saved mark is the saved
+//!   store's ([`Topic::Saved`]).
+//!
 //! Not yet: files (no message carries them before F-C24: each row's
-//! `attachments` stays empty), the saved mark (the saved list loads with
-//! its panel), and names of people mentioned whom no message here was
+//! `attachments` stays empty), and names of people mentioned whom no message here was
 //! written by (shown as "@Someone" until their profile is known).
 
+pub mod actions;
 mod build;
 mod context;
 pub mod dates;
 mod edits;
 mod parts;
+pub mod reactors;
 mod rows;
 mod sig;
 mod spine;
@@ -56,6 +62,7 @@ use kizuna_client_core::backend::{ChannelId, ChatMessage, WorkspaceId};
 use kizuna_client_engine::{Engine, Intent, Topic};
 use kizuna_client_store::{Page, Window as Loaded};
 
+pub use actions::{MessageActions, ThreadOffer, message_actions};
 pub use dates::{Calendar, Date, DateOrder, DateWords, HourCycle, Local, Minute, Zone};
 pub use edits::ListEdit;
 pub use rows::{
@@ -222,6 +229,7 @@ fn topics(args: &ChannelArgs) -> Vec<Topic> {
         Topic::People,
         Topic::ReadStates,
         Topic::Connection,
+        Topic::Saved,
     ];
     if let Some(ws) = args.workspace {
         topics.extend([Topic::Channels(ws), Topic::Access(ws)]);

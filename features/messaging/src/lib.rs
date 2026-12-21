@@ -40,21 +40,36 @@
 //!   ([`ChannelScreen::jump_to`]): shown where it is if loaded, else once the page around it
 //!   comes; its row shows the jumped-to tint, settling (S6's motion, row 22).
 //!
-//! Not built here yet (F-S4 and F-S6 in docs/CLIENT-WORK.md): the hover toolbar and the
-//! message actions' keys, and attachments (none before F-C24).
+//! - **Message actions** (batch 1a; docs/04 §9.6 "Hover toolbar", §9.9, §11.2): the hover
+//!   toolbar (`rows::toolbar`) on the message under the pointer or at the keyboard's place in
+//!   the focused list; the actions menu (`menu`: the toolbar's More, right-click, Enter,
+//!   Shift+F10); the quick reactions; the message keys (`keys`: Enter, R, T, E, +, →, P,
+//!   Delete, Esc); what each does (`doing`): reply and edit through the composer
+//!   ([`ChannelEvent::Reply`], [`ChannelEvent::Edit`]), a thread opened or started, pin, save,
+//!   copy text, view profile, delete after asking. Who reacted (`who`) fills a reaction chip's
+//!   tooltip the first time it is wanted. Copy link, Mark unread and Forward show disabled,
+//!   coming soon (owner decision D5).
+//!
+//! Not built here yet: attachments (batch 1b draws them in `rows/attachments.rs`).
 
 mod actions;
 mod announce;
 mod clock;
+mod doing;
 mod frame;
 mod jump;
+pub mod keys;
+mod menu;
 mod rows;
 mod screen;
 mod sync;
 mod thread;
 mod typing;
+mod who;
 
 pub use clock::{Clock, set_clock};
+pub use keys::{init, shortcuts};
+pub use menu::QUICK;
 pub use screen::{ChannelEvent, ChannelScreen};
 pub use typing::TypingView;
 

@@ -116,15 +116,7 @@ pub(super) fn reactions(reactions: &[ReactionCount], cx: &Context<'_>) -> Option
             toggles: cx.may_react || r.me,
         })
         .collect();
-    let add = if !cx.may_react {
-        AddReaction::NotAllowed
-    } else if words::reactions_full(chips.len()) {
-        AddReaction::Full {
-            why: words::REACTIONS_FULL.to_owned(),
-        }
-    } else {
-        AddReaction::Offered
-    };
+    let add = add_reaction(chips.len(), cx);
     let each: Vec<String> = chips
         .iter()
         .map(|c| words::reaction_spoken(&c.emoji, c.count, c.mine))
@@ -136,6 +128,21 @@ pub(super) fn reactions(reactions: &[ReactionCount], cx: &Context<'_>) -> Option
         a11y_label: words::REACTIONS.to_owned(),
         summary,
     })
+}
+
+/// Whether you may add a reaction to a message with `emoji` different
+/// reactions already (none too: the hover toolbar offers the first,
+/// §9.6): not where you can't react, disabled saying why at 20 (§8.8.5).
+pub(super) fn add_reaction(emoji: usize, cx: &Context<'_>) -> AddReaction {
+    if !cx.may_react {
+        AddReaction::NotAllowed
+    } else if words::reactions_full(emoji) {
+        AddReaction::Full {
+            why: words::REACTIONS_FULL.to_owned(),
+        }
+    } else {
+        AddReaction::Offered
+    }
 }
 
 /// The catalog's `thread_summary` as its line under the message shows it

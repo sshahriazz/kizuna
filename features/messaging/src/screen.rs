@@ -3,6 +3,7 @@
 //! the screen error with Try again if it failed, the empty channel's words).
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{
@@ -13,14 +14,15 @@ use gpui::{
 use kizuna_client_view::channel::{ChannelArgs, ListState, words};
 use kizuna_client_view::{ChannelView, Window as ListWindow};
 use kizuna_session::{
-    ChannelId, Intent, MessageId, Observed, PersonId, ReadStateIntent, Session, SessionEvent,
-    WorkspaceId, rendered,
+    ChannelId, CommandId, Intent, MessageId, Observed, PersonId, ReadStateIntent, Session,
+    SessionEvent, WorkspaceId, rendered,
 };
 use kizuna_ui_kit::a11y;
 use kizuna_ui_kit::emoji::EmojiPicker;
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::list_item::{JumpPill, JumpPillEvent};
-use kizuna_ui_kit::overlay::Slot;
+use kizuna_ui_kit::menu::Menu;
+use kizuna_ui_kit::overlay::{Dialog, Slot};
 use kizuna_ui_kit::prelude::ActiveTheme as _;
 use kizuna_ui_kit::status::{
     SkeletonShape, empty_state, inline_empty, inline_error, screen_error, skeleton,
@@ -34,6 +36,7 @@ use crate::names::{BLANK_ROW, LIST_VIEW, REPLIES_LIST_VIEW, REPLIES_VIEW, SCREEN
 use crate::rows::{self, Acts, RowCache, RowViews};
 use crate::thread::Replies;
 use crate::typing::TypingView;
+use crate::who::Tips;
 
 /// How many messages the skeleton stands for.
 const SKELETON_MESSAGES: usize = 6;
@@ -48,6 +51,12 @@ pub enum ChannelEvent {
     },
     /// Open this thread (its summary was pressed): the right panel shows it.
     OpenThread(kizuna_client_view::threads::ThreadRef),
+    /// Reply to this message: the composer's reply mode, focused.
+    Reply(MessageId),
+    /// Edit your message in the composer.
+    Edit(MessageId),
+    /// Back to the composer (Esc in the list).
+    Compose,
 }
 
 impl gpui::EventEmitter<ChannelEvent> for ChannelScreen {}
@@ -73,6 +82,18 @@ pub struct ChannelScreen {
     pub(crate) slot: Slot<EmojiPicker>,
     /// The message the open picker reacts to.
     pub(crate) picking: Option<MessageId>,
+    /// A message's menus (its actions, its quick reactions).
+    pub(crate) menu: Slot<Menu>,
+    /// The delete confirmation.
+    pub(crate) dialog: Slot<Dialog>,
+    /// Who reacted, shared with the rows as they draw (`who`).
+    pub(crate) tips: Rc<RefCell<Tips>>,
+    /// Reactors asked for: by command, the message, emoji and count.
+    pub(crate) asked_reactors: HashMap<CommandId, (MessageId, SharedString, u32)>,
+    /// A thread being started: the command and its root.
+    pub(crate) starting: Option<(CommandId, MessageId)>,
+    /// Where the last message menu opened (a profile opened from it opens there).
+    pub(crate) acted_at: gpui::Point<gpui::Pixels>,
     /// What the list's rows share with the screen as they draw (`frame`).
     pub(crate) frame: Rc<Frame>,
     /// Where the "New messages" divider is among the loaded rows.
@@ -137,7 +158,8 @@ impl ChannelScreen {
         let frame = Rc::new(Frame::default());
         let cache: Rc<RefCell<RowCache>> = Rc::default();
         let views: Rc<RefCell<RowViews>> = Rc::default();
-        let acts = Acts::new(cx.weak_entity());
+        let tips: Rc<RefCell<Tips>> = Rc::default();
+        let acts = Acts::new(cx.weak_entity(), replies.is_some(), Rc::clone(&tips));
         let label = SharedString::from(if replies.is_some() {
             kizuna_client_view::threads::words::REPLIES.to_owned()
         } else {
@@ -205,14 +227,21 @@ impl ChannelScreen {
             cx.subscribe(&top, |screen, _, _: &JumpPillEvent, cx| {
                 screen.first_unread(cx);
             }),
-            cx.subscribe(&session, |screen, _, event: &SessionEvent, _| {
-                if let SessionEvent::Sent { channel, local, id } = event
-                    && *channel == screen.channel
-                {
-                    // Before the refresh the topic scheduled, so the row keeps its key.
-                    screen.view.borrow_mut().sent(*local, *id);
-                }
-            }),
+            cx.subscribe(
+                &session,
+                |screen, _, event: &SessionEvent, cx| match event {
+                    SessionEvent::Sent { channel, local, id } if *channel == screen.channel => {
+                        // Before the refresh the topic scheduled, so the row keeps its key.
+                        screen.view.borrow_mut().sent(*local, *id);
+                    }
+                    SessionEvent::Reply(id, answer) => {
+                        let reply = answer.as_ref().ok();
+                        screen.reactors_came(*id, reply, cx);
+                        screen.thread_came(*id, reply, cx);
+                    }
+                    _ => {}
+                },
+            ),
         ];
         let minutes = Self::minutes(cx);
         let mut screen = Self {
@@ -227,6 +256,12 @@ impl ChannelScreen {
             bottom,
             typing,
             slot: Slot::new(&root),
+            menu: Slot::new(&root),
+            dialog: Slot::new(&root),
+            tips,
+            asked_reactors: HashMap::new(),
+            starting: None,
+            acted_at: gpui::Point::default(),
             root,
             picking: None,
             frame,
@@ -282,6 +317,17 @@ impl ChannelScreen {
     #[must_use]
     pub fn announced(&self) -> SharedString {
         self.announcer.last_said().clone()
+    }
+
+    /// Who reacted with `emoji` to `message` as its chip's tooltip and description say, once
+    /// known (tests).
+    #[must_use]
+    pub fn who_reacted_said(
+        &self,
+        message: MessageId,
+        emoji: &str,
+    ) -> Option<(SharedString, SharedString)> {
+        self.tips.borrow().said(message, emoji)
     }
 
     /// Whether it is still on the way to the first unread message (tests).
@@ -351,7 +397,8 @@ impl Render for ChannelScreen {
             ListState::Ready if empty => {
                 empty_state("channel-empty", Icon::Hash, words::EMPTY).into_any_element()
             }
-            ListState::Ready => div()
+            ListState::Ready => self
+                .keyed(div(), cx)
                 .relative()
                 .size_full()
                 // The list's width this frame, measured before the list draws its rows (a row
@@ -390,6 +437,7 @@ impl Render for ChannelScreen {
             _ => None,
         };
         let overlay = self.slot.render();
+        let (menu, dialog) = (self.menu.render(), self.dialog.render());
         let said = self.announcer.region();
         div()
             .id("channel-screen")
@@ -411,5 +459,7 @@ impl Render for ChannelScreen {
             ))
             .children(said)
             .children(overlay)
+            .children(menu)
+            .children(dialog)
     }
 }

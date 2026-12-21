@@ -49,6 +49,7 @@ use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::press::{Politeness, live};
 use kizuna_ui_kit::status::callout;
 
+use super::message_asks::MessageAsk;
 use super::names;
 use super::nav::{Nav, Place};
 use crate::failure::{self, Actions, Failure, OnRetry};
@@ -69,6 +70,8 @@ pub enum PaneEvent {
         forum: ChannelId,
         workspace: Option<WorkspaceId>,
     },
+    /// The open channel's list asks the composer (reply, edit, back to it).
+    Message(super::message_asks::MessageAsk),
 }
 
 pub struct MainPane {
@@ -302,6 +305,11 @@ impl MainPane {
                         people.open_profile(person, workspace, at, window, cx);
                     }),
                     ChannelEvent::OpenThread(thread) => cx.emit(PaneEvent::OpenThread(thread)),
+                    other => {
+                        if let Some(ask) = MessageAsk::of(other) {
+                            cx.emit(PaneEvent::Message(ask));
+                        }
+                    }
                 },
             )
         });

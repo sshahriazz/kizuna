@@ -2,7 +2,8 @@
 //! label screen readers hear for it (the model's) and, for the first of a run, the run gap
 //! above it (`space-message-group`, outside its plate). Each row is put together once
 //! ([`RowCache`]) and drawn from that, in a cached view of its own ([`RowViews`]) that keeps its
-//! motion (`motion`).
+//! motion (`motion`). A message hovered, or the keyboard's place in the focused list, shows the
+//! hover toolbar (`toolbar`).
 
 // attachments (batch 1b)
 mod attachments;
@@ -14,13 +15,17 @@ mod other;
 mod reactions;
 #[cfg(test)]
 mod tests;
+mod toolbar;
 mod view;
 mod views;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use gpui::{AnyElement, App, Bounds, IntoElement as _, Pixels, SharedString, WeakEntity, Window};
+use gpui::{
+    AnyElement, App, Bounds, IntoElement as _, Pixels, Point, SharedString, WeakEntity, Window,
+};
+use kizuna_client_view::channel::RowKey;
 use kizuna_session::{ChannelId, LocalId, MessageId, PersonId};
 use kizuna_ui_kit::ActiveTheme as _;
 use kizuna_ui_kit::message::{OnPick, OnPress};
@@ -31,6 +36,7 @@ use motion::RowMotion;
 pub use views::RowViews;
 
 use crate::screen::ChannelScreen;
+use crate::who::Tips;
 
 /// What a row's parts do when pressed: each goes to the screen, which owns the list and talks
 /// to the session.
@@ -39,6 +45,11 @@ pub struct Acts {
     screen: WeakEntity<ChannelScreen>,
     /// A look after this frame is already asked for.
     asked: Rc<Cell<bool>>,
+    /// The rows are a thread's (its root and replies): threads don't nest, so the hover
+    /// toolbar has no Reply in thread.
+    pub in_thread: bool,
+    /// Who reacted, as the screen knows it, and the row whose reactions bar takes focus.
+    pub tips: Rc<RefCell<Tips>>,
 }
 
 /// What a press on a row's part asks the screen.
@@ -64,13 +75,46 @@ pub enum Act {
     Profile(PersonId, Bounds<Pixels>),
     /// Open the thread under message `root` (its summary pressed).
     OpenThread { thread: ChannelId, root: MessageId },
+    /// The quick reactions for message `.0`, at `.1` (the hover toolbar's `add-reaction`).
+    Quick(MessageId, Point<Pixels>),
+    /// Reply to message `.0`: the composer's reply mode.
+    Reply(MessageId),
+    /// Reply in a thread under message `.0`: opened, or started then opened.
+    Thread(MessageId),
+    /// Edit your message `.0` in the composer.
+    Edit(MessageId),
+    /// The actions menu of message `.0`, at `.1` (the hover toolbar's `dots`, right-click).
+    More(MessageId, Point<Pixels>),
+    /// Pin message `.0`, or unpin it (P).
+    Pin(MessageId),
+    /// Delete message `.0`, asking first (Delete).
+    Delete(MessageId),
+    /// The menu of yours that failed to send (`.0`; `.1`: it may be sent again), at `.2`.
+    Failed(LocalId, bool, Point<Pixels>),
+    /// The pointer came onto (`true`) or left the hover toolbar of row `.0`, drawn over the
+    /// row above: the row stays hovered meanwhile.
+    Hold(RowKey, bool),
+    /// A reaction chip's tooltip is wanted: who reacted with `emoji` to `message` (`count` of
+    /// them now), fetched the first time.
+    WhoReacted {
+        message: MessageId,
+        emoji: SharedString,
+        count: u32,
+    },
 }
 
 impl Acts {
-    pub fn new(screen: WeakEntity<ChannelScreen>) -> Self {
+    /// The acts of `screen`'s rows (`in_thread`: a thread's), reading `tips` as they draw.
+    pub fn new(
+        screen: WeakEntity<ChannelScreen>,
+        in_thread: bool,
+        tips: Rc<RefCell<Tips>>,
+    ) -> Self {
         Self {
             screen,
             asked: Rc::default(),
+            in_thread,
+            tips,
         }
     }
 

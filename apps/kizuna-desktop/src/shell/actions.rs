@@ -177,6 +177,7 @@ impl Shell {
         };
         if !shown {
             let (session, close) = (self.session.clone(), self.details_entry.clone());
+            let (people, handle) = (self.people.clone(), window.window_handle());
             // The replies are the message list's screen on the thread's channel, and the
             // composer S5's on it (features don't depend on each other: the app puts them
             // together).
@@ -195,6 +196,14 @@ impl Shell {
                     composer.open(Some((thread.workspace, thread.thread)), cx);
                     composer
                 });
+                // Its rows' Reply, Edit and Esc ask this composer (batch 1a).
+                super::message_asks::wire_replies(
+                    &replies,
+                    &composer,
+                    (&people, thread.workspace),
+                    handle,
+                    cx,
+                );
                 let (also, gone) = (composer.downgrade(), composer.downgrade());
                 let measured = composer.downgrade();
                 ThreadViews {

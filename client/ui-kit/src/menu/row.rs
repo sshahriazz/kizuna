@@ -20,6 +20,7 @@ use gpui::{
 };
 
 use crate::avatar::{AvatarSize, Ground, Person, Presence, avatar, presence_mark};
+use crate::emoji::{EmojiSize, emoji_still};
 use crate::icon::{Icon, IconSize, glyph};
 use crate::motion::icon::Pose;
 use crate::press::{Held, Layers, Looks, Paint, Press, follow, picture};
@@ -38,6 +39,8 @@ pub(crate) enum Lead {
     /// A presence mark at 12 px, centred (the presence picker's rows, docs/04 §9.9). A chosen
     /// row's `check` moves to the row's end. Not in docs/04 yet: where the check goes.
     Presence(Presence),
+    /// An emoji's still at `size-emoji-menu` (a message's quick reactions, §8.8.5).
+    Emoji(SharedString),
 }
 
 /// What a row shows.
@@ -113,7 +116,11 @@ impl Row {
         if let Some(role) = role {
             el = el.role(role).aria_label(self.label.clone());
         }
-        let el = el.children(self.content(&looks, &theme));
+        let emoji = match &self.lead {
+            Some(Lead::Emoji(text)) => Some(emoji_still(text.clone(), EmojiSize::Menu, window, cx)),
+            _ => None,
+        };
+        let el = el.children(self.content(&looks, &theme, emoji));
         press.wire(el, &layers, window, cx)
     }
 
@@ -146,7 +153,7 @@ impl Row {
             pressed: None,
             focus: None,
         };
-        el.children(self.content(&looks, theme))
+        el.children(self.content(&looks, theme, None))
     }
 
     /// The row's box, before its states.
@@ -169,7 +176,8 @@ impl Row {
     }
 
     /// The icon column, the label (and second line), the shortcut and the chevron.
-    fn content(&self, looks: &Looks, theme: &Theme) -> Vec<AnyElement> {
+    /// `emoji`: an emoji lead's still, drawn by the caller (a still picture draws its text).
+    fn content(&self, looks: &Looks, theme: &Theme, emoji: Option<AnyElement>) -> Vec<AnyElement> {
         let c = &theme.colors;
         let inherited = looks.rest.content.unwrap_or(c.text_primary);
         let muted = if self.disabled {
@@ -212,6 +220,9 @@ impl Row {
                 )
             }
             (None, Some(Lead::Text(text))) => column.child(text.clone()),
+            (None, Some(Lead::Emoji(text))) => {
+                column.child(emoji.unwrap_or_else(|| text.clone().into_any_element()))
+            }
             (None, Some(Lead::Presence(presence))) => {
                 column.child(presence_mark(*presence).on(Ground::Overlay).in_row())
             }

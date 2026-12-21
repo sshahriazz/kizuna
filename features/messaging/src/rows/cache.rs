@@ -9,6 +9,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::SharedString;
+use kizuna_client_view::channel::reactors;
 use kizuna_client_view::channel::{
     AddReaction, ChannelRow, Content, Face, MessageRow, RowKey, SystemPart, SystemRow,
 };
@@ -140,6 +141,9 @@ pub struct PreparedChip {
     pub emoji: SharedString,
     /// Its CLDR name, or the characters for an emoji the build doesn't know (§8.8.5).
     pub name: SharedString,
+    /// Until who reacted is known at this count: "12 people reacted with :party-popper:" (the
+    /// tooltip) and "… with party popper" (the description).
+    pub counted: (SharedString, SharedString),
     pub count: u32,
     pub mine: bool,
     pub toggles: bool,
@@ -208,15 +212,31 @@ impl PreparedMessage {
                 chips: bar
                     .chips
                     .iter()
-                    .map(|chip| PreparedChip {
-                        emoji: shared(&chip.emoji),
-                        name: catalog().lookup(&chip.emoji).map_or_else(
+                    .map(|chip| {
+                        let known = catalog().lookup(&chip.emoji);
+                        let name: SharedString = known.map_or_else(
                             || shared(&chip.emoji),
                             |e| SharedString::from(e.name.clone()),
-                        ),
-                        count: chip.count,
-                        mine: chip.mine,
-                        toggles: chip.toggles,
+                        );
+                        // The tooltip calls it by its first shortcode (":party-popper:"), or
+                        // the characters quoted for an emoji the build doesn't know (§8.8.5).
+                        let shortcode: SharedString =
+                            known.and_then(|e| e.shortcodes.first()).map_or_else(
+                                || format!("\u{201c}{}\u{201d}", chip.emoji).into(),
+                                |code| SharedString::from(code.to_string()),
+                            );
+                        let counted = (
+                            reactors::counted(chip.count, &shortcode).into(),
+                            reactors::counted(chip.count, &name).into(),
+                        );
+                        PreparedChip {
+                            emoji: shared(&chip.emoji),
+                            name,
+                            counted,
+                            count: chip.count,
+                            mine: chip.mine,
+                            toggles: chip.toggles,
+                        }
                     })
                     .collect(),
                 add: match &bar.add {

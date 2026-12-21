@@ -8,10 +8,19 @@
 //!   changes the list at once; a message saved that the list hasn't got
 //!   makes it stale: its first page is fetched again
 //!   ([`Saved::take_stale`]).
+//! - Which messages are saved, as far as this device has learnt (a page
+//!   listing them, a save or unsave answered or pushed), is kept apart
+//!   from the list ([`Saved::is_saved`]), so a message row can show its
+//!   saved mark whichever list shows (docs/04 §9.6 "Marks after the
+//!   time"). The server sends no saved flag with a message, so one saved
+//!   elsewhere and not on a page fetched since signing in shows unmarked.
 //! - Signing out or in forgets it.
 
+use std::collections::BTreeMap;
+
 use kizuna_client_core::backend::{
-    BackendError, CommandId, MessagingReply, Push, Reply, SavedEntry, SavedQuery, SavedUpdate,
+    BackendError, CommandId, MessageId, MessagingReply, Push, Reply, SavedEntry, SavedQuery,
+    SavedUpdate,
 };
 
 /// The saved list store.
@@ -29,6 +38,8 @@ pub struct Saved {
     /// Asked for: fetched again on every signed-in connection not resumed.
     wanted: bool,
     stale: bool,
+    /// Whether each message learnt of is saved (open or done).
+    known: BTreeMap<MessageId, bool>,
 }
 
 impl Saved {
@@ -36,6 +47,12 @@ impl Saved {
     #[must_use]
     pub fn entries(&self) -> &[SavedEntry] {
         &self.entries
+    }
+
+    /// Message `id` is saved, as far as this device knows.
+    #[must_use]
+    pub fn is_saved(&self, id: MessageId) -> bool {
+        self.known.get(&id).copied().unwrap_or(false)
     }
 
     /// The done ones are listed (Completed), not the open ones.
@@ -121,6 +138,7 @@ impl Saved {
                     self.entries.clear();
                 }
                 for entry in &page.entries {
+                    self.known.insert(entry.item.message, true);
                     self.entries
                         .retain(|e| e.item.message != entry.item.message);
                     self.entries.push(entry.clone());
@@ -153,6 +171,13 @@ impl Saved {
     /// one, changed in place if listed, else the list is stale; true if
     /// the list changed.
     fn updated(&mut self, update: &SavedUpdate) -> bool {
+        let item = &update.item;
+        let learnt = self.known.insert(item.message, !update.removed) != Some(!update.removed);
+        learnt | self.listed(update)
+    }
+
+    /// [`Self::updated`] for the list alone.
+    fn listed(&mut self, update: &SavedUpdate) -> bool {
         let item = &update.item;
         let at = self
             .entries
@@ -247,10 +272,16 @@ mod tests {
         done.done_at_ms = Some(5);
         assert!(s.pushed(&update(done, false)));
         assert_eq!(listed(&s), [id("b")]);
-        assert!(!s.pushed(&update(item("c", 6), false)));
+        // Not listed, but now known as saved (its row's mark): a change.
+        assert!(s.pushed(&update(item("c", 6), false)));
         assert!(s.take_stale());
+        assert_eq!(listed(&s), [id("b")]);
         assert!(s.pushed(&update(item("b", 2), true)));
         assert!(s.entries().is_empty());
+        // Saved, as learnt from pages and updates, whichever list shows.
+        assert!(s.is_saved(id("a")) && s.is_saved(id("c")));
+        assert!(!s.is_saved(id("b")) && !s.is_saved(id("z")));
+        assert!(!s.pushed(&update(item("c", 6), false)), "nothing new");
 
         // The Completed list starts over.
         let completed = SavedQuery {

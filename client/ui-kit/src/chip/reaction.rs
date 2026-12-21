@@ -4,8 +4,11 @@
 //! plays (§7.3 rows 51–56 and 61, K20); without it, it is drawn as it is. A chip's tooltip
 //! names who reacted ([`ReactionChip::tooltip`]); the add chip's is its name, and why while it
 //! is disabled. The pointer resting on a chip both loops its emoji and opens its tooltip,
-//! through the element's one hover listener ([`tooltip_hovering`]).
+//! through the element's one hover listener ([`tooltip_hovering`]). The caller learns when
+//! the tooltip is wanted (the pointer comes onto the chip, or keyboard focus reaches it) through
+//! [`ReactionChip::on_tip_wanted`], to fetch who reacted the first time (§8.8.5).
 
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::prelude::FluentBuilder as _;
@@ -53,7 +56,11 @@ pub struct ReactionChip {
     on_toggle: Option<OnToggle>,
     held: Option<Held>,
     motion: Option<ReactionMotion>,
+    wanted: Option<TipWanted>,
 }
+
+/// What a chip calls when its tooltip is wanted ([`ReactionChip::on_tip_wanted`]).
+pub type TipWanted = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// `count` people's reaction with `emoji`, called `name` (its CLDR name, "party popper"; for
 /// an emoji the build doesn't know, the characters themselves), with element `id`: a toggle
@@ -80,6 +87,7 @@ pub fn reaction_chip(
         on_toggle: None,
         held: None,
         motion: None,
+        wanted: None,
     }
 }
 
@@ -99,6 +107,7 @@ pub fn add_reaction_chip(id: impl Into<ElementId>) -> ReactionChip {
         on_toggle: None,
         held: None,
         motion: None,
+        wanted: None,
     }
 }
 
@@ -143,6 +152,14 @@ impl ReactionChip {
     #[must_use]
     pub fn tooltip(mut self, text: impl Into<SharedString>) -> Self {
         self.tip = Some(text.into());
+        self
+    }
+
+    /// `wanted` runs when its tooltip is wanted: the pointer comes onto it, or it holds keyboard
+    /// focus as it draws (deferred; it may run more than once, so the caller asks only once).
+    #[must_use]
+    pub fn on_tip_wanted(mut self, wanted: TipWanted) -> Self {
+        self.wanted = Some(wanted);
         self
     }
 
@@ -341,16 +358,28 @@ impl RenderOnce for ReactionChip {
             return el.into_any_element();
         }
         // Keyboard focus reaching it plays once; the pointer resting on it loops (row 61).
-        let hovering = motion.as_ref().map(|motion| {
+        let playback = motion.as_ref().map(|motion| {
             let now = cx.background_executor().now();
             let playback = motion.playback().clone();
             // The keyboard's focus only, whatever the rings do (a click plays nothing more).
             let keyboard = self.focus.as_ref().is_some_and(|f| f.is_focused(window))
                 && window.last_input_was_keyboard();
             playback.focus(keyboard, now);
-            Box::new(move |on: bool, _: &mut Window, cx: &mut App| {
+            playback
+        });
+        let wanted = self.wanted.take();
+        if let Some(wanted) = wanted.clone()
+            && self.focus.as_ref().is_some_and(|f| f.is_focused(window))
+        {
+            window.defer(cx, move |window, cx| wanted(window, cx));
+        }
+        let hovering = (playback.is_some() || wanted.is_some()).then(|| {
+            Box::new(move |on: bool, window: &mut Window, cx: &mut App| {
+                if on && let Some(wanted) = &wanted {
+                    wanted(window, cx);
+                }
                 let now = cx.background_executor().now();
-                if let Some(view) = playback.hover(on, now) {
+                if let Some(view) = playback.as_ref().and_then(|p| p.hover(on, now)) {
                     cx.notify(view);
                 }
             }) as Hovering

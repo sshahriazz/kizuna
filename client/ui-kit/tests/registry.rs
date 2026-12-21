@@ -24,6 +24,7 @@ const NOT_COMPONENTS: &[(&str, &str, &str)] = &[
          change isn't drawn again; the Emoji picker's preview draws all three",
     ),
     ("NameLine", "message/name_line.rs", MESSAGE_PART),
+    ("MessageMarks", "message/name_line.rs", MESSAGE_PART),
     ("MessageBody", "message/body.rs", MESSAGE_PART),
     ("CodeBlock", "message/code.rs", MESSAGE_PART),
     ("ReplyQuote", "message/parts.rs", MESSAGE_PART),

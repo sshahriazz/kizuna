@@ -31,6 +31,7 @@ impl ChannelScreen {
             Topic::Messages(args.channel),
             Topic::People,
             Topic::ReadStates,
+            Topic::Saved,
         ];
         if let Some(ws) = args.workspace {
             topics.extend([Topic::Channels(ws), Topic::Access(ws)]);
@@ -123,6 +124,11 @@ impl ChannelScreen {
             cx.notify();
         }
         self.apply(update, cx);
+        // Names that came for who reacted; reactors of messages gone from the window.
+        if !self.tips.borrow().is_empty() {
+            self.forget_tips();
+            self.retip(cx);
+        }
     }
 
     /// Rows not loaded before and after the loaded ones, as the list should count them: one

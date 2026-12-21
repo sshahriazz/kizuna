@@ -10,6 +10,7 @@
 use std::rc::Rc;
 
 use gpui::{ElementId, SharedString};
+use kizuna_client_view::channel::RowKey;
 use kizuna_session::MessageId;
 use kizuna_ui_kit::chip::{add_reaction_chip, reaction_chip};
 use kizuna_ui_kit::message::{ReactionsBar, reactions_bar};
@@ -23,6 +24,7 @@ use super::{Act, Acts};
 /// chips moving as `chips` say.
 pub fn bar(
     message: MessageId,
+    key: RowKey,
     reactions: Option<&PreparedReactions>,
     chips: Option<&[ChipMotion]>,
     acts: &Acts,
@@ -35,13 +37,22 @@ pub fn bar(
         None if fading => &empty,
         None => return None,
     };
-    let mut bar = reactions_bar("reactions", reactions.label.clone());
+    // → on the message: focus goes into the bar as it draws.
+    let enter = {
+        let mut tips = acts.tips.borrow_mut();
+        let enter = tips.entering == Some(key);
+        if enter {
+            tips.entering = None;
+        }
+        enter
+    };
+    let mut bar = reactions_bar("reactions", reactions.label.clone()).enter(enter);
     let drawn: Vec<(&PreparedChip, Option<&ChipMotion>)> = match chips {
         Some(chips) => chips.iter().map(|c| (&c.chip, Some(c))).collect(),
         None => reactions.chips.iter().map(|c| (c, None)).collect(),
     };
     for (chip, motion) in drawn {
-        let acts = acts.clone();
+        let toggled = acts.clone();
         let picked = chip.emoji.clone();
         // Kept by emoji, so a chip keeps its focus and state as others come and go.
         let id = ElementId::Name(SharedString::from(format!("reaction-{}", chip.emoji)));
@@ -54,11 +65,30 @@ pub fn bar(
                     emoji: picked.clone(),
                     add: state.is_on(),
                 };
-                acts.run(act, window, cx);
+                toggled.run(act, window, cx);
             });
         if let Some(motion) = motion {
             shown = shown.motion(&motion.motion);
         }
+        // Who reacted: known at this count, or counted until it is (asked the first time the
+        // tooltip is wanted).
+        let (tooltip, description) = acts
+            .tips
+            .borrow()
+            .get(message, &chip.emoji, chip.count)
+            .unwrap_or_else(|| chip.counted.clone());
+        let (wanted, emoji, count) = (acts.clone(), chip.emoji.clone(), chip.count);
+        shown = shown
+            .tooltip(tooltip)
+            .description(description)
+            .on_tip_wanted(Rc::new(move |window, cx| {
+                let act = Act::WhoReacted {
+                    message,
+                    emoji: emoji.clone(),
+                    count,
+                };
+                wanted.run(act, window, cx);
+            }));
         bar = bar.chip(chip.name.clone(), shown);
     }
     match &reactions.add {

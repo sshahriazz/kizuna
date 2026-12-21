@@ -155,6 +155,17 @@ impl RowViews {
         });
     }
 
+    /// The row `key` draws again, afresh (what it reads beside its row changed: who reacted,
+    /// its reactions bar to take focus).
+    pub fn refresh(&self, key: RowKey, cx: &mut App) {
+        if let Some(view) = self.views.get(&key) {
+            view.update(cx, |view, cx| {
+                view.redraw = true;
+                cx.notify();
+            });
+        }
+    }
+
     /// The arrival of row `key` waiting for its row to draw (tests).
     #[cfg(test)]
     pub fn arrival(&self, key: &RowKey) -> Option<Arrival> {
