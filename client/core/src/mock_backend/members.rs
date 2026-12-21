@@ -10,6 +10,7 @@ use kizuna_contract_directory as directory;
 
 use super::MockBackend;
 use super::directory::{canonical, forbidden, invalid, is_admin, structure_of, usable};
+use crate::backend::access::CAPABILITIES;
 use crate::backend::{
     ApiError, Departure, DirectoryReply, InvitesSent, Member, MemberGroup, MemberLeft, MemberPage,
     MemberQuery, MessageKind, PersonId, PersonalInvite, Workspace, WorkspaceAbout, WorkspaceChange,
@@ -259,9 +260,14 @@ impl MockBackend {
     }
 
     /// `directory.fetch_members`: by name (the start of the name, of a
-    /// word in it, or of the username), a page at a time; grouped, everyone
-    /// is in "Members" (the mock has no hoisted roles).
-    pub(super) fn fetch_members(&self, asked: &MemberQuery) -> Result<DirectoryReply, ApiError> {
+    /// word in it, or of the username), a page at a time, only those who
+    /// hold the capability asked for (the owner, and whoever it is granted
+    /// to, not timed out); grouped, everyone is in "Members" (the mock has
+    /// no hoisted roles).
+    pub(super) fn fetch_members(
+        &mut self,
+        asked: &MemberQuery,
+    ) -> Result<DirectoryReply, ApiError> {
         // What was asked first, then membership (the server's order).
         if asked.query.trim().chars().count() > directory::MEMBER_QUERY_MAX {
             return Err(invalid(directory::QUERY_TOO_LONG));
@@ -269,12 +275,21 @@ impl MockBackend {
         if asked.people.len() > usize::try_from(directory::MEMBERS_PAGE_MAX).unwrap_or(0) {
             return Err(invalid(directory::TOO_MANY_MEMBERS));
         }
-        let w = self.mine(asked.workspace)?;
+        let capability = asked.capability.as_str();
+        if !capability.is_empty() && !CAPABILITIES.contains(&capability) {
+            return Err(invalid(directory::UNKNOWN_CAPABILITY));
+        }
+        let w = self.mine(asked.workspace)?.clone();
+        if !capability.is_empty() {
+            self.ready_grants(&w);
+        }
+        let w = &w;
         let q = asked.query.trim().to_lowercase();
         let mut matches: Vec<&Person> = self
             .members_of(w)
             .into_iter()
             .filter(|p| asked.people.is_empty() || asked.people.contains(&person_id(p.id)))
+            .filter(|p| capability.is_empty() || self.can(w, person_id(p.id), capability))
             .filter(|p| {
                 let name = p.name.to_lowercase();
                 q.is_empty()

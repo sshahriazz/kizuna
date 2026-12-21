@@ -207,6 +207,7 @@ pub(super) fn decode(channel: ChannelId, value: PageValue) -> Result<History, St
         last_seq: value.last_seq,
         quoted,
         threads,
+        saved: Vec::new(),
     })
 }
 

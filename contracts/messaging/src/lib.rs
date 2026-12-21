@@ -21,7 +21,7 @@ pub use generated::{
     History, Inline, Joined, Latest, MentionKind, MentionNode, Message as ChatMessage,
     MessageDeleted, MessageEdited, MessageKind, MessagePosted, MessageSent, NewForumPost, Reacted,
     ReactionChanged, ReactionCount, Reactors, RemoveReaction, Revision, Revisions, RichText, Run,
-    SendMessage, SubscribeChannels, Subscribed, SystemEvent, SystemPinned, UpdateDraft,
+    SavedItem, SendMessage, SubscribeChannels, Subscribed, SystemEvent, SystemPinned, UpdateDraft,
     WorkspaceStats, fetch_history, inline, system_event,
 };
 pub use prost::Message;

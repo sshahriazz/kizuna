@@ -55,6 +55,7 @@ pub fn history(lines: u64) -> History {
         last_seq: lines,
         quoted: Vec::new(),
         threads: Vec::new(),
+        saved: Vec::new(),
     }
 }
 

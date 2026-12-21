@@ -325,6 +325,7 @@ fn a_resync_catches_up_with_what_changed() {
                 vec![edited.clone()]
             },
             threads: Vec::new(),
+            saved: Vec::new(),
         }],
         refused: Vec::new(),
     };
@@ -405,6 +406,7 @@ fn heads_not_known_are_asked_for() {
             quoted: Vec::new(),
             updated: Vec::new(),
             threads: Vec::new(),
+            saved: Vec::new(),
         }],
         refused: Vec::new(),
     };

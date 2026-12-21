@@ -252,6 +252,14 @@ fn members_come_a_page_at_a_time_grouped_online_first() {
     let mut pages = MemberPages::new(ws(), "  ");
     let first = pages.next().expect("the first page");
     assert_eq!((first.offset, first.limit, first.by_group), (0, 100, true));
+    assert!(first.capability.is_empty(), "everyone");
+    let managers = MemberPages::new(ws(), "mei").holding("manage_workspace");
+    let asked = managers.next().expect("the first page");
+    assert_eq!(
+        (asked.query.as_str(), asked.capability.as_str()),
+        ("mei", "manage_workspace"),
+        "Transfer ownership's finder: only those who may manage it"
+    );
     let mut memo = Memo::<MemberListModel>::new(&engine, list_args(&pages));
     assert_eq!(memo.model().state, ListState::Loading);
     pages.asked(7);

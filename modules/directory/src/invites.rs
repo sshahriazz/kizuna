@@ -56,6 +56,9 @@ pub struct Preview {
     pub created_by: Uuid,
     pub expires_at_ms: Option<i64>,
     pub problem: Option<Problem>,
+    /// The workspace's icon colour (`settings.icon_colour`, as its
+    /// overview carries it); `None`: the default.
+    pub icon_colour: Option<i32>,
 }
 
 /// Why accepting failed.
@@ -236,6 +239,7 @@ impl Directory {
     pub async fn preview(&self, code: &str) -> Result<Option<Preview>, Error> {
         let row = sqlx::query!(
             r#"SELECT i.code, i.created_by, w.name, w.kind, w.member_count,
+                      (w.settings ->> 'icon_colour')::int AS icon_colour,
                       (extract(epoch FROM i.expires_at) * 1000)::bigint AS expires_ms,
                       i.revoked_at IS NOT NULL AS "revoked!",
                       (i.expires_at IS NOT NULL AND i.expires_at <= now()) AS "expired!",
@@ -255,6 +259,7 @@ impl Directory {
             created_by: r.created_by,
             expires_at_ms: r.expires_ms,
             problem: problem(r.revoked, r.expired, r.used_up),
+            icon_colour: r.icon_colour,
         }))
     }
 

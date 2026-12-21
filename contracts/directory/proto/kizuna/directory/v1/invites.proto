@@ -25,7 +25,11 @@
 // or it expires.
 //
 // Before signing in, `GET /v1/invites/{code}` (no session, limited per IP)
-// previews an invite as JSON (InvitePreview in the crate, not protobuf).
+// previews an invite as JSON (InvitePreview in the crate, not protobuf):
+// the workspace's name, kind, member count and icon colour (`icon_colour`,
+// as Workspace.icon_colour; left out for the default), who made the
+// invite, when it expires and why it can't be used. Not its uploaded icon:
+// only members may read that.
 //
 // Codes are 12 characters of Crockford base32 (60 bits), case-insensitive,
 // shown as XXXX-XXXX-XXXX; links are <server>/invite/<code>. Ids are UUIDs

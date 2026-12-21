@@ -184,6 +184,51 @@ impl Messaging {
         }))
     }
 
+    /// Which of `messages` (channel, message) `principal` saved, done ones
+    /// too, in no particular order: what a page of history carries of the
+    /// reader's (`History.saved`). One query on the primary key, one probe
+    /// per message.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn saved_among(
+        &self,
+        principal: Uuid,
+        messages: &[(Uuid, Uuid)],
+    ) -> Result<Vec<Saved>, Error> {
+        if messages.is_empty() {
+            return Ok(Vec::new());
+        }
+        let (channels, ids): (Vec<Uuid>, Vec<Uuid>) = messages.iter().copied().unzip();
+        let rows = sqlx::query!(
+            r#"SELECT s.channel_id, s.message_id,
+                      (extract(epoch FROM s.remind_at) * 1000)::bigint AS "remind_ms?",
+                      (extract(epoch FROM s.reminded_at) * 1000)::bigint AS "reminded_ms?",
+                      (extract(epoch FROM s.done_at) * 1000)::bigint AS "done_ms?",
+                      (extract(epoch FROM s.created_at) * 1000)::bigint AS "saved_ms!"
+               FROM unnest($2::uuid[], $3::uuid[]) AS m(channel_id, message_id)
+               JOIN messaging.saved_items s
+                 ON s.principal_id = $1 AND s.channel_id = m.channel_id
+                AND s.message_id = m.message_id"#,
+            principal,
+            &channels,
+            &ids
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| Saved {
+                channel: r.channel_id,
+                message: r.message_id,
+                remind_at_ms: r.remind_ms,
+                reminded_at_ms: r.reminded_ms,
+                done_at_ms: r.done_ms,
+                saved_at_ms: r.saved_ms,
+            })
+            .collect())
+    }
+
     /// `principal`'s saved messages, done or open, newest first, older than
     /// `before` (`(saved_at_ms, message)`; none: from the newest), at most
     /// `limit`.

@@ -420,6 +420,7 @@ fn a_send_answered_while_the_app_was_closed_shows_once() {
         last_seq: 1,
         quoted: Vec::new(),
         threads: Vec::new(),
+        saved: Vec::new(),
     };
     script.say(Event::Reply(
         page,

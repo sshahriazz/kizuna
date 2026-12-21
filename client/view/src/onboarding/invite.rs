@@ -90,6 +90,9 @@ pub struct InviteCard {
     pub from: String,
     /// "42 members · Invite expires in 6 days".
     pub facts: String,
+    /// The workspace's icon colour, as its tile shows it (0 to the
+    /// contract's `ICON_COLOURS` - 1); `None`: the default.
+    pub icon_colour: Option<u32>,
 }
 
 impl InviteCard {
@@ -121,6 +124,7 @@ impl InviteCard {
             inviter: preview.inviter.clone(),
             from: format!("Invited by {}", preview.inviter),
             facts: format!("{members} · {expires}"),
+            icon_colour: preview.icon_colour,
         }
     }
 }

@@ -332,6 +332,14 @@ fn history_is_asked_for_and_read_from_the_wire() {
         last_seq: 9,
         quoted: Vec::new(),
         threads: Vec::new(),
+        // G37: which of them you saved, done ones too.
+        saved: vec![messaging::SavedItem {
+            channel_id: general.to_vec(),
+            message_id: message.to_vec(),
+            done_at_ms: 1_900,
+            saved_at_ms: 1_800,
+            ..messaging::SavedItem::default()
+        }],
     };
     let ok = |type_url: &str, value: Vec<u8>| {
         Some(reply::Result::Ok(Any {
@@ -354,6 +362,14 @@ fn history_is_asked_for_and_read_from_the_wire() {
             last_seq: 9,
             quoted: Vec::new(),
             threads: Vec::new(),
+            saved: vec![kizuna_client_core::backend::SavedItem {
+                channel: id(&general),
+                message: id(&message),
+                remind_at_ms: None,
+                reminded_at_ms: None,
+                done_at_ms: Some(1_900),
+                saved_at_ms: 1_800,
+            }],
         })))
     );
     assert!(result(&fetch, ok(messaging::SUBSCRIBED_TYPE, Vec::new())).is_err());

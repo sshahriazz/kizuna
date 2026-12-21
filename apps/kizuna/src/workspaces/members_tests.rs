@@ -51,6 +51,7 @@ fn ask(ws: &[u8], query: &str, offset: u32, limit: u32) -> directory::FetchMembe
         limit,
         principal_ids: Vec::new(),
         by_group: false,
+        capability: String::new(),
     }
 }
 

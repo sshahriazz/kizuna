@@ -15,10 +15,10 @@ use super::directory::{forbidden, invalid};
 use super::messaging::new_id;
 use crate::backend::messaging::limits;
 use crate::backend::{
-    ApiError, ChannelId, Draft, DraftChange, DraftHead, DraftUpdate, ErrorCode, HeldMessage,
-    IdempotencyKey, MessageId, MessageRevision, MessagingReply, PersonId, SavedChange, SavedEntry,
-    SavedItem, SavedPage, SavedQuery, SavedUpdate, ScheduledId, ScheduledMessage, ScheduledStatus,
-    ThreadSummary, check_send_at, messages,
+    ApiError, ChannelId, ChatMessage, Draft, DraftChange, DraftHead, DraftUpdate, ErrorCode,
+    HeldMessage, IdempotencyKey, MessageId, MessageRevision, MessagingReply, PersonId, SavedChange,
+    SavedEntry, SavedItem, SavedPage, SavedQuery, SavedUpdate, ScheduledId, ScheduledMessage,
+    ScheduledStatus, ThreadSummary, check_send_at, messages,
 };
 
 /// What the mock keeps besides each channel's log (C22).
@@ -124,6 +124,21 @@ impl MockBackend {
             removed: false,
             reminder: false,
         }))
+    }
+
+    /// Which of `messages` the mock person saved, done ones too (G37: a
+    /// page's `saved`, as the server reads it).
+    pub(super) fn saved_among(&self, messages: &[ChatMessage]) -> Vec<SavedItem> {
+        self.kept
+            .saved
+            .iter()
+            .filter(|s| {
+                messages
+                    .iter()
+                    .any(|m| m.channel_id == s.channel && m.id == s.message)
+            })
+            .cloned()
+            .collect()
     }
 
     /// `messaging.fetch_saved`: newest saved first, done or not.

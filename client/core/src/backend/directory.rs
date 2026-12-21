@@ -135,6 +135,11 @@ pub struct MemberQuery {
     pub people: Vec<PersonId>,
     /// The member list's order: in groups by hoisted role (4.3).
     pub by_group: bool,
+    /// Only those who hold this workspace capability now (one of
+    /// [`CAPABILITIES`](super::access::CAPABILITIES): the owner, and whoever
+    /// it is granted to, directly or by a role, not timed out); empty:
+    /// everyone. Transfer ownership's finder asks for `manage_workspace`.
+    pub capability: String,
 }
 
 impl MemberQuery {
@@ -148,6 +153,19 @@ impl MemberQuery {
             limit: 0,
             people: Vec::new(),
             by_group: false,
+            capability: String::new(),
+        }
+    }
+
+    /// Those in `workspace` who hold `capability` (one of
+    /// [`CAPABILITIES`](super::access::CAPABILITIES)), from the first:
+    /// `holding(workspace, "manage_workspace")` lists who ownership can be
+    /// handed to (and the owner).
+    #[must_use]
+    pub fn holding(workspace: WorkspaceId, capability: &str) -> Self {
+        Self {
+            capability: capability.to_owned(),
+            ..Self::everyone(workspace)
         }
     }
 }

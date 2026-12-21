@@ -51,6 +51,9 @@ pub const NOT_A_MEMBER: &str = "You're not a member of this workspace.";
 pub const QUERY_TOO_LONG: &str = "Search for at most 64 characters.";
 /// More than [`MEMBERS_PAGE_MAX`] people named in `FetchMembers.principal_ids`.
 pub const TOO_MANY_MEMBERS: &str = "Too many people at once.";
+/// `FetchMembers.capability` that isn't a workspace capability's name
+/// (contracts/authz `Capability`).
+pub const UNKNOWN_CAPABILITY: &str = "That isn't a permission members can hold.";
 
 /// `Command.type`: [`UpdateWorkspace`] → [`Workspace`] (4.6: needs
 /// manage_workspace).
@@ -415,5 +418,29 @@ mod tests {
                 .unwrap()
                 .by_group
         );
+    }
+
+    /// Without a capability a query is the bytes it was before the field
+    /// (old servers read new apps' queries as before); with one it
+    /// follows them, and reads back.
+    #[test]
+    fn a_capability_filter_keeps_old_queries_byte_for_byte() {
+        let plain = FetchMembers {
+            offset: 3,
+            by_group: true,
+            ..FetchMembers::default()
+        };
+        let golden = [0x18, 0x03, 0x30, 0x01];
+        assert_eq!(plain.encode_to_vec(), golden);
+        let holding = FetchMembers {
+            capability: "manage_workspace".into(),
+            ..plain.clone()
+        };
+        let bytes = holding.encode_to_vec();
+        assert_eq!(bytes[..4], golden);
+        assert_eq!(bytes[4..6], [0x3a, 16]);
+        assert_eq!(&bytes[6..], b"manage_workspace");
+        assert_eq!(FetchMembers::decode(bytes.as_slice()).unwrap(), holding);
+        assert_eq!(FetchMembers::decode(golden.as_slice()).unwrap(), plain);
     }
 }

@@ -240,3 +240,103 @@ async fn saved_messages_remind_once_and_come_off() {
     ));
     world.finish().await;
 }
+
+/// The newest page of `channel` as `who` reads it.
+async fn page(w: &Workspaces, who: Uuid, channel: &[u8]) -> contract::History {
+    w.fetch_history(
+        who,
+        &contract::FetchHistory {
+            channel_id: channel.to_vec(),
+            anchor: None,
+            limit: 0,
+        },
+    )
+    .await
+    .unwrap()
+}
+
+/// G37: a page of history and a resync's delta say which of their
+/// messages the reader saved, done ones too, as they are now, and only
+/// the reader's: so an app shows the saved mark and offers "Remove from
+/// saved" (never "Save for later", which would reopen a done one).
+#[tokio::test]
+async fn history_and_deltas_carry_the_readers_saved_messages() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let access = world.access().await;
+    let kek: Arc<dyn Kek> = Arc::new(FakeKek::new());
+    let w = service(&world, &access).with_keys(Some(Keys::new(
+        world.pool.clone(),
+        kek,
+        KeyCacheConfig::default(),
+    )));
+    let (ada, bo) = (Uuid::now_v7(), Uuid::now_v7());
+    let made = w
+        .create(ada, "Studio", directory::Kind::Team)
+        .await
+        .unwrap();
+    super::super::tests::join(&w, &access, &made, &[bo]).await;
+    relay_all(&access).await;
+    let general = made.default_channel.as_ref().unwrap().id.clone();
+    let open = say(&w, ada, &general, "open").await;
+    let done = say(&w, ada, &general, "done").await;
+    let theirs = say(&w, ada, &general, "theirs").await;
+    w.set_saved(ada, &ask(&open, true, 0, false)).await.unwrap();
+    w.set_saved(ada, &ask(&done, true, 0, true)).await.unwrap();
+    w.set_saved(bo, &ask(&theirs, true, 0, false))
+        .await
+        .unwrap();
+    let marks = |saved: &[s::SavedItem]| {
+        let mut m: Vec<(Vec<u8>, bool)> = saved
+            .iter()
+            .map(|s| (s.message_id.clone(), s.done_at_ms > 0))
+            .collect();
+        m.sort();
+        m
+    };
+    let mut expected = vec![(open.id.clone(), false), (done.id.clone(), true)];
+    expected.sort();
+
+    let read = page(&w, ada, &general).await;
+    assert!(read.messages.iter().any(|m| m.id == theirs.id));
+    assert_eq!(marks(&read.saved), expected, "hers, done ones too");
+    assert!(
+        read.saved
+            .iter()
+            .all(|s| s.channel_id == general && s.saved_at_ms > 0)
+    );
+    assert_eq!(
+        marks(&page(&w, bo, &general).await.saved),
+        [(theirs.id.clone(), false)],
+        "only the reader's"
+    );
+
+    // A resync since before them: the same.
+    let deltas = w
+        .fetch_channel_deltas(
+            ada,
+            &contract::FetchChannelDeltas {
+                cursors: vec![contract::ChannelCursor {
+                    channel_id: general.clone(),
+                    last_seq: open.seq - 1,
+                    open: true,
+                }],
+            },
+        )
+        .await
+        .unwrap();
+    let delta = &deltas.channels[0];
+    assert!(!delta.reload && delta.messages.len() >= 3);
+    assert_eq!(marks(&delta.saved), expected);
+
+    // Unsaved: no longer carried.
+    w.set_saved(ada, &ask(&done, false, 0, false))
+        .await
+        .unwrap();
+    assert_eq!(
+        marks(&page(&w, ada, &general).await.saved),
+        [(open.id.clone(), false)]
+    );
+    world.finish().await;
+}

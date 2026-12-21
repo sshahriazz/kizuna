@@ -192,6 +192,7 @@ fn a_page_reads_back_as_kept() {
             recent_authors: vec![id(2), id(7)],
             last_message_seq: 30,
         }],
+        saved: Vec::new(),
     };
     assert_eq!(
         message::decode(id(1), round(&message::encode(&page))),

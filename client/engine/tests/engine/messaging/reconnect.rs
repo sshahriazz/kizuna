@@ -65,6 +65,7 @@ fn a_reconnect_resyncs_and_brings_back_what_changed_meanwhile() {
             quoted: Vec::new(),
             updated: vec![edited],
             threads: Vec::new(),
+            saved: Vec::new(),
         }],
         refused: Vec::new(),
     };
@@ -93,6 +94,7 @@ fn a_gap_too_big_for_deltas_catches_up_by_pages() {
             quoted: Vec::new(),
             updated: Vec::new(),
             threads: Vec::new(),
+            saved: Vec::new(),
         }],
         refused: Vec::new(),
     };

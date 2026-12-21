@@ -164,6 +164,7 @@ fn preview(problem: Option<InviteProblem>) -> InvitePreview {
         inviter: "Mei".into(),
         expires_at_ms: Some(NOW_MS + 6 * DAY_MS),
         problem,
+        icon_colour: Some(3),
     }
 }
 
@@ -176,15 +177,18 @@ fn an_invite_card_says_who_how_many_and_until_when() {
     assert_eq!(card.kind, "Community");
     assert_eq!(card.from, "Invited by Mei");
     assert_eq!(card.facts, "42 members · Invite expires in 6 days");
+    assert_eq!(card.icon_colour, Some(3), "the workspace's chosen colour");
     let one = InvitePreview {
         member_count: 1,
         expires_at_ms: None,
         workspace_kind: "team".into(),
+        icon_colour: None,
         ..preview(None)
     };
     let card = InviteCard::of(&one, NOW_MS);
     assert_eq!(card.facts, "1 member · Never expires");
     assert_eq!(card.kind, "Team");
+    assert_eq!(card.icon_colour, None, "the default colour");
     assert_eq!(invite::shown(&card), "Invite to Tea Circle from Mei.");
 }
 

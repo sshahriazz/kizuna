@@ -36,6 +36,21 @@ fn the_member_list_round_trips() {
             limit: 10,
             principal_ids: vec![MEI.to_vec()],
             by_group: true,
+            capability: String::new(),
+        }
+    );
+    // Transfer ownership's finder: only those who may manage it.
+    let holding = Command::Directory(DirectoryCommand::FetchMembers(MemberQuery::holding(
+        id(&SPACE),
+        "manage_workspace",
+    )));
+    let asked: directory::FetchMembers = sent(&holding, directory::FETCH_MEMBERS);
+    assert_eq!(
+        asked,
+        directory::FetchMembers {
+            workspace_id: SPACE.to_vec(),
+            capability: "manage_workspace".into(),
+            ..directory::FetchMembers::default()
         }
     );
 

@@ -127,6 +127,7 @@ fn heads_not_known_come_with_the_read_states() {
             quoted: Vec::new(),
             updated: Vec::new(),
             threads: Vec::new(),
+            saved: Vec::new(),
         }],
         refused: Vec::new(),
     };

@@ -65,6 +65,25 @@ async fn an_invite_is_previewed_signed_out_and_accepted_signed_in() {
     assert_eq!(preview.member_count, 1);
     assert!(!preview.inviter.is_empty());
     assert!(preview.expires_at_ms.is_some() && preview.problem.is_none());
+    assert_eq!(preview.icon_colour, None, "the default colour");
+    // Its chosen icon colour, as its overview has it.
+    sqlx::query(
+        r#"UPDATE directory.workspaces SET settings = settings || '{"icon_colour": 5}'
+           WHERE id = $1"#,
+    )
+    .bind(ws)
+    .execute(&node.pool)
+    .await
+    .unwrap();
+    let coloured: InvitePreview = http
+        .get(directory::invites::preview_url(&base, "8XK2PQ7M4D9R"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(coloured.icon_colour, Some(5));
     let unknown = http
         .get(directory::invites::preview_url(&base, "ZZZZZZZZZZZZ"))
         .send()

@@ -402,6 +402,7 @@ impl Workspaces {
             inviter: names.get(&p.created_by).cloned().unwrap_or_default(),
             expires_at_ms: p.expires_at_ms,
             problem: p.problem,
+            icon_colour: p.icon_colour.and_then(|c| u32::try_from(c).ok()),
         })
     }
 }

@@ -29,6 +29,7 @@ fn deltas(messages: Vec<ChatMessage>, last: u64) -> Result<Reply, BackendError> 
             quoted: Vec::new(),
             updated: Vec::new(),
             threads: Vec::new(),
+            saved: Vec::new(),
         }],
         refused: Vec::new(),
     })))

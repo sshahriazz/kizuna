@@ -452,6 +452,7 @@ fn the_panel_shows_its_place_count_and_root() {
         more_after: false,
         quoted: Vec::new(),
         threads: vec![summary],
+        saved: Vec::new(),
     };
     w.reply(page, Reply::Messaging(MessagingReply::History(history)));
     assert_eq!(

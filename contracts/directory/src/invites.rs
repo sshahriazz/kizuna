@@ -199,6 +199,12 @@ pub struct InvitePreview {
     pub expires_at_ms: Option<i64>,
     /// Why it can't be used, if it can't.
     pub problem: Option<Problem>,
+    /// The workspace's icon colour, 0 to `ICON_COLOURS` - 1 of the
+    /// palette, as its overview carries it (`Workspace.icon_colour`);
+    /// `None` (left out of the JSON): the default, or a server from
+    /// before it. Its uploaded icon isn't here: only members may read it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon_colour: Option<u32>,
 }
 
 /// Why an invite can't be used.
@@ -346,12 +352,43 @@ mod tests {
             inviter: "Ada".into(),
             expires_at_ms: None,
             problem: Some(Problem::UsedUp),
+            icon_colour: None,
         };
         let json = serde_json::to_string(&p).expect("json");
         assert!(json.contains("\"problem\":\"used_up\""), "{json}");
         assert_eq!(
             serde_json::from_str::<InvitePreview>(&json).expect("back"),
             p
+        );
+    }
+
+    /// Without a colour the JSON is as it was before the field (the same
+    /// bytes), and a preview from such a server reads as the default; with
+    /// one, it says so and reads back.
+    #[test]
+    fn the_icon_colour_is_left_out_when_default() {
+        let old = r#"{"code":"8XK2PQ7M4D9R","workspace_name":"Book club","workspace_kind":"community","member_count":3,"inviter":"Ada","expires_at_ms":null,"problem":null}"#;
+        let p = InvitePreview {
+            code: "8XK2PQ7M4D9R".into(),
+            workspace_name: "Book club".into(),
+            workspace_kind: "community".into(),
+            member_count: 3,
+            inviter: "Ada".into(),
+            expires_at_ms: None,
+            problem: None,
+            icon_colour: None,
+        };
+        assert_eq!(serde_json::to_string(&p).expect("json"), old);
+        assert_eq!(serde_json::from_str::<InvitePreview>(old).expect("old"), p);
+        let coloured = InvitePreview {
+            icon_colour: Some(5),
+            ..p
+        };
+        let json = serde_json::to_string(&coloured).expect("json");
+        assert!(json.ends_with(r#","icon_colour":5}"#), "{json}");
+        assert_eq!(
+            serde_json::from_str::<InvitePreview>(&json).expect("back"),
+            coloured
         );
     }
 }

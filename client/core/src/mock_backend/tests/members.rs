@@ -5,7 +5,7 @@ use kizuna_contract_directory as directory;
 
 use super::*;
 use crate::backend::{
-    Departure, IdentityCommand, IdentityReply, Invite, MemberQuery, PersonalInvite, Push,
+    Departure, IdentityCommand, IdentityReply, Invite, MemberQuery, PersonId, PersonalInvite, Push,
     WorkspaceCategory, WorkspaceChange, WorkspaceVisibility,
 };
 use crate::mock::{ME_ID, person_id};
@@ -312,5 +312,70 @@ fn personal_invites_work_like_the_server_s() {
             t
         )),
         DirectoryReply::MyInvites(Vec::new())
+    );
+}
+
+/// Transfer ownership's finder: only those who hold the capability asked
+/// for, the owner first among them, paged and searched as everyone is;
+/// an unknown capability is refused as the server refuses it.
+#[test]
+fn members_holding_a_capability_are_listed_like_the_server_s() {
+    let t = Moment::ZERO;
+    let mut b = MockBackend::connected();
+    let club = made(&mut b, WorkspaceKind::Community);
+    let garden = joined(&mut b, &club);
+    let members = |b: &mut MockBackend, query: MemberQuery| {
+        let DirectoryReply::Members(page) =
+            directory(ask(b, DirectoryCommand::FetchMembers(query), t))
+        else {
+            panic!("members")
+        };
+        page
+    };
+    let managers = members(&mut b, MemberQuery::holding(garden.id, "manage_workspace"));
+    let people: Vec<PersonId> = managers.members.iter().map(|m| m.person).collect();
+    assert_eq!(
+        (managers.total, people),
+        (1, vec![person_id("mei")]),
+        "the owner"
+    );
+
+    // One made an Admin holds it too; a search narrows them.
+    let everyone = members(&mut b, MemberQuery::everyone(garden.id));
+    let other = everyone
+        .members
+        .iter()
+        .find(|m| m.person != ME_ID && m.person != person_id("mei"))
+        .expect("another member")
+        .clone();
+    b.make_admin(garden.id, other.person);
+    let managers = members(&mut b, MemberQuery::holding(garden.id, "manage_workspace"));
+    assert_eq!(managers.total, 2);
+    assert!(managers.members.iter().any(|m| m.person == other.person));
+    let found = members(
+        &mut b,
+        MemberQuery {
+            query: other.username.clone(),
+            ..MemberQuery::holding(garden.id, "manage_workspace")
+        },
+    );
+    assert_eq!(found.total, 1);
+    let page = members(
+        &mut b,
+        MemberQuery {
+            limit: 1,
+            offset: 1,
+            ..MemberQuery::holding(garden.id, "manage_workspace")
+        },
+    );
+    assert_eq!((page.total, page.members.len()), (2, 1));
+
+    assert_eq!(
+        ask(
+            &mut b,
+            DirectoryCommand::FetchMembers(MemberQuery::holding(garden.id, "rule_everything")),
+            t
+        ),
+        refused(ErrorCode::Invalid, directory::UNKNOWN_CAPABILITY)
     );
 }

@@ -255,6 +255,7 @@ impl MockBackend {
                 quoted: Vec::new(),
                 updated: Vec::new(),
                 threads: Vec::new(),
+                saved: Vec::new(),
             };
             if cursor.open {
                 let after: Vec<ChatMessage> = self
@@ -285,6 +286,7 @@ impl MockBackend {
                     let both: Vec<ChatMessage> =
                         after.iter().chain(&delta.updated).cloned().collect();
                     delta.threads = self.summaries(&both);
+                    delta.saved = self.saved_among(&both);
                     delta.messages = self.with_send_keys(after);
                     delta.updated = self.with_send_keys(std::mem::take(&mut delta.updated));
                 }

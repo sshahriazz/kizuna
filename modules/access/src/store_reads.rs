@@ -1,10 +1,12 @@
 //! Roles as members read them (slice 7.4; docs/03 §5.3): a workspace's
 //! roles (the `@` picker, later Settings → Roles), who holds which (the
-//! member list and picker), and which roles a message may mention (decided
-//! by the app with the channel's `mention_everyone`).
+//! member list and picker), who holds a capability (the member list's
+//! filter: Transfer ownership's finder), and which roles a message may
+//! mention (decided by the app with the channel's `mention_everyone`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
+use kizuna_contract_authz::Capability;
 use uuid::Uuid;
 
 use super::{Held, Store};
@@ -33,7 +35,78 @@ pub struct RoleRow {
     pub mentionable: bool,
 }
 
+/// Who holds a capability in a workspace now, by its grants (besides
+/// its owner, who holds every one: directory's fact, the caller's to
+/// add): as the schema's permission reads it, `grant & active_member -
+/// timed_out`, active membership left to the caller (who lists members).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Holders {
+    /// The base role is granted it: every member.
+    pub everyone: bool,
+    /// Granted it directly, or through a role they hold now.
+    pub people: HashSet<Uuid>,
+    /// Timed out now: they hold no capability until it ends.
+    pub timed_out: HashSet<Uuid>,
+}
+
+impl Holders {
+    /// Whether member `who` (not the owner) holds it.
+    #[must_use]
+    pub fn holds(&self, who: Uuid) -> bool {
+        (self.everyone || self.people.contains(&who)) && !self.timed_out.contains(&who)
+    }
+}
+
 impl Store {
+    /// Who holds `capability` in `workspace` now by its grants in force:
+    /// people granted it, holders (not ended) of a role granted it, or
+    /// everyone when the base role is; less those timed out. One query
+    /// (the grants' primary key, `member_roles_by_role`, the timeouts'
+    /// key); the owner is the caller's.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn holders(&self, workspace: Uuid, capability: Capability) -> Result<Holders, Error> {
+        let rows = sqlx::query!(
+            r#"WITH g AS (
+                 SELECT subject_kind, subject_id FROM access.workspace_grants
+                 WHERE workspace_id = $1 AND capability = $2
+                   AND (until IS NULL OR until > now())
+               )
+               SELECT 0::int2 AS "kind!", NULL::uuid AS who
+               FROM g JOIN access.roles r ON r.id = g.subject_id
+               WHERE g.subject_kind = 0 AND r.is_base AND r.workspace_id = $1
+               UNION ALL
+               SELECT 1::int2, g.subject_id FROM g WHERE g.subject_kind = 1
+               UNION ALL
+               SELECT 1::int2, m.principal_id
+               FROM g JOIN access.member_roles m ON m.role_id = g.subject_id
+               WHERE g.subject_kind = 0 AND m.workspace_id = $1
+                 AND (m.until IS NULL OR m.until > now())
+               UNION ALL
+               SELECT 2::int2, principal_id FROM access.timeouts
+               WHERE workspace_id = $1 AND during @> now()"#,
+            workspace,
+            capability.name()
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        let mut holders = Holders::default();
+        for r in rows {
+            match (r.kind, r.who) {
+                (0, _) => holders.everyone = true,
+                (1, Some(who)) => {
+                    holders.people.insert(who);
+                }
+                (2, Some(who)) => {
+                    holders.timed_out.insert(who);
+                }
+                _ => {}
+            }
+        }
+        Ok(holders)
+    }
+
     /// `workspace`'s roles, most senior first (the base role, at 0,
     /// last); ties by id. One query on `roles_by_ws`.
     ///

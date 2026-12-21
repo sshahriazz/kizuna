@@ -32,6 +32,10 @@ pub struct MemberPages {
     pub workspace: WorkspaceId,
     /// What was typed (trimmed); empty: everyone.
     pub query: String,
+    /// Only those who hold this workspace capability ([`MemberPages::holding`]:
+    /// Transfer ownership's finder asks for `manage_workspace`); empty:
+    /// everyone.
+    pub capability: String,
     /// The members so far (each once), with the groups and the total of the latest page.
     page: MemberPage,
     /// The page on its way, if any.
@@ -49,10 +53,22 @@ impl MemberPages {
         Self {
             workspace,
             query: query.trim().to_owned(),
+            capability: String::new(),
             page: MemberPage::default(),
             asking: None,
             loaded: false,
             failed: false,
+        }
+    }
+
+    /// The same, only those who hold `capability` (one of the contract's
+    /// capabilities; the server answers with them alone, paged and
+    /// searched as ever).
+    #[must_use]
+    pub fn holding(self, capability: &str) -> Self {
+        Self {
+            capability: capability.to_owned(),
+            ..self
         }
     }
 
@@ -96,6 +112,7 @@ impl MemberPages {
             limit: PAGE,
             people: Vec::new(),
             by_group: true,
+            capability: self.capability.clone(),
         })
     }
 

@@ -14,6 +14,11 @@
 //!   typeahead moves to the people search index (docs/03 §9).
 //! - **Some members by id** (3.4: a profile card's role): the same, among
 //!   the people named only.
+//! - **Those who hold a capability** (Transfer ownership's finder: who
+//!   may manage the workspace): access gives who holds it by its grants,
+//!   less those timed out (one statement, alongside directory's), and
+//!   the owner, who holds every one, is added; the rest is the same, so
+//!   the query, paging, total and groups count only them.
 //! - **The member list** (4.3, `by_group`): access also gives each
 //!   member's most senior hoisted role (one statement, alongside
 //!   directory's), the gateway how the asker sees each one, and identity
@@ -25,26 +30,29 @@
 use std::collections::{HashMap, HashSet};
 
 use kizuna_contract_access as roles;
+use kizuna_contract_authz::Capability;
 use kizuna_contract_directory as directory;
 use uuid::Uuid;
 
 use super::{Error, MALFORMED, Workspaces, unavailable};
 
 impl Workspaces {
-    /// `workspace` from the wire, if `principal` is an active member of it.
+    /// `workspace` from the wire, with its owner, if `principal` is an
+    /// active member of it.
     async fn member_of(
         &self,
         principal: Uuid,
         raw: &[u8],
         refused: &'static str,
-    ) -> Result<Uuid, Error> {
+    ) -> Result<(Uuid, Uuid), Error> {
         let workspace = Uuid::from_slice(raw).map_err(|_| Error::Invalid(MALFORMED.into()))?;
-        self.directory
+        let view = self
+            .directory
             .membership(workspace, principal)
             .await
             .map_err(unavailable)?
             .ok_or(Error::Forbidden(refused))?;
-        Ok(workspace)
+        Ok((workspace, view.owner_id))
     }
 
     /// [`Workspaces::fetch_members_seen`] with everyone offline (the tests
@@ -68,8 +76,9 @@ impl Workspaces {
     /// gateway).
     ///
     /// # Errors
-    /// `Invalid` for a malformed id or a query that's too long;
-    /// `Forbidden` (`NOT_A_MEMBER`); `Unavailable` when a module fails.
+    /// `Invalid` for a malformed id, a query that's too long or an
+    /// unknown capability (`UNKNOWN_CAPABILITY`); `Forbidden`
+    /// (`NOT_A_MEMBER`); `Unavailable` when a module fails.
     pub async fn fetch_members_seen(
         &self,
         principal: Uuid,
@@ -84,7 +93,15 @@ impl Workspaces {
             0 => directory::MEMBERS_PAGE_DEFAULT,
             n => n.min(directory::MEMBERS_PAGE_MAX),
         };
-        let workspace = self
+        let capability = if asked.capability.is_empty() {
+            None
+        } else {
+            Some(
+                Capability::from_name(&asked.capability)
+                    .ok_or_else(|| Error::Invalid(directory::UNKNOWN_CAPABILITY.into()))?,
+            )
+        };
+        let (workspace, owner) = self
             .member_of(principal, &asked.workspace_id, directory::NOT_A_MEMBER)
             .await?;
         let only = if asked.principal_ids.is_empty() {
@@ -101,12 +118,24 @@ impl Workspaces {
                     .collect::<Result<HashSet<Uuid>, Error>>()?,
             )
         };
-        let (rows, hoisted) = tokio::try_join!(
+        let (rows, holders, hoisted) = tokio::try_join!(
             async {
                 self.directory
                     .member_rows(workspace)
                     .await
                     .map_err(unavailable)
+            },
+            async {
+                match capability {
+                    Some(c) => self
+                        .access
+                        .store()
+                        .holders(workspace, c)
+                        .await
+                        .map(Some)
+                        .map_err(unavailable),
+                    None => Ok(None),
+                }
             },
             async {
                 if asked.by_group {
@@ -123,6 +152,11 @@ impl Workspaces {
         let mut ids: Vec<Uuid> = rows.iter().map(|r| r.principal_id).collect();
         if let Some(only) = &only {
             ids.retain(|id| only.contains(id));
+        }
+        // Those who hold the capability asked for: the owner holds every
+        // one.
+        if let Some(holders) = &holders {
+            ids.retain(|id| *id == owner || holders.holds(*id));
         }
         let groups = asked.by_group.then(|| Groups::new(&hoisted, &ids));
         let seen = groups.as_ref().map(|_| presence(&ids));
@@ -157,8 +191,8 @@ impl Workspaces {
                 kizuna_module_access::Resource::Workspace(workspace),
             )
             .await;
-        let times_out = d.can(kizuna_contract_authz::Capability::TimeoutMembers);
-        let agreements = if times_out || d.can(kizuna_contract_authz::Capability::KickMembers) {
+        let times_out = d.can(Capability::TimeoutMembers);
+        let agreements = if times_out || d.can(Capability::KickMembers) {
             self.access
                 .store()
                 .agreements(workspace, &page)
@@ -313,3 +347,7 @@ pub(super) mod members_tests;
 #[cfg(test)]
 #[path = "members_groups_tests.rs"]
 mod members_groups_tests;
+
+#[cfg(test)]
+#[path = "members_holding_tests.rs"]
+mod members_holding_tests;

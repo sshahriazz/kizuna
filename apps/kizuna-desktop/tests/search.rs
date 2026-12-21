@@ -54,6 +54,7 @@ fn page(messages: Vec<ChatMessage>, more_before: bool) -> History {
         last_seq,
         quoted: Vec::new(),
         threads: Vec::new(),
+        saved: Vec::new(),
     }
 }
 

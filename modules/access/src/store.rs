@@ -41,7 +41,7 @@ mod held;
 pub use held::HeldRow;
 #[path = "store_reads.rs"]
 mod reads;
-pub use reads::{MentionRole, RoleRow};
+pub use reads::{Holders, MentionRole, RoleRow};
 #[path = "store_roles.rs"]
 mod roles;
 pub use roles::{GrantRow, Held, RoleEdit, RolesSet};

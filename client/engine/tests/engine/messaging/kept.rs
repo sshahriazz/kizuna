@@ -214,3 +214,54 @@ fn typing_waits_for_nobody_offline() {
     );
     assert!(script.take_sent().is_empty());
 }
+
+/// G37: a page of history says which of its messages you saved, done ones
+/// too ([`Topic::Saved`]), so the message menu can offer "Remove from
+/// saved" instead of reopening a done one; another device's save keeps it.
+#[test]
+fn a_page_marks_the_messages_you_saved() {
+    let (mut e, script) = signed_in();
+    let general = ch("general");
+    e.handle(Intent::OpenChannel { channel: general }, at(1));
+    e.poll(at(1));
+    let page = script
+        .take_sent()
+        .into_iter()
+        .find_map(|(id, c)| {
+            matches!(c, Command::Messaging(MessagingCommand::FetchHistory { .. })).then_some(id)
+        })
+        .expect("a page asked for");
+    let done = kizuna_client_core::backend::SavedItem {
+        channel: general,
+        message: id("general-2"),
+        remind_at_ms: None,
+        reminded_at_ms: None,
+        done_at_ms: Some(5),
+        saved_at_ms: 4,
+    };
+    let history = History {
+        messages: (1..=3).map(|seq| message("general", seq, ada())).collect(),
+        last_seq: 3,
+        saved: vec![done.clone()],
+        ..History::default()
+    };
+    script.say(Event::Reply(page, answer(MessagingReply::History(history))));
+    assert!(e.poll(at(2)).topics.contains(&Topic::Saved));
+    assert_eq!(e.saved().mark(id("general-2")), Some(&done));
+    assert!(e.saved().mark(id("general-1")).is_none());
+
+    // Saved on another device.
+    script.say(Event::Pushed(Push::SavedUpdated(
+        kizuna_client_core::backend::SavedUpdate {
+            item: kizuna_client_core::backend::SavedItem {
+                message: id("general-1"),
+                done_at_ms: None,
+                ..done
+            },
+            removed: false,
+            reminder: false,
+        },
+    )));
+    assert!(e.poll(at(3)).topics.contains(&Topic::Saved));
+    assert!(e.saved().mark(id("general-1")).is_some());
+}

@@ -69,6 +69,7 @@ fn answer_history(
         last_seq,
         quoted: Vec::new(),
         threads: Vec::new(),
+        saved: Vec::new(),
     };
     server.say(Event::Reply(
         asked,
@@ -284,6 +285,7 @@ fn a_jump_called_off_by_leaving_keeps_the_window_when_its_page_comes(cx: &mut Te
         last_seq: 50,
         quoted: Vec::new(),
         threads: Vec::new(),
+        saved: Vec::new(),
     };
     server.say(Event::Reply(
         around,

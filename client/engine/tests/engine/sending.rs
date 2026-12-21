@@ -323,6 +323,7 @@ fn older_pages_load_on_asking_and_only_when_there_are_some() {
         last_seq: 6,
         quoted: Vec::new(),
         threads: Vec::new(),
+        saved: Vec::new(),
     };
     script.say(Event::Reply(
         latest,

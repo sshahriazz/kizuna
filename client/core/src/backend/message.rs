@@ -3,7 +3,7 @@
 
 use super::body::Body;
 use super::media::MediaFile;
-use super::messaging::{LinkCard, ReactionCount, ThreadSummary};
+use super::messaging::{LinkCard, ReactionCount, SavedItem, ThreadSummary};
 use super::{ChannelId, CustomStatus, IdempotencyKey, MessageId, PersonId, RoleId, WorkspaceId};
 
 /// A page of a channel's messages
@@ -24,6 +24,9 @@ pub struct History {
     /// The summaries of the threads under this page's messages (9.3), each
     /// once.
     pub threads: Vec<ThreadSummary>,
+    /// Which of `messages` you saved for later (7.5), done ones too, each
+    /// once: one of them not here isn't saved (G37).
+    pub saved: Vec<SavedItem>,
 }
 
 /// What a message says.

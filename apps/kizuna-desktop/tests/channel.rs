@@ -148,6 +148,7 @@ fn history() -> History {
             recent_authors: vec![mateo, lars],
             last_message_seq: 4,
         }],
+        saved: Vec::new(),
     }
 }
 
@@ -314,8 +315,7 @@ fn long_history() -> History {
         more_before: false,
         more_after: false,
         last_seq: 360,
-        quoted: Vec::new(),
-        threads: Vec::new(),
+        ..History::default()
     }
 }
 
@@ -381,8 +381,7 @@ fn page_below(below: u64) -> History {
         more_before: first > 1,
         more_after: false,
         last_seq: 10_000,
-        quoted: Vec::new(),
-        threads: Vec::new(),
+        ..History::default()
     }
 }
 

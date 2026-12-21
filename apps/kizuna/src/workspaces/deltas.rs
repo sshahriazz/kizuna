@@ -12,8 +12,9 @@
 //!   changed (7.3, `ChannelDelta.updated`, the reader's own marked; a
 //!   message that got a thread, 9.3), the reader's own messages with the
 //!   keys their sends went with (O7, [`super::sent_keys`]), their
-//!   threads' summaries (`ChannelDelta.threads`), or `reload` when the
-//!   event log can't cover the gap.
+//!   threads' summaries (`ChannelDelta.threads`), which of them the
+//!   reader saved (7.5, `ChannelDelta.saved`; one read for every
+//!   channel), or `reload` when the event log can't cover the gap.
 //! - **Bounds:** at most `DELTAS_CURSORS_MAX` cursors, of which at most
 //!   `SUBSCRIBE_MAX` open, and at most `HISTORY_PAGE_MAX` messages per
 //!   channel: one reply never holds more than an open page per open
@@ -114,16 +115,24 @@ impl Workspaces {
         }
         let (mut opened, quoted) = self.open_with_quoted(stored).await?;
         self.mark_own(principal, &mut opened).await?;
-        // Their threads' summaries (9.3), one read for every channel.
-        let summaries = self
-            .summaries_of(&opened.iter().collect::<Vec<_>>())
-            .await?;
+        // Their threads' summaries (9.3), and which of them the reader
+        // saved (7.5): one read each for every channel, together.
+        let shown: Vec<&contract::ChatMessage> = opened.iter().collect();
+        let (summaries, saved) = tokio::try_join!(
+            self.summaries_of(&shown),
+            self.saved_marks(principal, &shown)
+        )?;
         let mut opened = opened.into_iter();
         for (out, (new, updated)) in channels.iter_mut().zip(counts) {
             out.messages = opened.by_ref().take(new).collect();
             out.updated = opened.by_ref().take(updated).collect();
             let channel = out.head.as_ref().map(|h| h.channel_id.clone());
             out.threads = summaries
+                .iter()
+                .filter(|s| Some(&s.channel_id) == channel.as_ref())
+                .cloned()
+                .collect();
+            out.saved = saved
                 .iter()
                 .filter(|s| Some(&s.channel_id) == channel.as_ref())
                 .cloned()

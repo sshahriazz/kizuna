@@ -14,8 +14,12 @@
 // A reminder is a durable job: it goes off at remind_at even if the server
 // restarted meanwhile, once, and then SavedItem.reminded_at_ms is set and
 // SavedUpdated.reminder is true. Changing the time or unsaving takes the
-// old reminder back. Unsaving what isn't saved changes nothing. Ids are
-// UUIDs as 16 bytes.
+// old reminder back. Unsaving what isn't saved changes nothing. Saving
+// sets the reminder and the done mark as asked (saving a done one again
+// with done false reopens it): an app knows what a message's are from
+// History.saved and ChannelDelta.saved (the reader's own, for the
+// messages it carries) and keeps them with SavedUpdated. Ids are UUIDs as
+// 16 bytes.
 syntax = "proto3";
 
 package kizuna.messaging.v1;
@@ -34,17 +38,8 @@ message SetSaved {
   bool done = 5;
 }
 
-message SavedItem {
-  bytes channel_id = 1;
-  bytes message_id = 2;
-  // 0: no reminder.
-  int64 remind_at_ms = 3;
-  // When the reminder went off (0: not yet, or none).
-  int64 reminded_at_ms = 4;
-  // When it was marked done (0: not done).
-  int64 done_at_ms = 5;
-  int64 saved_at_ms = 6;
-}
+// SavedItem, one saved message, is in messages.proto: a page of history
+// carries the reader's (History.saved, ChannelDelta.saved).
 
 message SavedUpdated {
   SavedItem item = 1;

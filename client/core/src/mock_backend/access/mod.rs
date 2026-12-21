@@ -359,9 +359,15 @@ impl MockBackend {
         self.access.roles.get(&workspace).map_or(&[], Vec::as_slice)
     }
 
+    /// `w`'s roles made the first time, so its grants are there to read
+    /// (`directory.fetch_members`' capability filter).
+    pub(super) fn ready_grants(&mut self, w: &Workspace) {
+        self.access.ensure(&mut self.rng, w);
+    }
+
     /// Whether `person` may `capability` in `w`: the owner anything; other
     /// members what they or their roles are granted, unless timed out.
-    fn can(&self, w: &Workspace, person: PersonId, capability: &str) -> bool {
+    pub(super) fn can(&self, w: &Workspace, person: PersonId, capability: &str) -> bool {
         if w.owner_id == person {
             return true;
         }

@@ -82,6 +82,7 @@ impl Channel {
             last_seq: len,
             quoted: Vec::new(),
             threads: Vec::new(),
+            saved: Vec::new(),
         }))
     }
 }

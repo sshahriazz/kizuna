@@ -210,7 +210,7 @@ fn when(ms: i64) -> Option<i64> {
     (ms != 0).then_some(ms)
 }
 
-fn saved_item(i: saved::SavedItem) -> Result<SavedItem, IdError> {
+pub(super) fn saved_item(i: saved::SavedItem) -> Result<SavedItem, IdError> {
     Ok(SavedItem {
         channel: id(&i.channel_id)?,
         message: id(&i.message_id)?,

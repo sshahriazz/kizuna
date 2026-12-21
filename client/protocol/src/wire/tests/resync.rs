@@ -62,6 +62,12 @@ fn resync_threads_and_link_cards() {
                 head: Some(head),
                 messages: vec![said(7)],
                 threads: vec![summary.clone()],
+                saved: vec![messaging::SavedItem {
+                    channel_id: GENERAL.to_vec(),
+                    message_id: MESSAGE.to_vec(),
+                    saved_at_ms: 1_800,
+                    ..messaging::SavedItem::default()
+                }],
                 ..messaging::ChannelDelta::default()
             },
             // Without its head: nothing to place it by.
@@ -92,6 +98,15 @@ fn resync_threads_and_link_cards() {
     );
     assert_eq!(delta.messages, [kept(7)]);
     assert_eq!(delta.threads, std::slice::from_ref(&kept_summary));
+    assert_eq!(
+        delta
+            .saved
+            .iter()
+            .map(|s| (s.message, s.done_at_ms))
+            .collect::<Vec<_>>(),
+        [(id(&MESSAGE), None)],
+        "G37: you saved it, not done"
+    );
 
     let updated = threads::ThreadUpdated {
         summary: Some(summary),

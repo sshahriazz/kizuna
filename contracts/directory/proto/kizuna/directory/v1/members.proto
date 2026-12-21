@@ -2,7 +2,9 @@
 // workspace, with their names and roles, found by name. One query for the
 // `@` picker (7.4) and, as their slices extend it, the member list (4.3:
 // role groups and their totals), the DM picker (9.1), the channel access
-// pickers (10.2: who can see a private channel) and search's From filter.
+// pickers (10.2: who can see a private channel), search's From filter and
+// Transfer ownership's finder (those who may manage the workspace:
+// FetchMembers.capability).
 // The member list's groups (4.3) are hoisted roles; the owner, a person,
 // is Workspace.owner_id.
 //
@@ -52,6 +54,14 @@ message FetchMembers {
   // people between pages: a list keeps the rows it has by id and moves
   // them on identity.presence_changed.
   bool by_group = 6;
+  // Only members who hold this workspace capability now (a contracts/authz
+  // Capability name, e.g. `manage_workspace`: Transfer ownership's finder):
+  // the owner, and those granted it directly or through a role they hold
+  // (the base role's grant is everyone's), not timed out; as SpiceDB's
+  // permission of that name reads it. With the query, paging, ids and
+  // groups as ever: total and the groups count only them. Empty: everyone;
+  // another name is INVALID (UNKNOWN_CAPABILITY).
+  string capability = 7;
 }
 
 message Members {

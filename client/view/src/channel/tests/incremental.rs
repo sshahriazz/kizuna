@@ -68,6 +68,7 @@ fn far_from_the_newest_arrivals_are_counted_not_shown() {
         more_after: true,
         quoted: Vec::new(),
         threads: Vec::new(),
+        saved: Vec::new(),
     };
     chat.reply(page, Ok(Reply::Messaging(MessagingReply::History(history))));
     chat.refresh();

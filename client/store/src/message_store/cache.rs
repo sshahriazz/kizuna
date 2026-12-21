@@ -64,6 +64,7 @@ impl Messages {
             messages: page,
             quoted,
             threads,
+            saved: Vec::new(),
         })
     }
 

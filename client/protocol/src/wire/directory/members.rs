@@ -41,6 +41,7 @@ pub(super) fn fetch(query: &MemberQuery) -> Request {
             limit: query.limit,
             principal_ids: to_wire(&query.people),
             by_group: query.by_group,
+            capability: query.capability.clone(),
         },
     )
 }

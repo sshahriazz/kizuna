@@ -244,6 +244,39 @@ impl Workspaces {
         }))
     }
 
+    /// Which of `messages` (a page of history, a resync's) `principal`
+    /// saved, done ones too, each once: `History.saved` and
+    /// `ChannelDelta.saved`. One read, none for an empty page.
+    ///
+    /// # Errors
+    /// `Unavailable` when messaging fails.
+    pub(super) async fn saved_marks(
+        &self,
+        principal: Uuid,
+        messages: &[&contract::ChatMessage],
+    ) -> Result<Vec<s::SavedItem>, Error> {
+        let mut wanted: Vec<(Uuid, Uuid)> = messages
+            .iter()
+            .filter(|m| !m.deleted)
+            .filter_map(|m| {
+                Some((
+                    Uuid::from_slice(&m.channel_id).ok()?,
+                    Uuid::from_slice(&m.id).ok()?,
+                ))
+            })
+            .collect();
+        wanted.sort_unstable();
+        wanted.dedup();
+        Ok(self
+            .messaging
+            .saved_among(principal, &wanted)
+            .await
+            .map_err(unavailable)?
+            .iter()
+            .map(item_of)
+            .collect())
+    }
+
     /// `principal`'s saved messages, open or done, newest first, each with
     /// its message opened; only those in channels they still see.
     ///
