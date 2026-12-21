@@ -52,8 +52,12 @@ impl Component for Tag {
         let toned = TONED.map(|(tone, label)| tag(format!("tag-{label}"), label).tone(tone));
         let forum = [("🐛", "Bug"), ("💡", "Idea"), ("📣", "Announcement")]
             .map(|(emoji, label)| tag(format!("tag-forum-{label}"), label).emoji(emoji));
-        let roles = [(Some(0x00e0_5a47), "Admin"), (Some(0x003b_82f6), "Moderator"), (None, "Member")]
-            .map(|(colour, label)| tag(format!("tag-role-{label}"), label).role(colour));
+        let roles = [
+            (Some(0x00e0_5a47), "Admin"),
+            (Some(0x003b_82f6), "Moderator"),
+            (None, "Member"),
+        ]
+        .map(|(colour, label)| tag(format!("tag-role-{label}"), label).role(colour));
         // A selected row: the neutral tag drops its fill, a toned one keeps its own.
         let selected = div()
             .flex()

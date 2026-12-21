@@ -60,7 +60,10 @@ fn revoking_an_invite_waits_in_its_alert(cx: &mut TestAppContext) {
     press("Revoke invite", cx);
     let revoke: Pick = |c| matches!(c, Command::Directory(DirectoryCommand::RevokeInvite { .. }));
     assert!(server.sent(revoke).is_some());
-    assert!(outline(cx).contains("Revoke invite ABCD-EFGH-JKMN?"), "waits");
+    assert!(
+        outline(cx).contains("Revoke invite ABCD-EFGH-JKMN?"),
+        "waits"
+    );
     let revoked = Invite {
         revoked: true,
         ..invite
@@ -301,7 +304,9 @@ fn approve_and_reject_wait_for_their_answer(cx: &mut TestAppContext) {
         .find(|n| n.role == "Group" && n.focused)
         .unwrap_or_else(|| panic!("{:?}\n{}", tree.focused, tree.root.outline()));
     assert!(
-        next.label.as_deref().is_some_and(|l| l.contains("h2 says hi")),
+        next.label
+            .as_deref()
+            .is_some_and(|l| l.contains("h2 says hi")),
         "{:?}\n{}",
         next.label,
         tree.root.outline()

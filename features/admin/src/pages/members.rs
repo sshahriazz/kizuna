@@ -159,7 +159,11 @@ impl MembersPage {
         if let Some((_, person, said)) = self.removing.take_if(|(sent, ..)| *sent == id) {
             // Gone from the workspace: off the list in place (its place and the rest kept),
             // said, and the member after them chosen, focus on the list (v1).
-            let at = self.finder.members().iter().position(|m| m.person == person);
+            let at = self
+                .finder
+                .members()
+                .iter()
+                .position(|m| m.person == person);
             if ok && self.finder.left(person) {
                 let members = self.finder.members();
                 let next = at

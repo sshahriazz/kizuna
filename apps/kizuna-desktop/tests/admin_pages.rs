@@ -149,11 +149,7 @@ fn a_role_dragged_above_another_reorders_the_hierarchy(cx: &mut TestAppContext) 
     };
     assert_eq!(order, [id("Moderator"), id("Admin")]);
     // The hint says how else to move one.
-    assert!(
-        outline(cx).contains("press ⌥⇧↑ / ⌥⇧↓"),
-        "{}",
-        outline(cx)
-    );
+    assert!(outline(cx).contains("press ⌥⇧↑ / ⌥⇧↓"), "{}", outline(cx));
 }
 
 #[gpui::test]
@@ -214,11 +210,7 @@ fn an_invite_is_made_on_the_page_and_its_link_is_ready_to_copy(cx: &mut TestAppC
         cx,
     );
     // None yet: the empty state offers Create invite.
-    assert!(
-        outline(cx).contains("No invites"),
-        "{}",
-        outline(cx)
-    );
+    assert!(outline(cx).contains("No invites"), "{}", outline(cx));
     press("Create invite", cx);
     let shown = outline(cx);
     assert!(shown.contains("New invite"), "{shown}");

@@ -22,15 +22,17 @@ use kizuna_ui_kit::menu::{self, Menu, MenuEntry, item};
 use kizuna_ui_kit::overlay::Kind;
 use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::scroll::scroll_area;
-use kizuna_ui_kit::text_editor::MoveDown;
-use kizuna_ui_kit::{SelectFirst, SelectLast, SelectNext, SelectPageDown, SelectPageUp, SelectPrev};
 use kizuna_ui_kit::status::{SkeletonShape, empty_state, inline_error, screen_error, skeleton};
+use kizuna_ui_kit::text_editor::MoveDown;
 use kizuna_ui_kit::theme::Tone;
 use kizuna_ui_kit::toolbar::action_bar;
+use kizuna_ui_kit::{
+    SelectFirst, SelectLast, SelectNext, SelectPageDown, SelectPageUp, SelectPrev,
+};
 
 use super::members::{ACTIONS, MembersPage};
-use super::members_keys::Move;
 use super::members_ask::Sanction;
+use super::members_keys::Move;
 use crate::names::MEMBERS_VIEW;
 
 /// Adds why `may` says no to `b`.
@@ -387,7 +389,7 @@ impl Render for MembersPage {
             .child(
                 // ↓ in the search goes into the list.
                 div()
-                    .on_action(cx.listener(|p, _: &MoveDown, window, cx| p.into_list(window, cx)))
+                    .on_action(cx.listener(|p, _: &MoveDown, window, cx| p.enter_list(window, cx)))
                     .child(FormField::text("members-find", &self.finder.field)),
             )
             .child(list);

@@ -10,6 +10,13 @@ pub fn hsla(hex: Hex) -> Hsla {
     rgba(hex).into()
 }
 
+/// A colour a person chose and the server stores as `0xRRGGBB` (a role's), opaque: the top
+/// byte is ignored.
+#[must_use]
+pub fn stored(rrggbb: u32) -> Hsla {
+    rgba(((rrggbb & 0x00ff_ffff) << 8) | 0xff).into()
+}
+
 /// `layer` composited over `below` (source-over, straight alpha, through RGB), as a state
 /// layer is laid over a fill (`press`). Unlike [`crate::contrast::composite`] (8-bit, onto an
 /// opaque surface, for contrast checks) the surface below may be translucent or absent. Over

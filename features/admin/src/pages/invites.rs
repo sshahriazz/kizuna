@@ -269,7 +269,8 @@ impl InvitesPage {
                 let rows = model.rows.len();
                 // After the frame, the rows and their count together: nothing may change while
                 // it draws (a row past the new count would have no words).
-                let (later, shown, now) = (table.clone(), Rc::clone(&self.shown), model.rows.clone());
+                let (later, shown, now) =
+                    (table.clone(), Rc::clone(&self.shown), model.rows.clone());
                 cx.defer(move |cx| {
                     shown.borrow_mut().clone_from(&now);
                     later.update(cx, |t, cx| {

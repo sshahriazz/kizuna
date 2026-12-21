@@ -59,7 +59,10 @@ fn the_icon_is_centred_and_the_label_isnt_drawn(cx: &mut TestAppContext) {
         "centred: {icon:?} in {row:?}"
     );
     let glyph = cx.update(|_, cx| cx.theme().size.icon_md);
-    assert!(icon.size.width <= glyph + px(0.5), "only the icon: {icon:?}");
+    assert!(
+        icon.size.width <= glyph + px(0.5),
+        "only the icon: {icon:?}"
+    );
 
     // A row without an icon keeps its label.
     assert!(cx.debug_bounds("rail-plain-icon").is_none());

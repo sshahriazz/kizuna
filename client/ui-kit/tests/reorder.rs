@@ -221,7 +221,11 @@ fn the_dropped_row_shows_the_drop_tint_and_it_settles(cx: &mut TestAppContext) {
     let shown = tinted(cx, 0, tint).expect("the drop tint shows");
     assert!(shown.a <= tint.a, "accent-subtle at most: {shown:?}");
     settle(cx);
-    assert_eq!(tinted(cx, 0, tint), None, "settled back to the resting fill");
+    assert_eq!(
+        tinted(cx, 0, tint),
+        None,
+        "settled back to the resting fill"
+    );
     // Still marked: it doesn't play again.
     frame(cx, 16);
     assert_eq!(tinted(cx, 0, tint), None, "plays once");

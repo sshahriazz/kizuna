@@ -175,7 +175,13 @@ impl DataTable {
     /// leaves (a revoked invite: the next one).
     pub fn focus_row(&mut self, row: usize, window: &mut Window, cx: &mut Context<Self>) {
         let column = self.cursor().column;
-        self.go(GridCursor { row: row + 1, column }, cx);
+        self.go(
+            GridCursor {
+                row: row + 1,
+                column,
+            },
+            cx,
+        );
         window.focus(&self.focus, cx);
     }
 

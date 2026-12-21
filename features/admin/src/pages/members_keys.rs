@@ -43,7 +43,7 @@ impl MembersPage {
     }
 
     /// ↓ in the search: focus goes to the chosen member (else the first), who is chosen.
-    pub(super) fn into_list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn enter_list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let model = self.feed.model();
         let Some(at) = model.selected.or((!model.rows.is_empty()).then_some(0)) else {
             return;

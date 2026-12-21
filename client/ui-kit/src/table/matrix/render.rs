@@ -17,8 +17,8 @@ use gpui::{
 };
 
 use super::{MatrixCursor, PermissionMatrix};
-use crate::choice::{choice_box, live_mark, mark_in_cell};
 use crate::badge::role_dot;
+use crate::choice::{choice_box, live_mark, mark_in_cell};
 use crate::icon::{Icon, IconColor, IconSize, icon};
 use crate::press::{self, Layers, Paint, Press};
 use crate::traits::{Clickable as _, Disableable as _, ToggleState, Toggleable as _};

@@ -123,7 +123,10 @@ fn a_compact_window_puts_the_label_above_its_field(cx: &mut TestAppContext) {
     let panel = bounds(cx, "panel");
     let text = bounds(cx, &format!("setting-text:{NAME}"));
     let end = bounds(cx, &format!("setting-end:{NAME}"));
-    assert!(end.top() >= text.bottom(), "the label above: {text:?} {end:?}");
+    assert!(
+        end.top() >= text.bottom(),
+        "the label above: {text:?} {end:?}"
+    );
     assert_eq!(end.left(), text.left(), "both start at the row's edge");
     assert!(
         end.size.width > panel.size.width / 2.,

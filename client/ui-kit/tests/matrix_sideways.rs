@@ -8,8 +8,8 @@
 use gpui::{
     AppContext as _, Context, Entity, Focusable as _, InteractiveElement as _, IntoElement,
     Modifiers, MouseButton, ParentElement as _, Render, ScrollDelta, ScrollEvent, ScrollHandle,
-    SharedString, StatefulInteractiveElement as _, Styled as _, TestAppContext,
-    VisualTestContext, Window, div, point, px, size,
+    SharedString, StatefulInteractiveElement as _, Styled as _, TestAppContext, VisualTestContext,
+    Window, div, point, px, size,
 };
 use kizuna_ui_kit::ActiveTheme as _;
 use kizuna_ui_kit::table::{MatrixRole, PermissionMatrix};
@@ -29,6 +29,7 @@ impl Render for Bench {
             .id("page")
             .size_full()
             .overflow_y_scroll()
+            .restrict_scroll_to_axis()
             .track_scroll(&self.page)
             .child(self.matrix.clone())
             .child(div().h(px(2000.)))
@@ -43,7 +44,11 @@ fn open(cx: &mut TestAppContext) -> (Entity<PermissionMatrix>, &mut VisualTestCo
 fn open_with(
     cx: &mut TestAppContext,
     count: usize,
-) -> (Entity<PermissionMatrix>, ScrollHandle, &mut VisualTestContext) {
+) -> (
+    Entity<PermissionMatrix>,
+    ScrollHandle,
+    &mut VisualTestContext,
+) {
     cx.update(|cx| kizuna_ui_kit::init(Preferences::default(), cx));
     let (bench, cx) = cx.add_window_view(|_, cx| {
         let permissions: Vec<SharedString> = vec![
@@ -122,7 +127,11 @@ fn an_up_and_down_wheel_scrolls_the_page_not_the_grid(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     let after = cx.debug_bounds("matrix-cell-1-0").expect("a cell");
-    assert_eq!(after.left(), moved.left(), "the grid didn't scroll sideways");
+    assert_eq!(
+        after.left(),
+        moved.left(),
+        "the grid didn't scroll sideways"
+    );
     assert!(
         page.offset().y < page_before,
         "the page scrolled: {:?}",
@@ -142,7 +151,10 @@ fn the_names_stay_put_while_the_roles_scroll(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("end");
     cx.run_until_parked();
     let first = cx.debug_bounds("matrix-cell-0-0").expect("the first cell");
-    assert!(first.left() < px(0.) + label, "scrolled under the names: {first:?}");
+    assert!(
+        first.left() < px(0.) + label,
+        "scrolled under the names: {first:?}"
+    );
     let still = cx.debug_bounds("matrix-names").expect("the names' column");
     assert_eq!(still, names, "the names didn't move");
 
@@ -157,7 +169,9 @@ fn the_names_stay_put_while_the_roles_scroll(cx: &mut TestAppContext) {
 #[gpui::test]
 fn with_nothing_to_scroll_the_last_row_keeps_its_bottom_edge(cx: &mut TestAppContext) {
     let (matrix, _, cx) = open_with(cx, 2);
-    let cell = cx.debug_bounds("matrix-cell-1-1").expect("the last row's cell");
+    let cell = cx
+        .debug_bounds("matrix-cell-1-1")
+        .expect("the last row's cell");
     let at = point(cell.center().x, cell.bottom() - px(3.));
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());

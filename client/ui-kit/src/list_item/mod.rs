@@ -53,8 +53,7 @@ mod section;
 mod style;
 
 use gpui::{
-    AnyElement, AnyView, ElementId, Entity, FocusHandle, IntoElement, Pixels, Role,
-    SharedString,
+    AnyElement, AnyView, ElementId, Entity, FocusHandle, IntoElement, Pixels, Role, SharedString,
 };
 
 pub use count::{CountFrame, CountMotion, CountRule};

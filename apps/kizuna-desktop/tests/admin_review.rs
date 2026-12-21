@@ -17,8 +17,8 @@ use kizuna_client_core::backend::{
 use kizuna_feature_admin::Page;
 use kizuna_session::{Command, DirectoryCommand, DirectoryReply, Event, Push, Reply, Session};
 use support::admin::{
-    Pick, answer, choose, fetch_roles, members_page, outline, press, role, roles, settings,
-    tab_to, tab_until,
+    Pick, answer, choose, fetch_roles, members_page, outline, press, role, roles, settings, tab_to,
+    tab_until,
 };
 use support::world::{id, shell_window};
 use support::{NOW_MS, activate, find, poke, snapshot};
@@ -68,16 +68,28 @@ fn the_members_keys_choose_a_member_and_enter_goes_to_their_roles(cx: &mut TestA
     // ↓ from the search: the first member, chosen, with the bar following.
     cx.simulate_keystrokes("down");
     cx.run_until_parked();
-    assert!(is_focused("ListItem", "@tom, Member", cx), "{}", outline(cx));
+    assert!(
+        is_focused("ListItem", "@tom, Member", cx),
+        "{}",
+        outline(cx)
+    );
     assert!(outline(cx).contains("@tom's roles"), "{}", outline(cx));
     cx.simulate_keystrokes("down");
     cx.run_until_parked();
-    assert!(is_focused("ListItem", "@ada, Member", cx), "{}", outline(cx));
+    assert!(
+        is_focused("ListItem", "@ada, Member", cx),
+        "{}",
+        outline(cx)
+    );
     assert!(outline(cx).contains("@ada's roles"), "{}", outline(cx));
     // A screenful down stops at the last.
     cx.simulate_keystrokes("pagedown");
     cx.run_until_parked();
-    assert!(is_focused("ListItem", "@kim, Member", cx), "{}", outline(cx));
+    assert!(
+        is_focused("ListItem", "@kim, Member", cx),
+        "{}",
+        outline(cx)
+    );
     assert!(outline(cx).contains("@kim's roles"), "{}", outline(cx));
     activate(cx, "enter");
     assert!(is_focused("Button", "@kim's roles", cx), "{}", focused(cx));
@@ -105,7 +117,11 @@ fn a_kick_or_a_ban_chooses_the_next_member_and_says_so(cx: &mut TestAppContext) 
         cx,
     );
     assert_eq!(said(&session, cx), "@tom was kicked.");
-    assert!(is_focused("ListItem", "@ada, Member", cx), "{}", focused(cx));
+    assert!(
+        is_focused("ListItem", "@ada, Member", cx),
+        "{}",
+        focused(cx)
+    );
     assert!(outline(cx).contains("@ada's roles"), "{}", outline(cx));
     // The last one banned: the one before it is chosen.
     choose("@kim, Member", cx);
@@ -131,7 +147,11 @@ fn a_kick_or_a_ban_chooses_the_next_member_and_says_so(cx: &mut TestAppContext) 
         cx,
     );
     assert_eq!(said(&session, cx), "@kim was banned.");
-    assert!(is_focused("ListItem", "@ada, Member", cx), "{}", focused(cx));
+    assert!(
+        is_focused("ListItem", "@ada, Member", cx),
+        "{}",
+        focused(cx)
+    );
 }
 
 #[gpui::test]
@@ -169,7 +189,11 @@ fn option_shift_arrows_move_a_role_and_focus_follows_it(cx: &mut TestAppContext)
     poke(&session, cx);
     // Moderator is now first, and focus stayed on it: ↓ goes to Admin.
     let shown = outline(cx);
-    let at = |name: &str| shown.find(&format!("ListItem \"{name}, 1 member\"")).unwrap();
+    let at = |name: &str| {
+        shown
+            .find(&format!("ListItem \"{name}, 1 member\""))
+            .unwrap()
+    };
     assert!(at("Moderator") < at("Admin"), "{shown}");
     assert!(focused(cx).contains("Moderator"), "{}", focused(cx));
     cx.simulate_keystrokes("down");
@@ -217,11 +241,22 @@ fn revoking_says_so_and_focus_goes_to_the_next_invite_or_create(cx: &mut TestApp
         cx,
     );
     assert_eq!(said(&session, cx), "Invite ABCD-EFGH-JKMN revoked.");
-    answer(&server, &session, fetch_invites, invites(&["PQRSTVWXYZ23"]), cx);
+    answer(
+        &server,
+        &session,
+        fetch_invites,
+        invites(&["PQRSTVWXYZ23"]),
+        cx,
+    );
     let tree = snapshot(cx);
     let grid = find(&tree, "Grid", |l| l == "Invites").expect("the grid");
     let inside = grid.walk().into_iter().any(|(_, n)| n.focused);
-    assert!(grid.focused || inside, "{:?}\n{}", tree.focused, tree.root.outline());
+    assert!(
+        grid.focused || inside,
+        "{:?}\n{}",
+        tree.focused,
+        tree.root.outline()
+    );
     // The last one: focus goes to Create invite.
     revoke_first("PQRS-TVWX-YZ23", cx);
     let mut gone = invite("PQRSTVWXYZ23");
@@ -268,7 +303,13 @@ fn a_new_link_goes_when_the_form_opens_or_the_list_drops_it(cx: &mut TestAppCont
     assert!(is_focused("Button", "Create invite", cx), "{}", focused(cx));
     // Opening the form again puts the last link away.
     make("PQRSTVWXYZ23", cx);
-    answer(&server, &session, fetch_invites, invites(&["PQRSTVWXYZ23"]), cx);
+    answer(
+        &server,
+        &session,
+        fetch_invites,
+        invites(&["PQRSTVWXYZ23"]),
+        cx,
+    );
     assert!(outline(cx).contains("is ready"), "kept while listed");
     press("Create invite", cx);
     assert!(!outline(cx).contains("is ready"), "{}", outline(cx));
