@@ -4,9 +4,13 @@
 //! padded `space-3` × `space-4` and at least `size-control` tall inside; rows in a panel are
 //! split by `line-divider` rules in `border-subtle` ([`panel().rows()`](crate::card::panel)).
 //!
-//! - **Label column** ([`SettingRow::columns`]): in medium and wide windows the text takes the
-//!   label column (§5) and the control follows, up to `size-field-max` wide.
-//! - **Compact windows**: the control drops under the text.
+//! - **Label column** ([`SettingRow::columns`], and always for a text field): the text takes
+//!   the label column (§5), `size-label-column-medium` growing to `size-label-column` as the
+//!   row has room, and the control follows, up to `size-field-max` wide.
+//! - **Narrow rows**: the row reads its own width, never the window's: when the text and the
+//!   control don't fit side by side (a field narrower than `size-label-column`, a select past
+//!   the row's end) the control drops under the text. In a compact window a dropped field
+//!   takes the whole line.
 //! - **Locked** ([`SettingRow::locked`]): a policy or a role decides it. The row disables its
 //!   control itself ([`SettingRow::control`] takes only controls that can be disabled; a text
 //!   field, [`SettingRow::field`], must already be, which debug builds assert), then adds
@@ -125,9 +129,12 @@ impl RenderOnce for SettingRow {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = Arc::clone(cx.theme());
         let (s, size, t) = (&theme.space, &theme.size, &theme.text);
-        let class = WindowClass::of(window, cx).width;
+        let compact = WindowClass::of(window, cx).width == SizeClass::Compact;
         let description = self.description();
         let locked = self.locked;
+        // A text field always takes the label-column layout (§5): it has no width of its own
+        // to sit at the row's end with.
+        let columns = self.columns || matches!(self.control, Some(Control::Field(_)));
         let control = self.control.map(|control| match control {
             Control::Plain(make) => make(locked),
             Control::Field(field) => {
@@ -139,7 +146,9 @@ impl RenderOnce for SettingRow {
                 field.into_any_element()
             }
         });
+        let named = self.name.clone();
         let text = div()
+            .debug_selector(move || format!("setting-text:{named}"))
             .flex()
             .flex_col()
             .gap(s.s0_5)
@@ -156,11 +165,14 @@ impl RenderOnce for SettingRow {
                     .text_color(theme.colors.text_muted)
                     .child(about)
             }));
+        let named = self.name.clone();
         let end = div()
+            .debug_selector(move || format!("setting-end:{named}"))
             .flex()
             .flex_wrap()
             .items_center()
             .gap(s.s2)
+            .min_w_0()
             .children(control)
             .when(locked, |d| d.child(lock_line(&theme)));
         let row = div()
@@ -169,28 +181,42 @@ impl RenderOnce for SettingRow {
             .aria_label(self.name)
             .when_some(description, |d, about| d.aria_description(about))
             .flex()
+            .flex_wrap()
+            .items_start()
+            .gap_x(s.s4)
+            .gap_y(s.s2)
             .py(s.s3)
             .px(s.s4)
             .min_h(size.control + s.s3 * 2.);
-        match (class, self.columns) {
-            (SizeClass::Compact, _) => row.flex_col().gap(s.s2).child(text).child(end),
-            (_, true) => {
-                let (width, gap) = if class == SizeClass::Wide {
-                    (size.label_column, s.s4)
-                } else {
-                    (size.label_column_medium, s.s3)
-                };
-                row.items_start()
-                    .gap(gap)
-                    .child(text.flex_none().w(width))
-                    .child(end.flex_1().max_w(size.field_max))
-            }
-            (_, false) => row
-                .items_start()
-                .justify_between()
-                .gap(s.s4)
-                .child(text.flex_1())
-                .child(end.flex_none()),
+        // The row lays itself out from the width it has (the page's, not the window's): the
+        // text and the control side by side while both fit, the control dropping under the
+        // text when they don't (flex wrapping; no size class needed).
+        if columns {
+            // The label column grows from `size-label-column-medium` to `size-label-column` as
+            // there is room; the field takes the rest, up to `size-field-max`. A field narrower
+            // than `size-label-column` drops under the label and takes the line (the whole
+            // line in a compact window, §5).
+            row.child(
+                text.flex_grow_1()
+                    .flex_shrink_0()
+                    .flex_basis(size.label_column_medium)
+                    .max_w(size.label_column),
+            )
+            .child(
+                end.flex_grow(4.)
+                    .flex_shrink_1()
+                    .flex_basis(size.label_column)
+                    .when(!compact, |d| d.max_w(size.field_max)),
+            )
+        } else {
+            // The text takes the line; the control keeps its own width at the end, and drops
+            // under the text when the two don't fit beside each other.
+            row.child(
+                text.flex_grow_1()
+                    .flex_shrink_1()
+                    .flex_basis(size.label_column_medium),
+            )
+            .child(end.flex_none().max_w_full())
         }
     }
 }

@@ -7,18 +7,18 @@ use std::rc::Rc;
 
 use gpui::{
     App, Bounds, DispatchPhase, ElementId, HitboxBehavior, IntoElement, ListState, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, RenderOnce, ScrollHandle, Styled, Window,
-    canvas, fill, point, px, size,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, RenderOnce, ScrollHandle, Styled,
+    Window, canvas, fill, point, px, size,
 };
 
-use super::source::Source;
+use super::source::{Sideways, Source};
 use super::thumb::{Thumb, Track};
 use crate::ActiveTheme as _;
 
-/// A drag in progress: where the pointer and the thumb's top started.
+/// A drag in progress: where the pointer and the thumb's start were, along the bar.
 #[derive(Debug, Clone, Copy)]
 struct Drag {
-    pointer_y: Pixels,
+    pointer: Pixels,
     thumb_top: f32,
 }
 
@@ -28,11 +28,39 @@ struct BarState {
     drag: Rc<Cell<Option<Drag>>>,
 }
 
-/// The scrollbar for a scroll area, overlaid on the right edge of its parent.
+/// Which way a bar runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Way {
+    /// Down the right edge (a pane that scrolls down).
+    Down,
+    /// Along the bottom edge (a wide table that scrolls sideways).
+    Across,
+}
+
+impl Way {
+    /// `p`'s distance along the bar from `bounds`' start.
+    fn along(self, p: Point<Pixels>, bounds: Bounds<Pixels>) -> Pixels {
+        match self {
+            Self::Down => p.y - bounds.top(),
+            Self::Across => p.x - bounds.left(),
+        }
+    }
+
+    const fn of(self, p: Point<Pixels>) -> Pixels {
+        match self {
+            Self::Down => p.y,
+            Self::Across => p.x,
+        }
+    }
+}
+
+/// The scrollbar for a scroll area, overlaid on the right edge of its parent (or, scrolling
+/// sideways, its bottom edge).
 #[derive(IntoElement)]
 pub struct Scrollbar {
     id: ElementId,
     source: Rc<dyn Source>,
+    way: Way,
     on_move: Option<Rc<dyn Fn()>>,
 }
 
@@ -43,6 +71,30 @@ pub fn scrollbar(id: impl Into<ElementId>, handle: &ScrollHandle) -> Scrollbar {
     Scrollbar {
         id: id.into(),
         source: Rc::new(handle.clone()),
+        way: Way::Down,
+        on_move: None,
+    }
+}
+
+/// The sideways bar for a pane that `track_scroll`s `handle` and scrolls on x (a wide table:
+/// docs/04 §5.1 lets only code blocks, wide tables and images scroll sideways). It runs along
+/// the bottom edge of the `relative()` box that holds the pane.
+#[must_use]
+pub fn sideways_scrollbar(id: impl Into<ElementId>, handle: &ScrollHandle) -> Scrollbar {
+    Scrollbar {
+        id: id.into(),
+        source: Rc::new(Sideways(handle.clone())),
+        way: Way::Across,
+        on_move: None,
+    }
+}
+
+/// The sideways bar for a view that keeps its own sideways scroll (the data table's).
+pub(crate) fn sideways_bar_for(id: impl Into<ElementId>, source: Rc<dyn Source>) -> Scrollbar {
+    Scrollbar {
+        id: id.into(),
+        source,
+        way: Way::Across,
         on_move: None,
     }
 }
@@ -55,6 +107,7 @@ pub fn list_scrollbar(id: impl Into<ElementId>, state: &ListState) -> Scrollbar 
     Scrollbar {
         id: id.into(),
         source: Rc::new(state.clone()),
+        way: Way::Down,
         on_move: None,
     }
 }
@@ -70,8 +123,8 @@ impl Scrollbar {
 
     fn track(source: &dyn Source, cx: &App) -> Track {
         Track {
-            viewport: f32::from(source.viewport()),
-            max: f32::from(source.max()),
+            viewport: f32::from(source.viewport(cx)),
+            max: f32::from(source.max(cx)),
             min_thumb: f32::from(cx.theme().space.s8),
         }
     }
@@ -85,9 +138,9 @@ impl RenderOnce for Scrollbar {
             .read(cx)
             .drag
             .clone();
-        let source = self.source;
+        let (source, way) = (self.source, self.way);
         let on_move = self.on_move;
-        canvas(
+        let bar = canvas(
             // The wheel goes through to the pane under the bar; every other pointer event
             // stops here.
             |bounds, window, _| {
@@ -95,17 +148,17 @@ impl RenderOnce for Scrollbar {
             },
             move |bounds, hitbox, window, cx| {
                 let track = Scrollbar::track(&*source, cx);
-                let Some(thumb) = track.thumb(f32::from(source.scrolled())) else {
+                let Some(thumb) = track.thumb(f32::from(source.scrolled(cx))) else {
                     return;
                 };
                 let hot = drag.get().is_some() || hitbox.is_hovered(window);
-                paint_thumb(bounds, thumb, hot, window, cx);
+                paint_thumb(bounds, thumb, way, hot, window, cx);
 
                 let set = {
                     let source = source.clone();
                     let on_move = on_move.clone();
-                    move |top: f32, window: &mut Window| {
-                        source.scroll_to(px(track.scrolled_for(top)));
+                    move |top: f32, window: &mut Window, cx: &mut App| {
+                        source.scroll_to(px(track.scrolled_for(top)), cx);
                         if let Some(on_move) = &on_move {
                             on_move();
                         }
@@ -123,17 +176,17 @@ impl RenderOnce for Scrollbar {
                             return;
                         }
                         source.dragging(true);
-                        let y = f32::from(e.position.y - bounds.top());
+                        let at = f32::from(way.along(e.position, bounds));
                         // A press on the track jumps there (the thumb centred on it).
-                        let start = if thumb.contains(y) {
+                        let start = if thumb.contains(at) {
                             thumb.top
                         } else {
-                            let jumped = track.jumped_top(y);
-                            set(jumped, window);
+                            let jumped = track.jumped_top(at);
+                            set(jumped, window, cx);
                             jumped
                         };
                         drag.set(Some(Drag {
-                            pointer_y: e.position.y,
+                            pointer: way.of(e.position),
                             thumb_top: start,
                         }));
                         cx.stop_propagation();
@@ -155,7 +208,8 @@ impl RenderOnce for Scrollbar {
                             window.refresh();
                             return;
                         }
-                        set(d.thumb_top + f32::from(e.position.y - d.pointer_y), window);
+                        let moved = f32::from(way.of(e.position) - d.pointer);
+                        set(d.thumb_top + moved, window, cx);
                         cx.stop_propagation();
                     }
                 });
@@ -168,16 +222,25 @@ impl RenderOnce for Scrollbar {
             },
         )
         .absolute()
-        .top_0()
-        .right_0()
         .bottom_0()
-        .w(width)
+        .right_0();
+        match way {
+            Way::Down => bar.top_0().w(width),
+            Way::Across => bar.left_0().h(width),
+        }
     }
 }
 
-/// The thumb (§9.5): `size-scrollbar` wide (wider while hovered or dragged), `space-0-5` in
-/// from the right edge, fully round; `border-strong` at rest, `text-muted` while hot.
-fn paint_thumb(bounds: Bounds<Pixels>, thumb: Thumb, hot: bool, window: &mut Window, cx: &App) {
+/// The thumb (§9.5): `size-scrollbar` thick (thicker while hovered or dragged), `space-0-5` in
+/// from the edge, fully round; `border-strong` at rest, `text-muted` while hot.
+fn paint_thumb(
+    bounds: Bounds<Pixels>,
+    thumb: Thumb,
+    way: Way,
+    hot: bool,
+    window: &mut Window,
+    cx: &App,
+) {
     let theme = cx.theme();
     let sizes = theme.size.scrollbar;
     let width = if hot {
@@ -190,12 +253,21 @@ fn paint_thumb(bounds: Bounds<Pixels>, thumb: Thumb, hot: bool, window: &mut Win
     } else {
         theme.colors.border_strong
     };
-    let quad = Bounds::new(
-        point(
-            bounds.right() - width - theme.space.s0_5,
-            bounds.top() + px(thumb.top),
+    let quad = match way {
+        Way::Down => Bounds::new(
+            point(
+                bounds.right() - width - theme.space.s0_5,
+                bounds.top() + px(thumb.top),
+            ),
+            size(width, px(thumb.height)),
         ),
-        size(width, px(thumb.height)),
-    );
+        Way::Across => Bounds::new(
+            point(
+                bounds.left() + px(thumb.top),
+                bounds.bottom() - width - theme.space.s0_5,
+            ),
+            size(px(thumb.height), width),
+        ),
+    };
     window.paint_quad(fill(quad, colour).corner_radii(width / 2.));
 }

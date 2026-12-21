@@ -573,13 +573,16 @@ Menus, popovers and toasts stay 8 px (toasts 16 px) inside the window and flip w
 
 | Where | Label | Field | Gap |
 |---|---|---|---|
-| Settings rows, wide windows | Left column, 200 px (`size-label-column`), top-aligned with the field's first line | Flexible, up to 360 (`size-field-max`) | 16 |
-| Settings rows, medium windows | Left column, 160 px (`size-label-column-medium`) | Flexible, up to 360 | 12 |
-| Compact windows, and every dialog | Above the field | Full width | 6 |
+| Settings rows with room (576 px or more inside the row) | Left column, 200 px (`size-label-column`), top-aligned with the field's first line | Flexible, up to 360 (`size-field-max`) | 16 |
+| Settings rows with less room | Left column from 160 px (`size-label-column-medium`), growing toward 200 as the row has room | Flexible, at least 200, up to 360 | 16 |
+| Settings rows too narrow for both, compact windows, and every dialog | Above the field | Full width (a settings row's field: up to 360, except in compact windows) | 8 (dialogs 6) |
+
+- **A row reads its own width, never the window's.** The settings navigation beside a page, or a narrow window, leaves the page narrower than the window's class suggests, so a setting row lays itself out from the room it has: the name and the control side by side while both fit, the control dropping under the name when they don't. A text field's row always takes the label column; a switch, select or button sits at the row's end.
 
 - A settings page is at most 720 px wide (`layout-content-max`) and centred; form sections are 24 apart, page sections 32.
 - A hint or error under a checkbox, radio or switch lines up with its label, not with the control: its indent is `size-check` plus `space-2`.
 - Controls in a row share `size-control`, so labels, fields and buttons align on one line.
+- The permission matrix (§9.4) gives each role a column at least 96 px (`size-matrix-column`) wide; more roles than fit scroll sideways inside the matrix's panel (§5.1).
 
 ### 5.1 Adaptive layout (every window size)
 
@@ -723,6 +726,7 @@ Shared durations and delays, the same in every identity:
 | `delay-copied` | 1500 ms | Copy: how long the check stays (§8.6) |
 | `icon-quiet` | 10000 ms | Inbox: at most one dip per this period (§8.6) |
 | `delay-type-ahead` | 1000 ms | Type-ahead in a list, menu or radio group: a pause longer than this starts a new search (§11.2, *Roving focus*) |
+| `delay-search` | 250 ms | Search as you type, in a field that asks the server (members, Discover, channels, people, messages): a pause this long sends the search, and each keystroke starts the wait again. Until the answer comes, the results already shown stay (no skeleton); the field's `search` icon sways only after `delay-pending` (§8.6). Enter sends at once. Input timing, not motion: reduce motion and the tests' zeroed motion keep it |
 | `delay-list-settle` | 67 ms | The message list: once the reader has left it still this long (no wheel, bar, keys or glide), rows loaded mid-scroll get their height estimate, so the overdraw is laid out again in a frame nobody watches scroll (§9.6). Input timing, not motion: reduce motion and the tests' zeroed motion keep it |
 
 #### 7.2.2 Easing curves
@@ -1581,7 +1585,7 @@ Elevation: level 2. Density: none (`size-tool` is fixed). Motion: rows 39–41. 
 
 #### Action bar
 
-The foot of a pane, page or sheet: a `line-divider` rule in `border-subtle` above, padding `space-3` × `space-4`, optional text on the left (`small`, `text-muted`), then buttons right-aligned `space-2` apart. It wraps when narrow. Elevation: none. Motion: none.
+The foot of a pane, page or sheet: a `line-divider` rule in `border-subtle` above, padding `space-3` × `space-4`, optional text on the left (`small`, `text-muted`), then buttons right-aligned `space-2` apart. It wraps when narrow. A page with one (workspace members) keeps its title and search at the top, its list filling the height between and scrolling, and the bar pinned at the foot naming who or what its buttons act on ("Choose someone to see what you can do." until then); a change from the bar that fails says why just above it. Elevation: none. Motion: none.
 
 ### 9.2 Choices (K13; select K15; slider and colour picker K21)
 
@@ -1690,7 +1694,7 @@ A swatch is a 20-px colour disc (`size-icon-lg`) centred in a round 28-px target
 | Multi-line | Grows from three lines to its cap, then scrolls inside, keeping the caret in view |
 
 - **Search field:** a text field with a leading `search` icon. When a search has waited on the server longer than `delay-pending`, the icon sways (§8.6 `search`) and "Searching…" goes to the field's live region; it stops when results arrive. It sways in the search overlay, the member list's filter, the DM list's filter, the new-DM picker and the admin members search. Fields that filter only what is already loaded (the emoji picker, the quick switcher's first results) never sway. Esc clears the field, and a second Esc closes what it is in.
-- **Copy field:** a read-only text field (§10) holding something to copy (an invite link, a code), followed `space-2` later by a Small secondary button "Copy" with `copy`, which swaps to `check` in `success-text` (§8.6 `copy`) and says "Copied" to the live region. Codes use the `code` role.
+- **Copy field:** a read-only text field (§10) holding something to copy (an invite link, a code), followed `space-2` later by a Small secondary button "Copy" with `copy`, which swaps to `check` in `success-text` (§8.6 `copy`) and says "Copied" to the live region. Codes use the `code` role. Workspace settings' invites page shows a new invite's link in one, under "Invite ABCD-EFGH-JKMN is ready", focus on its Copy; "Create invite" there opens a short form (Expires after, Max uses, starting at the workspace kind's defaults; Cancel, Create) above the list.
 - **Rules checklist:** under a field, a list of `small` lines `space-1` apart, each with `check` in `success-text` (met) or `minus` in `text-muted` (not met yet) at `size-icon-sm`, `space-1-5` before the text; it ticks as people type and reads "6 to 8 digits: met" (v1, as built). Used by the username step.
 
 Elevation: none (level 0, sunken). Density: `size-control` is **D**. Motion: rows 39–41; §8.6 `search`, `copy`. Icons: `search`, `x`, `eye`, `eye-off`, `copy`, `check`, `minus`, `alert-circle`.
@@ -1808,6 +1812,7 @@ One component for every row of a list, list box, tree or navigation (v1's `list_
 | Part | Tokens |
 |---|---|
 | End slot | A count badge, unread dot, `bell-off`, a time (`caption`, `text-muted`) or row actions (icon buttons, shown on hover and when the row has focus). Right-aligned, so a weight change in the label never moves it |
+| Member rows (workspace settings) | Line rows: the avatar, the name with "@username" as its detail, then in the end slot the roles held as tags (most senior first; "Member" with none), "Owner" and "You" tags, and "Timed out until 15:00" as a warning status. The row's name says all of it, so the marks are decorative |
 | Gaps | Nav rows `space-row-gap` apart; menu, line and tall rows touch |
 | Text colour | Nav rows rest in `text-secondary`; the others in `text-primary`. Icons take their text's colour (§8.3) |
 
@@ -1828,7 +1833,7 @@ The header is a button with an expanded state; collapsed categories are saved (a
 
 #### Side navigation (settings)
 
-A column `layout-sidebar` wide on `bg-sidebar`, with a `line-divider` edge in `border-subtle` on its right and padding `space-sidebar-inset`: a "Back" nav row first (`chevron-left`, Esc), then nav rows under group labels. The selected page is a selected nav row. Elevation: none. Density: as nav rows. Icons: `chevron-left`, and an icon per page (`user`, `device-desktop`, `bell`, `sun`, `accessible`, `keyboard`, `shield`; admin: `settings`, `shield`, `lock`, `users`, `mail`, `ban`, `history`, `clock`, `download`, `plug`, `robot`).
+A column `layout-sidebar` wide on `bg-sidebar`, with a `line-divider` edge in `border-subtle` on its right and padding `space-sidebar-inset`: a "Back" nav row first (`chevron-left`, Esc), then nav rows under group labels. The selected page is a selected nav row. It narrows with the window so the page keeps its room: the smallest width the sidebar may take (§5) in a medium window, and in a compact one only its icons, `layout-rail` wide (each page's name in its tooltip and heard as before; the group labels, the title and Back's key cap go). Under Back and the title, the pages scroll in a short window (with the scrollbar of 9.5). Elevation: none. Density: as nav rows. Icons: `chevron-left`, and an icon per page (`user`, `device-desktop`, `bell`, `sun`, `accessible`, `keyboard`, `shield`; admin: `settings`, `shield`, `lock`, `users`, `mail`, `ban`, `history`, `clock`, `download`, `plug`, `robot`).
 
 #### Setting row
 
@@ -1854,18 +1859,20 @@ A tall row with `chevron` at its end, turned while collapsed (§8.6). Expanded, 
 | Sort | `sort` at `size-icon-sm` after a sortable column's name: `text-muted`, `text-primary` on the sorted column; the header says "sorted ascending" |
 | Body row | `size-row-table` tall, split by `line-divider` rules in `border-subtle`; cell padding `space-3` |
 | Cells | Text `small`, `text-primary`; numbers and dates `caption`, tabular, right-aligned; a person as an avatar at `size-avatar-row` and the name in `label` |
-| Row actions | A `dots` icon button in the last column |
+| Row actions | A `dots` icon button in the last column; it (or Enter, or Shift+F10 on the row) opens the row's menu under that cell (invites: Copy link, Revoke invite…) |
+| Height | A table of a few rows is as tall as its header and rows (no empty frame under the last one), up to `layout-panel`; past that it scrolls inside |
+| Sideways | Columns wider than the panel scroll sideways together with the header, with the sideways scrollbar (9.5) along the bottom edge |
 | Resize handle | Shows a `line-strong` line in `border-strong` on hover, `focus-ring` while dragged |
 
-Hover: `bg-hover`; selected: `bg-selected`. **Wrapper sets:** the colours, rules, fonts (our type roles, tabular figures) and row heights above; our scrollbar's look (9.5) where the widget lets us; `ring-focus` on the focused cell; AccessKit names for the table, its columns and cells and the sort state; grid keys (arrows, Home/End, Page Up/Down); no animation. G1 measures it with 100,000 rows. Used by the audit log, workspace members, bans and timeouts, invites and legal holds. Elevation: inside a level-1 panel. Density: none (`size-row-table` is fixed). Motion: rows 39–41. Icons: `sort`, `dots`.
+Hover: `bg-hover`; selected: `bg-selected`. **Wrapper sets:** the colours, rules, fonts (our type roles, tabular figures) and row heights above; our scrollbar's look (9.5) where the widget lets us; `ring-focus` on the focused cell; AccessKit names for the table, its columns and cells and the sort state; grid keys (arrows, Home/End, Page Up/Down); no animation. G1 measures it with 100,000 rows. Used by the audit log, invites and legal holds (workspace members are line rows, below; bans and timeouts are panel lines). Elevation: inside a level-1 panel. Density: none (`size-row-table` is fixed). Motion: rows 39–41. Icons: `sort`, `dots`.
 
 #### Permission matrix (grid of cells)
 
-Roles across the top (`caption`, `text-muted`), permissions down the side (`small`, `text-primary`), each cell a checkbox filling a `size-row-table` cell. The grid is one Tab stop; its cursor cell shows `bg-hover` and `ring-focus`, and Space toggles it (v1, as built). The cell under the pointer shows `bg-hover` too, so an empty box there keeps its `bg-sunken` (contrast decides, §10.3). A column you may not change carries `lock` in its header. Icons: `lock`, `check`.
+Roles across the top (`caption`, `text-muted`), permissions down the side (`small`, `text-primary`, in the `size-label-column`, wrapping onto a second line rather than being cut), each cell a checkbox filling a `size-row-table` cell. Each role's column is at least 96 (`size-matrix-column`) wide: with more roles than fit, the grid scrolls sideways inside its panel (§5.1), with the sideways scrollbar along its bottom edge (9.5), and the keyboard's cell is kept in view. The grid is one Tab stop; its cursor cell shows `bg-hover` and `ring-focus`, and Space toggles it (v1, as built). The cell under the pointer shows `bg-hover` too, so an empty box there keeps its `bg-sunken` (contrast decides, §10.3). A column you may not change carries `lock` in its header. Icons: `lock`, `check`.
 
 #### Reordering
 
-Rail tiles, sidebar channels and categories, pins and role hierarchy rows reorder by dragging (§7.3 rows 64–67). Every one also has "Move up" and "Move down" in its menu, so no reorder needs a drag (WCAG 2.5.7). On the rail, ⌥⇧↑ and ⌥⇧↓ move the focused tile too (v1, as built); elsewhere those keys keep their app-wide meaning (previous or next unread).
+Rail tiles, sidebar channels and categories, pins and role hierarchy rows reorder by dragging (§7.3 rows 64–67): the kit's `reorder` leaves the placeholder of §10.3 *Dragging* where the row was, the preview (the row's name) follows the pointer, and the row under it opens a gap one row high on the side it would land; a row that can't move (above your role, the base role) can't be picked up or passed. Under the role hierarchy a hint says "Drag to reorder, or use Move up and Move down. The owner is a person, not a role: they can always do everything." Every one also has "Move up" and "Move down" in its menu, so no reorder needs a drag (WCAG 2.5.7). On the rail, ⌥⇧↑ and ⌥⇧↓ move the focused tile too (v1, as built); elsewhere those keys keep their app-wide meaning (previous or next unread).
 
 ### 9.5 Shell (K9; rail tile K17 and K18)
 
@@ -2547,7 +2554,7 @@ Rules that hold for every state:
 | **Current** | The keyboard's row in a list whose focus stays in a field | `bg-hover`, never `bg-selected` | Instant |
 | **Disabled** | It can't be used now | Text and icons `text-disabled`; edges `border-subtle`; primary and danger fills fall back to `bg-control` (the other styles keep their fill); no shadow, no hover, no ring; the not-allowed cursor | Instant |
 | **Loading** | Its action or content is on its way | Controls: busy, the label hidden (width kept), `loader` after `delay-pending`, presses ignored, focus kept; a busy control keeps hover and its tooltip but never shows pressed, and takes the arrow cursor. Content: skeletons after `delay-pending`. Search fields: the sway | Rows 62–63; §8.6 `search`, `loader` |
-| **Error** | Its value or action failed | Fields: edge `danger-solid`, the error line (9.3). A failed message: `danger-bg` tint. A failed upload: `danger-solid` fill. Inline errors in `danger-text` with `alert-circle` | Row 28 |
+| **Error** | Its value or action failed | Fields: edge `danger-solid`, the error line (9.3). A failed message: `danger-bg` tint. A failed upload: `danger-solid` fill. Inline errors in `danger-text` with `alert-circle`, under the part the failed change came from (a list, a section, an editor, a form, or just above an action bar), never only at the top of a long page | Row 28 |
 | **Read-only** | It can be read and copied but not changed | Fields keep `bg-sunken` with a `border-subtle` edge (not `border-control`, which says "editable"); text `text-primary`, selectable; still a Tab stop; a copy button where copying helps. The composer becomes its read-only strip (9.3) | None |
 | **Dragging** | An item is being moved | In its place: a placeholder, `bg-control` in the item's shape and radius, its content hidden. The preview under the pointer: the item drawn on `bg-overlay` with a `border-subtle` edge at `shadow-4`, no scale. Where it will land: the gap opens (lists) or a `line-selected` drop line in `accent-solid` (editor blocks). A group it would join (a category) shows the `bg-hover` layer | Rows 64–65, 67 |
 | **Dropped** | The item has landed | **The drop tint:** `accent-subtle` on the item's row, settling back to its resting fill (or `bg-selected` when it is the open channel). Rail tiles show no tint (they are filled) | Row 66 |

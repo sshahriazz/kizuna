@@ -154,6 +154,30 @@ impl RolesModel {
         order.swap(at, to);
         Some(order)
     }
+
+    /// The roles but the base one, most senior first, with the role at row `from` dragged to
+    /// row `to`: the order `access.reorder_roles` takes; `None` if it can't land there (the
+    /// same place, past the base role, or across a role the person can't change).
+    #[must_use]
+    pub fn dragged(&self, from: usize, to: usize) -> Option<Vec<RoleId>> {
+        if from == to {
+            return None;
+        }
+        let (low, high) = (from.min(to), from.max(to));
+        let passed = self.rows.get(low..=high)?;
+        if passed.iter().any(|r| r.locked || r.is_base) {
+            return None;
+        }
+        let mut order: Vec<RoleId> = self
+            .rows
+            .iter()
+            .filter(|r| !r.is_base)
+            .map(|r| r.id)
+            .collect();
+        let role = order.remove(from);
+        order.insert(to, role);
+        Some(order)
+    }
 }
 
 /// The capability `name`'s words ("Manage channels").

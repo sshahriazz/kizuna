@@ -8,14 +8,17 @@ mod channel_access_parts;
 mod finder;
 mod form;
 mod invites;
+mod invites_create;
 mod keyed;
 mod members;
 mod members_ask;
+mod members_view;
 mod moderation;
 mod moderation_parts;
 mod overview;
 mod roles;
 mod roles_editor;
+mod roles_list;
 mod screening;
 mod soon;
 
@@ -51,7 +54,9 @@ pub(crate) fn make<V: 'static>(
         Page::ChannelAccess => cx
             .new(|cx| channel_access::ChannelAccessPage::new(s, w, cx))
             .into(),
-        Page::Invites => cx.new(|cx| invites::InvitesPage::new(s, w, cx)).into(),
+        Page::Invites => cx
+            .new(|cx| invites::InvitesPage::new(s, w, window, cx))
+            .into(),
         Page::Screening => cx.new(|cx| screening::ScreeningPage::new(s, w, cx)).into(),
         Page::Moderation => cx
             .new(|cx| moderation::ModerationPage::new(s, w, cx))
@@ -97,17 +102,45 @@ pub(crate) fn minutes<V: 'static>(
 }
 
 /// The changes a page sent and are on their way, and why the last one failed (the server's
-/// words, or the reason it was refused before it went), said at the top of the page.
+/// words, or the reason it was refused before it went). A change sent from a place on the page
+/// (a role's box, a held message's line, the members' action bar) says its failure there,
+/// beside the control that sent it ([`Changes::error_at`]); the rest at the top of the page
+/// ([`Changes::error`]).
 #[derive(Debug, Default)]
 pub(crate) struct Changes {
-    sent: Vec<CommandId>,
+    /// Each change on its way, and the place it was sent from (`None`: the page).
+    sent: Vec<(CommandId, Option<SharedString>)>,
     pub(crate) failure: Option<SharedString>,
+    /// Where the failure is said (`None`: at the top of the page).
+    at: Option<SharedString>,
 }
 
 impl Changes {
-    /// Sends `intent`; its id if it went.
+    /// Sends `intent`; its id if it went. A failure is said at the top of the page.
     pub(crate) fn send<V: 'static>(
         &mut self,
+        session: &Entity<Session>,
+        intent: Intent,
+        cx: &mut Context<V>,
+    ) -> Option<CommandId> {
+        self.send_from(None, session, intent, cx)
+    }
+
+    /// Sends `intent` from `place` (an element's id on the page); its id if it went. A failure
+    /// is said at that place ([`Self::error_at`]).
+    pub(crate) fn send_at<V: 'static>(
+        &mut self,
+        place: impl Into<SharedString>,
+        session: &Entity<Session>,
+        intent: Intent,
+        cx: &mut Context<V>,
+    ) -> Option<CommandId> {
+        self.send_from(Some(place.into()), session, intent, cx)
+    }
+
+    fn send_from<V: 'static>(
+        &mut self,
+        place: Option<SharedString>,
         session: &Entity<Session>,
         intent: Intent,
         cx: &mut Context<V>,
@@ -117,11 +150,13 @@ impl Changes {
         match outcome {
             Outcome::Sent(id) => {
                 self.failure = None;
-                self.sent.push(id);
+                self.at = None;
+                self.sent.push((id, place));
                 Some(id)
             }
             Outcome::Refused(why) => {
                 self.failure = Some(why.message().to_owned().into());
+                self.at = place;
                 None
             }
             _ => None,
@@ -140,24 +175,34 @@ impl Changes {
         id.ok_or_else(|| failure.unwrap_or_else(|| w::NOT_ALLOWED.into()))
     }
 
-    /// `event`, if it answers one of ours: its failure kept. The command's id and whether it
-    /// worked, if it was ours.
+    /// `event`, if it answers one of ours: its failure kept, at the place it was sent from.
+    /// The command's id and whether it worked, if it was ours.
     pub(crate) fn heard(&mut self, event: &SessionEvent) -> Option<(CommandId, bool)> {
         let SessionEvent::Reply(id, result) = event else {
             return None;
         };
-        let at = self.sent.iter().position(|s| s == id)?;
-        self.sent.remove(at);
+        let at = self.sent.iter().position(|(s, _)| s == id)?;
+        let (_, place) = self.sent.remove(at);
         if let Err(e) = result {
             self.failure = Some(e.message().to_owned().into());
+            self.at = place;
         }
         Some((*id, result.is_ok()))
     }
 
-    /// The failure, as an error line at the top of the page.
+    /// A failure not tied to a place, as an error line at the top of the page.
     pub(crate) fn error(&self, id: &'static str) -> Option<AnyElement> {
         self.failure
             .clone()
+            .filter(|_| self.at.is_none())
+            .map(|why| inline_error(id, why).into_any_element())
+    }
+
+    /// The failure of a change sent from `place`, as an error line to put beside it.
+    pub(crate) fn error_at(&self, place: &str, id: impl Into<ElementId>) -> Option<AnyElement> {
+        self.failure
+            .clone()
+            .filter(|_| self.at.as_deref() == Some(place))
             .map(|why| inline_error(id, why).into_any_element())
     }
 }

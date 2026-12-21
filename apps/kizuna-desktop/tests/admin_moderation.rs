@@ -44,9 +44,12 @@ fn revoking_an_invite_waits_in_its_alert(cx: &mut TestAppContext) {
         Reply::Directory(DirectoryReply::Invites(vec![invite.clone()])),
         cx,
     );
-    // The row's actions: Enter on its actions cell.
+    // The row's actions: Enter on its actions cell opens its menu; Revoke invite… asks.
     tab_to("Grid", "Invites", cx);
     cx.simulate_keystrokes("end");
+    activate(cx, "enter");
+    assert!(outline(cx).contains("Copy link"), "{}", outline(cx));
+    activate(cx, "down");
     activate(cx, "enter");
     assert!(
         outline(cx).contains("Revoke this invite?"),
@@ -276,10 +279,25 @@ fn approve_and_reject_wait_for_their_answer(cx: &mut TestAppContext) {
     let reject = buttons(cx, "Reject");
     assert_eq!(reject.len(), 1, "{reject:?}");
     let other = reject[0].0.clone();
+    // Reject asks first, with an optional reason.
     press(&other, cx);
+    assert!(
+        outline(cx).contains("Reject the message from"),
+        "{}",
+        outline(cx)
+    );
+    assert_eq!(server.all_sent(review).len(), 1, "not yet");
+    tab_to("TextInput", "Reason (optional)", cx);
+    cx.simulate_input("off topic");
+    press("Reject", cx);
     let sent = server.command(server.sent(review).unwrap()).unwrap();
-    assert!(matches!(
-        sent,
-        Command::Messaging(MessagingCommand::ReviewHeldMessage { approve: false, .. })
-    ));
+    let Command::Messaging(MessagingCommand::ReviewHeldMessage {
+        approve: false,
+        reason,
+        ..
+    }) = sent
+    else {
+        panic!("{sent:?}")
+    };
+    assert_eq!(reason, "off topic");
 }

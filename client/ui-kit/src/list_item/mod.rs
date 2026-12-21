@@ -19,6 +19,8 @@
 //! - **Section header** ([`section_header`]): a collapsible category of the sidebar, a button
 //!   (or tree item) with an expanded state. A group label without a chevron is K11's
 //!   `heading::section(..).kind(SectionKind::Label)`.
+//! - **Reordering** ([`reorder`]): a row dragged to another place in its list (§9.4
+//!   *Reordering*): an empty slot where it was, a lifted preview, a gap where it would land.
 //! - **Marks on their own** ([`unread_dot`], [`count_badge`], [`rail_pill`]) and the **jump
 //!   pill** ([`JumpPill`]), which follows the virtual list's `jump()`.
 //!
@@ -46,6 +48,7 @@ mod name;
 mod preview;
 mod preview_marks;
 mod render;
+mod reorder;
 mod section;
 mod style;
 
@@ -62,6 +65,7 @@ pub use marks::{
 };
 pub use name::{Marks, accessible_name};
 pub use preview::NavItem;
+pub use reorder::{Dragged, Reorder, reorder};
 pub use section::{SectionHeader, section_header};
 /// A row's layers, for rows drawn elsewhere: a data table's body rows (K21).
 pub(crate) use style::{RowState, layers as row_layers};

@@ -2,7 +2,8 @@
 //! the header row, `size-row-line` tall in `caption` `text-muted` with a `line-divider` rule in
 //! `border-subtle` under it, staying on top while the body scrolls; then the body on GPUI's
 //! list with our scrollbar (9.5). Its width is measured as it is laid out, so the columns on
-//! screen are the only ones drawn.
+//! screen are the only ones drawn. Wider than the table, the columns scroll sideways (the
+//! wheel, the keys, or the sideways bar along the table's bottom edge).
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -16,6 +17,7 @@ use gpui::{
 use super::body::{Frame, Rows, mark_cursor, place};
 use super::grid::GridCursor;
 use super::resize::{follow_pointer, handle};
+use super::sideways::Across;
 use super::state::DataTable;
 use crate::icon::{Icon, IconColor, IconSize, icon};
 use crate::{ActiveTheme as _, OpenContextMenu, Theme, TypographyExt as _, focus, scroll};
@@ -202,6 +204,10 @@ impl Render for DataTable {
                     .child(scroll::list_scrollbar("data-table-scrollbar", &self.list)),
             )
             .child(self.measure(cx))
+            .when(self.max_x > gpui::Pixels::ZERO, |d| {
+                let across = Rc::new(Across(cx.entity().downgrade()));
+                d.child(scroll::sideways_bar_for("data-table-sideways", across))
+            })
             .child(follow_pointer(
                 Rc::clone(&self.drag),
                 cx.entity().downgrade(),

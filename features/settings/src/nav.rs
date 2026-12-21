@@ -1,7 +1,10 @@
-//! Settings' side navigation (docs/04 §9.4 *Side navigation (settings)*): a column
-//! `layout-sidebar` wide on `bg-sidebar`, a `line-divider` edge in `border-subtle` on its right,
-//! padded `space-sidebar-inset`; Back (`chevron-left`, Esc) first, then the pages' nav rows
-//! under their group labels, the open page's row selected.
+//! Settings' side navigation (docs/04 §9.4 *Side navigation (settings)*): a column on
+//! `bg-sidebar`, a `line-divider` edge in `border-subtle` on its right, padded
+//! `space-sidebar-inset`; Back (`chevron-left`, Esc) first, then the pages' nav rows under
+//! their group labels, the open page's row selected. Back stays; the pages scroll under it in
+//! a short window. It narrows with the window (the kit's [`side_nav`]): `layout-sidebar` wide,
+//! `layout-sidebar-min` in a medium window, its icons alone in a compact one (each name in its
+//! row's tooltip).
 //!
 //! **Keys.** Back is a Tab stop; the pages are one more (↑ ↓ Home End and type-ahead between
 //! them, Enter or Space opens one). It tracks the sidebar's region, so F6 lands here.
@@ -11,8 +14,10 @@ use kizuna_client_view::settings::{GROUPS, Page, words};
 use kizuna_session::rendered;
 use kizuna_ui_kit::focus::{Axis, RovingList, keyed_keys};
 use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::layout::side_nav;
 use kizuna_ui_kit::list_item::nav_item;
 use kizuna_ui_kit::prelude::*;
+use kizuna_ui_kit::scroll::scroll_area;
 use kizuna_ui_kit::shortcuts::key_cap;
 use kizuna_ui_kit::text::caption;
 
@@ -88,20 +93,27 @@ impl Render for SettingsNav {
         self.rows.update(cx, |rows, _| rows.sync(window));
         let theme = cx.theme().clone();
         let (s, c) = (&theme.space, &theme.colors);
-        let back = nav_item("settings-back", words::BACK)
+        let nav = side_nav(window, cx);
+        let mut back = nav_item("settings-back", words::BACK)
             .icon(Icon::ChevronLeft)
-            .end(key_cap("Esc"))
             .focusable(&self.back)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(NavEvent::Back)));
+        if !nav.icons_only {
+            back = back.end(key_cap("Esc"));
+        }
         let mut list = div().flex().flex_col().gap(theme.space.row_gap);
         for (group, pages) in GROUPS {
-            list = list.child(
-                div()
-                    .pt(s.s4)
-                    .pb(s.s1)
-                    .px(s.row_x)
-                    .child(caption(group).readable(group)),
-            );
+            if nav.icons_only {
+                list = list.child(div().pt(s.s4));
+            } else {
+                list = list.child(
+                    div()
+                        .pt(s.s4)
+                        .pb(s.s1)
+                        .px(s.row_x)
+                        .child(caption(group).readable(group)),
+                );
+            }
             for &page in pages {
                 let handle = self.rows.read(cx).handle(page.index());
                 list = list.child(
@@ -128,7 +140,7 @@ impl Render for SettingsNav {
             .role(Role::Navigation)
             .aria_label(SharedString::new_static(words::SETTINGS))
             .flex_none()
-            .w(theme.layout.sidebar)
+            .w(nav.width)
             .h_full()
             .bg(c.bg_sidebar)
             .border_r(theme.line.divider)
@@ -137,6 +149,12 @@ impl Render for SettingsNav {
             .flex()
             .flex_col()
             .child(back)
-            .child(list)
+            // The pages scroll under Back in a short window.
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .child(scroll_area("settings-nav-scroll").child(list)),
+            )
     }
 }

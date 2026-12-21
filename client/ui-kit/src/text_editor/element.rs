@@ -93,6 +93,11 @@ impl Element for EditorElement {
             };
             (viewport.height * share).max(min_height)
         });
+        // Its own width, when nothing gives it one (a box sized to its content asks for it):
+        // the widest a form field gets (`size-field-max`), never the window's width, so a field
+        // in a row whose end is sized to its content can't run past the row and crush the
+        // label beside it.
+        let natural = theme.size.field_max.min(viewport.width);
         let measured = Rc::new(RefCell::new(None));
         let mut layout = Style::default();
         layout.size.width = relative(1.0).into();
@@ -100,7 +105,7 @@ impl Element for EditorElement {
         let id = window.request_measured_layout(layout, move |known, available, window, _| {
             let width = known.width.unwrap_or(match available.width {
                 AvailableSpace::Definite(w) => w,
-                _ => viewport.width,
+                _ => natural,
             });
             // A field can always shrink: asked for its smallest width, it answers 0, so it
             // never pushes a row past its container (it still measures its height at a

@@ -7,13 +7,19 @@
 //! still read by the cursor; so is a single box locked with [`PermissionMatrix::set_locked`]
 //! (a permission the person can't share). Screen readers hear a grid of rows: a row header naming the
 //! permission, then a cell per role holding a checkbox named "Manage channels, Admin".
+//! Each role's column is at least `size-matrix-column` wide: with more roles than fit, the
+//! grid scrolls sideways inside its container, with the sideways bar along its bottom edge,
+//! and the arrows keep the cursor's column in view.
 
 mod preview;
 mod render;
 
 use gpui::{
-    App, Context, EventEmitter, FocusHandle, Focusable, KeyDownEvent, SharedString, Window,
+    App, Context, EventEmitter, FocusHandle, Focusable, KeyDownEvent, Pixels, ScrollHandle,
+    SharedString, Window, point,
 };
+
+use crate::ActiveTheme as _;
 
 /// A role: one column of the matrix.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,6 +87,8 @@ pub struct PermissionMatrix {
     locked: Vec<bool>,
     focus: FocusHandle,
     cursor: MatrixCursor,
+    /// Its sideways scroll, when its roles don't fit (docs/04 §5.1).
+    scroll: ScrollHandle,
 }
 
 impl EventEmitter<MatrixEvent> for PermissionMatrix {}
@@ -109,6 +117,7 @@ impl PermissionMatrix {
             granted,
             focus: cx.focus_handle().tab_stop(true),
             cursor: MatrixCursor::default(),
+            scroll: ScrollHandle::new(),
         }
     }
 
@@ -243,7 +252,30 @@ impl PermissionMatrix {
             permission: to.0,
             role: to.1,
         };
+        self.reveal(to.1, cx);
         cx.stop_propagation();
         cx.notify();
+    }
+
+    /// Scrolls sideways so `role`'s column shows whole (the keyboard's cell is kept in view).
+    /// While the roles overflow, every column is `size-matrix-column` wide.
+    fn reveal(&self, role: usize, cx: &App) {
+        let size = &cx.theme().size;
+        let view = self.scroll.bounds().size.width;
+        if self.scroll.max_offset().x <= Pixels::ZERO || view <= Pixels::ZERO {
+            return;
+        }
+        let column = size.matrix_column;
+        let left = size.label_column + column * f32::from(u16::try_from(role).unwrap_or(u16::MAX));
+        let at = -self.scroll.offset().x;
+        let to = if left < at + size.label_column.min(left) {
+            left - size.label_column.min(left)
+        } else if left + column > at + view {
+            left + column - view
+        } else {
+            return;
+        };
+        let to = to.clamp(Pixels::ZERO, self.scroll.max_offset().x);
+        self.scroll.set_offset(point(-to, self.scroll.offset().y));
     }
 }

@@ -46,8 +46,12 @@ pub struct MembersArgs {
 pub struct MemberRow {
     pub person: PersonId,
     pub name: String,
+    /// Their username, without the "@".
+    pub username: String,
     /// "Admin, Moderator"; "Member" with none.
     pub roles_line: String,
+    /// The roles they hold, most senior first ("Member" with none), as chips.
+    pub roles: Vec<String>,
     pub owner: bool,
     pub you: bool,
     /// "Timed out until 15:00"; empty: not.
@@ -140,12 +144,18 @@ impl ViewModel for MembersModel {
             .iter()
             .map(|m| {
                 let name = member_name(m);
-                let names: Vec<String> = held(m).into_iter().filter_map(role_name).collect();
-                let roles_line = if names.is_empty() {
-                    w::BASE_ROLE.to_owned()
+                let mut theirs = held(m);
+                // Most senior first, as the hierarchy lists them.
+                theirs.sort_by_key(|id| {
+                    std::cmp::Reverse(roles.and_then(|r| r.get(*id)).map_or(0, |r| r.position))
+                });
+                let names: Vec<String> = theirs.into_iter().filter_map(role_name).collect();
+                let names = if names.is_empty() {
+                    vec![w::BASE_ROLE.to_owned()]
                 } else {
-                    names.join(", ")
+                    names
                 };
+                let roles_line = names.join(", ");
                 let timeout_line = m
                     .timed_out_until_ms
                     .filter(|until| *until > args.now_ms)
@@ -173,6 +183,8 @@ impl ViewModel for MembersModel {
                 MemberRow {
                     person: m.person,
                     name,
+                    username: m.username.clone(),
+                    roles: names,
                     roles_line,
                     owner: is_owner,
                     you,

@@ -31,13 +31,21 @@ impl Render for SoonPage {
         let says = self.page.soon().unwrap_or_default();
         div().id("admin-soon").size_full().child(
             body(self.page).child(
+                // The sentence wraps in a narrow pane; the tag keeps its size after it (or
+                // under it, when there is no room beside).
                 panel().child(
                     div()
                         .flex()
+                        .flex_wrap()
                         .items_center()
                         .gap(space.s2)
-                        .child(secondary(says).readable("admin-soon-says"))
-                        .child(coming_soon("admin-soon-tag")),
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .child(secondary(says).readable("admin-soon-says")),
+                        )
+                        .child(div().flex_none().child(coming_soon("admin-soon-tag"))),
                 ),
             ),
         )

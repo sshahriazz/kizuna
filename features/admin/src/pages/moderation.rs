@@ -2,7 +2,7 @@
 //! each, applied at once); automod: links from new members and the word filter (switches,
 //! applied at once), how long members count as new, and the listed words (one per line, saved
 //! with "Save automod"). Then, in `moderation_parts`: the held messages, the bans and the
-//! timeouts.
+//! timeouts. A change that fails says why under the part it came from.
 
 use gpui::{AppContext as _, Context, Entity, FocusHandle, Render, Subscription, Task, Window};
 use kizuna_client_core::backend::conversation::limits::SLOWMODE_CHOICES;
@@ -20,14 +20,20 @@ use kizuna_ui_kit::choice::switch;
 use kizuna_ui_kit::form::{FormField, TextField, Trailing, setting_row};
 use kizuna_ui_kit::heading::section;
 use kizuna_ui_kit::menu::{option, select};
+use kizuna_ui_kit::overlay::{Dialog, Slot};
 use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::status::{SkeletonShape, inline_error, skeleton};
 use kizuna_ui_kit::text::muted;
 
+use super::form::Asking;
 use super::keyed::{Keyed, refocus};
 use super::moderation_parts::Act;
 use super::{Changes, ask, body, fill, lock, minutes, now, typed};
 use crate::names::MODERATION_VIEW;
+
+/// Where each part's failures are said.
+const AT_SLOW: &str = "moderation-slow";
+const AT_AUTOMOD: &str = "moderation-automod";
 
 /// The moderation page.
 pub(crate) struct ModerationPage {
@@ -44,6 +50,9 @@ pub(crate) struct ModerationPage {
     /// The slow mode selects' tab stops, by channel.
     slow_keyed: Keyed<ChannelId>,
     pub(super) stops: Stops,
+    /// Reject's question (with its reason), while open.
+    pub(super) dialog: Slot<Dialog>,
+    pub(super) asking: Asking,
     root: FocusHandle,
     _replies: Subscription,
     _minutes: Task<()>,
@@ -91,8 +100,10 @@ impl ModerationPage {
             now_ms,
         };
         let replies = cx.subscribe(&session, |page: &mut Self, _, event, cx| {
-            if let Some((id, _)) = page.changes.heard(event) {
+            if let Some((id, ok)) = page.changes.heard(event) {
                 page.acting.retain(|(_, a)| *a != id);
+                let failure = page.changes.failure.clone();
+                page.asking.answered(id, ok, failure, &page.dialog, cx);
                 cx.notify();
             }
         });
@@ -125,6 +136,8 @@ impl ModerationPage {
                 bans_list: cx.focus_handle(),
                 timeouts_list: cx.focus_handle(),
             },
+            dialog: Slot::new(&root),
+            asking: Asking::default(),
             root,
             _replies: replies,
             _minutes: minutes(cx, Self::tick),
@@ -161,14 +174,14 @@ impl ModerationPage {
         let mut change = ChannelChange::of(channel);
         change.slowmode_seconds = SLOWMODE_CHOICES.get(choice).copied();
         let intent = Intent::Conversation(ConversationIntent::UpdateChannel { change });
-        self.changes.send(&self.session, intent, cx);
+        self.changes.send_at(AT_SLOW, &self.session, intent, cx);
     }
 
     fn automod(&mut self, edit: impl FnOnce(&mut AutomodChange), cx: &mut Context<Self>) {
         let mut change = AutomodChange::of(self.workspace());
         edit(&mut change);
         let intent = Intent::Access(AccessIntent::UpdateAutomod { change });
-        self.changes.send(&self.session, intent, cx);
+        self.changes.send_at(AT_AUTOMOD, &self.session, intent, cx);
     }
 
     /// The listed words, saved: one per line, blank lines dropped.
@@ -211,9 +224,10 @@ impl ModerationPage {
         } else {
             panel().rows().children(rows).into_any_element()
         };
-        section("moderation-slow", w::SLOW_MODE)
+        section(AT_SLOW, w::SLOW_MODE)
             .about(w::SLOW_MODE_ABOUT)
             .child(list)
+            .children(self.changes.error_at(AT_SLOW, "slow-failed"))
             .into_any_element()
     }
 
@@ -226,8 +240,9 @@ impl ModerationPage {
                 .into_any_element(),
             _ => skeleton("automod-loading", w::AUTOMOD, SkeletonShape::Rows(3)).into_any_element(),
         };
-        section("moderation-automod", w::AUTOMOD)
+        section(AT_AUTOMOD, w::AUTOMOD)
             .child(inner)
+            .children(self.changes.error_at(AT_AUTOMOD, "automod-failed-change"))
             .into_any_element()
     }
 
@@ -385,5 +400,6 @@ impl Render for ModerationPage {
                     .child(bans)
                     .child(timeouts),
             )
+            .children(self.dialog.render())
     }
 }

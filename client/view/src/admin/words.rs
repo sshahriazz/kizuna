@@ -23,7 +23,7 @@ pub const MEMBERS: &str = "Members";
 pub const MEMBERS_INTRO: &str = "Everyone in the workspace and their roles. Choose someone to change their roles, time them out, kick or ban them.";
 pub const INVITES: &str = "Invites";
 pub const INVITES_INTRO: &str =
-    "Invite links that still work. Make a new one from the workspace menu's Invite people.";
+    "Links that let people join the workspace. Revoke one to stop it working.";
 pub const MODERATION: &str = "Moderation";
 pub const MODERATION_INTRO: &str = "Slow things down, keep spam out, and see who is banned.";
 pub const SCREENING: &str = "Rules screening";
@@ -97,6 +97,10 @@ pub const TRANSFER_SOON: &str = "Handing the workspace to someone else is coming
 
 // Roles.
 pub const HIERARCHY: &str = "Roles, most powerful first";
+/// Under the hierarchy (the sample's).
+pub const HIERARCHY_HINT: &str = "Drag to reorder, or use Move up and Move down. The owner is a person, not a role: they can always do everything.";
+/// Over the permission matrix (the sample's).
+pub const MATRIX_HINT: &str = "Arrows move between cells; Space turns one on or off. Who can see and post in a channel is set in Channel access.";
 pub const NEW_ROLE: &str = "New role";
 pub const NEW_ROLE_NAME: &str = "New role";
 pub const EDIT: &str = "Edit";
@@ -189,6 +193,11 @@ pub const LAST_DAY: &str = "The last day";
 pub const LAST_WEEK: &str = "The last week";
 pub const NOBODY_FOUND: &str = "Nobody matches.";
 pub const PICK_MEMBER: &str = "Choose someone to see what you can do.";
+/// A member row's tags. Not in docs/04 yet (the sample's).
+pub const OWNER_TAG: &str = "Owner";
+pub const YOU_TAG: &str = "You";
+/// Why a role in the Roles menu can't be given or taken. Not in docs/04 yet.
+pub const ROLE_LOCKED: &str = "Only roles below your own can be given or taken.";
 pub const WHO: &str = "Who";
 /// Why a member's roles can't be changed here yet (no read gives a role's end), and what the
 /// person can still do: the second when they may time out, kick or ban this member.
@@ -216,6 +225,19 @@ pub const REVOKE_BODY: &str = "The link stops working. People who joined with it
 pub const NO_INVITES: &str = "No invite links work right now.";
 pub const REVOKE_TITLE: &str = "Revoke this invite?";
 pub const INVITE_ACTIONS: &str = "Actions";
+/// Making an invite on the page (the sample's).
+pub const CREATE_INVITE: &str = "Create invite";
+pub const NEW_INVITE: &str = "New invite";
+pub const CREATE: &str = "Create";
+/// A row's menu. Not in docs/04 yet.
+pub const COPY_LINK: &str = "Copy link";
+pub const REVOKE_INVITE: &str = "Revoke invite…";
+/// Said once the link is on the clipboard. Not in docs/04 yet.
+pub const LINK_COPIED: &str = "Link copied";
+/// Over a new invite's link (the sample's "Invite kz-Q4mR is ready").
+pub const INVITE_READY: &str = "is ready";
+/// The empty state's line under its headline.
+pub const NO_INVITES_ABOUT: &str = "Create one to let people join.";
 
 // Moderation.
 pub const SLOW_MODE: &str = "Slow mode";
@@ -232,6 +254,9 @@ pub const HELD: &str = "Held for review";
 pub const NOTHING_HELD: &str = "Nothing is waiting for review.";
 pub const APPROVE: &str = "Approve";
 pub const REJECT: &str = "Reject";
+/// Rejecting a held message asks first, with an optional reason. Not in docs/04 yet.
+pub const REJECT_FROM: &str = "Reject the message from";
+pub const REJECT_ABOUT: &str = "It won't be posted.";
 pub const MATCHED: &str = "Matched";
 pub const CANT_OPEN: &str = "This message can't be opened now.";
 pub const BANS: &str = "Bans";

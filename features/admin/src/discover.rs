@@ -6,6 +6,10 @@
 //!
 //! Joining asks the server; the community opens once it is in the person's list
 //! ([`DiscoverEvent::Open`], which the app follows).
+//!
+//! Search as you type (docs/04 §7.2.1 `delay-search`): typing waits for a pause (the kit's
+//! `Debounce`) before it asks, Enter asks at once, and the communities shown stay until the new
+//! search's first page comes, so the list never turns into a skeleton between keystrokes.
 
 use std::sync::Arc;
 
@@ -21,7 +25,7 @@ use kizuna_ui_kit::Dismiss;
 use kizuna_ui_kit::button::{ButtonStyle, button};
 use kizuna_ui_kit::card::panel;
 use kizuna_ui_kit::focus::{Axis, RovingList, keyed_keys};
-use kizuna_ui_kit::form::{FormField, TextField};
+use kizuna_ui_kit::form::{Debounce, FormField, TextField};
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::layout::page_body;
 use kizuna_ui_kit::list_item::{RowKind, RowRole, list_item};
@@ -45,6 +49,9 @@ pub struct DiscoverScreen {
     session: Entity<Session>,
     feed: Feed<DiscoverModel>,
     pages: DiscoverPages,
+    /// The pages shown before, kept while a new search's first page is on its way.
+    kept: Option<DiscoverPages>,
+    pause: Debounce,
     search: Entity<TextField>,
     cards: Entity<RovingList>,
     pub(crate) preview_asked: Option<CommandId>,
@@ -75,8 +82,14 @@ impl DiscoverScreen {
         let editor = search.read(cx).editor().clone();
         let typed = cx.subscribe(
             &editor,
-            |screen: &mut Self, _, event: &TextEditorEvent, cx| {
-                if matches!(event, TextEditorEvent::Changed) {
+            |screen: &mut Self, _, event: &TextEditorEvent, cx| match event {
+                TextEditorEvent::Changed => {
+                    screen
+                        .pause
+                        .restart(cx, |screen, cx| screen.find(false, cx));
+                }
+                TextEditorEvent::Submit => {
+                    screen.pause.cancel();
                     screen.find(false, cx);
                 }
             },
@@ -87,6 +100,8 @@ impl DiscoverScreen {
             feed: Feed::new(&session, DiscoverArgs::default(), feed, cx),
             session,
             pages: DiscoverPages::default(),
+            kept: None,
+            pause: Debounce::default(),
             search,
             cards: cx.new(|cx| RovingList::new(Vec::new(), false, cx)),
             preview_asked: None,
@@ -124,6 +139,9 @@ impl DiscoverScreen {
             return;
         };
         if self.pages.replied(*id, result) {
+            if self.pages.loaded() || self.pages.failed() {
+                self.kept = None;
+            }
             self.search.update(cx, |f, cx| f.search_answered(cx));
             self.changed(cx);
         } else if self.preview_asked == Some(*id) {
@@ -161,7 +179,11 @@ impl DiscoverScreen {
     }
 
     fn changed(&mut self, cx: &mut Context<Self>) {
-        let pages = Arc::new(self.pages.clone());
+        let shown = match &self.kept {
+            Some(kept) if !self.pages.loaded() && !self.pages.failed() => kept,
+            _ => &self.pages,
+        };
+        let pages = Arc::new(shown.clone());
         self.set_args(|a| a.pages = pages, cx);
     }
 
@@ -182,8 +204,18 @@ impl DiscoverScreen {
             return;
         }
         let (category, language) = (self.pages.category, self.pages.language.clone());
-        self.pages = DiscoverPages::new(&words, category, &language);
+        let old = std::mem::replace(
+            &mut self.pages,
+            DiscoverPages::new(&words, category, &language),
+        );
+        if old.loaded() {
+            self.kept = Some(old);
+        }
         self.more(cx);
+        if !self.pages.failed() {
+            self.search
+                .update(cx, |field, cx| field.search_sent(|_| {}, cx));
+        }
     }
 
     fn more(&mut self, cx: &mut Context<Self>) {

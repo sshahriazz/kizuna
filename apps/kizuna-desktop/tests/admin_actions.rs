@@ -1,10 +1,11 @@
 //! Workspace settings' changes to members and roles, headless (S18's review): each waits for
 //! the server and says why when it is refused. Kick, Ban and Time out keep the dialog (and its
-//! reason) open on a failure; Delete role waits in its alert; a matrix box shows the person's
-//! choice until its grant is answered, then goes back if refused, and boxes the person can't
-//! share are locked; a member's role boxes wait for each change, and a role held until a time
-//! goes back with its end, or is left out once it has lapsed (O8); Load more follows a new
-//! search.
+//! reason) open on a failure, and a kick or a ban takes the member off the list in place (no
+//! new fetch); Delete role waits in its alert; a matrix box shows the person's choice until
+//! its grant is answered, then goes back if refused, and boxes the person can't share are
+//! locked; a member's Roles menu waits for each change, and a role held until a time goes
+//! back with its end, or is left out once it has lapsed (O8); the search waits for a pause in
+//! the typing, keeps the members shown meanwhile, and Load more follows it.
 
 #![allow(clippy::unwrap_used)]
 
@@ -19,14 +20,14 @@ use kizuna_feature_admin::Page;
 use kizuna_session::{Command, DirectoryCommand, DirectoryReply, Event, Push, Reply};
 use support::admin::{
     Pick, answer, choose, fetch_members, fetch_roles, has_state, member, members, members_page,
-    outline, press, refuse, role, roles, settings, tab_to, usable,
+    outline, pause, pick_in_menu, pick_role, press, refuse, role, roles, settings, tab_to, usable,
 };
 use support::world::{id, shell_window};
-use support::{NOW_MS, TestServer, activate, poke};
+use support::{NOW_MS, TestServer, activate, find, poke, snapshot};
 
 #[gpui::test]
 fn kick_ban_and_time_out_wait_and_a_failure_keeps_the_reason(cx: &mut TestAppContext) {
-    let (server, session, cx) = members_page(&["tom", "ada"], 2, cx);
+    let (server, session, cx) = members_page(&["tom", "ada", "kim"], 3, cx);
     choose("@tom, Member", cx);
     press("Kick", cx);
     assert!(outline(cx).contains("Kick @tom?"), "{}", outline(cx));
@@ -44,7 +45,7 @@ fn kick_ban_and_time_out_wait_and_a_failure_keeps_the_reason(cx: &mut TestAppCon
         "{shown}"
     );
     assert!(shown.contains("spam links"), "{shown}");
-    // Again, and done: the dialog closes and the list starts again.
+    // Again, and done: the dialog closes and Tom leaves the list, no new fetch.
     let before = server.all_sent(fetch_members).len();
     press("Kick", cx);
     let left = MemberLeft {
@@ -61,9 +62,11 @@ fn kick_ban_and_time_out_wait_and_a_failure_keeps_the_reason(cx: &mut TestAppCon
         Reply::Directory(DirectoryReply::Left(left)),
         cx,
     );
-    assert!(!outline(cx).contains("Kick @tom?"), "{}", outline(cx));
-    assert_eq!(server.all_sent(fetch_members).len(), before + 1);
-    answer(&server, &session, fetch_members, members(&["ada"], 1), cx);
+    let shown = outline(cx);
+    assert!(!shown.contains("Kick @tom?"), "{shown}");
+    assert!(!shown.contains("@tom, Member"), "off the list:\n{shown}");
+    assert!(shown.contains("@ada, Member"), "{shown}");
+    assert_eq!(server.all_sent(fetch_members).len(), before);
     // Ban: the dialog waits for the answer.
     choose("@ada, Member", cx);
     press("Ban", cx);
@@ -88,17 +91,19 @@ fn kick_ban_and_time_out_wait_and_a_failure_keeps_the_reason(cx: &mut TestAppCon
         Reply::Access(AccessReply::Ban(banned)),
         cx,
     );
-    assert!(!outline(cx).contains("Ban @ada?"), "{}", outline(cx));
-    answer(&server, &session, fetch_members, members(&["tom"], 1), cx);
-    // Time out: the same.
-    choose("@tom, Member", cx);
+    let shown = outline(cx);
+    assert!(!shown.contains("Ban @ada?"), "{shown}");
+    assert!(!shown.contains("@ada, Member"), "off the list:\n{shown}");
+    assert_eq!(server.all_sent(fetch_members).len(), before);
+    // Time out: the same, and Kim stays.
+    choose("@kim, Member", cx);
     press("Time out", cx);
     press("Time out", cx);
     let timeout: Pick = |c| matches!(c, Command::Access(AccessCommand::TimeoutMember { .. }));
     assert!(server.sent(timeout).is_some());
     let timed = Timeout {
         workspace: id("acme"),
-        person: id("tom"),
+        person: id("kim"),
         until_ms: Some(i64::MAX / 2),
         reason: String::new(),
         set_by: Some(id("me")),
@@ -110,15 +115,14 @@ fn kick_ban_and_time_out_wait_and_a_failure_keeps_the_reason(cx: &mut TestAppCon
         Reply::Access(AccessReply::Timeout(timed)),
         cx,
     );
-    assert!(!outline(cx).contains("Time out @tom?"), "{}", outline(cx));
+    assert!(!outline(cx).contains("Time out @kim?"), "{}", outline(cx));
 }
 
 #[gpui::test]
-fn a_members_role_boxes_wait_for_each_change(cx: &mut TestAppContext) {
+fn a_members_roles_menu_waits_for_each_change(cx: &mut TestAppContext) {
     let (server, session, cx) = members_page(&["tom"], 1, cx);
     choose("@tom, Member", cx);
-    tab_to("CheckBox", "Moderator", cx);
-    activate(cx, "space");
+    pick_role("@tom's roles", "Moderator", cx);
     let set: Pick = |c| matches!(c, Command::Access(AccessCommand::SetMemberRoles { .. }));
     let sent = server.command(server.sent(set).unwrap()).unwrap();
     let Command::Access(AccessCommand::SetMemberRoles { roles, .. }) = sent else {
@@ -131,11 +135,15 @@ fn a_members_role_boxes_wait_for_each_change(cx: &mut TestAppContext) {
             until_ms: None
         }]
     );
-    // On its way: no box can be ticked, so a second change can't undo the first (the box
-    // keeps focus, but a press does nothing).
-    activate(cx, "space");
+    // On its way: the menu has closed and Roles waits, so a second change can't undo the
+    // first.
+    press("@tom's roles", cx);
+    assert!(
+        find(&snapshot(cx), "Menu", |_| true).is_none(),
+        "waits:\n{}",
+        outline(cx)
+    );
     assert_eq!(server.all_sent(set).len(), 1);
-    assert!(!usable("CheckBox", "Admin", cx));
     let now = MemberRoles {
         workspace: id("acme"),
         person: id("tom"),
@@ -148,9 +156,24 @@ fn a_members_role_boxes_wait_for_each_change(cx: &mut TestAppContext) {
         Reply::Access(AccessReply::MemberRoles(now)),
         cx,
     );
-    assert!(usable("CheckBox", "Moderator", cx));
-    assert!(has_state("CheckBox", "Moderator", "toggled true", cx));
-    assert!(!usable("CheckBox", "Admin", cx), "at your own role");
+    press("@tom's roles", cx);
+    assert!(has_state(
+        "MenuItemCheckBox",
+        "Moderator",
+        "toggled true",
+        cx
+    ));
+    // Admin, at your own role, can't be chosen (it stays listed, saying why).
+    pick_in_menu("Admin", cx);
+    assert_eq!(server.all_sent(set).len(), 1, "at your own role");
+    // It stays open on a role that can't be chosen; the row shows the role it now holds.
+    assert!(
+        find(&snapshot(cx), "Menu", |_| true).is_some(),
+        "{}",
+        outline(cx)
+    );
+    activate(cx, "escape");
+    assert!(outline(cx).contains("@tom, Moderator"), "{}", outline(cx));
 }
 
 #[gpui::test]
@@ -187,9 +210,9 @@ fn a_timed_role_goes_back_with_its_end_and_a_lapsed_one_is_left_out(cx: &mut Tes
     ] {
         choose(name, cx);
         // Editable on a fresh open: the ends are known.
-        assert!(usable("CheckBox", "Moderator", cx), "{}", outline(cx));
-        tab_to("CheckBox", "Admin", cx);
-        activate(cx, "space");
+        let menu = format!("{}'s roles", &name[..4]);
+        assert!(usable("Button", &menu, cx), "{}", outline(cx));
+        pick_role(&menu, "Admin", cx);
         let sent = server.command(server.sent(set).unwrap()).unwrap();
         let Command::Access(AccessCommand::SetMemberRoles { roles, person, .. }) = sent else {
             unreachable!()
@@ -215,11 +238,25 @@ fn a_timed_role_goes_back_with_its_end_and_a_lapsed_one_is_left_out(cx: &mut Tes
 #[gpui::test]
 fn load_more_follows_a_new_search(cx: &mut TestAppContext) {
     let (server, session, cx) = members_page(&["tom", "ada"], 5, cx);
+    let asked = server.all_sent(fetch_members).len();
     tab_to("TextInput", "Find a member", cx);
     cx.simulate_input("t");
     poke(&session, cx);
     cx.simulate_input("o");
     poke(&session, cx);
+    // Nothing goes while the typing goes on, and the members shown stay (no skeleton).
+    assert_eq!(server.all_sent(fetch_members).len(), asked);
+    pause(cx);
+    assert_eq!(
+        server.all_sent(fetch_members).len(),
+        asked + 1,
+        "one search"
+    );
+    let shown = outline(cx);
+    assert!(
+        shown.contains("@tom, Member") && shown.contains("@ada, Member"),
+        "kept:\n{shown}"
+    );
     let query = |server: &TestServer| {
         let Some(Command::Directory(DirectoryCommand::FetchMembers(q))) =
             server.command(server.sent(fetch_members).unwrap())

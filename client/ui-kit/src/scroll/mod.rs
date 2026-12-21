@@ -5,7 +5,9 @@
 //! thumb, press the track to jump, or use the wheel over it (it goes through to the pane).
 //!
 //! Place [`scrollbar`] as the last child of a `relative()` box that holds the scrolling element
-//! (which `track_scroll`s the same handle), or [`list_scrollbar`] over a GPUI `list`. It is
+//! (which `track_scroll`s the same handle), or [`list_scrollbar`] over a GPUI `list`. A wide
+//! table that scrolls sideways (docs/04 §5.1) takes [`sideways_scrollbar`] along its bottom
+//! edge, the same thumb turned on its side. It is
 //! drawn and handled at paint time from the current scroll state, so it never lags a frame
 //! behind the content. Keyboard and screen-reader users scroll by moving focus, as everywhere
 //! else: the bar is pointer-only and takes no focus.
@@ -18,13 +20,15 @@
 mod area;
 mod bar;
 mod preview;
-mod source;
+pub(crate) mod source;
 mod thumb;
 
 use gpui::{InteractiveElement, ScrollHandle};
 
 pub use area::{ScrollArea, scroll_area};
-pub use bar::{Scrollbar, list_scrollbar, scrollbar};
+pub(crate) use bar::sideways_bar_for;
+pub use bar::{Scrollbar, list_scrollbar, scrollbar, sideways_scrollbar};
+pub(crate) use source::Source;
 pub use thumb::{Thumb, Track};
 
 /// Keeps the wheel inside a scroller that sits inside another one (a list in a dialog): GPUI

@@ -1,6 +1,9 @@
-//! Moderation's lists: the held messages (Approve, Reject), the bans (Unban; Load more) and the
-//! timeouts (End timeout). Each line is one group read as a sentence, its buttons named for
-//! whom they act on.
+//! Moderation's lists: the held messages (Approve; Reject, which asks first, with an optional
+//! reason), the bans (Unban; Load more) and the timeouts (End timeout). Each line is one group
+//! read as a sentence, its buttons named for whom they act on; a change that fails says why
+//! under its list.
+
+use std::rc::Rc;
 
 use kizuna_client_core::backend::{HeldId, PersonId};
 use kizuna_client_engine::{AccessIntent, MessagingIntent};
@@ -14,7 +17,22 @@ use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::status::{SkeletonShape, inline_error, skeleton};
 use kizuna_ui_kit::text::{caption, muted, strong};
 
+use super::form::{self, Filled, FormSpec, Opening};
 use super::moderation::{ModerationPage, with_why};
+
+/// Where each list's failures are said.
+const AT_HELD: &str = "moderation-held";
+const AT_BANS: &str = "moderation-bans";
+const AT_TIMEOUTS: &str = "moderation-timeouts";
+
+/// The list `act` belongs to (where its failure is said).
+const fn place(act: Act) -> &'static str {
+    match act {
+        Act::Review(..) | Act::MoreHeld => AT_HELD,
+        Act::Unban(_) | Act::MoreBans => AT_BANS,
+        Act::EndTimeout(_) => AT_TIMEOUTS,
+    }
+}
 
 /// What a line's button does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -27,7 +45,11 @@ pub(super) enum Act {
 }
 
 impl ModerationPage {
-    fn act(&mut self, act: Act, cx: &mut gpui::Context<Self>) {
+    fn act(&mut self, act: Act, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
+        if let Act::Review(id, false) = act {
+            self.ask_reject(id, window, cx);
+            return;
+        }
         let workspace = self.workspace();
         let intent = match act {
             Act::Review(id, approve) => Intent::Messaging(MessagingIntent::ReviewHeld {
@@ -45,10 +67,53 @@ impl ModerationPage {
         if matches!(act, Act::MoreHeld | Act::MoreBans) {
             let _ = super::ask(&self.session, intent, cx);
         } else if !self.acting(act)
-            && let Some(id) = self.changes.send(&self.session, intent, cx)
+            && let Some(id) = self.changes.send_at(place(act), &self.session, intent, cx)
         {
             self.acting.push((act, id));
         }
+    }
+
+    /// Reject: asked first, with an optional reason; the dialog waits for the answer and
+    /// stays, saying why, if the message wasn't rejected.
+    fn ask_reject(&mut self, id: HeldId, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
+        if self.acting(Act::Review(id, false)) {
+            return;
+        }
+        let model = self.feed.model();
+        let Some(author) = model
+            .held
+            .iter()
+            .find(|h| h.id == id)
+            .map(|h| h.author.clone())
+        else {
+            return;
+        };
+        let opening = Opening {
+            slot: |p: &mut Self| &mut p.dialog,
+            asking: |p: &mut Self| &mut p.asking,
+            title: w::question(w::REJECT_FROM, &author).into(),
+            confirm: ("held-reject-confirm", w::REJECT, ButtonStyle::Danger),
+            spec: FormSpec {
+                about: Some(w::REJECT_ABOUT.into()),
+                reason: true,
+                ..FormSpec::default()
+            },
+        };
+        let send: form::Send<Self> = Rc::new(move |page, f: Filled, cx| {
+            let intent = Intent::Messaging(MessagingIntent::ReviewHeld {
+                id,
+                approve: false,
+                reason: f.reason,
+            });
+            let sent = page
+                .changes
+                .send_from_dialog(&page.session.clone(), intent, cx);
+            if let Ok(command) = sent {
+                page.acting.push((Act::Review(id, false), command));
+            }
+            sent
+        });
+        form::open(self, opening, send, window, cx);
     }
 
     /// Whether `act` is on its way: its line's buttons wait for it.
@@ -77,7 +142,7 @@ impl ModerationPage {
             .accessible_name(name)
             .disabled(self.acting(act))
             .focusable(&self.keyed.get(act, cx))
-            .on_click(cx.listener(move |p, _, _, cx| p.act(act, cx)));
+            .on_click(cx.listener(move |p, _, window, cx| p.act(act, window, cx)));
         with_why(b, may).into_any_element()
     }
 
@@ -105,17 +170,29 @@ impl ModerationPage {
         buttons: Vec<AnyElement>,
         cx: &mut gpui::Context<Self>,
     ) -> AnyElement {
-        let gap = cx.theme().space.s2;
+        let theme = cx.theme();
+        let (gap, text) = (theme.space.s2, theme.size.label_column_medium);
+        // The buttons drop under the words in a narrow pane rather than crushing them.
         div()
             .id(id)
             .role(Role::Group)
             .aria_label(SharedString::from(a11y.to_owned()))
             .flex()
+            .flex_wrap()
             .items_center()
             .justify_between()
             .gap(gap)
-            .child(div().flex().flex_col().flex_1().gap(gap).children(lines))
-            .child(div().flex().gap(gap).children(buttons))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_grow_1()
+                    .flex_basis(text)
+                    .min_w_0()
+                    .gap(gap)
+                    .children(lines),
+            )
+            .child(div().flex().flex_none().gap(gap).children(buttons))
             .into_any_element()
     }
 
@@ -174,15 +251,16 @@ impl ModerationPage {
             button("held-more", w::LOAD_MORE)
                 .variant(ButtonStyle::Secondary)
                 .focusable(&self.stops.held_more)
-                .on_click(cx.listener(|p, _, _, cx| p.act(Act::MoreHeld, cx)))
+                .on_click(cx.listener(|p, _, window, cx| p.act(Act::MoreHeld, window, cx)))
         });
-        section("moderation-held", model.held_title.clone())
+        section(AT_HELD, model.held_title.clone())
             .child(Self::lines(
                 "held-lines",
                 w::HELD,
                 &self.stops.held_list,
                 inner,
             ))
+            .children(self.changes.error_at(AT_HELD, "held-failed-change"))
             .children(more.map(|m| div().flex().child(m)))
             .into_any_element()
     }
@@ -253,15 +331,16 @@ impl ModerationPage {
             button("bans-more", w::LOAD_MORE)
                 .variant(ButtonStyle::Secondary)
                 .focusable(&self.stops.bans_more)
-                .on_click(cx.listener(|p, _, _, cx| p.act(Act::MoreBans, cx)))
+                .on_click(cx.listener(|p, _, window, cx| p.act(Act::MoreBans, window, cx)))
         });
-        section("moderation-bans", model.bans_title.clone())
+        section(AT_BANS, model.bans_title.clone())
             .child(Self::lines(
                 "bans-lines",
                 w::BANS,
                 &self.stops.bans_list,
                 inner,
             ))
+            .children(self.changes.error_at(AT_BANS, "bans-failed-change"))
             .children(more.map(|m| div().flex().child(m)))
             .into_any_element()
     }
@@ -295,13 +374,14 @@ impl ModerationPage {
                 .collect();
             panel().rows().children(rows).into_any_element()
         };
-        section("moderation-timeouts", w::TIMEOUTS)
+        section(AT_TIMEOUTS, w::TIMEOUTS)
             .child(Self::lines(
                 "timeouts-lines",
                 w::TIMEOUTS,
                 &self.stops.timeouts_list,
                 inner,
             ))
+            .children(self.changes.error_at(AT_TIMEOUTS, "timeouts-failed-change"))
             .into_any_element()
     }
 }

@@ -79,12 +79,19 @@ impl Render for PlainPage {
         rendered(PLAIN_VIEW, cx);
         let gap = cx.theme().space.s2;
         let content = match &self.shows {
+            // The line wraps in a narrow pane rather than running past it.
             Shows::Profile => div()
                 .flex()
+                .flex_wrap()
                 .items_center()
                 .gap(gap)
-                .child(coming_soon("profile-soon"))
-                .child(muted(words::PROFILE_SOON).readable("profile-soon"))
+                .child(div().flex_none().child(coming_soon("profile-soon")))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(muted(words::PROFILE_SOON).readable("profile-soon")),
+                )
                 .into_any_element(),
             // Its own sections: "How you're notified", "Notify me about".
             Shows::Notifications(form) => form.clone().into_any_element(),

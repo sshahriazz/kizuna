@@ -1,6 +1,6 @@
 //! The members page's dialogs: Time out, Kick and Ban the chosen member, each with a reason
 //! (and for how long, or which of their messages go). The dialog waits for the answer; a kick
-//! or a ban starts the list again once done.
+//! or a ban takes the member off the list in place once done.
 
 use gpui::{Context, Window};
 use kizuna_client_core::backend::{DeleteWindow, TimeoutFor};
@@ -81,8 +81,8 @@ impl MembersPage {
                 .changes
                 .send_from_dialog(&page.session.clone(), intent, cx);
             if what != Sanction::Timeout {
-                // Gone from the workspace: the list starts again once the change is done.
-                page.refresh_after = sent.as_ref().ok().copied();
+                // Gone from the workspace: off the list in place once the change is done.
+                page.removing = sent.as_ref().ok().map(|id| (*id, person));
             }
             sent
         });

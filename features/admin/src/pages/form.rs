@@ -75,10 +75,14 @@ impl ActionForm {
         let finder = spec.find.map(|(ws, label)| Finder::new(ws, label, cx));
         let mut subs = Vec::new();
         if let Some(f) = &finder {
-            subs.push(f.watch(cx, |form: &mut Self, cx| form.find(false, cx)));
+            subs.push(f.watch(
+                cx,
+                |form: &mut Self| form.finder.as_mut(),
+                |form: &mut Self, cx| form.find(false, cx),
+            ));
             subs.push(cx.subscribe(&session, |form: &mut Self, _, event, cx| {
                 if let Some(f) = form.finder.as_mut()
-                    && f.heard(event)
+                    && f.heard(event, cx)
                 {
                     if form.picked.is_none_or(|i| i >= f.members().len()) {
                         form.picked = (!f.members().is_empty()).then_some(0);
@@ -159,7 +163,7 @@ impl ActionForm {
             .map(|m| option(member_name(m)).detail(format!("@{}", m.username)))
             .collect();
         let me = cx.weak_entity();
-        let found = if f.pages.loaded() && names.is_empty() {
+        let found = if f.shown().loaded() && names.is_empty() {
             muted(w::NOBODY_FOUND)
                 .readable("form-nobody")
                 .into_any_element()

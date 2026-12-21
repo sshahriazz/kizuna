@@ -144,6 +144,8 @@ pub struct Sizes {
     pub label_column_medium: Pixels,
     /// Widest settings field
     pub field_max: Pixels,
+    /// Narrowest role column of the permission matrix; more roles than fit scroll sideways
+    pub matrix_column: Pixels,
     /// Presence badges by avatar size, smallest first.
     pub presence: [PresenceSize; 5],
     /// The smallest pointer target.
@@ -223,6 +225,7 @@ impl Sizes {
             label_column: px(200.0),
             label_column_medium: px(160.0),
             field_max: px(360.0),
+            matrix_column: px(96.0),
             presence: [
                 PresenceSize {
                     up_to: px(16.0),
@@ -317,6 +320,7 @@ impl Sizes {
             "size-label-column" => Some(self.label_column),
             "size-label-column-medium" => Some(self.label_column_medium),
             "size-field-max" => Some(self.field_max),
+            "size-matrix-column" => Some(self.matrix_column),
             _ => None,
         }
     }

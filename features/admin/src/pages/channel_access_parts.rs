@@ -26,7 +26,9 @@ impl ChannelAccessPage {
             return;
         };
         let intent = Intent::Access(AccessIntent::UnmuteMember { channel, person });
-        self.changes.send(&self.session, intent, cx);
+        // A failure is said under the muted list, beside the Unmute pressed.
+        self.changes
+            .send_at("access-mutes", &self.session, intent, cx);
     }
 
     /// Add a person, or Mute someone (`mute`): a dialog that finds them.
@@ -156,6 +158,7 @@ impl ChannelAccessPage {
         section("access-mutes", model.mutes_title.clone())
             .about(w::MUTED_ABOUT)
             .child(list)
+            .children(self.changes.error_at("access-mutes", "access-mutes-failed"))
             .child(div().flex().child(with_why(mute, &model.may_mute)))
             .into_any_element()
     }

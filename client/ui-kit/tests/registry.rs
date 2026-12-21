@@ -38,6 +38,12 @@ const NOT_COMPONENTS: &[(&str, &str, &str)] = &[
     ("ComposerTools", "composer/tools.rs", COMPOSER_PART),
     ("ComposerStatus", "composer/status.rs", COMPOSER_PART),
     ("ReadOnlyStrip", "composer/read_only.rs", COMPOSER_PART),
+    (
+        "DragPreview",
+        "list_item/reorder.rs",
+        "the name that follows the pointer while a row is reordered, only ever drawn by GPUI \
+         during a drag; the Reorder preview shows it",
+    ),
 ];
 
 /// Why the composer's parts are not components of their own.

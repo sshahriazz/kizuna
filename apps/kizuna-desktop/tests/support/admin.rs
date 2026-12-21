@@ -182,3 +182,34 @@ pub fn choose(label: &str, cx: &mut VisualTestContext) {
     }
     panic!("{label:?} never took focus:\n{}", outline(cx));
 }
+
+/// Opens the chosen member's Roles menu (the button named `menu`, "@tom's roles") and chooses
+/// `role` in it (giving or taking it).
+pub fn pick_role(menu: &str, role: &str, cx: &mut VisualTestContext) {
+    press(menu, cx);
+    pick_in_menu(role, cx);
+}
+
+/// Chooses `role` in the open Roles menu.
+pub fn pick_in_menu(role: &str, cx: &mut VisualTestContext) {
+    for _ in 0..12 {
+        if find(&snapshot(cx), "MenuItemCheckBox", |l| l == role).is_some_and(|n| n.focused) {
+            activate(cx, "enter");
+            return;
+        }
+        cx.simulate_keystrokes("down");
+        cx.run_until_parked();
+    }
+    panic!("{role:?} never current:\n{}", outline(cx));
+}
+
+/// Search as you type: waits out the pause before a search goes.
+pub fn pause(cx: &mut VisualTestContext) {
+    let wait = cx.update(|_, cx| {
+        kizuna_ui_kit::theme::ActiveTheme::theme(cx)
+            .motion
+            .delay
+            .search
+    });
+    super::wait(wait + std::time::Duration::from_millis(10), cx);
+}

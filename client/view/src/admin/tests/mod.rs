@@ -307,6 +307,11 @@ fn roles_at_or_above_yours_are_locked_and_the_matrix_reads_the_grants() {
     // Moderator can't move above Admin (locked); it can't move below the base role either.
     assert_eq!(model.moved(id("Moderator"), true), None);
     assert_eq!(model.moved(id("Moderator"), false), None);
+    assert_eq!(
+        model.dragged(1, 0),
+        None,
+        "not across a role at or above yours"
+    );
     let moderator = RolesModel::build(
         &e,
         &roles::RolesArgs {
@@ -340,7 +345,19 @@ fn the_owner_may_change_every_role_and_reorder_them() {
         model.moved(id("Moderator"), true),
         Some(vec![id("Moderator"), id("Admin")])
     );
-    assert!(model.editor.unwrap().move_up);
+    assert!(model.editor.as_ref().unwrap().move_up);
+    // Dragged: Moderator to the top, Admin below it; never onto or past the base role.
+    assert_eq!(
+        model.dragged(1, 0),
+        Some(vec![id("Moderator"), id("Admin")])
+    );
+    assert_eq!(
+        model.dragged(0, 1),
+        Some(vec![id("Moderator"), id("Admin")])
+    );
+    assert_eq!(model.dragged(1, 1), None);
+    assert_eq!(model.dragged(1, 2), None, "the base role keeps its place");
+    assert_eq!(model.dragged(2, 0), None, "the base role can't be dragged");
 }
 
 #[test]

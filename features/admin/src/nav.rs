@@ -1,8 +1,11 @@
 //! Workspace settings' side navigation (docs/04 §9.4 *Side navigation (settings)*; the
-//! sample's): a column `layout-sidebar` wide on `bg-sidebar`, a `line-divider` edge in
-//! `border-subtle` on its right, padded `space-sidebar-inset`; Back (`chevron-left`, Esc) first,
-//! the workspace's name, then the pages' nav rows under their group labels, the open page's
-//! row selected. Pages not built yet are rows too, with "Coming soon" on their pages.
+//! sample's): a column on `bg-sidebar`, a `line-divider` edge in `border-subtle` on its right,
+//! padded `space-sidebar-inset`; Back (`chevron-left`, Esc) first, the workspace's name, then
+//! the pages' nav rows under their group labels, the open page's row selected. Pages not built
+//! yet are rows too, with "Coming soon" on their pages. Back and the name stay; the pages
+//! scroll under them in a short window. It narrows with the window (the kit's [`side_nav`]):
+//! `layout-sidebar` wide, `layout-sidebar-min` in a medium window, its icons alone in a compact
+//! one (each name in its row's tooltip).
 //!
 //! **Keys.** Back is a Tab stop; the pages are one more (↑ ↓ Home End and type-ahead between
 //! them, Enter or Space opens one). It tracks the sidebar's region, so F6 lands here.
@@ -12,8 +15,10 @@ use kizuna_client_view::admin::{GROUPS, Page, words};
 use kizuna_session::rendered;
 use kizuna_ui_kit::focus::{Axis, RovingList, keyed_keys};
 use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::layout::side_nav;
 use kizuna_ui_kit::list_item::nav_item;
 use kizuna_ui_kit::prelude::*;
+use kizuna_ui_kit::scroll::scroll_area;
 use kizuna_ui_kit::shortcuts::key_cap;
 use kizuna_ui_kit::text::{caption, strong};
 
@@ -38,14 +43,16 @@ pub(crate) struct AdminNav {
 
 impl EventEmitter<NavEvent> for AdminNav {}
 
-/// A page's icon.
+/// A page's icon (docs/04 §9.4: `settings`, `shield`, `lock`, `users`, `mail`, `ban`,
+/// `history`, `clock`, `download`, `plug`, `robot`; Rules screening and Legal holds aren't named
+/// there and keep theirs).
 pub(crate) const fn icon(page: Page) -> Icon {
     match page {
-        Page::Overview => Icon::Activity,
+        Page::Overview => Icon::Settings,
         Page::Roles => Icon::Shield,
         Page::ChannelAccess => Icon::Lock,
         Page::Members => Icon::Users,
-        Page::Invites => Icon::UserPlus,
+        Page::Invites => Icon::Mail,
         Page::Moderation => Icon::Ban,
         Page::Screening => Icon::CircleCheck,
         Page::AuditLog => Icon::History,
@@ -114,24 +121,33 @@ impl Render for AdminNav {
         self.rows.update(cx, |rows, _| rows.sync(window));
         let theme = cx.theme().clone();
         let (s, c) = (&theme.space, &theme.colors);
-        let back = nav_item("admin-back", words::BACK)
+        let nav = side_nav(window, cx);
+        let mut back = nav_item("admin-back", words::BACK)
             .icon(Icon::ChevronLeft)
-            .end(key_cap("Esc"))
             .focusable(&self.back)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(NavEvent::Back)));
-        let title = div()
-            .pt(s.s3)
-            .px(s.row_x)
-            .child(strong(self.title.clone()).readable("admin-nav-title"));
+        if !nav.icons_only {
+            back = back.end(key_cap("Esc"));
+        }
+        let title = (!nav.icons_only).then(|| {
+            div()
+                .pt(s.s3)
+                .px(s.row_x)
+                .child(strong(self.title.clone()).readable("admin-nav-title"))
+        });
         let mut list = div().flex().flex_col().gap(theme.space.row_gap);
         for (group, pages) in GROUPS {
-            list = list.child(
-                div()
-                    .pt(s.s4)
-                    .pb(s.s1)
-                    .px(s.row_x)
-                    .child(caption(group).readable(group)),
-            );
+            if nav.icons_only {
+                list = list.child(div().pt(s.s4));
+            } else {
+                list = list.child(
+                    div()
+                        .pt(s.s4)
+                        .pb(s.s1)
+                        .px(s.row_x)
+                        .child(caption(group).readable(group)),
+                );
+            }
             for &page in pages {
                 let handle = self.rows.read(cx).handle(page.index());
                 list = list.child(
@@ -146,6 +162,7 @@ impl Render for AdminNav {
         let list = keyed_keys(
             div()
                 .id("admin-nav-pages")
+                .debug_selector(|| "admin-nav-pages".into())
                 .role(Role::List)
                 .aria_label(SharedString::new_static(words::NAV_LABEL))
                 .child(list),
@@ -154,11 +171,12 @@ impl Render for AdminNav {
         );
         div()
             .id("admin-nav")
+            .debug_selector(|| "admin-nav".into())
             .track_focus(&self.container)
             .role(Role::Navigation)
             .aria_label(self.title.clone())
             .flex_none()
-            .w(theme.layout.sidebar)
+            .w(nav.width)
             .h_full()
             .bg(c.bg_sidebar)
             .border_r(theme.line.divider)
@@ -167,7 +185,13 @@ impl Render for AdminNav {
             .flex()
             .flex_col()
             .child(back)
-            .child(title)
-            .child(list)
+            .children(title)
+            // The pages scroll under Back and the name in a short window.
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .child(scroll_area("admin-nav-scroll").child(list)),
+            )
     }
 }

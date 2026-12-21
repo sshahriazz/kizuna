@@ -1,7 +1,10 @@
 //! Invites (slice 4.2; the sample's `admin.invites`; docs/04 §9.4 *Table*): the links that still
 //! work, newest first, in the kit's data table (Code, Made by, Uses, Expires, and the row's
-//! actions); a row's actions (its dots, Enter, or Shift+F10) ask to revoke it, in an alert
-//! dialog. Without Manage invites the actions go and a line says why.
+//! actions), as tall as its rows up to a panel's height (then it scrolls inside). "Create
+//! invite" opens a short form (Expires after, Max uses; `invites_create`) and the new link
+//! shows at the top, ready to copy. A row's actions (its dots, Enter, or Shift+F10) open a
+//! menu: Copy link, and Revoke invite…, which asks in an alert dialog. With none, the empty
+//! state offers Create invite. Without Manage invites the actions go and a line says why.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -12,8 +15,10 @@ use kizuna_client_view::admin::invites::{InviteRow, InvitesArgs, InvitesModel};
 use kizuna_client_view::admin::{Answer, Loading, Page, words as w};
 use kizuna_session::{CommandId, Feed, Intent, Outcome, Reply, Session, SessionEvent, rendered};
 use kizuna_ui_kit::button::ButtonStyle;
+use kizuna_ui_kit::form::CopyField;
 use kizuna_ui_kit::heading::section;
 use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::menu::Menu;
 use kizuna_ui_kit::overlay::{Dialog, Slot};
 use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::status::{SkeletonShape, empty_state, screen_error, skeleton};
@@ -26,23 +31,43 @@ use crate::names::INVITES_VIEW;
 
 type Rows = Rc<RefCell<Vec<InviteRow>>>;
 
+/// Where a failed create or copy says why (beside the form).
+pub(super) const AT_FORM: &str = "invite-form";
+
 /// The invites page.
 pub(crate) struct InvitesPage {
-    session: Entity<Session>,
-    feed: Feed<InvitesModel>,
+    pub(super) session: Entity<Session>,
+    pub(super) feed: Feed<InvitesModel>,
     /// The list on its way.
     asked: Option<CommandId>,
     /// What the table draws.
-    shown: Rows,
+    pub(super) shown: Rows,
     /// The table, and whether it has the actions column.
-    table: Option<(Entity<DataTable>, bool, Subscription)>,
-    changes: Changes,
+    pub(super) table: Option<(Entity<DataTable>, bool, Subscription)>,
+    pub(super) changes: Changes,
     asking: Asking,
-    dialog: Slot<Dialog>,
-    retry: FocusHandle,
-    root: FocusHandle,
+    pub(super) dialog: Slot<Dialog>,
+    pub(super) menu: Slot<Menu>,
+    /// The Create invite form, while open: its choices, as option indexes.
+    pub(super) form: Option<(usize, usize)>,
+    /// A create on its way.
+    pub(super) making: Option<CommandId>,
+    /// The invite just made (its code) and its link, ready to copy.
+    pub(super) fresh: Option<(String, Entity<CopyField>)>,
+    pub(super) stops: Stops,
+    pub(super) root: FocusHandle,
     _replies: Subscription,
     _minutes: Task<()>,
+}
+
+/// The page's Tab stops.
+pub(super) struct Stops {
+    pub(super) create: FocusHandle,
+    pub(super) expiry: FocusHandle,
+    pub(super) uses: FocusHandle,
+    pub(super) cancel: FocusHandle,
+    pub(super) confirm: FocusHandle,
+    pub(super) retry: FocusHandle,
 }
 
 fn feed(page: &mut InvitesPage) -> &mut Feed<InvitesModel> {
@@ -53,6 +78,7 @@ impl InvitesPage {
     pub(crate) fn new(
         session: Entity<Session>,
         workspace: WorkspaceId,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let (now_ms, calendar) = now(cx);
@@ -62,13 +88,22 @@ impl InvitesPage {
             calendar,
             now_ms,
         };
-        let replies = cx.subscribe(&session, |page: &mut Self, _, event, cx| {
+        let replies = cx.subscribe_in(&session, window, |page: &mut Self, _, event, window, cx| {
             if let Some((id, ok)) = page.changes.heard(event) {
                 let failure = page.changes.failure.clone();
                 page.asking.answered(id, ok, failure, &page.dialog, cx);
+                if page.making == Some(id) {
+                    page.making = None;
+                    if let SessionEvent::Reply(_, Ok(Reply::Directory(DirectoryReply::Invite(i)))) =
+                        event
+                    {
+                        page.made(i, window, cx);
+                    }
+                }
                 if ok {
                     page.fetch(cx);
                 }
+                cx.notify();
             }
             if let SessionEvent::Reply(id, result) = event
                 && page.asked == Some(*id)
@@ -84,6 +119,7 @@ impl InvitesPage {
             }
         });
         let root = cx.focus_handle();
+        let stop = |cx: &mut Context<Self>| cx.focus_handle().tab_stop(true);
         let mut page = Self {
             feed: Feed::new(&session, args, feed, cx),
             session,
@@ -93,7 +129,18 @@ impl InvitesPage {
             changes: Changes::default(),
             asking: Asking::default(),
             dialog: Slot::new(&root),
-            retry: cx.focus_handle().tab_stop(true),
+            menu: Slot::new(&root),
+            form: None,
+            making: None,
+            fresh: None,
+            stops: Stops {
+                create: stop(cx),
+                expiry: stop(cx),
+                uses: stop(cx),
+                cancel: stop(cx),
+                confirm: stop(cx),
+                retry: stop(cx),
+            },
             root,
             _replies: replies,
             _minutes: minutes(cx, Self::tick),
@@ -130,8 +177,8 @@ impl InvitesPage {
         }
     }
 
-    /// Row `row`'s actions: Revoke, after a question.
-    fn ask_revoke(&mut self, row: usize, window: &mut Window, cx: &mut Context<Self>) {
+    /// Row `row`'s Revoke: asked first, in an alert dialog.
+    pub(super) fn ask_revoke(&mut self, row: usize, window: &mut Window, cx: &mut Context<Self>) {
         let model = self.feed.model();
         let (workspace, Some(code)) = (
             model.workspace,
@@ -222,7 +269,7 @@ impl InvitesPage {
                         1 => Cell::text(r.made_by.clone()),
                         2 => Cell::number(r.uses.clone()),
                         3 => Cell::text(r.expires.clone()),
-                        _ => Cell::actions(format!("{} {}", w::REVOKE, r.shown)),
+                        _ => Cell::actions(format!("{} {}", w::INVITE_ACTIONS, r.shown)),
                     }
                 },
                 cx,
@@ -233,12 +280,38 @@ impl InvitesPage {
             window,
             |page: &mut Self, _, event: &TableEvent, window, cx| {
                 if let TableEvent::Actions { row } = *event {
-                    page.ask_revoke(row, window, cx);
+                    page.open_row_menu(row, window, cx);
                 }
             },
         );
         self.table = Some((table.clone(), actions, heard));
         table
+    }
+
+    /// The list: the table as tall as its rows, up to a panel's height.
+    fn list(
+        &mut self,
+        model: &InvitesModel,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let table = self.table(model, window, cx);
+        let why = model
+            .may_revoke
+            .why
+            .filter(|_| !model.may_revoke.yes)
+            .map(|why| muted(why).readable("invites-why"));
+        let cap = cx.theme().layout.panel;
+        let height = table.read(cx).content_height(cx).min(cap);
+        section("invites-list", model.title.clone())
+            .children(why)
+            .child(
+                div()
+                    .debug_selector(|| "invites-table".into())
+                    .h(height)
+                    .child(table),
+            )
+            .into_any_element()
     }
 }
 
@@ -251,26 +324,25 @@ impl Render for InvitesPage {
                 skeleton("invites-loading", w::INVITES, SkeletonShape::Rows(3)).into_any_element()
             }
             Loading::Failed => screen_error("invites-failed", w::LOADING_FAILED, "")
-                .focusable(&self.retry)
+                .focusable(&self.stops.retry)
                 .on_retry(cx.listener(|p, _, _, cx| p.fetch(cx)))
                 .into_any_element(),
-            Loading::Ready if model.rows.is_empty() => {
-                empty_state("invites-none", Icon::Link, w::NO_INVITES).into_any_element()
+            Loading::Ready if model.rows.is_empty() && self.form.is_none() => {
+                let mut none = empty_state("invites-none", Icon::Link, w::NO_INVITES)
+                    .sentence(w::NO_INVITES_ABOUT);
+                if model.may_revoke.yes {
+                    none = none.action(self.create_button(&model, cx));
+                }
+                none.into_any_element()
             }
-            Loading::Ready => {
-                let table = self.table(&model, window, cx);
-                let why = model
-                    .may_revoke
-                    .why
-                    .filter(|_| !model.may_revoke.yes)
-                    .map(|why| muted(why).readable("invites-why"));
-                let height = cx.theme().layout.panel;
-                section("invites-list", model.title.clone())
-                    .children(why)
-                    .child(div().h(height).child(table))
-                    .into_any_element()
-            }
+            Loading::Ready if model.rows.is_empty() => div().into_any_element(),
+            Loading::Ready => self.list(&model, window, cx),
         };
+        let ready = model.state == Loading::Ready;
+        let top = (ready && !model.rows.is_empty() && self.form.is_none())
+            .then(|| div().flex().child(self.create_button(&model, cx)));
+        let form = ready.then(|| self.form_panel(cx)).flatten();
+        let fresh = self.fresh_panel(cx);
         div()
             .id("admin-invites")
             .track_focus(&self.root)
@@ -278,8 +350,12 @@ impl Render for InvitesPage {
             .child(
                 body(Page::Invites)
                     .children(self.changes.error("invites-failed-change"))
+                    .children(top)
+                    .children(form)
+                    .children(fresh)
                     .child(content),
             )
+            .children(self.menu.render())
             .children(self.dialog.render())
     }
 }

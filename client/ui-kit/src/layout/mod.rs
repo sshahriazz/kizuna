@@ -12,18 +12,23 @@
 //!   [`headline`](crate::heading::headline), one or two sentences, then the primary action,
 //!   full width. In a compact window it keeps the compact dialog margin at its sides.
 //!
-//! Both scroll in a [`ScrollArea`](crate::scroll::ScrollArea) that fills the pane.
+//! Both scroll in a [`ScrollArea`](crate::scroll::ScrollArea) that fills the pane. A settings
+//! page built round one long list ([`PageBody::fill`]: workspace members) doesn't: its column
+//! fills the pane's height, its title and search stay, and the list (the child the page makes
+//! `flex_1`) scrolls inside it, so an action bar can stay pinned at the pane's foot.
 
 mod divider;
 mod preview;
+mod side_nav;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, ElementId, IntoElement, ParentElement, RenderOnce, ScrollHandle, Styled as _,
-    Window, div,
+    AnyElement, App, ElementId, InteractiveElement as _, IntoElement, ParentElement, RenderOnce,
+    ScrollHandle, Styled as _, Window, div,
 };
 
 pub use divider::{Divider, divider};
+pub use side_nav::{SideNav, side_nav};
 
 use crate::ActiveTheme as _;
 use crate::responsive::{SizeClass, WindowClass};
@@ -46,6 +51,7 @@ pub struct PageBody {
     id: ElementId,
     kind: PageKind,
     handle: Option<ScrollHandle>,
+    fill: bool,
     children: Vec<AnyElement>,
 }
 
@@ -56,6 +62,7 @@ pub fn page_body(id: impl Into<ElementId>) -> PageBody {
         id: id.into(),
         kind: PageKind::Settings,
         handle: None,
+        fill: false,
         children: Vec::new(),
     }
 }
@@ -65,6 +72,15 @@ impl PageBody {
     #[must_use]
     pub const fn kind(mut self, kind: PageKind) -> Self {
         self.kind = kind;
+        self
+    }
+
+    /// A settings page that doesn't scroll as a whole: its column fills the pane's height (no
+    /// space at its foot) and the page makes one child `flex_1` (`min_h_0`), a list that
+    /// scrolls by itself, so what is above it stays in place.
+    #[must_use]
+    pub const fn fill(mut self) -> Self {
+        self.fill = true;
         self
     }
 
@@ -111,6 +127,16 @@ impl RenderOnce for PageBody {
         };
         let onboarding = self.kind == PageKind::Onboarding;
         let bg = theme.colors.bg_app;
+        if self.fill && !onboarding {
+            return div()
+                .id(self.id)
+                .size_full()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .child(column.pb(s.s0).h_full().min_h_0().gap(s.s6))
+                .into_any_element();
+        }
         let mut area = scroll_area(self.id).child(column);
         if let Some(handle) = &self.handle {
             area = area.track(handle);
@@ -122,5 +148,6 @@ impl RenderOnce for PageBody {
             .flex_col()
             .when(onboarding, |el| el.bg(bg))
             .child(area)
+            .into_any_element()
     }
 }

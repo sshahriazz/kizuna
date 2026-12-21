@@ -13,6 +13,7 @@ use gpui::{
     Subscription, Window,
 };
 use kizuna_session::{Observed, Session, Topic, WorkspaceId, observe_topic};
+use kizuna_ui_kit::layout::side_nav;
 use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::{Dismiss, a11y};
 
@@ -147,10 +148,11 @@ impl AdminScreen {
     /// when the screen changes (another page).
     pub fn element(this: &Entity<Self>, window: &mut Window, cx: &mut App) -> AnyElement {
         let screen = this.read(cx);
-        let sidebar = cx.theme().layout.sidebar;
+        // The navigation narrows with the window (the kit's side navigation width).
+        let width = side_nav(window, cx).width;
         let nav = a11y::cached(
             screen.nav.clone(),
-            StyleRefinement::default().flex_none().h_full().w(sidebar),
+            StyleRefinement::default().flex_none().h_full().w(width),
             window,
         );
         let page = a11y::cached(

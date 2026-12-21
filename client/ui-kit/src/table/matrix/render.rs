@@ -19,7 +19,7 @@ use crate::choice::{choice_box, live_mark, mark_in_cell};
 use crate::icon::{Icon, IconColor, IconSize, icon};
 use crate::press::{self, Layers, Paint, Press};
 use crate::traits::{Clickable as _, Disableable as _, ToggleState, Toggleable as _};
-use crate::{ActiveTheme as _, Theme, TypographyExt as _, focus};
+use crate::{ActiveTheme as _, Theme, TypographyExt as _, focus, scroll};
 
 /// Whether the grid has focus, and whether that focus came from the keyboard.
 #[derive(Debug, Clone, Copy)]
@@ -41,7 +41,7 @@ impl PermissionMatrix {
                     d.aria_description("Can't be changed here")
                 })
                 .flex_1()
-                .min_w_0()
+                .min_w(theme.size.matrix_column)
                 .px(theme.space.s1)
                 .flex()
                 .items_center()
@@ -110,7 +110,8 @@ impl PermissionMatrix {
                     .flex_none()
                     .w(theme.size.label_column)
                     .px(theme.space.s3)
-                    .truncate()
+                    // A long name wraps onto a second line rather than being cut.
+                    .line_clamp(2)
                     .type_style(&theme.text.small)
                     .text_color(theme.colors.text_primary)
                     .child(name),
@@ -182,7 +183,7 @@ impl PermissionMatrix {
             .aria_label(label)
             .aria_column_index(role + 1)
             .flex_1()
-            .min_w_0()
+            .min_w(theme.size.matrix_column)
             .h_full()
             .child(check)
             .into_any_element()
@@ -211,6 +212,7 @@ impl Render for PermissionMatrix {
         };
         let label = self.label.clone();
         focus::name_with(&self.focus, || format!("matrix:{label}"), cx);
+        let columns = f32::from(u16::try_from(self.roles.len()).unwrap_or(u16::MAX));
         let rows: Vec<AnyElement> = (0..self.permissions.len())
             .map(|p| self.row(p, at, &theme, window, cx))
             .collect();
@@ -222,10 +224,27 @@ impl Render for PermissionMatrix {
             .aria_row_count(self.permissions.len() + 1)
             .aria_column_count(self.roles.len() + 1)
             .on_key_down(cx.listener(Self::on_key))
-            .flex()
-            .flex_col()
+            .relative()
             .w_full()
-            .child(self.header(&theme))
-            .children(rows)
+            .child(
+                div()
+                    .id("permission-matrix-scroll")
+                    .overflow_x_scroll()
+                    .track_scroll(&self.scroll)
+                    .w_full()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .w_full()
+                            .min_w(theme.size.label_column + theme.size.matrix_column * columns)
+                            .child(self.header(&theme))
+                            .children(rows),
+                    ),
+            )
+            .child(scroll::sideways_scrollbar(
+                "permission-matrix-bar",
+                &self.scroll,
+            ))
     }
 }

@@ -1,8 +1,10 @@
 //! Roles (slice 10.1; the sample's `admin.roles`; docs/04 §9.4 *Permission matrix* and
 //! *Reordering*): the hierarchy, most powerful first (one Tab stop, ↑ ↓ between the roles,
-//! Enter or a click selects one), "New role" under it; the selected role's editor
-//! (`roles_editor`); then who can do what, by role: the kit's permission matrix, a box a grant
-//! to a role (Zanzibar's way), the columns at or above yours locked.
+//! Enter or a click selects one; a role dragged to another place moves there), "New role" and
+//! a hint under it; beside it when there is room (under it when not), the selected role's
+//! editor (`roles_editor`; the hierarchy is `roles_list`); then who can do what, by role: the kit's permission matrix, a box
+//! a grant to a role (Zanzibar's way), the columns at or above yours locked. A change that
+//! fails says why beside the part it came from: the hierarchy, the editor or the matrix.
 
 use gpui::{AppContext as _, Context, Entity, FocusHandle, Render, Subscription, Window};
 use kizuna_client_core::backend::access::limits::NOT_YOURS_TO_SHARE;
@@ -13,18 +15,20 @@ use kizuna_client_view::admin::{Loading, Page, words as w};
 use kizuna_session::{
     CommandId, Feed, Intent, Reply, Session, SessionEvent, WorkspaceId, rendered,
 };
-use kizuna_ui_kit::button::{ButtonStyle, button};
 use kizuna_ui_kit::card::panel;
-use kizuna_ui_kit::focus::{Axis, RovingList, keyed_keys};
+use kizuna_ui_kit::focus::RovingList;
 use kizuna_ui_kit::form::TextField;
 use kizuna_ui_kit::heading::section;
-use kizuna_ui_kit::icon::Icon;
-use kizuna_ui_kit::list_item::{RowRole, list_item};
 use kizuna_ui_kit::overlay::{Dialog, Slot};
 use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::status::{SkeletonShape, screen_error, skeleton};
 use kizuna_ui_kit::table::{MatrixEvent, MatrixRole, PermissionMatrix};
 use kizuna_ui_kit::text::muted;
+
+/// Where each part's failures are said.
+pub(super) const AT_LIST: &str = "roles-list";
+pub(super) const AT_EDITOR: &str = "role-editor";
+const AT_MATRIX: &str = "roles-matrix";
 
 use super::form::Asking;
 use super::{Changes, ask, body};
@@ -34,7 +38,7 @@ use crate::names::ROLES_VIEW;
 pub(crate) struct RolesPage {
     pub(super) session: Entity<Session>,
     pub(super) feed: Feed<RolesModel>,
-    rows: Entity<RovingList>,
+    pub(super) rows: Entity<RovingList>,
     pub(super) role_name: Entity<TextField>,
     /// The role the name field was last filled for, and the name it was filled with.
     pub(super) named: Option<(RoleId, String)>,
@@ -46,6 +50,8 @@ pub(crate) struct RolesPage {
     pub(super) asking: Asking,
     /// A role being made: select it once it comes.
     creating: Option<kizuna_session::CommandId>,
+    /// The hierarchy row being dragged, while it is.
+    pub(super) dragging: Option<usize>,
     pub(super) dialog: Slot<Dialog>,
     pub(super) stops: Stops,
     root: FocusHandle,
@@ -115,6 +121,7 @@ impl RolesPage {
             changes: Changes::default(),
             asking: Asking::default(),
             creating: None,
+            dragging: None,
             dialog: Slot::new(&root),
             stops: Stops {
                 new_role: stop(cx),
@@ -162,7 +169,7 @@ impl RolesPage {
         cx.notify();
     }
 
-    fn create(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn create(&mut self, cx: &mut Context<Self>) {
         let draft = RoleDraft {
             workspace: self.workspace(),
             name: w::NEW_ROLE_NAME.to_owned(),
@@ -171,7 +178,7 @@ impl RolesPage {
             hoist: false,
         };
         let intent = Intent::Access(AccessIntent::CreateRole { draft });
-        self.creating = self.changes.send(&self.session, intent, cx);
+        self.creating = self.changes.send_at(AT_LIST, &self.session, intent, cx);
     }
 
     /// A box of the matrix ticked or unticked: the grant given or taken.
@@ -201,14 +208,17 @@ impl RolesPage {
                 from: to,
             }
         };
-        match self.changes.send(&self.session, Intent::Access(intent), cx) {
+        match self
+            .changes
+            .send_at(AT_MATRIX, &self.session, Intent::Access(intent), cx)
+        {
             Some(id) => self.pending.push(Pending {
                 capability: name,
                 role,
                 granted,
                 id,
             }),
-            // Refused before it went: the box goes back, the reason at the top.
+            // Refused before it went: the box goes back, the reason over the matrix.
             None => cx.notify(),
         }
     }
@@ -304,70 +314,6 @@ impl RolesPage {
             cx.notify();
         }
     }
-
-    fn hierarchy(
-        &mut self,
-        model: &RolesModel,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let labels: Vec<SharedString> = model
-            .rows
-            .iter()
-            .map(|r| r.a11y_label.clone().into())
-            .collect();
-        let selected = model.selected.unwrap_or(0);
-        self.rows.update(cx, |rows, cx| {
-            if rows.labels() != labels.as_slice() {
-                rows.set_labels(labels, cx);
-            }
-            rows.select(selected);
-            rows.sync(window);
-        });
-        let items: Vec<AnyElement> = model
-            .rows
-            .iter()
-            .enumerate()
-            .map(|(i, row)| {
-                let handle = self.rows.read(cx).handle(i);
-                let id = row.id;
-                let item = list_item(("role-row", i), row.name.clone())
-                    .role(RowRole::Item)
-                    .icon(if row.locked { Icon::Lock } else { Icon::Shield })
-                    .detail(row.members.clone())
-                    .selected(model.selected == Some(i))
-                    .accessible_name(row.a11y_label.clone())
-                    .focusable(&handle)
-                    .on_click(cx.listener(move |p, _, _, cx| p.select(id, cx)));
-                item.into_any_element()
-            })
-            .collect();
-        let list = keyed_keys(
-            div()
-                .id("roles-hierarchy")
-                .role(Role::ListBox)
-                .aria_label(SharedString::new_static(w::HIERARCHY))
-                .flex()
-                .flex_col()
-                .children(items),
-            Axis::Vertical,
-            &self.rows,
-        );
-        let new_role = button("roles-new", w::NEW_ROLE)
-            .icon(Icon::Plus)
-            .variant(ButtonStyle::Secondary)
-            .focusable(&self.stops.new_role)
-            .disabled(!model.create.yes)
-            .on_click(cx.listener(|p, _, _, cx| p.create(cx)));
-        let new_role = match model.create.why {
-            Some(why) => new_role.reason(why),
-            None => new_role,
-        };
-        section("roles-list", w::HIERARCHY)
-            .child(panel().child(list))
-            .child(div().flex().child(new_role))
-            .into_any_element()
-    }
 }
 
 impl Render for RolesPage {
@@ -402,11 +348,40 @@ impl Render for RolesPage {
                     .iter()
                     .any(|n| *n)
                     .then(|| muted(NOT_YOURS_TO_SHARE).readable("roles-matrix-why"));
+                let theme = cx.theme();
+                let (space, layout) = (theme.space, theme.layout);
+                // Side by side when there is room; the editor drops under the hierarchy in
+                // a narrow pane rather than being squeezed (the sample's).
+                let top = div()
+                    .flex()
+                    .flex_wrap()
+                    .items_start()
+                    .gap(space.s6)
+                    .child(
+                        div()
+                            .debug_selector(|| "roles-hierarchy-column".into())
+                            .flex_grow_1()
+                            .flex_shrink_0()
+                            .flex_basis(layout.sidebar)
+                            .max_w(layout.sidebar_max)
+                            .min_w_0()
+                            .child(hierarchy),
+                    )
+                    .child(
+                        div()
+                            .debug_selector(|| "roles-editor-column".into())
+                            .flex_grow(4.)
+                            .flex_shrink_1()
+                            .flex_basis(layout.sidebar)
+                            .min_w_0()
+                            .child(editor),
+                    );
                 vec![
-                    hierarchy,
-                    editor,
-                    section("roles-matrix", w::MATRIX)
+                    top.into_any_element(),
+                    section(AT_MATRIX, w::MATRIX)
+                        .child(muted(w::MATRIX_HINT).readable("roles-matrix-hint"))
                         .children(why)
+                        .children(self.changes.error_at(AT_MATRIX, "roles-matrix-failed"))
                         .child(panel().children(matrix))
                         .into_any_element(),
                 ]

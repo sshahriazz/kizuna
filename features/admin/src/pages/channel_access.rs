@@ -50,6 +50,9 @@ pub(super) const MUTES: [(&str, MuteFor); 3] = [
     (w::ONE_WEEK, MuteFor::Week),
 ];
 
+/// Where a change to the list says why it failed (under the list and its editor).
+const AT_LIST: &str = "access-list-section";
+
 /// The channel access page.
 pub(crate) struct ChannelAccessPage {
     pub(super) session: Entity<Session>,
@@ -185,7 +188,7 @@ impl ChannelAccessPage {
             level,
             until_ms,
         });
-        self.changes.send(&self.session, intent, cx);
+        self.changes.send_at(AT_LIST, &self.session, intent, cx);
     }
 
     fn remove(&mut self, who: Subject, cx: &mut Context<Self>) {
@@ -193,7 +196,7 @@ impl ChannelAccessPage {
             return;
         };
         let intent = Intent::Access(AccessIntent::RemoveChannelAccess { channel, from: who });
-        self.changes.send(&self.session, intent, cx);
+        self.changes.send_at(AT_LIST, &self.session, intent, cx);
         self.set_args(|a| a.selected = None, cx);
     }
 
@@ -420,9 +423,10 @@ impl Render for ChannelAccessPage {
                     let editor = self.editor(&model, cx);
                     vec![
                         head.into_any_element(),
-                        section("access-list-section", w::PEOPLE_AND_ROLES)
+                        section(AT_LIST, w::PEOPLE_AND_ROLES)
                             .child(panel().child(list))
                             .child(editor)
+                            .children(self.changes.error_at(AT_LIST, "access-list-failed"))
                             .into_any_element(),
                         self.mutes(&model, cx),
                     ]

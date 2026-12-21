@@ -26,6 +26,7 @@ mod matrix;
 mod preview;
 mod render;
 mod resize;
+mod sideways;
 mod state;
 
 pub use cell::Cell;

@@ -22,14 +22,14 @@ use kizuna_ui_kit::menu::{option, select};
 use kizuna_ui_kit::prelude::*;
 
 use super::form::{self, FormSpec, Opening};
-use super::roles::RolesPage;
+use super::roles::{AT_EDITOR, RolesPage};
 use super::{fill, lock, typed};
 
 impl RolesPage {
     /// Sends `change` to the selected role.
     fn change(&mut self, change: RoleChange, cx: &mut Context<Self>) {
         let intent = Intent::Access(AccessIntent::UpdateRole { change });
-        self.changes.send(&self.session, intent, cx);
+        self.changes.send_at(AT_EDITOR, &self.session, intent, cx);
     }
 
     fn save_name(&mut self, editor: &RoleEditor, cx: &mut Context<Self>) {
@@ -51,7 +51,7 @@ impl RolesPage {
             workspace: model.workspace,
             order,
         });
-        self.changes.send(&self.session, intent, cx);
+        self.changes.send_at(AT_EDITOR, &self.session, intent, cx);
     }
 
     /// Delete role: asked first (Cancel focused); the dialog waits for the answer and stays,
@@ -185,7 +185,7 @@ impl RolesPage {
             name_row = name_row.about(name_about);
         }
         let space = cx.theme().space;
-        section("role-editor", editor.heading.clone())
+        section(AT_EDITOR, editor.heading.clone())
             .child(
                 panel()
                     .rows()
@@ -216,6 +216,7 @@ impl RolesPage {
                     .child(with_why(down))
                     .child(with_why(delete)),
             )
+            .children(self.changes.error_at(AT_EDITOR, "role-editor-failed"))
             .into_any_element()
     }
 }

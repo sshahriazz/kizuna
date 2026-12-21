@@ -68,8 +68,8 @@ impl Motion {
 
     /// The same motion with every duration, delay and hold zero, the emoji clock stopped
     /// (`fps` 0, docs/04 §8.8.3) and springs that snap: a test sees each transition's end
-    /// state at once. Distances and curves stay, and so do `delay-type-ahead` and
-    /// `delay-list-settle` (input timing).
+    /// state at once. Distances and curves stay, and so do `delay-type-ahead`, `delay-search`
+    /// and `delay-list-settle` (input timing).
     #[must_use]
     pub fn zeroed(self) -> Self {
         Self {
@@ -79,6 +79,10 @@ impl Motion {
                 // search (§11.2). Zeroed, every letter would start a new search, so a keyboard
                 // test with motion zeroed would type differently from a person.
                 type_ahead: self.delay.type_ahead,
+                // Input timing too: the pause in a search field before it asks the server
+                // (§7.2.1). Zeroed, a test would send a search for every letter typed, which is
+                // what the pause exists to avoid.
+                search: self.delay.search,
                 // Input timing too: how long the reader leaves the message list still before
                 // rows loaded mid-scroll get their height estimate (§9.6). Zeroed, a hint would
                 // land mid-flick, which is what it exists to avoid.
@@ -110,7 +114,7 @@ mod tests {
             let delays = DelaySet::<Duration>::NAMES
                 .iter()
                 .zip(motion.delay.fields());
-            let input_timing = ["delay-type-ahead", "delay-list-settle"];
+            let input_timing = ["delay-type-ahead", "delay-search", "delay-list-settle"];
             for (name, d) in delays.filter(|(name, _)| !input_timing.contains(*name)) {
                 assert!(d.is_zero(), "{identity:?} {name}");
             }

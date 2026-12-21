@@ -8,6 +8,7 @@ Main "Roles" · focusable
       ListItem "Moderator, 2 members" · focusable
       ListItem "Member, 3 members" · focusable
     Button "New role" · focusable
+    Label "Drag to reorder, or use Move up and Move down. The owner is a person, not a role: they can always do everything."
   Group "Edit Admin"
     Heading "Edit Admin" · level 2
     Group "Role name"
@@ -25,6 +26,7 @@ Main "Roles" · focusable
     Button "Delete role"
   Group "Who can do what, by role"
     Heading "Who can do what, by role" · level 2
+    Label "Arrows move between cells; Space turns one on or off. Who can see and post in a channel is set in Channel access."
     Grid "Who can do what, by role" · 15 rows · 4 columns · focusable
       Row · row 1
         ColumnHeader "Admin" · column 2

@@ -44,6 +44,7 @@ DELAYS = [
     ("delay-copied", 1500, "Copy: how long the check stays"),
     ("icon-quiet", 10000, "Inbox: at most one dip per this period"),
     ("delay-type-ahead", 1000, "Type-ahead: a pause longer than this starts a new search"),
+    ("delay-search", 250, "Search as you type: a pause this long in a field that asks the server sends the search; each keystroke starts the wait again"),
     ("delay-list-settle", 67, "Message list: still this long (no wheel, bar or glide) before rows loaded mid-scroll get their height estimate"),
 ]
 # Icon motion (§8.6): icon-turn (a chevron's collapsed angle is functional) and icon-send-alpha are shared;

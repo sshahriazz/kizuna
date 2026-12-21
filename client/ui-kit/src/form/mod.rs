@@ -8,11 +8,13 @@
 //! - [`Rules`]: the checklist of rules a value must meet, ticking as people type.
 //! - [`SettingRow`]: a setting's name, a line about it and its control.
 //! - [`FieldTrigger`]: a button drawn as a field, which opens the real one.
+//! - [`Debounce`]: the pause (`delay-search`) before a field that asks the server sends.
 //!
 //! The text field's own parts (read-only, the leading icon, a unit, the hint and the error in
 //! its description, a secret shown in clear) are the editor's, in `text_editor/field.rs`.
 
 mod copy_field;
+mod debounce;
 mod field;
 pub(crate) mod lines;
 mod preview;
@@ -22,6 +24,7 @@ mod text_field;
 mod trigger;
 
 pub use copy_field::CopyField;
+pub use debounce::Debounce;
 pub use field::{FieldLayout, FormField, form_field};
 pub use rules::{Rules, rules};
 pub use setting_row::{SettingRow, setting_row};

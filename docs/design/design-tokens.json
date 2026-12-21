@@ -1217,6 +1217,11 @@
      "name": "size-field-max",
      "value": 360,
      "usage": "Widest settings field"
+    },
+    {
+     "name": "size-matrix-column",
+     "value": 96,
+     "usage": "Narrowest role column of the permission matrix; more roles than fit scroll sideways"
     }
    ],
    "presence": [
@@ -1992,6 +1997,11 @@
      "name": "delay-type-ahead",
      "value": 1000,
      "usage": "Type-ahead: a pause longer than this starts a new search"
+    },
+    {
+     "name": "delay-search",
+     "value": 250,
+     "usage": "Search as you type: a pause this long in a field that asks the server sends the search; each keystroke starts the wait again"
     },
     {
      "name": "delay-list-settle",

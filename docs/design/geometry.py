@@ -111,6 +111,7 @@ SIZE = [
     ("size-label-column", 200, "Settings label column, wide windows"),
     ("size-label-column-medium", 160, "Settings label column, medium windows"),
     ("size-field-max", 360, "Widest settings field"),
+    ("size-matrix-column", 96, "Narrowest role column of the permission matrix; more roles than fit scroll sideways"),
 ]
 
 # Presence badge and ring (in the surface colour) per avatar size (§4).

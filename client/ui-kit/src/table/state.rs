@@ -9,8 +9,8 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    App, Context, EventEmitter, FocusHandle, Focusable, ListAlignment, ListState, Pixels,
-    SharedString, Window,
+    App, Bounds, Context, EventEmitter, FocusHandle, Focusable, ListAlignment, ListState, Pixels,
+    SharedString, Window, point, size,
 };
 
 use super::cell::Cell;
@@ -123,6 +123,16 @@ impl DataTable {
         self.rows
     }
 
+    /// How tall the table is with every row showing: its header and its rows. A page whose
+    /// table holds a few rows sizes it to this (up to a cap), so it never sits in a box with
+    /// a large empty frame under its last row.
+    #[must_use]
+    pub fn content_height(&self, cx: &App) -> Pixels {
+        let theme = cx.theme();
+        let rows = f32::from(u16::try_from(self.rows).unwrap_or(u16::MAX));
+        theme.size.row_line + theme.size.row_table * rows
+    }
+
     #[must_use]
     pub fn columns(&self) -> &[Column] {
         &self.columns
@@ -192,6 +202,23 @@ impl DataTable {
         // A count of rows on one screen: small, whole and not negative.
         let end = first.saturating_add(shown as usize).min(self.rows);
         first..end
+    }
+
+    /// Where body row `row` is in the window, as last laid out (`None` while it is off
+    /// screen, or before the first frame): a menu for the row opens against it.
+    #[must_use]
+    pub fn row_bounds(&self, row: usize) -> Option<Bounds<Pixels>> {
+        if !self.rows_on_screen().contains(&row) {
+            return None;
+        }
+        let body = self.list.viewport_bounds();
+        let top = self.list.logical_scroll_top();
+        let steps = f32::from(u16::try_from(row - top.item_ix).unwrap_or(u16::MAX));
+        let y = body.origin.y - top.offset_in_item + self.row_height * steps;
+        Some(Bounds::new(
+            point(body.origin.x, y),
+            size(body.size.width, self.row_height),
+        ))
     }
 
     /// Column `column`'s width now, in this theme.

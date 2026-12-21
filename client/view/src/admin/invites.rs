@@ -1,6 +1,7 @@
 //! Invites (slice 4.2; the sample's `admin.invites`): the workspace's invite links that still
-//! work, newest first, with who made each, its uses and when it ends; each revoked from here.
-//! Making one stays in the invite dialog (the sidebar menu's "Invite people").
+//! work, newest first, with who made each, its uses and when it ends; each copied or revoked
+//! from here, and new ones made here ("Create invite": how long it lasts, how many uses, from
+//! the workspace kind's defaults).
 //!
 //! - **Topics:** [`Topic::Access`] (whether the person may manage invites).
 //! - **Args:** the list is an answer no store keeps (`directory.fetch_invites`): the page asks
@@ -8,8 +9,8 @@
 
 use std::sync::Arc;
 
-use kizuna_client_core::backend::invites::display_code;
-use kizuna_client_core::backend::{Invite, WorkspaceId};
+use kizuna_client_core::backend::invites::{EXPIRY_CHOICES, MAX_USES_CHOICES, display_code};
+use kizuna_client_core::backend::{Invite, WorkspaceId, invite_defaults};
 use kizuna_client_engine::{Engine, Topic};
 
 use super::words as w;
@@ -54,7 +55,12 @@ pub struct InvitesModel {
     /// "Invites · 3".
     pub title: String,
     pub rows: Vec<InviteRow>,
+    /// Making, copying and revoking invites (Manage invites).
     pub may_revoke: May,
+    /// Where a new invite's choices start, as indexes of the "Expires after" and "Max uses"
+    /// options (`workspaces::invite_link::{expiry_options, uses_options}`): the workspace
+    /// kind's defaults.
+    pub defaults: (usize, usize),
 }
 
 impl ViewModel for InvitesModel {
@@ -99,8 +105,17 @@ impl ViewModel for InvitesModel {
                 }
             })
             .collect();
+        let defaults = engine.workspaces().get(ws).map_or((0, 0), |w| {
+            let (expires, uses) = invite_defaults(w.kind);
+            let at = |choices: &[u32], value| choices.iter().position(|&c| c == value);
+            (
+                at(&EXPIRY_CHOICES, expires).unwrap_or(0),
+                at(&MAX_USES_CHOICES, uses).unwrap_or(0),
+            )
+        });
         Self {
             workspace: ws,
+            defaults,
             state,
             title: format!("{} · {}", w::INVITES, rows.len()),
             rows,

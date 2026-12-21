@@ -7,6 +7,7 @@
 //! high-contrast edge and no soft shadow there, read from the theme, so no component repeats
 //! the high-contrast rule.
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, App, ElementId, InteractiveElement as _, IntoElement, ParentElement, RenderOnce,
     Role, SharedString, StatefulInteractiveElement as _, Styled, Window, div,
@@ -45,6 +46,8 @@ pub struct Surface {
     name: Option<(ElementId, SharedString)>,
     /// A panel of rows that pad themselves (setting rows), split by rules.
     rows: bool,
+    /// It takes the height left in its column (a list that scrolls inside it).
+    fill: bool,
     children: Vec<AnyElement>,
 }
 
@@ -55,6 +58,7 @@ pub fn panel() -> Surface {
         kind: SurfaceKind::Panel,
         name: None,
         rows: false,
+        fill: false,
         children: Vec::new(),
     }
 }
@@ -87,6 +91,14 @@ impl Surface {
         self.rows = true;
         self
     }
+
+    /// Takes the height left in the column it is in (`flex_1`), for a list that scrolls inside
+    /// it while what is above it stays (a page made with `PageBody::fill`).
+    #[must_use]
+    pub const fn fill(mut self) -> Self {
+        self.fill = true;
+        self
+    }
 }
 
 impl ParentElement for Surface {
@@ -115,6 +127,7 @@ impl RenderOnce for Surface {
                 .border(theme.line.divider)
                 .border_color(c.border_subtle),
         }
+        .when(self.fill, |el| el.flex_1().min_h_0())
         .children(split(self.children, self.rows));
         match self.name {
             Some((id, label)) => el
