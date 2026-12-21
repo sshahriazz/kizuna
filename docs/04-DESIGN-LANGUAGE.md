@@ -1886,7 +1886,7 @@ A band `layout-titlebar` tall across the window on `bg-rail`, with a `line-divid
 | Part | Tokens |
 |---|---|
 | Rail | `layout-rail` wide, `bg-rail`, with a `line-rail-edge` rule in `border-subtle` on its right edge where the identity has one; tiles centred, `space-3` from the top, `space-rail-gap` apart |
-| Tile | `size-rail-tile`, shaped by `corner-tile`, with a `line-avatar` outline where the identity has one: the workspace's picture, or two initials in the part's tile-monogram face and weight (§3.2; in the title face, the title fallback when it lacks a character) at the part's tile size factor in `text-on-avatar` on the workspace's colour (`avatar-1` to `avatar-6`: the one its owner chose, else by a stable hash of its ID) |
+| Tile | `size-rail-tile`, shaped by `corner-tile`, with a `line-avatar` outline where the identity has one: the workspace's picture, or two initials in the part's tile-monogram face and weight (§3.2; in the title face, the title fallback when it lacks a character) at the part's tile size factor in `text-on-avatar` on the workspace's colour (`avatar-1` to `avatar-6`, by a stable hash of its ID) |
 | Selected | A tile of initials turns `accent-solid` with `text-on-accent` (§8.3); a picture stays as it is. In both, the active pill |
 | Active pill | A `line-rail-pill` bar in `accent-solid` on the rail's left edge, 62 % of the tile tall, right corners rounded (§5) |
 | Unread pill | The same bar, 8 px tall, in `unread-dot` |
@@ -1896,7 +1896,7 @@ A band `layout-titlebar` tall across the window on `bg-rail`, with a `line-divid
 | Add tile | No fill, a dashed `line-strong` edge in `border-strong` (§4), `plus` at `size-icon-lg` in `text-secondary` |
 | Discover tile | As the DM tile, with `compass` |
 
-Hover: the `bg-hover` layer on the DM, Discover and Add tiles, their glyph turning `text-primary` (pressed: `bg-pressed`); a workspace tile, picture or initials, takes no layer, and pressing it only flattens its sticker (§10.3, *Rail tiles and chips: contrast decides*). Under the pointer, a tooltip to the tile's right with the workspace's name and unread state. Focus: `ring-focus` inside the tile. The workspaces are a list (each tile an option, "Acme, 3 mentions"); one Tab stop with roving focus (↑ ↓), held by the open workspace's tile. A muted workspace shows no unread pill; its mentions still count. While the workspaces load, the spinner (9.7) with its words. Dropping a reordered tile shows no tint (a tile is already filled); the gap and the tile's new place are the feedback. Elevation: `shadow-sticker` (a picture or initials tile and the DM tile; pressed: `shadow-pressed`). Density: `layout-rail`, `size-rail-tile` and `space-rail-gap` are **D**. Motion: row 19 (switching is instant), rows 47–49, 64–67. Icons: `dm`, `plus`, `compass`.
+Hover: the `bg-hover` layer on the DM, Discover and Add tiles, their glyph turning `text-primary` (pressed: `bg-pressed`); a workspace tile, picture or initials, takes no layer, and pressing it only flattens its sticker (§10.3, *Rail tiles and chips: contrast decides*). Under the pointer, a tooltip to the tile's right with the workspace's name and unread state. Focus: `ring-focus` inside the tile. The workspaces are a list (each tile an option, "Acme, 3 mentions"); one Tab stop with roving focus (↑ ↓), held by the open workspace's tile. A muted workspace shows no unread pill; its mentions still count. While the workspaces load, the spinner (9.8) at `size-icon-md`, its words its name (the rail is too narrow to show them). Dropping a reordered tile shows no tint (a tile is already filled); the gap and the tile's new place are the feedback. Elevation: `shadow-sticker` (a picture or initials tile and the DM tile; pressed: `shadow-pressed`). Density: `layout-rail`, `size-rail-tile` and `space-rail-gap` are **D**. Motion: row 19 (switching is instant), rows 47–49, 64–67. Icons: `dm`, `plus`, `compass`.
 
 #### Sidebar
 
@@ -1905,7 +1905,7 @@ Hover: the `bg-hover` layer on the DM, Discover and Add tiles, their glyph turni
 | Column | `layout-sidebar` wide (220–360), `bg-sidebar`; its right edge is the splitter |
 | Header | `layout-header` tall, padding `space-4`, a `line-divider` rule in `border-subtle` under it. The workspace's name in `title` at its workspace size (the title face, or the title fallback when the name has characters it lacks, §3.1), truncated; where the `workspace-hint` variant is `shortcut` (§9.0), the quick switcher's key cap (9.7) `space-2` after it; `chevron` at `size-icon-md` in `text-muted` after that. The whole header is a menu button for the workspace menu (9.9) |
 | Search | A field trigger at `size-row-nav`, inset `space-sidebar-inset`, `space-2` above the shortcuts |
-| Shortcuts | Nav rows: `inbox` Inbox, with its count at the end (`caption` at its count weight, `text-muted`, tabular); `threads` Threads, with the count of followed threads that have new replies and its unread weight; `bookmark` Saved |
+| Shortcuts | Nav rows: `inbox` Inbox, with its count at the end (`caption` at its count weight, `text-muted`, tabular); `threads` Threads, with the count of followed threads that have new replies and its unread weight; `bookmark` Saved; `hash` Browse channels |
 | Sections | A section header (9.4) per category, then "Direct messages" |
 | Channel rows | Nav rows with the channel's **kind glyph**: `hash` (a text channel), `forum` (a forum channel) or `lock` (a private text channel); a private forum keeps `forum` and adds `lock` at `size-icon-xs` in `text-muted` after the name. The same glyphs mark a channel everywhere: the sidebar, the channel header, the quick switcher and search results (an owner question: the icon weights page shows this and a trailing `lock` for every private channel); states below |
 | DM rows | Nav rows with the person's avatar at `size-avatar-row` and presence (its ring takes the row's current fill); a group DM shows a stack of two faces. Unread, mentions and muted as the channel rows' states below (a timed mute ends on its minute) |
@@ -2298,7 +2298,7 @@ It appears only if loading takes longer than `delay-pending`, so fast loads go s
 
 #### Spinner
 
-`loader` (§8.6): `size-icon-md` in buttons, rows, fields and the status bar; `size-icon-xl` when it stands alone, always with a text label beside or under it (`small`, `text-muted`). Its colour is the text colour where it sits (`text-muted` alone). It appears only after `delay-pending`, and is never full-screen. Motion: row 63. Icons: `loader`.
+`loader` (§8.6): `size-icon-md` in buttons, rows, fields and the status bar; `size-icon-xl` when it stands alone, always with a text label beside or under it (`small`, `text-muted`); where there is no room for the words (the workspace rail), `size-icon-md` alone, the words its accessible name. Its colour is the text colour where it sits (`text-muted` alone). It appears only after `delay-pending`, and is never full-screen. Motion: row 63. Icons: `loader`.
 
 #### Progress bar
 

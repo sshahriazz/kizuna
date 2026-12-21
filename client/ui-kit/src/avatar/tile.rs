@@ -100,6 +100,7 @@ pub struct RailTile {
     unread: bool,
     label: Option<SharedString>,
     expanded: Option<bool>,
+    description: Option<SharedString>,
     focus: Option<FocusHandle>,
     press: Press,
     held: Option<Held>,
@@ -121,6 +122,7 @@ pub fn rail_tile(id: impl Into<ElementId>, kind: TileKind) -> RailTile {
         unread: false,
         label: None,
         expanded: None,
+        description: None,
         focus: None,
         press: Press::default(),
         held: None,
@@ -160,11 +162,20 @@ impl RailTile {
         self
     }
 
-    /// It also shows or hides something (the open workspace's tile and the sidebar over a
-    /// compact window's main pane): screen readers hear it expanded while that shows.
+    /// It also shows or hides something (a button tile and the sidebar over a compact
+    /// window's main pane): screen readers hear it expanded while that shows. An option of the
+    /// rail's list can't be expanded in ARIA: say what pressing it does with
+    /// [`RailTile::description`] instead.
     #[must_use]
     pub const fn expanded(mut self, expanded: bool) -> Self {
         self.expanded = Some(expanded);
+        self
+    }
+
+    /// What screen readers hear after its name and state ("Shows the sidebar").
+    #[must_use]
+    pub fn description(mut self, description: impl Into<SharedString>) -> Self {
+        self.description = Some(description.into());
         self
     }
 
@@ -401,8 +412,13 @@ impl RenderOnce for RailTile {
                     None => el.role(Role::Button),
                 };
                 let el = el.aria_label(name);
-                let el = match self.expanded {
-                    Some(expanded) => el.aria_expanded(expanded),
+                // `aria-expanded` is a button's, not an option's (ARIA 1.2).
+                let el = match (self.expanded, self.option) {
+                    (Some(expanded), None) => el.aria_expanded(expanded),
+                    _ => el,
+                };
+                let el = match self.description.clone() {
+                    Some(description) => el.aria_description(description),
                     None => el,
                 };
                 (el, looks)

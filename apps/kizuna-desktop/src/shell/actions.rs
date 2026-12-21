@@ -116,6 +116,10 @@ impl Shell {
         if open != was {
             self.panes.sizes.right_open = was;
             self.right_opens(open, true, window, cx);
+            if open {
+                // As ⌘. here would: what it showed last, focus staying where it is.
+                self.reopen_last(window, cx);
+            }
         }
         self.follow_right(cx);
         cx.notify();
@@ -149,6 +153,17 @@ impl Shell {
     /// Shows `thread` in the right panel in place of what it showed (S11's member list or a
     /// profile), and opens it with focus on Close thread; Close thread (or ⌘.) closes it.
     pub(super) fn open_thread(
+        &mut self,
+        thread: ThreadRef,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.thread_content(thread, window, cx);
+        self.open_right(window, cx);
+    }
+
+    /// `thread` in the right panel (whether it is open or not), unless it shows it already.
+    pub(super) fn thread_content(
         &mut self,
         thread: ThreadRef,
         window: &mut Window,
@@ -218,7 +233,6 @@ impl Shell {
             );
             self.set_right_content(Some((RightContent::Thread(panel), closed)), cx);
         }
-        self.open_right(window, cx);
     }
 
     /// The thread the right panel shows, if it shows one (tests).

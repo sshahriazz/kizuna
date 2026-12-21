@@ -452,12 +452,37 @@ fn a_categorys_header_collapses_it(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_saved_shortcut_opens_saved(cx: &mut TestAppContext) {
     let (view, _server, _session, cx) = shell_window(cx);
-    // The sidebar's rows are one Tab stop: Saved is above #general.
+    // The sidebar's rows are one Tab stop: Saved is two above #general, over Browse channels.
     tab_to("TreeItem", |l| l == "general", cx);
-    cx.simulate_keystrokes("up");
+    cx.simulate_keystrokes("up up");
     cx.run_until_parked();
     activate(cx, "enter");
     let shell = shell(&view, cx);
     let place = shell.read_with(cx, |s, cx| s.nav().read(cx).place());
     assert_eq!(place, Some(Place::Saved));
+}
+
+#[gpui::test]
+fn the_browse_channels_shortcut_opens_the_browser(cx: &mut TestAppContext) {
+    let (view, _server, _session, cx) = shell_window(cx);
+    tab_to("TreeItem", |l| l == "general", cx);
+    // Up from the first channel: the shortcuts, the last of them Browse channels (G146).
+    let on = |cx: &mut gpui::VisualTestContext| {
+        snapshot(cx)
+            .root
+            .walk()
+            .into_iter()
+            .any(|(_, n)| n.focused && n.label.as_deref() == Some("Browse channels"))
+    };
+    for _ in 0..6 {
+        if on(cx) {
+            break;
+        }
+        cx.simulate_keystrokes("up");
+        cx.run_until_parked();
+    }
+    assert!(on(cx), "{}", outline(cx));
+    activate(cx, "enter");
+    let place = shell(&view, cx).read_with(cx, |s, cx| s.nav().read(cx).place());
+    assert_eq!(place, Some(Place::BrowseChannels));
 }

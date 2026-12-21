@@ -12,6 +12,7 @@ Window "Kizuna"
     Button "Inbox" · focusable
     Button "Threads" · focusable
     Button "Saved" · focusable
+    Button "Browse channels" · focusable
     Tree "Channels"
       TreeItem "general" · selected · level 1 · focusable
       TreeItem "design" · level 1 · focusable

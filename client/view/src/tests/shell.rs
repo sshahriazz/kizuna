@@ -170,8 +170,44 @@ fn the_header_names_the_channel_once_its_list_has_it() {
             .stamp()
             .topics()
             .collect::<Vec<_>>(),
-        [Topic::Channels(ws()), Topic::Head(args.channel)]
+        [
+            Topic::Workspaces,
+            Topic::Channels(ws()),
+            Topic::Head(args.channel)
+        ]
     );
+}
+
+#[test]
+fn the_members_button_shows_faces_only_where_the_workspaces_first_members_see_the_channel() {
+    let (mut engine, script) = engine();
+    let mut private = channel("design", None, 0);
+    private.is_private = true;
+    load(
+        &mut engine,
+        &script,
+        list(vec![], vec![channel("general", None, 1), private]),
+    );
+    let faces = |engine: &Engine, name: &str| {
+        let args = ChannelHeaderArgs {
+            workspace: ws(),
+            channel: id(name),
+        };
+        Memo::<ChannelHeaderModel>::new(engine, args)
+            .model()
+            .channel
+            .as_ref()
+            .map(|c| c.faces)
+    };
+    // A Team (or a workspace not known yet): its channels have their own members (G160).
+    assert_eq!(faces(&engine, "general"), Some(false));
+    let mut community = workspace("acme");
+    community.id = ws();
+    community.kind = WorkspaceKind::Community;
+    script.say(Event::Pushed(Push::WorkspaceCreated(community)));
+    engine.poll(now());
+    assert_eq!(faces(&engine, "general"), Some(true), "a public channel");
+    assert_eq!(faces(&engine, "design"), Some(false), "a private one");
 }
 
 #[test]

@@ -304,13 +304,23 @@ fn what_it_reads_rebuilds_it_and_nothing_else_does() {
 
 #[test]
 fn the_rail_counts_dms_with_messages_not_read() {
+    use crate::channel::Minute;
+    use crate::channel_list::marks_tests::{AT_MS, muted};
     let (mut e, s) = sample();
-    let mut memo = Memo::<DmBadgeModel>::new(&e, ());
+    let now = Minute::of_unix_ms(AT_MS);
+    let mut memo = Memo::<DmBadgeModel>::new(&e, now);
     assert_eq!(memo.model().unread, 2, "Aiko's and the group's");
     presence(&mut e, &s, "lars", PresenceState::Online);
-    assert_eq!(memo.refresh(&e, &()), Refresh::Current, "no presence read");
+    assert_eq!(memo.refresh(&e, &now), Refresh::Current, "no presence read");
+    // The group muted for a while: not counted until its mute stops counting.
+    muted(&mut e, &s, &[("plans", AT_MS + 90_000)]);
+    assert_eq!(memo.refresh(&e, &now), Refresh::Changed);
+    assert_eq!(memo.model().unread, 1, "Aiko's alone");
+    let later = Minute::of_unix_ms(AT_MS + 120_000);
+    assert_eq!(memo.refresh(&e, &later), Refresh::Changed);
+    assert_eq!(memo.model().unread, 2, "the mute ended");
     read(&mut e, &s, "plans", 5, 0);
-    assert_eq!(memo.refresh(&e, &()), Refresh::Changed);
+    assert_eq!(memo.refresh(&e, &later), Refresh::Changed);
     assert_eq!(memo.model().unread, 1);
 }
 
@@ -422,7 +432,7 @@ fn a_muted_dm_says_so_and_loses_its_unread_until_its_mute_ends() {
     use crate::channel::Minute;
     use crate::channel_list::marks_tests::{AT_MS, muted};
     let (mut e, s) = sample();
-    muted(&mut e, &s, &[("plans", AT_MS + 60_000), ("lars", 0)]);
+    muted(&mut e, &s, &[("plans", AT_MS + 90_000), ("lars", 0)]);
     let at = |e: &Engine, ms: i64| {
         DmListModel::build(
             e,
@@ -451,10 +461,12 @@ fn a_muted_dm_says_so_and_loses_its_unread_until_its_mute_ends() {
     );
     assert!(row(&m, "Lars Eriksen").muted, "muted for good");
     assert!(!row(&m, "Aiko Tanaka").muted);
-    assert_eq!(m.mute_ends_ms, Some(AT_MS + 60_000), "the view wakes then");
+    assert_eq!(m.mute_ends_ms, Some(AT_MS + 120_000), "the view wakes then");
+    // Built for the minute its end falls in, it still holds.
+    assert!(row(&at(&e, AT_MS + 60_000), "Mei Chen, Priya Nair").muted);
 
     // The timed mute has ended: unread again.
-    let later = at(&e, AT_MS + 60_000);
+    let later = at(&e, AT_MS + 120_000);
     let plans = row(&later, "Mei Chen, Priya Nair");
     assert!(!plans.muted);
     assert!(

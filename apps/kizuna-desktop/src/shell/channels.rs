@@ -109,7 +109,7 @@ impl Shell {
 
     /// Shows the open conversation's pins in the right panel (whether it is open or not);
     /// false with none open.
-    fn pins_follow(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(super) fn pins_follow(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let (workspace, place) = {
             let nav = self.nav.read(cx);
             (nav.workspace(), nav.place())

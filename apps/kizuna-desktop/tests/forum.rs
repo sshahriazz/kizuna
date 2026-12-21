@@ -5,7 +5,8 @@
 //! asks for the first page again; End at the cards asks for the next page, says it is loading,
 //! and a failed one says so with Try again; the keyboard moves between the cards and Enter
 //! opens a post as its thread in the right panel, titled by it, with no "Also send to"; a
-//! connection update redraws neither the grid nor the new post. The new post:
+//! connection update redraws neither the grid nor the new post; a private forum's heading says
+//! it is private. The new post:
 //! `tests/forum_post.rs`.
 
 #![allow(clippy::unwrap_used)]
@@ -277,4 +278,28 @@ fn the_grid_takes_a_channels_place_when_its_kind_arrives_with_the_list(cx: &mut 
     );
     assert_eq!(shows(cx), (false, true), "the grid in its place");
     assert_eq!(asked(&server), ForumQuery::first(id("ideas")));
+}
+
+#[gpui::test]
+fn a_private_forums_heading_says_it_is_private(cx: &mut TestAppContext) {
+    let (view, server, session, cx) = shell_window(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1600.0), gpui::px(1200.0)));
+    let mut vault = channel("acme", "vault", 2);
+    vault.kind = ChannelKind::Forum;
+    vault.is_private = true;
+    server.say(Event::Pushed(Push::ChannelCreated(vault)));
+    poke(&session, cx);
+    let shell = shell(&view, cx);
+    let nav = shell.read_with(cx, |s, _| s.nav().clone());
+    nav.update(cx, |n, cx| {
+        n.open(kizuna_desktop::shell::Place::Channel(id("vault")), cx)
+    });
+    cx.run_until_parked();
+    // The lock after its name is seen; its name says it (G162).
+    let tree = snapshot(cx);
+    assert!(
+        find(&tree, "Heading", |l| l == "vault, private, All about vault").is_some(),
+        "{}",
+        tree.root.outline()
+    );
 }

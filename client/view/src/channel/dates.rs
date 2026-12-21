@@ -98,6 +98,19 @@ impl Minute {
         Self(unix_ms.div_euclid(MINUTE_MS))
     }
 
+    /// The first minute that starts at or after `unix_ms`: the one a model
+    /// built per minute first sees a change at `unix_ms` in (a mute that
+    /// ends at 10:01:30 still holds for 10:01, not for 10:02).
+    #[must_use]
+    pub fn at_or_after(unix_ms: i64) -> Self {
+        let floor = Self::of_unix_ms(unix_ms);
+        if floor.unix_ms() < unix_ms {
+            Self(floor.0.saturating_add(1))
+        } else {
+            floor
+        }
+    }
+
     /// Its first millisecond, since the Unix epoch.
     #[must_use]
     pub fn unix_ms(self) -> i64 {

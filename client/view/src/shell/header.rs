@@ -2,14 +2,19 @@
 //! the open channel's kind, name and topic, and how many members see it.
 //!
 //! - **Topics:** [`Topic::Channels`] of the channel's workspace (the
-//!   channel as the list has it) and [`Topic::Head`] of the channel (how
-//!   many messages are pinned: the Pins button's count, S14). Nothing else
-//!   is read.
+//!   channel as the list has it), [`Topic::Workspaces`] (its kind) and
+//!   [`Topic::Head`] of the channel (how many messages are pinned: the Pins
+//!   button's count, S14). Nothing else is read.
 //! - **Faces:** the members button's three faces come from a members page
-//!   of three ([`faces_query`], [`faces_of`]), which the view asks for.
+//!   of three ([`faces_query`], [`faces_of`]), which the view asks for, and
+//!   only where the workspace's first members are the channel's: a
+//!   Community's public channel ([`HeaderChannel::faces`]). A private
+//!   channel's or a Team channel's own members wait on a per-channel member
+//!   list (G160): their button shows `users` and the count.
 
 use kizuna_client_core::backend::{
-    BackendError, ChannelId, ChannelKind, DirectoryReply, MemberQuery, PersonId, Reply, WorkspaceId,
+    BackendError, ChannelId, ChannelKind, DirectoryReply, MemberQuery, PersonId, Reply,
+    WorkspaceId, WorkspaceKind,
 };
 use kizuna_client_engine::{Engine, Topic};
 
@@ -35,6 +40,9 @@ pub struct HeaderChannel {
     pub members: u32,
     /// "Members, 12".
     pub members_label: String,
+    /// The workspace's first members stand for who sees it (a Community's
+    /// public channel): the members button shows their faces.
+    pub faces: bool,
     /// How many messages are pinned (its head's).
     pub pins: u32,
     /// "Pinned messages, 4" ("Pinned messages" with none).
@@ -57,11 +65,19 @@ impl ViewModel for ChannelHeaderModel {
     type Args = ChannelHeaderArgs;
 
     fn topics(_engine: &Engine, args: &Self::Args) -> Vec<Topic> {
-        vec![Topic::Channels(args.workspace), Topic::Head(args.channel)]
+        vec![
+            Topic::Channels(args.workspace),
+            Topic::Workspaces,
+            Topic::Head(args.channel),
+        ]
     }
 
     fn build(engine: &Engine, args: &Self::Args) -> Self {
         let pins = engine.messages().pin_count(args.channel);
+        let community = engine
+            .workspaces()
+            .get(args.workspace)
+            .is_some_and(|w| w.kind == WorkspaceKind::Community);
         let channel = engine
             .channels()
             .get(args.workspace)
@@ -78,6 +94,7 @@ impl ViewModel for ChannelHeaderModel {
                 topic: c.topic.clone(),
                 members: c.member_count,
                 members_label: members_label(c.member_count),
+                faces: community && !c.is_private,
                 pins,
                 pins_label: crate::channels::words::pins_label(pins),
             });

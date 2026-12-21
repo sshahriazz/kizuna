@@ -17,7 +17,8 @@
 //! of the rail (§9.5 "Account strip"): `kizuna_feature_people::AccountStrip` drawn
 //! [`AccountStrip::on_rail`], a cached region of its own, with the same presence picker.
 //!
-//! Not yet: workspace pictures (G125: read like a file, waiting on the file reader), reordering.
+//! Not yet: workspace pictures and chosen colours (G125: the picture waits on the file reader,
+//! the colour on G39's mapping), reordering.
 
 use std::collections::HashMap;
 
@@ -36,13 +37,14 @@ use kizuna_ui_kit::button::icon_button;
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::list_item::{CountMotion, RailPillKind, rail_pill};
+use kizuna_ui_kit::motion::WallWake;
 use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::responsive::SizeClass;
 use kizuna_ui_kit::scroll::scroll_area;
 use kizuna_ui_kit::status::spinner;
 
+use super::names;
 use super::nav::{Nav, Place};
-use super::{names, wake};
 
 /// A tile that isn't a workspace.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,7 +95,7 @@ pub struct Rail {
     /// Each workspace's badge motion, kept with it.
     badges: HashMap<WorkspaceId, CountMotion>,
     /// When the first timed mute ends, and the task that wakes then.
-    mute_wake: wake::Wake,
+    mute_wake: WallWake,
     _nav: Subscription,
 }
 
@@ -148,7 +150,7 @@ impl Rail {
             (args_of(nav, cx), fixed_of(nav))
         };
         let model = Feed::new(&session, args, feed, cx);
-        let dms = Feed::new(&session, (), dm_badge, cx);
+        let dms = Feed::new(&session, args.now, dm_badge, cx);
         let observing = cx.observe(&nav, |rail: &mut Self, nav, cx| {
             let (args, place) = {
                 let nav = nav.read(cx);
@@ -173,7 +175,7 @@ impl Rail {
             account,
             account_shown: false,
             badges: HashMap::new(),
-            mute_wake: None,
+            mute_wake: WallWake::new(),
             _nav: observing,
         };
         rail.relabel(cx);
@@ -182,10 +184,12 @@ impl Rail {
 
     /// A timed mute ended: the tiles are built for this minute.
     fn minute_moved(&mut self, cx: &mut Context<Self>) {
-        self.mute_wake = None;
+        self.mute_wake.woke();
+        let now = Clock::current(cx).minute();
         let mut args = *self.model.memo().args();
-        args.now = Clock::current(cx).minute();
+        args.now = now;
         self.model.set_args(args, feed, cx);
+        self.dms.set_args(now, dm_badge, cx);
         cx.notify();
     }
 
@@ -311,8 +315,10 @@ fn slot(tile: impl IntoElement, pill: Option<RailPillKind>) -> AnyElement {
 impl Render for Rail {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         rendered(names::RAIL_VIEW, cx);
+        // The DM tile's badge reads the same mutes: one wake for both.
         let ends = self.model.model().mute_ends_ms;
-        wake::follow(&mut self.mute_wake, ends, Self::minute_moved, cx);
+        let now_ms = Clock::current(cx).now_ms();
+        self.mute_wake.follow(ends, now_ms, Self::minute_moved, cx);
         self.relabel(cx);
         self.tiles.sync(window);
         // Tab comes back to the open tile (the open workspace's, or the rail place's) while
@@ -350,12 +356,8 @@ impl Render for Rail {
             .gap(s.rail_gap);
         for (i, workspace) in model.workspaces.iter() {
             let id = workspace.id;
+            // Its ID's hue: a chosen icon colour waits on its mapping (G39, owner decision 15).
             let person = Person::new(&id.to_string(), workspace.name.clone());
-            // Its icon colour, where one was chosen in its settings (G125).
-            let person = match workspace.colour {
-                Some(colour) => person.chosen_colour(colour),
-                None => person,
-            };
             let open = workspace.selected;
             let badge = self.badges.entry(id).or_default().clone();
             let tile = rail_tile(("rail-workspace", i), TileKind::Workspace(person))
@@ -364,7 +366,13 @@ impl Render for Rail {
                 .mentions(workspace.mentions)
                 .mentions_motion(&badge)
                 .selected(open)
-                .when(open && in_compact, |tile| tile.expanded(self.peek))
+                .when(open && in_compact, |tile| {
+                    tile.description(if self.peek {
+                        rail::HIDES_SIDEBAR
+                    } else {
+                        rail::SHOWS_SIDEBAR
+                    })
+                })
                 .focusable(&self.tiles.handle(i + 1))
                 .on_click(cx.listener(move |rail, _, window, cx| {
                     if open && compact(window, cx) {
@@ -385,8 +393,9 @@ impl Render for Rail {
             column = column.child(list);
         }
         if model.loading && count == 0 {
-            // After `delay-pending`, with its words under it (§9.8 Spinner).
-            column = column.child(spinner("rail-loading", rail::LOADING).alone(true));
+            // After `delay-pending`; the rail is too narrow for its words, which are its name
+            // (§9.8 Spinner).
+            column = column.child(spinner("rail-loading", rail::LOADING).narrow(true));
         }
         if let Some(failed) = &model.failed {
             let session = self.session.clone();

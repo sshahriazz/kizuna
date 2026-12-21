@@ -174,8 +174,9 @@ pub struct ChannelListModel {
     pub a11y_summary: String,
     /// The rows in view.
     pub rows: Rows<ChannelListRow>,
-    /// When the first timed mute in force ends (Unix ms): the marks may
-    /// change then, so the view moves [`ChannelListArgs::now`] on.
+    /// When the first timed mute in force stops counting (Unix ms, the start
+    /// of the minute at or after its end): the marks may change then, so the
+    /// view moves [`ChannelListArgs::now`] on.
     pub mute_ends_ms: Option<i64>,
 }
 
@@ -267,7 +268,10 @@ fn marks_of(engine: &Engine, channel: &Channel, workspace: WorkspaceId, now_ms: 
     }
 }
 
-/// When the first timed mute in force at `now_ms` ends.
+/// When a model built per minute first sees the first timed mute in force
+/// at `now_ms` end: the start of the minute at or after its end (Unix ms).
+/// A view wakes then, not at the end itself: built for the minute the end
+/// falls in, the mute still holds.
 pub(crate) fn mute_ends(engine: &Engine, now_ms: i64) -> Option<i64> {
     engine
         .notifications()
@@ -275,7 +279,7 @@ pub(crate) fn mute_ends(engine: &Engine, now_ms: i64) -> Option<i64> {
         .mutes
         .iter()
         .filter(|m| m.in_force(now_ms) && m.muted_until_ms > 0)
-        .map(|m| m.muted_until_ms)
+        .map(|m| Minute::at_or_after(m.muted_until_ms).unix_ms())
         .min()
 }
 

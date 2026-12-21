@@ -1,6 +1,8 @@
 //! The main pane's header (docs/04 §9.5 "Channel header"): the open channel's glyph, name and
-//! topic, then its actions: Members (three faces and the count: the workspace's first members,
-//! asked for once per workspace), which shows or hides the member list in the right panel (S11), Pinned messages (with the count), which shows or hides the pins panel
+//! topic, then its actions: Members (the count, with three faces in a Community's public channel:
+//! the workspace's first members, asked for again when the count changes or the last ask
+//! failed), which shows or hides the member list in the right panel (S11), Pinned messages
+//! (with the count), which shows or hides the pins panel
 //! there (S14), Notifications (S10: the channel's level menu, its own view), Call, "coming soon"
 //! (§9.8: shown, disabled, its tooltip saying what it will do), and Details, which shows or
 //! hides the right panel (⌘.).
@@ -47,8 +49,9 @@ pub struct Header {
     /// Whether the right panel shows the pins (the Pinned messages button's state).
     pins_open: bool,
     pins: FocusHandle,
-    /// The Members button's faces: whose, the page asked for, and who.
-    faces_of: Option<WorkspaceId>,
+    /// The Members button's faces: the workspace and member count they were asked for at, the
+    /// page asked for, and who.
+    faces_of: Option<(WorkspaceId, u32)>,
     faces_asked: Option<CommandId>,
     faces: Vec<Person>,
     _nav: Subscription,
@@ -86,12 +89,18 @@ impl Header {
                 && header.faces_asked == Some(*id)
             {
                 header.faces_asked = None;
-                header.faces = faces_of(result)
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|(person, name)| Person::new(&person.to_string(), name))
-                    .collect();
-                cx.notify();
+                match faces_of(result) {
+                    Some(faces) => {
+                        header.faces = faces
+                            .into_iter()
+                            .map(|(person, name)| Person::new(&person.to_string(), name))
+                            .collect();
+                        cx.notify();
+                    }
+                    // Failed: asked again at the next draw that wants them (no redraw now, so
+                    // a server that keeps failing isn't asked in a loop).
+                    None => header.faces_of = None,
+                }
             }
         });
         let notifications = cx.new(|cx| LevelButton::new(session.clone(), cx));
@@ -149,9 +158,6 @@ impl Header {
             let nav = self.nav.read(cx);
             (nav.workspace(), nav.place())
         };
-        if let (Some(workspace), Some(Place::Channel(_))) = (workspace, place) {
-            self.ask_faces(workspace, cx);
-        }
         if let (Some(workspace), Some(Place::Channel(id))) = (workspace, place) {
             let args = ChannelHeaderArgs {
                 workspace,
@@ -184,14 +190,17 @@ impl Header {
         }
     }
 
-    /// The Members button's faces for `workspace`, asked for once (the server answers only the
-    /// asker).
-    fn ask_faces(&mut self, workspace: WorkspaceId, cx: &mut Context<Self>) {
-        if self.faces_of == Some(workspace) {
+    /// The Members button's faces for `workspace` with `members` members, asked for once per
+    /// count (the server answers only the asker): someone joined or left, they are asked
+    /// again.
+    fn ask_faces(&mut self, workspace: WorkspaceId, members: u32, cx: &mut Context<Self>) {
+        if self.faces_of == Some((workspace, members)) {
             return;
         }
-        self.faces_of = Some(workspace);
-        self.faces.clear();
+        if self.faces_of.map(|(w, _)| w) != Some(workspace) {
+            self.faces.clear();
+        }
+        self.faces_of = Some((workspace, members));
         let query = faces_query(workspace);
         let intent = Intent::Directory(DirectoryIntent::FetchMembers { query });
         self.faces_asked = match self.session.update(cx, |s, cx| s.handle(intent, cx)) {
@@ -211,7 +220,8 @@ impl Header {
         vec![
             members_button(
                 "header-members",
-                &self.faces,
+                // Faces only where the workspace's first members see the channel (G54, G160).
+                if channel.faces { &self.faces } else { &[] },
                 channel.members,
                 channel.members_label.clone(),
             )
@@ -262,6 +272,17 @@ impl Render for Header {
             Some(Place::Dm(_)) => self.dm.as_ref().and_then(|f| f.model().dm.clone()),
             _ => None,
         };
+        let workspace = self.nav.read(cx).workspace();
+        if let (Some(channel), Some(workspace)) = (shown.as_ref().filter(|c| c.faces), workspace) {
+            let members = channel.members;
+            if self.faces_of != Some((workspace, members)) {
+                // Asked after this draw: the session isn't changed while the header draws.
+                let header = cx.weak_entity();
+                cx.defer(move |cx| {
+                    let _ = header.update(cx, |h, cx| h.ask_faces(workspace, members, cx));
+                });
+            }
+        }
         let header = match (self.place, &shown, &dm) {
             (Some(Place::Dm(_)), _, Some(dm)) => dm_header(dm, &self.dm_keys, self.details()),
             (Some(Place::Channel(_)), Some(channel), _) => {
@@ -278,7 +299,13 @@ impl Render for Header {
                             .icon_size(IconSize::Control)
                             .color(IconColor::HeaderGlyph),
                     )
-                    .when_some(lock, |header, lock| header.mark(lock))
+                    .when_some(lock, |header, lock| {
+                        // The lock is seen, not heard: its name says it (the topic with it, as
+                        // a spoken heading hides the subtitle from screen readers).
+                        header
+                            .mark(lock)
+                            .spoken(private_forum(&channel.name, &channel.topic))
+                    })
                     .subtitle("channel-topic", channel.topic.clone())
                     .children(self.actions(channel))
                     .into_any_element()
@@ -302,5 +329,14 @@ impl Render for Header {
             .flex_none()
             .w_full()
             .child(header)
+    }
+}
+
+/// A private forum's heading as heard: "design, private", then its topic if it has one.
+fn private_forum(name: &str, topic: &str) -> String {
+    if topic.is_empty() {
+        format!("{name}, private")
+    } else {
+        format!("{name}, private, {topic}")
     }
 }

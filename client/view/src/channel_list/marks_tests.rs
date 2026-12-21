@@ -205,3 +205,38 @@ fn it_watches_the_read_states_the_mutes_and_each_listed_head() {
         assert!(topics.contains(&wanted), "{wanted:?} in {topics:?}");
     }
 }
+
+#[test]
+fn a_mute_ending_inside_a_minute_holds_for_that_minute_and_the_wake_is_the_next() {
+    let (mut e, s) = engine();
+    load(&mut e, &s, list(vec![], vec![channel("quiet", None, 0)]));
+    reads(&mut e, &s, &[("quiet", 1, 0, 3)]);
+    // Ends at AT_MS + 1 min 30 s.
+    muted(&mut e, &s, &[("quiet", AT_MS + 90_000)]);
+    let m = model(&e, AT_MS);
+    assert!(row(&m, "quiet").muted);
+    assert_eq!(
+        m.mute_ends_ms,
+        Some(AT_MS + 120_000),
+        "the start of the first minute that sees it ended, not the end itself"
+    );
+    // Built for the minute the end falls in (the clock a second past the end reads it), the
+    // mute still holds and the wake stays the same: woken there, a view would not spin.
+    let inside = model(&e, AT_MS + 91_000);
+    assert!(row(&inside, "quiet").muted);
+    assert_eq!(inside.mute_ends_ms, Some(AT_MS + 120_000));
+    let after = model(&e, AT_MS + 120_000);
+    assert!(!row(&after, "quiet").muted && row(&after, "quiet").unread);
+    assert_eq!(after.mute_ends_ms, None);
+}
+
+#[test]
+fn the_minute_at_or_after_a_time_is_that_minute_only_on_its_first_millisecond() {
+    assert_eq!(Minute::at_or_after(AT_MS).unix_ms(), AT_MS);
+    assert_eq!(Minute::at_or_after(AT_MS + 1).unix_ms(), AT_MS + 60_000);
+    assert_eq!(
+        Minute::at_or_after(AT_MS + 59_999).unix_ms(),
+        AT_MS + 60_000
+    );
+    assert_eq!(Minute::at_or_after(-1).unix_ms(), 0);
+}

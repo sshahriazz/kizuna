@@ -1,6 +1,7 @@
 //! The sidebar (docs/04 §9.5 "Sidebar"): the open workspace's name, the search field trigger
-//! (S15: it opens the search overlay, ⌘F), the Inbox and Threads shortcuts, its channels as a tree, the Direct messages section with the person's DMs (S8;
-//! its + starts a new message), and who is signed in (the account strip, S11's
+//! (S15: it opens the search overlay, ⌘F), the Inbox, Threads, Saved and Browse channels
+//! shortcuts, its channels as a tree, the Direct messages section with the person's DMs (S8;
+//! its + starts a new message; more load as the list nears its end), and who is signed in (the account strip, S11's
 //! [`AccountStrip`], a cached view of its own). A navigation landmark named "Sidebar"; its rows
 //! are one roving list (one Tab stop, ↑ ↓, type-ahead) whose active item is the open channel or
 //! DM, so Tab and F6 land there, even while the sidebar is hidden ([`Sidebar::entry`]).
@@ -17,8 +18,8 @@
 //! muted with `bell-off`); a timed mute ending moves them on ([`marks`]).
 
 use gpui::{
-    AppContext as _, Context, Entity, FocusHandle, MouseButton, MouseDownEvent, StyleRefinement,
-    Subscription, px,
+    AppContext as _, Context, Entity, FocusHandle, MouseButton, MouseDownEvent, ScrollEvent,
+    ScrollHandle, StyleRefinement, Subscription, px,
 };
 use kizuna_client_view::channel_list::ChannelListRow;
 use kizuna_client_view::dms::{DmListArgs, DmListModel};
@@ -42,14 +43,16 @@ use super::nav::{Nav, Place};
 use super::sidebar_rows::NoteOf;
 use super::{names, sidebar_rows as rows};
 
+mod dm_pages;
 mod marks;
 mod menus;
 
 /// The shortcuts above the channels, in order.
-const SHORTCUTS: [(Place, Icon); 3] = [
+const SHORTCUTS: [(Place, Icon); 4] = [
     (Place::Inbox, Icon::Inbox),
     (Place::Threads, Icon::Threads),
     (Place::Saved, Icon::Bookmark),
+    (Place::BrowseChannels, Icon::Hash),
 ];
 
 pub struct Sidebar {
@@ -89,8 +92,10 @@ pub struct Sidebar {
     /// Each tree row's bounds: Shift+F10 opens a row's menu under that row (G148: not the
     /// row that had focus when the sidebar last drew).
     row_bounds: Vec<TriggerBounds>,
+    /// The rows' scroll, to load more DMs near its end.
+    scroll: ScrollHandle,
     /// When the first timed mute ends, and the task that wakes then ([`marks`]).
-    mute_wake: super::wake::Wake,
+    mute_wake: kizuna_ui_kit::motion::WallWake,
     _head: Subscription,
     _nav: Subscription,
     _observed: [Observed; 3],
@@ -161,7 +166,8 @@ impl Sidebar {
             menu: Slot::new(&container),
             dialog: Slot::new(&container),
             row_bounds: Vec::new(),
-            mute_wake: None,
+            scroll: ScrollHandle::new(),
+            mute_wake: kizuna_ui_kit::motion::WallWake::new(),
             dialogs,
             _head: asked,
             head,
@@ -427,9 +433,10 @@ impl Render for Sidebar {
             div().id("sidebar-rows").flex_1().min_h_0(),
             Axis::Vertical,
             rows_of,
-            |_, _, _, _| {},
+            Self::moved,
             cx,
-        );
+        )
+        .on_scroll(cx.listener(|s: &mut Self, _: &ScrollEvent, _, cx| s.scrolled(cx)));
         div()
             .id(names::SIDEBAR)
             .track_focus(&self.container)
@@ -455,8 +462,11 @@ impl Render for Sidebar {
                 ),
             )
             .child(
-                scroller
-                    .child(scroll_area("sidebar-scroll").child(list.child(tree).children(dm_note))),
+                scroller.child(
+                    scroll_area("sidebar-scroll")
+                        .track(&self.scroll)
+                        .child(list.child(tree).children(dm_note)),
+                ),
             )
             .children(self.account.is_some().then(|| {
                 // A cached view is laid out from its style alone: at the height the strip

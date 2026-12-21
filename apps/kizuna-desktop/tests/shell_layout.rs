@@ -9,6 +9,7 @@
 mod support;
 
 use gpui::{Modifiers, Pixels, TestAppContext, VisualTestContext, px, size};
+use kizuna_client_view::shell::rail::{HIDES_SIDEBAR, SHOWS_SIDEBAR};
 use kizuna_ui_kit::Dismiss;
 use kizuna_ui_kit::shell::{ToggleRightPanel, ToggleSidebar};
 use kizuna_ui_kit::{ActiveTheme as _, focus};
@@ -48,9 +49,21 @@ fn press_open_tile(cx: &mut VisualTestContext) {
 /// The open workspace's tile as screen readers hear it: its states.
 fn tile_states(cx: &mut VisualTestContext) -> Vec<String> {
     let tree = snapshot(cx);
-    find(&tree, "ListBoxOption", |l| l == "acme")
+    let states = find(&tree, "ListBoxOption", |l| l == "acme")
         .map(|tile| tile.states.clone())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    assert!(
+        !states.iter().any(|s| s == "expanded" || s == "collapsed"),
+        "an option is never expanded: {states:?}"
+    );
+    states
+}
+
+/// The tree (as GPUI hands it over) describes something with `words`: the open tile.
+fn tile_says(words: &str, cx: &mut VisualTestContext) -> bool {
+    tile_states(cx);
+    let json = cx.update(|window, _| window.debug_a11y_tree_json());
+    json.is_some_and(|json| json.contains(&format!("\"{words}\"")))
 }
 
 #[gpui::test]
@@ -134,16 +147,17 @@ fn in_a_compact_window_the_open_workspaces_tile_shows_and_hides_the_sidebar(
     let [(_, compact), (_, medium), _] = widths(cx);
     resize(cx, compact);
     assert!(width(cx, "sidebar").is_none(), "hidden");
-    assert!(tile_states(cx).contains(&"collapsed".to_owned()));
+    // An option has no expanded state (ARIA 1.2): it says what pressing it does.
+    assert!(tile_says(SHOWS_SIDEBAR, cx));
 
     press_open_tile(cx);
     assert!(width(cx, "sidebar").is_some_and(|w| w > Pixels::ZERO));
     assert_eq!(region(&shell, cx), Some("sidebar"));
     assert_eq!(focused(cx).as_deref(), Some("option:general"));
-    assert!(tile_states(cx).contains(&"expanded".to_owned()));
+    assert!(tile_says(HIDES_SIDEBAR, cx));
 
     press_open_tile(cx);
-    assert!(tile_states(cx).contains(&"collapsed".to_owned()));
+    assert!(tile_says(SHOWS_SIDEBAR, cx));
     assert!(!cx.update(|_, cx| shell.read(cx).sizes().sidebar_collapsed));
 
     // Wider, the sidebar is beside the main pane: the tile only opens its workspace.
@@ -156,6 +170,7 @@ fn in_a_compact_window_the_open_workspaces_tile_shows_and_hides_the_sidebar(
         !states.iter().any(|s| s == "expanded" || s == "collapsed"),
         "{states:?}"
     );
+    assert!(!tile_says(SHOWS_SIDEBAR, cx) && !tile_says(HIDES_SIDEBAR, cx));
 }
 
 #[gpui::test]

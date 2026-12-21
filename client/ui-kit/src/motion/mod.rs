@@ -38,6 +38,7 @@ mod movement;
 mod policy;
 mod tint;
 mod wake;
+mod wall_wake;
 
 pub use budget::{Cost, Owner};
 pub use moment::{MomentFrame, MomentPlayer};
@@ -45,6 +46,7 @@ pub use movement::{Driver, How, Mover, Reach, Toward, Travel, UnderReduce};
 pub use policy::{SpringToken, Unit, change, enter, exit, reduced_fade, spring};
 pub use tint::{Tint, TintKind};
 pub use wake::Wake;
+pub use wall_wake::WallWake;
 
 pub use crate::vendored::motion::{
     Curve, Phase, Presence, PresencePolicy, PresenceSample, Reduced, Sample, Spring, SpringPolicy,

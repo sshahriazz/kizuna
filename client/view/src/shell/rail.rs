@@ -26,6 +26,10 @@ use crate::{Rows, ViewModel, Window};
 pub const REGION: &str = "Workspaces";
 /// The first fetch is on its way.
 pub const LOADING: &str = "Loading workspaces…";
+/// The open workspace's tile in a compact window, as heard: what pressing it does.
+pub const SHOWS_SIDEBAR: &str = "Shows the sidebar";
+/// The same while the sidebar shows.
+pub const HIDES_SIDEBAR: &str = "Hides the sidebar";
 /// The fetch failed and nothing is shown.
 pub const LOAD_FAILED: &str = "Couldn't load workspaces";
 
@@ -48,8 +52,9 @@ pub struct RailWorkspace {
     pub selected: bool,
     /// Where it opens (#general when it was made).
     pub default_channel: Option<ChannelId>,
-    /// Its icon colour (`0..ICON_COLOURS`), chosen in its settings; `None`: the colour its ID
-    /// hashes to.
+    /// Its icon colour (`0..ICON_COLOURS`), chosen in its settings; `None`: none chosen. Not
+    /// drawn yet: the tile takes its ID's hue until G39 maps the chosen colours (owner
+    /// decision 15).
     pub colour: Option<u32>,
     /// Its uploaded icon, read like a file; `None`: its initials on its colour.
     pub icon: Option<AttachmentId>,

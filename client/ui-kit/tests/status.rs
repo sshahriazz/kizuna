@@ -280,3 +280,24 @@ fn the_frame_draws_the_state_it_is_given(cx: &mut TestAppContext) {
     assert!(!ScreenState::Reconnecting.server_reachable());
     assert!(ScreenState::Populated.server_reachable());
 }
+
+#[gpui::test]
+fn a_narrow_spinner_is_its_glyph_alone_and_its_words_are_its_name(cx: &mut TestAppContext) {
+    let t = open(cx, |cx| theme::set_motion_zeroed(true, cx));
+    t.knobs.waiting.set(true);
+    let tree = snapshot(t.cx);
+    let narrow = find(&tree, "ProgressIndicator", "Loading workspaces…").expect("named");
+    assert!(
+        narrow.children.iter().all(|n| n.label.is_none()),
+        "no words shown: {narrow:?}"
+    );
+    // The glyph fits a narrow column (the rail): no wider than its holder.
+    let (holder, glyph) = (
+        t.cx.debug_bounds("narrow-holder").expect("drawn"),
+        t.cx.debug_bounds("narrow").expect("drawn"),
+    );
+    assert!(
+        glyph.size.width <= holder.size.width,
+        "{glyph:?} in {holder:?}"
+    );
+}

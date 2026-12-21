@@ -186,6 +186,18 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.profile_content(person, workspace, window, cx);
+        self.open_right(window, cx);
+    }
+
+    /// `person`'s full profile in the right panel (whether it is open or not).
+    pub(super) fn profile_content(
+        &mut self,
+        person: PersonId,
+        workspace: Option<WorkspaceId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let (session, people, close) = (
             self.session.clone(),
             self.people.clone(),
@@ -202,7 +214,6 @@ impl Shell {
             },
         );
         self.set_right_content(Some((RightContent::Profile(full), closed)), cx);
-        self.open_right(window, cx);
     }
 
     /// The right panel opens with focus on its close button, or, open already, focus moves
@@ -229,10 +240,10 @@ impl Shell {
     pub(super) fn right_closing(&mut self, cx: &mut Context<Self>) {
         // What it shows is remembered for ⌘. after it has gone (owner decision 16); the
         // details, nothing.
-        self.right_last = self
-            .right_content
-            .as_ref()
-            .and_then(|(content, _)| super::reopen::LastContent::of(content, cx));
+        self.right_last = self.right_content.as_ref().and_then(|(content, _)| {
+            let last = super::reopen::LastContent::of(content, cx)?;
+            Some((last, self.nav.read(cx).workspace()))
+        });
         if let Some(closing) = self.right_content.take()
             && let Some((left, _)) = self.right_leaving.replace(closing)
         {
@@ -309,6 +320,7 @@ impl Shell {
     /// The place changed: a member list follows the open workspace (the details show where
     /// there is none).
     pub(super) fn follow_workspace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.forget_elsewhere(cx);
         let Some(listed) = self.members_panel().map(|p| p.read(cx).workspace()) else {
             return;
         };

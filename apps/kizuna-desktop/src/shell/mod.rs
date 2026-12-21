@@ -55,7 +55,6 @@ mod settings;
 mod sidebar;
 mod sidebar_rows;
 mod status_bar;
-mod wake;
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -103,7 +102,7 @@ pub struct Shell {
     /// What the right panel still draws as it closes, until it has (`people.rs`).
     right_leaving: Option<(people::RightContent, Subscription)>,
     /// What the right panel showed as it last closed fully: ⌘. shows it again.
-    right_last: Option<reopen::LastContent>,
+    right_last: Option<(reopen::LastContent, Option<kizuna_session::WorkspaceId>)>,
     /// The profile popover and the status editor, and what they ask of the shell (S11).
     people: Entity<PeopleHost>,
     /// The right panel's close button: focus goes there as the panel opens.

@@ -73,6 +73,9 @@ impl Component for Spinner {
         let alone = spinner("spinner-alone", "Loading files…")
             .alone(true)
             .at_once(true);
+        let narrow = spinner("spinner-narrow", "Loading workspaces…")
+            .narrow(true)
+            .at_once(true);
         div()
             .flex()
             .flex_col()
@@ -83,6 +86,11 @@ impl Component for Spinner {
                 t,
             ))
             .child(row("Alone, its label under it", [framed(alone, t)], t))
+            .child(row(
+                "Narrow, as in the rail: the glyph alone, its words its name",
+                [framed(narrow, t)],
+                t,
+            ))
             .into_any_element()
     }
 }

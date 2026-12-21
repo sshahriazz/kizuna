@@ -1,7 +1,7 @@
 //! The channel and DM rows' marks over time (docs/04 §9.5 "Channel row states", "DM rows"):
-//! the list models read the mutes in force at the minute they were built for, so when a timed
-//! mute ends the sidebar moves that minute on, and the row loses its muted look then (not at
-//! its next redraw).
+//! the list models read the mutes in force at the minute they were built for and say when
+//! that next changes (the start of the minute after a timed mute ends); the sidebar wakes then
+//! and moves the minute on, so the row loses its muted look on time (not at its next redraw).
 
 use gpui::Context;
 use kizuna_client_view::{ChannelListArgs, Window as RowWindow};
@@ -9,7 +9,6 @@ use kizuna_feature_messaging::Clock;
 use kizuna_session::WorkspaceId;
 
 use super::{Sidebar, channels, dms};
-use crate::shell::wake;
 
 /// The channel list's args for `workspace`, now.
 pub(super) fn args(workspace: WorkspaceId, cx: &Context<Sidebar>) -> ChannelListArgs {
@@ -21,8 +20,8 @@ pub(super) fn args(workspace: WorkspaceId, cx: &Context<Sidebar>) -> ChannelList
 }
 
 impl Sidebar {
-    /// Wakes when the first timed mute in force ends (the model says when), to build the rows
-    /// again at that minute.
+    /// Wakes when the first timed mute in force stops counting (the models say when), to build
+    /// the rows again at that minute.
     pub(super) fn follow_mutes(&mut self, cx: &mut Context<Self>) {
         let channel_ends = self
             .channels
@@ -33,12 +32,13 @@ impl Sidebar {
             .into_iter()
             .chain(self.dms.model().mute_ends_ms)
             .min();
-        wake::follow(&mut self.mute_wake, ends, Self::minute_moved, cx);
+        let now_ms = Clock::current(cx).now_ms();
+        self.mute_wake.follow(ends, now_ms, Self::minute_moved, cx);
     }
 
     /// A timed mute ended: the rows are built for this minute.
     fn minute_moved(&mut self, cx: &mut Context<Self>) {
-        self.mute_wake = None;
+        self.mute_wake.woke();
         let now = Clock::current(cx).minute();
         let mut dm_args = self.dms.memo().args().clone();
         dm_args.now = now;

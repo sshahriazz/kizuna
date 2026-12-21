@@ -19,6 +19,7 @@ use gpui::{
 use kizuna_client_core::backend::conversation::limits::DMS_PAGE_MAX;
 use kizuna_client_engine::ConversationIntent;
 use kizuna_client_view::Window as RowWindow;
+use kizuna_client_view::channel::Minute;
 use kizuna_client_view::dms::{
     DmListArgs, DmListModel, DmListState, EMPTY, LOAD_FAILED, LOADING, NEW_MESSAGE, SEARCH,
     SEARCHING,
@@ -31,12 +32,12 @@ use kizuna_ui_kit::button::{Button, ButtonStyle, button};
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
 use kizuna_ui_kit::form::TextField;
 use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::motion::WallWake;
 use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::scroll::scroll_area;
 use kizuna_ui_kit::status::{SkeletonShape, empty_state, inline_error, screen_error, skeleton};
 use kizuna_ui_kit::text_editor::MoveDown;
 
-use crate::list_mutes::{Wake, WallClock, minute};
 use crate::names::{LIST_VIEW, NEW_MESSAGE as NEW_MESSAGE_KEY};
 use crate::rows::line_row;
 use crate::{DmsEvent, NewMessage, want_dms};
@@ -46,13 +47,18 @@ const SKELETON_ROWS: usize = 8;
 /// Within this many rows of the last, the next page loads.
 const LOAD_AHEAD: usize = 10;
 
+/// Now, as Unix ms: the app's clock, so tests can set it.
+pub type WallClock = std::rc::Rc<dyn Fn(&gpui::App) -> i64>;
+
 /// The DM list. Make it with `cx.new` and [`DmListScreen::new`].
 pub struct DmListScreen {
     session: Entity<Session>,
-    pub(crate) args: DmListArgs,
-    pub(crate) feed: Feed<DmListModel>,
-    pub(crate) wall: WallClock,
-    pub(crate) mute_wake: Wake,
+    args: DmListArgs,
+    feed: Feed<DmListModel>,
+    /// The app's clock: the muted rows are read at its minute.
+    wall: WallClock,
+    /// Wakes when a timed mute stops counting (the model says when).
+    mute_wake: WallWake,
     field: Entity<TextField>,
     rows: RovingList,
     /// The model build the rows were last labelled from.
@@ -66,7 +72,7 @@ pub struct DmListScreen {
 
 impl EventEmitter<DmsEvent> for DmListScreen {}
 
-pub(crate) fn feed(screen: &mut DmListScreen) -> &mut Feed<DmListModel> {
+fn feed(screen: &mut DmListScreen) -> &mut Feed<DmListModel> {
     &mut screen.feed
 }
 
@@ -81,7 +87,7 @@ impl DmListScreen {
         let args = DmListArgs {
             window: RowWindow::top(RowWindow::MAX_ROWS),
             found: None,
-            now: minute(&wall, cx),
+            now: Minute::of_unix_ms(wall(cx)),
         };
         let model = Feed::new(&session, args.clone(), feed, cx);
         let field = cx.new(|cx| TextField::filter(SEARCH, cx));
@@ -107,7 +113,7 @@ impl DmListScreen {
             args,
             feed: model,
             wall,
-            mute_wake: None,
+            mute_wake: WallWake::new(),
             field,
             rows: RovingList::new(Vec::new(), false, cx),
             labelled: None,
@@ -116,6 +122,15 @@ impl DmListScreen {
             asked: None,
             _subscriptions: subscriptions,
         }
+    }
+
+    /// A timed mute stopped counting: the rows are built for this minute, so the row loses
+    /// its muted look on time (docs/04 §9.5 "DM rows").
+    fn minute_moved(&mut self, cx: &mut Context<Self>) {
+        self.mute_wake.woke();
+        self.args.now = Minute::of_unix_ms((self.wall)(cx));
+        self.feed.set_args(self.args.clone(), feed, cx);
+        cx.notify();
     }
 
     /// The model as last built (tests).
@@ -351,7 +366,8 @@ fn new_message_button(focus: &FocusHandle, style: ButtonStyle) -> Button {
 impl Render for DmListScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         rendered(LIST_VIEW, cx);
-        self.follow_mutes(cx);
+        let (ends, now_ms) = (self.feed.model().mute_ends_ms, (self.wall)(cx));
+        self.mute_wake.follow(ends, now_ms, Self::minute_moved, cx);
         self.rows.sync(window);
         self.relabel(cx);
         let model = self.feed.model().clone();

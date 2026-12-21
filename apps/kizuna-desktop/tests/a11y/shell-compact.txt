@@ -2,7 +2,7 @@ Window "Kizuna"
   Navigation "Workspaces" · focusable
     Button "Direct messages" · focusable
     ListBox "Workspaces"
-      ListBoxOption "acme" · selected · collapsed · 1 of 1 · focusable
+      ListBoxOption "acme" · selected · 1 of 1 · focusable
     Button "Create a workspace" · focusable
     Button "Discover communities" · focusable
     Button "You: Ada, offline" · collapsed · focusable

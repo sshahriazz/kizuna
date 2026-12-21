@@ -83,6 +83,12 @@ impl Render for Bench {
                     SkeletonShape::Messages(2),
                 ))
                 .child(spinner("searching", "Searching…"))
+                .child(
+                    div()
+                        .debug_selector(|| "narrow-holder".to_owned())
+                        .w(px(40.0))
+                        .child(spinner("narrow", "Loading workspaces…").narrow(true)),
+                )
         });
         let frame = screen_frame("frame", k.frame.get())
             .loading(

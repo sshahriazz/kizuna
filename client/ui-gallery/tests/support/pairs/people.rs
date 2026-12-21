@@ -139,6 +139,20 @@ const RAIL_TILE: [Pair; 36] = concat(
     ],
 );
 
+/// The channel header's Members button: faces on their hues in rings of the page or of its
+/// `bg-selected` fill while on, the count (and `users` before the faces are known) in
+/// `text-secondary` at rest and `accent-text` while on, and the captions.
+const MEMBERS_BUTTON: [Pair; 12] = concat(
+    &HUES,
+    &[
+        text("text-muted", PAGE),
+        text("text-secondary", PAGE),
+        text("text-secondary", "bg-selected"),
+        text("accent-text", "bg-selected"),
+        FRAME,
+    ],
+);
+
 /// People, marks and labels, by registry name.
 pub const PAIRS: &[(&str, &[Pair])] = &[
     ("Avatar", &AVATAR),
@@ -146,6 +160,7 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
     ("Avatar stack", &STACK),
     ("Avatar button", &AVATAR_BUTTON),
     ("Rail tile", &RAIL_TILE),
+    ("Members button", &MEMBERS_BUTTON),
     (
         "Tag",
         &[

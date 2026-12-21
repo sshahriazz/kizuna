@@ -392,3 +392,33 @@ fn a_slow_search_says_searching_in_the_list_and_the_picker(cx: &mut TestAppConte
     );
     found(&server, &session, &["mei"], cx);
 }
+
+#[gpui::test]
+fn nearing_the_sidebars_end_loads_the_next_page_of_dms(cx: &mut TestAppContext) {
+    let (_view, server, session, cx) = support::world::shell_window(cx);
+    let page = kizuna_client_core::backend::DmPage {
+        dms: dms_world::dms(),
+        more: true,
+    };
+    let fetched = answer(
+        &server,
+        &session,
+        |c| matches!(c, Command::Conversation(ConversationCommand::FetchDms(_))),
+        Reply::Conversation(ConversationReply::Dms(page)),
+        cx,
+    );
+    assert!(fetched);
+    let more = |server: &support::TestServer| {
+        server.all_sent(|c| {
+            matches!(c, Command::Conversation(ConversationCommand::FetchDms(q)) if q.after.is_some())
+        })
+    };
+    assert!(more(&server).is_empty(), "not until it nears the end");
+    // The DMs are the sidebar's last rows: End there asks for the next page, once (G146).
+    cx.simulate_keystrokes("f6 f6 end");
+    cx.run_until_parked();
+    assert_eq!(more(&server).len(), 1, "the next page");
+    cx.simulate_keystrokes("up");
+    cx.run_until_parked();
+    assert_eq!(more(&server).len(), 1, "one on its way at a time");
+}

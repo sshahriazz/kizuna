@@ -29,6 +29,7 @@ pub struct Spinner {
     alone: bool,
     color: IconColor,
     at_once: bool,
+    narrow: bool,
 }
 
 /// A spinner labelled `label` (what is happening: "Searching…", "Loading members…"), with
@@ -41,6 +42,7 @@ pub fn spinner(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Spin
         alone: false,
         color: IconColor::Muted,
         at_once: false,
+        narrow: false,
     }
 }
 
@@ -57,6 +59,14 @@ impl Spinner {
     #[must_use]
     pub const fn color(mut self, color: IconColor) -> Self {
         self.color = color;
+        self
+    }
+
+    /// Somewhere too narrow for its words (the workspace rail): the glyph alone at
+    /// `size-icon-md`, its label heard (its name), not shown.
+    #[must_use]
+    pub const fn narrow(mut self, narrow: bool) -> Self {
+        self.narrow = narrow;
         self
     }
 
@@ -78,7 +88,9 @@ impl RenderOnce for Spinner {
             return holder;
         }
         let theme = Arc::clone(cx.theme());
-        let (size, color) = if self.alone {
+        let (size, color) = if self.narrow {
+            (IconSize::Md, IconColor::Muted)
+        } else if self.alone {
             (IconSize::Xl, IconColor::Muted)
         } else {
             (IconSize::Md, self.color)
@@ -97,7 +109,7 @@ impl RenderOnce for Spinner {
             .type_style(&theme.text.small)
             .text_color(color.of(&theme))
             .child(glyph)
-            .child(self.label);
+            .when(!self.narrow, |el| el.child(self.label));
         live(el, Politeness::Polite)
     }
 }
