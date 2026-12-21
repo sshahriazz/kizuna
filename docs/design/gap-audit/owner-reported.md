@@ -9,8 +9,8 @@
 
 # Owner-reported (2026-12-21), from a screenshot of the running app; all go to batch 4
 8. **Account strip never shows (P0).** The sidebar lays the strip out as a cached view with no height (`apps/kizuna-desktop/src/shell/sidebar.rs:436-441`, `flex_none().w_full()` only). A cached view is laid out from its style alone, so it gets 0 px and disappears whenever a screen reader is off; with one on, `a11y::cached` uses a plain div and it shows, which is why the tests passed. Fix: give it the strip's height (or measure it with the helper in `client/ui-kit/src/a11y/cached.rs`), plus a test that runs with a11y off. Hides presence, status, profile and settings.
-9. The active-workspace pill on the rail sits beside the "+" tile, not beside the active workspace.
+9. ~~The active-workspace pill sits beside the "+" tile.~~ Not a bug: the full-size screenshot shows it beside the active workspace.
 10. The DM row's presence dot covers the person's initial in the avatar.
 11. No "+" buttons in the Channels and Direct messages section headers (add channel, new message).
 12. An empty category shows nothing (v1: the heading stays, with a quiet "No channels" line for admins).
-13. At a narrow window width the main pane disappears instead of the sidebar collapsing first.
+13. To check: at a narrow window width the main pane disappears; compare with v1 (does the sidebar collapse first?).
