@@ -1,0 +1,15 @@
+Group "File card"
+  Group "quarterly-report-final-v2.pdf, PDF · 4.8 MB"
+    Button "Download quarterly-report-final-v2.pdf" · focusable
+  Group "quarterly-report-final-v2.pdf, PDF · 4.8 MB"
+    Button "Stop downloading quarterly-report-final-v2.pdf" · focusable
+    ProgressIndicator "Downloading quarterly-report-final-v2.pdf"
+  Group "quarterly-report-final-v2.pdf, PDF · 4.8 MB"
+    Link "Show in Finder" · focusable
+    Button "Open quarterly-report-final-v2.pdf" · focusable
+  Group "quarterly-report-final-v2.pdf, PDF · 4.8 MB"
+    Link "Try again" · focusable
+    Button "Download quarterly-report-final-v2.pdf" · focusable
+  Group "launch-teaser.mp4, MP4 · 12.4 MB · 1:23"
+    Button "Play"
+    Button "Download launch-teaser.mp4" · focusable

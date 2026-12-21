@@ -13,12 +13,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, Bounds, Context, FocusHandle, InteractiveElement as _, IntoElement as _,
+    AnyElement, App, Bounds, Context, FocusHandle, InteractiveElement as _, IntoElement as _,
     ParentElement as _, Pixels, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
     canvas, point,
 };
 use kizuna_client_view::channel::{AddReaction, ChannelArgs, ChannelRow, MessageRow, RowKey};
 use kizuna_session::MessageId;
+use kizuna_ui_kit::focus::rings_shown;
 use kizuna_ui_kit::prelude::ActiveTheme as _;
 use kizuna_ui_kit::virtual_list::{RowShown, lone_plate};
 
@@ -50,15 +51,17 @@ impl RootPlace {
         }
     }
 
-    /// How the root stands this frame, and whether its ring shows (focused by the keyboard).
-    pub fn shown(&self, window: &Window) -> (RowShown, bool) {
+    /// How the root stands this frame, and whether its ring shows. Its plate is lit and its
+    /// toolbar shows at the keyboard's place only while the keyboard moves, as in the list; the
+    /// ring follows the one rule (`focus::rings_shown`: keyboard focus, or always when asked).
+    pub fn shown(&self, window: &Window, cx: &App) -> (RowShown, bool) {
         let focused = self.focus.is_focused(window);
         let shown = RowShown {
             hovered: self.hovered || self.held,
             current: focused,
-            keyboard: focused,
+            keyboard: focused && window.last_input_was_keyboard(),
         };
-        (shown, focused && window.last_input_was_keyboard())
+        (shown, focused && rings_shown(window, cx))
     }
 
     /// The root's plate around its drawn row `element`, named `label`.

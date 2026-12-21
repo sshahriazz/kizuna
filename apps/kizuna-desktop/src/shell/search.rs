@@ -16,8 +16,9 @@ use kizuna_feature_search::{Here, Jump, SearchEvent, SearchHost};
 use kizuna_session::{ChannelId, MessageId, Session};
 
 use super::Shell;
-use super::main_pane::{MainPane, thread_of};
+use super::main_pane::MainPane;
 use super::nav::{Nav, Place};
+use super::right_panel::thread_of;
 
 /// The search host on `session`, the open workspace `nav`'s; a closing overlay whose opener is
 /// gone gives focus to `fallback`.

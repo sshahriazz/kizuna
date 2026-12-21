@@ -38,7 +38,7 @@ use super::names::{DETAILS, MAIN, RAIL, SIDEBAR};
 use super::nav::{Nav, Place};
 use super::people::RightContent;
 use super::rail::RailEvent;
-use super::{Shell, main_pane};
+use super::{Shell, right_panel};
 
 impl Shell {
     pub(super) fn class(window: &Window, cx: &App) -> SizeClass {
@@ -459,7 +459,7 @@ pub(super) fn alerts(
             None => nav.open(Place::Inbox, cx),
         });
         // In a thread: the thread too, in the right panel (S9).
-        let thread = target.and_then(|t| main_pane::thread_of(t, &shell.session, cx));
+        let thread = target.and_then(|t| right_panel::thread_of(t, &shell.session, cx));
         if let Some(thread) = thread {
             shell.open_thread(thread, window, cx);
         }

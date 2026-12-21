@@ -118,7 +118,7 @@ impl ChannelScreen {
         let row = replies.root.model().root.as_ref()?;
         let prepared = replies.prepared.get(row);
         replies.prepared.keep([row]);
-        let (shown, ringed) = replies.place.shown(window);
+        let (shown, ringed) = replies.place.shown(window, cx);
         // Drawn still: the root stands over the replies, not arriving (S6's motion is the
         // replies' rows').
         let (label, _) = rows::meta(&prepared, cx);

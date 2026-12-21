@@ -24,7 +24,6 @@ use std::rc::Rc;
 use gpui::{
     AnyView, ClickEvent, Context, Entity, EventEmitter, FocusHandle, StyleRefinement, Subscription,
 };
-use kizuna_client_view::inbox::Target;
 use kizuna_feature_channels::{BrowseScreen, ChannelDialogs, ChannelsEvent, SavedScreen};
 use kizuna_feature_dms::{DmListScreen, DmsEvent};
 use kizuna_feature_forum::ForumScreen;
@@ -48,6 +47,7 @@ use kizuna_ui_kit::status::callout;
 use super::message_asks::MessageAsk;
 use super::names;
 use super::nav::{Nav, Place};
+use super::right_panel::thread_of;
 use crate::failure::{self, Actions, Failure, OnRetry};
 use crate::main_view::MainEvent;
 
@@ -475,29 +475,4 @@ const fn channel_of(place: Option<Place>) -> Option<ChannelId> {
         Some(Place::Channel(channel) | Place::Dm(channel)) => Some(channel),
         _ => None,
     }
-}
-
-/// The thread `target` is in, if it is in one (an Inbox notification or an OS notification in a
-/// thread), as the right panel opens it; its root is the store's, if it knows the thread.
-pub(super) fn thread_of(target: Target, session: &Entity<Session>, cx: &App) -> Option<ThreadRef> {
-    let Target::Thread {
-        workspace,
-        parent,
-        thread,
-    } = target
-    else {
-        return None;
-    };
-    let root = session
-        .read(cx)
-        .engine()
-        .threads()
-        .get(thread)
-        .and_then(|t| t.root);
-    Some(ThreadRef {
-        thread,
-        channel: parent,
-        root,
-        workspace,
-    })
 }

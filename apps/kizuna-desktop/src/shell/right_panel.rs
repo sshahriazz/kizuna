@@ -7,9 +7,11 @@
 //! What it shows stays as it is while the panel closes: the shell swaps it back to the details
 //! only once the panel has closed.
 
-use gpui::{AnyView, Context, Entity, FocusHandle};
+use gpui::{AnyView, App, Context, Entity, FocusHandle};
+use kizuna_client_view::inbox::Target;
 use kizuna_feature_channels::DetailsPanel;
-use kizuna_session::rendered;
+use kizuna_feature_threads::ThreadRef;
+use kizuna_session::{Session, rendered};
 use kizuna_ui_kit::button::icon_button;
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::prelude::*;
@@ -96,4 +98,29 @@ impl Render for RightPanel {
                     .child(scroll_area("details-scroll").child(self.details.clone())),
             )
     }
+}
+
+/// The thread `target` is in, if it is in one (an Inbox notification or an OS notification in a
+/// thread), as the right panel opens it; its root is the store's, if it knows the thread.
+pub(super) fn thread_of(target: Target, session: &Entity<Session>, cx: &App) -> Option<ThreadRef> {
+    let Target::Thread {
+        workspace,
+        parent,
+        thread,
+    } = target
+    else {
+        return None;
+    };
+    let root = session
+        .read(cx)
+        .engine()
+        .threads()
+        .get(thread)
+        .and_then(|t| t.root);
+    Some(ThreadRef {
+        thread,
+        channel: parent,
+        root,
+        workspace,
+    })
 }

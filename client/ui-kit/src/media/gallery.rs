@@ -170,7 +170,12 @@ impl RenderOnce for ImageGrid {
         let edge_width = theme.line.edge;
         let mut cells: Vec<AnyElement> = Vec::with_capacity(count);
         for (i, image) in self.images.into_iter().enumerate() {
-            let id = ElementId::NamedInteger(SharedString::new_static("image"), i as u64);
+            // Under the grid's own id: the cells' Tab stops are kept by id, and two grids side
+            // by side (a channel's messages, a preview) must not share one.
+            let id = ElementId::NamedChild(
+                Arc::new(self.id.clone()),
+                SharedString::from(format!("image-{i}")),
+            );
             let corners = cell_corners(i, count, theme.radius.md);
             let box_size = cell_size(i, count, (image.width, image.height), max, gap);
             let fit = if count <= 1 { Fit::Contain } else { Fit::Cover };

@@ -67,7 +67,7 @@ impl Rows {
             current,
             // Like the plate, only while the keyboard moves: a click into the list makes the
             // newest row the keyboard's place, and a toolbar there would read as a selection.
-            keyboard: current && self.ringed,
+            keyboard: current && self.lit,
         };
         let row = while_drawing(shown, || (self.render_row)(position, window, cx));
         let space = row.space_before;

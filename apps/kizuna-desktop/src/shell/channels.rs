@@ -14,7 +14,7 @@ use kizuna_ui_kit::prelude::*;
 
 use super::nav::Place;
 use super::people::RightContent;
-use super::{Shell, main_pane};
+use super::{Shell, right_panel};
 
 /// The channel dialogs and the details panel, and what the shell does with their events.
 pub(super) fn parts(
@@ -69,7 +69,7 @@ impl Shell {
             ChannelsEvent::OpenTarget(target) => target,
         };
         self.nav.update(cx, |nav, cx| nav.open_target(target, cx));
-        if let Some(thread) = main_pane::thread_of(target, &self.session, cx) {
+        if let Some(thread) = right_panel::thread_of(target, &self.session, cx) {
             self.open_thread(thread, window, cx);
         }
     }

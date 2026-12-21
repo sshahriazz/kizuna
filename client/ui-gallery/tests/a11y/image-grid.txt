@@ -1,0 +1,27 @@
+Group "Image grid"
+  Image "Image photo.jpg, 1440 by 960"
+  Button "Download photo.jpg" · focusable
+  Image "Image photo.jpg, 1440 by 960"
+  Button "Download photo.jpg" · focusable
+  Image "Image photo.jpg, 960 by 720"
+  Button "Download photo.jpg" · focusable
+  Image "Image photo.jpg, 1440 by 960"
+  Button "Download photo.jpg" · focusable
+  Image "Image photo.jpg, 960 by 720"
+  Button "Download photo.jpg" · focusable
+  Image "Image photo.jpg, 720 by 960"
+  Button "Download photo.jpg" · focusable
+  Image "Image photo.jpg, 1440 by 960"
+  Button "Download photo.jpg" · focusable
+  Image "Image photo.jpg, 960 by 720"
+  Button "Download photo.jpg" · focusable
+  Image "Image photo.jpg, 720 by 960"
+  Button "Download photo.jpg" · focusable
+  Image "Image photo.jpg, 720 by 720"
+  Button "Download photo.jpg" · focusable
+  Image "Image photo.jpg, 1440 by 960"
+  Button "Open photo.jpg" · focusable
+  Link "Show in Finder" · focusable
+  Image "Image photo.jpg, 1440 by 960"
+  Button "Download photo.jpg" · focusable
+  Link "Try again" · focusable

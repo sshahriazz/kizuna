@@ -1,0 +1,7 @@
+Group "Attachments"
+  Image "Image photo.jpg, 1440 by 960"
+  Button "Download photo.jpg" · focusable
+  Image "Image photo.jpg, 960 by 720"
+  Button "Download photo.jpg" · focusable
+  Group "quarterly-report-final-v2.pdf, PDF · 4.8 MB"
+    Button "Download quarterly-report-final-v2.pdf" · focusable
