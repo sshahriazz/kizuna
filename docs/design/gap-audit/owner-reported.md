@@ -16,3 +16,8 @@
 13. To check: at a narrow window width the main pane disappears; compare with v1 (does the sidebar collapse first?).
 14. **Fixed for the jump pill (9d64ba40); the rule is now in the writer brief.** **Hover leak (P0).** Seen in the workspace menu ("My server" dropdown): with it open, moving the pointer over it also shows the hover look on controls underneath. Headless checks (2026-12-21) did not reproduce it: two kit tests (`client/ui-kit/tests/menu.rs`, `nothing_behind_*`) and a probe that logged every pressable's pointer moves while sweeping the open workspace menu in the shell, with motion on and off, found nothing under the menu hovered. So the cause is outside GPUI's hit-testing as the tests drive it (real macOS event timing, a cached view's paint reused with an old hover look, or translucency). Next: the owner's exact steps or a short screen recording; then reproduce in the running app.
 15. **Fixed (b6af2a39).** The newest message lit up after a click into the list (the keyboard's place drawn as if selected); it now lights only while the keyboard moves.
+
+# Found during Phase A batches (to fix; not owner-reported)
+16. Switching workspace through `Nav::open_workspace` drops focus to nothing when the focused place goes away (found by batch 3; a rail click doesn't hit it). Batch 4 (rail and sidebar).
+17. While a screen reader is active, pane motion redraws every view each frame (`a11y::cached` draws plain children when the tree is on). Kit fix in `a11y::cached`; batch 4 or a kit follow-up.
+18. G39 avatar pictures and chosen colours: after 1a and 1b land; the colour mapping (16 chosen colours onto docs/04 §2.2's 6 hues) waits on the owner.
