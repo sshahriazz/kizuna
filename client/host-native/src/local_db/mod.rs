@@ -245,13 +245,17 @@ impl LocalDbs {
 
     /// Deletes every account's database at `server` and their keys
     /// (nobody is signed in there; other servers' stay). Folders that
-    /// aren't databases are left alone.
+    /// aren't databases are left alone, and so are databases whose key is
+    /// gone from the keychain (G84): nobody can read them, and they may
+    /// hold sends not gone out; the person is asked at their next sign-in.
     ///
     /// # Errors
     /// The first that couldn't be deleted; the rest are still tried.
     pub fn wipe_server(&self, server: &str) -> Result<(), DbError> {
         let prefix = server_part(server);
-        self.wipe_where(|name| name.starts_with(&prefix))
+        self.wipe_where(|name| {
+            name.starts_with(&prefix) && !matches!(self.keys.load(name), Ok(None))
+        })
     }
 
     /// Deletes every account's database here and their keys (signing out

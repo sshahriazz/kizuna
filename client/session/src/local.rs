@@ -371,9 +371,11 @@ pub mod memory {
         }
 
         fn wipe_server(&self, server: &str) -> Result<(), String> {
+            // One whose key is gone stays (G84), as the app's does.
             let mut disk = self.lock();
-            disk.stores.retain(|(at, _), _| at != server);
-            disk.lost.retain(|(at, _)| at != server);
+            let lost = disk.lost.clone();
+            disk.stores
+                .retain(|key, _| key.0 != server || lost.contains(key));
             Ok(())
         }
     }

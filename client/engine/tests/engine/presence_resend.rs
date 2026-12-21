@@ -94,3 +94,68 @@ fn your_presence_choice_goes_again_on_each_new_connection() {
         [Command::Identity(IdentityCommand::SetPresence(now))]
     );
 }
+
+/// M1: the choice sent again is the latest from any device. Do not
+/// disturb here, then online on the phone (the server pushes your own
+/// presence): a new connection here sends online, never do not disturb
+/// again over the phone's choice.
+#[test]
+fn a_choice_made_on_another_device_is_the_one_sent_again() {
+    use kizuna_client_core::backend::{Presence, Push};
+
+    let (mut e, script) = signed_in();
+    script.say(Event::Welcome(welcome(true)));
+    e.poll(at(1));
+    let dnd = PresenceChange {
+        state: Some(PresenceState::Dnd),
+        dnd_until_ms: Some(9_000),
+        invisible: Some(false),
+        away: None,
+    };
+    e.handle(identity(IdentityIntent::SetPresence { change: dnd }), at(2));
+    script.take_sent();
+
+    // The phone chose online.
+    script.say(Event::Pushed(Push::PresenceChanged(Presence {
+        person: ada(),
+        state: PresenceState::Online,
+        dnd_until_ms: None,
+        invisible: false,
+    })));
+    e.poll(at(3));
+
+    script.say(Event::Welcome(welcome(true)));
+    e.poll(at(4));
+    let again: Vec<Command> = script
+        .take_sent()
+        .into_iter()
+        .map(|(_, c)| c)
+        .filter(|c| matches!(c, Command::Identity(IdentityCommand::SetPresence(_))))
+        .collect();
+    let online = PresenceChange {
+        state: Some(PresenceState::Online),
+        dnd_until_ms: None,
+        invisible: Some(false),
+        away: None,
+    };
+    assert_eq!(
+        again,
+        [Command::Identity(IdentityCommand::SetPresence(online))]
+    );
+
+    // Someone else's presence changes nothing of yours.
+    script.say(Event::Pushed(Push::PresenceChanged(Presence {
+        person: id("mei"),
+        state: PresenceState::Dnd,
+        dnd_until_ms: None,
+        invisible: false,
+    })));
+    e.poll(at(5));
+    script.say(Event::Welcome(welcome(true)));
+    e.poll(at(6));
+    let sent = script.take_sent();
+    assert!(
+        sent.iter()
+            .any(|(_, c)| *c == Command::Identity(IdentityCommand::SetPresence(online)))
+    );
+}

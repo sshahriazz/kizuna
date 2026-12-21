@@ -1,10 +1,12 @@
 //! The local database written on a thread of its own (G85): it keeps the
 //! port's contract, writes in the order given, builds snapshot batches
 //! off the caller's thread, finishes what is queued before a flush, a
-//! wipe or a drop returns, and a failed write comes back at the next call.
+//! wipe or a drop returns, a failed (or panicking) write comes back at the
+//! next call and nothing is written after it, and sends go ahead of
+//! snapshots still queued.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use kizuna_client_engine::local_store::{
     Batch, Entry, LocalStore, Made, MemoryStore, StoreError, Table, conformance,
@@ -85,10 +87,11 @@ fn wiping_finishes_the_queue_then_deletes_it_all() {
 }
 
 #[test]
-fn a_failed_write_comes_back_at_the_next_call_and_stops_later_writes() {
+fn a_failed_write_comes_back_at_the_next_call_and_nothing_is_written_after() {
     let failing = Failing {
         store: MemoryStore::default(),
         writes_left: 1,
+        order: Arc::default(),
     };
     let mut writer = Writer::new(Box::new(failing)).ok().unwrap();
     writer.put(Table::Snapshots, b"first", b"x").unwrap();
@@ -98,10 +101,64 @@ fn a_failed_write_comes_back_at_the_next_call_and_stops_later_writes() {
         writer.flush(),
         Err(StoreError::Unavailable("the disk is full".into()))
     );
-    writer.put(Table::Snapshots, b"later", b"x").unwrap();
-    assert!(writer.flush().is_err(), "later writes fail too");
-    let kept = writer.scan(Table::Snapshots, &[]).unwrap();
-    assert_eq!(kept.len(), 1, "only the write before the failure");
+    // For the rest of the run, nothing more is taken.
+    assert!(writer.put(Table::Snapshots, b"later", b"x").is_err());
+    assert!(writer.flush().is_err());
+}
+
+#[test]
+fn a_send_is_written_ahead_of_snapshots_still_queued() {
+    let order: Arc<Mutex<Vec<Vec<u8>>>> = Arc::default();
+    let store = Failing {
+        store: MemoryStore::default(),
+        writes_left: usize::MAX,
+        order: Arc::clone(&order),
+    };
+    let mut writer = Writer::new(Box::new(store)).ok().unwrap();
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    writer
+        .apply_made(Box::new(move || {
+            let _ = held.recv();
+            snapshot(b"snap-1")
+        }))
+        .unwrap();
+    writer.apply_made(Box::new(|| snapshot(b"snap-2"))).unwrap();
+    writer.put(Table::Outbox, b"send", b"x").unwrap();
+    release.send(()).unwrap();
+    writer.flush().unwrap();
+    assert_eq!(
+        *order.lock().unwrap(),
+        [b"snap-1".to_vec(), b"send".to_vec(), b"snap-2".to_vec()]
+    );
+}
+
+#[test]
+fn a_job_that_panics_is_a_failed_write_and_the_writer_goes_on() {
+    let temp = Temp::new("writer-panic");
+    let (_dbs, mut writer) = writer(&temp);
+    writer
+        .apply_made(Box::new(|| panic!("a snapshot that can't be encoded")))
+        .unwrap();
+    assert_eq!(
+        writer.flush(),
+        Err(StoreError::Unavailable("a write panicked".into()))
+    );
+    assert!(
+        writer.put(Table::Outbox, b"k", b"v").is_err(),
+        "nothing more"
+    );
+    // Still answering, and it ends cleanly.
+    assert_eq!(writer.get(Table::Outbox, b"k"), Ok(None));
+    drop(writer);
+}
+
+fn snapshot(key: &[u8]) -> Made {
+    let mut batch = Batch::new();
+    batch.put(Table::Snapshots, key.to_vec(), b"x".to_vec());
+    Made {
+        batch,
+        warnings: Vec::new(),
+    }
 }
 
 /// A store that refuses every write after `writes_left`, over a store in
@@ -109,6 +166,8 @@ fn a_failed_write_comes_back_at_the_next_call_and_stops_later_writes() {
 struct Failing {
     store: MemoryStore,
     writes_left: usize,
+    /// Each write's first key, in the order written.
+    order: Arc<Mutex<Vec<Vec<u8>>>>,
 }
 
 impl LocalStore for Failing {
@@ -126,6 +185,13 @@ impl LocalStore for Failing {
             return Err(StoreError::Unavailable("the disk is full".into()));
         }
         self.writes_left -= 1;
+        if let Some(
+            kizuna_client_engine::local_store::Write::Put { key, .. }
+            | kizuna_client_engine::local_store::Write::Delete { key, .. },
+        ) = batch.writes().first()
+        {
+            self.order.lock().unwrap().push(key.clone());
+        }
         self.store.apply(batch)
     }
     fn wipe(self: Box<Self>) -> Result<(), StoreError> {

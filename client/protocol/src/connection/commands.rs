@@ -41,6 +41,17 @@ impl Connection {
         self.send(id, command);
     }
 
+    /// Command `id`, sent by a connection before this one and never
+    /// answered (the live backend's restart after a panic, O6): unanswered
+    /// here, as after a drop, so it goes on the next welcome if
+    /// [`Connection::resend_only`] allows, else it is answered as stopped.
+    /// One already waiting or on its way is left as it is.
+    pub fn adopt(&mut self, id: CommandId, command: Command) {
+        if !self.waiting(id) {
+            self.in_flight.insert(id, command);
+        }
+    }
+
     /// Command `id` under `key`, the key an earlier run of the app sent it
     /// with (O4): as [`Connection::send`] otherwise, and
     /// [`Connection::resend`] of `id` keeps `key`.
@@ -63,6 +74,29 @@ impl Connection {
             None => idempotency_key(self.key_prefix, id),
         };
         wire::command_frame(id, Some(key.0.to_vec()), command)
+    }
+
+    /// Only unanswered commands `rule` allows go again on a new connection;
+    /// any other is answered [`Refusal::NotConnected`] there (it may have
+    /// run: the app's retry rules decide, D11). Every one goes by default.
+    pub fn resend_only(&mut self, rule: fn(&Command) -> bool) {
+        self.resent = rule;
+    }
+
+    /// The unanswered commands that may not go again: answered as
+    /// stopped, in id order, before the rest go.
+    pub(super) fn refuse_unresendable(&mut self) {
+        let rule = self.resent;
+        let refused: Vec<CommandId> = self
+            .in_flight
+            .iter()
+            .filter(|(_, command)| !rule(command))
+            .map(|(id, _)| *id)
+            .collect();
+        for id in refused {
+            self.in_flight.remove(&id);
+            self.refuse(id);
+        }
     }
 
     /// Lifts or lowers [`MAX_UNANSWERED`](super::MAX_UNANSWERED) (tests).

@@ -5,7 +5,8 @@
 //! turning `loader` and "Reconnecting…". Can't connect (it failed again and again and stopped
 //! trying, owner D13): the danger colours, `alert-circle`, "Can't connect to the server.
 //! Messages will send once it's back." and a Small soft "Retry" with `refresh`. It pushes the content below it down, never covering
-//! it; it grows in and shrinks out on [`BannerMotion`]. A polite live region (§11.3).
+//! it; it grows in and shrinks out on [`BannerMotion`]. A polite live region (§11.3), "Can't
+//! connect" too: a status in danger colours, never an alert.
 //!
 //! Keep it drawn while online too ([`Connection::Online`] draws nothing): its motion state
 //! lives beside it, so a banner drawn only while offline could never animate.
@@ -182,6 +183,7 @@ impl RenderOnce for ConnectionBanner {
                 rule_above: false,
                 one_line: true,
                 content: frame.text,
+                polite: true,
             },
             window,
             cx,

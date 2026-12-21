@@ -12,7 +12,9 @@ mod status_support;
 use gpui::{Pixels, TestAppContext, VisualTestContext};
 use kizuna_ui_kit::ActiveTheme as _;
 use kizuna_ui_kit::a11y;
-use kizuna_ui_kit::status::{Connection, OFFLINE_MESSAGE, RECONNECTING, ScreenState};
+use kizuna_ui_kit::status::{
+    CANT_CONNECT_MESSAGE, Connection, OFFLINE_MESSAGE, RECONNECTING, ScreenState,
+};
 use kizuna_ui_kit::theme;
 use status_support::{aria, bounds, click, find, frame, open, redraw, settle, snapshot};
 
@@ -149,6 +151,17 @@ fn try_again_details_and_reconnect_each_press(cx: &mut TestAppContext) {
     find(&snapshot(t.cx), "Status", OFFLINE_MESSAGE).expect("offline, read out politely");
     click(t.cx, "connection-reconnect");
     assert_eq!(t.clicks.borrow().last(), Some(&"reconnect"));
+
+    // In danger colours, still news and not an interruption: a status, never an alert.
+    t.knobs.connection.set(Connection::CantConnect);
+    redraw(t.cx);
+    settle(t.cx);
+    let tree = snapshot(t.cx);
+    find(&tree, "Status", CANT_CONNECT_MESSAGE).expect("can't connect, read out politely");
+    assert!(
+        find(&tree, "Alert", CANT_CONNECT_MESSAGE).is_none(),
+        "not an alert"
+    );
 }
 
 #[gpui::test]

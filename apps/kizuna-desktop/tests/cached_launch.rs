@@ -3,7 +3,8 @@
 //! starts with the server never answering, and its window goes straight past the launch screen
 //! to the shell, on that state: the rail, the sidebar and the open channel, while the
 //! connection is still trying. A saved copy whose key is gone from the keychain is never wiped
-//! by itself: a banner asks the person to start fresh (G84). Headless (GPUI's test platform).
+//! by itself: a banner offers to start fresh, which asks first (G84). Headless (GPUI's test
+//! platform).
 
 #![allow(clippy::unwrap_used)]
 
@@ -98,11 +99,16 @@ fn asks_to_start_fresh(cx: &mut gpui::VisualTestContext) -> bool {
     let said = tree.root.walk().into_iter().any(|(_, n)| {
         n.label
             .as_deref()
-            .is_some_and(|l| l.contains("missing from the keychain"))
+            .is_some_and(|l| l.contains("can't open what it saved on this device"))
     });
     let action = find(&tree, "Button", |l| l == "Start fresh").is_some();
     assert_eq!(said, action, "{}", tree.root.outline());
     said
+}
+
+/// Whether the "Start fresh?" question is open.
+fn asked(cx: &mut gpui::VisualTestContext) -> bool {
+    find(&snapshot(cx), "AlertDialog", |l| l == "Start fresh?").is_some()
 }
 
 #[gpui::test]
@@ -120,7 +126,23 @@ fn a_saved_copy_whose_key_is_gone_waits_for_the_person_to_start_fresh(cx: &mut T
     assert!(asks_to_start_fresh(cx));
     assert!(stores.has("http://127.0.0.1:9", ADA), "kept, untouched");
 
+    // It asks first; Cancel keeps the copy.
     press("Start fresh", cx);
+    assert!(asked(cx), "{}", snapshot(cx).root.outline());
+    assert!(
+        session.read_with(cx, |s, _| s.local_lost()),
+        "nothing deleted yet"
+    );
+    press("Cancel", cx);
+    cx.run_until_parked();
+    assert!(!asked(cx));
+    assert!(session.read_with(cx, |s, _| s.local_lost()));
+    assert!(stores.has("http://127.0.0.1:9", ADA), "still kept");
+
+    press("Start fresh", cx);
+    assert!(asked(cx));
+    press("Start fresh", cx);
+    cx.run_until_parked();
     assert!(!session.read_with(cx, |s, _| s.local_lost()));
     assert!(!asks_to_start_fresh(cx));
 }

@@ -161,8 +161,10 @@ impl World {
     }
 
     /// Pixels that differ between this frame drawn as it is (cached views reused) and drawn
-    /// again from scratch: a view that missed a change would differ here (v1's check).
-    pub fn stale_pixels(&mut self) -> usize {
+    /// again from scratch: a view that missed a change would differ here (v1's check). Split
+    /// in two (G52's review): what a second draw with nothing new changes, and what a full
+    /// redraw changes after it.
+    pub fn stale_pixels(&mut self) -> Stale {
         let mut picture = |refresh: bool| {
             self.cx
                 .update_window(self.window, |_, window, cx| {
@@ -174,17 +176,34 @@ impl World {
                 })
                 .expect("window")
         };
+        // Drawn twice with nothing new between: a frame that changes what the next draws (a
+        // row laid out late) shows as `settling`; then a full redraw: a cached view drawn
+        // from what it no longer shows shows as `stale`.
         let cached = picture(false);
+        let again = picture(false);
         let fresh = picture(true);
-        cached
-            .pixels()
-            .zip(fresh.pixels())
-            .filter(|(a, b)| a != b)
-            .count()
+        Stale {
+            settling: differing(cached.pixels(), again.pixels()),
+            stale: differing(again.pixels(), fresh.pixels()),
+        }
     }
 
     /// Lets the display run `frames` frames, nothing measured.
     pub fn settle(&mut self, frames: usize) {
         settle(&mut self.cx, self.window, frames);
     }
+}
+
+/// [`World::stale_pixels`]'s two counts.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Stale {
+    /// Pixels a second draw changed with nothing new between: a frame that settles late.
+    pub settling: usize,
+    /// Pixels a full redraw changed after that: a cached view drawn from old state.
+    pub stale: usize,
+}
+
+/// How many of two pictures' pixels differ.
+fn differing<P: PartialEq>(a: impl Iterator<Item = P>, b: impl Iterator<Item = P>) -> usize {
+    a.zip(b).filter(|(a, b)| a != b).count()
 }

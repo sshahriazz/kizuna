@@ -24,7 +24,7 @@ use super::{action, child_id, politeness, surface, tone_colour, tone_icon};
 use crate::button::Button;
 use crate::icon::{Icon, IconSize, icon};
 use crate::overlay::truncated;
-use crate::press::live;
+use crate::press::{Politeness, live};
 use crate::responsive::WindowClass;
 use crate::theme::Tone;
 use crate::{ActiveTheme as _, TypographyExt as _};
@@ -94,6 +94,7 @@ impl RenderOnce for Banner {
                 rule_above: !self.under_title_bar,
                 one_line,
                 content: 1.0,
+                polite: false,
             },
             window,
             cx,
@@ -113,6 +114,9 @@ pub(super) struct Bar {
     pub one_line: bool,
     /// The icon's, message's and action's opacity (the connection banner's text fade).
     pub content: f32,
+    /// Read out politely (a status) even in danger colours: the connection banner, whose
+    /// "Can't connect" is news, not an interruption (§11.3).
+    pub polite: bool,
 }
 
 /// Draws a banner bar: a live region named by its message.
@@ -152,9 +156,14 @@ pub(super) fn bar(parts: Bar, window: &mut Window, cx: &mut App) -> Stateful<Div
             .opacity(parts.content)
             .child(action::toned(a))
     });
-    let role = match parts.tone {
-        Tone::Danger => Role::Alert,
-        _ => Role::Status,
+    let (role, politeness) = if parts.polite {
+        (Role::Status, Politeness::Polite)
+    } else {
+        let role = match parts.tone {
+            Tone::Danger => Role::Alert,
+            _ => Role::Status,
+        };
+        (role, politeness(parts.tone))
     };
     let el = div()
         .id(parts.id)
@@ -175,5 +184,5 @@ pub(super) fn bar(parts: Bar, window: &mut Window, cx: &mut App) -> Stateful<Div
         .text_color(theme.colors.text_primary)
         .child(text)
         .children(action);
-    live(el, politeness(parts.tone))
+    live(el, politeness)
 }

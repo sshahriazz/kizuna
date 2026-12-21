@@ -168,3 +168,34 @@ async fn a_restart_after_a_panic_resumes_the_session() {
     assert_eq!(resumed.resume_token, vec![4; 32], "handed over");
     assert_eq!(resumed.last_session_seq, 3);
 }
+
+/// M2: a restart resumes from one place at most once. Panicking again
+/// before any new event (one it can't take, replayed each time) starts a
+/// new session, so it doesn't loop on the same event until it gives up.
+#[tokio::test]
+async fn a_restart_resumes_from_one_place_once() {
+    let (base, mut conns) = gateway().await;
+    let mut backend = LiveBackend::start_with(&base, "1.2.3", Some("kzs_me".to_owned())).unwrap();
+    let mut ws = accept(&mut conns).await;
+    hello(&mut ws).await;
+    write(&mut ws, signed_in(4, SessionStart::New)).await;
+    until(&mut backend, connected).await;
+    write(&mut ws, revoked(1)).await;
+    until(&mut backend, |e| *e == pushed(1)).await;
+
+    backend.panic_thread();
+    let mut again = accept(&mut conns).await;
+    let first = hello(&mut again).await;
+    assert_eq!(first.resume_token, vec![4; 32]);
+    assert_eq!(first.last_session_seq, 1);
+
+    // It panics again, nothing new seen: a new session, not the same replay.
+    backend.panic_thread();
+    let mut third = accept(&mut conns).await;
+    let fresh = hello(&mut third).await;
+    assert!(
+        fresh.resume_token.is_empty(),
+        "not resumed from there twice"
+    );
+    assert_eq!(fresh.session_token, b"kzs_me");
+}

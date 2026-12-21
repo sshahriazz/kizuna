@@ -16,8 +16,12 @@
 //!   app last set, the same idempotency keys' prefix, the session to
 //!   resume (the last welcome's token and the newest event seen, handed
 //!   over: owner D13, so the restart resumes and what was missed is
-//!   replayed, as after a blip), and the commands not answered yet, which
-//!   go again with the keys they had (the outbox after a drop). What the
+//!   replayed, as after a blip; the ticket moves on with each event the
+//!   app was handed, so none comes twice), and the commands not answered
+//!   yet, which go again with the keys they had (the outbox after a drop,
+//!   only those safe to repeat). A restart resumes from one place at most
+//!   once: one that panicked again before moving on (an event it can't
+//!   take, replayed again and again) starts a new session instead. What the
 //!   app sent meanwhile waits in the channel. A server that can no longer
 //!   resume it starts a new session, and a signed-in engine catches up in
 //!   full.
@@ -86,6 +90,9 @@ pub(super) struct Kept {
     /// The session the connection would resume next (a copy, kept as it
     /// changes), handed to the next connection after a panic. Secret.
     pub(super) resume: Option<ResumeTicket>,
+    /// Where the last restart resumed from (its ticket's `seen`): never
+    /// again from there.
+    pub(super) resumed_at: Option<u64>,
 }
 
 impl Kept {
@@ -191,6 +198,9 @@ impl Supervisor {
     /// Retry, which starts again with the count at zero. `None`: the app
     /// is gone.
     fn stopped(&mut self) -> Option<()> {
+        // Retry starts a new session: whatever kept failing isn't replayed.
+        self.kept.resume = None;
+        self.kept.resumed_at = None;
         self.kept.emit(Event::Status(Status::Failed));
         for id in self.kept.unanswered.keys() {
             self.kept.emit(Event::Queued(*id));
@@ -245,6 +255,7 @@ impl Supervisor {
             }
             // Another person's (or nobody's) session is never resumed.
             kept.resume = None;
+            kept.resumed_at = None;
         }
         kept.session = token;
     }

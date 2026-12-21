@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use crate::binding::{self, Binding, Run};
-use crate::drive::Frame;
+use crate::drive::{Frame, Stale};
 use crate::floor::{self, Floor};
 
 /// One phase of the script, run.
@@ -17,8 +17,8 @@ pub struct Phase {
     pub frames: Vec<Frame>,
     /// The regions redrawn over the phase, each with how often.
     pub redrawn: BTreeMap<&'static str, u64>,
-    /// Pixels a cached view left stale after the phase.
-    pub stale: usize,
+    /// Pixels a second draw changed after the phase, and a full redraw after that.
+    pub stale: Stale,
     /// GPUI's profiler's lines (the `profiler` feature).
     pub profile: Vec<String>,
     /// What the phase had to show and didn't (the connection: the status bar alone).
@@ -141,10 +141,17 @@ fn judge(phase: &Phase, budget: Duration, failures: &mut Vec<String>) {
             println!("  note (KIZUNA_BENCH_FLOOR=off, not judged): {what}");
         }
     }
-    if phase.stale > 0 {
+    if phase.stale.settling > 0 {
         failures.push(format!(
-            "{}: {} pixels differ from a full redraw",
-            phase.name, phase.stale
+            "{}: {} pixels change when the frame is drawn again with nothing new (it settles a \
+             frame late)",
+            phase.name, phase.stale.settling
+        ));
+    }
+    if phase.stale.stale > 0 {
+        failures.push(format!(
+            "{}: {} pixels differ from a full redraw (a cached view drawn from old state)",
+            phase.name, phase.stale.stale
         ));
     }
     failures.extend(

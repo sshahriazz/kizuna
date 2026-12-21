@@ -1,5 +1,6 @@
 //! The composer (S5), headless: under #general's messages, named for the channel; typing in it
-//! redraws no message row and no other region; Enter sends, and the message shows at once
+//! redraws neither the message list nor its screen, and a long draft draws other regions only
+//! as the field grows a line (never the rail, the sidebar or the right panel); Enter sends, and the message shows at once
 //! (sending); reply mode names the author and sends a reply; ↑ in an empty field edits your
 //! last message and Esc gives the draft back; each channel keeps its own text and syncs it as a
 //! draft; `@` lists the people known; a file shows as a tile with its progress; and the tree
@@ -15,7 +16,9 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 use kizuna_client_core::backend::Body;
 use kizuna_client_engine::MediaIntent;
 use kizuna_client_view::composer::Mode;
-use kizuna_desktop::shell::names::HEADER_VIEW;
+use kizuna_desktop::shell::names::{
+    BANNER_VIEW, DETAILS_VIEW, HEADER_VIEW, RAIL_VIEW, SIDEBAR_VIEW,
+};
 use kizuna_desktop::shell::{Place, Shell};
 use kizuna_feature_composer::ComposerView;
 use kizuna_feature_composer::names::COMPOSER_VIEW;
@@ -24,6 +27,7 @@ use kizuna_session::{
     ChatMessage, Command, Event, History, IdentityCommand, IdentityReply, Intent, MessageId,
     MessageKind, MessagingCommand, MessagingReply, PersonId, Profile, RenderCounts, Reply, Session,
 };
+use kizuna_ui_kit::ActiveTheme as _;
 use support::world::{id, shell, shell_window};
 use support::{NOW_MS, TestServer, baseline, find, poke, snapshot, wait};
 
@@ -181,6 +185,55 @@ fn typing_redraws_no_message_row_and_no_other_region(cx: &mut TestAppContext) {
     assert!(!redrawn.contains_key(HEADER_VIEW), "{redrawn:?}");
     // Only the composer: no other region either (the thin views above it draw with any).
     assert_eq!(support::regions(redrawn), [COMPOSER_VIEW]);
+}
+
+#[gpui::test]
+fn a_long_draft_and_its_sync_redraw_other_regions_only_as_the_field_grows(cx: &mut TestAppContext) {
+    let (_server, _session, _shell, composer, cx) = open(cx);
+    focus(&composer, cx);
+    let counts = cx.update(|_, cx| RenderCounts::install(cx));
+    // The first key's whole-window redraw (keyboard modality), as above; then 200 keys, as the
+    // app bench's typing phase types them.
+    cx.simulate_input("T");
+    cx.run_until_parked();
+    let before = counts.snapshot();
+    let typed = "he launch checklist is ready for review, see the notes in design. ".repeat(3);
+    let start = composer.read_with(cx, |c, _| c.height());
+    let mut keys_drawing_others = Vec::new();
+    for (i, c) in typed.chars().enumerate() {
+        let at = counts.snapshot();
+        cx.simulate_input(&c.to_string());
+        cx.run_until_parked();
+        if counts.since(&at).keys().any(|v| *v != COMPOSER_VIEW) {
+            keys_drawing_others.push(i);
+        }
+    }
+    // A line more (the field measures itself as it draws: the main column follows a key later).
+    let line = cx.update(|_, cx| cx.theme().text.body.line_height);
+    let grown = composer.read_with(cx, |c, _| c.height()) - start;
+    let grew = (grown / line).round() as usize;
+    assert!(
+        keys_drawing_others.len() <= grew,
+        "keys {keys_drawing_others:?} drew other regions; the field grew {grew} lines"
+    );
+    // The draft syncs a moment after the last key: nothing on screen changes.
+    let at = counts.snapshot();
+    wait(Duration::from_secs(2), cx);
+    assert!(counts.since(&at).is_empty(), "{:?}", counts.since(&at));
+    let redrawn = counts.since(&before);
+    assert!(grew > 0, "the field grew a line ({grown:?}): {redrawn:?}");
+    // The field growing lays the main column out again (its banner and header are thin views
+    // drawn with it); the rail, the sidebar and the right panel never draw.
+    for region in [RAIL_VIEW, SIDEBAR_VIEW, DETAILS_VIEW] {
+        assert!(!redrawn.contains_key(region), "{region}: {redrawn:?}");
+    }
+    for region in [BANNER_VIEW, HEADER_VIEW] {
+        let times = redrawn.get(region).copied().unwrap_or(0);
+        assert!(
+            times <= grew as u64,
+            "{region} {times} times, the field grew {grew}"
+        );
+    }
 }
 
 #[gpui::test]

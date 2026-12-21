@@ -352,3 +352,20 @@ fn a_locked_keychain_is_not_a_lost_database(cx: &mut TestAppContext) {
     let (_stores, session, _) = locked_with_ada_s_kept(cx);
     assert!(!session.read_with(cx, |s, _| s.local_lost()));
 }
+
+/// M3: a launch with nobody signed in wipes the server's databases, but
+/// keeps one whose key is gone; that person is asked at their next
+/// sign-in.
+#[gpui::test]
+fn a_database_whose_key_is_gone_outlives_a_signed_out_launch(cx: &mut TestAppContext) {
+    let stores = MemoryStores::default();
+    stores.lose_key(BASE, ME);
+    stores.make(BASE, BOB);
+    LocalStores::wipe_server(&stores, BASE).unwrap();
+    assert!(stores.has(BASE, ME), "kept");
+    assert!(!stores.has(BASE, BOB));
+
+    let session = live_with(&stores, BASE, None, cx);
+    session.update(cx, |s, cx| s.sign_in_as(ada(), cx)).unwrap();
+    assert!(session.read_with(cx, |s, _| s.local_lost()), "asked now");
+}

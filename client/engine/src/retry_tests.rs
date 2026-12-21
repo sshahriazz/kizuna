@@ -217,3 +217,26 @@ fn slow_mode_s_wait_is_believed_however_long() {
     assert!(!elsewhere.is_slowed());
     assert_eq!(wait(&elsewhere, Kind::Keyed, 0, Duration::ZERO), None);
 }
+
+/// D11: an unanswered command goes again on a new connection unless the
+/// server may have run it already and wouldn't know.
+#[test]
+fn only_commands_safe_to_repeat_go_again_after_a_drop() {
+    use crate::requests;
+    let general = kizuna_client_core::backend::Id::from_u128(2);
+    let m = kizuna_client_core::backend::Id::from_u128(3);
+    assert!(sent_again_after_a_drop(&requests::react(
+        general,
+        m,
+        "👍".into(),
+        true
+    )));
+    assert!(sent_again_after_a_drop(&requests::my_workspaces()));
+    let mute = requests::access::mute_member(
+        general,
+        kizuna_client_core::backend::Id::from_u128(4),
+        kizuna_client_core::backend::MuteFor::Hour,
+        String::new(),
+    );
+    assert!(!sent_again_after_a_drop(&mute));
+}

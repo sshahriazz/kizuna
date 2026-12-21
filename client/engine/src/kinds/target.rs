@@ -10,7 +10,8 @@
 
 use kizuna_client_core::backend::{
     AccessCommand, ChannelId, Command, ConversationCommand, DirectoryCommand, IdentityCommand,
-    MessageId, MessagingCommand, PersonId, ReadStateCommand, RoleId, Subject, WorkspaceId,
+    MessageId, MessagingCommand, NotificationId, NotificationTarget, PersonId, ReadStateCommand,
+    RoleId, Subject, WorkspaceId,
 };
 
 /// A state commands set.
@@ -42,8 +43,12 @@ pub(crate) enum Target {
     Saved(MessageId),
     /// Your draft in a channel.
     Draft(ChannelId),
-    /// Your notifications read or not; your notification preferences.
-    Notifications,
+    /// These notifications of yours read or not (sorted); all of them, or a
+    /// conversation's (a sweep, superseding any held for some); your
+    /// notification preferences.
+    Notifications(Vec<NotificationId>),
+    AllNotifications,
+    NotificationsIn(ChannelId),
     NotificationPrefs,
     /// A role's settings; the roles' order; who holds which.
     Role(RoleId),
@@ -64,6 +69,25 @@ pub(crate) enum Target {
     Rules(WorkspaceId),
 }
 
+impl Target {
+    /// Whether a command for this state, asked after one for `older`,
+    /// makes the older one stale: the same state, or a sweep of the
+    /// notifications over some of them (one in another conversation is
+    /// answered with its failure too: the safe side).
+    pub(crate) fn supersedes(&self, older: &Self) -> bool {
+        match (self, older) {
+            (
+                Self::AllNotifications | Self::NotificationsIn(_),
+                Self::Notifications(_) | Self::AllNotifications | Self::NotificationsIn(_),
+            ) => true,
+            (Self::Notifications(new), Self::Notifications(old)) => {
+                new.iter().any(|id| old.binary_search(id).is_ok())
+            }
+            _ => self == older,
+        }
+    }
+}
+
 /// The state `command` sets, if it sets one a newer command could undo.
 pub(crate) fn target(command: &Command) -> Option<Target> {
     match command {
@@ -72,7 +96,16 @@ pub(crate) fn target(command: &Command) -> Option<Target> {
         Command::Conversation(c) => conversation(c),
         Command::Messaging(c) => messaging(c),
         Command::ReadState(c) => match c {
-            ReadStateCommand::SetNotificationsRead { .. } => Some(Target::Notifications),
+            ReadStateCommand::SetNotificationsRead { target, .. } => Some(match target {
+                NotificationTarget::Ids(ids) => {
+                    let mut ids = ids.clone();
+                    ids.sort_unstable();
+                    ids.dedup();
+                    Target::Notifications(ids)
+                }
+                NotificationTarget::All => Target::AllNotifications,
+                NotificationTarget::Channel(channel) => Target::NotificationsIn(*channel),
+            }),
             ReadStateCommand::SetNotificationPrefs(_) => Some(Target::NotificationPrefs),
             // Forward only: an older mark never undoes a newer one.
             ReadStateCommand::MarkRead { .. }

@@ -27,7 +27,8 @@
 //! second update row), tags with new names (made again under new ids),
 //! muting or timing out a member (the end moves later, and it is audited
 //! again), reviewing a held message (refused once reviewed), marking every
-//! notification read (it would take in ones that came meanwhile),
+//! notification read, or a conversation's (a sweep: it would take in ones
+//! that came meanwhile),
 //! deleting, opening DMs and threads, media's and compliance's (C19–C25,
 //! X26: the server keys them first).
 
@@ -166,8 +167,9 @@ pub(crate) fn kind(command: &Command) -> Kind {
                 Kind::SetState
             }
             ReadStateCommand::SetNotificationsRead { target, .. } => match target {
-                NotificationTarget::All => Kind::NotRetried,
-                NotificationTarget::Ids(_) | NotificationTarget::Channel(_) => Kind::SetState,
+                // A sweep would take in ones that came meanwhile.
+                NotificationTarget::All | NotificationTarget::Channel(_) => Kind::NotRetried,
+                NotificationTarget::Ids(_) => Kind::SetState,
             },
         },
         Command::Media(c) => match c {

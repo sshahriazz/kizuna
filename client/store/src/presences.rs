@@ -18,7 +18,10 @@
 //!   ([`Presences::choice`]): the server forgets it once no connection of
 //!   theirs is left for long enough, so every signed-in connection that
 //!   isn't resumed sends it again, and a do not disturb never lapses
-//!   unseen while the picker still shows it.
+//!   unseen while the picker still shows it. What the server says of the
+//!   person's own presence (another device's choice) updates it first
+//!   ([`Presences::set_me`]), so the latest choice from any device is the
+//!   one sent, never an older one of this device's.
 //! - Someone not known shows offline ([`Presences::shown`]: the catalog's
 //!   `presence_indicator`, by [`Presence::shown`]).
 //! - Signing out or in forgets them.
@@ -53,7 +56,23 @@ pub struct Presences {
     /// What the person chose, every change asked so far together (`None`:
     /// nothing yet this run).
     chosen: Option<PresenceChange>,
+    /// Who the person is (their own presence updates [`Presences::choice`]).
+    /// Not part of what the store holds: equal whoever it is.
+    me: Me,
 }
+
+/// [`Presences`]' idea of who is signed in: kept beside what it holds, never compared (a store
+/// that knows who you are but holds nothing is still empty).
+#[derive(Debug, Clone, Copy, Default)]
+struct Me(Option<PersonId>);
+
+impl PartialEq for Me {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for Me {}
 
 impl Presences {
     /// `person`'s presence as the server last said, if known.
@@ -190,6 +209,38 @@ impl Presences {
         self.chosen = Some(chosen);
     }
 
+    /// Who the signed-in person is (`None`: nobody), kept through
+    /// [`Presences::clear`].
+    pub fn set_me(&mut self, me: Option<PersonId>) {
+        self.me = Me(me);
+    }
+
+    /// The server says the person's own presence is `p` (set on this
+    /// device or another): what is sent again follows it. Do not disturb
+    /// or online is a choice, taken whole; idle may be the devices being
+    /// away, so it only ends a do not disturb chosen here (the state then
+    /// isn't sent: unknown); offline says nothing of the choice.
+    fn follow_mine(&mut self, p: &Presence) {
+        if self.me.0 != Some(p.person) {
+            return;
+        }
+        let Some(chosen) = self.chosen.as_mut() else {
+            return;
+        };
+        chosen.invisible = Some(p.invisible);
+        match p.state {
+            PresenceState::Dnd | PresenceState::Online => {
+                chosen.state = Some(p.state);
+                chosen.dnd_until_ms = p.dnd_until_ms.filter(|_| p.state == PresenceState::Dnd);
+            }
+            PresenceState::Idle if chosen.state == Some(PresenceState::Dnd) => {
+                chosen.state = None;
+                chosen.dnd_until_ms = None;
+            }
+            _ => {}
+        }
+    }
+
     /// What the person chose, to send again on a connection the server
     /// didn't resume (it may have forgotten it); `None` if they chose
     /// nothing this run (the server's own default stands).
@@ -205,9 +256,12 @@ impl Presences {
         self.unsent = !self.watching.is_empty() || !self.dms.is_empty();
     }
 
-    /// Forgets them (signed out, or someone else signed in).
+    /// Forgets them (signed out, or someone else signed in); who the
+    /// person is stays ([`Presences::set_me`]).
     pub fn clear(&mut self) {
+        let me = self.me;
         *self = Self::default();
+        self.me = me;
     }
 
     /// The server's answer to command `id`; true if anyone's presence
@@ -225,6 +279,7 @@ impl Presences {
                 let set = self.subscribed();
                 self.known.retain(|person, _| set.contains(person));
                 for p in now {
+                    self.follow_mine(p);
                     self.known.insert(p.person, *p);
                 }
                 self.known != before
@@ -243,6 +298,7 @@ impl Presences {
     }
 
     fn heard(&mut self, p: Presence) -> bool {
+        self.follow_mine(&p);
         self.known.insert(p.person, p) != Some(p)
     }
 }

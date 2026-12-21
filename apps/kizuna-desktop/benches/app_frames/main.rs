@@ -13,9 +13,12 @@
 //!   frames of its spring (v1 redrew the whole window on each; v2 draws what moved).
 //! - **redraw:** 100 full redraws, every cached view bypassed (a click, a focus change, a
 //!   resize: `window.refresh()`).
-//! - **typing:** 200 characters typed into the composer, one a frame (G52); the rail, the
-//!   sidebar, the header, the right panel and the banner may redraw a few times (the draft
-//!   starting), never at each key, and the composer must hold what was typed.
+//! - **typing:** 200 characters typed into the composer, one a frame (G52), after a first key
+//!   typed unmeasured (GPUI draws the whole window once as the keyboard takes over: focus rings
+//!   show, hover hides). The rail, the sidebar and the right panel never redraw; the header and
+//!   the banner at most once, as the composer grows its second line and the main column lays
+//!   out again (measured 2026-12-21; the headless test `composer.rs` pins the same), and the
+//!   composer must hold what was typed.
 //! - **history** (a second window, every channel 100,000 messages long): the wheel moves up
 //!   over the message list 600 times, 120 px each, older pages loading as it nears them (G52);
 //!   older messages must have loaded.
@@ -70,15 +73,17 @@ const CONNECTION: &str = "connection (cached)";
 const PANELS: &str = "panels";
 const TYPING: &str = "typing";
 const HISTORY: &str = "history (100,000)";
-/// The regions typing must not redraw at each key: each may redraw a few times in the phase
-/// (the draft starting: the sidebar's mark, the header), never once a key.
-const QUIET_TYPING_MAX: u64 = 4;
-const QUIET_TYPING: [&str; 5] = [
-    names::RAIL_VIEW,
-    names::SIDEBAR_VIEW,
-    names::HEADER_VIEW,
-    names::DETAILS_VIEW,
-    names::BANNER_VIEW,
+/// The most each region outside the composer may redraw while it types. Measured 2026-12-21
+/// before the unmeasured first key: rail 1, sidebar 1, header 2, banner 2, the first of each
+/// the keyboard-modality redraw. What is left: the header and the banner (thin, drawn with the
+/// main column) once as the composer grows its second line in 200 characters; nothing else
+/// outside the composer draws, the draft's sync included (it waits for the keys to stop).
+const QUIET_TYPING: [(&str, u64); 5] = [
+    (names::RAIL_VIEW, 0),
+    (names::SIDEBAR_VIEW, 0),
+    (names::DETAILS_VIEW, 0),
+    (names::HEADER_VIEW, 1),
+    (names::BANNER_VIEW, 1),
 ];
 /// What the typing phase types, again and again.
 const WORDS: &str = "The launch checklist is ready for review, see the notes in design. ";
@@ -197,6 +202,9 @@ fn run(world: &mut World, step: Step) -> Phase {
     });
     if step.name == TYPING {
         world.focus_composer();
+        // The keyboard takes over: GPUI's one whole-window redraw, before the measure.
+        let _ = world.frame(Input::Key('T'));
+        world.settle(2);
     }
     let oldest = world.oldest_loaded();
     let before = world.counts.snapshot();
@@ -236,10 +244,12 @@ fn run(world: &mut World, step: Step) -> Phase {
                 "the composer holds {kept} of {TYPED} characters typed"
             ));
         }
-        for quiet in QUIET_TYPING {
+        for (quiet, most) in QUIET_TYPING {
             let times = redrawn.get(quiet).copied().unwrap_or(0);
-            if times > QUIET_TYPING_MAX {
-                problems.push(format!("{quiet} redrew {times} times in {frames_in} keys"));
+            if times > most {
+                problems.push(format!(
+                    "{quiet} redrew {times} times in {frames_in} keys (at most {most})"
+                ));
             }
         }
     }

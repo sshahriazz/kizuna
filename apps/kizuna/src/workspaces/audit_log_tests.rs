@@ -98,17 +98,19 @@ async fn admin_actions_are_logged_and_read_by_those_who_may() {
     )
     .await
     .unwrap();
-    w.grant(
-        ada,
-        &roles::Grant {
-            workspace_id: made.id.clone(),
-            capability: Capability::PinMessages.name().into(),
-            role_id: helpers.id.clone(),
-            ..roles::Grant::default()
-        },
-    )
-    .await
-    .unwrap();
+    let pin = roles::Grant {
+        workspace_id: made.id.clone(),
+        capability: Capability::PinMessages.name().into(),
+        role_id: helpers.id.clone(),
+        ..roles::Grant::default()
+    };
+    let granted = w.grant(ada, &pin).await.unwrap();
+    assert_eq!(granted.events.len(), 1, "announced");
+    // Granted again with the same end: nothing changes, nothing is
+    // written or announced (it stays safe to send again).
+    let again = w.grant(ada, &pin).await.unwrap();
+    assert!(again.events.is_empty(), "nothing announced");
+    assert!(again.affected.is_none(), "nobody's permissions changed");
     w.set_member_roles(
         ada,
         &roles::SetMemberRoles {

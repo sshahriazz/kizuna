@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO access.workspace_grants\n               (workspace_id, capability, subject_kind, subject_id, until, granted_by)\n             VALUES ($1, $2, $3, $4, CASE WHEN $5::bigint IS NULL THEN NULL ELSE to_timestamp($5 / 1000.0) END, $6)\n             ON CONFLICT (workspace_id, capability, subject_kind, subject_id) DO UPDATE\n               SET until = EXCLUDED.until, granted_by = EXCLUDED.granted_by, granted_at = now()\n               WHERE access.workspace_grants.until IS DISTINCT FROM EXCLUDED.until",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int2",
+        "Uuid",
+        "Int8",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f81b6f8d37b5c5e29fc9f36514274e25860a6ba80286cbac6323fdd6fa3e4768"
+}

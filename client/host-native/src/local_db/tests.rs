@@ -161,6 +161,23 @@ fn a_database_that_can_never_be_read_is_kept_until_the_person_starts_over() {
     assert_eq!(db.get(Table::Snapshots, b"k"), Ok(Some(b"kept".to_vec())));
 }
 
+/// M3: a signed-out launch wipes the server's databases, but never one
+/// whose key is gone (it can't be read, and may hold sends not gone out).
+#[test]
+fn wiping_a_server_keeps_a_database_whose_key_is_gone() {
+    let temp = Temp::new("wipe-server-lost");
+    let (dbs, keys) = temp.dbs();
+    drop(dbs.open(SERVER, PERSON).unwrap());
+    let other = "0190c3a1-7b5e-7d2a-9f10-3c4d5e6f7a8c";
+    drop(dbs.open(SERVER, other).unwrap());
+    keys.delete(&name_for(SERVER, PERSON)).unwrap();
+
+    dbs.wipe_server(SERVER).unwrap();
+    assert!(temp.db_file().exists(), "kept: its key is gone");
+    let others = temp.0.join(FOLDER).join(name_for(SERVER, other));
+    assert!(!others.exists(), "one that could be read goes");
+}
+
 #[test]
 fn a_key_the_keychain_gives_late_opens_the_database() {
     let temp = Temp::new("late-key");

@@ -64,12 +64,21 @@ impl<'k> Driver<'k> {
         for (id, key) in &kept.keys {
             connection.keep_key(*id, *key);
         }
-        // The session the one before it would have resumed (O6, D13).
-        if let Some(ticket) = kept.resume.take() {
+        // Only what the app's retry rules let go again after a drop (D11).
+        connection.resend_only(kizuna_client_engine::retry::sent_again_after_a_drop);
+        // The session the one before it would have resumed (O6, D13), once
+        // from each place: a restart that panicked again before moving on
+        // starts a new session, so an event it can't take isn't replayed
+        // again and again.
+        if let Some(ticket) = kept.resume.take()
+            && kept.resumed_at != Some(ticket.seen())
+        {
+            kept.resumed_at = Some(ticket.seen());
             connection.resume_from(ticket);
         }
+        // On their way when it panicked: as unanswered after a drop.
         for (id, command) in &kept.unanswered {
-            connection.send(*id, command.clone());
+            connection.adopt(*id, command.clone());
         }
         Self {
             kept,
@@ -85,11 +94,7 @@ impl<'k> Driver<'k> {
     pub(super) async fn run(mut self) {
         loop {
             self.carry_out().await;
-            // What a restart after a panic resumes: kept as it changes.
-            let ticket = self.connection.resume_ticket();
-            if self.kept.resume != ticket {
-                self.kept.resume = ticket;
-            }
+            self.keep_ticket();
             if self.stopped {
                 return;
             }
@@ -169,9 +174,21 @@ impl<'k> Driver<'k> {
                     self.link.close(socket, limit).await;
                 }
                 Output::Abandon(socket) => self.link.abandon(socket),
-                Output::Event(event) => self.hand_over(event),
+                Output::Event(event) => {
+                    self.hand_over(event);
+                    // Handed over: a restart never replays it.
+                    self.keep_ticket();
+                }
                 Output::Warn(message) => warn(&message),
             }
+        }
+    }
+
+    /// What a restart after a panic resumes: kept as it changes.
+    fn keep_ticket(&mut self) {
+        let ticket = self.connection.resume_ticket();
+        if self.kept.resume != ticket {
+            self.kept.resume = ticket;
         }
     }
 

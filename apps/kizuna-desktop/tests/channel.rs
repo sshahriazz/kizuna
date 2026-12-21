@@ -5,11 +5,14 @@
 //! message) with a clean tree matching its snapshot; a connection update redraws neither the
 //! screen nor its list, and a new message redraws the list, shows and is said politely (several
 //! at once, after a wait, as their count). Scrolling through a history longer than the model's
-//! window never draws a blank row, and the channel is read only while its window is in front.
+//! window never draws a blank row (by the keys, or by the wheel with older pages loading), and the
+//! channel is read only while its window is in front.
 
 #![allow(clippy::unwrap_used)]
 
 mod support;
+
+use std::collections::HashSet;
 
 use gpui::{Entity, Focusable as _, TestAppContext, VisualTestContext};
 use kizuna_client_core::backend::body::{Builder, Line, Marks, Mention};
@@ -19,8 +22,9 @@ use kizuna_feature_messaging::ChannelScreen;
 use kizuna_feature_messaging::names::BLANK_ROW;
 use kizuna_feature_messaging::names::{LIST_VIEW, SCREEN_VIEW};
 use kizuna_session::{
-    ChatMessage, Command, Event, History, IdentityCommand, IdentityReply, MessageKind,
-    MessagingCommand, MessagingReply, PersonId, Profile, Push, RenderCounts, Reply, Session,
+    ChatMessage, Command, CommandId, Event, History, HistoryAnchor, IdentityCommand, IdentityReply,
+    MessageKind, MessagingCommand, MessagingReply, PersonId, Profile, Push, RenderCounts, Reply,
+    Session,
 };
 use kizuna_ui_kit::ActiveTheme as _;
 use kizuna_ui_kit::a11y::Snapshot;
@@ -358,6 +362,92 @@ fn the_channel_is_read_only_while_its_window_is_in_front(cx: &mut TestAppContext
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
     assert_eq!(read(cx), Some(8), "in front again: read up to the newest");
+}
+
+/// 100 messages of #general just below `below` (seq), in runs of five by one author.
+fn page_below(below: u64) -> History {
+    let people = [id("aiko"), id("mateo"), id("lars"), id("priya")];
+    let first = below.saturating_sub(100).max(1);
+    let messages = (first..below)
+        .map(|seq| {
+            let author = people[(seq / 5) as usize % people.len()];
+            let at = NOW_MS - (20_000 - seq as i64) * MINUTE;
+            let words = text(&format!("Line {seq}."));
+            message(&format!("p-{seq}"), seq, author, words, at)
+        })
+        .collect();
+    History {
+        messages,
+        more_before: first > 1,
+        more_after: false,
+        last_seq: 10_000,
+        quoted: Vec::new(),
+        threads: Vec::new(),
+    }
+}
+
+/// Answers every older page #general asked for and hasn't had, with [`page_below`]. How many
+/// it answered.
+fn answer_older(
+    answered: &mut HashSet<CommandId>,
+    server: &TestServer,
+    session: &Entity<Session>,
+    cx: &mut VisualTestContext,
+) {
+    let older = |c: &Command| {
+        matches!(
+            c,
+            Command::Messaging(MessagingCommand::FetchHistory {
+                anchor: HistoryAnchor::Before(_),
+                ..
+            })
+        )
+    };
+    for asked in server.all_sent(older) {
+        let Some(Command::Messaging(MessagingCommand::FetchHistory {
+            anchor: HistoryAnchor::Before(seq),
+            ..
+        })) = server.command(asked)
+        else {
+            continue;
+        };
+        if answered.insert(asked) {
+            let page = Reply::Messaging(MessagingReply::History(page_below(seq)));
+            server.say(Event::Reply(asked, Ok(page)));
+            poke(session, cx);
+        }
+    }
+}
+
+#[gpui::test]
+fn the_wheel_through_older_pages_never_draws_a_blank_row(cx: &mut TestAppContext) {
+    let (view, server, session, cx) = shell_window(cx);
+    answer_with(page_below(10_001), &server, &session, cx);
+    let screen = screen(&view, cx);
+    let list = screen.read_with(cx, |s, _| s.list().clone());
+    let counts = cx.update(|_, cx| RenderCounts::install(cx));
+    let before = counts.snapshot();
+    let middle = cx.update(|window, _| window.viewport_size()) / 2.0;
+    let mut answered = HashSet::new();
+    // Up, 120 px a step as a wheel goes, older pages loading as it nears them (G52's history).
+    for _ in 0..600 {
+        cx.simulate_event(gpui::ScrollEvent {
+            position: gpui::point(middle.width, middle.height),
+            delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.0), gpui::px(120.0))),
+            ..Default::default()
+        });
+        cx.run_until_parked();
+        answer_older(&mut answered, &server, &session, cx);
+    }
+    let drawn = counts.since(&before);
+    assert!(answered.len() > 5, "older pages loaded: {}", answered.len());
+    assert!(drawn.contains_key(LIST_VIEW), "{drawn:?}");
+    assert!(
+        !drawn.contains_key(BLANK_ROW),
+        "a row drew blank: {drawn:?}"
+    );
+    let top = list.read_with(cx, |l, _| l.rows_on_screen().first().copied());
+    assert!(top.is_some(), "rows show");
 }
 
 #[gpui::test]

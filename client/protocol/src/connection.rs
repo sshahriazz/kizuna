@@ -20,7 +20,10 @@
 //! - **Outbox:** commands sent while not connected are `Queued` and go out
 //!   once it is; commands without an answer when the connection dropped go
 //!   again, with the same idempotency key (the run's prefix ‖ the id; a
-//!   send kept from an earlier run keeps that run's, O4). At
+//!   send kept from an earlier run keeps that run's, O4), those the app's
+//!   rule allows ([`Connection::resend_only`]: a command the server
+//!   doesn't dedupe may have run, so it is answered "the connection
+//!   stopped" instead, D11). At
 //!   most [`MAX_UNANSWERED`] wait or are on their way: one more is refused
 //!   at once, never queued (C11).
 //! - **Retry** ([`Connection::resend`], slice 6.3): a command the server
@@ -190,8 +193,12 @@ pub struct Connection {
     /// Not sent yet, by id: they go out with the unanswered, in id order.
     /// Keyed, so "already waiting?" is a lookup, not a scan per send.
     outbox: BTreeMap<CommandId, Command>,
-    /// Sent and not answered: sent again on the next connection.
+    /// Sent and not answered: sent again on the next connection, those
+    /// [`Connection::resend_only`]'s rule allows.
     in_flight: BTreeMap<CommandId, Command>,
+    /// Which unanswered commands go again on a new connection (the app's
+    /// retry rules, D11); the rest are answered "the connection stopped".
+    resent: fn(&Command) -> bool,
     /// [`MAX_UNANSWERED`]; tests lift it.
     max_unanswered: usize,
     /// The session the next `Hello` asks to resume. Secret.
@@ -236,6 +243,7 @@ impl Connection {
             attempt: 0,
             outbox: BTreeMap::new(),
             in_flight: BTreeMap::new(),
+            resent: |_| true,
             max_unanswered: MAX_UNANSWERED,
             resume: resume::Resume::default(),
             key_prefix: entropy.key_prefix,

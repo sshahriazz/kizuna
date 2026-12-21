@@ -161,13 +161,20 @@ impl Workspaces {
         let changes = Store::grant_in(&mut tx, workspace, capability, who, until, Some(principal))
             .await
             .map_err(store_error)?;
-        let entry = Logged::new(workspace, principal, audit::PERMISSION_GRANTED)
-            .on(target_kind(who), who.id(), label)
-            .set("capability", "", capability.name())
-            .set("until", "", audit_log::ms(until));
-        self.commit_logged(tx, workspace, &changes, Some(&entry))
+        // Already granted with the same end: nothing changed, so nothing is
+        // logged or announced (as a ban of someone banned).
+        let set = !changes.is_empty();
+        let entry = set.then(|| {
+            Logged::new(workspace, principal, audit::PERMISSION_GRANTED)
+                .on(target_kind(who), who.id(), label)
+                .set("capability", "", capability.name())
+                .set("until", "", audit_log::ms(until))
+        });
+        self.commit_logged(tx, workspace, &changes, entry.as_ref())
             .await?;
-        tracing::info!(%workspace, capability = capability.name(), by = %principal, "grant set");
+        if set {
+            tracing::info!(%workspace, capability = capability.name(), by = %principal, "grant set");
+        }
         let value = to_contract_grant(
             workspace,
             GrantRow {
@@ -176,9 +183,13 @@ impl Workspaces {
                 until_ms: until,
             },
         );
-        let event = value.encode_to_vec();
+        let events = if set {
+            vec![(roles::GRANT_SET, value.encode_to_vec())]
+        } else {
+            Vec::new()
+        };
         Ok(self
-            .announce(workspace, value, vec![(roles::GRANT_SET, event)])
+            .announce(workspace, value, events)
             .await?
             .affecting(workspace, who))
     }

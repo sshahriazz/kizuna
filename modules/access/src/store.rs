@@ -521,7 +521,8 @@ impl Store {
     }
 
     /// [`Store::grant`] in the caller's transaction (`tx`), with the
-    /// relationship change for its outbox.
+    /// relationship change for its outbox (none: it was already granted,
+    /// with the same end).
     ///
     /// # Errors
     /// As [`Store::grant`].
@@ -535,12 +536,13 @@ impl Store {
     ) -> Result<Vec<Change>, Error> {
         future(until_ms)?;
         Self::subject_in(&mut *tx, workspace, who).await?;
-        sqlx::query!(
+        let set = sqlx::query!(
             "INSERT INTO access.workspace_grants
                (workspace_id, capability, subject_kind, subject_id, until, granted_by)
              VALUES ($1, $2, $3, $4, CASE WHEN $5::bigint IS NULL THEN NULL ELSE to_timestamp($5 / 1000.0) END, $6)
              ON CONFLICT (workspace_id, capability, subject_kind, subject_id) DO UPDATE
-               SET until = EXCLUDED.until, granted_by = EXCLUDED.granted_by, granted_at = now()",
+               SET until = EXCLUDED.until, granted_by = EXCLUDED.granted_by, granted_at = now()
+               WHERE access.workspace_grants.until IS DISTINCT FROM EXCLUDED.until",
             workspace,
             capability.name(),
             who.kind(),
@@ -549,7 +551,11 @@ impl Store {
             by
         )
         .execute(&mut *tx)
-        .await?;
+        .await?
+        .rows_affected();
+        if set == 0 {
+            return Ok(Vec::new());
+        }
         let t = tuple::grant(&workspace.to_string(), capability, &who.subject()).until(until_ms);
         Ok(vec![Change::touch(t)])
     }

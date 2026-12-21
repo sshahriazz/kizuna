@@ -175,6 +175,15 @@ pub enum Shown {
     SignIn,
 }
 
+/// Whether `command`, sent and unanswered when the connection dropped,
+/// may go again on the next one (the live connection's rule,
+/// `Connection::resend_only`): every kind but [`Kind::NotRetried`], which
+/// the server doesn't dedupe and may have run (D11).
+#[must_use]
+pub fn sent_again_after_a_drop(command: &kizuna_client_core::backend::Command) -> bool {
+    crate::kinds::kind(command) != Kind::NotRetried
+}
+
 /// What the policy says about one failure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Policy {

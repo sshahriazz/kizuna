@@ -119,8 +119,9 @@ impl Connection {
         self.end(end, now);
     }
 
-    /// Welcomed: unanswered commands go again (same ids, same keys) with
-    /// the outbox's, all in id order, and the heartbeats start. A resumed
+    /// Welcomed: unanswered commands go again (same ids, same keys; those
+    /// [`Connection::resend_only`] allows, the rest answered as stopped)
+    /// with the outbox's, all in id order, and the heartbeats start. A resumed
     /// session's missed events come next (the server replays them before
     /// it reads a command), then [`Event::Replayed`] (at once if none); a
     /// command that ran meanwhile is answered from its key, once.
@@ -130,6 +131,7 @@ impl Connection {
         self.emit(Event::Welcome(info));
         self.emit(Event::Status(Status::Connected { rtt }));
         self.replayed_to(0);
+        self.refuse_unresendable();
         self.in_flight.append(&mut self.outbox);
         let pending: Vec<_> = self
             .in_flight

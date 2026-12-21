@@ -109,7 +109,11 @@ impl Retrying {
         let target = kinds::target(&command);
         if let Some(target) = &target {
             for (_, older) in self.kept.iter_mut().filter(|(k, _)| **k != id) {
-                if older.target.as_ref() == Some(target) {
+                if older
+                    .target
+                    .as_ref()
+                    .is_some_and(|older| target.supersedes(older))
+                {
                     older.superseded = true;
                 }
             }

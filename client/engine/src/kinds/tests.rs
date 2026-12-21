@@ -338,7 +338,7 @@ fn c23_rows(general: ChannelId) -> Vec<(Command, Kind)> {
         ),
         (
             r::set_notifications_read(NotificationTarget::Channel(general), true),
-            Kind::SetState,
+            Kind::NotRetried,
         ),
     ]
 }
@@ -379,4 +379,33 @@ fn opposite_commands_name_the_same_state() {
         None,
         "read marks only move forward"
     );
+}
+
+/// D11 notifications: each id is its own state, so marking one read never
+/// stops another held from going again; a sweep (all of them, or a
+/// conversation's) supersedes any held.
+#[test]
+fn notification_marks_are_per_id_and_a_sweep_supersedes_them() {
+    use crate::requests::readstate as r;
+    use kizuna_client_core::backend::{Id, NotificationTarget};
+
+    let (a, b, general) = (Id::from_u128(7), Id::from_u128(8), Id::from_u128(2));
+    let ids = |ids: Vec<_>| {
+        target(&r::set_notifications_read(
+            NotificationTarget::Ids(ids),
+            true,
+        ))
+        .unwrap()
+    };
+    assert!(ids(vec![a]).supersedes(&ids(vec![b, a])));
+    assert!(!ids(vec![a]).supersedes(&ids(vec![b])));
+    let all = target(&r::set_notifications_read(NotificationTarget::All, true)).unwrap();
+    let channel = target(&r::set_notifications_read(
+        NotificationTarget::Channel(general),
+        true,
+    ))
+    .unwrap();
+    assert!(all.supersedes(&ids(vec![a])));
+    assert!(channel.supersedes(&ids(vec![b])));
+    assert!(!ids(vec![a]).supersedes(&all));
 }

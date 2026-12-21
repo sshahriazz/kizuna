@@ -182,6 +182,7 @@ impl Engine {
                 }
             },
         };
+        self.presences.set_me(me.as_ref().map(|me| me.id));
         if self.people.set_me(me) {
             self.topics.mark(Topic::People);
         }

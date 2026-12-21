@@ -65,6 +65,14 @@ impl fmt::Debug for ResumeTicket {
     }
 }
 
+impl ResumeTicket {
+    /// The newest event seen: where a resume picks up.
+    #[must_use]
+    pub const fn seen(&self) -> u64 {
+        self.seen
+    }
+}
+
 impl Connection {
     /// The session the next `Hello` would ask to resume, to hand to a new
     /// connection on the same session token ([`Connection::resume_from`]);

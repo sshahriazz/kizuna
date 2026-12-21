@@ -69,6 +69,28 @@ fn unanswered_commands_go_again_after_a_drop_with_their_keys() {
     assert!(ids(&rig.admit()).is_empty(), "answered: not sent again");
 }
 
+/// D11: an unanswered command the app's rule doesn't let go again (the
+/// server doesn't dedupe it: it may have run) is answered "the connection
+/// stopped" on the next connection, before the rest go.
+#[test]
+fn unanswered_commands_the_rule_refuses_are_answered_not_sent_again() {
+    let mut rig = Rig::new();
+    rig.conn
+        .resend_only(|c| !matches!(c, Command::Messaging(MessagingCommand::SendMessage { .. })));
+    rig.admit();
+    rig.send(5, send_message());
+    rig.send(6, Command::Ping);
+    rig.lose();
+    rig.wake();
+    let again = rig.admit();
+    assert_eq!(ids(&again), [6], "only what the rule allows");
+    assert!(
+        events(&again).contains(&Event::Reply(5, Err(Refusal::NotConnected.into()))),
+        "{:?}",
+        events(&again)
+    );
+}
+
 /// Slice 6.3: Retry sends a refused command again under its id, with the
 /// same idempotency key, so a send that did commit is answered with its
 /// first result.
