@@ -139,6 +139,9 @@ pub struct ClientsConfig {
     pub min_version: semver::Version,
     /// Where an app that must update gets the new version.
     pub release_url: String,
+    /// The URL scheme the apps this server serves register (`kizuna`, or
+    /// `kizuna-dev` for Kizuna Dev): an invite link's page opens the app with it.
+    pub app_scheme: String,
 }
 
 /// The WebSocket gateway's admission and per-IP limits (slice 2.3; docs/02 §8).
@@ -217,6 +220,22 @@ pub struct GeoIpConfig {
 
 /// The release page apps are sent to when they must update.
 pub const DEFAULT_RELEASE_URL: &str = "https://github.com/sshahriazz/kizuna/releases";
+
+/// The app scheme `[clients] app_scheme` defaults to: the prod app's.
+pub const DEFAULT_APP_SCHEME: &str = "kizuna";
+
+/// Whether `scheme` is a URL scheme an app can register: a lower-case letter,
+/// then lower-case letters, digits, `+`, `-` or `.`, at most 32 in all.
+fn is_url_scheme(scheme: &str) -> bool {
+    scheme.len() <= 32
+        && scheme
+            .bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_lowercase())
+        && scheme.bytes().all(|b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'+' | b'-' | b'.')
+        })
+}
 
 /// Where a secret value was found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -496,6 +515,7 @@ impl Default for RawGateway {
 struct RawClients {
     min_version: String,
     release_url: String,
+    app_scheme: String,
 }
 
 impl Default for RawClients {
@@ -503,6 +523,7 @@ impl Default for RawClients {
         Self {
             min_version: "0.1.0".to_owned(),
             release_url: DEFAULT_RELEASE_URL.to_owned(),
+            app_scheme: DEFAULT_APP_SCHEME.to_owned(),
         }
     }
 }
@@ -1075,6 +1096,9 @@ impl Config {
         if !raw.clients.release_url.starts_with("https://") {
             bail!("[clients] release_url must be an https:// link");
         }
+        if !is_url_scheme(&raw.clients.app_scheme) {
+            bail!("[clients] app_scheme must be a URL scheme, e.g. kizuna or kizuna-dev");
+        }
         let admin_listen: std::net::SocketAddr =
             raw.server.admin_listen.parse().context(
                 "[server] admin_listen must be an address and port, e.g. 127.0.0.1:7401",
@@ -1197,6 +1221,7 @@ impl Config {
             clients: ClientsConfig {
                 min_version,
                 release_url: raw.clients.release_url,
+                app_scheme: raw.clients.app_scheme,
             },
             secret_origins: secrets.origins(),
             warnings: compliance_warning.into_iter().collect(),
@@ -1636,6 +1661,7 @@ mod tests {
         let c = Config::from_str_with(SAMPLE, &secrets()).unwrap();
         assert_eq!(c.clients.min_version, semver::Version::new(0, 1, 0));
         assert_eq!(c.clients.release_url, DEFAULT_RELEASE_URL);
+        assert_eq!(c.clients.app_scheme, DEFAULT_APP_SCHEME);
         let with = |extra: &str| {
             Config::from_str_with(&format!("{SAMPLE}\n[clients]\n{extra}\n"), &secrets())
         };
@@ -1643,6 +1669,11 @@ mod tests {
         assert_eq!(c.clients.min_version, semver::Version::new(0, 3, 1));
         assert!(with("min_version = \"latest\"").is_err());
         assert!(with("release_url = \"http://example.com\"").is_err());
+        let c = with("app_scheme = \"kizuna-dev\"").unwrap();
+        assert_eq!(c.clients.app_scheme, "kizuna-dev");
+        for bad in ["", "Kizuna", "1kizuna", "kizuna://", "kiz una"] {
+            assert!(with(&format!("app_scheme = \"{bad}\"")).is_err(), "{bad}");
+        }
         assert!(with("typo = 1").is_err());
     }
 

@@ -61,6 +61,11 @@ impl Shell {
         // The slot is the shell's (uncached), so the main pane's bounds are measured here. The
         // composer goes under the column, at the height it measured (drawn uncached until it
         // has).
+        // Just agreed to the rules: the composer is back, and takes the keys.
+        if self.rules.focus_composer && !self.rules_shown(cx) {
+            self.rules.focus_composer = false;
+            self.composer.update(cx, |c, cx| c.focus(window, cx));
+        }
         let composer = self.composer.read(cx);
         // A newcomer who hasn't agreed to the rules yet: the step in its place (G26).
         let rules = (composer.channel().is_some() && self.rules_shown(cx))

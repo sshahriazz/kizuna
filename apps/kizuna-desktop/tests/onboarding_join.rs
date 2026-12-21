@@ -287,10 +287,12 @@ fn a_join_refused_after_signing_in_still_leads_on(cx: &mut TestAppContext) {
     );
 
     // Not now: on at once (G133: a refused invite takes one step), signed in (the list not in
-    // yet: the main view, which knows what to do once it is).
+    // yet: a moment's wait for it, then the main view, which knows what to do once it is).
     tab_to("Button", "Not now", cx);
     activate(cx, "enter");
-    assert_eq!(stage(&view, cx), "main", "never back to the sign-in");
+    assert_ne!(step(&view, cx), Step::SignIn, "never back to the sign-in");
+    support::wait(kizuna_desktop::timing::WORKSPACES_WAIT, cx);
+    assert_eq!(stage(&view, cx), "main");
     assert!(
         session.read_with(cx, |s, _| s.account().is_some()),
         "still signed in"

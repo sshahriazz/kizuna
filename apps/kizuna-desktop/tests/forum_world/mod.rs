@@ -241,8 +241,9 @@ pub fn write_and_send(
     cx: &mut VisualTestContext,
 ) {
     let composer = panel
-        .read_with(cx, |p, _| p.composer().clone())
-        .downcast::<kizuna_feature_composer::ComposerView>()
+        .read_with(cx, |p, cx| {
+            kizuna_desktop::shell::composer_of(p.composer(), cx)
+        })
         .expect("S5's composer");
     composer.update_in(cx, |c, window, cx| c.focus(window, cx));
     cx.run_until_parked();

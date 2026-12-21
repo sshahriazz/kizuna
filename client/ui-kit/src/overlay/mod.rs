@@ -57,7 +57,7 @@ pub use place::{Side, TriggerBounds, attach};
 pub use popover::{Content, Popover};
 pub use sheet::Sheet;
 pub use shown::{Shown, Stage, tab_stop_unless};
-pub use slot::{Overlay, Slot};
+pub use slot::{Overlay, Slot, dismiss_all};
 pub use stack::{TOASTS, TOOLTIPS, next_z, priority};
 pub use switcher::{HINTS, QuickSwitcher};
 pub use toast::{Toast, ToastId, ToastTone, Toaster, toast};

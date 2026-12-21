@@ -7,8 +7,11 @@
 //! each card's Accept and Decline, Esc (or ×) closes it and focus goes back to View invites.
 //! **States.** Each button waits on its own card (a loader in it, the other one still there
 //! but sending nothing); a failure shows under its card, with Try again when it may help. The
-//! list loading, failed (Try again) and empty each say so. Accepting joins: the dialog closes
-//! and the workspace opens ([`crate::InboxEvent::Joined`]); declining takes the card away.
+//! list loading, failed (Try again) and empty each say so; an Accept answered without the
+//! workspace joined says so under its card. Accepting joins: the dialog closes and the
+//! workspace opens ([`crate::InboxEvent::Joined`]); declining takes the card away and keys go
+//! to the next card's Accept (the one before it for the last), or to the dialog's × when none
+//! is left.
 
 use gpui::{
     AppContext as _, Context, Entity, EventEmitter, FocusHandle, IntoElement, ParentElement as _,
@@ -17,7 +20,7 @@ use gpui::{
 use kizuna_client_engine::DirectoryIntent;
 use kizuna_client_view::inbox::invites::{
     ACCEPT, Act, Answered, DECLINE, EMPTY, InviteActions, InviteRow, InvitesArgs, InvitesModel,
-    LOAD_FAILED, LOADING, TITLE, declined,
+    LOAD_FAILED, LOADING, TITLE, after_decline, declined,
 };
 use kizuna_client_view::workspaces::create::joined;
 use kizuna_session::{Feed, Intent, Session, SessionEvent, WorkspaceId};
@@ -54,6 +57,12 @@ pub struct InvitesList {
     /// Each card's buttons, by code (focus stays on a card as others go).
     buttons: Vec<(String, Buttons)>,
     retry: FocusHandle,
+    /// Each decline on its way, with the card keys go to once it is answered.
+    declining: Vec<(String, Option<String>)>,
+    /// The dialog's ×: keys go there when the last card is declined.
+    close: Option<FocusHandle>,
+    /// Takes the keys as the list is next drawn.
+    focus_wanted: Option<FocusHandle>,
     _replies: Subscription,
 }
 
@@ -93,6 +102,9 @@ impl InvitesList {
             acts: InviteActions::default(),
             buttons: Vec::new(),
             retry: cx.focus_handle().tab_stop(true),
+            declining: Vec::new(),
+            close: None,
+            focus_wanted: None,
             _replies: replies,
         }
     }
@@ -137,7 +149,34 @@ impl InvitesList {
         };
         let outcome = self.session.update(cx, |s, cx| s.handle(intent, cx));
         self.acts.sent(act, row, &outcome);
+        if act == Act::Decline && self.acts.busy(&row.code).is_some() {
+            let codes: Vec<String> = self.model().rows.iter().map(|r| r.code.clone()).collect();
+            let next = after_decline(&codes, &row.code);
+            self.declining.retain(|(code, _)| *code != row.code);
+            self.declining.push((row.code.clone(), next));
+        }
         cx.notify();
+    }
+
+    /// `code` was declined: keys go to the card chosen as it was sent if it is still there,
+    /// else the first card left, else the dialog's ×.
+    fn after_declined(&mut self, code: &str, cx: &mut Context<Self>) {
+        let at = self.declining.iter().position(|(c, _)| c == code);
+        let next = at.and_then(|at| self.declining.remove(at).1);
+        let rows = &self.feed.model().rows;
+        let left = |c: &String| *c != code && rows.iter().any(|r| r.code == *c);
+        let target = next
+            .filter(left)
+            .or_else(|| rows.iter().map(|r| r.code.clone()).find(|c| left(c)));
+        self.sync_buttons(cx);
+        self.focus_wanted = match target {
+            Some(target) => self
+                .buttons
+                .iter()
+                .find(|(c, _)| *c == target)
+                .map(|(_, b)| b.accept.clone()),
+            None => self.close.clone(),
+        };
     }
 
     fn answered(&mut self, answer: Answered, cx: &mut Context<Self>) {
@@ -146,7 +185,10 @@ impl InvitesList {
                 cx.emit(InvitesEvent::Joined(*workspace));
                 Some(joined(name))
             }
-            Answered::Declined(name) => Some(declined(name)),
+            Answered::Declined { code, workspace } => {
+                self.after_declined(code, cx);
+                Some(declined(workspace))
+            }
             Answered::Failed => None,
         };
         if let Some(said) = said {
@@ -222,8 +264,11 @@ impl InvitesList {
 }
 
 impl Render for InvitesList {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_buttons(cx);
+        if let Some(focus) = self.focus_wanted.take() {
+            window.focus(&focus, cx);
+        }
         let model = self.feed.model().clone();
         let gap = cx.theme().space.s3;
         let body: Vec<AnyElement> = if !model.rows.is_empty() {
@@ -280,7 +325,8 @@ pub fn open<V: 'static>(
         joined(owner, workspace, cx);
     });
     let first = list.update(cx, |list, cx| list.first(cx));
-    slot(owner).open(
+    let told = list.clone();
+    let dialog = slot(owner).open(
         Kind::Dialog,
         slot,
         move |_, cx| {
@@ -300,4 +346,6 @@ pub fn open<V: 'static>(
         window,
         cx,
     );
+    let close = dialog.read(cx).last_resort();
+    told.update(cx, |list, _| list.close = Some(close));
 }

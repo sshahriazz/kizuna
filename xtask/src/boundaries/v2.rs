@@ -129,7 +129,8 @@ pub const ALLOWED: &[Allowed] = &[
         rule: Rule::RawValue,
         written: "Duration::from_secs(5)",
         why: "how the app behaves, not motion: when the launch screen offers a way out, \
-              how long a server's health check waits",
+              how long a server's health check waits, how long a new account's onboarding \
+              waits for its workspaces",
     },
     Allowed {
         file: "apps/kizuna-desktop/src/timing.rs",

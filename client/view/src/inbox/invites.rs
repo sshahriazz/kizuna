@@ -47,6 +47,8 @@ pub const EMPTY: &str = "No invites right now.";
 pub const LOADING: &str = "Loading invites";
 /// The list couldn't be fetched.
 pub const LOAD_FAILED: &str = "Couldn't load your invites.";
+/// Accept answered, but not with the workspace joined: said under the card.
+pub const NOT_JOINED: &str = "The server didn't confirm the join. Try again.";
 /// What the OS notification's button-less body says.
 pub const NOTICE_BODY: &str = "Accept or decline it in your Inbox.";
 
@@ -197,6 +199,18 @@ pub fn notice(invite: &PersonalInvite) -> (Alert, Notice) {
     (alert, notice)
 }
 
+/// Where keys go once the card with `code` is declined, among the cards `codes` (in order):
+/// the card after it, else the one before it; `None` when it was the only one (the dialog's ×
+/// then).
+#[must_use]
+pub fn after_decline(codes: &[String], code: &str) -> Option<String> {
+    let at = codes.iter().position(|c| c == code)?;
+    codes
+        .get(at + 1)
+        .or_else(|| at.checked_sub(1).and_then(|before| codes.get(before)))
+        .cloned()
+}
+
 /// Which answer a row is waiting for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Act {
@@ -209,8 +223,8 @@ pub enum Act {
 pub enum Answered {
     /// Joined: open it (its name, to announce).
     Joined(WorkspaceId, String),
-    /// Declined: it is off the list.
-    Declined(String),
+    /// Declined: it is off the list (its code, and its workspace's name to announce).
+    Declined { code: String, workspace: String },
     /// It failed: the row says why.
     Failed,
 }
@@ -276,8 +290,17 @@ impl InviteActions {
             (Act::Accept, Ok(Reply::Directory(DirectoryReply::Joined(w)))) => {
                 Answered::Joined(w.id, w.name.clone())
             }
-            (Act::Decline, Ok(_)) => Answered::Declined(workspace),
-            (Act::Accept, Ok(_)) => Answered::Failed,
+            (Act::Decline, Ok(_)) => Answered::Declined { code, workspace },
+            (Act::Accept, Ok(_)) => {
+                // Not "Joined": nothing opens, so the card says so instead of going quiet.
+                let failure = Failure {
+                    text: NOT_JOINED.to_owned(),
+                    retry: true,
+                    invalid: false,
+                };
+                self.errors.push((code, failure));
+                Answered::Failed
+            }
             (_, Err(error)) => {
                 self.errors.push((code, Failure::of(error)));
                 Answered::Failed

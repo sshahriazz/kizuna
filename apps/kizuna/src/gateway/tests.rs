@@ -9,6 +9,7 @@ fn policy(min: &str) -> Policy {
     Policy {
         min_client_version: semver::Version::parse(min).unwrap(),
         release_url: "https://example.com/releases".to_owned(),
+        app_scheme: "kizuna".to_owned(),
     }
 }
 

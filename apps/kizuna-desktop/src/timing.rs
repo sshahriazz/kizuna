@@ -13,3 +13,8 @@ pub const SERVER_CHECK: Duration = Duration::from_secs(5);
 
 /// How often a wait on a worker thread (the browser sign-in) looks for its answer (v1's).
 pub const WORKER_POLL: Duration = Duration::from_millis(200);
+
+/// How long a new account's onboarding waits, after the username, for the person's workspaces
+/// to come in before choosing between the first run and the main window (the main window's Get
+/// started covers a list later still, G80).
+pub const WORKSPACES_WAIT: Duration = Duration::from_secs(5);

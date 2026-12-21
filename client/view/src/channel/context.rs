@@ -64,9 +64,17 @@ impl<'e> Context<'e> {
             .and_then(|list| list.channel(args.channel))
             .map(|c| c.name.as_str());
         let access = engine.access();
+        // A newcomer who hasn't agreed to the rules yet can't react anywhere
+        // in the workspace (G26: the server answers CANNOT_REACT), so
+        // nothing offers it.
+        let screened = args.workspace.is_some_and(|ws| {
+            access
+                .screening(ws)
+                .is_some_and(|s| s.enabled && s.awaiting)
+        });
         // Until what you may do here is known (or in a channel it doesn't
         // list), the server decides: offered.
-        let may_react = super::actions::allowed(engine, args, REACT);
+        let may_react = !screened && super::actions::allowed(engine, args, REACT);
         let may_post = super::actions::may_post(engine, args);
         let held = match (args.workspace, me) {
             (Some(ws), Some(me)) => access

@@ -73,6 +73,7 @@ impl AppState {
                 crate::gateway::Policy {
                     min_client_version: semver::Version::new(0, 1, 0),
                     release_url: kizuna_config::DEFAULT_RELEASE_URL.to_owned(),
+                    app_scheme: kizuna_config::DEFAULT_APP_SCHEME.to_owned(),
                 },
                 &kizuna_config::GatewayConfig {
                     max_sessions: 100,
@@ -140,6 +141,7 @@ pub fn router(state: AppState) -> Router {
         ))
         .merge(crate::invite_page::router(
             state.gateway.policy().release_url.clone(),
+            state.gateway.policy().app_scheme.clone(),
         ))
         .merge(crate::mail::unsubscribe::router(
             state.workspaces.clone(),

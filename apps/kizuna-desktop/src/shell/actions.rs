@@ -34,6 +34,7 @@ use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::responsive::SizeClass;
 use kizuna_ui_kit::shell::{ToggleRightPanel, ToggleSidebar};
 
+use super::gated::Gated;
 use super::names::{DETAILS, MAIN, RAIL, SIDEBAR};
 use super::nav::{Nav, Place};
 use super::people::RightContent;
@@ -182,6 +183,7 @@ impl Shell {
             // composer S5's on it (features don't depend on each other: the app puts them
             // together).
             let replying = session.clone();
+            let nav = self.nav.clone();
             let views = move |cx: &mut Context<ThreadPanel>| -> ThreadViews {
                 let replies = {
                     let session = replying.clone();
@@ -190,7 +192,8 @@ impl Shell {
                 // The message list's clock, so a send's time and the list's agree.
                 let wall: WallClock = Rc::new(|cx: &App| Clock::current(cx).now_ms());
                 let composer = cx.new(|cx| {
-                    let mut composer = ComposerView::new(replying, cx.focus_handle(), wall, cx);
+                    let session = replying.clone();
+                    let mut composer = ComposerView::new(session, cx.focus_handle(), wall, cx);
                     // Beside the main pane's: "Reply in thread", its field "Reply…".
                     composer.set_landmark(composer_words::REPLY_IN_THREAD, REPLY_COMPOSER);
                     composer.open(Some((thread.workspace, thread.thread)), cx);
@@ -205,14 +208,17 @@ impl Shell {
                     cx,
                 );
                 let (also, gone) = (composer.downgrade(), composer.downgrade());
-                let measured = composer.downgrade();
+                // The newcomer's rules step in its place until they agree (G26).
+                let place = (thread.workspace, thread.channel);
+                let gated = cx.new(|cx| Gated::new(composer, replying, nav, place, cx));
+                let measured = gated.downgrade();
                 ThreadViews {
                     replies: AnyView::from(replies),
-                    composer: AnyView::from(composer),
+                    composer: AnyView::from(gated),
                     composer_height: Rc::new(move |cx| {
                         measured
                             .upgrade()
-                            .map_or(Pixels::ZERO, |c| c.read(cx).height())
+                            .map_or(Pixels::ZERO, |g| g.read(cx).height(cx))
                     }),
                     also_send: Rc::new(move |on, _, cx| {
                         let _ = also.update(cx, |composer, _| composer.set_also_to_channel(on));

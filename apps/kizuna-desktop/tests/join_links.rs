@@ -2,14 +2,17 @@
 //! before joining (G79: S19's join screen, its card and Accept invite), and the workspace
 //! joined opens with focus on its head (G134). Invite links handed to the app (G78): one for
 //! this server opens that preview in the main view; one for another server says whose it is;
-//! one handed while the app launches waits for the main view; signed out, onboarding's join
-//! step takes it. The HTTP side (the preview) is an `Api` on a loopback port.
+//! one handed while the app launches waits for the main view; one handed while a join is on its
+//! way waits for its answer (opened if it failed, said if it joined); an open dialog closes
+//! first; signed out, onboarding's join step takes it. The HTTP side (the preview) is an `Api`
+//! on a loopback port.
 
 #![allow(clippy::unwrap_used)]
 
 mod support;
 
 use gpui::{Entity, TestAppContext, VisualTestContext};
+use kizuna_client_core::backend::{ApiError, ErrorCode};
 use kizuna_client_view::onboarding::JoinPhase;
 use kizuna_desktop::app_view::{AppView, Stage};
 use kizuna_desktop::main_view::MainEvent;
@@ -214,4 +217,60 @@ fn signed_out_a_link_opens_onboardings_join_step(cx: &mut TestAppContext) {
         join.read_with(cx, |j, _| j.model().phase()),
         JoinPhase::Preview
     );
+}
+
+/// The join of [`CODE`] on its way: its command.
+fn accepted(server: &TestServer) -> kizuna_session::CommandId {
+    server
+        .sent(|c| matches!(c, Command::Directory(DirectoryCommand::AcceptInvite { .. })))
+        .expect("the join went")
+}
+
+#[gpui::test]
+fn a_link_handed_mid_join_opens_once_the_join_fails(cx: &mut TestAppContext) {
+    let api = previews();
+    let (view, server, session, cx) = main_view(&api, cx);
+    open_urls(&view, &[link(&api)], cx);
+    previewed(cx);
+    activate(cx, "enter");
+    let asked = accepted(&server);
+    open_urls(&view, &[link(&api)], cx);
+    let busy = ApiError::new(ErrorCode::Unavailable, "The server is busy.");
+    server.say(Event::Reply(asked, Err(busy.into())));
+    poke(&session, cx);
+    // The link that waited is looked up again, its preview showing.
+    previewed(cx);
+}
+
+#[gpui::test]
+fn a_link_handed_mid_join_is_said_once_the_join_succeeds(cx: &mut TestAppContext) {
+    let api = previews();
+    let (view, server, session, cx) = main_view(&api, cx);
+    open_urls(&view, &[link(&api)], cx);
+    previewed(cx);
+    activate(cx, "enter");
+    let _ = accepted(&server);
+    open_urls(&view, &[link(&api)], cx);
+    joined(&server, &session, cx);
+    let said = session.read_with(cx, |s, _| s.announcement().map(|a| a.text.to_string()));
+    let said = said.unwrap_or_default();
+    assert!(
+        said.contains("Another invite link came in: 8XK2-PQ7M-4D9R"),
+        "not lost: {said}"
+    );
+}
+
+#[gpui::test]
+fn a_link_handed_while_a_dialog_is_open_closes_it_first(cx: &mut TestAppContext) {
+    let api = previews();
+    let (view, _server, _session, cx) = main_view(&api, cx);
+    cx.simulate_keystrokes("secondary-n");
+    cx.run_until_parked();
+    let open = |cx: &mut VisualTestContext| {
+        find(&snapshot(cx), "Dialog", |l| l == "New message").is_some()
+    };
+    assert!(open(cx), "{}", snapshot(cx).root.outline());
+    open_urls(&view, &[link(&api)], cx);
+    assert!(!open(cx), "closed first");
+    previewed(cx);
 }

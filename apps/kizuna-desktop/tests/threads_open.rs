@@ -43,8 +43,9 @@ fn thread_composer(
         .read_with(cx, |s, _| s.thread_panel().cloned())
         .unwrap();
     let composer = panel
-        .read_with(cx, |p, _| p.composer().clone())
-        .downcast::<ComposerView>()
+        .read_with(cx, |p, cx| {
+            kizuna_desktop::shell::composer_of(p.composer(), cx)
+        })
         .unwrap();
     composer.update_in(cx, |c, window, cx| c.focus(window, cx));
     cx.run_until_parked();

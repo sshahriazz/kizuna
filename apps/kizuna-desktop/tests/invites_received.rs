@@ -1,7 +1,8 @@
 //! Personal invites received (G27), headless: the Inbox shows "Invites" over its list once the
 //! person has some ("Mei invited you to Tea Circle", View invites); the dialog lists each with
-//! Accept and Decline; Accept joins and opens the workspace, focus on its head; Decline takes
-//! it away and says so. A new invite pushed while the app runs posts an OS notification. Clean
+//! Accept and Decline; Accept joins and opens the workspace, focus on its head (an Accept
+//! answered without the join says so under its card); Decline takes it away and says so, keys
+//! going to the next card's Accept, or the dialog's × when none is left. A new invite pushed while the app runs posts an OS notification. Clean
 //! trees matching their snapshots.
 
 #![allow(clippy::unwrap_used)]
@@ -31,6 +32,20 @@ fn tea_invite() -> PersonalInvite {
         created_at_ms: NOW_MS - DAY_MS,
         expires_at_ms: Some(NOW_MS + 6 * DAY_MS),
     }
+}
+
+/// A second invite, to Book Club.
+fn book_invite() -> PersonalInvite {
+    PersonalInvite {
+        code: "ABCDEFGHJKMN".into(),
+        workspace: id("books"),
+        workspace_name: "Book Club".into(),
+        ..tea_invite()
+    }
+}
+
+fn focused(role: &str, name: &str, cx: &mut VisualTestContext) -> bool {
+    find(&snapshot(cx), role, |l| l == name).is_some_and(|n| n.focused)
 }
 
 /// The server answers the person's invites with `list` (asked for at sign-in).
@@ -138,6 +153,70 @@ fn decline_takes_the_invite_away(cx: &mut TestAppContext) {
     let nav = shell(&view, cx).read_with(cx, |s, _| s.nav().clone());
     assert_eq!(nav.read_with(cx, |n, _| n.place()), Some(Place::Inbox));
     assert!(!has("Button", "Accept", cx), "gone from the list");
+    assert!(
+        focused("Button", "Close", cx),
+        "none left: keys on the dialog's ×\n{}",
+        snapshot(cx).root.outline()
+    );
+}
+
+#[gpui::test]
+fn after_a_decline_keys_go_to_the_next_cards_accept(cx: &mut TestAppContext) {
+    let (view, server, session, cx) = shell_window(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1600.0), gpui::px(1200.0)));
+    answer_invites(&server, &session, vec![tea_invite(), book_invite()], cx);
+    open_inbox(&view, cx);
+    tab_to("Button", "View invites", cx);
+    activate(cx, "enter");
+    tab_to("Button", "Decline", cx);
+    activate(cx, "enter");
+    let decline = |c: &Command| matches!(c, Command::Directory(DirectoryCommand::DeclineInvite { code }) if code == "8XK2PQ7M4D9R");
+    let asked = server.sent(decline).expect("the first card's Decline");
+    let left = Reply::Directory(DirectoryReply::MyInvites(vec![book_invite()]));
+    server.say(Event::Reply(asked, Ok(left)));
+    poke(&session, cx);
+    let tree = snapshot(cx);
+    let accepts: Vec<_> = tree
+        .root
+        .walk()
+        .into_iter()
+        .filter(|(_, n)| n.role == "Button" && n.label.as_deref() == Some("Accept"))
+        .map(|(_, n)| n.focused)
+        .collect();
+    assert_eq!(
+        accepts,
+        [true],
+        "Book Club's Accept has the keys:\n{}",
+        tree.root.outline()
+    );
+}
+
+#[gpui::test]
+fn an_accept_answered_without_the_join_says_so_under_its_card(cx: &mut TestAppContext) {
+    let (view, server, session, cx) = shell_window(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1600.0), gpui::px(1200.0)));
+    answer_invites(&server, &session, vec![tea_invite()], cx);
+    open_inbox(&view, cx);
+    tab_to("Button", "View invites", cx);
+    activate(cx, "enter");
+    tab_to("Button", "Accept", cx);
+    activate(cx, "enter");
+    let accept =
+        |c: &Command| matches!(c, Command::Directory(DirectoryCommand::AcceptInvite { .. }));
+    let asked = server.sent(accept).expect("Accept joins");
+    server.say(Event::Reply(asked, Ok(Reply::Pong)));
+    poke(&session, cx);
+    let tree = snapshot(cx);
+    let said = tree.root.walk().into_iter().any(|(_, n)| {
+        n.label
+            .as_deref()
+            .is_some_and(|l| l.contains("didn't confirm the join"))
+    });
+    assert!(said, "{}", tree.root.outline());
+    assert!(
+        has("Dialog", "Invites", cx),
+        "still open, Accept to try again"
+    );
 }
 
 #[gpui::test]

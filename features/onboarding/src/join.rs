@@ -10,7 +10,7 @@ use kizuna_client_view::onboarding::LinkOpened;
 use kizuna_client_view::onboarding::invite::{
     self, Accept, FIELD, InviteCard, JoinInvite, LOOKING_UP,
 };
-use kizuna_client_view::onboarding::link::elsewhere;
+use kizuna_client_view::onboarding::link::{elsewhere, waited};
 use kizuna_session::invites::EMPTY;
 use kizuna_session::{BackendError, CommandId, Reply, Session, SessionEvent, WorkspaceId};
 use kizuna_ui_kit::TextEditorEvent;
@@ -52,6 +52,9 @@ pub struct JoinScreen {
     /// The step changed: its first control takes the keys as it is drawn.
     pub(crate) refocus: bool,
     pub(crate) focus: Stops,
+    /// An invite link that came while a join was on its way: opened once the join fails, or
+    /// said once it succeeds (the screen goes then).
+    held: Option<LinkOpened>,
     _looking_up: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -144,6 +147,7 @@ impl JoinScreen {
                 have_account: stop(cx),
                 retry: stop(cx),
             },
+            held: None,
             _looking_up: None,
             _subscriptions: subscriptions,
         }
@@ -179,9 +183,14 @@ impl JoinScreen {
     }
 
     /// An invite link opened from outside the app (G78): back to the first step, the code in
-    /// the field and looked up at once; or, for another server's invite, why it can't be.
+    /// the field and looked up at once; or, for another server's invite, why it can't be. While
+    /// a join is on its way the link waits for its answer.
     pub fn open_link(&mut self, link: LinkOpened, cx: &mut Context<Self>) {
-        while !self.model.is_joining() && self.model.back() {}
+        if self.model.is_joining() {
+            self.held = Some(link);
+            return;
+        }
+        while self.model.back() {}
         let editor = self.field.read(cx).editor().clone();
         let text = match &link {
             LinkOpened::Invite { shown_code } => shown_code.clone(),
@@ -301,16 +310,20 @@ impl JoinScreen {
         }
         match self.model.answered(id, result) {
             Some((workspace, name)) => {
-                self.announce(
-                    kizuna_client_view::workspaces::create::joined(&name),
-                    false,
-                    cx,
-                );
+                let mut said = kizuna_client_view::workspaces::create::joined(&name);
+                if let Some(link) = self.held.take() {
+                    // The screen goes now: the link that waited is said, not dropped.
+                    said = format!("{said} {}", waited(&link));
+                }
+                self.announce(said, false, cx);
                 cx.emit(JoinEvent::Opened(workspace));
             }
             None => {
                 if let Some(error) = self.model.error.clone() {
                     self.announce(error.text, true, cx);
+                }
+                if let Some(link) = self.held.take() {
+                    self.open_link(link, cx);
                 }
             }
         }

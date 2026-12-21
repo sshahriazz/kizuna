@@ -9,14 +9,17 @@
 //! The order after the browser sign-in ([`Onboarding::after_sign_in`]): the username, if not
 //! chosen yet; then an invite accepted before signing in is joined; someone whose workspaces
 //! are known to be none gets the first run; anyone else goes to the main window (which shows
-//! Get started in its main pane if the list, not in yet, comes back empty, G80). The first
+//! Get started in its main pane if the list comes back empty only after it opened, G80). The first
 //! run's Not now goes to the main window too, and its Browse communities to Discover there.
+//! A new account's list not in yet as the username is chosen, onboarding waits a moment for
+//! it ([`first_run`]), as v1 did, so the full-page first run shows after a sign-in.
 //! Signed in, the join's Not now (or a refused invite left behind) leads on the same way,
 //! never back to the sign-in; the menu's Sign Out works in every signed-in step, and a session
 //! the server no longer takes ends at the sign-in saying why ([`OnboardingEvent::SignedOut`]).
 //! An invite link opened from outside the app shows the join step at its code
 //! ([`Onboarding::open_link`], G78).
 
+mod first_run;
 mod servers;
 mod sign_in;
 mod sign_in_view;
@@ -26,11 +29,10 @@ use gpui::{
     SharedString, Subscription, Window,
 };
 use kizuna_client_host_native::sign_in::Flow;
-use kizuna_client_view::onboarding::{InviteCard, LinkOpened, Need};
+use kizuna_client_view::onboarding::{InviteCard, LinkOpened};
 use kizuna_feature_onboarding::{
-    FirstRunEvent, FirstRunScreen, JoinEvent, JoinScreen, UsernameEvent, UsernameScreen, Way,
+    FirstRunScreen, JoinEvent, JoinScreen, UsernameEvent, UsernameScreen, Way,
 };
-use kizuna_feature_workspaces::{NewWorkspaceEvent, NewWorkspaceScreen};
 use kizuna_session::{Session, StoredSession, WorkspaceId};
 
 pub use servers::{NOT_AN_ADDRESS, NOT_AN_ADDRESS_DEV, PickerEvent, ServerPicker, server_address};
@@ -87,6 +89,8 @@ pub struct Onboarding {
     pending: Option<InviteCard>,
     /// An invite link opened while the username shows: its join comes next.
     link: Option<LinkOpened>,
+    /// After the username, the person's workspaces not in yet: waiting for them.
+    wait: Option<first_run::Wait>,
     shown: Shown,
     _events: Vec<Subscription>,
 }
@@ -160,6 +164,7 @@ impl Onboarding {
             session,
             pending: None,
             link: None,
+            wait: None,
             shown,
             _events: events,
         }
@@ -377,21 +382,6 @@ impl Onboarding {
         (Shown::Username(view), first, vec![events])
     }
 
-    /// Signed in, nothing left to join: the first run when the person's workspaces are known
-    /// to be none, else the main window (which shows Get started if the list, not in yet,
-    /// comes back empty).
-    fn first_run_or_finish(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(session) = self.session.clone() else {
-            return cx.emit(OnboardingEvent::Finished(None));
-        };
-        if Need::of(session.read(cx).workspaces()) == Need::FirstRun {
-            let built = Self::build_first_run(&session, cx);
-            self.show(built, window, cx);
-        } else {
-            cx.emit(OnboardingEvent::Finished(None));
-        }
-    }
-
     fn join(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(session) = self.session.clone() else {
             return self.sign_in(None, window, cx);
@@ -442,30 +432,9 @@ impl Onboarding {
         (Shown::Join(view), first, vec![events])
     }
 
-    fn build_first_run(session: &Entity<Session>, cx: &mut Context<Self>) -> Built {
-        let create = {
-            let session = session.clone();
-            cx.new(|cx| NewWorkspaceScreen::create_only(session, cx))
-        };
-        let made = cx.subscribe(&create, |_, _, event: &NewWorkspaceEvent, cx| {
-            let NewWorkspaceEvent::Opened(workspace) = *event;
-            cx.emit(OnboardingEvent::Finished(Some(workspace)));
-        });
-        let session = session.clone();
-        let view = cx.new(|cx| FirstRunScreen::new(session, create.into(), true, cx));
-        let joined = cx.subscribe(&view, |_, _, event: &FirstRunEvent, cx| {
-            cx.emit(match *event {
-                FirstRunEvent::Opened(workspace) => OnboardingEvent::Finished(Some(workspace)),
-                FirstRunEvent::Discover => OnboardingEvent::Discover,
-                // Not now (G133): the main view, which offers Get started in its place.
-                FirstRunEvent::NotNow => OnboardingEvent::Finished(None),
-            });
-        });
-        let first = view.read(cx).first_focus();
-        (Shown::FirstRun(view), first, vec![made, joined])
-    }
-
     fn show(&mut self, built: Built, window: &mut Window, cx: &mut Context<Self>) {
+        // Whatever shows next, a wait for the workspaces is over.
+        self.wait = None;
         let (shown, first, events) = built;
         window.focus(&first, cx);
         self.shown = shown;

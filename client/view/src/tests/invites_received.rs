@@ -9,7 +9,8 @@ use kizuna_client_engine::DirectoryIntent;
 use super::workspaces::workspace;
 use super::*;
 use crate::inbox::invites::{
-    Act, Answered, InviteActions, InviteRow, NOTICE_BODY, declined, notice, summary,
+    self, Act, Answered, InviteActions, InviteRow, NOTICE_BODY, after_decline, declined, notice,
+    summary,
 };
 
 const NOW_MS: i64 = 1_000_000_000;
@@ -104,6 +105,32 @@ fn accepting_waits_on_its_row_and_opens_the_workspace() {
 }
 
 #[test]
+fn an_accept_answered_without_the_join_says_so_beside_its_row() {
+    let row = InviteRow::of(&personal("AAAAAAAAAAAA", "Tea Circle", "Mei"), NOW_MS);
+    let mut acts = InviteActions::default();
+    acts.sent(Act::Accept, &row, &Outcome::Sent(5));
+    let odd = Ok(Reply::Directory(DirectoryReply::MyInvites(vec![])));
+    assert_eq!(acts.answered(5, &odd), Some(Answered::Failed));
+    let failure = acts.error(&row.code).expect("said beside the row");
+    assert_eq!(failure.text, invites::NOT_JOINED);
+    assert!(failure.retry);
+}
+
+#[test]
+fn after_a_decline_keys_go_to_the_next_card_then_the_one_before() {
+    let codes: Vec<String> = ["A", "B", "C"].map(str::to_owned).to_vec();
+    assert_eq!(after_decline(&codes, "A").as_deref(), Some("B"));
+    assert_eq!(after_decline(&codes, "B").as_deref(), Some("C"));
+    assert_eq!(
+        after_decline(&codes, "C").as_deref(),
+        Some("B"),
+        "the last: the one before"
+    );
+    assert_eq!(after_decline(&codes[..1], "A"), None, "none left: the ×");
+    assert_eq!(after_decline(&codes, "Z"), None);
+}
+
+#[test]
 fn declining_says_so_and_a_failure_stays_beside_its_row() {
     let row = InviteRow::of(&personal("AAAAAAAAAAAA", "Tea Circle", "Mei"), NOW_MS);
     let mut acts = InviteActions::default();
@@ -124,7 +151,10 @@ fn declining_says_so_and_a_failure_stays_beside_its_row() {
     let left = Ok(Reply::Directory(DirectoryReply::MyInvites(vec![])));
     assert_eq!(
         acts.answered(4, &left),
-        Some(Answered::Declined("Tea Circle".into()))
+        Some(Answered::Declined {
+            code: "AAAAAAAAAAAA".into(),
+            workspace: "Tea Circle".into()
+        })
     );
     assert_eq!(declined("Tea Circle"), "Declined the invite to Tea Circle.");
 }

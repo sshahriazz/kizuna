@@ -26,8 +26,8 @@ arch=${ARCH:-$(uname -m)}
 short_version=${version%%-*} # CFBundleShortVersionString: numbers only
 
 case $channel in
-  dev) name="Kizuna Dev"; id="app.bitbound.kizuna.dev"; icons="$here/icons/dev" ;;
-  prod | local) name="Kizuna"; id="app.bitbound.kizuna"; icons="$here/icons/prod" ;;
+  dev) name="Kizuna Dev"; id="app.bitbound.kizuna.dev"; icons="$here/icons/dev"; scheme="kizuna-dev" ;;
+  prod | local) name="Kizuna"; id="app.bitbound.kizuna"; icons="$here/icons/prod"; scheme="kizuna" ;;
   *) echo "CHANNEL must be dev, prod or local, not '$channel'" >&2; exit 1 ;;
 esac
 file_name="${name// /-}-$version-macos-$arch"
@@ -69,12 +69,14 @@ cat >"$app/Contents/Info.plist" <<PLIST
   <key>NSHighResolutionCapable</key><true/>
   <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
   <key>LSFileQuarantineEnabled</key><true/>
-  <!-- Invite links (kizuna://<server>/invite/<code>) open the app (G78). -->
+  <!-- Invite links ($scheme://<server>/invite/<code>) open the app (G78). Kizuna Dev has its
+       own scheme, so the two apps never take each other's links. Only macOS registers one:
+       it hands links to the running app instead of starting a second copy. -->
   <key>CFBundleURLTypes</key>
   <array>
     <dict>
       <key>CFBundleURLName</key><string>$id.invite</string>
-      <key>CFBundleURLSchemes</key><array><string>kizuna</string></array>
+      <key>CFBundleURLSchemes</key><array><string>$scheme</string></array>
     </dict>
   </array>
 </dict>

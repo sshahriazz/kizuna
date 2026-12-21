@@ -256,6 +256,17 @@ impl Dialog {
         self
     }
 
+    /// Where focus goes when nothing in the body is left to hold it (the last item of a list
+    /// in it went): the ×, or the dialog itself for an alert, which has none.
+    #[must_use]
+    pub fn last_resort(&self) -> FocusHandle {
+        if self.alert {
+            self.container.clone()
+        } else {
+            self.close.clone()
+        }
+    }
+
     /// Whether an action is on its way.
     #[must_use]
     pub const fn is_busy(&self) -> bool {

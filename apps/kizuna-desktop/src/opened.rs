@@ -1,9 +1,12 @@
 //! Links handed to the app from outside (G78, D10): an invite link opened in a browser or a
-//! mail, `kizuna://<server>/invite/<code>` or the server's own `https://<server>/invite/<code>`.
+//! mail, `kizuna://<server>/invite/<code>` (`kizuna-dev://` for Kizuna Dev) or the server's own
+//! `https://<server>/invite/<code>`.
 //!
 //! macOS hands them to the running app (`application:openURLs:`, GPUI's
-//! [`gpui::Application::on_open_urls`]), at launch too; Linux and Windows start the app with the
-//! link as an argument ([`from_args`]). The callback can't reach the app, so the links wait in
+//! [`gpui::Application::on_open_urls`]), at launch too; only the macOS app registers the
+//! scheme for now. Linux and Windows don't (a second copy of the app would start: that waits
+//! for a single-instance handoff), but a link given on the command line still opens
+//! ([`from_args`]). The callback can't reach the app, so the links wait in
 //! [`Opened`] until the main window takes them ([`Opened::next`]), then go to
 //! [`crate::app_view::AppView::open_urls`], which brings the window forward and opens the join
 //! screen at the link's code.
@@ -14,8 +17,15 @@ use std::future::poll_fn;
 use std::rc::Rc;
 use std::task::{Poll, Waker};
 
-/// What a link handed to the app starts with: anything else on the command line is not one.
-const SCHEMES: [&str; 3] = ["kizuna:", "https:", "http:"];
+/// What a link handed to the app starts with, besides the app's own scheme: anything else on
+/// the command line is not one.
+const WEB_SCHEMES: [&str; 2] = ["https:", "http:"];
+
+/// The scheme this build registers and accepts: `kizuna`, or `kizuna-dev` for Kizuna Dev.
+#[must_use]
+pub fn scheme() -> &'static str {
+    kizuna_client_core::backend::links::app_scheme(kizuna_build_info::CHANNEL)
+}
 
 /// The links handed to the app, waiting for the main window. Clones share them.
 #[derive(Clone, Default)]
@@ -60,13 +70,14 @@ impl Opened {
     }
 }
 
-/// The links among the app's command-line arguments (Linux and Windows start it with one).
+/// The links among the app's command-line arguments, the app's own scheme being `scheme`.
 #[must_use]
-pub fn from_args(args: impl IntoIterator<Item = String>) -> Vec<String> {
+pub fn from_args(args: impl IntoIterator<Item = String>, scheme: &str) -> Vec<String> {
+    let own = format!("{scheme}:");
     args.into_iter()
         .filter(|arg| {
             let lower = arg.to_ascii_lowercase();
-            SCHEMES.iter().any(|scheme| lower.starts_with(scheme))
+            lower.starts_with(&own) || WEB_SCHEMES.iter().any(|web| lower.starts_with(web))
         })
         .collect()
 }
@@ -93,9 +104,10 @@ mod tests {
         let args = [
             "--verbose",
             "kizuna://chat.example.org/invite/ABCD",
+            "kizuna-dev://chat.example.org/invite/ABCD",
             "HTTPS://x/invite/A",
         ];
-        let links = from_args(args.map(str::to_owned));
+        let links = from_args(args.map(str::to_owned), "kizuna");
         assert_eq!(
             links,
             [

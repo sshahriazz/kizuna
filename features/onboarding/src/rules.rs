@@ -7,8 +7,10 @@
 //! is ([`RulesStepView::set_place`]).
 //!
 //! **Keys.** It is the composer region's stop while it shows (F6 lands on Agree); Tab walks
-//! Open #rules, Agree. Agree waits for the server (a loader in it); then the composer is back
-//! and "You can post in Tea Circle now." is said.
+//! Open #rules, Agree. Agree waits for the server (a loader in it); then the composer is back,
+//! "You can post in Tea Circle now." is said and [`RulesEvent::Agreed`] lets the host give
+//! the composer the keys. One view per place a composer is (the main pane's, a thread's, a
+//! new forum post's).
 
 use gpui::{Context, Entity, EventEmitter, FocusHandle, Subscription};
 use kizuna_client_view::onboarding::rules::{
@@ -27,6 +29,8 @@ use crate::names::RULES_VIEW;
 pub enum RulesEvent {
     /// Open #rules: show that channel.
     OpenChannel(WorkspaceId, ChannelId),
+    /// Agreed: the composer is back, and takes the keys.
+    Agreed,
 }
 
 /// The step. Make it with `cx.new` and [`RulesStepView::new`]; keep it while the shell lives.
@@ -143,6 +147,7 @@ impl RulesStepView {
             .unwrap_or_default();
         self.session
             .update(cx, |s, cx| s.announce(agreed(&name), false, cx));
+        cx.emit(RulesEvent::Agreed);
         cx.notify();
     }
 }

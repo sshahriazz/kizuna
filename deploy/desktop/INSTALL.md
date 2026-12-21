@@ -29,7 +29,9 @@ Apple or Microsoft yet, so the system asks once before the first launch.
   executable (`chmod +x`) and run it. Works on Wayland and X11.
 
 Kizuna Dev and Kizuna install side by side, each with its own settings.
-Invite links open in the app once it is installed (the .deb, the installer
-and the Mac app register them; the AppImage and the portable .zip don't).
-With both installed, the one installed or opened last takes them.
+On macOS, invite links open in the app once it is installed (Kizuna takes
+`kizuna://` links and Kizuna Dev `kizuna-dev://` ones, so each opens its own).
+On Linux and Windows, open the link in a browser and use the code it shows
+with **Join with an invite**; the app will take links there too once a second
+launch can hand them to the copy already running.
 `SHA256SUMS.txt` lists every file's checksum.

@@ -207,7 +207,10 @@ pub fn run() {
     // Invite links handed to the app (G78): on the command line (Linux, Windows) or from the
     // OS (macOS), kept until the main window takes them.
     let links = opened::Opened::default();
-    links.push(opened::from_args(std::env::args().skip(1)));
+    links.push(opened::from_args(
+        std::env::args().skip(1),
+        opened::scheme(),
+    ));
     let app = gpui_platform::application()
         // The kit's embedded icons, served as `icons/<weight>/<name>.svg`.
         .with_assets(kizuna_ui_kit::icon::Assets);

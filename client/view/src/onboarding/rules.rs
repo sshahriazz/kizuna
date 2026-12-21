@@ -14,7 +14,8 @@
 //!
 //! **Not in docs/04 yet** (the copy pass): every line here.
 
-use kizuna_client_core::backend::access::limits::RULES_CHANNEL_NAME;
+use kizuna_client_core::backend::access::limits::{AGREE_FIRST, RULES_CHANNEL_NAME};
+use kizuna_client_core::backend::messaging::limits::CANNOT_REACT;
 use kizuna_client_core::backend::{
     BackendError, ChannelId, CommandId, Reply, RulesScreening, WorkspaceId,
 };
@@ -135,6 +136,20 @@ pub const fn fetch(workspace: WorkspaceId) -> Intent {
     Intent::Access(AccessIntent::FetchRulesScreening { workspace })
 }
 
+/// Whether `result` is the server refusing something until the rules are agreed to: a post
+/// (`AGREE_FIRST`) or a reaction (`CANNOT_REACT`, which also answers a channel that doesn't let
+/// you react). The host asks for the screening again, so the step shows if that is why (a
+/// failed message keeps its Try again, which works once agreed).
+#[must_use]
+pub fn refused_for_rules(result: &Result<Reply, BackendError>) -> bool {
+    match result {
+        Err(BackendError::Api(error)) => {
+            error.message == AGREE_FIRST || error.message == CANNOT_REACT
+        }
+        _ => false,
+    }
+}
+
 /// "You can post in Tea Circle now.", said once agreed.
 #[must_use]
 pub fn agreed(name: &str) -> String {
@@ -245,5 +260,16 @@ mod tests {
         assert!(agreeing.error.is_none());
         assert!(agreeing.answered(6, &Ok(Reply::Pong)));
         assert!(!agreeing.is_agreeing());
+    }
+
+    #[test]
+    fn the_servers_rules_refusals_ask_for_the_step() {
+        let forbidden = |words: &str| -> Result<Reply, BackendError> {
+            Err(ApiError::new(ErrorCode::Forbidden, words).into())
+        };
+        assert!(refused_for_rules(&forbidden(AGREE_FIRST)));
+        assert!(refused_for_rules(&forbidden(CANNOT_REACT)));
+        assert!(!refused_for_rules(&forbidden("You can't post here.")));
+        assert!(!refused_for_rules(&Ok(Reply::Pong)));
     }
 }

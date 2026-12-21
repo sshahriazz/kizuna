@@ -1,7 +1,9 @@
 //! Onboarding's last steps, headless (S19, V4.12): a new account chooses its username (kept by
-//! the server, which has the last word: taken says so beside the field) and gets Get started;
-//! someone whose workspaces come back empty at launch gets the first run; once the main view is
-//! open it stays, its main pane showing Get started (G80). The first run's cards are one Tab stop
+//! the server, which has the last word: taken says so beside the field), then onboarding waits
+//! a moment for the workspaces and shows the first run (decided at once if the list is in
+//! already; past the wait, the main view, which shows Get started in its pane once the list
+//! comes back empty); someone whose workspaces come back empty at launch gets the first run;
+//! once the main view is open it stays, its main pane showing Get started (G80). The first run's cards are one Tab stop
 //! whose arrows choose; Discover's Browse communities opens Discover (G73) and Not now the main
 //! view (G133). Accessibility baselines, and the first run is a region a connection update
 //! never redraws. The server is a test's: the engine's
@@ -76,13 +78,19 @@ fn a_new_account_chooses_its_username_then_gets_started(cx: &mut TestAppContext)
     let said = session.read_with(cx, |s, _| s.announcement().map(|a| a.text.to_string()));
     assert_eq!(said.as_deref(), Some("You're @ada."));
 
-    // The list isn't in yet: the main view; it comes back empty (a new account has no
-    // workspace): the main view stays, Get started in its pane (G80).
-    assert_eq!(stage(&view, cx), "main", "nothing shown before it is known");
+    // The list isn't in yet: onboarding waits for it; it comes back empty (a new account has
+    // no workspace): the first run, a full page as in v1.
+    assert_eq!(stage(&view, cx), "onboarding", "waiting for the list");
+    let waiting = onboarding(&view, cx).read_with(cx, |o, _| o.waiting_for_workspaces());
+    assert!(waiting);
     answer_workspaces(&server, &session, Vec::new(), cx);
-    assert_eq!(stage(&view, cx), "main");
-    let nav = shell(&view, cx).read_with(cx, |s, _| s.nav().clone());
-    assert_eq!(nav.read_with(cx, |n, _| n.place()), Some(Place::GetStarted));
+    assert_eq!(step(&view, cx), Step::FirstRun);
+    assert!(
+        focused("RadioButton", "Create a workspace", cx),
+        "{}",
+        snapshot(cx).root.outline()
+    );
+    baseline::check("onboarding-first-run", &outline(cx));
 
     tab_to("TextInput", "Workspace name", cx);
     cx.simulate_input("Tea Circle");
@@ -99,7 +107,38 @@ fn a_new_account_chooses_its_username_then_gets_started(cx: &mut TestAppContext)
     server.say(Event::Reply(asked, Ok(made)));
     poke(&session, cx);
     assert_eq!(stage(&view, cx), "main");
+    let nav = shell(&view, cx).read_with(cx, |s, _| s.nav().clone());
     assert_eq!(nav.read_with(cx, |n, _| n.workspace()), Some(id("tea")));
+}
+
+#[gpui::test]
+fn a_list_in_before_the_username_is_chosen_decides_at_once(cx: &mut TestAppContext) {
+    let api = keeps();
+    let (session, server) = session_at(&api, false, cx);
+    let (view, cx) = connected_window(&session, &server, cx);
+    assert_eq!(step(&view, cx), Step::Username);
+    answer_workspaces(&server, &session, Vec::new(), cx);
+    assert_eq!(step(&view, cx), Step::Username, "the username first");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(step(&view, cx), Step::FirstRun, "no wait: the list is in");
+    assert!(focused("RadioButton", "Create a workspace", cx));
+}
+
+#[gpui::test]
+fn a_list_slower_than_the_wait_opens_the_main_view_then_get_started(cx: &mut TestAppContext) {
+    let api = keeps();
+    let (session, server) = session_at(&api, false, cx);
+    let (view, cx) = connected_window(&session, &server, cx);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(stage(&view, cx), "onboarding", "waiting for the list");
+    support::wait(kizuna_desktop::timing::WORKSPACES_WAIT, cx);
+    assert_eq!(stage(&view, cx), "main", "the wait is over");
+    answer_workspaces(&server, &session, Vec::new(), cx);
+    assert_eq!(stage(&view, cx), "main", "the main view stays (G80)");
+    let nav = shell(&view, cx).read_with(cx, |s, _| s.nav().clone());
+    assert_eq!(nav.read_with(cx, |n, _| n.place()), Some(Place::GetStarted));
 }
 
 #[gpui::test]

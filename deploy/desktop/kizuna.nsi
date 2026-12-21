@@ -45,11 +45,6 @@ Section "${NAME}" SecApp
   CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\kizuna-desktop.exe" "" "$INSTDIR\kizuna.ico"
 
   WriteRegStr HKCU "Software\${ID}" "InstallDir" "$INSTDIR"
-  ; Invite links (kizuna://<server>/invite/<code>) open the app with the link (G78).
-  WriteRegStr HKCU "Software\Classes\kizuna" "" "URL:Kizuna invite"
-  WriteRegStr HKCU "Software\Classes\kizuna" "URL Protocol" ""
-  WriteRegStr HKCU "Software\Classes\kizuna\DefaultIcon" "" "$INSTDIR\kizuna.ico"
-  WriteRegStr HKCU "Software\Classes\kizuna\shell\open\command" "" '"$INSTDIR\kizuna-desktop.exe" "%1"'
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${NAME}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "Kizuna"
@@ -74,6 +69,5 @@ Section "Uninstall"
   Delete "$DESKTOP\${NAME}.lnk"
   DeleteRegKey HKCU "${UNINSTALL_KEY}"
   DeleteRegKey HKCU "Software\${ID}"
-  DeleteRegKey HKCU "Software\Classes\kizuna"
   ; Settings and pane sizes (%APPDATA%\<name>) stay, as on the other systems.
 SectionEnd

@@ -1,7 +1,7 @@
 //! The server's few web pages (the digest's unsubscribe, an invite link's
 //! page): tiny, self-contained HTML with no scripts and no outside
-//! resources, never framed, never cached, no referrer (a token or a code is
-//! in the address), and never sniffed as anything else.
+//! resources, never framed, never cached, never indexed, no referrer (a
+//! token or a code is in the address), and never sniffed as anything else.
 
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse as _, Response};
@@ -47,6 +47,10 @@ pub fn page(status: StatusCode, title: &str, body: &str, allows: Allows) -> Resp
         (header::REFERRER_POLICY, "no-referrer"),
         (header::CONTENT_SECURITY_POLICY, allows.csp()),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (
+            header::HeaderName::from_static("x-robots-tag"),
+            "noindex, nofollow",
+        ),
     ] {
         headers.insert(name, HeaderValue::from_static(value));
     }

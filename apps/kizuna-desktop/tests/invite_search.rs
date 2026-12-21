@@ -1,6 +1,7 @@
 //! Invite people's search (G131), headless: typing asks the server only after a pause (each
-//! keystroke starts it again) and Enter at once; a search still out after `delay-pending` sways
-//! the field's icon and says "Searching…"; ↓ from the field goes into the results.
+//! keystroke starts it again) and Enter at once; "Searching…" shows while a search is out, and
+//! once it has waited `delay-pending` the field's icon sways and "Still looking…" shows and is
+//! said (D14); ↓ from the field goes into the results.
 
 #![allow(clippy::unwrap_used)]
 
@@ -83,9 +84,24 @@ fn a_slow_search_says_so_and_down_enters_the_results(cx: &mut TestAppContext) {
     cx.simulate_input("mei");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
+    let shows = |line: &str, cx: &mut VisualTestContext| {
+        let tree = snapshot(cx);
+        tree.root
+            .walk()
+            .into_iter()
+            .any(|(_, n)| n.label.as_deref() == Some(line))
+    };
+    // ("Searching…" before it is slow is the model's test: motion is zeroed here, so the
+    // wait is over at once.)
     wait(Duration::from_secs(1), cx);
     let said = session.read_with(cx, |s, _| s.announcement().map(|a| a.text.to_string()));
-    assert_eq!(said.as_deref(), Some("Searching…"));
+    assert_eq!(said.as_deref(), Some("Still looking…"), "slow (D14)");
+    assert!(
+        shows("Still looking…", cx),
+        "{}",
+        snapshot(cx).root.outline()
+    );
+    assert!(!shows("Searching…", cx));
     let search = |c: &Command| matches!(c, Command::Identity(IdentityCommand::SearchPeople { .. }));
     let asked = server.sent(search).expect("the search went");
     let mei = PersonFound {

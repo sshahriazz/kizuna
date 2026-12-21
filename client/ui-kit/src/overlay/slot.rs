@@ -2,11 +2,13 @@
 //! stacks, focus in when it opens and back to its trigger when it closes. Ported from v1's
 //! `Slot`; the overlay's [`Shown`] replaces v1's `Exit`, and a fallback keeps focus from
 //! going nowhere when the trigger is gone, or still there but no longer drawn (a row scrolled
-//! out of a virtual list).
+//! out of a virtual list). [`dismiss_all`] closes every overlay open in a window, as Esc would
+//! (something from outside the window, an invite link, takes the screen).
 
 use gpui::{
-    AnyElement, App, AppContext as _, Context, DismissEvent, Entity, EventEmitter, FocusHandle,
-    Focusable, IntoElement as _, Render, Subscription, WeakFocusHandle, Window, deferred,
+    AnyElement, AnyWindowHandle, App, AppContext as _, Context, DismissEvent, Entity, EventEmitter,
+    FocusHandle, Focusable, Global, IntoElement as _, Render, Subscription, WeakFocusHandle,
+    Window, deferred,
 };
 
 use super::{Kind, Shown, next_z, priority};
@@ -21,6 +23,31 @@ pub trait Overlay: Render + EventEmitter<DismissEvent> + Focusable {
     /// panel itself by default.
     fn first_focus(&self, cx: &App) -> FocusHandle {
         self.focus_handle(cx)
+    }
+}
+
+/// Asks one open overlay to close (emits its `DismissEvent`); false if it is gone.
+type Dismiss = Box<dyn Fn(&mut App) -> bool>;
+
+/// The overlays open in the app, with their windows, for [`dismiss_all`].
+#[derive(Default)]
+struct OpenOverlays(Vec<(AnyWindowHandle, Shown, Dismiss)>);
+
+impl Global for OpenOverlays {}
+
+/// Closes every overlay open in `window` (dialogs, sheets, popovers, menus), each as if Esc
+/// closed it, so focus goes back the usual way. For something from outside the window that
+/// takes the screen (an invite link opened from a browser): its screen isn't left behind a
+/// modal that keeps the keys.
+pub fn dismiss_all(window: &Window, cx: &mut App) {
+    let here = window.window_handle();
+    let open = std::mem::take(&mut cx.default_global::<OpenOverlays>().0);
+    let (mine, others): (Vec<_>, Vec<_>) = open.into_iter().partition(|(w, ..)| *w == here);
+    cx.default_global::<OpenOverlays>().0.extend(others);
+    for (_, shown, dismiss) in mine {
+        if shown.is_open() {
+            dismiss(cx);
+        }
     }
 }
 
@@ -104,6 +131,14 @@ impl<T: Overlay> Slot<T> {
             let first = view.read(cx).first_focus(cx);
             window.focus(&first, cx);
         }
+        let weak = view.downgrade();
+        let overlays = cx.default_global::<OpenOverlays>();
+        overlays.0.retain(|(_, shown, _)| shown.is_open());
+        overlays.0.push((
+            window.window_handle(),
+            shown.clone(),
+            Box::new(move |cx: &mut App| weak.update(cx, |_, cx| cx.emit(DismissEvent)).is_ok()),
+        ));
         let closed = cx.subscribe_in(
             &view,
             window,

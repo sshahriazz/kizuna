@@ -1,7 +1,8 @@
 //! The invite dialog's people search: a search field (a change searches after a pause, the
 //! kit's [`Debounce`](kizuna_ui_kit::form::Debounce), once the query has 2 characters, and
-//! Enter at once; Esc clears it; while a search is slow its icon sways and "Searching…" is
-//! said, G131), the results as a
+//! Enter at once; Esc clears it; "Searching…" shows under it while a search is on its way,
+//! and once it is slow the icon sways and "Still looking…" shows and is said, G131 and D14),
+//! the results as a
 //! list box (↓ from the field or Tab into it, ↑ ↓, Enter chooses; people in the workspace or
 //! invited already are read out and can't be chosen), the
 //! people chosen as removable chips ("Remove Mei Chen"), and "Invite by email" coming soon.
@@ -9,7 +10,7 @@
 
 use gpui::{Context, Entity, Subscription};
 use kizuna_client_view::workspaces::invite_people::{
-    self as people_words, Answered, CHOSEN, NOBODY, RESULTS, SEARCHING,
+    self as people_words, Answered, CHOSEN, NOBODY, RESULTS, STILL_LOOKING,
 };
 use kizuna_session::{BackendError, CommandId, Reply};
 use kizuna_ui_kit::TextEditorEvent;
@@ -54,8 +55,8 @@ impl InviteView {
         self.search(cx);
     }
 
-    /// The query: search (or clear the results). Slow, the field sways and "Searching…" is
-    /// said.
+    /// The query: search (or clear the results). "Searching…" shows while it is on its way;
+    /// slow, the field sways and "Still looking…" shows and is said.
     pub(crate) fn search(&mut self, cx: &mut Context<Self>) {
         self.pause.cancel();
         let query = self.search.read(cx).editor().read(cx).editor().plain_text();
@@ -66,10 +67,16 @@ impl InviteView {
         }
         if self.people.is_searching() {
             let session = self.session.clone();
+            let this = cx.weak_entity();
             self.search.update(cx, |f, cx| {
                 f.search_sent(
                     move |cx| {
-                        session.update(cx, |s, cx| s.announce(SEARCHING, false, cx));
+                        this.update(cx, |v, cx| {
+                            v.people.went_slow();
+                            cx.notify();
+                        })
+                        .ok();
+                        session.update(cx, |s, cx| s.announce(STILL_LOOKING, false, cx));
                     },
                     cx,
                 );
@@ -170,6 +177,11 @@ impl InviteView {
             .people
             .found_nobody()
             .then(|| text::muted(NOBODY).into_any_element());
+        let status = self.people.search_status().map(|line| {
+            text::muted(line)
+                .readable("invite-search-status")
+                .into_any_element()
+        });
         while self.chips.len() < self.people.chosen().len() {
             self.chips.push(cx.focus_handle().tab_stop(true));
         }
@@ -221,6 +233,7 @@ impl InviteView {
                     }))
                     .child(FormField::text("invite-search", &self.search)),
             )
+            .children(status)
             .children(results)
             .children(nobody)
             .children(chosen)

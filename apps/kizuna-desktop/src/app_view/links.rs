@@ -17,7 +17,7 @@ impl AppView {
         let Some(link) = urls
             .iter()
             .rev()
-            .find_map(|url| route(url, base.as_deref()))
+            .find_map(|url| route(url, base.as_deref(), crate::opened::scheme()))
         else {
             return;
         };

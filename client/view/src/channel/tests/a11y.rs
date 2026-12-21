@@ -5,7 +5,7 @@
 use kizuna_client_core::backend::body::{Builder, Line};
 use kizuna_client_core::backend::{
     AccessReply, BackendError, ChannelPermissions, EffectivePermissions, Mentions, MessageKind,
-    ReactionCount,
+    ReactionCount, RulesScreening,
 };
 use kizuna_client_engine::AccessIntent;
 
@@ -283,4 +283,40 @@ fn where_you_cant_react_only_your_own_chip_toggles() {
     assert_eq!(reactions.add, AddReaction::NotAllowed);
     let toggles: Vec<bool> = reactions.chips.iter().map(|c| c.toggles).collect();
     assert_eq!(toggles, [true, false]);
+}
+
+#[test]
+fn a_newcomer_who_hasnt_agreed_to_the_rules_is_offered_no_reaction() {
+    let mut m = msg(1, mei(), NOW_MS - HOUR, "hi");
+    m.reactions = vec![ReactionCount {
+        emoji: "🎉".into(),
+        count: 1,
+        me: false,
+    }];
+    let mut chat = Chat::with(vec![m]);
+    chat.args.workspace = Some(ws());
+    chat.refresh();
+    let offered = chat.row(RowKey::Message(mid(1))).reactions.clone().unwrap();
+    assert_ne!(offered.add, AddReaction::NotAllowed, "not known: offered");
+    chat.handle(Intent::Access(AccessIntent::FetchRulesScreening {
+        workspace: ws(),
+    }));
+    let asked = chat.script.last(|c| matches!(c, Command::Access(_)));
+    let screening = RulesScreening {
+        workspace: ws(),
+        enabled: true,
+        rules_channel: None,
+        awaiting: true,
+        agreed_at_ms: None,
+    };
+    chat.reply(asked, Ok(Reply::Access(AccessReply::Screening(screening))));
+    chat.refresh();
+    let reactions = chat.row(RowKey::Message(mid(1))).reactions.clone().unwrap();
+    assert_eq!(
+        reactions.add,
+        AddReaction::NotAllowed,
+        "G26: the server refuses"
+    );
+    let toggles: Vec<bool> = reactions.chips.iter().map(|c| c.toggles).collect();
+    assert_eq!(toggles, [false]);
 }

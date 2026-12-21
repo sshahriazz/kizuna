@@ -21,6 +21,7 @@ use kizuna_session::{ChannelId, WorkspaceId};
 use kizuna_ui_kit::prelude::*;
 
 use super::Shell;
+use super::gated::{Gated, composer_of};
 use super::main_pane::{MainPane, PaneEvent};
 use super::people::RightContent;
 
@@ -61,27 +62,33 @@ impl Shell {
             .cloned();
         let panel = shown.unwrap_or_else(|| {
             let (session, close) = (self.session.clone(), self.details_entry.clone());
-            let writing = session.clone();
+            let (writing, nav) = (session.clone(), self.nav.clone());
             let views = move |post_of: PostOf, cx: &mut Context<NewPostPanel>| -> PostViews {
                 // The message list's clock, so a send's time and the list's agree.
                 let wall: WallClock = Rc::new(|cx: &App| Clock::current(cx).now_ms());
                 let composer = cx.new(|cx| {
-                    let mut composer = ComposerView::new(writing, cx.focus_handle(), wall, cx);
+                    let session = writing.clone();
+                    let mut composer = ComposerView::new(session, cx.focus_handle(), wall, cx);
                     // Beside the main pane's: "Start a post", its field "Write your post…".
                     composer.set_landmark(composer_words::START_POST, POST_COMPOSER);
                     composer.set_new_post(Some(post_of));
                     composer.open(Some((workspace, forum)), cx);
                     composer
                 });
-                let (gone, back) = (composer.downgrade(), composer.downgrade());
+                let gone = composer.downgrade();
+                // The newcomer's rules step in its place until they agree (G26).
+                let gated = cx.new(|cx| Gated::new(composer, writing, nav, (workspace, forum), cx));
+                let back = gated.downgrade();
                 PostViews {
-                    composer: AnyView::from(composer),
+                    composer: AnyView::from(gated),
                     // Its draft syncs now (the composer's own quit flush covers quitting).
                     leave: Rc::new(move |cx| {
                         let _ = gone.update(cx, |composer, cx| composer.open(None, cx));
                     }),
                     focus: Rc::new(move |window, cx| {
-                        let _ = back.update(cx, |composer, cx| composer.focus(window, cx));
+                        if let Some(gated) = back.upgrade() {
+                            Gated::focus_in(&gated, window, cx);
+                        }
                     }),
                 }
             };
@@ -90,7 +97,7 @@ impl Shell {
             // What the composer says goes to the panel: the post sent (the panel follows it
             // until the server has it), or the title refused (the Title field says why). Both
             // go together, so this lasts as they do.
-            if let Ok(composer) = panel.read(cx).composer().clone().downcast::<ComposerView>() {
+            if let Some(composer) = composer_of(panel.read(cx).composer(), cx) {
                 let told = panel.downgrade();
                 cx.subscribe_in(
                     &composer,

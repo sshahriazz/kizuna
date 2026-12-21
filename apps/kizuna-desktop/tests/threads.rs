@@ -13,7 +13,6 @@ mod threads_world;
 use gpui::TestAppContext;
 use kizuna_desktop::shell::Place;
 use kizuna_desktop::shell::names::DETAILS_VIEW;
-use kizuna_feature_composer::ComposerView;
 use kizuna_feature_messaging::names::{REPLIES_LIST_VIEW, REPLIES_VIEW};
 use kizuna_feature_threads::names::{INBOX_VIEW, PANEL_VIEW};
 use kizuna_session::{Command, Event, MessagingCommand, RenderCounts};
@@ -220,8 +219,9 @@ fn a_reply_goes_to_the_thread_and_to_its_channel_when_asked(cx: &mut TestAppCont
         .read_with(cx, |s, _| s.thread_panel().cloned())
         .expect("the thread shows");
     let composer = panel
-        .read_with(cx, |p, _| p.composer().clone())
-        .downcast::<ComposerView>()
+        .read_with(cx, |p, cx| {
+            kizuna_desktop::shell::composer_of(p.composer(), cx)
+        })
         .expect("S5's composer");
     assert_eq!(composer.read_with(cx, |c, _| c.channel()), Some(id("plan")));
     let replied = |also: bool| {

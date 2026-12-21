@@ -34,8 +34,10 @@ pub const MEMBER: &str = "Already a member";
 pub const INVITED: &str = "Invited already";
 /// Nobody matched. Not in docs/04 yet.
 pub const NOBODY: &str = "Nobody on this server matches.";
-/// Said once a search has waited `delay-pending` (G131, D14: the kit's usual line).
+/// Under the field while a search is on its way (G131).
 pub const SEARCHING: &str = "Searching…";
+/// The same once it has waited `delay-pending`, and said then (G131; owner answer D14).
+pub const STILL_LOOKING: &str = "Still looking…";
 /// "Send invites" with nobody chosen. Not in docs/04 yet.
 pub const CHOOSE_FIRST: &str = "Choose someone to invite first, or share the link.";
 /// Success (§12.1 "Invite sent").
@@ -74,6 +76,8 @@ pub enum Answered {
 pub struct InvitePeople {
     workspace: Option<WorkspaceId>,
     searching: Option<CommandId>,
+    /// The search on its way has waited `delay-pending`.
+    slow: bool,
     results: Vec<Found>,
     /// The last search found nobody.
     nobody: bool,
@@ -107,6 +111,7 @@ impl InvitePeople {
             })),
             Err(why) => {
                 self.searching = None;
+                self.slow = false;
                 self.results.clear();
                 if !short {
                     self.error = Some(Failure::invalid(why));
@@ -118,6 +123,7 @@ impl InvitePeople {
 
     /// The search went (or was refused).
     pub fn sent_search(&mut self, outcome: &Outcome) {
+        self.slow = false;
         match sent(outcome) {
             Ok(id) => self.searching = id,
             Err(failure) => self.error = Some(failure),
@@ -177,6 +183,7 @@ impl InvitePeople {
     ) -> Option<Answered> {
         if self.searching == Some(id) {
             self.searching = None;
+            self.slow = false;
             match result {
                 Ok(Reply::Identity(IdentityReply::People(people))) => {
                     self.results = people
@@ -254,6 +261,22 @@ impl InvitePeople {
     #[must_use]
     pub const fn is_searching(&self) -> bool {
         self.searching.is_some()
+    }
+
+    /// The search on its way has waited `delay-pending`: [`STILL_LOOKING`] is said.
+    pub fn went_slow(&mut self) {
+        self.slow = self.searching.is_some();
+    }
+
+    /// The line under the field while a search is on its way: [`SEARCHING`], then
+    /// [`STILL_LOOKING`] once it is slow.
+    #[must_use]
+    pub const fn search_status(&self) -> Option<&'static str> {
+        match (self.searching.is_some(), self.slow) {
+            (false, _) => None,
+            (true, false) => Some(SEARCHING),
+            (true, true) => Some(STILL_LOOKING),
+        }
     }
 
     /// The invites are on their way.

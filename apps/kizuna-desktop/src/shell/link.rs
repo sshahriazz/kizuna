@@ -1,6 +1,7 @@
 //! A workspace made or joined in this window landing focus on the sidebar's head (G134), and
 //! an invite link opened from outside the app while the main view shows (G78): settings or a
-//! workspace's settings close, the main pane opens the join screen at the link's code
+//! workspace's settings close, every dialog, menu and overlay open in the window closes (the
+//! kit's `dismiss_all`, so the join screen isn't left behind a modal), the main pane opens the join screen at the link's code
 //! ([`super::main_pane::MainPane::open_link`]), and keys go there once it has mounted.
 
 use gpui::{Context, Window};
@@ -18,6 +19,13 @@ impl Shell {
     /// Shows `link` in the join screen (Get started's while the person has no workspace, else
     /// Create a workspace's).
     pub fn open_link(&mut self, link: LinkOpened, window: &mut Window, cx: &mut Context<Self>) {
+        kizuna_ui_kit::overlay::dismiss_all(window, cx);
+        if self.panes.peek {
+            self.set_peek(false, cx);
+        }
+        if self.right.read(cx).placement().is_over() {
+            self.set_right_open(false, window, cx);
+        }
         if self.settings.view().is_some() {
             self.close_settings(window, cx);
         }

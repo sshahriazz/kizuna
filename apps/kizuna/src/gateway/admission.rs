@@ -19,6 +19,8 @@ const SESSION_CHECK_TIMEOUT: Duration = Duration::from_secs(3);
 pub struct Policy {
     pub min_client_version: semver::Version,
     pub release_url: String,
+    /// The scheme the apps register (an invite link's page opens them with it).
+    pub app_scheme: String,
 }
 
 impl Policy {
@@ -27,6 +29,7 @@ impl Policy {
         Self {
             min_client_version: clients.min_version.clone(),
             release_url: clients.release_url.clone(),
+            app_scheme: clients.app_scheme.clone(),
         }
     }
 }

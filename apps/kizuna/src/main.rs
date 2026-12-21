@@ -1200,5 +1200,7 @@ mod tests {
         assert_eq!(probes::all(&cfg).unwrap().len(), 9);
         assert_eq!(cfg.spicedb.endpoint, "http://spicedb:50051");
         assert_eq!(cfg.zitadel.issuer, "https://idm-dev.bitbound.app");
+        // It serves Kizuna Dev: invite pages open kizuna-dev:// links.
+        assert_eq!(cfg.clients.app_scheme, "kizuna-dev");
     }
 }

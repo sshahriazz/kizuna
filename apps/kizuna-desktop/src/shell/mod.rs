@@ -37,6 +37,7 @@ mod admin;
 mod banner;
 mod channels;
 mod forum;
+mod gated;
 mod header;
 mod inbox_place;
 mod joining;
@@ -82,6 +83,7 @@ use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::responsive::SizeClass;
 use kizuna_ui_kit::shell::{Pane, PaneFill, Side, arrange};
 
+pub use self::gated::{Gated, composer_of};
 pub use self::nav::{Nav, Place};
 use self::panes::Panes;
 use crate::main_view::MainEvent;
