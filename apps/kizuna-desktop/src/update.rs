@@ -21,7 +21,7 @@ use gpui::{
 };
 use kizuna_ui_kit::ActiveTheme as _;
 use kizuna_ui_kit::button::button;
-use kizuna_ui_kit::focus::window_keys;
+use kizuna_ui_kit::focus::window_root;
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::layout::{PageKind, page_body};
 use kizuna_ui_kit::status::{Placement, empty_state};
@@ -156,7 +156,7 @@ impl Render for UpdateScreen {
             None => required.action(quit),
         };
         let bg = cx.theme().colors.bg_app;
-        window_keys(div().id("update").size_full().bg(bg)).child(
+        window_root(div().id("update").size_full().bg(bg), cx).child(
             page_body("update-page")
                 .kind(PageKind::Onboarding)
                 .child(required),

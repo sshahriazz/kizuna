@@ -11,7 +11,7 @@ use gpui::{
 };
 use kizuna_session::{Prefs, Session, SessionEvent, SignedOutReason, StoredSession};
 use kizuna_ui_kit::ActiveTheme as _;
-use kizuna_ui_kit::focus::{on_open, window_keys};
+use kizuna_ui_kit::focus::{on_open, window_root};
 use kizuna_ui_kit::motion::Presence;
 use kizuna_ui_kit::motion::choreography;
 use kizuna_ui_kit::theme;
@@ -291,9 +291,12 @@ impl Render for AppView {
         let policy = choreography::screen(&cx.theme().motion).presence;
         let opacity = self.entrance.sample(true, &policy, window, cx).opacity();
         let bg = cx.theme().colors.bg_app;
-        window_keys(div().id("app").track_focus(&self.root).size_full().bg(bg))
-            .on_action(cx.listener(Self::sign_out))
-            .child(div().size_full().opacity(opacity).child(shown))
+        window_root(
+            div().id("app").track_focus(&self.root).size_full().bg(bg),
+            cx,
+        )
+        .on_action(cx.listener(Self::sign_out))
+        .child(div().size_full().opacity(opacity).child(shown))
     }
 }
 

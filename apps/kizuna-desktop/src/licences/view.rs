@@ -9,7 +9,7 @@ use gpui::{
 };
 use kizuna_ui_kit::ActiveTheme as _;
 use kizuna_ui_kit::card::well;
-use kizuna_ui_kit::focus::{on_open, window_keys};
+use kizuna_ui_kit::focus::{on_open, window_root};
 use kizuna_ui_kit::heading::{page_title, section_heading};
 use kizuna_ui_kit::layout::{PageKind, page_body};
 use kizuna_ui_kit::menu::{ListBoxState, list_box, option};
@@ -65,7 +65,7 @@ impl Render for LicencesView {
                 });
             });
         let bg = cx.theme().colors.bg_app;
-        window_keys(div().id("licences").size_full().bg(bg)).child(
+        window_root(div().id("licences").size_full().bg(bg), cx).child(
             page_body("licences-page")
                 .kind(PageKind::Settings)
                 .child(page_title("licences-title", super::TITLE).intro(self.model.summary()))
