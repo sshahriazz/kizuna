@@ -24,6 +24,10 @@ use support::{NOW_MS, activate, find, poke, snapshot};
 #[gpui::test]
 fn the_toolbar_shows_at_the_keyboards_place_and_under_the_pointer(cx: &mut TestAppContext) {
     let (view, _server, _session, cx) = focused_at(0, cx);
+    // Focus alone (a click into the list) lights nothing: the keyboard's place shows, with its
+    // toolbar, once the keyboard moves (docs/04 §9.6 "Keyboard place", §11.2).
+    assert!(!toolbar_shows(cx), "not before the keyboard moves");
+    cx.simulate_keystrokes("down");
     assert!(
         toolbar_shows(cx),
         "at the keyboard's place in the focused list"

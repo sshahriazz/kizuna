@@ -57,6 +57,8 @@ fn held(
 #[gpui::test]
 fn the_toolbars_tools_do_what_their_keys_do(cx: &mut TestAppContext) {
     let (view, server, session, cx) = focused_at(0, cx);
+    // The pointer rests on yours (focus alone shows no toolbar until the keyboard moves).
+    point_at(row_at(&view, 0, cx).center(), cx);
     click("tool-edit", cx);
     assert_eq!(composer_mode(&view, cx), Mode::Edit(id("m3")), "Edit");
     focus_list(&view, cx);
@@ -75,6 +77,7 @@ fn the_toolbars_tools_do_what_their_keys_do(cx: &mut TestAppContext) {
     cx.run_until_parked();
 
     focus_list(&view, cx);
+    point_at(row_at(&view, 0, cx).center(), cx);
     click("tool-react", cx);
     click("quick-1", cx);
     poke(&session, cx);
@@ -91,6 +94,7 @@ fn the_toolbars_tools_do_what_their_keys_do(cx: &mut TestAppContext) {
     // Aiko's has a thread: its tool opens it.
     focus_list(&view, cx);
     cx.simulate_keystrokes("up up");
+    point_at(row_at(&view, 2, cx).center(), cx);
     click("tool-thread", cx);
     let shell = shell(&view, cx);
     let shown = shell.read_with(cx, |s, cx| {

@@ -1,27 +1,23 @@
-//! The main pane's content. An open channel or DM shows its messages (S4: the channel screen, a
-//! cached region of its own); Direct messages, the DM list (S8, a cached region too); the Inbox,
-//! its notifications (S10, cached the same way, opening a notification where it happened);
-//! "Create a workspace", its page (S12, cached the same way, opening what it makes or joins);
-//! Threads, the threads inbox (S9, cached the same way); a forum, its grid of posts (S16, cached
-//! the same way); Browse channels and Saved, theirs (S14, cached the same way; what they open,
-//! the shell opens); Discover, public communities to join (S18, cached the same way, opening one
-//! joined). A thread summary pressed in a channel, a threads inbox card, a forum's
-//! post, or an Inbox notification in a thread asks the shell to show the thread in the right
-//! panel, and a forum's New post to start one there ([`PaneEvent`]). Any other place: who is signed in (or that this is the sample) over a line saying messages open
-//! here when a channel is open, or, for a place whose screen isn't built, what it will do
-//! (docs/04 §9.8); Sign out is the presence picker's (and the macOS app menu's). Over either: a note said once ("This device
-//! couldn't keep you signed in…") and a change the server refused (a preference's, as
-//! C17 says: Retry once any wait the server named is over, counting down until then; "Sign in"
-//! when the server took no session for it).
+//! The main pane's content, each screen a cached region of its own. An open channel or DM shows its
+//! messages (S4: the channel screen); Direct messages, the DM list (S8); the Inbox, its
+//! notifications (S10, opening a notification where it happened); "Create a workspace", its page
+//! (S12, opening what it makes or joins); Threads, the threads inbox (S9); a forum, its grid of
+//! posts (S16); Browse channels and Saved, theirs (S14; what they open, the shell opens); Discover,
+//! public communities to join (S18, opening one joined). A thread summary pressed in a channel, a
+//! threads inbox card, a forum's post, or an Inbox notification in a thread asks the shell to show
+//! the thread in the right panel, and a forum's New post to start one there ([`PaneEvent`]). Any
+//! other place: who is signed in (or that this is the sample) over a line saying messages open here
+//! when a channel is open, or, for a place whose screen isn't built, what it will do (docs/04
+//! §9.8); Sign out is the presence picker's (and the macOS app menu's). Over either: a note said
+//! once ("This device couldn't keep you signed in…") and a change the server refused (a
+//! preference's, as C17 says: Retry once any wait the server named is over, counting down until
+//! then; "Sign in" when the server took no session for it).
 //!
-//! A message's author name opens their profile popover (S11: the channel screen asks, the
-//! people host opens it).
-//!
-//! A jump to a message (S15: a search result opened) waits for its channel's screen, then hands
-//! the message to it: the screen shows it in context and marks it (`MainPane::jump`, in
-//! [`super::search`]).
-//!
-//! It redraws when the place or the account changes, never for the connection.
+//! A message's author name opens their profile popover (S11: the channel screen asks, the people
+//! host opens it). A jump to a message (S15: a search result opened) waits for its channel's
+//! screen, then hands the message to it: the screen shows it in context and marks it
+//! (`MainPane::jump`, in [`super::search`]). It redraws when the place or the account changes,
+//! never for the connection.
 
 use std::rc::Rc;
 
