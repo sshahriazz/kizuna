@@ -147,8 +147,9 @@ impl ChannelScreen {
     }
 
     /// After a refresh: the held row gone, or left without actions (deleted, now a tombstone),
-    /// lets go (its toolbar has gone from under the pointer, and nothing would say so).
+    /// lets go (a thread's root too) (its toolbar has gone from under the pointer, and nothing would say so).
     pub(crate) fn check_hold(&mut self, cx: &mut Context<Self>) {
+        self.check_root_hold(cx);
         let Some(key) = self.held else {
             return;
         };

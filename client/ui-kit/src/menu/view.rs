@@ -54,6 +54,9 @@ pub struct Menu {
     pub(super) place: Place,
     /// A submenu: it fades only, and sits within its parent's layer.
     pub(super) nested: bool,
+    /// A context menu (opened at the pointer, or on a row from the keyboard): it may stand as
+    /// tall as the window allows before its rows scroll, not `layout-menu-max-height`.
+    pub(super) context: bool,
     pub(super) shown: Shown,
     pub(super) container: FocusHandle,
     /// The open submenu, if any.
@@ -91,6 +94,7 @@ impl Menu {
     /// A menu of `entries`, named `label` for screen readers ("Channel actions"), at `place`
     /// ([`super::below`], [`super::at_pointer`]). Opened from the keyboard, its first item is
     /// highlighted at once; opened by the pointer, nothing is until the pointer or a key moves.
+    /// Placed [`super::at_pointer`], it is a context menu ([`Menu::context`]).
     pub fn new(
         label: impl Into<SharedString>,
         entries: impl IntoIterator<Item = MenuEntry>,
@@ -151,6 +155,7 @@ impl Menu {
             }),
             place,
             nested,
+            context: !nested && super::is_at_point(place),
             shown: Shown::new(),
             submenu: Slot::new(&container),
             container,
@@ -179,6 +184,7 @@ impl Menu {
             },
             place,
             nested: false,
+            context: false,
             shown: Shown::new(),
             submenu: Slot::new(&container),
             container,
@@ -193,6 +199,16 @@ impl Menu {
             let last = items.list.len().saturating_sub(1);
             items.list.select(last);
         }
+        self
+    }
+
+    /// A context menu opened on a row from the keyboard (Shift+F10, the Menu key) and placed
+    /// [`super::below`] it: like one opened at the pointer, it may stand as tall as the window
+    /// allows before its rows scroll. Dropdowns and selects stay within
+    /// `layout-menu-max-height`.
+    #[must_use]
+    pub fn context(mut self) -> Self {
+        self.context = !self.nested;
         self
     }
 

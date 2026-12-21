@@ -280,7 +280,7 @@ impl BrowseScreen {
         self.menu.open(
             Kind::Menu,
             |s: &mut Self| &mut s.menu,
-            move |window, cx| Menu::new(name, entries, place, window, cx),
+            move |window, cx| Menu::new(name, entries, place, window, cx).context(),
             window,
             cx,
         );

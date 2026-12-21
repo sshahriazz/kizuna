@@ -387,6 +387,11 @@ impl Menu {
             rows.push(el.into_any_element());
         }
         let scroll = items.scroll.clone();
+        let max_height = if self.context {
+            panel::context_rows_height(window.viewport_size().height, &theme)
+        } else {
+            panel::rows_height(&theme)
+        };
         div()
             .key_context(KEYS)
             .flex()
@@ -399,12 +404,7 @@ impl Menu {
             .on_action(cx.listener(|m, _: &CloseSubmenu, w, cx| m.close_as_submenu(w, cx)))
             .on_key_down(cx.listener(Self::typed))
             .on_mouse_move(cx.listener(Self::pointer_moved))
-            .child(panel::rows(
-                "rows",
-                rows,
-                panel::rows_height(&theme),
-                &scroll,
-            ))
+            .child(panel::rows("rows", rows, max_height, &scroll))
             .children(self.submenu.render())
             .into_any_element()
     }

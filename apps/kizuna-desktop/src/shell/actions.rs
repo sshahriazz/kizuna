@@ -178,7 +178,6 @@ impl Shell {
         if !shown {
             let (session, close) = (self.session.clone(), self.details_entry.clone());
             let (people, handle) = (self.people.clone(), window.window_handle());
-            let main = self.composer.downgrade();
             // The replies are the message list's screen on the thread's channel, and the
             // composer S5's on it (features don't depend on each other: the app puts them
             // together).
@@ -200,7 +199,7 @@ impl Shell {
                 // Its rows' Reply, Edit and Esc ask this composer (batch 1a).
                 super::message_asks::wire_replies(
                     &replies,
-                    (&composer, main.clone()),
+                    &composer,
                     (&people, thread.workspace),
                     handle,
                     cx,

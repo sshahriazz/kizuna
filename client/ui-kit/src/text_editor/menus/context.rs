@@ -125,7 +125,7 @@ impl TextEditor {
         self.menus.menu.open(
             Kind::Menu,
             |t: &mut Self| &mut t.menus.menu,
-            move |window, cx| Menu::new(label, entries, place, window, cx),
+            move |window, cx| Menu::new(label, entries, place, window, cx).context(),
             window,
             cx,
         );

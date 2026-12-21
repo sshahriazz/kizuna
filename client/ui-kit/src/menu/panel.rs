@@ -2,7 +2,8 @@
 //! `bg-overlay`, the level-3 edge (`border-edge`, `border-strong` in high contrast) at
 //! `line-edge`, `radius-lg`, `shadow-3`, padded `space-2`; `layout-menu-min-width` to
 //! `layout-menu-max-width` wide (a list `layout-menu-list-width`, and never narrower than its
-//! select); up to `layout-menu-max-height` tall, then its rows scroll. The separator is a
+//! select); up to `layout-menu-max-height` tall, then its rows scroll (a context menu up to the
+//! window's height less `overlay-window-margin` above and below). The separator is a
 //! `line-divider` rule in `border-subtle` with `space-1` above and below; a group heading is
 //! `caption` in `text-muted`, inset `space-row-x`; a list with nothing matching says so in
 //! `label` `text-muted`, a row's height.
@@ -47,6 +48,18 @@ pub(crate) fn surface(content: impl IntoElement, width: Width, theme: &Theme) ->
 /// The tallest a menu's rows stand before they scroll: the menu's height less its padding.
 pub(crate) fn rows_height(theme: &Theme) -> Pixels {
     theme.layout.menu_max_height - theme.space.s2 * 2.
+}
+
+/// The tallest a context menu's rows stand (one opened at the pointer, or on a row by Shift+F10
+/// or the Menu key) in a window `window_height` tall: the window less `overlay-window-margin`
+/// above and below, the menu's padding and its edge, so a long menu of actions shows whole
+/// wherever there is room; at least one row.
+pub(crate) fn context_rows_height(window_height: Pixels, theme: &Theme) -> Pixels {
+    let room = window_height
+        - theme.layout.overlay_window_margin * 2.
+        - theme.space.s2 * 2.
+        - theme.line.edge * 2.;
+    room.max(theme.size.row_menu)
 }
 
 /// `rows`, scrolling through `scroll` once they are taller than `max_height`; the wheel stays

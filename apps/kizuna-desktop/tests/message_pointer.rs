@@ -19,7 +19,7 @@ use message_world::{
     screen, toolbar_shows,
 };
 use support::world::{id, shell};
-use support::{NOW_MS, activate, find, poke, snapshot};
+use support::{NOW_MS, find, poke, snapshot};
 
 /// Right-clicks at `at`.
 fn right_click(at: gpui::Point<gpui::Pixels>, cx: &mut VisualTestContext) {
@@ -127,11 +127,16 @@ fn right_click_opens_the_actions_where_save_copy_and_profile_work(cx: &mut TestA
     let copied = cx.read_from_clipboard().and_then(|c| c.text());
     assert_eq!(copied.as_deref(), Some("Who reviews them?"), "Copy text");
 
-    // Low in the menu (it scrolls there in this window): found by its first letter.
+    // A context menu stands as tall as the window allows: nothing below the fold, View
+    // profile clicked where it shows.
     right_click(mateo, cx);
-    cx.simulate_keystrokes("v");
-    activate(cx, "enter");
-    support::wait(std::time::Duration::from_millis(500), cx);
+    let panel = cx.debug_bounds("menu-panel").expect("the menu shows");
+    let delete = cx.debug_bounds("message-delete").expect("Delete shows");
+    assert!(
+        delete.bottom() <= panel.bottom(),
+        "the whole menu shows: {delete:?} in {panel:?}"
+    );
+    click("message-profile", cx);
     let people = shell(&view, cx).read_with(cx, |s, _| s.people().clone());
     assert!(
         people.read_with(cx, |p, _| p.card().is_some()),

@@ -12,7 +12,7 @@ use gpui::{Context, SharedString, Task, Window};
 use kizuna_client_view::Refresh;
 use kizuna_client_view::Window as ListWindow;
 use kizuna_client_view::channel::{ChannelRow, ListEdit, ListUpdate, RowKey};
-use kizuna_session::{Intent, Observed, Page, ReadStateIntent, Topic, observe_topic};
+use kizuna_session::{Intent, Observed, Page, ReadStateIntent, Status, Topic, observe_topic};
 use kizuna_ui_kit::ActiveTheme as _;
 use kizuna_ui_kit::list_item::Offer;
 use kizuna_ui_kit::motion::choreography;
@@ -54,6 +54,12 @@ impl ChannelScreen {
             Topic::Connection,
             cx,
             |screen: &mut Self, _, cx| {
+                let up = matches!(
+                    screen.session.read(cx).engine().status(),
+                    Status::Connected { .. }
+                );
+                // Back after dropping: who reacted may be asked again where it failed.
+                screen.tips.borrow_mut().connection(up);
                 let me = screen.session.read(cx).engine().me();
                 if me != screen.me {
                     screen.me = me;

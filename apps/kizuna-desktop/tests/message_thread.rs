@@ -1,7 +1,7 @@
 //! A message's actions in a thread (batch 1a; docs/04 §9.6, §9.9, §11.2), headless: a reply's
 //! Reply and Edit go to the thread's composer, as Esc does; the thread's root has the row's
-//! toolbar, menu and keys as v1's did, its Reply going to the thread's composer and its Edit
-//! (yours, in the main pane's channel) to the main composer.
+//! toolbar, menu and keys as v1's did, its Reply and its Edit (yours, in the thread's channel)
+//! going to the thread's composer, as in v1's thread pane.
 
 #![allow(clippy::unwrap_used)]
 
@@ -134,7 +134,7 @@ fn the_root_has_the_toolbar_menu_and_keys(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn editing_your_root_goes_to_the_main_composer(cx: &mut TestAppContext) {
+fn editing_your_root_goes_to_the_threads_composer(cx: &mut TestAppContext) {
     // A thread started on yours.
     let (view, server, session, cx) = focused_at(0, cx);
     cx.simulate_keystrokes("t");
@@ -190,10 +190,28 @@ fn editing_your_root_goes_to_the_main_composer(cx: &mut TestAppContext) {
         .unwrap();
     focus_root(&replies, cx);
     cx.simulate_keystrokes("e");
+    cx.run_until_parked();
     assert_eq!(
-        composer_mode(&view, cx),
+        thread_mode(&view, cx),
         Mode::Edit(id("m3")),
-        "the main composer"
+        "the thread's composer"
     );
+    assert_eq!(composer_mode(&view, cx), Mode::Write, "not the main one");
+    let thread = thread_composer(&view, cx);
+    assert!(in_composer(&thread, cx), "focused");
+    // Saved, the edit goes to the root's channel, not the thread's.
+    cx.simulate_input(" again");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    let edit = server
+        .sent(|c| matches!(c, Command::Messaging(MessagingCommand::EditMessage { .. })))
+        .and_then(|asked| server.command(asked));
+    let Some(Command::Messaging(MessagingCommand::EditMessage {
+        channel, message, ..
+    })) = edit
+    else {
+        panic!("the edit went")
+    };
+    assert_eq!((channel, message), (id("general"), id("m3")));
     assert_eq!(thread_mode(&view, cx), Mode::Write);
 }

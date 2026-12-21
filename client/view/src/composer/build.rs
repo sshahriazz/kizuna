@@ -44,11 +44,11 @@ fn channel<'e>(engine: &'e Engine, args: &ComposerArgs) -> Option<&'e Channel> {
 ///
 /// [`Topic::Messages`]: kizuna_client_engine::Topic::Messages
 fn message<'e>(engine: &'e Engine, args: &ComposerArgs, id: MessageId) -> Option<&'e ChatMessage> {
-    engine
-        .messages()
-        .get(args.channel)
-        .iter()
-        .find(|m| m.id == id)
+    let channel = match args.mode {
+        Mode::Edit(_) => args.edit_in.unwrap_or(args.channel),
+        _ => args.channel,
+    };
+    engine.messages().get(channel).iter().find(|m| m.id == id)
 }
 
 /// A message that has words to reply to or change: not deleted, not a

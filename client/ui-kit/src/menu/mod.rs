@@ -115,8 +115,14 @@ pub const fn after(row: Bounds<Pixels>) -> Place {
     }
 }
 
-/// A context menu's place: under the pointer where it was pressed.
+/// A context menu's place: under the pointer where it was pressed. A menu placed here is a
+/// context menu ([`Menu::context`]): it may stand as tall as the window allows.
 #[must_use]
 pub fn at_pointer(position: Point<Pixels>) -> Place {
     below(Bounds::new(position, size(Pixels::ZERO, Pixels::ZERO)))
+}
+
+/// Whether `place` is a point ([`at_pointer`]) rather than a control.
+fn is_at_point(place: Place) -> bool {
+    matches!(place, Place::Attached { trigger, .. } if trigger.size.width == Pixels::ZERO && trigger.size.height == Pixels::ZERO)
 }

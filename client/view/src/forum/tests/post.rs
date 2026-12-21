@@ -184,6 +184,7 @@ fn the_composer_asks_for_a_post_in_a_forum_and_a_reply_in_one() {
         workspace: Some(ws()),
         channel: ideas(),
         mode: composer::Mode::Write,
+        edit_in: None,
         now: Moment::ZERO,
     };
     assert_eq!(

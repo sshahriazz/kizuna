@@ -75,6 +75,26 @@ fn edit_mode_says_so_and_saves() {
 }
 
 #[test]
+fn a_threads_composer_edits_its_root_in_the_roots_channel() {
+    // The composer is on the thread's own channel; the root (yours) is in #general.
+    let mut desk = Desk::new(vec![msg(1, ada(), "mine")]);
+    desk.args.channel = crate::tests::id("thread");
+    desk.args.mode = Mode::Edit(mid(1));
+    assert!(desk.model().mode_gone, "not in the thread's channel");
+
+    desk.args.edit_in = Some(general());
+    let model = desk.model();
+    assert!(!model.mode_gone, "{model:?}");
+    assert_eq!(
+        model.context.as_ref().map(ContextBar::label),
+        Some("Editing message")
+    );
+    let topics = super::super::ComposerModel::topics(&desk.engine, &desk.args);
+    assert!(topics.contains(&Topic::Messages(general())), "the root's");
+    assert!(topics.contains(&Topic::Messages(crate::tests::id("thread"))));
+}
+
+#[test]
 fn a_mode_whose_message_is_gone_says_so() {
     let mut desk = Desk::new(vec![msg(1, ada(), "mine")]);
     desk.args.mode = Mode::Edit(mid(9));

@@ -71,7 +71,7 @@ impl ComposerView {
                 self.stop_editing(cx);
                 return;
             }
-            let intent = wire::edit(args.channel, message, &text);
+            let intent = wire::edit(args.edit_in.unwrap_or(args.channel), message, &text);
             match self.intent(intent, cx) {
                 Outcome::Refused(why) => self.refuse(why.message().to_owned(), cx),
                 _ => self.stop_editing(cx),
@@ -150,14 +150,27 @@ impl ComposerView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        self.edit_in(None, message, window, cx)
+    }
+
+    /// Edits `message` of yours in `channel` (`None`: this composer's own), as [`Self::edit`]:
+    /// a thread's composer edits its root, which is in the thread's channel.
+    pub fn edit_in(
+        &mut self,
+        channel: Option<ChannelId>,
+        message: MessageId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let Some(args) = self.args() else {
             return false;
         };
+        let edit_in = channel.filter(|c| *c != args.channel);
         let text = {
             let engine = self.session.read(cx).engine();
             let body = engine
                 .messages()
-                .get(args.channel)
+                .get(edit_in.unwrap_or(args.channel))
                 .iter()
                 .find(|m| m.id == message)
                 .and_then(|m| match &m.kind {
@@ -181,7 +194,7 @@ impl ComposerView {
             self.set_aside(&text, cx);
         }
         self.book.edit_from = Some(text);
-        self.set_mode(Mode::Edit(message), cx);
+        self.set_mode_in(Mode::Edit(message), edit_in, cx);
         self.focus(window, cx);
         true
     }

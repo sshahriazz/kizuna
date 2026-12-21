@@ -66,6 +66,9 @@ pub struct ComposerArgs {
     pub workspace: Option<WorkspaceId>,
     pub channel: ChannelId,
     pub mode: Mode,
+    /// In edit mode, the channel of the message edited when it isn't this one: a thread's root,
+    /// edited in the thread's composer, is in the thread's channel.
+    pub edit_in: Option<ChannelId>,
     /// The moment slow mode counts down from.
     pub now: Moment,
 }
@@ -217,6 +220,7 @@ impl ViewModel for ComposerModel {
             Topic::Messages(args.channel),
             Topic::Uploads,
         ];
+        topics.extend(args.edit_in.map(Topic::Messages));
         topics.extend(args.workspace.map(Topic::Channels));
         // The placeholder: a thread's, or a DM's people (S8, S9); a forum
         // post's thread, its forum's (S16).

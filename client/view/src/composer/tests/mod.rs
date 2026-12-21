@@ -157,6 +157,7 @@ impl Desk {
                 workspace: Some(ws()),
                 channel: general(),
                 mode: Mode::Write,
+                edit_in: None,
                 now: Moment::ZERO,
             },
             tick: 0,

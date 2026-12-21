@@ -263,6 +263,7 @@ impl ComposerView {
             workspace,
             channel,
             mode: Mode::Write,
+            edit_in: None,
             now,
         };
         match self.model.as_mut() {
@@ -290,13 +291,26 @@ impl ComposerView {
 
     /// Changes what it is doing (the model's mode), rebuilt at once.
     pub(crate) fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
+        self.set_mode_in(mode, None, cx);
+    }
+
+    /// Changes what it is doing; an edit of a message in channel `edit_in`, not this one (a
+    /// thread's root).
+    pub(crate) fn set_mode_in(
+        &mut self,
+        mode: Mode,
+        edit_in: Option<ChannelId>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(mut args) = self.args() else {
             return;
         };
-        if args.mode == mode {
+        let edit_in = edit_in.filter(|_| matches!(mode, Mode::Edit(_)));
+        if args.mode == mode && args.edit_in == edit_in {
             return;
         }
         args.mode = mode;
+        args.edit_in = edit_in;
         if let Some(model) = self.model.as_mut() {
             model.set_args(args, feed, cx);
         }

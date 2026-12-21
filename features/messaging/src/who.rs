@@ -7,7 +7,8 @@
 //! fetched, and the sentences made again as they come (each refresh).
 //!
 //! A fetch that failed isn't sent again for that message, emoji and count (the chip keeps
-//! saying how many); a new count asks again.
+//! saying how many); a new count asks again, and so does every chip once the connection is back
+//! after dropping (what failed may have failed for want of it).
 //!
 //! The rows read the sentences as they draw ([`Tips`], shared with [`crate::rows::Acts`]); a row
 //! whose sentences changed is drawn again.
@@ -45,6 +46,8 @@ pub struct Tips {
     pub entering: Option<RowKey>,
     /// The row whose menu is open: it keeps its toolbar meanwhile.
     pub menu: Option<RowKey>,
+    /// The connection is down (since it was last seen up).
+    down: bool,
 }
 
 impl Tips {
@@ -52,6 +55,15 @@ impl Tips {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.known.is_empty() && self.failed.is_empty()
+    }
+
+    /// The connection is `up` now, or not: back up after dropping, the fetches that failed may
+    /// be asked again.
+    pub fn connection(&mut self, up: bool) {
+        if up && self.down {
+            self.failed.clear();
+        }
+        self.down = !up;
     }
 
     /// The tooltip and description last made for `emoji` on `message`, whatever the count

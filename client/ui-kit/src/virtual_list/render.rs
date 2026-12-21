@@ -255,7 +255,7 @@ impl Render for VirtualList {
             self.active = self.newest_on_screen();
         }
         let away = self.is_away();
-        // A held row that moved or wasn't drawn is no longer under the part holding it.
+        // A held row not drawn took the part holding it with it.
         self.check_held();
         self.drawn.borrow_mut().clear();
 

@@ -11,14 +11,14 @@
 mod message_world;
 mod support;
 
-use gpui::{Focusable as _, TestAppContext};
-use kizuna_client_core::backend::{Reactors, Thread};
+use gpui::{Focusable as _, TestAppContext, VisualTestContext};
+use kizuna_client_core::backend::{ApiError, BackendError, ErrorCode, Reactors, Status, Thread};
 use kizuna_client_view::composer::Mode;
 use kizuna_session::{
     Command, ConversationCommand, ConversationReply, Event, MessagingCommand, MessagingReply, Reply,
 };
 use message_world::{ada, composer_mode, focused_at, screen, toolbar_shows};
-use support::world::{id, shell};
+use support::world::{connected, id, shell};
 use support::{NOW_MS, activate, find, poke, snapshot};
 
 #[gpui::test]
@@ -280,4 +280,36 @@ fn a_chip_asks_who_reacted_once_and_names_them(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("left");
     poke(&session, cx);
     assert_eq!(server.all_sent(asking).len(), 1, "asked once");
+}
+
+#[gpui::test]
+fn who_reacted_that_failed_is_asked_again_once_the_connection_is_back(cx: &mut TestAppContext) {
+    let (_view, server, session, cx) = focused_at(2, cx);
+    let asking = |c: &Command| matches!(c, Command::Messaging(MessagingCommand::FetchReactions(_)));
+    let chip = |cx: &mut VisualTestContext| {
+        cx.simulate_keystrokes("right");
+        cx.run_until_parked();
+        poke(&session, cx);
+        cx.simulate_keystrokes("left");
+        poke(&session, cx);
+    };
+    chip(cx);
+    let asked = server.sent(asking).expect("who reacted is asked");
+    let error = ApiError::new(ErrorCode::Conflict, "The server couldn't take it.");
+    server.say(Event::Reply(asked, Err(BackendError::Api(error))));
+    poke(&session, cx);
+    chip(cx);
+    assert_eq!(
+        server.all_sent(asking).len(),
+        1,
+        "a failed fetch isn't sent again"
+    );
+
+    // The connection drops and comes back: it is asked again.
+    server.say(Event::Status(Status::Offline));
+    poke(&session, cx);
+    server.say(Event::Status(connected(10)));
+    poke(&session, cx);
+    chip(cx);
+    assert_eq!(server.all_sent(asking).len(), 2, "asked again once back");
 }

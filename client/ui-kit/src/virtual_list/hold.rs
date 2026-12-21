@@ -5,20 +5,21 @@
 //! The hold is known by the caller's key for the row and follows the row through edits
 //! (splices, prepends, rows taken out). It goes when the part is left
 //! ([`VirtualList::release_hover`], its own key only), when the row is replaced, deleted or
-//! everything is reset, and as the list draws when the row wasn't drawn last frame or was drawn
-//! somewhere else (scrolled, or moved by a row above changing): the part has moved out from
-//! under the pointer, and nothing would ever say it was left.
+//! everything is reset, and as the list draws when the row wasn't drawn last frame: its part
+//! went with it, and nothing would ever say it was left. A held row that only moves (a scroll
+//! glide, a row above growing, a new message below) keeps its hold: the part moves with it, and
+//! GPUI's paint-time hover check reports the leave if the pointer is no longer on it. Dropping
+//! the hold there would blink the part for a frame.
 
-use gpui::{Context, Pixels};
+use gpui::Context;
 
 use super::VirtualList;
 
-/// The row held, by the caller's key, at its loaded index, where its top was drawn.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// The row held, by the caller's key, at its loaded index.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Held {
     pub key: u64,
     pub ix: usize,
-    pub top: Pixels,
 }
 
 impl VirtualList {
@@ -28,14 +29,10 @@ impl VirtualList {
         let Some(ix) = self.loaded_ix(position) else {
             return;
         };
-        let Some(drawn) = self.drawn.borrow().get(ix) else {
+        if !self.drawn.borrow().contains(ix) {
             return;
-        };
-        let held = Held {
-            key,
-            ix,
-            top: drawn.bounds.top(),
-        };
+        }
+        let held = Held { key, ix };
         if self.held != Some(held) {
             self.held = Some(held);
             cx.notify();
@@ -61,13 +58,12 @@ impl VirtualList {
         self.held.map(|h| self.first + h.ix)
     }
 
-    /// Drops the hold if its row wasn't drawn last frame, or was drawn somewhere else.
+    /// Drops the hold if its row wasn't drawn last frame.
     pub(super) fn check_held(&mut self) {
         let Some(held) = self.held else {
             return;
         };
-        let drawn = self.drawn.borrow().get(held.ix);
-        if drawn.is_none_or(|d| d.bounds.top() != held.top) {
+        if !self.drawn.borrow().contains(held.ix) {
             self.held = None;
         }
     }

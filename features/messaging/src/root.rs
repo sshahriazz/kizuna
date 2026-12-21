@@ -4,8 +4,9 @@
 //! thread: threads don't nest). Right-click, Enter, Shift+F10 or the Menu key open its actions,
 //! and R, E, +, →, P and Delete do what they do in the list, for its own channel (where you
 //! may post there, pin there, manage messages there). Reply goes to the thread's composer (a
-//! reply in the thread answers the root); Edit goes to the main pane's composer, where its
-//! channel is; Esc goes back to the thread's composer where you may post.
+//! reply in the thread answers the root); Edit goes there too, as in v1's thread pane (the app
+//! has it edit the root in the root's channel); Esc goes back to the thread's composer where you
+//! may post.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -179,5 +180,19 @@ impl ChannelScreen {
             cx.notify();
         }
         true
+    }
+
+    /// After a refresh: the root gone or left without actions (deleted, now a tombstone) lets
+    /// go of its toolbar's hold (the toolbar went from under the pointer, and nothing would say
+    /// so), as a list row does.
+    pub(crate) fn check_root_hold(&mut self, cx: &mut Context<Self>) {
+        let keeps = self.root_row().is_some_and(|m| m.actions && m.id.is_some());
+        if !keeps
+            && let Some(r) = self.replies.as_mut()
+            && r.place.held
+        {
+            r.place.held = false;
+            cx.notify();
+        }
     }
 }
