@@ -266,6 +266,62 @@ fn the_pointer_opens_hovers_into_a_submenu_chooses_and_closes(cx: &mut TestAppCo
 }
 
 #[gpui::test]
+fn nothing_behind_an_open_menu_is_hovered_while_the_pointer_is_on_it(cx: &mut TestAppContext) {
+    let t = open(cx, true);
+    click(t.cx, "actions");
+    let panel = t.cx.debug_bounds(MENU).expect("the menu is drawn");
+    let behind = t.cx.debug_bounds("after").expect("the button is drawn");
+    // A point on the menu that the button behind it also covers.
+    let at = point(
+        (panel.left().max(behind.left()) + panel.right().min(behind.right())) / 2.,
+        (panel.top().max(behind.top()) + panel.bottom().min(behind.bottom())) / 2.,
+    );
+    assert!(
+        panel.contains(&at) && behind.contains(&at),
+        "the menu {panel:?} covers the button {behind:?}"
+    );
+    t.chosen.borrow_mut().clear();
+    for dx in [0., 2., 4.] {
+        t.cx.simulate_mouse_move(point(at.x + px(dx), at.y), None, Modifiers::none());
+        t.cx.run_until_parked();
+    }
+    assert!(drawn(t.cx, MENU), "still open");
+    assert!(
+        !t.chosen.borrow().iter().any(|c| c == "after hovered"),
+        "the button behind the menu took the hover: {:?}",
+        t.chosen.borrow()
+    );
+}
+
+#[gpui::test]
+fn nothing_behind_a_menu_is_hovered_while_it_enters_or_after(cx: &mut TestAppContext) {
+    let t = open(cx, false);
+    click(t.cx, "actions");
+    frame(t.cx, 16);
+    let panel = t.cx.debug_bounds(MENU).expect("the menu is drawn");
+    let behind = t.cx.debug_bounds("after").expect("the button is drawn");
+    let at = point(
+        (panel.left().max(behind.left()) + panel.right().min(behind.right())) / 2.,
+        (panel.top().max(behind.top()) + panel.bottom().min(behind.bottom())) / 2.,
+    );
+    t.chosen.borrow_mut().clear();
+    for step in 0u8..30 {
+        t.cx.simulate_mouse_move(
+            point(at.x + px(f32::from(step % 3)), at.y),
+            None,
+            Modifiers::none(),
+        );
+        frame(t.cx, 16);
+    }
+    assert!(drawn(t.cx, MENU), "still open");
+    assert!(
+        !t.chosen.borrow().iter().any(|c| c == "after hovered"),
+        "the button behind the menu took the hover: {:?}",
+        t.chosen.borrow()
+    );
+}
+
+#[gpui::test]
 fn a_select_is_heard_with_its_value_and_chosen_by_keyboard(cx: &mut TestAppContext) {
     let mut t = open(cx, true);
     let combo = heard(t.cx, "ComboBox", "Sort: Newest first").expect("named Label: value");

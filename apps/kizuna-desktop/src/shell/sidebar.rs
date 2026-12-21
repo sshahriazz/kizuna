@@ -17,7 +17,7 @@
 
 use gpui::{
     AppContext as _, Context, Entity, FocusHandle, MouseButton, MouseDownEvent, StyleRefinement,
-    Subscription,
+    Subscription, px,
 };
 use kizuna_client_view::channel_list::ChannelListRow;
 use kizuna_client_view::dms::{DmListArgs, DmListModel};
@@ -434,11 +434,22 @@ impl Render for Sidebar {
                     .child(scroll_area("sidebar-scroll").child(list.child(tree).children(dm_note))),
             )
             .children(self.account.is_some().then(|| {
-                a11y::cached(
-                    self.strip.clone(),
-                    StyleRefinement::default().flex_none().w_full(),
-                    window,
-                )
+                // A cached view is laid out from its style alone: at the height the strip
+                // measured, drawn uncached until it has one.
+                let height = self.strip.read(cx).height();
+                if height > px(0.) {
+                    a11y::cached(
+                        self.strip.clone(),
+                        StyleRefinement::default().flex_none().w_full().h(height),
+                        window,
+                    )
+                } else {
+                    div()
+                        .flex_none()
+                        .w_full()
+                        .child(self.strip.clone())
+                        .into_any_element()
+                }
             }))
             .children(self.menu.render())
     }

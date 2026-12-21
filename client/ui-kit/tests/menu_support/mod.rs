@@ -147,7 +147,18 @@ impl Render for Bench {
                     .child(self.bounds.track()),
             )
             .child(div().w(theme.layout.menu_list_width).child(sort))
-            .child(button("after", "After").focusable(&self.after))
+            .child({
+                // Records the pointer coming onto and leaving it, so a test can see whether
+                // what is behind an open menu thinks it is hovered.
+                let chosen = Rc::clone(&self.chosen);
+                div()
+                    .id("after-zone")
+                    .on_hover(move |on, _, _| {
+                        let what = if *on { "after hovered" } else { "after left" };
+                        chosen.borrow_mut().push(what.to_owned());
+                    })
+                    .child(button("after", "After").focusable(&self.after))
+            })
             .child(
                 div()
                     .relative()

@@ -1,5 +1,5 @@
 //! People, live (S11), headless: the account strip shows your presence only while connected
-//! (F-S2 (8)) and redraws alone for it; the presence picker opens from the keyboard and sets
+//! (F-S2 (8)), keeps its height with no screen reader on, and redraws alone for it; the presence picker opens from the keyboard and sets
 //! your presence; a message author's name opens their profile popover, which Esc closes; the
 //! full profile and the member list open in the right panel with focus on their close
 //! buttons, the member list walked with the arrows and Enter opening a profile; the status
@@ -45,6 +45,29 @@ fn your_avatar_shows_your_presence_only_while_connected(cx: &mut TestAppContext)
         shows(&tree, "Button", "You: Ada, offline"),
         "offline while the app isn't connected:\n{}",
         tree.root.outline()
+    );
+}
+
+#[gpui::test]
+fn the_strip_has_its_height_with_no_screen_reader_on(cx: &mut TestAppContext) {
+    // A cached view is laid out from its style alone; with no screen reader on the sidebar
+    // caches the strip, which once got no height and so never showed (2026-12-21).
+    let (_view, server, session, cx) = shell_window(cx);
+    say_presence(&server, &session, ada(), PresenceState::Online, cx);
+    for _ in 0..3 {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    }
+    let strip = cx.debug_bounds("account-strip").expect("the strip drew");
+    let window = cx.update(|window, _| window.viewport_size());
+    assert!(
+        strip.size.height > px(30.) && strip.size.width > px(180.),
+        "the strip spans the sidebar: {strip:?}"
+    );
+    // Laid out with no room, it drew below the window's bottom edge.
+    assert!(
+        strip.bottom() <= window.height,
+        "the strip {strip:?} is inside the window ({window:?})"
     );
 }
 

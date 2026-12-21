@@ -7,17 +7,20 @@
 //! presence (offline while the app isn't connected) and wakes when your status clears or do
 //! not disturb ends.
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
     App, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, SharedString, Styled as _, Task, Window, div,
+    Pixels, Render, SharedString, Styled as _, Task, Window, div, px,
 };
 use kizuna_client_core::backend::{CustomStatus, PersonId, PresenceChange, PresenceState};
 use kizuna_client_engine::IdentityIntent;
 use kizuna_client_view::people::times::tomorrow;
 use kizuna_client_view::people::{AccountArgs, AccountModel, Chosen, words as w};
 use kizuna_session::{Feed, Intent, Session, rendered};
+use kizuna_ui_kit::a11y;
 use kizuna_ui_kit::avatar::{AvatarSize, Ground, Person, Presence, avatar_button};
 use kizuna_ui_kit::button::Popup;
 use kizuna_ui_kit::icon::Icon;
@@ -47,6 +50,10 @@ pub struct AccountStrip {
     menu: Slot<Menu>,
     /// Whose presence is watched (you, once known).
     watching: Option<PersonId>,
+    /// How tall it drew last, measured as it draws: the sidebar keeps it a cached region of
+    /// this height (a cached view is laid out from its style alone, so without a height it
+    /// would get none).
+    height: Rc<Cell<Pixels>>,
     _wake: Task<()>,
 }
 
@@ -70,10 +77,18 @@ impl AccountStrip {
             button,
             at: TriggerBounds::new(),
             watching: None,
+            height: Rc::new(Cell::new(px(0.))),
             _wake: wake(cx),
         };
         strip.watch(cx);
         strip
+    }
+
+    /// How tall it drew last (zero before it first drew): the host keeps it a cached region
+    /// of this height.
+    #[must_use]
+    pub fn height(&self) -> Pixels {
+        self.height.get()
     }
 
     /// The model as last built (tests).
@@ -349,6 +364,9 @@ impl Render for AccountStrip {
         let (c, s) = (&theme.colors, &theme.space);
         div()
             .id("account-strip")
+            .debug_selector(|| "account-strip".into())
+            .relative()
+            .w_full()
             .flex_none()
             .flex()
             .items_center()
@@ -368,5 +386,7 @@ impl Render for AccountStrip {
                     .child(muted(m.line.clone()).truncate()),
             )
             .children(self.menu.render())
+            // Taller or shorter (text size, a status line): the sidebar follows next frame.
+            .child(a11y::measure(&self.height))
     }
 }
