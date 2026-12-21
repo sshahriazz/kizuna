@@ -3,6 +3,9 @@
 # It went with v1 (task P5; the `ui-v1` git tag keeps it), and nextest rejects a filter
 # that names no binary, so the filter returns with v2's window tests.
 [profile.default]
+# A hung test (a redraw loop spinning forever) is stopped and named after
+# 5 minutes rather than holding a build slot for an hour.
+slow-timeout = { period = "60s", terminate-after = 5 }
 
 # CI: a test still running after 2 minutes is stopped and named (rather than
 # the job timing out silently), and every test runs even after a failure.
