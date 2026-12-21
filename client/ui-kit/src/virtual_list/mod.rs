@@ -293,6 +293,12 @@ impl VirtualList {
         self.after
     }
 
+    /// The row under the pointer, a position in the whole set (tests).
+    #[must_use]
+    pub const fn hovered(&self) -> Option<usize> {
+        self.hovered
+    }
+
     /// The active row's position in the whole set.
     #[must_use]
     pub fn active(&self) -> Option<usize> {

@@ -28,7 +28,6 @@ struct Rows {
     len: usize,
     active: Option<usize>,
     hovered: Option<usize>,
-    focused: bool,
     ringed: bool,
     /// Near the oldest (newest) loaded row, ask for more once the frame is done.
     wants_older: bool,
@@ -68,7 +67,9 @@ impl Rows {
         let plate = Plate {
             position,
             total: self.total,
-            active: current && self.focused,
+            // Lit only while the keyboard moves (§11.2): a click into the list makes the newest
+            // row the keyboard's place, and lighting it then reads as a selection.
+            active: current && self.ringed,
             ringed: current && self.ringed,
             current,
             opacity,
@@ -187,14 +188,13 @@ impl VirtualList {
         .size_0()
     }
 
-    fn rows(&self, focused: bool, ringed: bool, cx: &mut Context<Self>) -> Rows {
+    fn rows(&self, ringed: bool, cx: &mut Context<Self>) -> Rows {
         Rows {
             first: self.first,
             total: self.total,
             len: self.state.item_count(),
             active: self.active,
             hovered: self.hovered,
-            focused,
             ringed,
             wants_older: self.first > 0 && !self.waiting,
             wants_newer: self.after > 0 && !self.waiting_newer,
@@ -246,7 +246,7 @@ impl Render for VirtualList {
         let away = self.is_away();
         self.drawn.borrow_mut().clear();
 
-        let rows = self.rows(focused, ringed, cx);
+        let rows = self.rows(ringed, cx);
         let list = gpui::list(self.state.clone(), move |ix, window, cx| {
             rows.row(ix, window, cx)
         })
