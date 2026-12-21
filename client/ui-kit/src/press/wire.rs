@@ -43,8 +43,8 @@ impl Press {
             looks.rest = looks.rest.focused(&theme);
         }
         if !on_part
-            && crate::focus::rings_always(cx)
             && focus.as_ref().is_some_and(|f| f.is_focused(window))
+            && crate::focus::rings_always(cx)
         {
             // Rings always shown: under the pointer too, which focus-visible never is (a
             // focus change redraws the window, so this follows it).

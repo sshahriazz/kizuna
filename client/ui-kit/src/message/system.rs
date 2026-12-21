@@ -143,6 +143,7 @@ impl RenderOnce for SystemLine {
         let focused = stops
             .iter()
             .position(|f| f.is_focused(window))
+            .filter(|_| crate::focus::rings_shown(window, cx))
             .map(|i| links[i].0.clone());
         let runs: Vec<TextRun> = self
             .text

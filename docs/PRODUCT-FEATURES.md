@@ -29,7 +29,7 @@ Sources: docs/01 §1, §2.1, §2.2, §6.3–6.5; the screen inventory (151 items
 | Access and roles | 8 | 4 | 3 | 1 | 0 | 0 |
 | Moderation | 9 | 6 | 1 | 1 | 1 | 0 |
 | Workspace admin and settings | 14 | 4 | 3 | 6 | 1 | 0 |
-| Personal settings | 14 | 9 | 3 | 2 | 0 | 0 |
+| Personal settings | 14 | 10 | 3 | 1 | 0 | 0 |
 | Files | 3 | 2 | 0 | 1 | 0 | 0 |
 | Discover (communities) | 4 | 0 | 2 | 1 | 0 | 1 |
 | Offline and resilience | 14 | 8 | 2 | 4 | 0 | 0 |
@@ -41,12 +41,12 @@ Sources: docs/01 §1, §2.1, §2.2, §6.3–6.5; the screen inventory (151 items
 | Calls (optional) | 4 | 0 | 0 | 0 | 0 | 4 |
 | Ops and scale (server only, no app UI) | 14 | 5 | 1 | 0 | 0 | 8 |
 | Later: Flutter mobile and web | 4 | 0 | 0 | 0 | 0 | 4 |
-| **Total** | **312** | **128** | **46** | **78** | **17** | **43** |
+| **Total** | **312** | **129** | **46** | **77** | **17** | **43** |
 
 What stands out:
 
-1. **Almost every ❌ is client work only.** Of the 78 missing features, 77 need nothing new from the server: 49 have their server part built and 28 need none. The one exception is the https page for invite links (D10). Six of the 78 have **no plan** yet.
-2. **Messaging carries the weight:** 29 of the 78 missing features, most of them in fix batch 1 (message actions and attachments).
+1. **Almost every ❌ is client work only.** Of the 77 missing features, 76 need nothing new from the server: 48 have their server part built and 28 need none. The one exception is the https page for invite links (D10). Six of the 77 have **no plan** yet.
+2. **Messaging carries the weight:** 29 of the 77 missing features, most of them in fix batch 1 (message actions and attachments).
 3. **Ops counts the server work itself**, since it has no screen. Compliance, security policy, integrations, agents and calls are later phases on both sides.
 
 ## 1. Accounts and sign-in
@@ -367,7 +367,7 @@ Voice channels are in §23, Calls.
 | Density: comfortable or compact | ✓ Appearance › density | Built 3.6 | ✅ | – |
 | Text size (⌘+, ⌘−, ⌘0) | ✓ Appearance › font size | Built 3.6 | ✅ | ⌘0 not synced: G130 |
 | Accessibility: reduce motion, increase contrast, announce new messages | ✓ Accessibility | Built 3.6 | ✅ | – |
-| Accessibility: always show focus rings, underline links | ✓ v1 `features/settings/src/accessibility.rs` | Built 3.6 | ❌ | G127, D7 (turn both on) |
+| Accessibility: always show focus rings, underline links | ✓ v1 `features/settings/src/accessibility.rs` | Built 3.6 | ✅ | – (G127, D7: done in D7) |
 | Keybindings: find, rebind, reset; key sequences | ✓ Keybindings | Built 3.6 | 🟡 | One keystroke only: G129 |
 | Sessions and devices: where you're signed in, revoke, sign out all others | ✓ Sessions and devices; Sessions and devices › revoke | Built 3.3, 3.7 | ✅ | – |
 | Security activity: sign-ins, failed sign-ins, new devices, "This wasn't me" | ✓ Security activity | Built 3.5 | ✅ | – |

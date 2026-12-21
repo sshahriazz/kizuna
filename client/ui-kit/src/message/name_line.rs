@@ -230,16 +230,14 @@ impl RenderOnce for NameLine {
                     .role(Role::Link)
                     .aria_label(self.name)
                     .child(tracked.track());
-                // A plain link: underlined at rest only while the person asked for
-                // Underline links.
-                let underlined = crate::link::underlined_at_rest(true, cx);
-                let layers = Layers {
-                    style: Paint::CLEAR.underline(underlined),
-                    value: Paint::CLEAR,
-                    hover: Paint::CLEAR,
-                    pressed: Paint::CLEAR,
-                    disabled: Paint::CLEAR,
-                };
+                // A plain link standing alone (docs/04 §9.1): underlined under the pointer, and
+                // at rest too while the person asked for Underline links.
+                let layers = crate::link::layers(
+                    None,
+                    crate::link::underlined_at_rest(true, cx),
+                    false,
+                    &theme,
+                );
                 Press::default()
                     .on_click(move |_, window, cx| open(at.get(), window, cx))
                     .wire(name, &layers, window, cx)

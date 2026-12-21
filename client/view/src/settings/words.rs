@@ -34,7 +34,7 @@ pub const SECURITY_INTRO: &str = "The last 90 days. Times are in your time zone.
 pub const PRIVACY_INTRO: &str = "Your data, and your account.";
 pub const NOTIFICATIONS_INTRO: &str = "What reaches you, and when.";
 pub const APPEARANCE_INTRO: &str = "Kizuna's look, on every device you use.";
-pub const ACCESSIBILITY_INTRO: &str = "Motion, emoji and screen readers, on every device you use.";
+pub const ACCESSIBILITY_INTRO: &str = "Motion, emoji, seeing and hearing, on every device you use.";
 pub const KEYBINDINGS_INTRO: &str = "Change any shortcut. Your changes follow you to every device.";
 pub const ABOUT_INTRO: &str = "This build, and the work it stands on.";
 
@@ -138,7 +138,7 @@ pub const NOT_SYNCED: &str = "Couldn't save this to your account.";
 
 /// Accessibility (the sample's, and docs/04 §8.8.4, §11.1).
 pub const MOTION_AND_EMOJI: &str = "Motion and emoji";
-pub const SCREEN_READERS: &str = "Screen readers";
+pub const SEEING_AND_HEARING: &str = "Seeing and hearing";
 pub const REDUCE_MOTION: &str = "Reduce motion";
 pub const REDUCE_MOTION_ABOUT: &str = "Things appear and move without animating.";
 pub const REDUCE_MOTION_OS: &str =

@@ -198,7 +198,9 @@ impl RenderOnce for Splitter {
         } = self;
         let step = layout.splitter_key_step;
         let collapse_below = collapsible.then(|| min * layout.splitter_collapse_fraction);
-        let active = focus.is_focused(window) || drag.get().is_some();
+        // Its line shows focus as every ring does (`focus::rings_shown`), and while dragged.
+        let active = (focus.is_focused(window) && crate::focus::rings_shown(window, cx))
+            || drag.get().is_some();
         let nudge = {
             let on_resize = on_resize.clone();
             move |right: bool, window: &mut Window, cx: &mut App| {

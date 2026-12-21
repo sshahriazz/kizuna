@@ -1,8 +1,9 @@
 //! The virtual list in a headless window (moved from v1's Gallery onto a small fixture, with
 //! motion zeroed): it opens at the newest and lays out only what shows, loads history without
 //! moving what you read, takes the keyboard, follows new rows at the bottom and counts them
-//! when scrolled up, keeps the wheel to itself, estimates the rows it hasn't measured, and
-//! tells screen readers where each row is in the whole set.
+//! when scrolled up, keeps the wheel to itself, estimates the rows it hasn't measured, lights
+//! the keyboard's row for the keyboard only (Always show focus rings adds no plate), and tells
+//! screen readers where each row is in the whole set.
 
 mod list_support;
 
@@ -356,4 +357,42 @@ fn screen_readers_hear_each_rows_place_in_the_whole_set(cx: &mut TestAppContext)
         newest.label.as_deref(),
         Some(format!("{}, {}, {}", m.author, m.time, m.text).as_str())
     );
+}
+
+/// How many quads filled `bg-hover` lie inside the list's frame (a lit row plate).
+fn lit_rows(cx: &mut gpui::VisualTestContext) -> usize {
+    use kizuna_ui_kit::ActiveTheme as _;
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let frame = list_support::frame(cx);
+    cx.update(|window, cx| {
+        let hover = cx.theme().colors.bg_hover;
+        let scale = window.scale_factor();
+        window
+            .painted_quads()
+            .into_iter()
+            .filter(|q| q.background.as_solid() == Some(hover))
+            .filter(|q| {
+                let y = q.bounds.origin.y.0 / scale;
+                y >= f32::from(frame.top()) && y <= f32::from(frame.bottom())
+            })
+            .count()
+    })
+}
+
+#[gpui::test]
+fn with_rings_always_shown_a_click_never_lights_the_keyboards_row(cx: &mut TestAppContext) {
+    let (_view, cx) = open(cx);
+    cx.update(|_, cx| kizuna_ui_kit::a11y::set_focus_rings(true, cx));
+    let at = row_bounds(cx, NEWEST)
+        .expect("the newest row shows")
+        .center();
+    cx.simulate_click(at, gpui::Modifiers::none());
+    let below = list_support::frame(cx).bottom() + gpui::px(10.0);
+    cx.simulate_mouse_move(gpui::point(at.x, below), None, gpui::Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(focused(cx), "list:Messages in #design");
+    assert_eq!(lit_rows(cx), 0, "a click: the ring only, no plate");
+    press(cx, "up");
+    assert!(lit_rows(cx) > 0, "the keyboard lights its row");
 }

@@ -342,7 +342,11 @@ fn line(
             keyed_focus(path, key, window, cx)
         })
         .collect();
-    let focused = stops.iter().position(|f| f.is_focused(window));
+    // The ring shows as every ring does (`focus::rings_shown`).
+    let focused = stops
+        .iter()
+        .position(|f| f.is_focused(window))
+        .filter(|_| crate::focus::rings_shown(window, cx));
     let focused = focused.map(|i| body.links[i].range.clone());
     let runs: Vec<TextRun> = body
         .runs

@@ -2,13 +2,13 @@
 //! switches, in two sections.
 //!
 //! - **Motion and emoji:** Reduce motion (on and fixed while the OS asks for it: it follows
-//!   the OS, the owner's decision, re-read while the page is open); Animate emoji, coming soon (the preferences keep no field
-//!   for it yet: contract-first).
-//! - **Screen readers:** Announce new messages (synced; the message list says nothing while
-//!   it is off); Underline links (synced: every link underlined at rest, not only links in
-//!   running text, which always are); Always show focus rings (synced: rings after a click
-//!   too). Both apply at once, everywhere, through the kit (`a11y::set_underline_links`,
-//!   `a11y::set_focus_rings`; G127, owner decision D7).
+//!   the OS, the owner's decision, re-read while the page is open); Animate emoji, coming soon
+//!   (the preferences keep no field for it yet: contract-first).
+//! - **Seeing and hearing** (v1's group): Announce new messages (synced; the message list says
+//!   nothing while it is off); Underline links (synced: every link underlined at rest, not
+//!   only links in running text, which always are); Always show focus rings (synced: rings
+//!   after a click too). Both apply at once, everywhere, through the kit
+//!   (`a11y::set_underline_links`, `a11y::set_focus_rings`; G127, owner decision D7).
 
 use gpui::{Context, Entity, FocusHandle, Render, Subscription, Window};
 use kizuna_client_view::settings::{AccessibilityArgs, AccessibilityModel, Page, words};
@@ -141,7 +141,7 @@ impl Render for AccessibilityPage {
                         .control(emoji),
                 ),
         );
-        let readers = section("a11y-readers", words::SCREEN_READERS).child(
+        let readers = section("a11y-seeing", words::SEEING_AND_HEARING).child(
             panel()
                 .rows()
                 .child(

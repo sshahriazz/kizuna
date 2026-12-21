@@ -8,7 +8,8 @@
 //! skin-tone button; the skin tones are a radio group whose choice re-tones the grid; ⌥Enter,
 //! Shift+F10 and a right-click list a cell's variants; Page Up and Page Down go by the rows in
 //! view; Space picks and closes; each cell is described by its category, which the live region
-//! says as the keyboard crosses into it.
+//! says as the keyboard crosses into it; the keyboard's cell is lit for the keyboard only, so
+//! Always show focus rings adds no plate after the pointer moves.
 
 mod menu_support;
 
@@ -406,5 +407,48 @@ fn each_cell_is_described_by_its_category_said_on_crossing(cx: &mut TestAppConte
         live(&mut t).as_deref(),
         Some("Smileys and emotion"),
         "crossing a heading says the category"
+    );
+}
+
+/// The fill of the quad drawn exactly over `name`, if one is filled.
+fn fill(cx: &mut VisualTestContext, name: &'static str) -> Option<gpui::Hsla> {
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let bounds = cx.debug_bounds(name)?;
+    cx.update(|window, _| {
+        let scale = window.scale_factor();
+        window
+            .painted_quads()
+            .into_iter()
+            .filter(|q| {
+                let b = &q.bounds;
+                (b.origin.x.0 - f32::from(bounds.origin.x) * scale).abs() < 0.5
+                    && (b.origin.y.0 - f32::from(bounds.origin.y) * scale).abs() < 0.5
+                    && (b.size.width.0 - f32::from(bounds.size.width) * scale).abs() < 0.5
+            })
+            .filter_map(|q| q.background.as_solid())
+            .find(|c| c.a > 0.0)
+    })
+}
+
+#[gpui::test]
+fn the_keyboards_cell_is_lit_for_the_keyboard_only_even_with_rings_always_shown(
+    cx: &mut TestAppContext,
+) {
+    let t = open(cx);
+    let hover = t.cx.update(|_, cx| cx.theme().colors.bg_hover);
+    key(t.cx, "down");
+    assert_eq!(
+        fill(t.cx, "emoji-cell-0"),
+        Some(hover),
+        "the keyboard's cell"
+    );
+    t.cx.update(|_, cx| kizuna_ui_kit::a11y::set_focus_rings(true, cx));
+    t.cx.simulate_mouse_move(point(px(790.), px(690.)), None, Modifiers::none());
+    t.cx.run_until_parked();
+    assert_ne!(
+        fill(t.cx, "emoji-cell-0"),
+        Some(hover),
+        "the pointer moved: the ring may stay, the plate goes"
     );
 }

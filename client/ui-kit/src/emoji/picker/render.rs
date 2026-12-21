@@ -48,8 +48,11 @@ struct Draw {
     cursor: usize,
     /// The grid has focus: its cursor is the active descendant.
     focused: bool,
-    /// ...from the keyboard: the cursor shows `bg-hover` and `ring-focus`.
+    /// ...from the keyboard: the cursor shows `bg-hover`.
     keyboard: bool,
+    /// ...and its focus shows (the keyboard's, or any while rings are always shown): the
+    /// cursor shows `ring-focus`.
+    ringed: bool,
 }
 
 impl Render for EmojiPicker {
@@ -173,9 +176,12 @@ impl EmojiPicker {
         let at = Draw {
             cursor: self.cursor,
             focused,
-            keyboard: focused && crate::focus::rings_shown(window, cx),
+            keyboard: focused && window.last_input_was_keyboard(),
+            ringed: focused && crate::focus::rings_shown(window, cx),
         };
-        self.ring.set(at.keyboard);
+        // Only a ring the pointer takes away needs the grid redrawn as the pointer moves.
+        self.ring
+            .set(at.keyboard && !crate::focus::rings_always(cx));
         if self.revealing.take() {
             let picker = cx.entity().downgrade();
             window.on_next_frame(move |_, cx| {
@@ -455,9 +461,9 @@ fn cell(
         .aria_position_in_set(place + 1)
         .aria_size_of_set(of)
         .when(current && at.focused, |d| d.aria_active_descendant())
-        .when(current && at.keyboard, |d| {
-            d.bg(theme.colors.bg_hover)
-                .shadow(theme.shadow.ring_focus.clone())
+        .when(current && at.keyboard, |d| d.bg(theme.colors.bg_hover))
+        .when(current && at.ringed, |d| {
+            d.shadow(theme.shadow.ring_focus.clone())
         })
         .on_hover(move |on, _, cx| {
             hover.update(cx, |p, cx| p.hover(n, *on, cx)).ok();

@@ -28,7 +28,11 @@ struct Rows {
     len: usize,
     active: Option<usize>,
     hovered: Option<usize>,
+    /// The keyboard's row shows the ring (keyboard focus, or any focus while rings are
+    /// always shown).
     ringed: bool,
+    /// The keyboard's row is lit (`bg-hover`): keyboard focus only, whatever the rings do.
+    lit: bool,
     /// Near the oldest (newest) loaded row, ask for more once the frame is done.
     wants_older: bool,
     wants_newer: bool,
@@ -69,7 +73,8 @@ impl Rows {
             total: self.total,
             // Lit only while the keyboard moves (§11.2): a click into the list makes the newest
             // row the keyboard's place, and lighting it then reads as a selection.
-            active: current && self.ringed,
+            // Always show focus rings adds the ring only, never this plate.
+            active: current && self.lit,
             ringed: current && self.ringed,
             current,
             opacity,
@@ -188,7 +193,7 @@ impl VirtualList {
         .size_0()
     }
 
-    fn rows(&self, ringed: bool, cx: &mut Context<Self>) -> Rows {
+    fn rows(&self, ringed: bool, lit: bool, cx: &mut Context<Self>) -> Rows {
         Rows {
             first: self.first,
             total: self.total,
@@ -196,6 +201,7 @@ impl VirtualList {
             active: self.active,
             hovered: self.hovered,
             ringed,
+            lit,
             wants_older: self.first > 0 && !self.waiting,
             wants_newer: self.after > 0 && !self.waiting_newer,
             render_row: Rc::clone(&self.render_row),
@@ -240,6 +246,7 @@ impl Render for VirtualList {
         // The ring is for the keyboard only (§11.2), like every focus ring, unless the person
         // asked to always see it.
         let ringed = focused && focus::rings_shown(window, cx);
+        let lit = focused && window.last_input_was_keyboard();
         // Arriving (Tab, F6, a click): the newest row on screen is active.
         if focused && self.active.is_none() {
             self.active = self.newest_on_screen();
@@ -247,7 +254,7 @@ impl Render for VirtualList {
         let away = self.is_away();
         self.drawn.borrow_mut().clear();
 
-        let rows = self.rows(ringed, cx);
+        let rows = self.rows(ringed, lit, cx);
         let list = gpui::list(self.state.clone(), move |ix, window, cx| {
             rows.row(ix, window, cx)
         })

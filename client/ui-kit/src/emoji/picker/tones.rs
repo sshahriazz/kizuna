@@ -132,12 +132,18 @@ impl EmojiPicker {
             self.aside_drawn = None;
             return None;
         }
-        let keyboard = crate::focus::rings_shown(window, cx) && self.aside_focus.is_focused(window);
+        // The keyboard's place: ringed while its focus shows (Always show focus rings
+        // included), lit (`bg-hover`) for keyboard focus only.
+        let focused = self.aside_focus.is_focused(window);
+        let ringed = focused && crate::focus::rings_shown(window, cx);
+        let lit = focused && window.last_input_was_keyboard();
         // The panel holds focus, so it carries the group's role: its cursor is the active
         // descendant screen readers follow.
         let (role, label, body) = match drawn {
-            Aside::Tones { cursor } => self.tones(cursor, keyboard, window, cx),
-            Aside::Variants { cell, cursor } => self.variants(cell, cursor, keyboard, window, cx),
+            Aside::Tones { cursor } => self.tones(cursor, ringed, window, cx),
+            Aside::Variants { cell, cursor } => {
+                self.variants(cell, cursor, (lit, ringed), window, cx)
+            }
         };
         // Row 9 (row 60 for the tones): it moves in from its anchor's side as it fades in.
         let moved = entrance
@@ -166,7 +172,7 @@ impl EmojiPicker {
     fn tones(
         &self,
         cursor: usize,
-        keyboard: bool,
+        ringed: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (Role, SharedString, AnyElement) {
@@ -188,7 +194,7 @@ impl EmojiPicker {
                 .aria_size_of_set(count)
                 .when(i == cursor, |d| d.aria_active_descendant())
                 .when(on, |d| d.bg(theme.colors.accent_subtle))
-                .when(keyboard && i == cursor, |d| {
+                .when(ringed && i == cursor, |d| {
                     d.shadow(theme.shadow.ring_focus.clone())
                 })
                 .child(hand)
@@ -207,12 +213,13 @@ impl EmojiPicker {
         )
     }
 
-    /// Cell `cell`'s variants, `cursor` the keyboard's: the panel's role, name and body.
+    /// Cell `cell`'s variants, `cursor` the keyboard's, `(lit, ringed)` how it shows: the
+    /// panel's role, name and body.
     fn variants(
         &self,
         cell: usize,
         cursor: usize,
-        keyboard: bool,
+        (lit, ringed): (bool, bool),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (Role, SharedString, AnyElement) {
@@ -239,9 +246,9 @@ impl EmojiPicker {
                     .aria_position_in_set(i + 1)
                     .aria_size_of_set(count)
                     .when(i == cursor, |d| d.aria_active_descendant())
-                    .when(keyboard && i == cursor, |d| {
-                        d.bg(theme.colors.bg_hover)
-                            .shadow(theme.shadow.ring_focus.clone())
+                    .when(lit && i == cursor, |d| d.bg(theme.colors.bg_hover))
+                    .when(ringed && i == cursor, |d| {
+                        d.shadow(theme.shadow.ring_focus.clone())
                     })
                     .child(still)
                     .on_click(pick)
