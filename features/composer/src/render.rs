@@ -78,6 +78,19 @@ impl ComposerView {
         }
     }
 
+    /// A file picked whose preview is being made: its tile at once, "Preparing…".
+    fn preparing_tile(&self, w: &crate::files::Waiting, cx: &mut Context<Self>) -> UploadTile {
+        let n = w.n;
+        upload_tile(("composer-preparing", n), w.name.clone(), words::PREPARING)
+            .image(w.image)
+            .a11y_label(words::tile_spoken(&w.name, words::PREPARING))
+            .on_remove(
+                words::remove(&w.name),
+                cx.listener(move |view, _, _, cx| view.remove_preparing(n, cx)),
+            )
+            .uploading(0.0, words::uploading(&w.name))
+    }
+
     /// A tool: its icon, name and Tab stop (the tool row sizes it).
     fn tool(id: &'static str, glyph: Icon, label: &'static str) -> IconButton {
         icon_button(id, glyph, label).box_size(IconButtonSize::Small)
@@ -149,7 +162,11 @@ impl ComposerView {
             return read_only_strip("composer-read-only", words.clone()).into_any_element();
         }
         let focus = self.editor.read(cx).focus_handle().clone();
-        let tiles: Vec<UploadTile> = model.tiles.iter().map(|t| self.tile(t, cx)).collect();
+        let mut tiles: Vec<UploadTile> = model.tiles.iter().map(|t| self.tile(t, cx)).collect();
+        if let Some(channel) = self.channel() {
+            let waiting: Vec<_> = self.preparing.in_channel(channel).cloned().collect();
+            tiles.extend(waiting.iter().map(|w| self.preparing_tile(w, cx)));
+        }
         let mut frame = composer("composer-frame", &focus)
             .tray(tiles)
             .field(self.editor.clone())

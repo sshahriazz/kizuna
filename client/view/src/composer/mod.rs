@@ -128,7 +128,8 @@ pub struct Tile {
     pub state: TileState,
     /// A picture (its tile shows `photo`, else `file`).
     pub image: bool,
-    /// A picture's file on this device, shown in its tile (slice 11.2).
+    /// A picture's preview on this device (made as it was attached, 640 px
+    /// at most), shown in its tile (slice 11.2); never the original.
     pub picture: Option<String>,
     /// The progress bar's name while uploading ("Uploading design.fig").
     pub progress_label: String,

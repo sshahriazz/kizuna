@@ -8,7 +8,7 @@ use std::sync::Arc;
 use gpui::{AnyElement, App, IntoElement as _, ParentElement as _, Styled as _, Window, div};
 
 use super::attachment::{FileCard, OnSave, SaveLook, SaveWords, file_card};
-use super::gallery::{GridImage, ImageGrid, image_grid};
+use super::gallery::{Attachments, GridImage, ImageGrid, attachments, image_grid};
 use super::preview::{COAST, DUSK, MEADOW, SNOW, captioned, drawn};
 use crate::ActiveTheme as _;
 use crate::button::preview::row;
@@ -106,6 +106,28 @@ impl Component for FileCard {
     }
 }
 
+/// One image whose download stands as `look`.
+fn looked(id: &'static str, look: SaveLook) -> ImageGrid {
+    let mut one = images(1);
+    if let Some(image) = one.first_mut() {
+        image.look = look;
+    }
+    image_grid(id.into(), one)
+}
+
+fn saved() -> SaveLook {
+    SaveLook::Saved {
+        detail: "Saved to Downloads".into(),
+    }
+}
+
+fn failed() -> SaveLook {
+    SaveLook::Failed {
+        why: "Couldn't download.".into(),
+        retry: true,
+    }
+}
+
 /// `count` drawn pictures as a grid's images.
 fn images(count: usize) -> Vec<GridImage> {
     let scenes = [
@@ -123,7 +145,8 @@ fn images(count: usize) -> Vec<GridImage> {
             waiting: false,
             width,
             height,
-            label: "Image, photo.jpg, JPEG · 2.4 MB".into(),
+            name: "photo.jpg".into(),
+            label: format!("Image photo.jpg, {width} by {height}").into(),
             look: SaveLook::Idle,
             words: words("photo.jpg"),
             on_save: inert(),
@@ -161,6 +184,42 @@ impl Component for ImageGrid {
                     captioned(grid("three", 3), "The last spans both columns", &theme),
                     captioned(grid("four", 4), "Outer corners only", &theme),
                 ],
+                &theme,
+            ))
+            .child(row(
+                "Saved, and failed",
+                [
+                    captioned(looked("saved", saved()), "Where it went", &theme),
+                    captioned(looked("failed", failed()), "Why, and Try again", &theme),
+                ],
+                &theme,
+            ))
+            .into_any_element()
+    }
+}
+
+impl Component for Attachments {
+    const NAME: &'static str = "Attachments";
+    const SCOPE: Scope = Scope::Messages;
+    const STATUS: Status = Status::Draft;
+    const DESCRIPTION: &'static str = "A message's files after its body (docs/04 §9.6 \
+        \"Attachments\"): its images in a grid, then a card for each other file, space-2 apart. \
+        Threads, pins and search draw a message's files with it too.";
+
+    fn preview(_: &mut Window, cx: &mut App) -> AnyElement {
+        let theme = Arc::clone(cx.theme());
+        let block = attachments(
+            "attachments".into(),
+            images(2),
+            vec![report("block-report", SaveLook::Idle)],
+        );
+        div()
+            .flex()
+            .flex_col()
+            .gap(theme.space.s6)
+            .child(row(
+                "Images, then files",
+                [captioned(block, "The grid, then the cards", &theme)],
                 &theme,
             ))
             .into_any_element()

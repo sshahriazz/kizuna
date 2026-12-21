@@ -81,6 +81,13 @@ fn a_file_in_shows_its_kind_and_size() {
     assert_eq!(tile.state, TileState::Ready);
     assert_eq!(tile.detail, "PNG · 2.4 MB");
     assert!(tile.image);
+    assert_eq!(tile.picture, None, "no preview: the original is never read");
+    u.show_as(upload, "/cache/previews/preview-1.jpg".into());
+    assert_eq!(
+        only(&u).picture.as_deref(),
+        Some("/cache/previews/preview-1.jpg"),
+        "its preview"
+    );
 }
 
 #[test]

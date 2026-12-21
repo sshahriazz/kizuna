@@ -49,7 +49,10 @@ pub mod thumbnail;
 use gpui::{App, ImageCacheError, ImageId, ImageSource, Pixels, SharedString, Size, Window};
 
 pub use attachment::{FileCard, OnSave, SaveAct, SaveLook, SaveWords, file_card};
-pub use gallery::{GridImage, ImageGrid, cell_corners, cell_size, image_grid};
+pub use decode::read_capped;
+pub use gallery::{
+    Attachments, GridImage, ImageGrid, attachments, cell_corners, cell_size, image_grid,
+};
 pub use limits::Limits;
 pub use picture::{Picture, picture};
 pub use source::{Fetch, Fetched, Fit, MediaSource, fit_within};

@@ -369,3 +369,27 @@ fn a_damaged_record_s_warning_holds_none_of_its_words() {
     assert!(!why.contains("secret"), "{why}");
     assert!(why.contains("line 1"), "{why}");
 }
+
+/// A window kept before messages kept their files would show them without: it is dropped
+/// quietly (not damaged, not someone else's), and the page comes from the server.
+#[test]
+fn a_window_from_before_files_were_kept_is_dropped_and_fetched_again() {
+    let ada = [1; 16];
+    let mut old = ada.to_vec();
+    old.push(b'm');
+    old.extend_from_slice(id::<()>(4).as_bytes());
+    let entries = vec![crate::local_store::Entry {
+        key: old,
+        value: br#"{"messages":[],"more_before":false,"last_seq":1}"#.to_vec(),
+    }];
+    let mut batch = crate::local_store::Batch::new();
+    let kept = super::record::read(entries, &ada, &mut batch);
+    assert!(kept.pages.is_empty(), "never shown");
+    assert!(kept.damaged.is_empty() && kept.others == 0, "quietly");
+    assert!(!batch.is_empty(), "deleted");
+    assert_ne!(
+        key(&ada, Part::Window(id(4)))[16],
+        b'm',
+        "windows are kept anew"
+    );
+}

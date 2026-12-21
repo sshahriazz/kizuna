@@ -6,9 +6,17 @@
 //!
 //! Each image is a picture (skeleton or BlurHash while it loads, the failed well with "Try
 //! again"), with a `line-edge` hairline in `border-subtle`; hovered, level 2 and
-//! `border-strong` (§4.1). Its download button sits at its top-right corner, see-through until
-//! the image is hovered or the button has focus, and shown while a download is under way, done
-//! or failed; while one is under way a bar runs along the image's bottom.
+//! `border-strong` (§4.1). Its file name sits at its bottom-left in a neutral tag (`micro`,
+//! `text-secondary` on `bg-control`, cut in the middle when long), as v1 had. Its download
+//! button sits at its top-right corner, see-through until the image is hovered or the button
+//! has focus, and shown while a download is under way, done or failed; while one is under way
+//! a bar runs along the image's bottom. Once saved or given up on, a line under the image says
+//! where it went ("Saved to Downloads", "Show in Finder") or why not, with "Try again" — the
+//! file card's line ([`super::attachment`]).
+//!
+//! **Narrow panes.** The boxes are the largest they may be: in a pane narrower than
+//! `size-attachment-max` the grid takes the pane's width and every box shrinks with it, its
+//! shape kept; nothing overflows.
 
 use std::sync::Arc;
 
@@ -18,13 +26,15 @@ use gpui::{
     Pixels, RenderOnce, SharedString, Size, Styled, Window, div, px, size,
 };
 
-use super::attachment::{OnSave, SaveLook, SaveWords, end_button, part_id, tab_stop};
+use super::attachment::{
+    FileCard, OnSave, SaveLook, SaveWords, detail_line, end_button, part_id, tab_stop,
+};
 use super::picture::picture;
 use super::source::{Fit, MediaSource, fit_within};
-use crate::ActiveTheme as _;
 use crate::button::IconButtonSize;
 use crate::status::progress_bar;
 use crate::theme::Elevation;
+use crate::{ActiveTheme as _, TypographyExt as _};
 
 /// The hover group of one image.
 const GROUP: &str = "attachment-image";
@@ -40,7 +50,9 @@ pub struct GridImage {
     /// Its shape in pixels, upright.
     pub width: u32,
     pub height: u32,
-    /// What screen readers hear for it ("Image, beach.jpg, JPEG · 2.4 MB").
+    /// Its file name, on its badge (screen readers hear it in `label`).
+    pub name: SharedString,
+    /// What screen readers hear for it ("Image beach.jpg, 1200 by 800").
     pub label: SharedString,
     /// How its download stands, its controls' words, and what they do.
     pub look: SaveLook,
@@ -118,6 +130,33 @@ fn rounded<E: Styled>(el: E, corners: Corners<Pixels>) -> E {
         .rounded_bl(corners.bottom_left)
 }
 
+/// The badge with `name` at an image's bottom-left (decorative: its label says the name).
+fn name_badge(name: SharedString, theme: &crate::Theme) -> impl IntoElement {
+    let (c, s) = (&theme.colors, &theme.space);
+    div()
+        .absolute()
+        .left(s.s2)
+        .right(s.s2)
+        .bottom(s.s2)
+        .flex()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .h(theme.size.badge)
+                .px(s.s1_5)
+                .rounded(theme.radius.xs)
+                .bg(c.bg_control)
+                .type_style(&theme.text.micro)
+                .text_color(c.text_secondary)
+                .min_w_0()
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis_middle()
+                .child(name),
+        )
+}
+
 impl RenderOnce for ImageGrid {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = Arc::clone(cx.theme());
@@ -135,6 +174,7 @@ impl RenderOnce for ImageGrid {
             let fit = if count <= 1 { Fit::Contain } else { Fit::Cover };
             let on_retry = image.on_retry.clone();
             let pic = picture("picture", &image.source, box_size)
+                .fluid()
                 .fit(fit)
                 .corners(corners)
                 .hairline()
@@ -186,31 +226,115 @@ impl RenderOnce for ImageGrid {
                     .group_hover(GROUP, move |st| st.border(edge_width).border_color(strong)),
                 corners,
             );
+            let caption = matches!(image.look, SaveLook::Saved { .. } | SaveLook::Failed { .. })
+                .then(|| {
+                    detail_line(
+                        &id,
+                        &image.look,
+                        &SharedString::default(),
+                        &image.words,
+                        Some(&image.on_save),
+                        window,
+                        cx,
+                    )
+                });
+            let badge = (!image.name.is_empty() && bar.is_none())
+                .then(|| name_badge(image.name.clone(), &theme));
             let hover_shadow = lifted.clone();
-            let cell = rounded(
+            let frame = rounded(
                 div()
                     .id(id)
                     .group(GROUP)
                     .relative()
-                    .flex_none()
-                    .w(box_size.width)
-                    .h(box_size.height)
+                    .w_full()
+                    .max_w(box_size.width)
+                    .aspect_ratio(box_size.width / box_size.height)
                     .hover(move |st| st.shadow(hover_shadow.clone())),
                 corners,
             )
-            .child(pic)
+            .child(div().absolute().inset_0().child(pic))
             .child(edge)
+            .children(badge)
             .children(bar)
             .child(corner);
+            let (_, spans, _) = place(i, count);
+            let cell = div()
+                .flex()
+                .flex_col()
+                .gap(s.s1)
+                .min_w_0()
+                .when(count > 1 && !spans, |d| d.flex_1())
+                .when(count <= 1 || spans, |d| d.w_full())
+                .child(frame)
+                .children(caption);
             cells.push(cell.into_any_element());
+        }
+        // Rows of two (the last of an odd count alone, spanning both): each cell takes half
+        // the row, so the grid shrinks with a narrow pane.
+        let mut rows: Vec<AnyElement> = Vec::new();
+        let mut cells = cells.into_iter();
+        while let Some(first) = cells.next() {
+            let pair = (count > 1).then(|| cells.next()).flatten();
+            rows.push(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(gap)
+                    .w_full()
+                    .child(first)
+                    .children(pair)
+                    .into_any_element(),
+            );
         }
         div()
             .id(self.id)
             .flex()
-            .flex_wrap()
+            .flex_col()
             .gap(gap)
+            .w_full()
+            .min_w_0()
             .max_w(max)
-            .children(cells)
+            .children(rows)
+    }
+}
+
+/// A message's files: its images in a grid, then a card for each other file, `space-2`
+/// apart, after the body. Threads, pins and search draw a message's files with it too.
+#[derive(IntoElement)]
+pub struct Attachments {
+    id: ElementId,
+    images: Vec<GridImage>,
+    cards: Vec<FileCard>,
+}
+
+/// The files of a message, element `id`: `images` in a grid, then `cards`.
+#[must_use]
+pub const fn attachments(
+    id: ElementId,
+    images: Vec<GridImage>,
+    cards: Vec<FileCard>,
+) -> Attachments {
+    Attachments { id, images, cards }
+}
+
+impl RenderOnce for Attachments {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let s = &cx.theme().space;
+        let grid = (!self.images.is_empty()).then(|| {
+            image_grid(
+                ElementId::NamedChild(Arc::new(self.id.clone()), "images".into()),
+                self.images,
+            )
+        });
+        div()
+            .id(self.id)
+            .flex()
+            .flex_col()
+            .gap(s.s2)
+            .mt(s.s1_5)
+            .min_w_0()
+            .children(grid)
+            .children(self.cards)
     }
 }
 

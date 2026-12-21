@@ -4,8 +4,12 @@
 //! - **Keys:** the signed-in person's id (16 bytes), then what it is: `r`
 //!   the rail, `o` the channels opened (most recent first), `d` the DM
 //!   list (newest activity first), `c` and a
-//!   workspace's id its channels, `m` and a channel's id its window's
+//!   workspace's id its channels, `w` and a channel's id its window's
 //!   page. A person's sort together; another person's never match.
+//! - **Retired layouts.** A window kept as `m` (before messages kept
+//!   their files) would show messages without their attachments: it is
+//!   deleted unread, quietly, and the channel's page comes from the
+//!   server as if never kept ([`RETIRED`]).
 //! - **Values:** JSON (`serde_json`, as the outbox's), ids as their UUID
 //!   text. Read back, each is checked (ids, the page's order and size);
 //!   one that isn't right is damaged: dropped, never shown.
@@ -23,6 +27,10 @@ use crate::local_store::{Batch, Entry, Table};
 /// The most a kept value may be (a page of the longest messages fits
 /// well within it); past it, it is damaged, and isn't written.
 const VALUE_MAX: usize = 16 * 1024 * 1024;
+
+/// The kinds of key older builds wrote whose values this one doesn't
+/// read whole: `m`, a window whose messages lacked their files.
+pub(super) const RETIRED: &[u8] = b"m";
 
 /// A person's id: the first 16 bytes of each key.
 pub(super) type Owner = [u8; 16];
@@ -55,7 +63,7 @@ pub(super) fn key(owner: &Owner, part: Part) -> Vec<u8> {
             key.extend_from_slice(w.as_bytes());
         }
         Part::Window(c) => {
-            key.push(b'm');
+            key.push(b'w');
             key.extend_from_slice(c.as_bytes());
         }
     }
@@ -71,7 +79,7 @@ pub(super) fn part_of(key: &[u8], owner: &Owner) -> Option<Part> {
         b'o' if named.is_empty() => Some(Part::Opened),
         b'd' if named.is_empty() => Some(Part::Dms),
         b'c' => Id::from_wire(named).ok().map(Part::Channels),
-        b'm' => Id::from_wire(named).ok().map(Part::Window),
+        b'w' => Id::from_wire(named).ok().map(Part::Window),
         _ => None,
     }
 }
@@ -109,6 +117,15 @@ pub(super) struct Kept {
 pub(super) fn read(entries: Vec<Entry>, owner: &Owner, batch: &mut Batch) -> Kept {
     let mut kept = Kept::default();
     for entry in entries {
+        let retired = entry
+            .key
+            .strip_prefix(owner.as_slice())
+            .and_then(<[u8]>::first)
+            .is_some_and(|kind| RETIRED.contains(kind));
+        if retired {
+            batch.delete(Table::Snapshots, entry.key);
+            continue;
+        }
         let Some(part) = part_of(&entry.key, owner) else {
             kept.others += 1;
             batch.delete(Table::Snapshots, entry.key);

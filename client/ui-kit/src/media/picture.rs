@@ -60,6 +60,7 @@ pub fn picture(id: impl Into<ElementId>, source: &MediaSource, size: Size<Pixels
         on_retry: None,
         held: false,
         stand_in: None,
+        fluid: false,
     }
 }
 
@@ -83,6 +84,7 @@ pub struct Picture {
     on_retry: Option<OnRetry>,
     held: bool,
     stand_in: Option<MediaSource>,
+    fluid: bool,
 }
 
 /// What a picture keeps between frames: whether it was last drawn loading, and its fade in.
@@ -172,6 +174,14 @@ impl Picture {
         self
     }
 
+    /// Fills the box it is put in (sized by its parent, which may shrink in a narrow pane)
+    /// instead of being its own size; it is still decoded at its size.
+    #[must_use]
+    pub const fn fluid(mut self) -> Self {
+        self.fluid = true;
+        self
+    }
+
     /// Held loading, whatever the cache has (the Gallery).
     #[must_use]
     pub(crate) const fn held_loading(mut self) -> Self {
@@ -212,14 +222,13 @@ impl RenderOnce for Picture {
         let corners = self
             .corners
             .unwrap_or_else(|| Corners::all(theme.radius.md));
+        let frame = div().id(self.id.clone()).relative().overflow_hidden();
         let frame = rounded(
-            div()
-                .id(self.id.clone())
-                .relative()
-                .flex_none()
-                .overflow_hidden()
-                .w(self.size.width)
-                .h(self.size.height),
+            if self.fluid {
+                frame.size_full()
+            } else {
+                frame.flex_none().w(self.size.width).h(self.size.height)
+            },
             corners,
         );
         match shown {

@@ -65,7 +65,8 @@ fn tile(upload: &Upload) -> Tile {
     Tile {
         id: upload.id,
         image: is_image(upload),
-        picture: is_image(upload).then(|| upload.source.clone()),
+        // Its preview (640 px at most), never the original.
+        picture: upload.shown.clone().filter(|_| is_image(upload)),
         progress_label: words::uploading(&name),
         remove_label: words::remove(&name),
         a11y_label,

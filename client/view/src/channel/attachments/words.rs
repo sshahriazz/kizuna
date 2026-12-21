@@ -7,8 +7,6 @@ use crate::composer::words as files;
 
 /// A file whose name can't be opened just now.
 pub const NAMELESS: &str = "Attachment";
-/// Saved: where it went.
-pub const SAVED: &str = "Saved to Downloads";
 /// Failed: the person may not read it now, or it is gone.
 pub const UNAVAILABLE: &str = "This file isn't available.";
 /// Failed: the server wasn't reached, or the download broke off.
@@ -34,6 +32,37 @@ pub const REVEAL: &str = if cfg!(target_os = "macos") {
 #[must_use]
 pub fn download(name: &str) -> String {
     format!("Download {name}")
+}
+
+/// Saved: where it went, by its folder's name: "Saved to Downloads".
+#[must_use]
+pub fn saved(folder: &str) -> String {
+    format!("Saved to {folder}")
+}
+
+/// The open button's name for a kind that could run something: it shows
+/// the file in its folder instead, "Show setup.dmg in Finder".
+#[must_use]
+pub fn reveal_named(name: &str) -> String {
+    if cfg!(target_os = "macos") {
+        format!("Show {name} in Finder")
+    } else {
+        format!("Show {name} in its folder")
+    }
+}
+
+/// What screen readers hear for an image (v1's words): "Image
+/// beach.jpg, 1200 by 800".
+#[must_use]
+pub fn image_spoken(name: &str, width: u32, height: u32) -> String {
+    format!("Image {name}, {width} by {height}")
+}
+
+/// What screen readers hear for another file (v1's words): "File
+/// report.pdf, PDF · 2.4 MB".
+#[must_use]
+pub fn file_spoken(kind: super::AttachmentKind, name: &str, details: &str) -> String {
+    format!("{} {name}, {details}", kind_spoken(kind))
 }
 
 /// The open button's name, once saved: "Open report.pdf".

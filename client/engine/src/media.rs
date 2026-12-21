@@ -274,6 +274,7 @@ impl Engine {
                 of: upload,
                 draft: p.draft,
             };
+            uploads.show_as(upload, p.source.clone());
             uploads.add(of, p.source, "preview".into(), size);
         }
         self.uploads_changed(true, vec![UploadStep::Begin(upload)], now);

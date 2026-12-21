@@ -1,8 +1,9 @@
 //! A message's files in the list (docs/04 §9.6 "Attachments"; slices 11.1, 11.2), live and
-//! headless: a picture with a preview in the grid (named, waiting for its link, whose link is
-//! asked for as the row draws), a PDF as a card with Download, a video as a card whose Play
-//! says it is coming soon; the message's label counts them. Download asks for the file's link
-//! and the card shows it coming down; its `x` stops it and Download is back.
+//! headless: a picture with a preview in the grid (named as v1 named it, waiting for its link,
+//! whose link is asked for as the row is built, never as it is drawn), a PDF as a card with
+//! Download, a video as a card whose Play says it is coming soon; the message's label counts
+//! them. Download asks for the file's link and the card shows it coming down; its `x` stops it
+//! and Download is back.
 
 #![allow(clippy::unwrap_used)]
 
@@ -72,6 +73,11 @@ fn history() -> History {
     }
 }
 
+/// A link ask.
+fn is_ask(c: &Command) -> bool {
+    matches!(c, Command::Media(MediaCommand::AuthorizeDownloads { .. }))
+}
+
 /// Whether a link was asked for `file`.
 fn asked_link(server: &support::TestServer, file: AttachmentId) -> bool {
     server
@@ -99,17 +105,17 @@ fn a_message_shows_its_files_and_downloads_one(cx: &mut TestAppContext) {
     let all = tree.root.outline();
     assert!(
         find(&tree, "Image", |l| l
-            .starts_with("Image, beach.jpg, JPG · 9.0 MB"))
+            .starts_with("Image beach.jpg, 4000 by 3000"))
         .is_some(),
         "the photo is in the grid:\n{all}"
     );
     assert!(
-        find(&tree, "Group", |l| l == "File, report.pdf, PDF · 4.8 MB").is_some(),
+        find(&tree, "Group", |l| l == "File report.pdf, PDF · 4.8 MB").is_some(),
         "the PDF is a card:\n{all}"
     );
     assert!(find(&tree, "Button", |l| l == "Download report.pdf").is_some());
     assert!(
-        find(&tree, "Group", |l| l.starts_with("Video, teaser.mp4")).is_some(),
+        find(&tree, "Group", |l| l.starts_with("Video teaser.mp4")).is_some(),
         "the video is a card:\n{all}"
     );
     assert!(find(&tree, "Button", |l| l == "Play").is_some_and(|n| !n.focusable));
@@ -121,8 +127,16 @@ fn a_message_shows_its_files_and_downloads_one(cx: &mut TestAppContext) {
         "the message's label counts its files:\n{all}"
     );
     assert!(tree.problems().is_empty(), "{:?}", tree.problems());
-    // Its preview's link is asked for as the row draws.
+    // Its preview's link is asked for as the row is built, once.
     assert!(asked_link(&server, id("photo-p")));
+    let asks = || server.all_sent(is_ask).len();
+    let before = asks();
+    // Drawing again (a GIF playing draws every frame) asks nothing more.
+    for _ in 0..5 {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    }
+    assert_eq!(asks(), before, "nothing is asked as rows are drawn");
 
     press("Download report.pdf", cx);
     poke(&session, cx);
@@ -130,7 +144,7 @@ fn a_message_shows_its_files_and_downloads_one(cx: &mut TestAppContext) {
     let tree = snapshot(cx);
     assert!(
         find(&tree, "Group", |l| l
-            .starts_with("File, report.pdf, PDF · 4.8 MB, downloading"))
+            .starts_with("File report.pdf, PDF · 4.8 MB, downloading"))
         .is_some(),
         "{}",
         tree.root.outline()

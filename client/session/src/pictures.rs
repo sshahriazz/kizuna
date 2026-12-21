@@ -10,42 +10,73 @@
 //!   asked for (`MediaIntent::ShowFiles`) without touching the engine.
 //! - **Bounded.** A view reads a picture only once its link is known
 //!   (the channel model's `ready`), so a reader rarely waits; when it
-//!   does (a link renewed as it expired) it waits at most [`LINK_WAIT`].
-//!   It reads at most the bytes it was given: what a preview may be, or
-//!   an original the view chose to show whole.
-//! - **Failures are the view's** to offer again ("Try again"): a link
-//!   turned away comes back as such ([`ReadFailure::TurnedAway`]), and the
-//!   view tells the engine (`MediaIntent::DownloadFailed`).
+//!   does it waits at most [`LINK_WAIT`]. It reads at most the bytes it
+//!   was given: what a preview may be, or an original the view chose to
+//!   show whole. A reader whose picture left view stops (its stop flag,
+//!   set by the kit's picture cache): it stops waiting, and its download
+//!   breaks off.
+//! - **Links run out.** Each link in the book carries when it stops being
+//!   used; past that it counts as missing. A reader that finds its link
+//!   missing or run out says so in the book and wakes the session, which
+//!   asks for the link again (`MediaIntent::ShowFiles`); the reader waits
+//!   for the new one.
+//! - **Turned away once, tried again.** A link the server turns away
+//!   (out of date) is reported to the engine (`MediaIntent::DownloadFailed`,
+//!   which asks for it once more) and the reader waits for the new link
+//!   and reads again, once. Turned away again, it fails as such
+//!   ([`ReadFailure::TurnedAway`]), and the view offers "Try again".
 
 use std::collections::BTreeMap;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-use kizuna_client_core::backend::AttachmentId;
+use gpui::Context;
 use kizuna_client_core::backend::media::MediaErrorCode;
+use kizuna_client_core::backend::{AttachmentId, Notify};
 use kizuna_client_core::time::Moment;
+use kizuna_client_engine::{Intent, MediaIntent};
 use kizuna_client_store::Downloads;
 
 use crate::Session;
 
 /// The longest a reader waits for its file's link.
 pub const LINK_WAIT: Duration = Duration::from_secs(5);
+/// How often a waiting reader looks at its stop flag.
+const STOP_LOOK: Duration = Duration::from_millis(100);
 
 /// What a reader knows of a file's link.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Entry {
-    /// The download endpoint's path with its token.
-    Link(String),
+    /// The download endpoint's path with its token, used until `until`.
+    Link { path: String, until: Instant },
     /// The person may not read it.
     Refused,
+}
+
+/// What a reader needs the session to ask for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Need {
+    /// A link: none known, or it ran out.
+    Link,
+    /// A new link: this one was turned away.
+    TurnedAway,
+}
+
+/// The book's contents.
+#[derive(Debug, Default)]
+struct Pages {
+    links: BTreeMap<AttachmentId, Entry>,
+    needs: BTreeMap<AttachmentId, Need>,
 }
 
 /// The download links, shared with the readers off the UI thread.
 #[derive(Default)]
 pub(crate) struct LinkBook {
-    links: Mutex<BTreeMap<AttachmentId, Entry>>,
+    pages: Mutex<Pages>,
     changed: Condvar,
+    /// Wakes the session when a reader needs something asked for.
+    wake: Arc<Notify>,
 }
 
 // The links carry tokens: never shown.
@@ -56,36 +87,87 @@ impl std::fmt::Debug for LinkBook {
 }
 
 impl LinkBook {
-    /// The book as `downloads` stands at `now`; waiting readers look again.
+    /// The book as `downloads` stands at `now` (the session's clock; the
+    /// links' ends turned into this computer's `Instant`s); waiting
+    /// readers look again.
     pub(crate) fn refresh(&self, downloads: &Downloads, now: Moment) {
+        let here = Instant::now();
         let mut next: BTreeMap<AttachmentId, Entry> = downloads
-            .good(now)
-            .map(|(file, path)| (file, Entry::Link(path.to_owned())))
+            .good_until(now)
+            .map(|(file, path, until)| {
+                let until = here + until.saturating_duration_since(now);
+                (
+                    file,
+                    Entry::Link {
+                        path: path.to_owned(),
+                        until,
+                    },
+                )
+            })
             .collect();
         next.extend(downloads.refused_files().map(|f| (f, Entry::Refused)));
-        if let Ok(mut links) = self.links.lock() {
-            *links = next;
+        if let Ok(mut pages) = self.pages.lock() {
+            pages.links = next;
         }
         self.changed.notify_all();
     }
 
-    /// `file`'s link, waiting until `deadline` for one.
-    fn wait(&self, file: AttachmentId, deadline: Instant) -> Result<String, ReadFailure> {
-        let Ok(mut links) = self.links.lock() else {
+    /// What readers need asked for, taken.
+    pub(crate) fn take_needs(&self) -> BTreeMap<AttachmentId, Need> {
+        self.pages
+            .lock()
+            .map(|mut p| std::mem::take(&mut p.needs))
+            .unwrap_or_default()
+    }
+
+    /// Says a reader needs `need` for `file`, and wakes the session.
+    fn need(&self, pages: &mut Pages, file: AttachmentId, need: Need) {
+        let had = pages.needs.insert(file, need);
+        // A turned-away link is never downgraded to a plain ask.
+        if had == Some(Need::TurnedAway) {
+            pages.needs.insert(file, Need::TurnedAway);
+        }
+        self.wake.notify_one();
+    }
+
+    /// `file`'s link (other than `not`, one turned away), waiting until
+    /// `deadline` for one, or until `stop` is set.
+    fn wait(
+        &self,
+        file: AttachmentId,
+        not: Option<&str>,
+        deadline: Instant,
+        stop: &AtomicBool,
+    ) -> Result<String, ReadFailure> {
+        let Ok(mut pages) = self.pages.lock() else {
             return Err(ReadFailure::Unreachable);
         };
+        // Asked for once per wait: the session's ask stands until answered.
+        let mut asked = false;
         loop {
-            match links.get(&file) {
-                Some(Entry::Link(path)) => return Ok(path.clone()),
+            let now = Instant::now();
+            match pages.links.get(&file) {
+                Some(Entry::Link { path, until }) if *until > now && Some(path.as_str()) != not => {
+                    return Ok(path.clone());
+                }
                 Some(Entry::Refused) => return Err(ReadFailure::Refused),
-                None => {}
+                _ if !asked => {
+                    asked = true;
+                    let need = if not.is_some() {
+                        Need::TurnedAway
+                    } else {
+                        Need::Link
+                    };
+                    self.need(&mut pages, file, need);
+                }
+                _ => {}
             }
-            let left = deadline.saturating_duration_since(Instant::now());
-            if left.is_zero() {
+            let left = deadline.saturating_duration_since(now);
+            if left.is_zero() || stop.load(Ordering::Relaxed) {
                 return Err(ReadFailure::Unreachable);
             }
-            links = match self.changed.wait_timeout(links, left) {
-                Ok((links, _)) => links,
+            pages = match self.changed.wait_timeout(pages, left.min(STOP_LOOK)) {
+                Ok((pages, _)) => pages,
                 Err(_) => return Err(ReadFailure::Unreachable),
             };
         }
@@ -140,15 +222,31 @@ impl FileReader {
     }
 
     /// The file's bytes (blocking: run it off the UI thread): once its
-    /// link is known (waiting up to [`LINK_WAIT`]), read with it.
+    /// link is known (waiting up to [`LINK_WAIT`]), read with it; a link
+    /// turned away is asked for again and the read tried once more. `stop`
+    /// set (the picture left view): it stops waiting, and breaks off.
     ///
     /// # Errors
     /// Why not ([`ReadFailure`]).
-    pub fn read(&self) -> Result<Vec<u8>, ReadFailure> {
-        let path = self.book.wait(self.file, Instant::now() + LINK_WAIT)?;
+    pub fn read(&self, stop: &AtomicBool) -> Result<Vec<u8>, ReadFailure> {
+        let path = self
+            .book
+            .wait(self.file, None, Instant::now() + LINK_WAIT, stop)?;
+        match self.read_with(&path, stop) {
+            Err(ReadFailure::TurnedAway) => {
+                let again =
+                    self.book
+                        .wait(self.file, Some(&path), Instant::now() + LINK_WAIT, stop)?;
+                self.read_with(&again, stop)
+            }
+            done => done,
+        }
+    }
+
+    /// The file's bytes read with `path`.
+    fn read_with(&self, path: &str, stop: &AtomicBool) -> Result<Vec<u8>, ReadFailure> {
         let mut bytes = Vec::new();
-        let stop = AtomicBool::new(false);
-        kizuna_client_host_native::media::download(&self.base, &path, &mut bytes, self.max, &stop)
+        kizuna_client_host_native::media::download(&self.base, path, &mut bytes, self.max, stop)
             .map_err(|f| match f.code {
                 Some(MediaErrorCode::NotFound) => ReadFailure::TurnedAway,
                 _ => ReadFailure::Unreachable,
@@ -177,35 +275,41 @@ impl Session {
     pub(crate) fn refresh_links(&self, now: Moment) {
         self.links.refresh(self.engine.downloads(), now);
     }
+
+    /// Asks for what the readers need whenever one wakes the session: a
+    /// link turned away is reported (asked for once more), and every link
+    /// needed is asked for. Waits without cost while none does.
+    pub(crate) fn serve_readers(&mut self, cx: &mut Context<Self>) {
+        let wake = Arc::clone(&self.links.wake);
+        self.readers = Some(cx.spawn(async move |this, cx| {
+            loop {
+                wake.notified().await;
+                if this.update(cx, |s, cx| s.ask_for_readers(cx)).is_err() {
+                    return;
+                }
+            }
+        }));
+    }
+
+    /// Hands the engine what the readers need now.
+    pub(crate) fn ask_for_readers(&mut self, cx: &mut Context<Self>) {
+        let needs = self.links.take_needs();
+        if needs.is_empty() {
+            return;
+        }
+        for (file, need) in &needs {
+            if *need == Need::TurnedAway {
+                self.handle(
+                    Intent::Media(MediaIntent::DownloadFailed { file: *file }),
+                    cx,
+                );
+            }
+        }
+        let files = needs.into_keys().collect();
+        self.handle(Intent::Media(MediaIntent::ShowFiles { files }), cx);
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_reader_waits_for_its_link_or_its_refusal() {
-        let book = Arc::new(LinkBook::default());
-        let (cat, dog) = (AttachmentId::from_u128(1), AttachmentId::from_u128(2));
-        let theirs = Arc::clone(&book);
-        let waiting =
-            std::thread::spawn(move || theirs.wait(cat, Instant::now() + Duration::from_secs(5)));
-        std::thread::sleep(Duration::from_millis(20));
-        if let Ok(mut links) = book.links.lock() {
-            links.insert(cat, Entry::Link("/v1/media/files/cat?token=t".into()));
-            links.insert(dog, Entry::Refused);
-        }
-        book.changed.notify_all();
-        assert_eq!(
-            waiting.join().ok(),
-            Some(Ok("/v1/media/files/cat?token=t".to_owned()))
-        );
-        assert_eq!(book.wait(dog, Instant::now()), Err(ReadFailure::Refused));
-        let none = AttachmentId::from_u128(3);
-        assert_eq!(
-            book.wait(none, Instant::now()),
-            Err(ReadFailure::Unreachable)
-        );
-        assert_eq!(format!("{book:?}"), "LinkBook(..)", "tokens never shown");
-    }
-}
+#[path = "pictures_tests.rs"]
+mod tests;

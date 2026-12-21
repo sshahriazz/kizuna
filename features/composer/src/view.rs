@@ -86,6 +86,8 @@ pub struct ComposerView {
     /// Its landmark's name, and its region's id and debug selector: "Composer", or a
     /// thread's beside it ([`ComposerView::set_landmark`]).
     pub(crate) landmark: (&'static str, &'static str),
+    /// Files picked whose previews are being made: their tiles show at once.
+    pub(crate) preparing: crate::files::Preparing,
     _drafts: Observed,
     _subscriptions: Vec<Subscription>,
 }
@@ -168,6 +170,7 @@ impl ComposerView {
             also_to_channel: false,
             new_post: None,
             landmark: (words::COMPOSER, COMPOSER),
+            preparing: crate::files::Preparing::default(),
             _drafts: drafts,
             _subscriptions: subscriptions,
         }

@@ -109,6 +109,9 @@ pub struct Upload {
     pub state: UploadState,
     /// Begun this many times since added (or since Retry).
     pub begins: u32,
+    /// The small picture its tile shows: its preview, made on this device
+    /// (the original is never read for the tile).
+    pub shown: Option<String>,
 }
 
 impl Upload {
@@ -251,8 +254,16 @@ impl Uploads {
             size_bytes,
             state: UploadState::Held,
             begins: 0,
+            shown: None,
         });
         id
+    }
+
+    /// `id`'s tile shows the picture at `source` (its preview).
+    pub fn show_as(&mut self, id: UploadId, source: String) {
+        if let Some(u) = self.get_mut(id) {
+            u.shown = Some(source);
+        }
     }
 
     /// `id`'s begin went as command `command`.

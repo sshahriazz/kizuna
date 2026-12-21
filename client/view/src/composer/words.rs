@@ -67,6 +67,9 @@ pub const CANCEL_EDIT: &str = "Cancel editing";
 pub const OFFLINE: &str = "Will send when you're back online";
 /// A failed upload, before its "Try again" link (§9.3 "Upload tile").
 pub const UPLOAD_FAILED: &str = "Couldn't upload.";
+/// A file picked whose preview is still being made: its tile shows at
+/// once, before it begins uploading.
+pub const PREPARING: &str = "Preparing…";
 /// The failed upload's link.
 pub const TRY_AGAIN: &str = "Try again";
 /// A draft too big to keep across devices (the contract's words).

@@ -8,16 +8,17 @@
 //! [`Effect::StopSave`](kizuna_client_engine::Effect::StopSave) sets its
 //! stop flag: the download breaks off and its end goes unheard.
 //!
-//! The file is written to a hidden temporary file beside where it goes
-//! (`.name.part`) and renamed into place only once it is whole, its size
-//! the one its message said; anything else removes it. Its name is the
-//! message's, made safe for a file name (no folders, no hidden or empty
-//! name), and kept unique in the folder ("report (2).pdf").
+//! The file is written to a temporary file of its own beside where it
+//! goes, marked as downloaded from the internet, and placed under a free
+//! name only once it is whole, its size the one its message said;
+//! anything else removes that temporary file (`save_file`). Its name is
+//! the message's, made safe for a file name. A write that fails (the disk
+//! full) is "couldn't save", not "couldn't download".
 
 use std::collections::BTreeMap;
-use std::fs::{File, OpenOptions};
+use std::fs::File;
 use std::io::{self, BufWriter, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, TryRecvError};
@@ -29,12 +30,12 @@ use kizuna_client_core::backend::media::MediaErrorCode;
 use kizuna_client_engine::{Intent, LinkPath, MediaIntent};
 use kizuna_client_store::SaveFailure;
 
+use crate::folders::downloads_folder;
+use crate::save_file::{self, safe_name};
 use crate::{Session, log_warn};
 
 /// How often a running download is looked in on.
 const LOOK_EVERY: Duration = Duration::from_millis(250);
-/// The name a file without a usable one is saved under.
-const NAMELESS: &str = "Download";
 
 /// The downloads writing now, by file.
 #[derive(Default)]
@@ -74,11 +75,12 @@ impl Session {
             .name("kizuna-save".into())
             .spawn(move || {
                 let folder = downloads_folder();
+                save_file::sweep_once(&folder);
                 let result = save(
                     base.as_deref(),
                     &path.0,
                     &folder,
-                    &name,
+                    (file, &name),
                     size_bytes,
                     &theirs,
                 );
@@ -146,144 +148,84 @@ impl Saves {
     }
 }
 
-/// The person's Downloads folder, else their home folder.
-fn downloads_folder() -> PathBuf {
-    let home = std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(PathBuf::from)
-        .unwrap_or_default();
-    let downloads = home.join("Downloads");
-    if downloads.is_dir() { downloads } else { home }
-}
-
-/// `filename` as a file name of its own: its last part only, without
-/// characters a file system refuses or that hide it; [`NAMELESS`] if
-/// nothing is left.
-pub(crate) fn safe_name(filename: &str) -> String {
-    let last = filename.rsplit(['/', '\\']).next().unwrap_or_default();
-    let cleaned: String = last
-        .chars()
-        .map(|c| match c {
-            ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
-            c if c.is_control() => '_',
-            c => c,
-        })
-        .collect();
-    let trimmed = cleaned.trim().trim_start_matches('.').trim();
-    if trimmed.is_empty() {
-        NAMELESS.to_owned()
-    } else {
-        trimmed.to_owned()
-    }
-}
-
-/// A path in `folder` for `name` not taken yet: the name itself, else
-/// "name (2).ext", "name (3).ext", and so on.
-pub(crate) fn free_path(folder: &Path, name: &str) -> PathBuf {
-    let first = folder.join(name);
-    if !first.exists() {
-        return first;
-    }
-    let (stem, ext) = match name.rsplit_once('.') {
-        Some((stem, ext)) if !stem.is_empty() => (stem, Some(ext)),
-        _ => (name, None),
-    };
-    (2..)
-        .map(|n| {
-            let numbered = match ext {
-                Some(ext) => format!("{stem} ({n}).{ext}"),
-                None => format!("{stem} ({n})"),
-            };
-            folder.join(numbered)
-        })
-        .find(|p| !p.exists())
-        .unwrap_or(first)
-}
-
-/// Where `into` is written until it is whole: a hidden file beside it.
-fn partial_of(into: &Path) -> Option<PathBuf> {
-    let name = into.file_name()?.to_str()?;
-    Some(into.with_file_name(format!(".{name}.part")))
-}
-
 /// Downloads `path` from the server at `base` into `folder` as `name`
-/// (blocking): through a temporary file, renamed into place once whole.
-/// The path written, or why not; a download that didn't finish leaves no
-/// file behind.
+/// (`file`'s, blocking): through a temporary file of its own, placed
+/// under a free name once whole. The path written, or why not; a
+/// download that didn't finish leaves no file behind.
 fn save(
     base: Option<&str>,
     path: &str,
     folder: &Path,
-    name: &str,
+    (file, name): (AttachmentId, &str),
     size_bytes: u64,
     shared: &Shared,
 ) -> Ended {
     let Some(base) = base else {
         return Err(SaveFailure::Unreachable);
     };
-    let into = free_path(folder, name);
-    let partial = partial_of(&into).ok_or(SaveFailure::Unwritable)?;
-    let file = create_new(&partial).map_err(|_| SaveFailure::Unwritable)?;
+    // No home folder known: nowhere to put it.
+    if !folder.is_absolute() {
+        return Err(SaveFailure::Unwritable);
+    }
+    let temp = save_file::temp_in(folder, file).map_err(|_| SaveFailure::Unwritable)?;
     let mut writer = Counted {
-        inner: BufWriter::new(file),
+        inner: BufWriter::new(temp.file),
         shared,
+        failed: false,
     };
-    let done = kizuna_client_host_native::media::download(
+    let read = kizuna_client_host_native::media::download(
         base,
         path,
         &mut writer,
         size_bytes,
         &shared.stop,
-    )
-    .map_err(|f| match f.code {
-        Some(MediaErrorCode::NotFound) => SaveFailure::Unavailable,
-        _ => SaveFailure::Unreachable,
-    })
-    .and_then(|written| {
-        if written != size_bytes {
-            return Err(SaveFailure::Unreachable);
-        }
-        let file = writer
-            .inner
-            .into_inner()
-            .map_err(|_| SaveFailure::Unwritable)?;
-        file.sync_all().map_err(|_| SaveFailure::Unwritable)?;
-        drop(file);
-        // Taken meanwhile: the next free name.
-        let into = if into.exists() {
-            free_path(folder, name)
-        } else {
-            into
-        };
-        std::fs::rename(&partial, &into).map_err(|_| SaveFailure::Unwritable)?;
-        Ok(into.to_string_lossy().into_owned())
-    });
+    );
+    let done = read
+        .map_err(|f| failure(f.code, writer.failed))
+        .and_then(|written| {
+            if written != size_bytes {
+                return Err(SaveFailure::Unreachable);
+            }
+            let file = writer
+                .inner
+                .into_inner()
+                .map_err(|_| SaveFailure::Unwritable)?;
+            file.sync_all().map_err(|_| SaveFailure::Unwritable)?;
+            drop(file);
+            if let Err(e) = save_file::quarantine(&temp.path) {
+                log_warn(&format!("marking a download as from the internet: {e}"));
+            }
+            let into =
+                save_file::place(&temp.path, folder, name).map_err(|_| SaveFailure::Unwritable)?;
+            Ok(into.to_string_lossy().into_owned())
+        });
     if done.is_err() {
-        let _ = std::fs::remove_file(&partial);
+        let _ = std::fs::remove_file(&temp.path);
     }
     done
 }
 
-/// A new file at `path`, never an existing one (a stale one is removed
-/// first).
-fn create_new(path: &Path) -> io::Result<File> {
-    match std::fs::remove_file(path) {
-        Ok(()) => {}
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        Err(e) => return Err(e),
+/// Why a download that broke off failed: its write (the disk full, the
+/// folder gone) is the device's; else the server's answer.
+fn failure(code: Option<MediaErrorCode>, write_failed: bool) -> SaveFailure {
+    match code {
+        _ if write_failed => SaveFailure::Unwritable,
+        Some(MediaErrorCode::NotFound) => SaveFailure::Unavailable,
+        _ => SaveFailure::Unreachable,
     }
-    OpenOptions::new().write(true).create_new(true).open(path)
 }
 
 /// A writer that counts what it wrote into `shared`.
 struct Counted<'a> {
     inner: BufWriter<File>,
     shared: &'a Shared,
+    /// A write failed (the disk full).
+    failed: bool,
 }
 
 impl Write for Counted<'_> {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let n = self.inner.write(buf)?;
+        let n = self.inner.write(buf).inspect_err(|_| self.failed = true)?;
         self.shared
             .got
             .fetch_add(u64::try_from(n).unwrap_or(u64::MAX), Ordering::Relaxed);
@@ -291,107 +233,10 @@ impl Write for Counted<'_> {
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        self.inner.flush()
+        self.inner.flush().inspect_err(|_| self.failed = true)
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn folder(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("kizuna-saves-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
-    #[test]
-    fn a_name_is_made_safe_for_a_file() {
-        assert_eq!(safe_name("report.pdf"), "report.pdf");
-        assert_eq!(safe_name("../../etc/passwd"), "passwd");
-        assert_eq!(safe_name("a\\b\\c.txt"), "c.txt");
-        assert_eq!(safe_name(".hidden"), "hidden");
-        assert_eq!(safe_name("a:b?.png"), "a_b_.png");
-        assert_eq!(safe_name("  "), NAMELESS);
-        assert_eq!(safe_name(""), NAMELESS);
-        assert_eq!(safe_name(".."), NAMELESS);
-    }
-
-    #[test]
-    fn a_taken_name_gets_a_number() {
-        let dir = folder("names");
-        assert_eq!(free_path(&dir, "cat.png"), dir.join("cat.png"));
-        std::fs::write(dir.join("cat.png"), b"x").unwrap();
-        assert_eq!(free_path(&dir, "cat.png"), dir.join("cat (2).png"));
-        std::fs::write(dir.join("cat (2).png"), b"x").unwrap();
-        assert_eq!(free_path(&dir, "cat.png"), dir.join("cat (3).png"));
-        std::fs::write(dir.join("notes"), b"x").unwrap();
-        assert_eq!(free_path(&dir, "notes"), dir.join("notes (2)"));
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    /// The download endpoint, answering one request with `status` and
-    /// `body`.
-    fn serving(status: &'static str, body: &'static [u8]) -> String {
-        use std::io::Read as _;
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let base = format!("http://{}", listener.local_addr().unwrap());
-        std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut asked = [0u8; 4096];
-            let _ = stream.read(&mut asked);
-            let head = format!(
-                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                body.len()
-            );
-            let _ = stream.write_all(head.as_bytes());
-            let _ = stream.write_all(body);
-        });
-        base
-    }
-
-    #[test]
-    fn a_whole_file_lands_under_a_free_name_and_counts_its_bytes() {
-        let dir = folder("whole");
-        std::fs::write(dir.join("cat.png"), b"old").unwrap();
-        let shared = Shared::default();
-        let base = serving("200 OK", b"meow!");
-        let ended = save(Some(&base), "/f?token=t", &dir, "cat.png", 5, &shared);
-        let into = dir.join("cat (2).png");
-        assert_eq!(ended, Ok(into.to_string_lossy().into_owned()));
-        assert_eq!(std::fs::read(&into).unwrap(), b"meow!");
-        assert_eq!(shared.got.load(Ordering::Relaxed), 5);
-        assert!(!partial_of(&into).unwrap().exists());
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn a_short_or_refused_download_leaves_no_file() {
-        let dir = folder("short");
-        let shared = Shared::default();
-        let short = save(
-            Some(&serving("200 OK", b"me")),
-            "/f?token=t",
-            &dir,
-            "cat.png",
-            5,
-            &shared,
-        );
-        assert_eq!(short, Err(SaveFailure::Unreachable));
-        let gone = save(
-            Some(&serving("404 Not Found", b"")),
-            "/f?token=t",
-            &dir,
-            "cat.png",
-            5,
-            &shared,
-        );
-        assert_eq!(gone, Err(SaveFailure::Unavailable), "its link turned away");
-        let offline = save(None, "/f?token=t", &dir, "cat.png", 5, &shared);
-        assert_eq!(offline, Err(SaveFailure::Unreachable));
-        let left: Vec<_> = std::fs::read_dir(&dir).unwrap().collect();
-        assert!(left.is_empty(), "nothing left behind");
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-}
+#[path = "saves_tests.rs"]
+mod tests;

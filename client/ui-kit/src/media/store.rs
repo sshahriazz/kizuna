@@ -8,6 +8,7 @@
 //! dropped meanwhile (evicted, retried, replaced) just has its result thrown away.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use gpui::{
@@ -29,7 +30,16 @@ pub(crate) struct Load {
     since: Instant,
     /// The views that drew it while it loaded: told when it ends, or is dropped.
     waiting: Vec<EntityId>,
+    /// Set once it is dropped while decoding: a stoppable loader stops.
+    stop: Arc<AtomicBool>,
+    /// When its views were told to draw again because none drew it (decoding): drawn again
+    /// since, it is still wanted; not within [`STOP_AFTER_MS`], it stops.
+    nudged: Option<Instant>,
 }
+
+/// How long a decoding load may go undrawn after its views were told to draw again before it
+/// is stopped (its row has gone), in ms: a load time, not a design value (no token).
+const STOP_AFTER_MS: u64 = 1000;
 
 /// What a picture shows this frame.
 #[derive(Clone)]
@@ -160,6 +170,7 @@ impl Media {
             Lookup::Ready(image) => Shown::Ready(image),
             Lookup::Failed => Shown::Failed,
             Lookup::Pending(load) => {
+                load.nudged = None;
                 if !load.waiting.contains(&view) {
                     load.waiting.push(view);
                 }
@@ -174,6 +185,8 @@ impl Media {
                     origin: source.origin.clone(),
                     since: now,
                     waiting: vec![view],
+                    stop: Arc::default(),
+                    nudged: None,
                 };
                 self.cache.insert_in(key.clone(), want, source.pool, load);
                 if !delay.is_zero() {
@@ -201,11 +214,11 @@ impl Media {
             let Some((key, want, load)) = self.cache.start_next() else {
                 break;
             };
-            let (id, origin) = (load.id, load.origin.clone());
+            let (id, origin, stop) = (load.id, load.origin.clone(), Arc::clone(&load.stop));
             self.running += 1;
             let decoding = cx
                 .background_executor()
-                .spawn(async move { decode::run(&origin, want) });
+                .spawn(async move { decode::run(&origin, want, &stop) });
             cx.spawn(async move |cx| {
                 let result = decoding.await;
                 cx.update(|cx| {
@@ -260,6 +273,10 @@ impl Media {
             for &view in &load.waiting {
                 cx.notify(view);
             }
+            // Nudged and still undrawn: the sweep after this frame stops it.
+            if load.nudged.is_some() {
+                self.schedule_sweep(cx);
+            }
         }
     }
 
@@ -296,7 +313,36 @@ impl Media {
                 self.parked.push(view);
             }
         }
+        self.stop_unseen(swept.unseen, cx);
         self.unpark(cx);
+    }
+
+    /// Loads decoding that no view drew: their views are told to draw again (a view reused
+    /// from its cache shows a picture without drawing it); one still undrawn
+    /// [`STOP_AFTER_MS`] later has gone from view, and is dropped and told to stop.
+    fn stop_unseen(&mut self, unseen: Vec<(SharedString, Want)>, cx: &mut App) {
+        let now = cx.background_executor().now();
+        let after = Duration::from_millis(STOP_AFTER_MS);
+        for (key, want) in unseen {
+            let Some(load) = self.cache.pending_mut(&key, want) else {
+                continue;
+            };
+            match load.nudged {
+                None => {
+                    load.nudged = Some(now);
+                    for &view in &load.waiting {
+                        cx.notify(view);
+                    }
+                    wake_after(key, want, load.id, after, cx);
+                }
+                Some(at) if now.saturating_duration_since(at) >= after => {
+                    if let Some(load) = self.cache.drop_started(&key, want) {
+                        load.stop.store(true, Ordering::Relaxed);
+                    }
+                }
+                Some(_) => {}
+            }
+        }
     }
 
     /// Tells the parked views to draw again once the queue is down to half its limit, so the

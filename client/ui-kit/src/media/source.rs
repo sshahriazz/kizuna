@@ -10,6 +10,7 @@
 use std::fmt;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use gpui::{Pixels, SharedString, Size, px, size};
 
@@ -27,7 +28,9 @@ pub enum Fetched {
 }
 
 /// A caller's loader: runs on the background executor; `Err` says why it failed (logged).
-pub type Fetch = dyn Fn() -> Result<Fetched, String> + Send + Sync;
+/// Its flag is set once the picture has left view for a while: a loader that waits or
+/// streams may stop early ([`MediaSource::fetch_stoppable`]).
+pub type Fetch = dyn Fn(&AtomicBool) -> Result<Fetched, String> + Send + Sync;
 
 /// Where a source's bytes are.
 #[derive(Clone)]
@@ -90,6 +93,17 @@ impl MediaSource {
     pub fn fetch(
         key: impl Into<SharedString>,
         fetch: impl Fn() -> Result<Fetched, String> + Send + Sync + 'static,
+    ) -> Self {
+        Self::fetch_stoppable(key, move |_| fetch())
+    }
+
+    /// As [`MediaSource::fetch`], for a loader that waits or streams: its flag is set once the
+    /// picture is drawn nowhere (its row scrolled away or closed) while it loads, and the
+    /// loader may stop then (its result is thrown away).
+    #[must_use]
+    pub fn fetch_stoppable(
+        key: impl Into<SharedString>,
+        fetch: impl Fn(&AtomicBool) -> Result<Fetched, String> + Send + Sync + 'static,
     ) -> Self {
         Self {
             key: key.into(),

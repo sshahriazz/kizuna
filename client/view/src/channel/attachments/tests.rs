@@ -109,7 +109,10 @@ fn an_image_shows_its_preview_at_its_upright_shape() {
     );
     assert!(!p.animated);
     assert_eq!(v.details, "JPG · 20.0 MB");
-    assert_eq!(v.a11y_label, "Image, cat.jpg, JPG · 20.0 MB");
+    assert_eq!(
+        v.a11y_label, "Image cat.jpg, 3024 by 4032",
+        "v1's words, upright"
+    );
     assert_eq!(v.download_label, "Download cat.jpg");
 }
 
@@ -148,6 +151,14 @@ fn your_own_files_show_from_this_device() {
         .picture
         .expect("local");
     assert_eq!(p.from, PictureFrom::Local("/Users/me/cat.png".into()));
+    assert_eq!(
+        p.fallback,
+        Some(PictureFrom::Server {
+            file: id(2),
+            max: 2_000
+        }),
+        "moved or deleted since: read from the server"
+    );
     assert_eq!(
         (p.width, p.height),
         (1, 1),
@@ -193,17 +204,25 @@ fn a_download_shows_how_it_stands() {
     );
     assert_eq!(
         v.a11y_label,
-        "File, report.pdf, PDF · 4.8 MB, downloading, 1.2 of 4.8 MB"
+        "File report.pdf, PDF · 4.8 MB, downloading, 1.2 of 4.8 MB"
     );
-    saves.finished(pdf.id, Ok("/d/report.pdf".into()));
+    saves.finished(pdf.id, Ok("/Users/me/Downloads/report.pdf".into()));
     let v = one(&pdf, &Uploads::default(), &saves);
     assert_eq!(
         v.save,
         SaveView::Saved {
-            path: "/d/report.pdf".into()
+            path: "/Users/me/Downloads/report.pdf".into(),
+            place: "Saved to Downloads".into(),
+            reveal_only: false,
         }
     );
     assert!(v.a11y_label.ends_with(", saved to downloads"));
+    // No Downloads folder: it went to the home folder, and says so.
+    saves.add(pdf.id, pdf.filename.clone(), pdf.size_bytes);
+    saves.started(pdf.id);
+    saves.finished(pdf.id, Ok("/Users/me/report.pdf".into()));
+    let v = one(&pdf, &Uploads::default(), &saves);
+    assert!(matches!(v.save, SaveView::Saved { ref place, .. } if place == "Saved to me"));
     saves.add(pdf.id, pdf.filename.clone(), pdf.size_bytes);
     saves.refused(pdf.id);
     assert_eq!(
@@ -278,4 +297,44 @@ fn a_server_picture_waits_for_its_link_a_local_one_does_not() {
     let mine = file(3, "b.png", "image/png", 10);
     let local = one(&mine, &sent_from(&mine, "/tmp/b.png"), &saves);
     assert!(local.picture.is_some_and(|p| p.ready));
+}
+
+#[test]
+fn only_server_pictures_without_a_link_are_asked_for() {
+    let waiting = previewed(file(2, "a.jpg", "image/jpeg", 9_000_000), (64, 48));
+    let pdf = file(3, "b.pdf", "application/pdf", 1);
+    let mine = file(4, "c.png", "image/png", 10);
+    let uploads = sent_from(&mine, "/tmp/c.png");
+    let files = views(
+        &[waiting, pdf, mine],
+        Stores {
+            uploads: &uploads,
+            downloads: &Downloads::default(),
+            saves: &FileSaves::default(),
+        },
+    );
+    assert_eq!(to_link(&files), vec![id(99)], "the preview, nothing else");
+}
+
+#[test]
+fn names_that_hide_or_run_something_are_shown_safely() {
+    let tricky = file(2, "invoice\u{202E}fdp.exe", "application/octet-stream", 10);
+    let v = one(&tricky, &Uploads::default(), &FileSaves::default());
+    assert_eq!(v.name, "invoicefdp.exe");
+    assert!(v.open_label.starts_with("Show invoicefdp.exe in "));
+    let mut saves = FileSaves::default();
+    saves.add(tricky.id, tricky.filename.clone(), tricky.size_bytes);
+    saves.started(tricky.id);
+    saves.finished(tricky.id, Ok("/Users/me/Downloads/invoicefdp.exe".into()));
+    let v = one(&tricky, &Uploads::default(), &saves);
+    assert!(matches!(
+        v.save,
+        SaveView::Saved {
+            reveal_only: true,
+            ..
+        }
+    ));
+    let pdf = file(3, "report.pdf", "application/pdf", 10);
+    let v = one(&pdf, &Uploads::default(), &FileSaves::default());
+    assert_eq!(v.open_label, "Open report.pdf");
 }

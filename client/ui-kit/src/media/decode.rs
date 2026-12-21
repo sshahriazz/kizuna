@@ -5,16 +5,36 @@
 //! scaled picture outlives the call. Animated GIF and WebP give their first frame, unless
 //! every frame is asked for ([`Want::animate`]): then each frame is composed, scaled the same
 //! way and kept with its delay, within [`FRAMES_MAX`] frames and [`ANIMATION_BYTES_MAX`] bytes
-//! (past either, the first frame only). Nothing read or decoded is unbounded: no file read over
-//! [`READ_MAX`], no side over [`SIDE_MAX`], no canvas over [`CANVAS_BYTES_MAX`].
+//! (past either, the first frame only).
+//!
+//! **Bounded.** Pictures come from other people, so every decode is capped before it
+//! allocates: no side over [`SIDE_MAX`], no canvas over [`CANVAS_BYTES_MAX`] (checked from the
+//! header, then enforced by the decoder's own limits), no file read over [`READ_MAX`], and an
+//! animation stops (first frame only) once its frames' canvases add up to [`WORK_MAX`] pixels.
+//! A GIF whose screen claims 65535 × 65535 is refused, not allocated.
 
 use std::io::Cursor;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use gpui::RenderImage;
 use image::{DynamicImage, Frame, ImageDecoder as _, ImageReader, RgbaImage, imageops};
 
 use super::source::{Fetched, Fit, Origin, Want};
+
+/// A decoded picture, ready to draw.
+pub(crate) struct Decoded {
+    pub image: Arc<RenderImage>,
+    /// Its pixels' size in memory: 4 bytes a pixel.
+    pub bytes: usize,
+    /// Its size at its source, in pixels.
+    pub source: (u32, u32),
+}
+
+/// The most frames an animated picture keeps.
+pub(crate) const FRAMES_MAX: usize = 400;
+/// The most bytes of decoded pixels an animated picture's frames take, all told (48 MB).
+pub(crate) const ANIMATION_BYTES_MAX: usize = 48 * 1024 * 1024;
 
 /// The longest side a picture may have to be decoded.
 pub(crate) const SIDE_MAX: u32 = 8192;
@@ -22,6 +42,8 @@ pub(crate) const SIDE_MAX: u32 = 8192;
 pub(crate) const CANVAS_BYTES_MAX: u64 = 128 * 1024 * 1024;
 /// The most bytes of a file read to decode it (the contract's largest file).
 pub(crate) const READ_MAX: u64 = 100 * 1024 * 1024;
+/// The most canvas pixels an animation's frames may take to compose, all told.
+pub(crate) const WORK_MAX: u64 = 256 * 1024 * 1024;
 
 /// Whether a canvas `width` × `height` may be decoded.
 pub(crate) const fn fits(width: u32, height: u32) -> bool {
@@ -44,7 +66,7 @@ fn limits() -> image::Limits {
 ///
 /// # Errors
 /// It can't be read, or is bigger.
-pub(crate) fn read_capped(path: &std::path::Path) -> Result<Vec<u8>, String> {
+pub fn read_capped(path: &std::path::Path) -> Result<Vec<u8>, String> {
     use std::io::Read as _;
     let shown = || path.to_string_lossy().into_owned();
     let file = std::fs::File::open(path).map_err(|e| format!("reading {}: {e}", shown()))?;
@@ -58,41 +80,26 @@ pub(crate) fn read_capped(path: &std::path::Path) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// A decoded picture, ready to draw.
-pub(crate) struct Decoded {
-    pub image: Arc<RenderImage>,
-    /// Its pixels' size in memory: 4 bytes a pixel.
-    pub bytes: usize,
-    /// Its size at its source, in pixels.
-    pub source: (u32, u32),
-}
-
-/// The most frames an animated picture keeps.
-pub(crate) const FRAMES_MAX: usize = 400;
-/// The most bytes of decoded pixels an animated picture's frames take, all told (48 MB).
-pub(crate) const ANIMATION_BYTES_MAX: usize = 48 * 1024 * 1024;
-
-/// Reads, decodes and scales `origin` for `want`. Runs on the background executor.
-pub(crate) fn run(origin: &Origin, want: Want) -> Result<Decoded, String> {
+/// Reads, decodes and scales `origin` for `want`. Runs on the background executor; a
+/// caller's loader may stop early once `stop` is set (the picture left view).
+pub(crate) fn run(origin: &Origin, want: Want, stop: &AtomicBool) -> Result<Decoded, String> {
     if want.animate
-        && let Some(bytes) = encoded(origin)?
+        && let Some(bytes) = encoded(origin, stop)?
     {
         if let Some(decoded) = animation(&bytes, want) {
             return Ok(decoded);
         }
         return still(decode(&bytes)?, want);
     }
-    still(pixels(origin)?, want)
+    still(pixels(origin, stop)?, want)
 }
 
 /// `origin`'s encoded bytes, read whole (`None`: the caller's loader gave pixels).
-fn encoded(origin: &Origin) -> Result<Option<Vec<u8>>, String> {
+fn encoded(origin: &Origin, stop: &AtomicBool) -> Result<Option<Vec<u8>>, String> {
     match origin {
         Origin::Bytes(bytes) => Ok(Some(bytes.to_vec())),
-        Origin::File(path) => std::fs::read(path)
-            .map(Some)
-            .map_err(|e| format!("reading {}: {e}", path.to_string_lossy())),
-        Origin::Fetch(fetch) => match fetch()? {
+        Origin::File(path) => read_capped(path).map(Some),
+        Origin::Fetch(fetch) => match fetch(stop)? {
             Fetched::Encoded(bytes) => Ok(Some(bytes)),
             Fetched::Pixels { .. } => Ok(None),
         },
@@ -103,22 +110,38 @@ fn encoded(origin: &Origin) -> Result<Option<Vec<u8>>, String> {
 /// picture, one that doesn't decode as frames, or one past the frame budget.
 fn animation(bytes: &[u8], want: Want) -> Option<Decoded> {
     use image::AnimationDecoder as _;
+    use image::ImageDecoder as _;
     use image::codecs::gif::GifDecoder;
     use image::codecs::webp::WebPDecoder;
-    let frames = match image::guess_format(bytes).ok()? {
-        image::ImageFormat::Gif => GifDecoder::new(Cursor::new(bytes)).ok()?.into_frames(),
-        image::ImageFormat::WebP => {
-            let decoder = WebPDecoder::new(Cursor::new(bytes)).ok()?;
-            if !decoder.has_animation() {
+    // Each frame is composed on a canvas the header's size: checked before anything is made.
+    let (frames, canvas) = match image::guess_format(bytes).ok()? {
+        image::ImageFormat::Gif => {
+            let mut decoder = GifDecoder::new(Cursor::new(bytes)).ok()?;
+            let canvas = decoder.dimensions();
+            if !fits(canvas.0, canvas.1) {
                 return None;
             }
-            decoder.into_frames()
+            decoder.set_limits(limits()).ok()?;
+            (decoder.into_frames(), canvas)
+        }
+        image::ImageFormat::WebP => {
+            let decoder = WebPDecoder::new(Cursor::new(bytes)).ok()?;
+            let canvas = decoder.dimensions();
+            if !decoder.has_animation() || !fits(canvas.0, canvas.1) {
+                return None;
+            }
+            (decoder.into_frames(), canvas)
         }
         _ => return None,
     };
+    let per_frame = u64::from(canvas.0) * u64::from(canvas.1);
     let mut out = Vec::new();
-    let (mut total, mut source) = (0usize, (0, 0));
+    let (mut total, mut source, mut work) = (0usize, (0, 0), 0u64);
     for frame in frames.take(FRAMES_MAX + 1) {
+        work += per_frame;
+        if work > WORK_MAX {
+            return None;
+        }
         let frame = frame.ok()?;
         let delay = frame.delay();
         let rgba = frame.into_buffer();
@@ -165,17 +188,20 @@ fn still(rgba: RgbaImage, want: Want) -> Result<Decoded, String> {
 }
 
 /// The picture at full size, RGBA.
-fn pixels(origin: &Origin) -> Result<RgbaImage, String> {
+fn pixels(origin: &Origin, stop: &AtomicBool) -> Result<RgbaImage, String> {
     match origin {
         Origin::Bytes(bytes) => decode(bytes),
         Origin::File(path) => decode(&read_capped(path)?),
-        Origin::Fetch(fetch) => match fetch()? {
+        Origin::Fetch(fetch) => match fetch(stop)? {
             Fetched::Encoded(bytes) => decode(&bytes),
             Fetched::Pixels {
                 width,
                 height,
                 pixels,
             } => {
+                if !fits(width, height) {
+                    return Err(format!("{width} × {height} is too big to show"));
+                }
                 let got = pixels.len();
                 RgbaImage::from_raw(width, height, pixels)
                     .ok_or_else(|| format!("{width} × {height} RGBA pixels can't be {got} bytes"))
@@ -184,8 +210,8 @@ fn pixels(origin: &Origin) -> Result<RgbaImage, String> {
     }
 }
 
-/// Encoded bytes, decoded within the limits (no side over [`SIDE_MAX`], no canvas over
-/// [`CANVAS_BYTES_MAX`]: checked from the header, then enforced by the decoder), turned upright.
+/// Encoded bytes, decoded, turned upright; refused past [`SIDE_MAX`] or [`CANVAS_BYTES_MAX`]
+/// before anything is allocated.
 pub(crate) fn decode(bytes: &[u8]) -> Result<RgbaImage, String> {
     let mut reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
@@ -312,3 +338,7 @@ pub(crate) fn unpremultiply(rgba: &mut [u8]) {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "decode_tests.rs"]
+mod tests;

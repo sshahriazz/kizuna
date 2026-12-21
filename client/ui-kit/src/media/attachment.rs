@@ -214,6 +214,65 @@ pub(super) fn end_button(
         .into_any_element()
 }
 
+/// The line under an attachment's name (or under an image): its details at rest, how far
+/// while it comes down, where it went with "Show in Finder" once saved, why it failed (in
+/// `danger-text` after `alert-circle`) with "Try again" when that may help.
+pub(super) fn detail_line(
+    id: &ElementId,
+    look: &SaveLook,
+    details: &SharedString,
+    words: &SaveWords,
+    on_save: Option<&OnSave>,
+    window: &mut Window,
+    cx: &mut App,
+) -> gpui::Div {
+    let theme = Arc::clone(cx.theme());
+    let (c, s, t) = (&theme.colors, &theme.space, &theme.text);
+    let failed = matches!(look, SaveLook::Failed { .. });
+    let shown = match look {
+        SaveLook::Idle => details.clone(),
+        SaveLook::Saving { detail, .. } | SaveLook::Saved { detail } => detail.clone(),
+        SaveLook::Failed { why, .. } => why.clone(),
+    };
+    let mut detail = div()
+        .flex()
+        .items_center()
+        .gap(s.s1)
+        .min_w_0()
+        .type_style(&t.caption.tabular())
+        .text_color(if failed {
+            theme.tone(Tone::Danger).text
+        } else {
+            c.text_muted
+        })
+        .when(failed, |el| {
+            el.child(
+                icon(Icon::AlertCircle)
+                    .icon_size(IconSize::Sm)
+                    .color(IconColor::Danger),
+            )
+        })
+        .child(div().min_w_0().truncate().child(shown));
+    let follow = match (look, on_save) {
+        (SaveLook::Saved { .. }, Some(on)) => Some((&words.reveal, SaveAct::Reveal, on)),
+        (SaveLook::Failed { retry: true, .. }, Some(on)) => {
+            Some((&words.try_again, SaveAct::Download, on))
+        }
+        _ => None,
+    };
+    if let Some((words, act, on)) = follow {
+        let part = part_id(id, "follow");
+        let focus = tab_stop(&part, window, cx);
+        detail = detail.child(
+            link(part, words.clone())
+                .standalone(true)
+                .focusable(&focus)
+                .on_click(doing(on, act)),
+        );
+    }
+    detail
+}
+
 /// The `file` tile, or the poster on one.
 fn tile(poster: Option<Poster>, theme: &Theme) -> AnyElement {
     let side = theme.size.control;
@@ -261,48 +320,15 @@ impl RenderOnce for FileCard {
             .text_ellipsis_middle()
             .child(self.name);
         let on_save = self.on_save;
-        let failed = matches!(self.look, SaveLook::Failed { .. });
-        let shown = match &self.look {
-            SaveLook::Idle => self.details.clone(),
-            SaveLook::Saving { detail, .. } | SaveLook::Saved { detail } => detail.clone(),
-            SaveLook::Failed { why, .. } => why.clone(),
-        };
-        let mut detail = div()
-            .flex()
-            .items_center()
-            .gap(s.s1)
-            .min_w_0()
-            .type_style(&t.caption.tabular())
-            .text_color(if failed {
-                theme.tone(Tone::Danger).text
-            } else {
-                c.text_muted
-            })
-            .when(failed, |el| {
-                el.child(
-                    icon(Icon::AlertCircle)
-                        .icon_size(IconSize::Sm)
-                        .color(IconColor::Danger),
-                )
-            })
-            .child(div().min_w_0().truncate().child(shown));
-        let follow = match (&self.look, &on_save) {
-            (SaveLook::Saved { .. }, Some(on)) => Some((&self.words.reveal, SaveAct::Reveal, on)),
-            (SaveLook::Failed { retry: true, .. }, Some(on)) => {
-                Some((&self.words.try_again, SaveAct::Download, on))
-            }
-            _ => None,
-        };
-        if let Some((words, act, on)) = follow {
-            let part = part_id(&id, "follow");
-            let focus = tab_stop(&part, window, cx);
-            detail = detail.child(
-                link(part, words.clone())
-                    .standalone(true)
-                    .focusable(&focus)
-                    .on_click(doing(on, act)),
-            );
-        }
+        let detail = detail_line(
+            &id,
+            &self.look,
+            &self.details,
+            &self.words,
+            on_save.as_ref(),
+            window,
+            cx,
+        );
         let play = self.play.map(|(words, reason)| {
             button(part_id(&id, "play"), words)
                 .variant(ButtonStyle::Ghost)

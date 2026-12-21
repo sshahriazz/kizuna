@@ -19,7 +19,7 @@ use image::codecs::png::PngEncoder;
 use image::{DynamicImage, ExtendedColorType, ImageEncoder as _, RgbaImage};
 
 use super::blurhash;
-use super::decode::{decode, scale};
+use super::decode::{decode, read_capped, scale};
 use super::source::{Fit, Want};
 
 /// A preview's longest side (the contract's `PREVIEW_SIDE_MAX`).
@@ -28,8 +28,6 @@ pub const SIDE_MAX: u32 = 640;
 pub const SIDE_MIN: u32 = 32;
 /// The largest preview (`PREVIEW_SIZE_MAX`, 256 KiB).
 pub const SIZE_MAX: u64 = 256 * 1024;
-/// The largest picture read to make one (the contract's largest file).
-const READ_MAX: u64 = 100 * 1024 * 1024;
 /// The JPEG qualities tried, best first, before the picture is made smaller.
 const QUALITIES: [u8; 3] = [82, 70, 55];
 /// Previews older than this are swept from the folder as new ones are made.
@@ -63,6 +61,15 @@ pub fn can_preview(path: &Path) -> bool {
     decodable(&head[..n])
 }
 
+/// Whether a file named `name` is a picture by its extension (before its bytes are read): its
+/// tile shows `photo` while its preview is made.
+#[must_use]
+pub fn named_like_picture(name: &str) -> bool {
+    const PICTURES: [&str; 8] = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "heic", "avif"];
+    name.rsplit_once('.')
+        .is_some_and(|(_, ext)| PICTURES.iter().any(|p| ext.eq_ignore_ascii_case(p)))
+}
+
 fn decodable(head: &[u8]) -> bool {
     matches!(
         image::guess_format(head),
@@ -74,27 +81,23 @@ fn decodable(head: &[u8]) -> bool {
     )
 }
 
-/// The preview of the picture at `source`, written into `folder` (made if missing; previews
-/// there older than a day are swept first). Blocking.
+/// The preview of the picture at `source`, written into `folder` (made if missing, the
+/// person's alone; previews there older than a day are swept first). Blocking.
 ///
 /// # Errors
 /// Why not, for the log: not a picture the kit decodes, unreadable, or nothing small enough.
 pub fn make_preview(source: &Path, folder: &Path) -> Result<Made, String> {
-    let size = std::fs::metadata(source).map_err(|e| e.to_string())?.len();
-    if size > READ_MAX {
-        return Err("too big to read".to_owned());
-    }
-    let bytes = std::fs::read(source).map_err(|e| e.to_string())?;
+    let bytes = read_capped(source)?;
     if !decodable(&bytes) {
         return Err("not a picture the kit decodes".to_owned());
     }
     let rgba = decode(&bytes)?;
     let (encoded, (width, height), png) = encode_small(rgba.clone())?;
     let blurhash = hash_of(rgba).unwrap_or_default();
-    std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    private_folder(folder)?;
     sweep(folder);
     let path = folder.join(name(if png { "png" } else { "jpg" }));
-    std::fs::write(&path, &encoded).map_err(|e| e.to_string())?;
+    write_new(&path, &encoded).map_err(|e| e.to_string())?;
     Ok(Made {
         path,
         size_bytes: u64::try_from(encoded.len()).unwrap_or(u64::MAX),
@@ -173,6 +176,43 @@ fn hash_of(rgba: RgbaImage) -> Option<String> {
     let (w, h) = small.dimensions();
     let (x, y) = if h > w { (3, 4) } else { (4, 3) };
     blurhash::encode(small.as_raw(), w, h, x, y)
+}
+
+/// Makes `folder` if missing, the person's alone (`0700` where folders have modes), and
+/// refuses one that is a link or isn't a folder: previews never go where someone else could
+/// swap them.
+///
+/// # Errors
+/// Why not, for the log.
+fn private_folder(folder: &Path) -> Result<(), String> {
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(folder).map_err(|e| e.to_string())?;
+    let meta = std::fs::symlink_metadata(folder).map_err(|e| e.to_string())?;
+    if !meta.is_dir() || meta.file_type().is_symlink() {
+        return Err("the previews folder isn't a folder of its own".to_owned());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+        if meta.mode() & 0o077 != 0 {
+            std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700))
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+/// Writes `bytes` to a new file at `path`, never an existing one (nor through a link).
+fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write as _;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)?.write_all(bytes)
 }
 
 /// A new preview's file name: unique for the run and the moment.
@@ -266,6 +306,29 @@ mod tests {
         assert!(!can_preview(&source));
         assert!(make_preview(&source, &dir).is_err());
         assert!(!can_preview(&dir.join("missing.png")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn previews_go_in_a_folder_of_the_person_s_own_never_through_a_link() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = folder("private");
+        let source = dir.join("photo.png");
+        write_png(&source, &picture(64, 48, 255));
+        let previews = dir.join("previews");
+        assert!(make_preview(&source, &previews).is_ok());
+        let mode = std::fs::metadata(&previews).map(|m| m.permissions().mode() & 0o777);
+        assert_eq!(mode.ok(), Some(0o700));
+        let elsewhere = dir.join("elsewhere");
+        std::fs::create_dir_all(&elsewhere).unwrap_or_default();
+        let linked = dir.join("linked");
+        std::os::unix::fs::symlink(&elsewhere, &linked).unwrap_or_default();
+        assert!(make_preview(&source, &linked).is_err(), "a link is refused");
+        assert_eq!(
+            std::fs::read_dir(&elsewhere).map(Iterator::count).ok(),
+            Some(0)
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

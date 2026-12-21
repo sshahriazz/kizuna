@@ -4,15 +4,21 @@
 //! many rows aren't loaded either side, keeps the pills and the "New messages" divider's place,
 //! says what arrived (`announce`) and marks the channel read when the list shows its newest
 //! message in the window in front. The minute turns the model's time each minute. A connection
-//! update (its round trip) asks nothing of it.
+//! update (its round trip) asks nothing of it. As rows are built, the links of the pictures
+//! they show that aren't known yet are asked for (`MediaIntent::ShowFiles`): here, once per
+//! build, never as a row is drawn (a playing GIF redraws every frame).
 
 use std::time::Duration;
 
 use gpui::{Context, SharedString, Task, Window};
 use kizuna_client_view::Refresh;
 use kizuna_client_view::Window as ListWindow;
+use kizuna_client_view::channel::attachments::to_link;
 use kizuna_client_view::channel::{ChannelRow, ListEdit, ListUpdate, RowKey};
-use kizuna_session::{Intent, Observed, Page, ReadStateIntent, Status, Topic, observe_topic};
+use kizuna_session::{
+    AttachmentId, Intent, MediaIntent, Observed, Page, ReadStateIntent, Status, Topic,
+    observe_topic,
+};
 use kizuna_ui_kit::ActiveTheme as _;
 use kizuna_ui_kit::list_item::Offer;
 use kizuna_ui_kit::motion::choreography;
@@ -196,6 +202,7 @@ impl ChannelScreen {
         });
         self.frame.before.set(before);
         if changed {
+            let files: Vec<AttachmentId>;
             {
                 let view = self.view.borrow();
                 let model = view.model();
@@ -204,7 +211,18 @@ impl ChannelScreen {
                 self.views
                     .borrow_mut()
                     .keep(model.rows.as_slice().iter().map(ChannelRow::key));
+                files = model
+                    .rows
+                    .as_slice()
+                    .iter()
+                    .filter_map(|row| match row {
+                        ChannelRow::Message(m) => Some(to_link(&m.attachments)),
+                        _ => None,
+                    })
+                    .flatten()
+                    .collect();
             }
+            self.show_files(files, cx);
             self.top_pill(cx);
             self.bottom_pill(cx);
             self.arrived(&edits, cx);
@@ -213,6 +231,20 @@ impl ChannelScreen {
         }
         self.land(cx);
         self.mark_read(cx);
+    }
+
+    /// Asks for the links of `files` (pictures the rows show whose links aren't known), once
+    /// this update is done; nothing for none (the engine skips those asked for already).
+    fn show_files(&self, files: Vec<AttachmentId>, cx: &mut Context<Self>) {
+        if files.is_empty() {
+            return;
+        }
+        let session = self.session.clone();
+        cx.defer(move |cx| {
+            session.update(cx, |s, cx| {
+                s.handle(Intent::Media(MediaIntent::ShowFiles { files }), cx);
+            });
+        });
     }
 
     /// The bottom pill: away from the newest, it counts what came since ("3 new messages"), as

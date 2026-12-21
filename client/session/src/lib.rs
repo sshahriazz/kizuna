@@ -50,12 +50,14 @@
 mod effects;
 mod exports;
 mod feed;
+mod folders;
 mod live;
 mod local;
 mod os;
 mod pictures;
 mod reads;
 mod render_count;
+mod save_file;
 mod saves;
 mod screen_state;
 mod transfers;
@@ -72,6 +74,7 @@ pub use kizuna_client_store::{
 };
 
 pub use feed::{Feed, FeedOf, Retime};
+pub use folders::previews_folder;
 use gpui::{
     App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Subscription, Task,
 };
@@ -275,6 +278,8 @@ pub struct Session {
     driver: Option<Task<()>>,
     /// Wakes the session when the live connection has news.
     listener: Option<Task<()>>,
+    /// Asks for the links the file readers need ([`Session::serve_readers`]).
+    readers: Option<Task<()>>,
     /// Notifies the "Slow down" countdown's watch each shown second.
     slow_ticker: Option<Task<()>>,
     /// Keeping the session in the vault failed (since last asked).
@@ -327,6 +332,7 @@ fn start(backend: Box<dyn Backend>, mode: Mode, host: Host, cx: &mut App) -> Ent
             announcement: None,
             driver: None,
             listener: None,
+            readers: None,
             slow_ticker: None,
             keep_failed: None,
             watches: watch::Watches::default(),
@@ -347,6 +353,7 @@ fn start(backend: Box<dyn Backend>, mode: Mode, host: Host, cx: &mut App) -> Ent
             async {}
         }));
         s.listen(cx);
+        s.serve_readers(cx);
         s.pump(cx);
         s
     });

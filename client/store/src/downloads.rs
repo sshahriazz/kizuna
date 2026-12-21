@@ -88,6 +88,14 @@ impl Downloads {
             .map(|(file, g)| (*file, g.path.as_str()))
     }
 
+    /// Every link good at `now`, by file, with when it stops being used.
+    pub fn good_until(&self, now: Moment) -> impl Iterator<Item = (AttachmentId, &str, Moment)> {
+        self.links
+            .iter()
+            .filter(move |(_, g)| now < g.until)
+            .map(|(file, g)| (*file, g.path.as_str(), g.until))
+    }
+
     /// Every file refused.
     pub fn refused_files(&self) -> impl Iterator<Item = AttachmentId> + '_ {
         self.refused.iter().copied()

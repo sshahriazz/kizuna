@@ -73,6 +73,8 @@ pub(crate) struct Swept<V, P> {
     pub evicted: Vec<V>,
     /// Waiting loads dropped to keep the queue within its limit.
     pub cancelled: Vec<P>,
+    /// Loads decoding that weren't drawn in this frame nor within the hold.
+    pub unseen: Vec<(SharedString, Want)>,
 }
 
 /// How many slots of each kind there are.
@@ -308,6 +310,7 @@ impl<V, P> Cache<V, P> {
             left: Vec::new(),
             evicted: Vec::new(),
             cancelled: Vec::new(),
+            unseen: Vec::new(),
         };
         let held = |s: &Slot<V, P>| {
             s.used == tick
@@ -359,8 +362,24 @@ impl<V, P> Cache<V, P> {
                 swept.cancelled.push(load);
             }
         }
+        for (key, slots) in &self.sources {
+            for s in slots {
+                if !held(s) && matches!(s.state, State::Pending { queued: false, .. }) {
+                    swept.unseen.push((key.clone(), s.want));
+                }
+            }
+        }
         self.tick += 1;
         swept
+    }
+
+    /// Drops the load decoding for `key` at `want` (its result will be thrown away).
+    pub(crate) fn drop_started(&mut self, key: &SharedString, want: Want) -> Option<P> {
+        self.pending_mut(key, want)?;
+        match self.remove(key, want)? {
+            State::Pending { load, .. } => Some(load),
+            _ => None,
+        }
     }
 
     pub(crate) fn counts(&self) -> Counts {

@@ -213,6 +213,7 @@ pub const COMPONENTS: &[Entry] = &[
     Entry::of::<crate::media::Picture>(),
     Entry::of::<crate::media::ImageGrid>(),
     Entry::of::<crate::media::FileCard>(),
+    Entry::of::<crate::media::Attachments>(),
     Entry::of::<crate::list_item::UnreadDot>(),
     Entry::of::<crate::list_item::CountBadge>(),
     Entry::of::<crate::list_item::RailPill>(),

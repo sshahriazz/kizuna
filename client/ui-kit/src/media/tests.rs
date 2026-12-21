@@ -3,6 +3,7 @@
 
 use std::io::Cursor;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use gpui::{SharedString, px, size};
@@ -421,10 +422,15 @@ fn png(width: u32, height: u32, pixel: [u8; 4]) -> Vec<u8> {
     bytes.into_inner()
 }
 
+/// A decode nobody stops.
+fn run(origin: &Origin, want: Want) -> Result<decode::Decoded, String> {
+    decode::run(origin, want, &AtomicBool::new(false))
+}
+
 #[test]
 fn a_decode_is_scaled_to_the_box_and_swapped_to_bgra() {
     let origin = Origin::Bytes(png(400, 200, [200, 100, 50, 255]).into());
-    let decoded = decode::run(&origin, Want::new(40, 40, Fit::Cover)).expect("it decodes");
+    let decoded = run(&origin, Want::new(40, 40, Fit::Cover)).expect("it decodes");
     assert_eq!(decoded.source, (400, 200));
     let size = decoded.image.size(0);
     assert_eq!((u32::from(size.width), u32::from(size.height)), (40, 40));
@@ -436,32 +442,29 @@ fn a_decode_is_scaled_to_the_box_and_swapped_to_bgra() {
 #[test]
 fn bad_bytes_and_bad_pixels_fail() {
     let garbage = Origin::Bytes(Arc::from(&b"not a picture"[..]));
-    assert!(decode::run(&garbage, COVER_10).is_err());
-    let short = Origin::Fetch(Arc::new(|| -> Result<Fetched, String> {
+    assert!(run(&garbage, COVER_10).is_err());
+    let short = Origin::Fetch(Arc::new(|_: &AtomicBool| -> Result<Fetched, String> {
         Ok(Fetched::Pixels {
             width: 2,
             height: 2,
             pixels: vec![0; 3],
         })
     }));
-    assert!(decode::run(&short, COVER_10).is_err());
-    let empty = Origin::Fetch(Arc::new(|| -> Result<Fetched, String> {
+    assert!(run(&short, COVER_10).is_err());
+    let empty = Origin::Fetch(Arc::new(|_: &AtomicBool| -> Result<Fetched, String> {
         Ok(Fetched::Pixels {
             width: 0,
             height: 0,
             pixels: Vec::new(),
         })
     }));
-    assert!(decode::run(&empty, COVER_10).is_err());
-    let refused = Origin::Fetch(Arc::new(|| -> Result<Fetched, String> {
+    assert!(run(&empty, COVER_10).is_err());
+    let refused = Origin::Fetch(Arc::new(|_: &AtomicBool| -> Result<Fetched, String> {
         Err("offline".to_owned())
     }));
-    assert_eq!(
-        decode::run(&refused, COVER_10).err().as_deref(),
-        Some("offline")
-    );
+    assert_eq!(run(&refused, COVER_10).err().as_deref(), Some("offline"));
     let missing = Origin::File(std::path::Path::new("/nonexistent/kizuna/picture.png").into());
-    assert!(decode::run(&missing, COVER_10).is_err());
+    assert!(run(&missing, COVER_10).is_err());
 }
 
 #[test]
@@ -488,3 +491,6 @@ fn an_opaque_picture_the_size_of_its_box_is_kept_as_it_is() {
         "cropped to the box's shape, not scaled up"
     );
 }
+
+#[path = "stop_tests.rs"]
+mod stop;

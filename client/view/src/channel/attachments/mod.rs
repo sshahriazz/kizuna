@@ -13,6 +13,7 @@
 //! (11.2); else the original read whole when small enough and a kind the
 //! app decodes. An image with none of these is shown as a file card.
 
+pub mod names;
 pub mod words;
 
 use std::hash::{Hash, Hasher};
@@ -64,6 +65,9 @@ pub struct AttachmentPicture {
     /// (until then it waits, drawn as its BlurHash or a skeleton, and
     /// nothing waits for a link off the UI thread).
     pub ready: bool,
+    /// For one on this device: where on the server it is read from if the
+    /// file was moved or deleted since it was sent.
+    pub fallback: Option<PictureFrom>,
 }
 
 /// The stores a message's files are drawn from.
@@ -89,8 +93,14 @@ pub enum SaveView {
         detail: String,
         label: String,
     },
-    /// In the Downloads folder at `path`: Open, Show in Finder.
-    Saved { path: String },
+    /// Saved at `path`: where it went ("Saved to Downloads", by its
+    /// folder), Open and Show in Finder. `reveal_only`: a kind that could
+    /// run something, whose Open shows it in its folder instead.
+    Saved {
+        path: String,
+        place: String,
+        reveal_only: bool,
+    },
     /// Given up on: why, and whether Try again may help.
     Failed { why: String, retry: bool },
 }
@@ -113,11 +123,13 @@ pub struct AttachmentView {
     pub save: SaveView,
     /// "Download report.pdf".
     pub download_label: String,
-    /// "Open report.pdf".
+    /// "Open report.pdf"; for a kind that could run something, "Show
+    /// setup.dmg in Finder" (Open shows it in its folder).
     pub open_label: String,
     /// Why it can't play here yet (a video or audio).
     pub playback_soon: Option<&'static str>,
-    /// "File, report.pdf, PDF · 2.4 MB"; with the download's state.
+    /// "Image beach.jpg, 1200 by 800", "File report.pdf, PDF · 2.4 MB"
+    /// (v1's words); with the download's state.
     pub a11y_label: String,
 }
 
@@ -127,6 +139,24 @@ impl AttachmentView {
     pub fn in_grid(&self) -> bool {
         self.kind == AttachmentKind::Image && self.picture.is_some()
     }
+}
+
+/// The files of `files` whose picture is on the server and whose link
+/// isn't known yet: the row's model asks for them as it is built
+/// (`MediaIntent::ShowFiles`), never as it is drawn.
+#[must_use]
+pub fn to_link(files: &[AttachmentView]) -> Vec<AttachmentId> {
+    files
+        .iter()
+        .filter_map(|a| match a.picture.as_ref() {
+            Some(AttachmentPicture {
+                from: PictureFrom::Server { file, .. },
+                ready: false,
+                ..
+            }) => Some(*file),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The files of a message, as its row shows them.
@@ -243,6 +273,7 @@ fn picture(
         height,
         animated,
         blurhash: file.blurhash.clone(),
+        fallback: None,
     };
     let preview = file.preview.as_ref().map(|p| PictureFrom::Server {
         file: p.id,
@@ -254,20 +285,23 @@ fn picture(
     };
     match kind {
         AttachmentKind::Image => {
+            let small = file.size_bytes <= WHOLE_MAX;
+            let server = if may_move(&content_type) && small {
+                Some(picture(whole, true))
+            } else if let Some(preview) = preview {
+                Some(picture(preview, false))
+            } else {
+                (decodable(&content_type) && small).then(|| picture(whole, false))
+            };
             if let Some(sent) = stores.uploads.sent_file(file.id)
                 && decodable(&content_type)
             {
                 let from = PictureFrom::Local(sent.source.clone());
-                return Some(picture(from, may_move(&content_type)));
+                let mut local = picture(from, may_move(&content_type));
+                local.fallback = server.map(|s| s.from);
+                return Some(local);
             }
-            let small = file.size_bytes <= WHOLE_MAX;
-            if may_move(&content_type) && small {
-                return Some(picture(whole, true));
-            }
-            if let Some(preview) = preview {
-                return Some(picture(preview, false));
-            }
-            (decodable(&content_type) && small).then(|| picture(whole, false))
+            server
         }
         AttachmentKind::Video => preview.map(|p| picture(p, false)),
         AttachmentKind::Audio | AttachmentKind::File => None,
@@ -288,7 +322,11 @@ fn save(file: &MediaFile, name: &str, saves: &FileSaves) -> SaveView {
     match &s.state {
         SaveState::Waiting => saving(0),
         SaveState::Saving { got } => saving(*got),
-        SaveState::Saved { path } => SaveView::Saved { path: path.clone() },
+        SaveState::Saved { path } => SaveView::Saved {
+            path: path.clone(),
+            place: words::saved(folder_of(path)),
+            reveal_only: names::risky(&file.filename),
+        },
         SaveState::Failed(why) => SaveView::Failed {
             why: match why {
                 SaveFailure::Unavailable => words::UNAVAILABLE,
@@ -299,6 +337,15 @@ fn save(file: &MediaFile, name: &str, saves: &FileSaves) -> SaveView {
             retry: *why != SaveFailure::Unavailable,
         },
     }
+}
+
+/// The name of the folder `path` is in ("Downloads").
+fn folder_of(path: &str) -> &str {
+    let parent = path
+        .trim_end_matches(['/', '\\'])
+        .rsplit_once(['/', '\\'])
+        .map_or("", |(parent, _)| parent);
+    parent.rsplit(['/', '\\']).next().unwrap_or(parent)
 }
 
 /// Thousandths of `got` out of `total` (a file of 0 bytes is done).
@@ -313,23 +360,36 @@ fn permille(got: u64, total: u64) -> u16 {
 /// `file` as its row shows it.
 fn view(file: &MediaFile, stores: Stores<'_>) -> AttachmentView {
     let kind = kind_of(file);
-    let name = if file.filename.trim().is_empty() {
+    let plain = names::plain(&file.filename);
+    let name = if plain.trim().is_empty() {
         words::NAMELESS.to_owned()
     } else {
-        file.filename.clone()
+        plain
     };
-    let details = words::details(&file.filename, file.size_bytes, file.duration_ms);
+    let details = words::details(&name, file.size_bytes, file.duration_ms);
     let save = save(file, &name, stores.saves);
-    let mut a11y_label = format!("{}, {name}, {details}", words::kind_spoken(kind));
+    let picture = picture(file, kind, stores);
+    let mut a11y_label = match (&picture, kind) {
+        (Some(p), AttachmentKind::Image) => {
+            // The original's size, turned as its upright preview is.
+            let (w, h) = match (file.width, file.height) {
+                (w, h) if w == 0 || h == 0 => (p.width, p.height),
+                (w, h) if p.width != p.height && (p.width > p.height) != (w > h) => (h, w),
+                size => size,
+            };
+            words::image_spoken(&name, w, h)
+        }
+        _ => words::file_spoken(kind, &name, &details),
+    };
     match &save {
         SaveView::None => {}
         SaveView::Saving { detail, .. } => {
             a11y_label.push_str(", downloading, ");
             a11y_label.push_str(detail);
         }
-        SaveView::Saved { .. } => {
+        SaveView::Saved { place, .. } => {
             a11y_label.push_str(", ");
-            a11y_label.push_str(&words::SAVED.to_lowercase());
+            a11y_label.push_str(&place.to_lowercase());
         }
         SaveView::Failed { why, .. } => {
             a11y_label.push_str(", ");
@@ -339,9 +399,13 @@ fn view(file: &MediaFile, stores: Stores<'_>) -> AttachmentView {
     AttachmentView {
         file: file.id,
         kind,
-        picture: picture(file, kind, stores),
+        picture,
         download_label: words::download(&name),
-        open_label: words::open(&name),
+        open_label: if names::risky(&name) {
+            words::reveal_named(&name)
+        } else {
+            words::open(&name)
+        },
         playback_soon: match kind {
             AttachmentKind::Video => Some(words::VIDEO_SOON),
             AttachmentKind::Audio => Some(words::AUDIO_SOON),

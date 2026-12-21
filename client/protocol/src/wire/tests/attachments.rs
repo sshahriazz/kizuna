@@ -98,7 +98,7 @@ fn a_message_carries_its_files_with_their_previews() {
 }
 
 #[test]
-fn a_file_with_a_bad_id_is_not_understood() {
+fn a_file_with_a_bad_id_is_left_out_and_the_message_kept() {
     let bad_preview = messaging::ChatMessage {
         attachments: vec![messaging::Attachment {
             id: PHOTO.to_vec(),
@@ -110,13 +110,26 @@ fn a_file_with_a_bad_id_is_not_understood() {
         }],
         ..said(7)
     };
-    assert_eq!(posted(bad_preview), None);
+    let Some(Push::MessagePosted(m, _)) = posted(bad_preview) else {
+        panic!("the message is understood");
+    };
+    assert_eq!(m.attachments.len(), 1, "the file stays");
+    assert!(m.attachments[0].preview.is_none(), "without its preview");
     let bad_file = messaging::ChatMessage {
-        attachments: vec![messaging::Attachment {
-            id: vec![9],
-            ..messaging::Attachment::default()
-        }],
+        attachments: vec![
+            messaging::Attachment {
+                id: vec![9],
+                ..messaging::Attachment::default()
+            },
+            messaging::Attachment {
+                id: PHOTO.to_vec(),
+                ..messaging::Attachment::default()
+            },
+        ],
         ..said(8)
     };
-    assert_eq!(posted(bad_file), None);
+    let Some(Push::MessagePosted(m, _)) = posted(bad_file) else {
+        panic!("the message is understood");
+    };
+    assert_eq!(m.attachments.len(), 1, "only the bad file goes");
 }

@@ -407,7 +407,7 @@ fn a_damaged_snapshot_is_dropped_and_the_rest_shown() {
     let disk = Disk::default();
     first_run(&disk);
     let mut window = ada().as_bytes().to_vec();
-    window.push(b'm');
+    window.push(b'w');
     window.extend_from_slice(ch("general").as_bytes());
     disk.put_in(Table::Snapshots, window.clone(), b"{\"messages\":7}");
 

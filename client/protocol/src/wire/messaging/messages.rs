@@ -178,7 +178,12 @@ pub(super) fn chat_message(m: messaging::ChatMessage) -> Result<Option<ChatMessa
     message.pinned = m.pinned;
     message.link_cards = m.link_cards.into_iter().map(link_card).collect();
     // Its files (11.1), sent in its channel and so ready there.
-    message.attachments = all(m.attachments, |a| attachment(channel_id, a))?;
+    // One file not understood goes; the message and its other files stay.
+    message.attachments = m
+        .attachments
+        .into_iter()
+        .filter_map(|a| attachment(channel_id, a))
+        .collect();
     // On your own copies only (O7); one of another length is no key.
     message.send_key = <[u8; 16]>::try_from(m.idempotency_key.as_slice())
         .ok()
@@ -230,19 +235,19 @@ pub(super) fn thread_start(t: &threads::ThreadStarted) -> Result<ThreadStart, Id
 
 /// A file on a message in `channel` (11.1), as the app keeps any file:
 /// ready (only a ready file is sent), with its preview if it has one
-/// (11.2). A bad id, its own or its preview's, is an error.
-fn attachment(channel: ChannelId, a: messaging::Attachment) -> Result<MediaFile, IdError> {
-    let preview = match a.preview {
-        Some(p) => Some(FilePreview {
-            id: id(&p.id)?,
+/// (11.2). `None` for a file whose id isn't one (it is left out); a
+/// preview whose id isn't one is left out, the file kept.
+fn attachment(channel: ChannelId, a: messaging::Attachment) -> Option<MediaFile> {
+    let preview = a.preview.and_then(|p| {
+        Some(FilePreview {
+            id: id(&p.id).ok()?,
             content_type: p.content_type,
             width: p.width,
             height: p.height,
-        }),
-        None => None,
-    };
-    Ok(MediaFile {
-        id: id(&a.id)?,
+        })
+    });
+    Some(MediaFile {
+        id: id(&a.id).ok()?,
         channel: Some(channel),
         state: FileState::Ready,
         filename: a.filename,
