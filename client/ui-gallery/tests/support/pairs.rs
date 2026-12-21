@@ -12,7 +12,10 @@
 //!   a component can't draw on a surface its text pairs don't cover.
 //!
 //! Backgrounds are token stacks written top first, `a@b` (`a` laid over `b`), as the report
-//! writes them; edges and shapes are measured against what they sit on. A component joins
+//! writes them; edges and shapes are measured against what they sit on. A colour a person
+//! chose (a role's dot) has no token: a preview's sample is written as it is drawn,
+//! `#rrggbb`, and only in decorative pairs, which promise no minimum (the kit rings such a
+//! part when it would not show, and its name always follows it). A component joins
 //! with one entry; `tests/contrast.rs` fails while a registered component has none, so none
 //! slips through.
 //!

@@ -136,8 +136,7 @@ fn covered(painted: &scene::Painted, surfaces: &[Hex], shapes: &[(Hex, Hex)]) ->
 fn measure(pair: &Pair, colors: &ColorSet<Hex>, variant: Variant) -> Result<(Hex, Hex), String> {
     let bg = scene::stack(colors, pair.bg)
         .ok_or_else(|| format!("{} is not a stack of colour tokens", pair.bg))?;
-    let fg = *colors
-        .get(pair.fg)
+    let fg = scene::colour(colors, pair.fg)
         .ok_or_else(|| format!("{} is not a colour token", pair.fg))?;
     let shown = composite(fg, bg);
     if let Some(kind) = pair.kind
@@ -162,8 +161,7 @@ fn painted_over(pair: &Pair, colors: &ColorSet<Hex>) -> Result<Option<(Hex, Hex)
     };
     let under = scene::stack(colors, over)
         .ok_or_else(|| format!("{over} is not a stack of colour tokens"))?;
-    let fg = *colors
-        .get(pair.fg)
+    let fg = scene::colour(colors, pair.fg)
         .ok_or_else(|| format!("{} is not a colour token", pair.fg))?;
     Ok(Some((under, composite(fg, under))))
 }

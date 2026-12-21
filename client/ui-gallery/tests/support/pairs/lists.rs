@@ -179,6 +179,20 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
         ],
     ),
     (
+        "Reorder",
+        &[
+            // The rows at rest, and one that can't move.
+            text("text-primary", PAGE),
+            text("text-disabled", PAGE),
+            // The lifted row's place, kept open in `bg-control`.
+            decor("bg-control", PAGE),
+            // The dragged name under the pointer: an overlay with its edge (seen from inside).
+            text("text-primary", "bg-overlay"),
+            decor("border-subtle", PAGE),
+            decor("border-subtle", "bg-overlay"),
+        ],
+    ),
+    (
         "Rail pill",
         &[
             text("text-muted", PAGE),

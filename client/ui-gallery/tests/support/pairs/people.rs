@@ -175,6 +175,13 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             text("info-text", "info-bg"),
             // A selected row: the neutral tag drops its fill.
             text("text-secondary", "bg-selected"),
+            // Role tags: the dot of a role with no colour, and the preview's chosen ones
+            // (`Admin`, `Moderator`), with the ring the high-contrast themes give a chosen one.
+            decor("border-strong", "bg-control@bg-app"),
+            decor("#e05a47", "bg-control@bg-app"),
+            decor("#3b82f6", "bg-control@bg-app"),
+            decor("border-strong", "#e05a47"),
+            decor("border-strong", "#3b82f6"),
             // The disabled ghost button and the disabled choice card beside "Coming soon",
             // and the card's edge (seen from inside too).
             text("text-disabled", PAGE),

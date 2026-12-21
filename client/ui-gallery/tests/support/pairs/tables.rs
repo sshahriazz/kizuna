@@ -115,8 +115,9 @@ const DATA_TABLE: [Pair; 34] = concat(
 
 /// The permission matrix: the roles' and permissions' names and the lock, the boxes as the
 /// checkbox draws them (an empty one keeps its fill under the pointer, the cell's layer shows
-/// it, K25), the cursor's cell, and the rules.
-const MATRIX: [Pair; 16] = [
+/// it, K25), the cursor's cell, the rules, the roles' dots, and the permissions' names kept in
+/// place on their own fill while the roles scroll sideways.
+const MATRIX: [Pair; 19] = [
     // The roles' names and the lock; the permissions' names.
     text("text-muted", PAGE),
     text("text-primary", PAGE),
@@ -140,6 +141,11 @@ const MATRIX: [Pair; 16] = [
     ui("border-control", "bg-hover@bg-app"),
     ui("accent-solid", "bg-hover@bg-app"),
     ui("focus-ring", "bg-hover@bg-app"),
+    // The dot before a role's name (the preview's roles have no colour, so `border-strong`).
+    decor("border-strong", PAGE),
+    // The names' column over the scrolling cells: its fill, the names and the rules on it.
+    text("text-primary", "bg-raised"),
+    decor("border-subtle", "bg-raised"),
 ];
 
 pub const PAIRS: &[(&str, &[Pair])] = &[

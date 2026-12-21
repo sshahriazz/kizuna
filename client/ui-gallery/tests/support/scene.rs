@@ -161,13 +161,25 @@ pub fn between(bg: Hex, fg: Hex, colour: Hex) -> bool {
     })
 }
 
-/// A token stack written top first (`bg-hover@bg-raised`), laid over opaque black; `None` if a
-/// name is not a colour token.
+/// A colour by name: a colour token, or `#rrggbb`, a colour a person chose (a role's) that a
+/// preview draws as given; `None` if it is neither.
+pub fn colour(colors: &ColorSet<Hex>, name: &str) -> Option<Hex> {
+    match name.strip_prefix('#') {
+        Some(rgb) if rgb.len() == 6 => u32::from_str_radix(rgb, 16)
+            .ok()
+            .map(|rgb| (rgb << 8) | 0xff),
+        Some(_) => None,
+        None => colors.get(name).copied(),
+    }
+}
+
+/// A stack of colours (see [`colour`]) written top first (`bg-hover@bg-raised`), laid over
+/// opaque black; `None` if a name is not a colour.
 pub fn stack(colors: &ColorSet<Hex>, stack: &str) -> Option<Hex> {
     let mut layers = stack.rsplit('@');
-    let base = *colors.get(layers.next()?)?;
+    let base = colour(colors, layers.next()?)?;
     layers.try_fold(composite(base, BLACK), |under, name| {
-        Some(composite(*colors.get(name)?, under))
+        Some(composite(colour(colors, name)?, under))
     })
 }
 
