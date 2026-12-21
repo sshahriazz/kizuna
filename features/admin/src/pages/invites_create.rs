@@ -1,9 +1,10 @@
 //! Making and sharing invites on the invites page (the sample's `admin.invites`): "Create
 //! invite" opens a short form, a panel named "New invite" with Expires after and Max uses
-//! (starting at the workspace kind's defaults), Cancel and Create; once made, the new link
-//! shows at the top in a copy field ("Invite ABCD-EFGH-JKMN is ready") and focus moves to its
-//! Copy. A row's menu copies its link or asks to revoke it. A create that fails says why beside
-//! the form.
+//! (starting at the workspace kind's defaults), Cancel and Create; once made, it is said
+//! ("Invite ABCD-EFGH-JKMN created"), the new link shows at the top in a copy field ("Invite
+//! ABCD-EFGH-JKMN is ready", its button "Copy link") and focus moves to that button; opening the
+//! form again puts the link away. A row's menu copies its link or asks to revoke it. A create
+//! that fails says why beside the form.
 
 use gpui::{AppContext as _, ClipboardItem, Context, Window};
 use kizuna_client_core::backend::Invite;
@@ -43,6 +44,8 @@ impl InvitesPage {
 
     fn open_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.form = Some(self.feed.model().defaults);
+        // A new invite on its way: the last one's link goes (v1).
+        self.fresh = None;
         self.changes.failure = None;
         window.focus(&self.stops.expiry, cx);
         cx.notify();
@@ -82,10 +85,12 @@ impl InvitesPage {
     pub(super) fn made(&mut self, invite: &Invite, window: &mut Window, cx: &mut Context<Self>) {
         self.form = None;
         let (label, value) = self.link_of(&invite.code, cx);
-        let copy = cx.new(|cx| CopyField::new(label, value, cx));
+        let copy = cx.new(|cx| CopyField::new(label, value, cx).button_says(w::COPY_LINK));
         let focus = copy.read(cx).button_focus().clone();
         self.fresh = Some((invite.code.clone(), copy));
         window.focus(&focus, cx);
+        let said = w::invite_created(&display_code(&invite.code));
+        self.session.update(cx, |s, cx| s.announce(said, false, cx));
     }
 
     /// The form, while open.
@@ -151,10 +156,14 @@ impl InvitesPage {
     /// The invite just made, ready to copy.
     pub(super) fn fresh_panel(&self, _: &mut Context<Self>) -> Option<AnyElement> {
         let (code, copy) = self.fresh.as_ref()?;
-        let title = format!("{} {} {}", w::INVITE, display_code(code), w::INVITE_READY);
+        let shown = display_code(code);
+        let title = format!("{} {shown} {}", w::INVITE, w::INVITE_READY);
         Some(
-            section("invite-fresh", title)
-                .child(panel().child(copy.clone()))
+            div()
+                .id("invite-fresh-group")
+                .role(Role::Group)
+                .aria_label(SharedString::from(w::invite_created(&shown)))
+                .child(section("invite-fresh", title).child(panel().child(copy.clone())))
                 .into_any_element(),
         )
     }

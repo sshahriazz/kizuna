@@ -131,6 +131,7 @@ pub mod composer;
 pub mod dms;
 pub mod forum;
 pub mod inbox;
+pub mod kept;
 mod model;
 pub mod onboarding;
 pub mod people;

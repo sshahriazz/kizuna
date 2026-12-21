@@ -4,7 +4,7 @@
 //! the member's avatar, name and @username, their roles as tags, and "Owner", "You" or
 //! "Timed out until 15:00"; then the action bar pinned at the foot.
 
-use gpui::{Context, FocusHandle, Render, Window};
+use gpui::{ClickEvent, Context, FocusHandle, Render, Window};
 use kizuna_client_view::admin::members::{Chosen, MemberRow, MembersModel};
 use kizuna_client_view::admin::{Loading, May, Page, words as w};
 use kizuna_session::rendered;
@@ -12,7 +12,7 @@ use kizuna_ui_kit::avatar::{AvatarSize, Ground, Person, avatar};
 use kizuna_ui_kit::badge::{status, tag};
 use kizuna_ui_kit::button::{Button, ButtonStyle, Popup, button};
 use kizuna_ui_kit::card::panel;
-use kizuna_ui_kit::focus::{Axis, keyed_keys};
+use kizuna_ui_kit::focus::{ROVING, Step};
 use kizuna_ui_kit::form::FormField;
 use kizuna_ui_kit::heading::page_title;
 use kizuna_ui_kit::icon::Icon;
@@ -22,11 +22,14 @@ use kizuna_ui_kit::menu::{self, Menu, MenuEntry, item};
 use kizuna_ui_kit::overlay::Kind;
 use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::scroll::scroll_area;
+use kizuna_ui_kit::text_editor::MoveDown;
+use kizuna_ui_kit::{SelectFirst, SelectLast, SelectNext, SelectPageDown, SelectPageUp, SelectPrev};
 use kizuna_ui_kit::status::{SkeletonShape, empty_state, inline_error, screen_error, skeleton};
 use kizuna_ui_kit::theme::Tone;
 use kizuna_ui_kit::toolbar::action_bar;
 
 use super::members::{ACTIONS, MembersPage};
+use super::members_keys::Move;
 use super::members_ask::Sanction;
 use crate::names::MEMBERS_VIEW;
 
@@ -38,12 +41,13 @@ fn with_why(b: Button, may: &May) -> Button {
     }
 }
 
-/// A member's row: avatar, name, @username, then their roles and what marks them (the row's
-/// name says all of it, so the marks are decorative).
+/// A member's row (a line row, docs/04 §9.4): avatar at `size-avatar-row`, name, @username,
+/// then their roles as tags with their colour dots and what marks them (the row's name says
+/// all of it, so the marks are decorative).
 fn member_row(i: usize, row: &MemberRow, selected: bool, focus: &FocusHandle) -> ListItem {
     let who = Person::new(&row.person.to_string(), row.name.clone());
     let picture = avatar(("member-avatar", i), &who)
-        .avatar_size(AvatarSize::S24)
+        .avatar_size(AvatarSize::Row)
         .on(Ground::Raised)
         .in_row()
         .decorative();
@@ -51,8 +55,9 @@ fn member_row(i: usize, row: &MemberRow, selected: bool, focus: &FocusHandle) ->
         .roles
         .iter()
         .enumerate()
-        .map(|(r, name)| {
-            tag(("member-role-tag", i * 64 + r), name.clone())
+        .map(|(r, role)| {
+            tag(("member-role-tag", i * 64 + r), role.name.clone())
+                .role(role.colour)
                 .decorative()
                 .into_any_element()
         })
@@ -118,6 +123,14 @@ impl MembersPage {
             rows.sync(window);
             rows.focused(window)
         });
+        // After a kick or a ban: focus on the member chosen in their place (v1).
+        if std::mem::take(&mut self.focus_chosen)
+            && let Some(at) = model.selected
+        {
+            cx.defer_in(window, move |p, window, cx| {
+                p.rows.update(cx, |rows, cx| rows.focus(at, window, cx));
+            });
+        }
         // The keyboard's row is kept in view as it moves.
         if focused != self.row_seen {
             self.row_seen = focused;
@@ -134,7 +147,9 @@ impl MembersPage {
                 .on_retry(cx.listener(|p, _, _, cx| p.find(true, cx)))
                 .into_any_element(),
             Loading::Ready if model.rows.is_empty() => {
-                empty_state("members-none", Icon::Users, w::NOBODY_FOUND).into_any_element()
+                empty_state("members-none", Icon::Users, w::NOBODY_FOUND)
+                    .sentence(w::NOBODY_FOUND_ABOUT)
+                    .into_any_element()
             }
             Loading::Ready => self.rows_list(model, cx),
         };
@@ -150,7 +165,13 @@ impl MembersPage {
                 let person = row.person;
                 let handle = self.rows.read(cx).handle(i);
                 member_row(i, row, model.selected == Some(i), &handle)
-                    .on_click(cx.listener(move |p, _, _, cx| p.select(person, cx)))
+                    .on_click(cx.listener(move |p, e: &ClickEvent, window, cx| {
+                        p.select(person, cx);
+                        // Enter (or Space) on a member goes on to their Roles (v1).
+                        if e.is_keyboard() {
+                            window.focus(&p.stops.roles, cx);
+                        }
+                    }))
                     .into_any_element()
             })
             .collect();
@@ -180,21 +201,36 @@ impl MembersPage {
                     .into_any_element(),
             );
         }
-        keyed_keys(
-            div()
-                .id("members-list")
-                .role(Role::ListBox)
-                .aria_label(SharedString::new_static(w::MEMBERS))
-                .size_full()
-                .child(
-                    scroll_area("members-scroll")
-                        .track(&self.scroll)
-                        .children(items),
-                ),
-            Axis::Vertical,
-            &self.rows,
-        )
-        .into_any_element()
+        div()
+            .id("members-list")
+            .key_context(ROVING)
+            .role(Role::ListBox)
+            .aria_label(SharedString::new_static(w::MEMBERS))
+            .size_full()
+            .on_action(cx.listener(|p, _: &SelectNext, window, cx| {
+                p.choose(Move::Step(Step::Next), window, cx);
+            }))
+            .on_action(cx.listener(|p, _: &SelectPrev, window, cx| {
+                p.choose(Move::Step(Step::Prev), window, cx);
+            }))
+            .on_action(cx.listener(|p, _: &SelectFirst, window, cx| {
+                p.choose(Move::Step(Step::First), window, cx);
+            }))
+            .on_action(cx.listener(|p, _: &SelectLast, window, cx| {
+                p.choose(Move::Step(Step::Last), window, cx);
+            }))
+            .on_action(cx.listener(|p, _: &SelectPageDown, window, cx| {
+                p.choose(Move::Page(true), window, cx);
+            }))
+            .on_action(cx.listener(|p, _: &SelectPageUp, window, cx| {
+                p.choose(Move::Page(false), window, cx);
+            }))
+            .child(
+                scroll_area("members-scroll")
+                    .track(&self.scroll)
+                    .children(items),
+            )
+            .into_any_element()
     }
 
     /// The Roles menu: a box per role (checked while they hold it); choosing one gives or
@@ -348,7 +384,12 @@ impl Render for MembersPage {
                 page_title(("admin-title", page.index()), model.title.clone()).intro(page.intro()),
             )
             .children(self.changes.error("members-failed-top"))
-            .child(FormField::text("members-find", &self.finder.field))
+            .child(
+                // ↓ in the search goes into the list.
+                div()
+                    .on_action(cx.listener(|p, _: &MoveDown, window, cx| p.into_list(window, cx)))
+                    .child(FormField::text("members-find", &self.finder.field)),
+            )
             .child(list);
         div()
             .id("admin-members")

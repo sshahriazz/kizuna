@@ -4,9 +4,10 @@
 //!
 //! - **Wide windows:** `layout-sidebar`.
 //! - **Medium windows:** `layout-sidebar-min`.
-//! - **Compact windows:** only its icons, `layout-rail` wide. Each row's name is cut to
-//!   nothing and shows in its tooltip (the row's own, as for any name cut short), and screen
-//!   readers hear it as before; the group labels, the title and Back's key cap go.
+//! - **Compact windows:** only its icons, `layout-rail` wide: each row is drawn
+//!   [`crate::list_item::ListItem::icon_only`] (its icon centred, its name in a tooltip to its
+//!   right, heard by screen readers as before); the group labels, the title and Back's key cap
+//!   go.
 
 use gpui::{App, Pixels, Window};
 

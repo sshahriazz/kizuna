@@ -23,6 +23,7 @@ impl MembersPage {
         cx: &mut Context<Self>,
     ) {
         let (workspace, person) = (self.workspace(), chosen.person);
+        let said = w::member_removed(&chosen.name, what == Sanction::Ban);
         let (verb, about, choices, style): (_, _, Choices, _) = match what {
             Sanction::Timeout => (
                 w::TIME_OUT,
@@ -82,7 +83,7 @@ impl MembersPage {
                 .send_from_dialog(&page.session.clone(), intent, cx);
             if what != Sanction::Timeout {
                 // Gone from the workspace: off the list in place once the change is done.
-                page.removing = sent.as_ref().ok().map(|id| (*id, person));
+                page.removing = sent.as_ref().ok().map(|id| (*id, person, said.clone()));
             }
             sent
         });

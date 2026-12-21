@@ -29,6 +29,16 @@ impl<K: Hash + Eq + Clone> Keyed<K> {
             .clone()
     }
 
+    /// The focus handle of `key`, not a Tab stop: a line focus is put on (the next line, once
+    /// the one acted on is gone).
+    pub(crate) fn untabbed(&self, key: K, cx: &mut App) -> FocusHandle {
+        self.0
+            .borrow_mut()
+            .entry(key)
+            .or_insert_with(|| cx.focus_handle())
+            .clone()
+    }
+
     /// Drops the stops whose line is gone (`live` says no); the one that held focus, if one
     /// did: its owner puts focus somewhere safe.
     pub(crate) fn prune(&self, live: impl Fn(&K) -> bool, window: &Window) -> Option<K> {

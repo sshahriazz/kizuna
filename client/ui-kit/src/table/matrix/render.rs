@@ -4,7 +4,9 @@
 //! `text-primary`, `size-label-column` wide), split by the same rules. Each cell is a checkbox
 //! filling its cell: the box as the checkbox component draws it, the cell `bg-hover` under the
 //! pointer and at the cursor while the grid has focus, with `ring-focus` inside while focus came
-//! from the keyboard.
+//! from the keyboard. The names' column stays put while the roles scroll sideways: a copy of it
+//! on the panel's `bg-raised` is drawn over the grid's left edge, taking the pointer but not
+//! the wheel, and heard by no one (the grid's own row headers are).
 
 use std::sync::Arc;
 
@@ -16,6 +18,7 @@ use gpui::{
 
 use super::{MatrixCursor, PermissionMatrix};
 use crate::choice::{choice_box, live_mark, mark_in_cell};
+use crate::badge::role_dot;
 use crate::icon::{Icon, IconColor, IconSize, icon};
 use crate::press::{self, Layers, Paint, Press};
 use crate::traits::{Clickable as _, Disableable as _, ToggleState, Toggleable as _};
@@ -47,6 +50,7 @@ impl PermissionMatrix {
                 .items_center()
                 .justify_center()
                 .gap(theme.space.s1)
+                .child(role_dot(role.role_colour(), theme))
                 .child(div().min_w_0().truncate().child(role.name().clone()))
                 .when(role.is_locked(), |d| {
                     d.child(
@@ -70,6 +74,47 @@ impl PermissionMatrix {
             // The corner, over the permissions' names.
             .child(div().flex_none().w(theme.size.label_column))
             .children(roles)
+            .into_any_element()
+    }
+
+    /// The names' column drawn again over the grid's left edge, so it stays put while the
+    /// roles scroll sideways: the header's corner, then each permission's name at its row's
+    /// height and rule. It takes the pointer from the cells under it, not the wheel, and is
+    /// heard by no one (each row's own header is).
+    fn names(&self, theme: &Theme) -> AnyElement {
+        let rule = |d: gpui::Div| {
+            d.flex_none()
+                .border_b(theme.line.divider)
+                .border_color(theme.colors.border_subtle)
+        };
+        let names = self.permissions.iter().map(|name| {
+            rule(div())
+                .h(theme.size.row_table)
+                .flex()
+                .items_center()
+                .child(
+                    div()
+                        .w_full()
+                        .px(theme.space.s3)
+                        .line_clamp(2)
+                        .type_style(&theme.text.small)
+                        .text_color(theme.colors.text_primary)
+                        .child(name.clone()),
+                )
+        });
+        div()
+            .id("permission-names")
+            .debug_selector(|| "matrix-names".into())
+            .absolute()
+            .top_0()
+            .left_0()
+            .w(theme.size.label_column)
+            .flex()
+            .flex_col()
+            .bg(theme.colors.bg_raised)
+            .block_mouse_except_scroll()
+            .child(rule(div()).h(theme.size.row_line))
+            .children(names)
             .into_any_element()
     }
 
@@ -230,6 +275,8 @@ impl Render for PermissionMatrix {
                 div()
                     .id("permission-matrix-scroll")
                     .overflow_x_scroll()
+                    // An up-and-down wheel goes on to the page around the grid.
+                    .restrict_scroll_to_axis()
                     .track_scroll(&self.scroll)
                     .w_full()
                     .child(
@@ -242,6 +289,7 @@ impl Render for PermissionMatrix {
                             .children(rows),
                     ),
             )
+            .child(self.names(&theme))
             .child(scroll::sideways_scrollbar(
                 "permission-matrix-bar",
                 &self.scroll,

@@ -9,8 +9,8 @@
 //!   row has room, and the control follows, up to `size-field-max` wide.
 //! - **Narrow rows**: the row reads its own width, never the window's: when the text and the
 //!   control don't fit side by side (a field narrower than `size-label-column`, a select past
-//!   the row's end) the control drops under the text. In a compact window a dropped field
-//!   takes the whole line.
+//!   the row's end) the control drops under the text. In a compact window a field's label
+//!   sits above it and the field takes the whole line (§5).
 //! - **Locked** ([`SettingRow::locked`]): a policy or a role decides it. The row disables its
 //!   control itself ([`SettingRow::control`] takes only controls that can be disabled; a text
 //!   field, [`SettingRow::field`], must already be, which debug builds assert), then adds
@@ -191,11 +191,13 @@ impl RenderOnce for SettingRow {
         // The row lays itself out from the width it has (the page's, not the window's): the
         // text and the control side by side while both fit, the control dropping under the
         // text when they don't (flex wrapping; no size class needed).
-        if columns {
+        if columns && compact {
+            // A compact window: the label above its field, the field taking the line (§5).
+            row.child(text.w_full()).child(end.w_full())
+        } else if columns {
             // The label column grows from `size-label-column-medium` to `size-label-column` as
             // there is room; the field takes the rest, up to `size-field-max`. A field narrower
-            // than `size-label-column` drops under the label and takes the line (the whole
-            // line in a compact window, §5).
+            // than `size-label-column` drops under the label and takes the line.
             row.child(
                 text.flex_grow_1()
                     .flex_shrink_0()
@@ -206,7 +208,7 @@ impl RenderOnce for SettingRow {
                 end.flex_grow(4.)
                     .flex_shrink_1()
                     .flex_basis(size.label_column)
-                    .when(!compact, |d| d.max_w(size.field_max)),
+                    .max_w(size.field_max),
             )
         } else {
             // The text takes the line; the control keeps its own width at the end, and drops

@@ -40,6 +40,8 @@ pub struct RoleRow {
     pub name: String,
     /// "3 members".
     pub members: String,
+    /// Its colour (`0xRRGGBB`), a dot before its name; `None`: none of its own.
+    pub colour: Option<u32>,
     /// "Admin, 3 members".
     pub a11y_label: String,
     /// Held by every member ("Member"): it keeps its name and place.
@@ -73,6 +75,8 @@ pub struct RoleEditor {
 pub struct MatrixColumn {
     pub role: RoleId,
     pub name: String,
+    /// Its colour (`0xRRGGBB`), a dot before its name in the header.
+    pub colour: Option<u32>,
     /// Its boxes can't be changed by the person.
     pub locked: bool,
 }
@@ -245,6 +249,7 @@ impl ViewModel for RolesModel {
                     a11y_label: format!("{}, {members}", r.name),
                     name: r.name.clone(),
                     members,
+                    colour: r.colour,
                     is_base: r.is_base,
                     locked: locked(r),
                 }
@@ -309,6 +314,7 @@ fn matrix(roles: &Roles, locked: &dyn Fn(&Role) -> bool, holds: &dyn Fn(&str) ->
         .map(|r| MatrixColumn {
             role: r.id,
             name: r.name.clone(),
+            colour: r.colour,
             locked: locked(r),
         })
         .collect();

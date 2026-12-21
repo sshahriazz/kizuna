@@ -11,9 +11,10 @@
 //!     table), the activity chart (coming soon: the server counts no days yet), the name,
 //!     description and default channel (saved together), the owner; the icon colour and
 //!     handing the workspace over coming soon.
-//!   - **Roles:** the hierarchy (Move up, Move down), the selected role's editor (name, who may
-//!     mention it, shown apart, Delete after a question), New role, and the permission matrix;
-//!     roles at or above yours locked, saying why. A role's colour is coming soon.
+//!   - **Roles:** the hierarchy (drag a role, or ⌥⇧↑ ⌥⇧↓, or Move up and Move down), the
+//!     selected role's editor (name, who may mention it, shown apart, Delete after a question),
+//!     New role, and the permission matrix; roles at or above yours locked, saying why. Each
+//!     role's colour shows as a dot; choosing it is coming soon.
 //!   - **Channel access:** a channel's list of roles and people with what each may do there
 //!     (see, post, manage), for good or for a day or a week; add, change, remove; who is muted
 //!     there, Mute someone and Unmute.
@@ -38,10 +39,55 @@ mod nav;
 mod pages;
 mod screen;
 
+use gpui::{App, actions};
+use kizuna_ui_kit::Shortcut;
+
 pub use clock::{Clock, set_clock};
 pub use discover::{DiscoverEvent, DiscoverScreen};
 pub use kizuna_client_view::admin::Page;
 pub use screen::{AdminEvent, AdminScreen, Regions};
+
+actions!(
+    admin,
+    [
+        /// The roles' hierarchy: move the focused role up one place.
+        MoveRoleUp,
+        /// The roles' hierarchy: move the focused role down one place.
+        MoveRoleDown,
+    ]
+);
+
+/// The roles' hierarchy's key context (its own ⌥⇧↑ ⌥⇧↓; the arrows are the kit's).
+pub const ROLE_LIST: &str = "RoleList";
+
+/// Workspace settings' shortcuts (v1's): move a role in the hierarchy.
+#[must_use]
+pub fn shortcuts() -> Vec<Shortcut> {
+    const GROUP: &str = "Workspace settings";
+    vec![
+        Shortcut::new::<MoveRoleUp>(
+            "admin.role-up",
+            "Move a role up",
+            GROUP,
+            "alt-shift-up",
+            Some(ROLE_LIST),
+        ),
+        Shortcut::new::<MoveRoleDown>(
+            "admin.role-down",
+            "Move a role down",
+            GROUP,
+            "alt-shift-down",
+            Some(ROLE_LIST),
+        ),
+    ]
+}
+
+/// Registers Workspace settings' shortcuts with the app's and binds them. Call once at
+/// startup, after the kit's `init`.
+pub fn init(cx: &mut App) {
+    kizuna_ui_kit::shortcuts::register(cx, shortcuts());
+    kizuna_ui_kit::shortcuts::apply(cx);
+}
 
 /// Each view's name in the render counts (`kizuna_session::rendered`).
 pub mod names {

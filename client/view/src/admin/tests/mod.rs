@@ -59,12 +59,15 @@ fn answer(engine: &mut Engine, script: &Script, intent: Intent, reply: Reply) {
     engine.poll(now());
 }
 
+/// The Moderator role's colour; the others have none.
+const MODERATOR_COLOUR: u32 = 0x003b_82f6;
+
 fn role(name: &str, position: i32, members: u32) -> Role {
     Role {
         id: id(name),
         workspace: ws(),
         name: name.into(),
-        colour: None,
+        colour: (name == "Moderator").then_some(MODERATOR_COLOUR),
         position,
         is_base: position == 0,
         hoist: false,
@@ -299,6 +302,10 @@ fn roles_at_or_above_yours_are_locked_and_the_matrix_reads_the_grants() {
     assert!(m.is_granted(1, 0) && !m.is_granted(1, 1));
     assert!(m.is_granted(8, 1));
     assert!(m.columns[0].locked && !m.columns[1].locked);
+    // Each role's colour goes with it, to its hierarchy row and its column's header.
+    let colours: Vec<Option<u32>> = model.rows.iter().map(|r| r.colour).collect();
+    assert_eq!(colours, [None, Some(MODERATOR_COLOUR), None]);
+    assert_eq!(m.columns[1].colour, Some(MODERATOR_COLOUR));
     // Only what you hold yourself can be shared: Manage roles, not Ban members.
     assert!(!m.is_locked(1, 1) && m.is_locked(8, 1) && m.is_locked(1, 0));
     assert_eq!(m.row_why(8), Some(NOT_YOURS_TO_SHARE));

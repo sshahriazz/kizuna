@@ -1,19 +1,26 @@
 //! Invites (slice 4.2; the sample's `admin.invites`; docs/04 §9.4 *Table*): the links that still
-//! work, newest first, in the kit's data table (Code, Made by, Uses, Expires, and the row's
-//! actions), as tall as its rows up to a panel's height (then it scrolls inside). "Create
-//! invite" opens a short form (Expires after, Max uses; `invites_create`) and the new link
-//! shows at the top, ready to copy. A row's actions (its dots, Enter, or Shift+F10) open a
-//! menu: Copy link, and Revoke invite…, which asks in an alert dialog. With none, the empty
-//! state offers Create invite. Without Manage invites the actions go and a line says why.
+//! work, newest first, in the kit's data table (Code, Made by with their avatar, Uses, Expires,
+//! and the row's actions), as tall as its rows up to a panel's height (then it scrolls
+//! inside); while the list comes, a skeleton holds the height the rows last took (three at
+//! first), so nothing jumps. "Create invite" opens a short form (Expires after, Max uses;
+//! `invites_create`) and the new link shows at the top, ready to copy, until it is revoked, no
+//! longer listed, or the form opens again. A row's actions (its dots, Enter, or Shift+F10)
+//! open a menu: Copy link, and Revoke invite…, which asks in an alert dialog ("Revoke invite
+//! ABCD-EFGH-JKMN?"); once revoked it is said, and focus goes to the next row (else Create
+//! invite). With none, the empty state offers Create invite. Without Manage invites the
+//! actions go and a line says why.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use gpui::{AppContext as _, Context, Entity, FocusHandle, Render, Subscription, Task, Window};
+use gpui::{
+    App, AppContext as _, Context, Entity, FocusHandle, Render, Subscription, Task, Window,
+};
 use kizuna_client_core::backend::{DirectoryReply, Invite, WorkspaceId};
 use kizuna_client_view::admin::invites::{InviteRow, InvitesArgs, InvitesModel};
 use kizuna_client_view::admin::{Answer, Loading, Page, words as w};
 use kizuna_session::{CommandId, Feed, Intent, Outcome, Reply, Session, SessionEvent, rendered};
+use kizuna_ui_kit::avatar::Person;
 use kizuna_ui_kit::button::ButtonStyle;
 use kizuna_ui_kit::form::CopyField;
 use kizuna_ui_kit::heading::section;
@@ -54,6 +61,15 @@ pub(crate) struct InvitesPage {
     pub(super) making: Option<CommandId>,
     /// The invite just made (its code) and its link, ready to copy.
     pub(super) fresh: Option<(String, Entity<CopyField>)>,
+    /// The copy button of a new link just put away: if it had focus, Create invite takes it.
+    fresh_gone: Option<FocusHandle>,
+    /// A revoke on its way: its command, its row, and the code as shown and as sent.
+    revoking: Option<(CommandId, usize, String, String)>,
+    /// Focus goes to this row (else Create invite) once the list comes again: the next one
+    /// after a revoked invite.
+    refocus: Option<usize>,
+    /// How many rows the list last had: the skeleton holds their height while it comes.
+    last_count: usize,
     pub(super) stops: Stops,
     pub(super) root: FocusHandle,
     _replies: Subscription,
@@ -92,6 +108,11 @@ impl InvitesPage {
             if let Some((id, ok)) = page.changes.heard(event) {
                 let failure = page.changes.failure.clone();
                 page.asking.answered(id, ok, failure, &page.dialog, cx);
+                if let Some((_, row, shown, code)) = page.revoking.take_if(|r| r.0 == id)
+                    && ok
+                {
+                    page.revoked(row, &shown, &code, cx);
+                }
                 if page.making == Some(id) {
                     page.making = None;
                     if let SessionEvent::Reply(_, Ok(Reply::Directory(DirectoryReply::Invite(i)))) =
@@ -133,6 +154,10 @@ impl InvitesPage {
             form: None,
             making: None,
             fresh: None,
+            fresh_gone: None,
+            revoking: None,
+            refocus: None,
+            last_count: 3,
             stops: Stops {
                 create: stop(cx),
                 expiry: stop(cx),
@@ -157,6 +182,14 @@ impl InvitesPage {
     }
 
     fn set_invites(&mut self, invites: Answer<Vec<Invite>>, cx: &mut Context<Self>) {
+        if let Answer::Got(list) = &invites {
+            let live = |code: &str| list.iter().any(|i| i.code == code && !i.revoked);
+            // The new link goes once the list no longer has it (revoked elsewhere, used up).
+            if self.fresh.as_ref().is_some_and(|(code, _)| !live(code)) {
+                self.put_fresh_away(cx);
+            }
+            self.last_count = list.iter().filter(|i| !i.revoked).count().max(1);
+        }
         let mut args = self.feed.memo().args().clone();
         args.invites = invites;
         self.feed.set_args(args, feed, cx);
@@ -180,9 +213,12 @@ impl InvitesPage {
     /// Row `row`'s Revoke: asked first, in an alert dialog.
     pub(super) fn ask_revoke(&mut self, row: usize, window: &mut Window, cx: &mut Context<Self>) {
         let model = self.feed.model();
-        let (workspace, Some(code)) = (
+        let (workspace, Some((code, shown))) = (
             model.workspace,
-            self.shown.borrow().get(row).map(|r| r.code.clone()),
+            self.shown
+                .borrow()
+                .get(row)
+                .map(|r| (r.code.clone(), r.shown.clone())),
         ) else {
             return;
         };
@@ -192,8 +228,8 @@ impl InvitesPage {
         let opening = Opening {
             slot: |p: &mut Self| &mut p.dialog,
             asking: |p: &mut Self| &mut p.asking,
-            title: w::REVOKE_TITLE.into(),
-            confirm: ("invite-revoke", w::REVOKE, ButtonStyle::Danger),
+            title: w::revoke_title(&shown).into(),
+            confirm: ("invite-revoke", w::REVOKE_CONFIRM, ButtonStyle::Danger),
             spec: FormSpec {
                 alert: true,
                 about: Some(w::REVOKE_BODY.into()),
@@ -205,8 +241,13 @@ impl InvitesPage {
                 workspace,
                 code: code.clone(),
             };
-            page.changes
-                .send_from_dialog(&page.session.clone(), intent, cx)
+            let sent = page
+                .changes
+                .send_from_dialog(&page.session.clone(), intent, cx);
+            if let Ok(id) = sent {
+                page.revoking = Some((id, row, shown.clone(), code.clone()));
+            }
+            sent
         });
         form::open(self, opening, send, window, cx);
     }
@@ -220,18 +261,17 @@ impl InvitesPage {
     ) -> Entity<DataTable> {
         let actions = model.may_revoke.yes;
         let changed = *self.shown.borrow() != model.rows;
-        if changed {
-            self.shown.borrow_mut().clone_from(&model.rows);
-        }
         if let Some((table, had, _)) = &self.table
             && *had == actions
         {
             let table = table.clone();
             if changed {
                 let rows = model.rows.len();
-                // After the frame: nothing may change while it draws.
-                let later = table.clone();
+                // After the frame, the rows and their count together: nothing may change while
+                // it draws (a row past the new count would have no words).
+                let (later, shown, now) = (table.clone(), Rc::clone(&self.shown), model.rows.clone());
                 cx.defer(move |cx| {
+                    shown.borrow_mut().clone_from(&now);
                     later.update(cx, |t, cx| {
                         if t.rows() == rows {
                             t.refresh(cx);
@@ -252,6 +292,7 @@ impl InvitesPage {
         if actions {
             columns.push(Column::new(w::INVITE_ACTIONS).fixed());
         }
+        self.shown.borrow_mut().clone_from(&model.rows);
         let shown = Rc::clone(&self.shown);
         let rows = model.rows.len();
         let table = cx.new(|cx| {
@@ -266,7 +307,10 @@ impl InvitesPage {
                     };
                     match column {
                         0 => Cell::text(r.shown.clone()),
-                        1 => Cell::text(r.made_by.clone()),
+                        1 => Cell::person(&Person::new(
+                            &r.made_by_person.to_string(),
+                            r.made_by.clone(),
+                        )),
                         2 => Cell::number(r.uses.clone()),
                         3 => Cell::text(r.expires.clone()),
                         _ => Cell::actions(format!("{} {}", w::INVITE_ACTIONS, r.shown)),
@@ -286,6 +330,72 @@ impl InvitesPage {
         );
         self.table = Some((table.clone(), actions, heard));
         table
+    }
+
+    /// An invite was revoked: said, its link gone from the top if it was the new one, and
+    /// focus to the next row once the list comes again.
+    fn revoked(&mut self, row: usize, shown: &str, code: &str, cx: &mut Context<Self>) {
+        let said = w::invite_revoked(shown);
+        self.session.update(cx, |s, cx| s.announce(said, false, cx));
+        if self.fresh.as_ref().is_some_and(|(fresh, _)| fresh == code) {
+            self.put_fresh_away(cx);
+        }
+        self.refocus = Some(row);
+    }
+
+    /// The new link goes; focus on its copy button moves to Create invite as it is drawn.
+    fn put_fresh_away(&mut self, cx: &App) {
+        if let Some((_, copy)) = self.fresh.take() {
+            self.fresh_gone = Some(copy.read(cx).button_focus().clone());
+        }
+    }
+
+    /// Focus left on a new link's copy button that is gone goes to Create invite.
+    fn refocus_fresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(gone) = self.fresh_gone.take()
+            && gone.is_focused(window)
+        {
+            window.focus(&self.stops.create, cx);
+        }
+    }
+
+    /// Once the list came again after a revoke: focus on the row now in the revoked one's
+    /// place (else the last), or on Create invite when none is left.
+    fn refocus_row(&mut self, model: &InvitesModel, window: &mut Window, cx: &mut Context<Self>) {
+        if self.asked.is_some() || model.state != Loading::Ready {
+            return;
+        }
+        let Some(row) = self.refocus.take() else {
+            return;
+        };
+        let table = self.table.as_ref().map(|(t, _, _)| t.clone());
+        let last = model.rows.len().checked_sub(1);
+        // After the frame: the table takes its new rows first.
+        cx.defer_in(window, move |p, window, cx| match (last, table) {
+            (Some(last), Some(table)) => {
+                table.update(cx, |t, cx| t.focus_row(row.min(last), window, cx));
+            }
+            _ => window.focus(&p.stops.create, cx),
+        });
+    }
+
+    /// While the list comes: a skeleton holding the height its rows last took.
+    fn loading(&self, cx: &mut Context<Self>) -> AnyElement {
+        let size = cx.theme().size;
+        let rows = f32::from(u16::try_from(self.last_count).unwrap_or(u16::MAX));
+        section("invites-list", w::INVITES)
+            .child(
+                div()
+                    .debug_selector(|| "invites-table".into())
+                    .h((size.row_line + size.row_table * rows).min(cx.theme().layout.panel))
+                    .overflow_hidden()
+                    .child(skeleton(
+                        "invites-loading",
+                        w::INVITES,
+                        SkeletonShape::Rows(self.last_count.min(8)),
+                    )),
+            )
+            .into_any_element()
     }
 
     /// The list: the table as tall as its rows, up to a panel's height.
@@ -319,10 +429,10 @@ impl Render for InvitesPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         rendered(INVITES_VIEW, cx);
         let model = self.feed.model().clone();
+        self.refocus_row(&model, window, cx);
+        self.refocus_fresh(window, cx);
         let content = match model.state {
-            Loading::Loading => {
-                skeleton("invites-loading", w::INVITES, SkeletonShape::Rows(3)).into_any_element()
-            }
+            Loading::Loading => self.loading(cx),
             Loading::Failed => screen_error("invites-failed", w::LOADING_FAILED, "")
                 .focusable(&self.stops.retry)
                 .on_retry(cx.listener(|p, _, _, cx| p.fetch(cx)))
@@ -339,7 +449,9 @@ impl Render for InvitesPage {
             Loading::Ready => self.list(&model, window, cx),
         };
         let ready = model.state == Loading::Ready;
-        let top = (ready && !model.rows.is_empty() && self.form.is_none())
+        // Create invite stays put while the list comes (the empty state offers its own).
+        let listed = model.state == Loading::Loading || !model.rows.is_empty();
+        let top = (model.state != Loading::Failed && listed && self.form.is_none())
             .then(|| div().flex().child(self.create_button(&model, cx)));
         let form = ready.then(|| self.form_panel(cx)).flatten();
         let fresh = self.fresh_panel(cx);

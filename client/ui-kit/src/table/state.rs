@@ -170,6 +170,15 @@ impl DataTable {
         self.selected
     }
 
+    /// Moves the keyboard's cell to body row `row` (clamped to the rows; its column kept),
+    /// scrolled into view, and focuses the table: where focus goes when the row it was on
+    /// leaves (a revoked invite: the next one).
+    pub fn focus_row(&mut self, row: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let column = self.cursor().column;
+        self.go(GridCursor { row: row + 1, column }, cx);
+        window.focus(&self.focus, cx);
+    }
+
     /// Selects body row `row` (or none), without an event.
     pub fn set_selected(&mut self, row: Option<usize>, cx: &mut Context<Self>) {
         self.selected = row.filter(|&row| row < self.rows);

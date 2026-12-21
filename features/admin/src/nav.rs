@@ -124,6 +124,7 @@ impl Render for AdminNav {
         let nav = side_nav(window, cx);
         let mut back = nav_item("admin-back", words::BACK)
             .icon(Icon::ChevronLeft)
+            .icon_only(nav.icons_only)
             .focusable(&self.back)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(NavEvent::Back)));
         if !nav.icons_only {
@@ -153,6 +154,7 @@ impl Render for AdminNav {
                 list = list.child(
                     nav_item(("admin-nav", page.index()), page.title())
                         .icon(icon(page))
+                        .icon_only(nav.icons_only)
                         .selected(page == self.page)
                         .focusable(&handle)
                         .on_click(cx.listener(move |_, _, _, cx| cx.emit(NavEvent::Show(page)))),

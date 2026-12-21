@@ -2,23 +2,29 @@
 //! *Dragging*): wrap each row in [`reorder`]. Picking a row up leaves a placeholder in its
 //! place (`bg-control` in the row's shape, its content hidden) while the preview, the row's
 //! name on `bg-overlay` with a `border-subtle` edge at `shadow-4`, follows the pointer (GPUI's
-//! drag preview);
-//! the row under the pointer opens a gap a row high on the side the dragged row would land
-//! (at once: the reduced-motion form of row 65); dropping calls `on_move(from, to)`. Esc or a
-//! drop outside the list leaves the order as it was. Dragging is never the only way: the page
-//! also offers Move up and Move down (WCAG 2.5.7).
+//! drag preview). The row under the pointer opens a gap a row high on the side the dragged row
+//! would land, on `spring-snug` (row 65), and the gap closes the same way when the pointer
+//! leaves or the drag is cancelled (row 67); dropping calls `on_move(from, to)`. The row the
+//! owner marks [`Reorder::dropped`] once it stands in its new place shows the drop tint,
+//! `accent-subtle`, settling back to its resting fill (row 66; not shown under reduce motion).
+//! Esc or a drop outside the list leaves the order as it was. Dragging is never the only way:
+//! the page also offers keys and Move up and Move down (WCAG 2.5.7).
 
+use std::cell::Cell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, AppContext as _, Context, ElementId, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, RenderOnce, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Window, div,
+    AnyElement, App, AppContext as _, Context, DragMoveEvent, ElementId, Entity,
+    InteractiveElement as _, IntoElement, ParentElement as _, Render, RenderOnce, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 
 use crate::ActiveTheme as _;
 use crate::list_item::list_item;
+use crate::motion::choreography::{self, Sprung};
+use crate::motion::{Spring, Tint, TintKind};
 use crate::registry::{Component, Scope, Status};
 use crate::theme::Elevation;
 
@@ -57,6 +63,7 @@ pub struct Reorder {
     child: AnyElement,
     lifted: bool,
     enabled: bool,
+    dropped: bool,
     on_move: Option<Moved>,
     on_pick: Option<Picked>,
 }
@@ -78,6 +85,7 @@ pub fn reorder(
         child: child.into_any_element(),
         lifted: false,
         enabled: true,
+        dropped: false,
         on_move: None,
         on_pick: None,
     }
@@ -99,6 +107,15 @@ impl Reorder {
         self
     }
 
+    /// This row holds what was just dropped, now in its new place: the drop tint shows once
+    /// and settles (row 66). Keep it set until the next pick; it plays again only after it
+    /// was unset.
+    #[must_use]
+    pub const fn dropped(mut self, dropped: bool) -> Self {
+        self.dropped = dropped;
+        self
+    }
+
     /// Called with the dragged row's place and this row's when one is dropped on it.
     #[must_use]
     pub fn on_move(mut self, f: impl Fn(usize, usize, &mut Window, &mut App) + 'static) -> Self {
@@ -114,19 +131,98 @@ impl Reorder {
     }
 }
 
+/// Which side of a row the gap opens on: where the dragged row would land.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Side {
+    /// It comes from below: it lands before this row.
+    Before,
+    /// It comes from above: it lands after this row.
+    After,
+}
+
+/// A row's motion, kept beside it by its id: the gap (0 shut … 1 a row high), which side it
+/// opens on, whether a dragged row is over it now, and the drop tint.
+struct RowMotion {
+    gap: Spring,
+    side: Cell<Side>,
+    over: Cell<bool>,
+    tint: Tint,
+    /// It was marked dropped when last drawn (the tint plays on the change only).
+    dropped: Cell<bool>,
+}
+
+fn row_motion(id: &ElementId, window: &mut Window, cx: &mut App) -> Entity<RowMotion> {
+    let key = ElementId::NamedChild(Arc::new(id.clone()), SharedString::new_static("reorder"));
+    window.use_keyed_state(key, cx, |_, _| RowMotion {
+        gap: Spring::new(),
+        side: Cell::new(Side::After),
+        over: Cell::new(false),
+        tint: Tint::new(),
+        dropped: Cell::new(false),
+    })
+}
+
+/// Where a dragged row `from` of `list` would land beside row `index` of `own`, if the
+/// pointer at the event is over it: the side its gap opens on.
+fn landing(d: &Dragged, own: &SharedString, index: usize, over: bool) -> Option<Side> {
+    if !over || d.list != *own || d.from == index {
+        return None;
+    }
+    Some(if d.from < index {
+        Side::After
+    } else {
+        Side::Before
+    })
+}
+
 impl RenderOnce for Reorder {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = cx.theme();
-        let gap = theme.size.row_line;
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = Arc::clone(cx.theme());
+        let row = theme.size.row_line;
         let (radius, slot) = (theme.radius.row, theme.colors.bg_control);
         let (list, index) = (self.list.clone(), self.index);
+        let motion = row_motion(&self.id, window, cx);
+        let view = window.current_view();
+        // The drop tint plays when the row is first marked dropped.
+        let tint = {
+            let m = motion.read(cx);
+            if self.dropped && !m.dropped.get() {
+                m.tint.play();
+            }
+            m.dropped.set(self.dropped);
+            m.tint.clone()
+        };
+        let strength = tint.sample(TintKind::Decor, window, cx);
+        // The gap: open while a row of this list is dragged over this one.
+        let (spring, side) = {
+            let m = motion.read(cx);
+            if !cx.has_active_drag() {
+                m.over.set(false);
+            }
+            (m.gap.clone(), m.side.get())
+        };
+        let open = motion.read(cx).over.get() && self.enabled;
+        let mut policy = choreography::sprung(&theme.motion, Sprung::ReorderGap);
+        policy.epsilon /= row.as_f32().max(f32::EPSILON);
+        let gap: f32 = spring.sample(if open { 1.0 } else { 0.0 }, &policy, window, cx);
+        let gap = row * gap.max(0.0);
         let el = div()
             .id(self.id)
-            .debug_selector(move || format!("reorder-{list}-{index}"));
+            .debug_selector(move || format!("reorder-{list}-{index}"))
+            .rounded(radius)
+            .when(strength > 0.0, |el| {
+                let mut tinted = theme.colors.accent_subtle;
+                tinted.a *= strength;
+                el.bg(tinted)
+            })
+            .map(|el| match side {
+                Side::Before => el.pt(gap),
+                Side::After => el.pb(gap),
+            });
         if !self.enabled {
             return el.child(self.child);
         }
-        let (index, list) = (self.index, self.list.clone());
+        let list = self.list.clone();
         let value = Dragged {
             list: self.list.clone(),
             from: index,
@@ -141,13 +237,21 @@ impl RenderOnce for Reorder {
                 let label = d.label.clone();
                 cx.new(|_| DragPreview { label })
             })
-            .drag_over::<Dragged>({
-                let list = list.clone();
-                move |style, d, _, _| match d.from {
-                    from if d.list != list || from == index => style,
-                    // Coming from above: it lands after this row; from below, before it.
-                    from if from < index => style.pb(gap),
-                    _ => style.pt(gap),
+            .on_drag_move::<Dragged>({
+                let (list, motion) = (list.clone(), motion.downgrade());
+                move |e: &DragMoveEvent<Dragged>, _, cx| {
+                    let over = e.bounds.contains(&e.event.position);
+                    let landing = landing(e.drag(cx), &list, index, over);
+                    let Some(motion) = motion.upgrade() else {
+                        return;
+                    };
+                    let m = motion.read(cx);
+                    if let Some(side) = landing {
+                        m.side.set(side);
+                    }
+                    if m.over.replace(landing.is_some()) != landing.is_some() {
+                        cx.notify(view);
+                    }
                 }
             });
         let el = match self.on_move {
@@ -158,7 +262,7 @@ impl RenderOnce for Reorder {
             }),
             None => el,
         };
-        el.when(self.lifted, |el| el.rounded(radius).bg(slot))
+        el.when(self.lifted, |el| el.bg(slot))
             .child(div().when(self.lifted, |c| c.invisible()).child(self.child))
     }
 }

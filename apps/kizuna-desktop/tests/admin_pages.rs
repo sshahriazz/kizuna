@@ -150,7 +150,7 @@ fn a_role_dragged_above_another_reorders_the_hierarchy(cx: &mut TestAppContext) 
     assert_eq!(order, [id("Moderator"), id("Admin")]);
     // The hint says how else to move one.
     assert!(
-        outline(cx).contains("use Move up and Move down"),
+        outline(cx).contains("press ⌥⇧↑ / ⌥⇧↓"),
         "{}",
         outline(cx)
     );
@@ -215,7 +215,7 @@ fn an_invite_is_made_on_the_page_and_its_link_is_ready_to_copy(cx: &mut TestAppC
     );
     // None yet: the empty state offers Create invite.
     assert!(
-        outline(cx).contains("No invite links work right now."),
+        outline(cx).contains("No invites"),
         "{}",
         outline(cx)
     );
@@ -277,7 +277,7 @@ fn an_invite_is_made_on_the_page_and_its_link_is_ready_to_copy(cx: &mut TestAppC
     activate(cx, "down");
     activate(cx, "enter");
     assert!(
-        outline(cx).contains("Revoke this invite?"),
+        outline(cx).contains("Revoke invite ABCD-EFGH-JKMN?"),
         "{}",
         outline(cx)
     );

@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, Div, ElementId, Hsla, InteractiveElement as _, IntoElement, MouseButton,
+    AnyElement, App, ClickEvent, Div, ElementId, Hsla, InteractiveElement as _, IntoElement, MouseButton,
     ParentElement as _, RenderOnce, SharedString, Stateful, StatefulInteractiveElement as _,
     Styled as _, Window, div,
 };
@@ -19,8 +19,9 @@ use super::style::{self, RowState};
 use super::{End, Leading, ListItem, RowKind};
 use crate::icon::{Icon, IconColor, IconSize, glyph};
 use crate::motion::icon::Pose;
-use crate::overlay::{truncated, truncated_in};
+use crate::overlay::{Side, tip, tooltip, truncated, truncated_in};
 use crate::press::{GROUP, Held, Look, Looks, Status, follow, picture};
+use crate::traits::{Clickable, Disableable, Selectable};
 use crate::typography::TypeStyle;
 use crate::{ActiveTheme as _, Theme, TypographyExt as _};
 
@@ -130,22 +131,36 @@ impl RenderOnce for ListItem {
         };
 
         let inherited = style::ink(kind, state).0.of(&theme);
+        let icon_only = self.icon_only && self.leading.is_some();
         let leading = self.leading_element(&looks, inherited, &theme, cx);
-        let label = self.text(state, &looks, inherited, &theme, window, cx);
-        let end = self.end_slot(&looks, inherited, &theme);
-        let actions = self.actions_slot(window, cx);
-        let el = el
-            .children(leading)
-            .child(label)
-            .children(end)
-            .children(actions);
+        let el = if icon_only {
+            let id = self.id.clone();
+            let icon = div()
+                .flex_none()
+                .debug_selector(move || format!("{id}-icon"))
+                .children(leading);
+            el.justify_center().relative().child(icon)
+        } else {
+            let label = self.text(state, &looks, inherited, &theme, window, cx);
+            let end = self.end_slot(&looks, inherited, &theme);
+            let actions = self.actions_slot(window, cx);
+            el.children(leading)
+                .child(label)
+                .children(end)
+                .children(actions)
+        };
         if self.held.is_some() || self.plated {
             return el.into_any_element();
         }
-        self.press
+        let el = self
+            .press
             .focusable_when_disabled(self.role.in_composite())
-            .wire(el, &layers, window, cx)
-            .into_any_element()
+            .wire(el, &layers, window, cx);
+        if !icon_only {
+            return el.into_any_element();
+        }
+        let says = tip(self.label.clone()).side(Side::AfterCentred);
+        tooltip(el, &self.id, self.focus.as_ref(), says, window, cx).into_any_element()
     }
 }
 
@@ -367,5 +382,26 @@ fn moment_colours(
         Some(Held::Hover | Held::Pressed) => (hover.unwrap_or(rest), None),
         Some(Held::Focus) => (rest, None),
         None => (rest, hover),
+    }
+}
+
+impl Disableable for ListItem {
+    fn disabled(mut self, disabled: bool) -> Self {
+        self.press = self.press.disabled(disabled);
+        self
+    }
+}
+
+impl Clickable for ListItem {
+    fn on_click(mut self, handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.press = self.press.on_click(handler);
+        self
+    }
+}
+
+impl Selectable for ListItem {
+    fn selected(mut self, selected: bool) -> Self {
+        self.press = self.press.selected(selected);
+        self
     }
 }

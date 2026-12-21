@@ -6,7 +6,7 @@
 
 use gpui::{AppContext as _, Context, Entity, FocusHandle, Render, Subscription, Task, Window};
 use kizuna_client_core::backend::conversation::limits::SLOWMODE_CHOICES;
-use kizuna_client_core::backend::{AutomodChange, ChannelChange, ChannelId, WorkspaceId};
+use kizuna_client_core::backend::{AutomodChange, ChannelChange, ChannelId, HeldId, WorkspaceId};
 use kizuna_client_engine::{AccessIntent, ConversationIntent, MessagingIntent};
 use kizuna_client_view::admin::moderation::{
     Automod, ModerationArgs, ModerationModel, slowmode_label,
@@ -47,6 +47,16 @@ pub(crate) struct ModerationPage {
     pub(super) acting: Vec<(Act, CommandId)>,
     /// The lines' buttons' tab stops, by what each does to whom.
     pub(super) keyed: Keyed<Act>,
+    /// The held lines themselves (not Tab stops): focus goes to the next one once the line
+    /// acted on is gone.
+    pub(super) held_lines: Keyed<HeldId>,
+    /// The held lines as last drawn, in order.
+    held_seen: Vec<HeldId>,
+    /// An Approve or Reject on its way: its line, and what to say once it is done.
+    pub(super) reviewing: Option<(CommandId, HeldId, String)>,
+    /// A line approved or rejected: once it is gone, focus goes to the next line (its dialog
+    /// gave focus back to a button that is going with it).
+    reviewed: Option<HeldId>,
     /// The slow mode selects' tab stops, by channel.
     slow_keyed: Keyed<ChannelId>,
     pub(super) stops: Stops,
@@ -104,6 +114,12 @@ impl ModerationPage {
                 page.acting.retain(|(_, a)| *a != id);
                 let failure = page.changes.failure.clone();
                 page.asking.answered(id, ok, failure, &page.dialog, cx);
+                if let Some((_, held, said)) = page.reviewing.take_if(|r| r.0 == id)
+                    && ok
+                {
+                    page.reviewed = Some(held);
+                    page.session.update(cx, |s, cx| s.announce(said, false, cx));
+                }
                 cx.notify();
             }
         });
@@ -121,6 +137,10 @@ impl ModerationPage {
             changes: Changes::default(),
             acting: Vec::new(),
             keyed: Keyed::default(),
+            held_lines: Keyed::default(),
+            held_seen: Vec::new(),
+            reviewing: None,
+            reviewed: None,
             slow_keyed: Keyed::default(),
             stops: Stops {
                 block_links: stop(cx),
@@ -339,8 +359,14 @@ impl ModerationPage {
 }
 
 impl ModerationPage {
-    /// Drops the stops of lines that left; if one held focus, focus goes to its list.
-    fn refocus_gone(&self, model: &ModerationModel, window: &mut Window, cx: &mut Context<Self>) {
+    /// Drops the stops of lines that left; if one held focus, focus goes to the next held
+    /// line (else the last; never its buttons), or to its list.
+    fn refocus_gone(
+        &mut self,
+        model: &ModerationModel,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let gone = self.keyed.prune(
             |act| match *act {
                 Act::Review(id, _) => model.held.iter().any(|h| h.id == id),
@@ -350,8 +376,27 @@ impl ModerationPage {
             },
             window,
         );
+        self.held_lines
+            .prune(|id| model.held.iter().any(|h| h.id == *id), window);
+        let seen = std::mem::replace(
+            &mut self.held_seen,
+            model.held.iter().map(|h| h.id).collect(),
+        );
+        // A line approved or rejected through its dialog, now gone, counts as the focused one.
+        let reviewed = self
+            .reviewed
+            .take_if(|id| !model.held.iter().any(|h| h.id == *id));
+        let gone = gone.or(reviewed.map(|id| Act::Review(id, true)));
+        let next_line = match gone {
+            Some(Act::Review(id, _)) => seen
+                .iter()
+                .position(|s| *s == id)
+                .and_then(|at| model.held.get(at).or_else(|| model.held.last()))
+                .map(|h| self.held_lines.untabbed(h.id, cx)),
+            _ => None,
+        };
         let to = match gone {
-            Some(Act::Review(..)) => Some(&self.stops.held_list),
+            Some(Act::Review(..)) => Some(next_line.as_ref().unwrap_or(&self.stops.held_list)),
             Some(Act::Unban(_)) => Some(&self.stops.bans_list),
             Some(Act::EndTimeout(_)) => Some(&self.stops.timeouts_list),
             _ => None,

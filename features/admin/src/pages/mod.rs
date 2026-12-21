@@ -12,6 +12,7 @@ mod invites_create;
 mod keyed;
 mod members;
 mod members_ask;
+mod members_keys;
 mod members_view;
 mod moderation;
 mod moderation_parts;

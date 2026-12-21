@@ -52,6 +52,10 @@ pub(crate) struct RolesPage {
     creating: Option<kizuna_session::CommandId>,
     /// The hierarchy row being dragged, while it is.
     pub(super) dragging: Option<usize>,
+    /// The role last moved (dragged, or by ⌥⇧↑ ⌥⇧↓) and the row it goes to: once it stands
+    /// there it shows the drop tint, and focus follows it after a move by keys (`follow`).
+    pub(super) landing: Option<(RoleId, usize)>,
+    pub(super) follow: bool,
     pub(super) dialog: Slot<Dialog>,
     pub(super) stops: Stops,
     root: FocusHandle,
@@ -122,6 +126,8 @@ impl RolesPage {
             asking: Asking::default(),
             creating: None,
             dragging: None,
+            landing: None,
+            follow: false,
             dialog: Slot::new(&root),
             stops: Stops {
                 new_role: stop(cx),
@@ -278,7 +284,7 @@ impl RolesPage {
                 .columns
                 .iter()
                 .map(|c| {
-                    let role = MatrixRole::new(c.name.clone());
+                    let role = MatrixRole::new(c.name.clone()).colour(c.colour);
                     if c.locked { role.locked() } else { role }
                 })
                 .collect();

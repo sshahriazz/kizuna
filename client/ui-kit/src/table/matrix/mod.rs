@@ -9,7 +9,9 @@
 //! permission, then a cell per role holding a checkbox named "Manage channels, Admin".
 //! Each role's column is at least `size-matrix-column` wide: with more roles than fit, the
 //! grid scrolls sideways inside its container, with the sideways bar along its bottom edge,
-//! and the arrows keep the cursor's column in view.
+//! and the arrows keep the cursor's column in view. Only a sideways wheel scrolls it; an
+//! up-and-down wheel goes on to the page around it. The permissions' names stay put while the
+//! roles scroll under them. A role's header starts with its colour dot.
 
 mod preview;
 mod render;
@@ -26,6 +28,8 @@ use crate::ActiveTheme as _;
 pub struct MatrixRole {
     name: SharedString,
     locked: bool,
+    /// Its colour (`0xRRGGBB`), drawn as a dot before its name; `None`: none of its own.
+    colour: Option<u32>,
 }
 
 impl MatrixRole {
@@ -34,7 +38,20 @@ impl MatrixRole {
         Self {
             name: name.into(),
             locked: false,
+            colour: None,
         }
+    }
+
+    /// The role's colour (`0xRRGGBB`): a dot before its name in the header.
+    #[must_use]
+    pub const fn colour(mut self, colour: Option<u32>) -> Self {
+        self.colour = colour;
+        self
+    }
+
+    #[must_use]
+    pub const fn role_colour(&self) -> Option<u32> {
+        self.colour
     }
 
     /// Its permissions can't be changed here (the owner can always do everything): `lock` in

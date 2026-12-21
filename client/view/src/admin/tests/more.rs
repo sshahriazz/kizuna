@@ -143,12 +143,20 @@ fn members_say_their_roles_and_what_a_moderator_may_do_to_each() {
     // Each row: the @username, the roles as chips (most senior first; the base role when
     // none), and the timeout line.
     let tom = &model.rows[3];
+    let chip = |name: &str, colour: Option<u32>| members::RoleChip {
+        name: name.to_owned(),
+        colour,
+    };
     assert_eq!(
         (tom.username.as_str(), tom.roles.as_slice()),
-        ("tom", &["Member".to_owned()][..])
+        ("tom", &[chip("Member", None)][..])
     );
     assert_eq!(tom.timeout_line, "Timed out until 00:20");
-    assert_eq!(model.rows[1].roles, ["Moderator"]);
+    // Each chip carries its role's colour.
+    assert_eq!(
+        model.rows[1].roles,
+        [chip("Moderator", Some(super::MODERATOR_COLOUR))]
+    );
     let chosen = |args: &MembersArgs, who: &str| {
         let mut args = args.clone();
         args.selected = Some(id(who));

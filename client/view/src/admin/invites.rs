@@ -10,7 +10,7 @@
 use std::sync::Arc;
 
 use kizuna_client_core::backend::invites::{EXPIRY_CHOICES, MAX_USES_CHOICES, display_code};
-use kizuna_client_core::backend::{Invite, WorkspaceId, invite_defaults};
+use kizuna_client_core::backend::{Invite, PersonId, WorkspaceId, invite_defaults};
 use kizuna_client_engine::{Engine, Topic};
 
 use super::words as w;
@@ -39,6 +39,8 @@ pub struct InviteRow {
     /// "ABCD-EFGH-JKMN".
     pub shown: String,
     pub made_by: String,
+    /// Who made it (their avatar beside their name).
+    pub made_by_person: PersonId,
     /// "4 / 25".
     pub uses: String,
     /// "Never", "tomorrow 09:00".
@@ -100,6 +102,7 @@ impl ViewModel for InvitesModel {
                     code: i.code.clone(),
                     shown,
                     made_by: i.created_by_name.clone(),
+                    made_by_person: i.created_by,
                     uses,
                     expires,
                 }

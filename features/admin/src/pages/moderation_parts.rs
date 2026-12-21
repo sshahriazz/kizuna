@@ -1,7 +1,8 @@
-//! Moderation's lists: the held messages (Approve; Reject, which asks first, with an optional
-//! reason), the bans (Unban; Load more) and the timeouts (End timeout). Each line is one group
-//! read as a sentence, its buttons named for whom they act on; a change that fails says why
-//! under its list.
+//! Moderation's lists: the held messages (Approve and Reject, each asking first with an
+//! optional reason, which the server keeps in the audit log; once done it is said and focus
+//! goes to the next line), the bans (Unban; Load more) and the timeouts (End timeout). Each line
+//! is one group read as a sentence, its buttons named for whom they act on; a change that fails
+//! says why under its list.
 
 use std::rc::Rc;
 
@@ -46,8 +47,8 @@ pub(super) enum Act {
 
 impl ModerationPage {
     fn act(&mut self, act: Act, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
-        if let Act::Review(id, false) = act {
-            self.ask_reject(id, window, cx);
+        if let Act::Review(id, approve) = act {
+            self.ask_review(id, approve, window, cx);
             return;
         }
         let workspace = self.workspace();
@@ -73,10 +74,16 @@ impl ModerationPage {
         }
     }
 
-    /// Reject: asked first, with an optional reason; the dialog waits for the answer and
-    /// stays, saying why, if the message wasn't rejected.
-    fn ask_reject(&mut self, id: HeldId, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
-        if self.acting(Act::Review(id, false)) {
+    /// Approve or Reject: asked first, with an optional reason; the dialog waits for the
+    /// answer and stays, saying why, if it wasn't done.
+    fn ask_review(
+        &mut self,
+        id: HeldId,
+        approve: bool,
+        window: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        if self.acting(Act::Review(id, approve)) {
             return;
         }
         let model = self.feed.model();
@@ -88,28 +95,43 @@ impl ModerationPage {
         else {
             return;
         };
+        let (from, about, confirm) = if approve {
+            (
+                w::APPROVE_FROM,
+                w::APPROVE_ABOUT,
+                ("held-approve-confirm", w::APPROVE, ButtonStyle::Primary),
+            )
+        } else {
+            (
+                w::REJECT_FROM,
+                w::REJECT_ABOUT,
+                ("held-reject-confirm", w::REJECT, ButtonStyle::Danger),
+            )
+        };
         let opening = Opening {
             slot: |p: &mut Self| &mut p.dialog,
             asking: |p: &mut Self| &mut p.asking,
-            title: w::question(w::REJECT_FROM, &author).into(),
-            confirm: ("held-reject-confirm", w::REJECT, ButtonStyle::Danger),
+            title: w::question(from, &author).into(),
+            confirm,
             spec: FormSpec {
-                about: Some(w::REJECT_ABOUT.into()),
+                about: Some(about.into()),
                 reason: true,
                 ..FormSpec::default()
             },
         };
+        let said = w::held_reviewed(&author, approve);
         let send: form::Send<Self> = Rc::new(move |page, f: Filled, cx| {
             let intent = Intent::Messaging(MessagingIntent::ReviewHeld {
                 id,
-                approve: false,
+                approve,
                 reason: f.reason,
             });
             let sent = page
                 .changes
                 .send_from_dialog(&page.session.clone(), intent, cx);
             if let Ok(command) = sent {
-                page.acting.push((Act::Review(id, false), command));
+                page.acting.push((Act::Review(id, approve), command));
+                page.reviewing = Some((command, id, said.clone()));
             }
             sent
         });
@@ -169,7 +191,7 @@ impl ModerationPage {
         lines: Vec<AnyElement>,
         buttons: Vec<AnyElement>,
         cx: &mut gpui::Context<Self>,
-    ) -> AnyElement {
+    ) -> gpui::Stateful<gpui::Div> {
         let theme = cx.theme();
         let (gap, text) = (theme.space.s2, theme.size.label_column_medium);
         // The buttons drop under the words in a narrow pane rather than crushing them.
@@ -193,7 +215,6 @@ impl ModerationPage {
                     .children(lines),
             )
             .child(div().flex().flex_none().gap(gap).children(buttons))
-            .into_any_element()
     }
 
     pub(super) fn held(
@@ -241,7 +262,10 @@ impl ModerationPage {
                                 cx,
                             ),
                         ];
+                        let at = self.held_lines.untabbed(h.id, cx);
                         Self::line(("held", i), &h.a11y_label, lines, buttons, cx)
+                            .track_focus(&at)
+                            .into_any_element()
                     })
                     .collect();
                 panel().rows().children(rows).into_any_element()
@@ -291,7 +315,7 @@ impl ModerationPage {
             may,
             cx,
         );
-        Self::line((id.0, id.1 + 10_000), &row.a11y_label, lines, vec![b], cx)
+        Self::line((id.0, id.1 + 10_000), &row.a11y_label, lines, vec![b], cx).into_any_element()
     }
 
     pub(super) fn bans(

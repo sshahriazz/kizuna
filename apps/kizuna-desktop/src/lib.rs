@@ -108,6 +108,7 @@ pub fn init(startup: &Startup, cx: &mut App) -> Entity<Session> {
         cx,
     );
     kizuna_feature_settings::init(cx);
+    kizuna_feature_admin::init(cx);
     kizuna_feature_threads::set_clock(
         kizuna_feature_threads::Clock::system(calendar::device()),
         cx,

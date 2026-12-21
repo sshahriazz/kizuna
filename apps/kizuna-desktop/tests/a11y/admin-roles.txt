@@ -8,7 +8,7 @@ Main "Roles" · focusable
       ListItem "Moderator, 2 members" · focusable
       ListItem "Member, 3 members" · focusable
     Button "New role" · focusable
-    Label "Drag to reorder, or use Move up and Move down. The owner is a person, not a role: they can always do everything."
+    Label "Drag to reorder, or press ⌥⇧↑ / ⌥⇧↓. The owner is a person, not a role: they can always do everything."
   Group "Edit Admin"
     Heading "Edit Admin" · level 2
     Group "Role name"

@@ -3,12 +3,13 @@
 //!
 //! Search as you type (docs/04 §7.2.1 `delay-search`): a change of the field waits for a pause
 //! (the kit's [`Debounce`]) before it asks, and Enter asks at once. While a new search's first
-//! page is on its way the members found before stay ([`Finder::shown`]), so the list never
+//! page is on its way the members found before stay (the view's [`Kept`]), so the list never
 //! turns into a skeleton between keystrokes; the field's icon sways once it has waited.
 
 use gpui::{AppContext as _, Context, Entity, Subscription};
 use kizuna_client_core::backend::{Member, WorkspaceId};
 use kizuna_client_engine::DirectoryIntent;
+use kizuna_client_view::kept::Kept;
 use kizuna_client_view::people::MemberPages;
 use kizuna_session::{Intent, Outcome, Session, SessionEvent};
 use kizuna_ui_kit::form::{Debounce, TextField};
@@ -19,10 +20,8 @@ use super::{ask, typed};
 /// A filter field and the members it found.
 pub(crate) struct Finder {
     pub(crate) field: Entity<TextField>,
-    /// The pages for what is typed now (the first may still be on its way).
-    pub(crate) pages: MemberPages,
-    /// The pages shown before, kept while the new search's first page is on its way.
-    kept: Option<MemberPages>,
+    /// The pages for what is typed now, and those shown before while they are on their way.
+    pages: Kept<MemberPages>,
     pause: Debounce,
 }
 
@@ -35,8 +34,7 @@ impl Finder {
     ) -> Self {
         Self {
             field: cx.new(|cx| TextField::filter(label, cx)),
-            pages: MemberPages::new(workspace, ""),
-            kept: None,
+            pages: Kept::new(MemberPages::new(workspace, "")),
             pause: Debounce::default(),
         }
     }
@@ -67,10 +65,7 @@ impl Finder {
     /// The pages to show: the new search's once its first page came (or failed), until then
     /// the ones shown before.
     pub(crate) fn shown(&self) -> &MemberPages {
-        match &self.kept {
-            Some(kept) if !self.pages.loaded() && !self.pages.failed() => kept,
-            _ => &self.pages,
-        }
+        self.pages.shown()
     }
 
     /// The members shown.
@@ -88,16 +83,14 @@ impl Finder {
     ) -> bool {
         self.pause.cancel();
         let words = typed(&self.field, cx);
-        if !again && words.trim() == self.pages.query && self.pages.loaded() {
+        let now = &self.pages.now;
+        if !again && words.trim() == now.query && now.loaded() {
             return false;
         }
-        let new = MemberPages::new(self.pages.workspace, &words);
-        let old = std::mem::replace(&mut self.pages, new);
-        if old.loaded() {
-            self.kept = Some(old);
-        }
+        let new = MemberPages::new(now.workspace, &words);
+        self.pages.start(new);
         self.more(session, cx);
-        if self.pages.asking().is_some() {
+        if self.pages.now.asking().is_some() {
             self.field
                 .update(cx, |field, cx| field.search_sent(|_| {}, cx));
         }
@@ -106,7 +99,7 @@ impl Finder {
 
     /// The next page, unless one is on its way or all came.
     pub(crate) fn more<V: 'static>(&mut self, session: &Entity<Session>, cx: &mut Context<V>) {
-        let Some(query) = self.pages.next() else {
+        let Some(query) = self.pages.now.next() else {
             return;
         };
         match ask(
@@ -114,16 +107,16 @@ impl Finder {
             Intent::Directory(DirectoryIntent::FetchMembers { query }),
             cx,
         ) {
-            Outcome::Sent(id) => self.pages.asked(id),
-            _ => self.pages.refused(),
+            Outcome::Sent(id) => self.pages.now.asked(id),
+            _ => self.pages.now.refused(),
         }
     }
 
     /// Someone left (kicked, banned): off the list, wherever it shows them. True if they were
     /// on it.
     pub(crate) fn left(&mut self, person: kizuna_client_core::backend::PersonId) -> bool {
-        let kept = self.kept.as_mut().is_some_and(|k| k.left(person));
-        self.pages.left(person) || kept
+        let kept = self.pages.before_mut().is_some_and(|k| k.left(person));
+        self.pages.now.left(person) || kept
     }
 
     /// `event`, if it answers our page: true if the members shown changed.
@@ -131,12 +124,10 @@ impl Finder {
         let SessionEvent::Reply(id, result) = event else {
             return false;
         };
-        if !self.pages.replied(*id, result) {
+        if !self.pages.now.replied(*id, result) {
             return false;
         }
-        if self.pages.loaded() || self.pages.failed() {
-            self.kept = None;
-        }
+        self.pages.answered();
         self.field.update(cx, |field, cx| field.search_answered(cx));
         true
     }

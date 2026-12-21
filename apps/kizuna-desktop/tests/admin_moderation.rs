@@ -1,7 +1,7 @@
 //! Workspace settings' moderation and invites, and Discover's join, headless (S18's review):
 //! Revoke waits in its alert; a failed join says why with Try again; a failed automod save
 //! keeps the edits (and a change pushed meanwhile doesn't overwrite them); Approve and Reject
-//! wait for their answer.
+//! ask with an optional reason, wait for their answer, say it, and focus the next line.
 
 #![allow(clippy::unwrap_used)]
 
@@ -19,7 +19,7 @@ use kizuna_session::{
 };
 use support::admin::{Pick, answer, outline, press, refuse, settings, tab_to, tab_until};
 use support::world::{id, shell, shell_window};
-use support::{activate, find, poke, snapshot};
+use support::{activate, poke, snapshot};
 
 #[gpui::test]
 fn revoking_an_invite_waits_in_its_alert(cx: &mut TestAppContext) {
@@ -52,15 +52,15 @@ fn revoking_an_invite_waits_in_its_alert(cx: &mut TestAppContext) {
     activate(cx, "down");
     activate(cx, "enter");
     assert!(
-        outline(cx).contains("Revoke this invite?"),
+        outline(cx).contains("Revoke invite ABCD-EFGH-JKMN?"),
         "{}",
         outline(cx)
     );
     let before = server.all_sent(fetch).len();
-    press("Revoke", cx);
+    press("Revoke invite", cx);
     let revoke: Pick = |c| matches!(c, Command::Directory(DirectoryCommand::RevokeInvite { .. }));
     assert!(server.sent(revoke).is_some());
-    assert!(outline(cx).contains("Revoke this invite?"), "waits");
+    assert!(outline(cx).contains("Revoke invite ABCD-EFGH-JKMN?"), "waits");
     let revoked = Invite {
         revoked: true,
         ..invite
@@ -73,7 +73,7 @@ fn revoking_an_invite_waits_in_its_alert(cx: &mut TestAppContext) {
         cx,
     );
     assert!(
-        !outline(cx).contains("Revoke this invite?"),
+        !outline(cx).contains("Revoke invite ABCD-EFGH-JKMN?"),
         "{}",
         outline(cx)
     );
@@ -240,26 +240,41 @@ fn approve_and_reject_wait_for_their_answer(cx: &mut TestAppContext) {
             .map(|n| (n.label.clone().unwrap(), n.focusable))
             .collect()
     };
-    let approve = buttons(cx, "Approve");
+    let approve = buttons(cx, "Approve ");
     assert_eq!(approve.len(), 2, "{approve:?}");
-    press(&approve[0].0, cx);
     let review: Pick = |c| {
         matches!(
             c,
             Command::Messaging(MessagingCommand::ReviewHeldMessage { .. })
         )
     };
+    // Approve asks first too, with an optional reason (the server records it for both).
+    press(&approve[0].0, cx);
+    assert!(
+        outline(cx).contains("Approve the message from"),
+        "{}",
+        outline(cx)
+    );
+    assert!(server.sent(review).is_none(), "not yet");
+    tab_to("TextInput", "Reason (optional)", cx);
+    cx.simulate_input("fine");
+    press("Approve", cx);
     let sent = server.command(server.sent(review).unwrap()).unwrap();
-    assert!(matches!(
-        sent,
-        Command::Messaging(MessagingCommand::ReviewHeldMessage { approve: true, .. })
-    ));
-    // On its way: the line's buttons wait (Approve keeps focus, but a press does nothing);
-    // the other line's don't.
+    let Command::Messaging(MessagingCommand::ReviewHeldMessage {
+        approve: true,
+        reason,
+        ..
+    }) = sent
+    else {
+        panic!("{sent:?}")
+    };
+    assert_eq!(reason, "fine");
+    // On its way: the dialog waits (another press does nothing) and the line's buttons
+    // wait; the other line's don't.
     activate(cx, "enter");
     assert_eq!(server.all_sent(review).len(), 1);
-    assert!(!buttons(cx, "Reject")[0].1);
-    assert!(buttons(cx, "Reject")[1].1);
+    assert!(!buttons(cx, "Reject ")[0].1);
+    assert!(buttons(cx, "Reject ")[1].1);
     let mut decided = held("h1");
     decided.status = HeldStatus::Approved;
     answer(
@@ -269,14 +284,31 @@ fn approve_and_reject_wait_for_their_answer(cx: &mut TestAppContext) {
         Reply::Messaging(MessagingReply::Held(Box::new(decided))),
         cx,
     );
-    // The line is gone: focus is on the list, not on the next message's Approve, so another
-    // Enter does nothing.
+    // The line is gone: it is said, and focus is on the next line, not on its Approve, so
+    // another Enter does nothing.
+    let said = session.read_with(cx, |s, _| s.announcement().map(|a| a.text.to_string()));
+    assert!(
+        said.as_deref()
+            .is_some_and(|t| t.starts_with("The message from") && t.ends_with("was approved.")),
+        "{said:?}"
+    );
     let tree = snapshot(cx);
-    let list = find(&tree, "Group", |l| l == "Held for review").expect("the list");
-    assert!(list.focused, "{:?}\n{}", tree.focused, tree.root.outline());
+    let next = tree
+        .root
+        .walk()
+        .into_iter()
+        .map(|(_, n)| n)
+        .find(|n| n.role == "Group" && n.focused)
+        .unwrap_or_else(|| panic!("{:?}\n{}", tree.focused, tree.root.outline()));
+    assert!(
+        next.label.as_deref().is_some_and(|l| l.contains("h2 says hi")),
+        "{:?}\n{}",
+        next.label,
+        tree.root.outline()
+    );
     activate(cx, "enter");
     assert_eq!(server.all_sent(review).len(), 1);
-    let reject = buttons(cx, "Reject");
+    let reject = buttons(cx, "Reject ");
     assert_eq!(reject.len(), 1, "{reject:?}");
     let other = reject[0].0.clone();
     // Reject asks first, with an optional reason.

@@ -6,6 +6,7 @@ use gpui::{
     SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 
+use super::role_dot;
 use crate::avatar::Ground;
 use crate::press::GROUP;
 use crate::theme::Tone;
@@ -17,6 +18,8 @@ pub struct Tag {
     id: ElementId,
     label: SharedString,
     emoji: Option<SharedString>,
+    /// A role's tag: its colour dot first (`None` inside: the role has no colour).
+    role: Option<Option<u32>>,
     tone: Tone,
     row: Option<Ground>,
     bare: bool,
@@ -32,6 +35,7 @@ pub fn tag(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Tag {
         id: id.into(),
         label: label.into(),
         emoji: None,
+        role: None,
         tone: Tone::Neutral,
         row: None,
         bare: false,
@@ -62,6 +66,14 @@ impl Tag {
     #[must_use]
     pub fn emoji(mut self, emoji: impl Into<SharedString>) -> Self {
         self.emoji = Some(emoji.into());
+        self
+    }
+
+    /// A role's tag (a member's roles): its colour dot ([`crate::badge::role_dot`]) first,
+    /// `space-1` before the name; `None`: the role has no colour of its own.
+    #[must_use]
+    pub const fn role(mut self, colour: Option<u32>) -> Self {
+        self.role = Some(colour);
         self
     }
 
@@ -135,6 +147,7 @@ impl RenderOnce for Tag {
             .when(self.corner, |el| {
                 el.absolute().top(space.s3).right(space.s3)
             })
+            .when_some(self.role, |el, colour| el.child(role_dot(colour, theme)))
             .when_some(self.emoji, |el, emoji| el.child(emoji))
             .child(self.label);
         match name {

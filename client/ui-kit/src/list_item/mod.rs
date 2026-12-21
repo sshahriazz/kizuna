@@ -53,8 +53,8 @@ mod section;
 mod style;
 
 use gpui::{
-    AnyElement, AnyView, App, ClickEvent, ElementId, Entity, FocusHandle, IntoElement, Pixels,
-    Role, SharedString, Window,
+    AnyElement, AnyView, ElementId, Entity, FocusHandle, IntoElement, Pixels, Role,
+    SharedString,
 };
 
 pub use count::{CountFrame, CountMotion, CountRule};
@@ -74,7 +74,6 @@ use crate::Theme;
 use crate::button::{IconButton, IconButtonSize};
 use crate::icon::{Icon, IconMoment};
 use crate::press::{Held, Press};
-use crate::traits::{Clickable, Disableable, Selectable};
 
 /// The four kinds of row (docs/04 §9.4 "List item").
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -236,6 +235,8 @@ pub struct ListItem {
     focus: Option<FocusHandle>,
     press: Press,
     held: Option<Held>,
+    /// Only its icon, centred; the name in a tooltip (a compact window's settings navigation).
+    icon_only: bool,
 }
 
 /// A line row labelled `label`, with element `id`. Pick its kind with [`ListItem::kind`]; give
@@ -264,6 +265,7 @@ pub fn list_item(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Li
         focus: None,
         press: Press::default(),
         held: None,
+        icon_only: false,
     }
 }
 
@@ -463,6 +465,15 @@ impl ListItem {
         self
     }
 
+    /// Only its icon, centred in the row; the label, detail and end aren't drawn. Its name
+    /// shows in a tooltip to its right (on hover, and at once on keyboard focus) and screen
+    /// readers hear it as before. A row without an icon keeps its label.
+    #[must_use]
+    pub const fn icon_only(mut self, icon_only: bool) -> Self {
+        self.icon_only = icon_only;
+        self
+    }
+
     /// Shows `held` still, as a picture that takes no input (the Gallery's previews).
     #[must_use]
     pub const fn held(mut self, held: Held) -> Self {
@@ -474,26 +485,5 @@ impl ListItem {
     #[must_use]
     pub const fn label(&self) -> &SharedString {
         &self.label
-    }
-}
-
-impl Disableable for ListItem {
-    fn disabled(mut self, disabled: bool) -> Self {
-        self.press = self.press.disabled(disabled);
-        self
-    }
-}
-
-impl Clickable for ListItem {
-    fn on_click(mut self, handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
-        self.press = self.press.on_click(handler);
-        self
-    }
-}
-
-impl Selectable for ListItem {
-    fn selected(mut self, selected: bool) -> Self {
-        self.press = self.press.selected(selected);
-        self
     }
 }

@@ -115,3 +115,19 @@ fn a_buttons_row_keeps_the_button_beside_its_name_while_it_fits(cx: &mut TestApp
     assert!(end.left() >= text.right(), "{text:?} {end:?}");
     assert!(text.size.width > end.size.width, "the name takes the line");
 }
+
+#[gpui::test]
+fn a_compact_window_puts_the_label_above_its_field(cx: &mut TestAppContext) {
+    // A compact window (the window's class says "compact"), the page as wide as it is.
+    let cx = open(cx, 560., 560.);
+    let panel = bounds(cx, "panel");
+    let text = bounds(cx, &format!("setting-text:{NAME}"));
+    let end = bounds(cx, &format!("setting-end:{NAME}"));
+    assert!(end.top() >= text.bottom(), "the label above: {text:?} {end:?}");
+    assert_eq!(end.left(), text.left(), "both start at the row's edge");
+    assert!(
+        end.size.width > panel.size.width / 2.,
+        "the field takes the line: {end:?} in {panel:?}"
+    );
+    assert!(end.right() <= panel.right(), "{end:?} inside {panel:?}");
+}

@@ -6,7 +6,11 @@
 //! why; a change that fails says so just above the bar.
 //!
 //! The search waits for a pause in the typing (`delay-search`) and keeps the members shown
-//! until the new ones come ([`Finder`]). A kick or a ban takes the member off the list in place.
+//! until the new ones come ([`Finder`]). A kick or a ban takes the member off the list in
+//! place, says so, and the next member is chosen with focus on the list (v1).
+//!
+//! **Keys** (v1's): ↓ in the search goes into the list; ↑ ↓ Home End Page Up Page Down choose a
+//! member (the bar follows); Enter on one goes to its Roles.
 
 use std::sync::Arc;
 
@@ -44,8 +48,10 @@ pub(crate) struct MembersPage {
     /// The Roles menu, and where its button is.
     pub(super) menu: Slot<Menu>,
     pub(super) roles_at: TriggerBounds,
-    /// A kick or ban on its way, and whom: they leave the list once it is done.
-    pub(super) removing: Option<(CommandId, PersonId)>,
+    /// A kick or ban on its way, whom, and what to say once it is done (they leave the list).
+    pub(super) removing: Option<(CommandId, PersonId, String)>,
+    /// Focus goes to the chosen row on the next frame (after a kick or ban).
+    pub(super) focus_chosen: bool,
     /// A change of the chosen member's roles on its way: the menu waits for it (each sends
     /// the whole set, so a second change must start from the first one's answer).
     pub(super) roles_sending: Option<CommandId>,
@@ -114,6 +120,7 @@ impl MembersPage {
             menu: Slot::new(&roles),
             roles_at: TriggerBounds::new(),
             removing: None,
+            focus_chosen: false,
             roles_sending: None,
             ending: None,
             stops: Stops {
@@ -149,16 +156,23 @@ impl MembersPage {
         }
         let failure = self.changes.failure.clone();
         self.asking.answered(id, ok, failure, &self.dialog, cx);
-        if let Some((sent, person)) = self.removing
-            && sent == id
-        {
-            self.removing = None;
-            // Gone from the workspace: off the list in place (its place and the rest kept).
+        if let Some((_, person, said)) = self.removing.take_if(|(sent, ..)| *sent == id) {
+            // Gone from the workspace: off the list in place (its place and the rest kept),
+            // said, and the member after them chosen, focus on the list (v1).
+            let at = self.finder.members().iter().position(|m| m.person == person);
             if ok && self.finder.left(person) {
+                let members = self.finder.members();
+                let next = at
+                    .and_then(|at| members.get(at).or_else(|| members.last()))
+                    .map(|m| m.person);
                 let mut args = self.feed.memo().args().clone();
-                args.selected = None;
+                args.selected = next;
                 args.pages = Arc::new(self.finder.shown().clone());
                 self.feed.set_args(args, feed, cx);
+                self.focus_chosen = true;
+            }
+            if ok {
+                self.session.update(cx, |s, cx| s.announce(said, false, cx));
             }
         }
         cx.notify();

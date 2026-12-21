@@ -140,13 +140,21 @@ impl RenderOnce for Scrollbar {
             .clone();
         let (source, way) = (self.source, self.way);
         let on_move = self.on_move;
+        let measured = source.clone();
         let bar = canvas(
             // The wheel goes through to the pane under the bar; every other pointer event
-            // stops here.
-            |bounds, window, _| {
-                window.insert_hitbox(bounds, HitboxBehavior::BlockMouseExceptScroll)
+            // stops here, but only while there is something to scroll: with no thumb, what is
+            // under the bar (a table's last row) keeps the pointer.
+            move |bounds, window, cx| {
+                let track = Scrollbar::track(&*measured, cx);
+                track
+                    .thumb(f32::from(measured.scrolled(cx)))
+                    .map(|_| window.insert_hitbox(bounds, HitboxBehavior::BlockMouseExceptScroll))
             },
             move |bounds, hitbox, window, cx| {
+                let Some(hitbox) = hitbox else {
+                    return;
+                };
                 let track = Scrollbar::track(&*source, cx);
                 let Some(thumb) = track.thumb(f32::from(source.scrolled(cx))) else {
                     return;

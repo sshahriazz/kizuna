@@ -16,15 +16,21 @@
 //!   rounded square, or someone's initials on their hue; `radius-sm` and `size-icon-md` under 40
 //!   px, `radius-md` and `size-icon-lg` from 40.
 //!
+//! - **Role dot** ([`role_dot`]): a `size-dot` disc in a role's colour (`border-strong` when
+//!   it has none) before its name: on member chips ([`Tag::role`]), hierarchy rows and the
+//!   permission matrix's headers.
+//!
 //! None of them moves, and none takes the pointer. A tag or a status is heard as a label with
 //! its words unless the row around it already says them ([`Tag::decorative`]); an icon tile or a
 //! monogram is decorative unless named ([`IconTile::label`]).
 
 mod preview;
+mod role_dot;
 mod status;
 mod tag;
 mod tile;
 
+pub use role_dot::{role_colour, role_dot};
 pub use status::{StatusLabel, status};
 pub use tag::{Tag, coming_soon, tag};
 pub use tile::{IconTile, TileSize, icon_tile, monogram};

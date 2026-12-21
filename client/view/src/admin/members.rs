@@ -51,13 +51,21 @@ pub struct MemberRow {
     /// "Admin, Moderator"; "Member" with none.
     pub roles_line: String,
     /// The roles they hold, most senior first ("Member" with none), as chips.
-    pub roles: Vec<String>,
+    pub roles: Vec<RoleChip>,
     pub owner: bool,
     pub you: bool,
     /// "Timed out until 15:00"; empty: not.
     pub timeout_line: String,
     /// "Ada Okafor, Admin, owner, timed out until 15:00".
     pub a11y_label: String,
+}
+
+/// One of a member's roles, as a chip: its name and its colour (`0xRRGGBB`; `None`: none of
+/// its own).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoleChip {
+    pub name: String,
+    pub colour: Option<u32>,
 }
 
 /// A role in the chosen member's roles editor.
@@ -137,7 +145,19 @@ impl ViewModel for MembersModel {
             ends(access, ws, m)
                 .map_or_else(|| m.roles.clone(), |h| h.iter().map(|r| r.role).collect())
         };
-        let role_name = |id: RoleId| roles.and_then(|r| r.get(id)).map(|r| r.name.clone());
+        let chip = |id: RoleId| {
+            roles.and_then(|r| r.get(id)).map(|r| RoleChip {
+                name: r.name.clone(),
+                colour: r.colour,
+            })
+        };
+        // A member with no role of their own holds the base one ("Member"), in its colour.
+        let base = RoleChip {
+            name: w::BASE_ROLE.to_owned(),
+            colour: roles
+                .and_then(|r| r.roles.iter().find(|r| r.is_base))
+                .and_then(|r| r.colour),
+        };
         let rows: Vec<MemberRow> = pages
             .page()
             .members
@@ -149,13 +169,17 @@ impl ViewModel for MembersModel {
                 theirs.sort_by_key(|id| {
                     std::cmp::Reverse(roles.and_then(|r| r.get(*id)).map_or(0, |r| r.position))
                 });
-                let names: Vec<String> = theirs.into_iter().filter_map(role_name).collect();
-                let names = if names.is_empty() {
-                    vec![w::BASE_ROLE.to_owned()]
+                let chips: Vec<RoleChip> = theirs.into_iter().filter_map(chip).collect();
+                let chips = if chips.is_empty() {
+                    vec![base.clone()]
                 } else {
-                    names
+                    chips
                 };
-                let roles_line = names.join(", ");
+                let roles_line = chips
+                    .iter()
+                    .map(|c| c.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ");
                 let timeout_line = m
                     .timed_out_until_ms
                     .filter(|until| *until > args.now_ms)
@@ -184,7 +208,7 @@ impl ViewModel for MembersModel {
                     person: m.person,
                     name,
                     username: m.username.clone(),
-                    roles: names,
+                    roles: chips,
                     roles_line,
                     owner: is_owner,
                     you,

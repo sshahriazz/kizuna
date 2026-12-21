@@ -1,6 +1,6 @@
 //! The copy field (docs/04 §9.3 *Text field*, *Copy field*): a read-only text field holding
 //! something to copy (an invite link, a code), then `space-2` later a Small secondary "Copy"
-//! button with `copy`, which swaps to a `check` in `success-text` (§8.6 `copy`). Codes take the
+//! button ("Copy link" for a link: [`CopyField::button_says`]) with `copy`, which swaps to a `check` in `success-text` (§8.6 `copy`). Codes take the
 //! `code` role. The field is a Tab stop whose text can be selected; the button copies all of
 //! it. While the check shows, a polite live region says "Copied" (§11.3; K19): it takes no
 //! room in the row.
@@ -30,6 +30,8 @@ pub struct CopyField {
     copy: Entity<IconMoment>,
     /// The button's Tab stop.
     button: FocusHandle,
+    /// The button's words ("Copy"; "Copy link" for a link).
+    says: SharedString,
 }
 
 impl CopyField {
@@ -65,7 +67,15 @@ impl CopyField {
             field,
             copy,
             button: cx.focus_handle().tab_stop(true),
+            says: SharedString::new_static("Copy"),
         }
+    }
+
+    /// The button says `words` instead of "Copy" ("Copy link").
+    #[must_use]
+    pub fn button_says(mut self, words: impl Into<SharedString>) -> Self {
+        self.says = words.into();
+        self
     }
 
     /// The read-only field.
@@ -102,7 +112,7 @@ impl CopyField {
 impl Render for CopyField {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Arc::clone(cx.theme());
-        let copy = button("copy", "Copy")
+        let copy = button("copy", self.says.clone())
             .size(Size::Small)
             .moment(self.copy.clone())
             .focusable(&self.button)

@@ -20,6 +20,7 @@ use kizuna_client_core::backend::{DirectoryReply, WorkspaceId, WorkspacePreview}
 use kizuna_client_engine::DirectoryIntent;
 use kizuna_client_view::admin::discover::{DiscoverArgs, DiscoverModel, DiscoverPages, Preview};
 use kizuna_client_view::admin::{Answer, Loading, words as w};
+use kizuna_client_view::kept::Kept;
 use kizuna_session::{CommandId, Feed, Intent, Outcome, Reply, Session, SessionEvent, rendered};
 use kizuna_ui_kit::Dismiss;
 use kizuna_ui_kit::button::{ButtonStyle, button};
@@ -48,9 +49,8 @@ pub enum DiscoverEvent {
 pub struct DiscoverScreen {
     session: Entity<Session>,
     feed: Feed<DiscoverModel>,
-    pages: DiscoverPages,
-    /// The pages shown before, kept while a new search's first page is on its way.
-    kept: Option<DiscoverPages>,
+    /// The pages for the words now, and those shown before while they are on their way.
+    pages: Kept<DiscoverPages>,
     pause: Debounce,
     search: Entity<TextField>,
     cards: Entity<RovingList>,
@@ -99,8 +99,7 @@ impl DiscoverScreen {
         let mut screen = Self {
             feed: Feed::new(&session, DiscoverArgs::default(), feed, cx),
             session,
-            pages: DiscoverPages::default(),
-            kept: None,
+            pages: Kept::new(DiscoverPages::default()),
             pause: Debounce::default(),
             search,
             cards: cx.new(|cx| RovingList::new(Vec::new(), false, cx)),
@@ -138,10 +137,8 @@ impl DiscoverScreen {
         let SessionEvent::Reply(id, result) = event else {
             return;
         };
-        if self.pages.replied(*id, result) {
-            if self.pages.loaded() || self.pages.failed() {
-                self.kept = None;
-            }
+        if self.pages.now.replied(*id, result) {
+            self.pages.answered();
             self.search.update(cx, |f, cx| f.search_answered(cx));
             self.changed(cx);
         } else if self.preview_asked == Some(*id) {
@@ -179,11 +176,7 @@ impl DiscoverScreen {
     }
 
     fn changed(&mut self, cx: &mut Context<Self>) {
-        let shown = match &self.kept {
-            Some(kept) if !self.pages.loaded() && !self.pages.failed() => kept,
-            _ => &self.pages,
-        };
-        let pages = Arc::new(shown.clone());
+        let pages = Arc::new(self.pages.shown().clone());
         self.set_args(|a| a.pages = pages, cx);
     }
 
@@ -200,29 +193,25 @@ impl DiscoverScreen {
     /// Starts again for the words, category and language as they are.
     fn find(&mut self, again: bool, cx: &mut Context<Self>) {
         let words = self.search.read(cx).editor().read(cx).editor().plain_text();
-        if !again && words.trim() == self.pages.query {
+        let now = &self.pages.now;
+        if !again && words.trim() == now.query {
             return;
         }
-        let (category, language) = (self.pages.category, self.pages.language.clone());
-        let old = std::mem::replace(
-            &mut self.pages,
-            DiscoverPages::new(&words, category, &language),
-        );
-        if old.loaded() {
-            self.kept = Some(old);
-        }
+        let (category, language) = (now.category, now.language.clone());
+        self.pages
+            .start(DiscoverPages::new(&words, category, &language));
         self.more(cx);
-        if !self.pages.failed() {
+        if !self.pages.now.failed() {
             self.search
                 .update(cx, |field, cx| field.search_sent(|_| {}, cx));
         }
     }
 
     fn more(&mut self, cx: &mut Context<Self>) {
-        if let Some(query) = self.pages.next() {
+        if let Some(query) = self.pages.now.next() {
             match self.ask(DirectoryIntent::DiscoverWorkspaces { query }, cx) {
-                Some(id) => self.pages.asked(id),
-                None => self.pages.refused(),
+                Some(id) => self.pages.now.asked(id),
+                None => self.pages.now.refused(),
             }
         }
         self.changed(cx);
@@ -231,10 +220,10 @@ impl DiscoverScreen {
     fn filter(&mut self, category: Option<usize>, language: Option<usize>, cx: &mut Context<Self>) {
         let model = self.feed.model();
         if let Some(c) = category.and_then(|i| model.categories.get(i)) {
-            self.pages.category = c.0;
+            self.pages.now.category = c.0;
         }
         if let Some(l) = language.and_then(|i| model.languages.get(i)) {
-            self.pages.language = l.0.to_owned();
+            self.pages.now.language = l.0.to_owned();
         }
         self.find(true, cx);
     }
