@@ -128,6 +128,28 @@ impl Regions {
         self.index(name).and_then(|i| self.enter(i, window, cx))
     }
 
+    /// Focus went to nothing (what had it was taken away: a workspace switched, a panel's
+    /// content replaced): it lands in the pane that held it, where its last focus or entry
+    /// still is, else its first control; else in pane `fallback`. `near` is the closest
+    /// ancestor of what had focus that is still drawn (`Window::focus_lost_restore_target`,
+    /// read in a `cx.on_focus_lost` listener).
+    pub fn recover(
+        &mut self,
+        near: Option<&FocusHandle>,
+        fallback: &str,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<Landed> {
+        let held = near.and_then(|near| {
+            self.regions.iter().position(|r| {
+                r.container == *near
+                    || (r.container.is_rendered(window) && r.container.contains(near, window))
+            })
+        });
+        held.and_then(|i| self.enter(i, window, cx))
+            .or_else(|| self.focus(fallback, window, cx))
+    }
+
     fn enter(&self, index: usize, window: &mut Window, cx: &mut App) -> Option<Landed> {
         let region = self.regions.get(index)?;
         let remembered = || {

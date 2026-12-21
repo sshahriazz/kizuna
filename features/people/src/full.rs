@@ -118,6 +118,12 @@ impl FullProfile {
         self.feed.model().person
     }
 
+    /// The workspace whose roles it shows, if any.
+    #[must_use]
+    pub fn workspace(&self) -> Option<WorkspaceId> {
+        self.feed.memo().args().workspace
+    }
+
     /// Where Tab lands first: Close.
     #[must_use]
     pub fn first_focus(&self) -> &FocusHandle {

@@ -3,6 +3,11 @@
 //! `text-muted`. The avatar is a menu button: it opens the presence picker (§9.9 "Presence
 //! picker"; the sample's "Your account").
 //!
+//! **On the rail** ([`AccountStrip::on_rail`]): while the sidebar is hidden (collapsed, or a
+//! compact window's), your avatar moves to the foot of the rail (§9.5), alone, at
+//! `size-avatar-32` on `bg-rail`: the same avatar button and the same picker (status, profile,
+//! settings, sign out), opening beside it.
+//!
 //! Its own view, so a change to your presence or status redraws it alone. It watches your own
 //! presence (offline while the app isn't connected) and wakes when your status clears or do
 //! not disturb ends.
@@ -31,7 +36,7 @@ use kizuna_ui_kit::text::{self, Emphasis, muted};
 
 use crate::clock::Clock;
 use crate::host::{PeopleEvent, PeopleHost};
-use crate::names::STRIP_VIEW;
+use crate::names::{RAIL_ACCOUNT_VIEW, STRIP_VIEW};
 use crate::{presence, words};
 
 /// The watcher name of your own presence.
@@ -54,6 +59,8 @@ pub struct AccountStrip {
     /// this height (a cached view is laid out from its style alone, so without a height it
     /// would get none).
     height: Rc<Cell<Pixels>>,
+    /// Drawn at the foot of the rail: the avatar alone.
+    on_rail: bool,
     _wake: Task<()>,
 }
 
@@ -78,10 +85,23 @@ impl AccountStrip {
             at: TriggerBounds::new(),
             watching: None,
             height: Rc::new(Cell::new(px(0.))),
+            on_rail: false,
             _wake: wake(cx),
         };
         strip.watch(cx);
         strip
+    }
+
+    /// Your avatar alone, for the foot of the rail while the sidebar is hidden (§9.5).
+    pub fn on_rail(
+        session: Entity<Session>,
+        host: Entity<PeopleHost>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self {
+            on_rail: true,
+            ..Self::new(session, host, cx)
+        }
     }
 
     /// How tall it drew last (zero before it first drew): the host keeps it a cached region
@@ -160,7 +180,12 @@ impl AccountStrip {
     /// Opens the presence picker above or below the avatar.
     fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let entries = self.entries(cx);
-        let place = menu::below(self.at.get());
+        // On the rail, beside the avatar (it is at the window's foot); in the strip, under it.
+        let place = if self.on_rail {
+            menu::after(self.at.get())
+        } else {
+            menu::below(self.at.get())
+        };
         self.menu.open(
             Kind::Menu,
             |strip: &mut Self| &mut strip.menu,
@@ -344,17 +369,29 @@ fn wake(cx: &mut Context<AccountStrip>) -> Task<()> {
 
 impl Render for AccountStrip {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        rendered(STRIP_VIEW, cx);
+        rendered(
+            if self.on_rail {
+                RAIL_ACCOUNT_VIEW
+            } else {
+                STRIP_VIEW
+            },
+            cx,
+        );
         self.watch(cx);
         let m = self.feed.model().clone();
         let id = m.me.map(|p| p.to_string()).unwrap_or_default();
         let person = Person::new(&id, m.name.clone()).you();
         let shown = presence(m.shown);
         let label: SharedString = m.button_label().into();
-        let button = avatar_button("account-button", &person)
-            .avatar_size(AvatarSize::Row)
+        let (id, size, ground) = if self.on_rail {
+            ("rail-account-button", AvatarSize::S32, Ground::Rail)
+        } else {
+            ("account-button", AvatarSize::Row, Ground::Sidebar)
+        };
+        let button = avatar_button(id, &person)
+            .avatar_size(size)
             .presence(shown)
-            .on(Ground::Sidebar)
+            .on(ground)
             .label(label)
             .popup(Popup::Menu)
             .expanded(self.menu.is_open())
@@ -362,6 +399,27 @@ impl Render for AccountStrip {
             .on_click(cx.listener(|strip, _, window, cx| strip.open(window, cx)));
         let theme = cx.theme().clone();
         let (c, s) = (&theme.colors, &theme.space);
+        if self.on_rail {
+            return div()
+                .id("rail-account")
+                .debug_selector(|| "rail-account".into())
+                .relative()
+                .w_full()
+                .flex_none()
+                .flex()
+                .justify_center()
+                .py(s.s3)
+                .child(
+                    div()
+                        .relative()
+                        .debug_selector(|| "rail-account-button".into())
+                        .child(button)
+                        .child(self.at.track()),
+                )
+                .children(self.menu.render())
+                .child(a11y::measure(&self.height))
+                .into_any_element();
+        }
         div()
             .id("account-strip")
             .debug_selector(|| "account-strip".into())
@@ -388,5 +446,6 @@ impl Render for AccountStrip {
             .children(self.menu.render())
             // Taller or shorter (text size, a status line): the sidebar follows next frame.
             .child(a11y::measure(&self.height))
+            .into_any_element()
     }
 }

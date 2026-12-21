@@ -19,7 +19,8 @@
 //! - **Decorative** ([`RailTile::decorative`]): a workspace's tile at rest beside its name, off
 //!   the rail (an invite's card, §9.11): no button, no tooltip, nothing heard.
 //! - **Badge** ([`RailTile::mentions`]): K17's count badge over the tile's bottom-right corner,
-//!   in a `line-badge-ring` ring of `bg-rail`. With the caller's motion
+//!   in a `line-badge-ring` ring of `bg-rail`, drawn over the tile's outline (beside the tile's
+//!   box, which paints its edge over its own children). With the caller's motion
 //!   ([`RailTile::mentions_motion`]) it fades in and out with its ring (row 48) and its number
 //!   cross-fades (row 49).
 //!
@@ -29,10 +30,11 @@
 //! their minimum (high-contrast dark; Sumi light when selected), so pressing only flattens its
 //! sticker (`shadow-sticker` to `shadow-pressed`). The keyboard's ring is drawn inside every
 //! tile, over a picture too. Screen readers hear a button named after the workspace and what
-//! waits in it ("Acme, 3 mentions"), selected when it is the open one; its tooltip, to its right
-//! (on its left at the window's edge), says the same (§9.5: under the pointer after
-//! `delay-tooltip`, at once with keyboard focus, §9.9). The rail's roving focus (↑ ↓) gives
-//! each tile its handle.
+//! waits in it ("Acme, 3 mentions"), selected when it is the open one; a workspace's tile on
+//! the rail is an option of their list instead ([`RailTile::option`]), heard with its place in
+//! it. Its tooltip, to its right (on its left at the window's edge), says the same (§9.5: under
+//! the pointer after `delay-tooltip`, at once with keyboard focus, §9.9). The rail's roving
+//! focus (↑ ↓) gives each tile its handle.
 
 use std::sync::Arc;
 
@@ -102,6 +104,8 @@ pub struct RailTile {
     press: Press,
     held: Option<Held>,
     decorative: bool,
+    /// An option of the rail's list of workspaces: its place and how many there are.
+    option: Option<(usize, usize)>,
 }
 
 /// A `kind` tile with element `id`. Give it its count with [`RailTile::mentions`], its Tab stop
@@ -121,6 +125,7 @@ pub fn rail_tile(id: impl Into<ElementId>, kind: TileKind) -> RailTile {
         press: Press::default(),
         held: None,
         decorative: false,
+        option: None,
     }
 }
 
@@ -176,6 +181,14 @@ impl RailTile {
     #[must_use]
     pub const fn held(mut self, held: Held) -> Self {
         self.held = Some(held);
+        self
+    }
+
+    /// One of the rail's workspaces, the `place`-th (from 0) of `count`: heard as an option of
+    /// their list ("Acme, 3 mentions, selected, 2 of 4"), not a button.
+    #[must_use]
+    pub const fn option(mut self, place: usize, count: usize) -> Self {
+        self.option = Some((place, count));
         self
     }
 
@@ -380,7 +393,14 @@ impl RenderOnce for RailTile {
             }
             None => {
                 let looks = layers.resolve(self.press.status(window, cx), &theme);
-                let el = el.role(Role::Button).aria_label(name);
+                let el = match self.option {
+                    Some((place, count)) => el
+                        .role(Role::ListBoxOption)
+                        .aria_position_in_set(place + 1)
+                        .aria_size_of_set(count),
+                    None => el.role(Role::Button),
+                };
+                let el = el.aria_label(name);
                 let el = match self.expanded {
                     Some(expanded) => el.aria_expanded(expanded),
                     None => el,
@@ -411,13 +431,23 @@ impl RenderOnce for RailTile {
         };
         let el = el
             .child(face)
-            .when(ringed, |el| el.child(ring_over(radius, &theme)))
-            .when(frame.shown > 0.0, |el| el.child(badge(frame, &theme)));
-        if self.held.is_some() || self.decorative {
-            return el.into_any_element();
-        }
-        let el = self.press.wire(el, &layers, window, cx);
-        tooltip(el, &self.id, self.focus.as_ref(), says, window, cx).into_any_element()
+            .when(ringed, |el| el.child(ring_over(radius, &theme)));
+        let el = if self.held.is_some() || self.decorative {
+            el.into_any_element()
+        } else {
+            let el = self.press.wire(el, &layers, window, cx);
+            tooltip(el, &self.id, self.focus.as_ref(), says, window, cx).into_any_element()
+        };
+        // The badge beside the tile, not inside it: a box paints its edge over its children,
+        // so inside, the tile's outline crossed the badge. It takes no pointer, so a press on
+        // it presses the tile under it.
+        div()
+            .relative()
+            .flex_none()
+            .size(side)
+            .child(el)
+            .when(frame.shown > 0.0, |el| el.child(badge(frame, &theme)))
+            .into_any_element()
     }
 }
 

@@ -48,7 +48,7 @@ fn press_open_tile(cx: &mut VisualTestContext) {
 /// The open workspace's tile as screen readers hear it: its states.
 fn tile_states(cx: &mut VisualTestContext) -> Vec<String> {
     let tree = snapshot(cx);
-    find(&tree, "Button", |l| l == "acme")
+    find(&tree, "ListBoxOption", |l| l == "acme")
         .map(|tile| tile.states.clone())
         .unwrap_or_default()
 }
@@ -156,4 +156,87 @@ fn in_a_compact_window_the_open_workspaces_tile_shows_and_hides_the_sidebar(
         !states.iter().any(|s| s == "expanded" || s == "collapsed"),
         "{states:?}"
     );
+}
+
+#[gpui::test]
+fn the_main_pane_keeps_its_room_at_every_width(cx: &mut TestAppContext) {
+    let (_view, _server, _session, cx) = shell_window(cx);
+    let (l, line) = cx.update(|_, cx| (cx.theme().layout, cx.theme().line.divider));
+    cx.dispatch_action(ToggleRightPanel);
+    cx.run_until_parked();
+    for w in [
+        1400.0, 1200.0, 1000.0, 900.0, 850.0, 800.0, 750.0, 700.0, 699.0, 600.0, 480.0, 360.0,
+    ] {
+        let w = px(w);
+        resize(cx, w);
+        let main = cx.debug_bounds("main").expect("the main pane always shows");
+        // Medium and wide: the sidebar gives up width down to its minimum first (as v1's);
+        // when 480 doesn't fit beside it, the main pane gets the rest. Compact: the sidebar
+        // is hidden, so everything beside the rail.
+        let best = if w >= l.breakpoint_medium {
+            (w - l.rail - line - l.sidebar_min).min(l.main_min)
+        } else {
+            w - l.rail
+        };
+        assert!(
+            main.size.width >= best - px(0.5),
+            "{w:?} window: main pane {:?}, at least {best:?}",
+            main.size.width
+        );
+        assert!(main.right() <= w + px(0.5), "{w:?}: inside the window");
+    }
+}
+
+#[gpui::test]
+fn your_avatar_moves_to_the_rail_while_the_sidebar_is_hidden(cx: &mut TestAppContext) {
+    let (view, _server, _session, cx) = shell_window(cx);
+    let shell = shell(&view, cx);
+    let [(_, compact), _, (_, wide)] = widths(cx);
+    resize(cx, wide);
+    assert!(
+        cx.debug_bounds("account-strip").is_some(),
+        "the strip has it"
+    );
+    assert!(cx.debug_bounds("rail-account").is_none());
+
+    cx.dispatch_action(ToggleSidebar);
+    cx.run_until_parked();
+    assert!(cx.update(|_, cx| shell.read(cx).sizes().sidebar_collapsed));
+    let foot = cx.debug_bounds("rail-account").expect("at the rail's foot");
+    let rail = cx.debug_bounds("rail").expect("the rail");
+    assert!(
+        (foot.bottom() - rail.bottom()).abs() < px(0.5),
+        "at its foot"
+    );
+    assert!(foot.size.width <= rail.size.width + px(0.5));
+    // The same picker as the strip's: presence, status, profile, settings, sign out.
+    let button = cx.debug_bounds("rail-account-button").expect("its button");
+    cx.simulate_click(button.center(), Modifiers::none());
+    cx.run_until_parked();
+    let tree = snapshot(cx);
+    let outline = tree.root.outline();
+    for (role, name) in [
+        ("Menu", "Your account"),
+        ("MenuItemRadio", "Do not disturb"),
+        ("MenuItem", "Set a status…"),
+        ("MenuItem", "Sign out"),
+    ] {
+        assert!(
+            find(&tree, role, |l| l == name).is_some(),
+            "{role} {name:?} is missing:\n{outline}"
+        );
+    }
+    assert!(tree.problems().is_empty(), "{:?}", tree.problems());
+    cx.dispatch_action(Dismiss);
+    cx.run_until_parked();
+
+    // Back out: the strip has it again.
+    cx.dispatch_action(ToggleSidebar);
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("rail-account").is_none());
+    assert!(cx.debug_bounds("account-strip").is_some());
+
+    // A compact window hides the sidebar until asked for: the rail has it.
+    resize(cx, compact);
+    assert!(cx.debug_bounds("rail-account").is_some());
 }

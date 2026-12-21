@@ -179,7 +179,7 @@ impl Shell {
     }
 
     /// `person`'s full profile in the right panel, which opens.
-    fn show_profile(
+    pub(super) fn show_profile(
         &mut self,
         person: PersonId,
         workspace: Option<WorkspaceId>,
@@ -227,6 +227,12 @@ impl Shell {
     /// The right panel starts to close: what it shows stays drawn until it has closed
     /// ([`Self::right_closed`]); the header's buttons go off at once.
     pub(super) fn right_closing(&mut self, cx: &mut Context<Self>) {
+        // What it shows is remembered for ⌘. after it has gone (owner decision 16); the
+        // details, nothing.
+        self.right_last = self
+            .right_content
+            .as_ref()
+            .and_then(|(content, _)| super::reopen::LastContent::of(content, cx));
         if let Some(closing) = self.right_content.take()
             && let Some((left, _)) = self.right_leaving.replace(closing)
         {
@@ -249,10 +255,13 @@ impl Shell {
         }
     }
 
-    /// The right panel has closed (its pane stopped drawing): what it showed goes, and the
-    /// details are there for ⌘. to open next.
+    /// The right panel has closed (its pane stopped drawing): what it showed goes (remembered
+    /// as it started to close, for ⌘. to show again: `reopen`).
     pub(super) fn right_closed(&mut self, cx: &mut Context<Self>) {
-        if self.panes.sizes.right_open || self.right_leaving.is_none() {
+        if self.panes.sizes.right_open {
+            return;
+        }
+        if self.right_leaving.is_none() {
             return;
         }
         self.set_right_content(None, cx);

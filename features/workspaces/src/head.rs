@@ -9,7 +9,7 @@ use kizuna_client_engine::AccessIntent;
 use kizuna_client_view::workspaces::failure::sent;
 use kizuna_client_view::workspaces::menu::{
     self, BROWSE, CREATE_CATEGORY, CREATE_CHANNEL, INVITE, LEAVE, MenuAction, NOTIFICATIONS,
-    NOTIFICATIONS_SOON, SETTINGS, WorkspaceMenuArgs, WorkspaceMenuModel,
+    SETTINGS, WorkspaceMenuArgs, WorkspaceMenuModel,
 };
 use kizuna_session::{
     CommandId, Feed, Intent, Observed, Session, SessionEvent, Topic, WorkspaceId, observe_topic,
@@ -32,12 +32,13 @@ pub(crate) struct Arrived;
 impl Global for Arrived {}
 
 /// What the workspace menu asks of the app (S14: the channel feature's
-/// dialogs and browser, which the app wires in).
+/// dialogs and browser; the inbox's notification settings), which the app wires in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HeadEvent {
     CreateChannel,
     CreateCategory,
     BrowseChannels,
+    NotificationSettings,
 }
 
 /// The sidebar's head and the overlays it opens.
@@ -180,14 +181,6 @@ impl SidebarHead {
                 });
             }
         };
-        let soon =
-            |id: &'static str, label: &'static str, icon: Option<Icon>, why: &'static str| {
-                let row = item(id, label).disabled(true).reason(why);
-                match icon {
-                    Some(icon) => row.icon(icon).entry(),
-                    None => row.entry(),
-                }
-            };
         let invite = item("workspace-menu-invite", INVITE)
             .icon(Icon::UserPlus)
             .disabled(!model.invite.enabled)
@@ -263,12 +256,17 @@ impl SidebarHead {
                     });
                 })
                 .entry(),
-            soon(
+            asks(
                 "workspace-menu-notifications",
                 NOTIFICATIONS,
-                Some(Icon::Bell),
-                NOTIFICATIONS_SOON,
-            ),
+                HeadEvent::NotificationSettings,
+                &MenuAction {
+                    enabled: true,
+                    reason: None,
+                },
+            )
+            .icon(Icon::Bell)
+            .entry(),
             separator(),
             leave.entry(),
         ];

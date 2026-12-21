@@ -235,12 +235,12 @@ fn the_full_profile_opens_in_the_right_panel_and_closes(cx: &mut TestAppContext)
     assert!(tree.problems().is_empty(), "{:?}", tree.problems());
     baseline::check("people-profile", &outline);
 
-    // Its close button closes the panel; ⌘. then shows the details again.
+    // Its close button closes the panel; ⌘. then shows the profile again (owner decision 16).
     activate(cx, "enter");
     assert!(!shell.read_with(cx, |s, _| s.sizes().right_open));
     cx.dispatch_action(kizuna_ui_kit::shell::ToggleRightPanel);
     settle(cx);
-    assert_eq!(focused(cx).as_deref(), Some("button:Close details"));
+    assert_eq!(focused(cx).as_deref(), Some("button:Close profile"));
 }
 
 #[gpui::test]

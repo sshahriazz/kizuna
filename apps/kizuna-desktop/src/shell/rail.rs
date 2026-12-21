@@ -8,27 +8,41 @@
 //! tile shows or hides it over the main pane (heard as expanded or collapsed); elsewhere that
 //! press does nothing.
 //!
-//! The Direct messages tile counts the unread DMs (S8, docs/04 §9.5).
+//! The Direct messages tile counts the unread DMs (S8, docs/04 §9.5). A workspace with
+//! something unread carries the short unread pill (the open one keeps the accent pill), and its
+//! mentions show as the tile's badge, fading in and out (rows 48–49); a timed mute ending
+//! brings its workspace's pill back at that minute.
 //!
-//! Not yet: workspaces' unread pills and mention badges (read state), workspace pictures,
-//! reordering.
+//! While the sidebar is hidden (collapsed, or a compact window's), your avatar sits at the foot
+//! of the rail (§9.5 "Account strip"): `kizuna_feature_people::AccountStrip` drawn
+//! [`AccountStrip::on_rail`], a cached region of its own, with the same presence picker.
+//!
+//! Not yet: workspace pictures (G125: read like a file, waiting on the file reader), reordering.
 
-use gpui::{Context, Entity, EventEmitter, FocusHandle, Subscription};
+use std::collections::HashMap;
+
+use gpui::{
+    AppContext as _, Context, Entity, EventEmitter, FocusHandle, StyleRefinement, Subscription, px,
+};
 use kizuna_client_view::RailModel;
 use kizuna_client_view::dms::DmBadgeModel;
 use kizuna_client_view::shell::{RailArgs, rail};
-use kizuna_session::{Feed, Intent, Session, rendered};
+use kizuna_feature_messaging::Clock;
+use kizuna_feature_people::{AccountStrip, PeopleHost};
+use kizuna_session::{Feed, Intent, Session, WorkspaceId, rendered};
+use kizuna_ui_kit::a11y;
 use kizuna_ui_kit::avatar::{Person, TileKind, rail_separator, rail_tile};
 use kizuna_ui_kit::button::icon_button;
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
-use kizuna_ui_kit::icon::{Icon, IconColor, IconSize, icon};
-use kizuna_ui_kit::list_item::{RailPillKind, rail_pill};
+use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::list_item::{CountMotion, RailPillKind, rail_pill};
 use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::responsive::SizeClass;
 use kizuna_ui_kit::scroll::scroll_area;
+use kizuna_ui_kit::status::spinner;
 
-use super::names;
 use super::nav::{Nav, Place};
+use super::{names, wake};
 
 /// A tile that isn't a workspace.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +86,14 @@ pub struct Rail {
     retry: FocusHandle,
     /// The sidebar shows over the main pane (a compact window's): the open tile's state.
     peek: bool,
+    /// Your avatar, for the rail's foot.
+    account: Entity<AccountStrip>,
+    /// The sidebar is hidden, so your avatar is at the rail's foot.
+    account_shown: bool,
+    /// Each workspace's badge motion, kept with it.
+    badges: HashMap<WorkspaceId, CountMotion>,
+    /// When the first timed mute ends, and the task that wakes then.
+    mute_wake: wake::Wake,
     _nav: Subscription,
 }
 
@@ -101,10 +123,11 @@ fn fixed_of(nav: &Nav) -> Option<Fixed> {
         .find(|f| nav.place() == Some(f.place()))
 }
 
-/// What the model is built for: no workspace is open while a rail place is.
-fn args_of(nav: &Nav) -> RailArgs {
+/// What the model is built for, now: no workspace is open while a rail place is.
+fn args_of(nav: &Nav, cx: &App) -> RailArgs {
     RailArgs {
         open: nav.workspace().filter(|_| fixed_of(nav).is_none()),
+        now: Clock::current(cx).minute(),
     }
 }
 
@@ -113,18 +136,23 @@ impl Rail {
         session: Entity<Session>,
         nav: Entity<Nav>,
         container: FocusHandle,
+        people: Entity<PeopleHost>,
         cx: &mut Context<Self>,
     ) -> Self {
+        let account = {
+            let session = session.clone();
+            cx.new(|cx| AccountStrip::on_rail(session, people, cx))
+        };
         let (args, place) = {
             let nav = nav.read(cx);
-            (args_of(nav), fixed_of(nav))
+            (args_of(nav, cx), fixed_of(nav))
         };
         let model = Feed::new(&session, args, feed, cx);
         let dms = Feed::new(&session, (), dm_badge, cx);
         let observing = cx.observe(&nav, |rail: &mut Self, nav, cx| {
             let (args, place) = {
                 let nav = nav.read(cx);
-                (args_of(nav), fixed_of(nav))
+                (args_of(nav, cx), fixed_of(nav))
             };
             rail.model.set_args(args, feed, cx);
             if rail.place != place {
@@ -142,10 +170,23 @@ impl Rail {
             tiles: RovingList::new(Vec::new(), false, cx),
             retry: cx.focus_handle().tab_stop(true),
             peek: false,
+            account,
+            account_shown: false,
+            badges: HashMap::new(),
+            mute_wake: None,
             _nav: observing,
         };
         rail.relabel(cx);
         rail
+    }
+
+    /// A timed mute ended: the tiles are built for this minute.
+    fn minute_moved(&mut self, cx: &mut Context<Self>) {
+        self.mute_wake = None;
+        let mut args = *self.model.memo().args();
+        args.now = Clock::current(cx).minute();
+        self.model.set_args(args, feed, cx);
+        cx.notify();
     }
 
     /// Whether the sidebar shows over the main pane (the shell's, as it changes).
@@ -153,6 +194,53 @@ impl Rail {
         if self.peek != peek {
             self.peek = peek;
             cx.notify();
+        }
+    }
+
+    /// Whether the sidebar is hidden, so your avatar shows at the rail's foot (the shell's, as
+    /// it draws): whether that changed, so the shell draws the rail afresh this frame (a
+    /// notify while the window draws would wait for its next frame).
+    pub fn set_account_shown(&mut self, shown: bool) -> bool {
+        let changed = self.account_shown != shown;
+        self.account_shown = shown;
+        changed
+    }
+
+    /// Your avatar at the rail's foot while the sidebar is hidden: a cached region at the
+    /// height it measured, drawn uncached until it has one.
+    fn account_foot(&self, window: &Window, cx: &App) -> Option<AnyElement> {
+        if !self.account_shown {
+            return None;
+        }
+        let height = self.account.read(cx).height();
+        Some(if height > px(0.) {
+            a11y::cached(
+                self.account.clone(),
+                StyleRefinement::default().flex_none().w_full().h(height),
+                window,
+            )
+        } else {
+            div()
+                .flex_none()
+                .w_full()
+                .child(self.account.clone())
+                .into_any_element()
+        })
+    }
+
+    /// The open tile's place in the roving list: the open workspace's, or the rail place's.
+    fn open_tile(&self) -> Option<usize> {
+        let model = self.model.model();
+        let count = model.workspaces.iter().count();
+        match self.place {
+            Some(Fixed::DirectMessages) => Some(0),
+            Some(Fixed::Add) => Some(count + 1),
+            Some(Fixed::Discover) => Some(count + 2),
+            None => model
+                .workspaces
+                .iter()
+                .position(|(_, w)| w.selected)
+                .map(|i| i + 1),
         }
     }
 
@@ -223,12 +311,22 @@ fn slot(tile: impl IntoElement, pill: Option<RailPillKind>) -> AnyElement {
 impl Render for Rail {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         rendered(names::RAIL_VIEW, cx);
+        let ends = self.model.model().mute_ends_ms;
+        wake::follow(&mut self.mute_wake, ends, Self::minute_moved, cx);
         self.relabel(cx);
         self.tiles.sync(window);
+        // Tab comes back to the open tile (the open workspace's, or the rail place's) while
+        // focus is elsewhere (§11.3).
+        if self.tiles.focused(window).is_none()
+            && let Some(open) = self.open_tile()
+        {
+            self.tiles.select(open);
+        }
         let theme = cx.theme().clone();
         let (s, l) = (&theme.space, &theme.layout);
         let model = self.model.model().clone();
         let count = model.workspaces.iter().count();
+        self.badges.retain(|id, _| model.get(*id).is_some());
         let in_compact = compact(window, cx);
 
         let mut column = div()
@@ -240,11 +338,31 @@ impl Render for Rail {
             .gap(s.rail_gap)
             .child(self.fixed_tile(Fixed::DirectMessages, 0, cx))
             .child(rail_separator(&theme));
+        // The workspaces are a list (§11.3): each tile an option, the open one selected.
+        let mut list = div()
+            .id("rail-workspaces")
+            .role(Role::ListBox)
+            .aria_label(rail::REGION)
+            .flex()
+            .flex_col()
+            .items_center()
+            .w_full()
+            .gap(s.rail_gap);
         for (i, workspace) in model.workspaces.iter() {
             let id = workspace.id;
             let person = Person::new(&id.to_string(), workspace.name.clone());
+            // Its icon colour, where one was chosen in its settings (G125).
+            let person = match workspace.colour {
+                Some(colour) => person.chosen_colour(colour),
+                None => person,
+            };
             let open = workspace.selected;
+            let badge = self.badges.entry(id).or_default().clone();
             let tile = rail_tile(("rail-workspace", i), TileKind::Workspace(person))
+                .option(i, count)
+                .unread(workspace.unread)
+                .mentions(workspace.mentions)
+                .mentions_motion(&badge)
                 .selected(open)
                 .when(open && in_compact, |tile| tile.expanded(self.peek))
                 .focusable(&self.tiles.handle(i + 1))
@@ -255,24 +373,20 @@ impl Render for Rail {
                         rail.nav.update(cx, |nav, cx| nav.open_workspace(id, cx));
                     }
                 }));
-            column = column.child(slot(
-                tile,
-                workspace.selected.then_some(RailPillKind::Active),
-            ));
+            // The open one's accent pill; another's unread pill.
+            let pill = if open {
+                Some(RailPillKind::Active)
+            } else {
+                workspace.unread.then_some(RailPillKind::Unread)
+            };
+            list = list.child(slot(tile, pill));
+        }
+        if count > 0 {
+            column = column.child(list);
         }
         if model.loading && count == 0 {
-            column = column.child(
-                div()
-                    .id("rail-loading")
-                    .role(Role::Status)
-                    .aria_label(rail::LOADING)
-                    .child(
-                        icon(Icon::Loader)
-                            .icon_size(IconSize::Md)
-                            .color(IconColor::Muted)
-                            .waiting(true),
-                    ),
-            );
+            // After `delay-pending`, with its words under it (§9.8 Spinner).
+            column = column.child(spinner("rail-loading", rail::LOADING).alone(true));
         }
         if let Some(failed) = &model.failed {
             let session = self.session.clone();
@@ -291,7 +405,7 @@ impl Render for Rail {
             .child(self.fixed_tile(Fixed::Discover, count + 2, cx));
 
         let list = focus::roving(
-            div().id("rail-tiles").size_full(),
+            div().id("rail-tiles").w_full().flex_1().min_h_0(),
             Axis::Vertical,
             tiles,
             |_, _, _, _| {},
@@ -306,7 +420,10 @@ impl Render for Rail {
             .flex_none()
             .h_full()
             .w(l.rail)
+            .flex()
+            .flex_col()
             .bg(theme.colors.bg_rail)
             .child(list.child(scroll_area("rail-scroll").child(column)))
+            .children(self.account_foot(window, cx))
     }
 }

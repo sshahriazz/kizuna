@@ -57,6 +57,7 @@ fn the_rail_lists_workspaces_in_order_with_the_open_one_selected() {
     joined(&mut engine, &script, "studio");
     let args = RailArgs {
         open: Some(id("studio")),
+        ..RailArgs::default()
     };
     let mut memo = Memo::<RailModel>::new(&engine, args);
     let model = memo.model().clone();
@@ -78,12 +79,57 @@ fn the_rail_lists_workspaces_in_order_with_the_open_one_selected() {
     // Another workspace opened: only the arguments moved.
     let other = RailArgs {
         open: Some(id("team")),
+        ..RailArgs::default()
     };
     assert_eq!(memo.refresh(&engine, &other), Refresh::Changed);
     assert_eq!(memo.model().selected().map(|w| w.id), Some(id("team")));
     // A topic the rail doesn't read changes nothing.
     link(&mut engine, &script, connected(30));
     assert_eq!(memo.refresh(&engine, &other), Refresh::Current);
+}
+
+#[test]
+fn a_tile_shows_its_workspaces_unread_and_mentions_and_a_mute_hides_its_unread() {
+    use crate::channel::Minute;
+    use crate::channel_list::marks_tests::{AT_MS, muted, reads};
+    let (mut engine, script) = engine();
+    joined(&mut engine, &script, "team");
+    joined(&mut engine, &script, "studio");
+    let at = |ms: i64| RailArgs {
+        open: Some(id("studio")),
+        now: Minute::of_unix_ms(ms),
+    };
+    let mut memo = Memo::<RailModel>::new(&engine, at(AT_MS));
+    reads(
+        &mut engine,
+        &script,
+        &[("general", 1, 2, 5), ("design", 4, 0, 4)],
+    );
+    assert!(memo.stamp().covers(Topic::ReadStates));
+    assert!(memo.stamp().covers(Topic::NotificationPrefs));
+    assert_eq!(memo.refresh(&engine, &at(AT_MS)), Refresh::Changed);
+    assert!(
+        memo.stamp().covers(Topic::Head(id("general"))),
+        "each head read"
+    );
+    let team = memo.model().get(id("team")).cloned().unwrap();
+    assert!(team.unread && team.mentions == 2, "{team:?}");
+    let studio = memo.model().get(id("studio")).cloned().unwrap();
+    assert!(!studio.unread && studio.mentions == 0, "{studio:?}");
+    // #general muted for a minute: the team's pill goes until the mute ends.
+    let until = AT_MS + 60_000;
+    muted(&mut engine, &script, &[("general", until)]);
+    assert_eq!(memo.refresh(&engine, &at(AT_MS)), Refresh::Changed);
+    let model = memo.model();
+    assert!(!model.get(id("team")).unwrap().unread, "muted");
+    assert_eq!(model.get(id("team")).unwrap().mentions, 2, "mentions stay");
+    assert_eq!(model.mute_ends_ms, Some(until));
+    assert_eq!(memo.refresh(&engine, &at(until + 60_000)), Refresh::Changed);
+    assert!(
+        memo.model().get(id("team")).unwrap().unread,
+        "the mute ended"
+    );
+    assert_eq!(memo.model().mute_ends_ms, None);
 }
 
 #[test]

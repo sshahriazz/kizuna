@@ -1,7 +1,9 @@
 //! The channel menus, headless (S14): a section's menu renames it and removes it (asking
 //! first), and a rename the server refuses is announced and put back; leaving a private
 //! channel from its menu asks first; the browser's rows have a Shift+F10 menu; a Saved row's
-//! menu acts on its own message even when a row above it goes while the menu is open.
+//! menu acts on its own message even when a row above it goes while the menu is open; a
+//! channel's Notifications sets its level and opens the notification settings, as the workspace
+//! menu's Notification settings does.
 
 #![allow(clippy::unwrap_used)]
 
@@ -9,7 +11,8 @@ mod support;
 
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use kizuna_client_core::backend::{
-    Category, LayoutPatch, LayoutState, SavedEntry, SavedItem, SavedPage, SavedUpdate, SectionEdit,
+    Category, LayoutPatch, LayoutState, Level, PrefScope, ReadStateCommand, SavedEntry, SavedItem,
+    SavedPage, SavedUpdate, SectionEdit,
 };
 use kizuna_desktop::shell::Place;
 use kizuna_session::{
@@ -283,7 +286,8 @@ fn a_saved_rows_menu_acts_on_its_own_message_when_a_row_above_goes(cx: &mut Test
     // The second row's menu.
     for _ in 0..30 {
         let tree = snapshot(cx);
-        if find(&tree, "ListBoxOption", |_| true).is_some_and(|n| n.focused) {
+        // (The rail's workspaces are options too: the saved list's first row.)
+        if find(&tree, "ListBoxOption", |l| l.contains("first")).is_some_and(|n| n.focused) {
             break;
         }
         cx.simulate_keystrokes("tab");
@@ -385,5 +389,61 @@ fn a_categorys_menu_creates_a_channel_in_it(cx: &mut TestAppContext) {
         find(&tree, "ComboBox", |l| l.ends_with(": Product")).is_some(),
         "with Product chosen:\n{}",
         tree.root.outline()
+    );
+}
+
+/// ↓ in the open menu until the level `name` (a radio item) is current.
+fn down_to_level(name: &str, cx: &mut VisualTestContext) {
+    for _ in 0..8 {
+        if find(&snapshot(cx), "MenuItemRadio", |l| l == name).is_some_and(|n| n.focused) {
+            return;
+        }
+        cx.simulate_keystrokes("down");
+        cx.run_until_parked();
+    }
+    panic!("{name} never current:\n{}", outline(cx));
+}
+
+#[gpui::test]
+fn a_channels_menu_sets_its_notification_level_and_opens_the_settings(cx: &mut TestAppContext) {
+    let (_view, server, _session, cx) = shell_window(cx);
+    row_menu("general", cx);
+    down_to("Notifications", cx);
+    activate(cx, "right");
+    down_to_level("Nothing", cx);
+    activate(cx, "enter");
+    let set = server.sent(|c| {
+        matches!(
+            c,
+            Command::ReadState(ReadStateCommand::SetNotificationPrefs(p))
+                if p.levels.iter().any(|l| l.scope == PrefScope::Channel(id("general"))
+                    && l.level == Level::Nothing)
+        )
+    });
+    assert!(set.is_some(), "the level was set:\n{}", outline(cx));
+    // Notification settings… opens the settings dialog.
+    row_menu("general", cx);
+    down_to("Notifications", cx);
+    activate(cx, "right");
+    down_to("Notification settings", cx);
+    activate(cx, "enter");
+    assert!(
+        find(&snapshot(cx), "Dialog", |l| l == "Notification settings").is_some(),
+        "{}",
+        outline(cx)
+    );
+}
+
+#[gpui::test]
+fn the_workspace_menu_opens_the_notification_settings(cx: &mut TestAppContext) {
+    let (_view, _server, _session, cx) = shell_window(cx);
+    tab_to("Button", |l| l == "acme: workspace menu", cx);
+    activate(cx, "enter");
+    down_to("Notification settings", cx);
+    activate(cx, "enter");
+    assert!(
+        find(&snapshot(cx), "Dialog", |l| l == "Notification settings").is_some(),
+        "{}",
+        outline(cx)
     );
 }

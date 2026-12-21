@@ -24,6 +24,7 @@
 
 mod dialogs;
 mod header;
+mod list_mutes;
 mod list_screen;
 mod picker_view;
 mod rows;
@@ -37,6 +38,7 @@ use kizuna_ui_kit::shortcuts::{self, ShortcutRegistry};
 
 pub use dialogs::{DmDialogs, DmsEvent};
 pub use header::{DmHeaderKeys, dm_header};
+pub use list_mutes::WallClock;
 pub use list_screen::DmListScreen;
 pub use picker_view::{PickerView, PickerViewEvent};
 pub use rows::{faces, sidebar_row};

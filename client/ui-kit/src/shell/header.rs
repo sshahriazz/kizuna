@@ -41,6 +41,8 @@ pub struct PaneHeader {
     subtitle: Option<(ElementId, SharedString)>,
     spoken: Option<SharedString>,
     leading: Vec<AnyElement>,
+    /// Marks right after the title (a private forum's lock), decorative.
+    marks: Vec<AnyElement>,
     actions: Vec<AnyElement>,
 }
 
@@ -61,6 +63,7 @@ pub fn pane_header(
         subtitle: None,
         spoken: None,
         leading: Vec::new(),
+        marks: Vec::new(),
         actions: Vec::new(),
     }
 }
@@ -101,6 +104,14 @@ impl PaneHeader {
     #[must_use]
     pub fn leading(mut self, element: impl IntoElement) -> Self {
         self.leading.push(element.into_any_element());
+        self
+    }
+
+    /// A mark right after the title, before its count (a private forum's `lock`, §9.5): seen,
+    /// not heard (say it in the title's name with [`PaneHeader::spoken`] where it matters).
+    #[must_use]
+    pub fn mark(mut self, element: impl IntoElement) -> Self {
+        self.marks.push(element.into_any_element());
         self
     }
 }
@@ -146,6 +157,7 @@ impl RenderOnce for PaneHeader {
             .items_baseline()
             .gap(s.s2)
             .child(title)
+            .children(self.marks)
             .children(count.map(|n| {
                 div()
                     .flex_none()

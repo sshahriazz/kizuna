@@ -78,7 +78,6 @@ pub const DM_DETAILS_SOON: &str = "Details for direct messages are coming soon."
 pub const ADD_PEOPLE: &str = "Add people";
 pub const ADD_PEOPLE_SOON: &str = "Adding people to a private channel is coming soon.";
 pub const NOTIFICATIONS: &str = "Notifications";
-pub const NOTIFICATIONS_SOON: &str = "A channel's notification settings are coming soon.";
 
 // ── Pins ────────────────────────────────────────────────────────────────
 

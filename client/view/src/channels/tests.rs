@@ -52,6 +52,7 @@ fn sketch(engine: &Engine) -> Vec<String> {
     let args = ChannelListArgs {
         workspace: ws(),
         window: Window::top(50),
+        now: crate::channel::Minute::default(),
     };
     ChannelListModel::build(engine, &args)
         .rows
@@ -128,6 +129,7 @@ fn sections_come_first_hidden_channels_go_and_collapsed_categories_fold() {
         &ChannelListArgs {
             workspace: ws(),
             window: Window::top(50),
+            now: crate::channel::Minute::default(),
         },
     )
     .rows;

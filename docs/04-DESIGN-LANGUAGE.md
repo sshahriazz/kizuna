@@ -1886,7 +1886,7 @@ A band `layout-titlebar` tall across the window on `bg-rail`, with a `line-divid
 | Part | Tokens |
 |---|---|
 | Rail | `layout-rail` wide, `bg-rail`, with a `line-rail-edge` rule in `border-subtle` on its right edge where the identity has one; tiles centred, `space-3` from the top, `space-rail-gap` apart |
-| Tile | `size-rail-tile`, shaped by `corner-tile`, with a `line-avatar` outline where the identity has one: the workspace's picture, or two initials in the part's tile-monogram face and weight (§3.2; in the title face, the title fallback when it lacks a character) at the part's tile size factor in `text-on-avatar` on the workspace's colour (`avatar-1` to `avatar-6`, by a stable hash of its ID) |
+| Tile | `size-rail-tile`, shaped by `corner-tile`, with a `line-avatar` outline where the identity has one: the workspace's picture, or two initials in the part's tile-monogram face and weight (§3.2; in the title face, the title fallback when it lacks a character) at the part's tile size factor in `text-on-avatar` on the workspace's colour (`avatar-1` to `avatar-6`: the one its owner chose, else by a stable hash of its ID) |
 | Selected | A tile of initials turns `accent-solid` with `text-on-accent` (§8.3); a picture stays as it is. In both, the active pill |
 | Active pill | A `line-rail-pill` bar in `accent-solid` on the rail's left edge, 62 % of the tile tall, right corners rounded (§5) |
 | Unread pill | The same bar, 8 px tall, in `unread-dot` |
@@ -1896,7 +1896,7 @@ A band `layout-titlebar` tall across the window on `bg-rail`, with a `line-divid
 | Add tile | No fill, a dashed `line-strong` edge in `border-strong` (§4), `plus` at `size-icon-lg` in `text-secondary` |
 | Discover tile | As the DM tile, with `compass` |
 
-Hover: the `bg-hover` layer on the DM, Discover and Add tiles, their glyph turning `text-primary` (pressed: `bg-pressed`); a workspace tile, picture or initials, takes no layer, and pressing it only flattens its sticker (§10.3, *Rail tiles and chips: contrast decides*). Under the pointer, a tooltip to the tile's right with the workspace's name and unread state. Focus: `ring-focus` inside the tile. One Tab stop with roving focus (↑ ↓). Dropping a reordered tile shows no tint (a tile is already filled); the gap and the tile's new place are the feedback. Elevation: `shadow-sticker` (a picture or initials tile and the DM tile; pressed: `shadow-pressed`). Density: `layout-rail`, `size-rail-tile` and `space-rail-gap` are **D**. Motion: row 19 (switching is instant), rows 47–49, 64–67. Icons: `dm`, `plus`, `compass`.
+Hover: the `bg-hover` layer on the DM, Discover and Add tiles, their glyph turning `text-primary` (pressed: `bg-pressed`); a workspace tile, picture or initials, takes no layer, and pressing it only flattens its sticker (§10.3, *Rail tiles and chips: contrast decides*). Under the pointer, a tooltip to the tile's right with the workspace's name and unread state. Focus: `ring-focus` inside the tile. The workspaces are a list (each tile an option, "Acme, 3 mentions"); one Tab stop with roving focus (↑ ↓), held by the open workspace's tile. A muted workspace shows no unread pill; its mentions still count. While the workspaces load, the spinner (9.7) with its words. Dropping a reordered tile shows no tint (a tile is already filled); the gap and the tile's new place are the feedback. Elevation: `shadow-sticker` (a picture or initials tile and the DM tile; pressed: `shadow-pressed`). Density: `layout-rail`, `size-rail-tile` and `space-rail-gap` are **D**. Motion: row 19 (switching is instant), rows 47–49, 64–67. Icons: `dm`, `plus`, `compass`.
 
 #### Sidebar
 
@@ -1905,10 +1905,10 @@ Hover: the `bg-hover` layer on the DM, Discover and Add tiles, their glyph turni
 | Column | `layout-sidebar` wide (220–360), `bg-sidebar`; its right edge is the splitter |
 | Header | `layout-header` tall, padding `space-4`, a `line-divider` rule in `border-subtle` under it. The workspace's name in `title` at its workspace size (the title face, or the title fallback when the name has characters it lacks, §3.1), truncated; where the `workspace-hint` variant is `shortcut` (§9.0), the quick switcher's key cap (9.7) `space-2` after it; `chevron` at `size-icon-md` in `text-muted` after that. The whole header is a menu button for the workspace menu (9.9) |
 | Search | A field trigger at `size-row-nav`, inset `space-sidebar-inset`, `space-2` above the shortcuts |
-| Shortcuts | Nav rows: `inbox` Inbox, with its count at the end (`caption` at its count weight, `text-muted`, tabular); `threads` Threads; `bookmark` Saved |
+| Shortcuts | Nav rows: `inbox` Inbox, with its count at the end (`caption` at its count weight, `text-muted`, tabular); `threads` Threads, with the count of followed threads that have new replies and its unread weight; `bookmark` Saved |
 | Sections | A section header (9.4) per category, then "Direct messages" |
 | Channel rows | Nav rows with the channel's **kind glyph**: `hash` (a text channel), `forum` (a forum channel) or `lock` (a private text channel); a private forum keeps `forum` and adds `lock` at `size-icon-xs` in `text-muted` after the name. The same glyphs mark a channel everywhere: the sidebar, the channel header, the quick switcher and search results (an owner question: the icon weights page shows this and a trailing `lock` for every private channel); states below |
-| DM rows | Nav rows with the person's avatar at `size-avatar-row` and presence (its ring takes the row's current fill); a group DM shows a stack of two faces |
+| DM rows | Nav rows with the person's avatar at `size-avatar-row` and presence (its ring takes the row's current fill); a group DM shows a stack of two faces. Unread, mentions and muted as the channel rows' states below (a timed mute ends on its minute) |
 | Account strip | At the foot, a `line-divider` rule in `border-subtle` above it, padding `space-2-5` × `space-3-5`: your avatar (`size-avatar-row`, with presence, as every D0 page draws it) and, `space-2-5` later, your name in `label` at its name weight over your status in `small`, `text-muted`. It is an avatar button that opens the presence picker (9.9). When the sidebar is collapsed, your avatar moves to the foot of the rail |
 
 Inset: rows sit `space-sidebar-inset` from the column's edges. Elevation: none (level 3 with `bg-overlay` and `shadow-3` when it opens over the main pane in a compact window, §5.1). Density: `layout-sidebar`, `layout-header`, `space-sidebar-inset` and the row tokens are **D**. Motion: rows 3–4, 18, 45, 47–49, 64–67; §8.6 `inbox`, `chevron`. Icons: `inbox`, `threads`, `bookmark`, `hash`, `forum`, `lock`, `bell-off`, `chevron`, `search`, `plus`.
@@ -2165,7 +2165,7 @@ Screen readers hear "name, presence" unless the name is already beside the avata
 
 #### Presence
 
-A mark at the avatar's bottom-right, sized by §4's table (8 px, the part's `size-presence-row`, or 12, 14 or 18 px) with a ring (2 or 3 px) in the colour of the surface behind it, composited with the row's state layer so a hovered, pressed or selected row keeps a clean cut. Each colour holds 3:1 (4.5:1 in high contrast) on every one of those grounds (§2.3).
+A mark at the avatar's bottom-right, sized by §4's table (8 px, the part's `size-presence-row`, or 12, 14 or 18 px) with a ring (2 or 3 px) in the colour of the surface behind it. The mark hangs a quarter of its size (rounded) past the avatar's right and bottom edges, as the identity pages draw it (3 px for a 12-px mark), so it sits on the corner and never covers the initials; its ring is composited with the row's state layer so a hovered, pressed or selected row keeps a clean cut. Each colour holds 3:1 (4.5:1 in high contrast) on every one of those grounds (§2.3).
 
 | Presence | Shape (`round`) | Shape (`square`) | Colour |
 |---|---|---|---|
@@ -2629,7 +2629,7 @@ Accessibility is a requirement, not a polish pass: every component is keyboard-o
 | **Shortcuts** | One registry: every shortcut is rebindable (Settings → Keybindings), conflict-checked, shown in tooltips and menus, and listed on the **⌘/** sheet. Core set: ⌘K quick switcher · ⌘F search · ⌥↑ ↓ previous or next channel · ⌥⇧↑ ↓ previous or next unread · ⌘⇧A threads · ⌘⇧I inbox · ⌘⇧K all direct messages · ⌘N new message · ⌘. right panel · ⌘⇧D sidebar · ⌘, settings · ⌘/ shortcuts · ↑ in an empty composer edits your last message · Esc marks read or closes |
 | **Reordering** | Every item that can be dragged (a rail tile, a channel, a category, a pin, a role) has "Move up" and "Move down" in its menu. On the rail and in the role hierarchy, ⌥⇧↑ ↓ also move the focused item (as built) |
 | **Rebinding rules** | A new binding is refused when it collides with another shortcut in the same key context, isn't a real key, or is a plain character without ⌘, Ctrl or ⌥ (it would swallow typing). `secondary-` means ⌘ on macOS and Ctrl elsewhere; key caps follow each OS (`⌘/` against `ctrl-/`) |
-| **Lost focus** | When a pane disappears with focus inside (the sidebar collapsing in a narrow window), focus moves to the main pane, never to nowhere |
+| **Lost focus** | When a pane disappears with focus inside (the sidebar collapsing in a narrow window), focus moves to the main pane, never to nowhere. When only what had focus goes and its pane stays (another workspace opened, its row gone), focus stays in that pane, on what the pane last had or its first control |
 | **Windows** | The ⌘/ sheet and other modals open inside the window that asked for them. The shortcut registry and the theme are app-wide; focus, F6 regions and open overlays belong to each window, so several windows work independently |
 
 ### 11.3 Screen readers (VoiceOver, Narrator and NVDA, Orca)

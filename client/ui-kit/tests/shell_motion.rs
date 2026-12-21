@@ -1,8 +1,8 @@
 //! The shell's panes in motion, in a headless window: they open and close on the pane spring
 //! with the main pane laid out once and their content drawn once, the moving edge drawn on the
 //! pane's own surface, the right panel keeping its slot while it closes, nothing replayed
-//! across a breakpoint, and a closing pane giving focus back and taking none (docs/04 §5.1,
-//! §7.3 rows 1–5 and 16, §9.5).
+//! across a breakpoint, a compact sheet 85 % of the window tall, and a closing pane giving
+//! focus back and taking none (docs/04 §5.1, §7.3 rows 1–5 and 16, §9.5).
 
 mod shell_support;
 
@@ -287,4 +287,33 @@ fn a_closing_pane_gives_focus_to_the_main_pane_and_takes_none(cx: &mut TestAppCo
     // Open again, it takes Tab focus as before.
     press(cx, "secondary-shift-d");
     tab_to(cx, "button:sidebar");
+}
+
+#[gpui::test]
+fn in_a_compact_window_the_right_panel_rises_85_percent_of_the_height(cx: &mut TestAppContext) {
+    let (_shell, cx) = open(cx, 1400.0, true);
+    resize(cx, px(500.0));
+    press(cx, "secondary-.");
+    run(cx);
+    let (fraction, viewport) = cx.update(|window, cx| {
+        (
+            cx.theme().layout.compact_sheet_height_fraction,
+            window.viewport_size(),
+        )
+    });
+    assert!((fraction - 0.85).abs() < f32::EPSILON, "the owner's 85 %");
+    let sheet = cx.debug_bounds(DETAILS).expect("the sheet");
+    let near = |a: Pixels, b: Pixels| (a - b).abs() < px(1.0);
+    assert!(
+        near(sheet.bottom(), viewport.height),
+        "on the bottom: {sheet:?}"
+    );
+    assert!(
+        near(sheet.size.height, viewport.height * fraction),
+        "85 % of the window: {sheet:?} in {viewport:?}"
+    );
+    assert!(
+        near(sheet.size.width, viewport.width),
+        "full width: {sheet:?}"
+    );
 }

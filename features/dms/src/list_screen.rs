@@ -36,6 +36,7 @@ use kizuna_ui_kit::scroll::scroll_area;
 use kizuna_ui_kit::status::{SkeletonShape, empty_state, inline_error, screen_error, skeleton};
 use kizuna_ui_kit::text_editor::MoveDown;
 
+use crate::list_mutes::{Wake, WallClock, minute};
 use crate::names::{LIST_VIEW, NEW_MESSAGE as NEW_MESSAGE_KEY};
 use crate::rows::line_row;
 use crate::{DmsEvent, NewMessage, want_dms};
@@ -48,8 +49,10 @@ const LOAD_AHEAD: usize = 10;
 /// The DM list. Make it with `cx.new` and [`DmListScreen::new`].
 pub struct DmListScreen {
     session: Entity<Session>,
-    args: DmListArgs,
-    feed: Feed<DmListModel>,
+    pub(crate) args: DmListArgs,
+    pub(crate) feed: Feed<DmListModel>,
+    pub(crate) wall: WallClock,
+    pub(crate) mute_wake: Wake,
     field: Entity<TextField>,
     rows: RovingList,
     /// The model build the rows were last labelled from.
@@ -63,7 +66,7 @@ pub struct DmListScreen {
 
 impl EventEmitter<DmsEvent> for DmListScreen {}
 
-fn feed(screen: &mut DmListScreen) -> &mut Feed<DmListModel> {
+pub(crate) fn feed(screen: &mut DmListScreen) -> &mut Feed<DmListModel> {
     &mut screen.feed
 }
 
@@ -72,11 +75,13 @@ fn rows_of(screen: &mut DmListScreen) -> &mut RovingList {
 }
 
 impl DmListScreen {
-    pub fn new(session: Entity<Session>, cx: &mut Context<Self>) -> Self {
+    /// The DM list, its muted rows read by `wall`'s minute.
+    pub fn new(session: Entity<Session>, wall: WallClock, cx: &mut Context<Self>) -> Self {
         want_dms(&session, cx);
         let args = DmListArgs {
             window: RowWindow::top(RowWindow::MAX_ROWS),
             found: None,
+            now: minute(&wall, cx),
         };
         let model = Feed::new(&session, args.clone(), feed, cx);
         let field = cx.new(|cx| TextField::filter(SEARCH, cx));
@@ -101,6 +106,8 @@ impl DmListScreen {
             session,
             args,
             feed: model,
+            wall,
+            mute_wake: None,
             field,
             rows: RovingList::new(Vec::new(), false, cx),
             labelled: None,
@@ -344,6 +351,7 @@ fn new_message_button(focus: &FocusHandle, style: ButtonStyle) -> Button {
 impl Render for DmListScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         rendered(LIST_VIEW, cx);
+        self.follow_mutes(cx);
         self.rows.sync(window);
         self.relabel(cx);
         let model = self.feed.model().clone();

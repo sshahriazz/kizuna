@@ -13,7 +13,8 @@
 //! categories and opens the browser. A channel's, a section's or a category's menu opens on
 //! right-click or Shift+F10 on its row (`kizuna_feature_channels::row_menu`).
 //!
-//! Not yet: unread and mention marks on channels (read state).
+//! Channel rows show their marks (§9.5 "Channel row states": unread weight, mention badge,
+//! muted with `bell-off`); a timed mute ending moves them on ([`marks`]).
 
 use gpui::{
     AppContext as _, Context, Entity, FocusHandle, MouseButton, MouseDownEvent, StyleRefinement,
@@ -21,7 +22,8 @@ use gpui::{
 };
 use kizuna_client_view::channel_list::ChannelListRow;
 use kizuna_client_view::dms::{DmListArgs, DmListModel};
-use kizuna_client_view::{ChannelListArgs, ChannelListModel, Window as RowWindow};
+use kizuna_client_view::threads::ThreadsBadgeModel;
+use kizuna_client_view::{ChannelListModel, Window as RowWindow};
 use kizuna_feature_channels::ChannelDialogs;
 use kizuna_feature_people::{AccountStrip, PeopleHost};
 use kizuna_feature_workspaces::SidebarHead;
@@ -32,7 +34,7 @@ use kizuna_ui_kit::focus::{self, Axis, RovingList};
 use kizuna_ui_kit::form::{TriggerPlace, field_trigger};
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::menu::Menu;
-use kizuna_ui_kit::overlay::{Slot, TriggerBounds};
+use kizuna_ui_kit::overlay::{Dialog, Slot, TriggerBounds};
 use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::scroll::scroll_area;
 
@@ -40,6 +42,7 @@ use super::nav::{Nav, Place};
 use super::sidebar_rows::NoteOf;
 use super::{names, sidebar_rows as rows};
 
+mod marks;
 mod menus;
 
 /// The shortcuts above the channels, in order.
@@ -62,6 +65,8 @@ pub struct Sidebar {
     strip: Entity<AccountStrip>,
     channels: Option<Feed<ChannelListModel>>,
     dms: Feed<DmListModel>,
+    /// The Threads shortcut's count (G56).
+    threads: Feed<ThreadsBadgeModel>,
     /// The head: the workspace's name, the workspace menu's button (S12).
     head: Entity<SidebarHead>,
     workspace_name: Option<String>,
@@ -79,8 +84,13 @@ pub struct Sidebar {
     dialogs: Entity<ChannelDialogs>,
     /// A row's menu while open.
     menu: Slot<Menu>,
-    /// The focused row's bounds: Shift+F10 opens its menu under it.
-    row_bounds: TriggerBounds,
+    /// The notification settings (the workspace menu's, a channel row's Notifications).
+    dialog: Slot<Dialog>,
+    /// Each tree row's bounds: Shift+F10 opens a row's menu under that row (G148: not the
+    /// row that had focus when the sidebar last drew).
+    row_bounds: Vec<TriggerBounds>,
+    /// When the first timed mute ends, and the task that wakes then ([`marks`]).
+    mute_wake: super::wake::Wake,
     _head: Subscription,
     _nav: Subscription,
     _observed: [Observed; 3],
@@ -95,6 +105,10 @@ fn channels(sidebar: &mut Sidebar) -> &mut Feed<ChannelListModel> {
 
 fn dms(sidebar: &mut Sidebar) -> &mut Feed<DmListModel> {
     &mut sidebar.dms
+}
+
+fn threads(sidebar: &mut Sidebar) -> &mut Feed<ThreadsBadgeModel> {
+    &mut sidebar.threads
 }
 
 fn rows_of(sidebar: &mut Sidebar) -> &mut RovingList {
@@ -131,8 +145,10 @@ impl Sidebar {
         let dm_args = DmListArgs {
             window: RowWindow::top(RowWindow::MAX_ROWS),
             found: None,
+            now: kizuna_feature_messaging::Clock::current(cx).minute(),
         };
         let dm_list = Feed::new(&session, dm_args, dms, cx);
+        let thread_badge = Feed::new(&session, (), threads, cx);
         let workspace = nav.read(cx).workspace();
         let head = {
             let session = session.clone();
@@ -143,7 +159,9 @@ impl Sidebar {
         });
         let mut sidebar = Self {
             menu: Slot::new(&container),
-            row_bounds: TriggerBounds::new(),
+            dialog: Slot::new(&container),
+            row_bounds: Vec::new(),
+            mute_wake: None,
             dialogs,
             _head: asked,
             head,
@@ -156,6 +174,7 @@ impl Sidebar {
             strip,
             channels: None,
             dms: dm_list,
+            threads: thread_badge,
             workspace_name: None,
             account: None,
             place: None,
@@ -195,10 +214,7 @@ impl Sidebar {
         self.head
             .update(cx, |head, cx| head.set_workspace(workspace, cx));
         if let Some(workspace) = workspace {
-            let args = ChannelListArgs {
-                workspace,
-                window: RowWindow::top(RowWindow::MAX_ROWS),
-            };
+            let args = marks::args(workspace, cx);
             match &mut self.channels {
                 Some(feed) => feed.set_args(args, channels, cx),
                 None => self.channels = Some(Feed::new(&self.session, args, channels, cx)),
@@ -316,6 +332,7 @@ impl Render for Sidebar {
         rendered(names::SIDEBAR_VIEW, cx);
         self.rows.sync(window);
         self.relabel(cx);
+        self.follow_mutes(cx);
         // The open place's row is the list's Tab stop, unless focus is in the list already.
         if self.rows.focused(window).is_none()
             && let Some(open) = self.open
@@ -325,13 +342,16 @@ impl Render for Sidebar {
         let theme = cx.theme().clone();
         let s = &theme.space;
         let model = self.channels.as_ref().map(|f| f.model().clone());
-        let focused = self.rows.focused(window);
 
         let mut list = div().flex().flex_col().gap(s.s0_5).py(s.s2);
         for (i, (place, glyph)) in SHORTCUTS.iter().enumerate() {
             let handle = self.rows.handle(i);
             let selected = self.place == Some(*place);
-            let count = (*place == Place::Inbox).then_some(self.inbox);
+            let count = match place {
+                Place::Inbox => Some(self.inbox),
+                Place::Threads => Some(self.threads.model().unread),
+                _ => None,
+            };
             list = list.child(rows::shortcut(*place, *glyph, selected, count, &handle, cx));
         }
         let mut tree = div()
@@ -357,7 +377,10 @@ impl Render for Sidebar {
                         rows::channel(c, i, selected, &handle, cx)
                     }
                 };
-                let tracked = focused == Some(SHORTCUTS.len() + i);
+                if self.row_bounds.len() <= i {
+                    self.row_bounds.resize_with(i + 1, TriggerBounds::new);
+                }
+                let bounds = self.row_bounds[i].track();
                 tree = tree.child(
                     div()
                         .id(("sidebar-row-menu", i))
@@ -373,7 +396,7 @@ impl Render for Sidebar {
                             s.open_menu(i, None, window, cx);
                         }))
                         .child(row)
-                        .children(tracked.then(|| self.row_bounds.track())),
+                        .child(bounds),
                 );
             }
         }
@@ -454,5 +477,6 @@ impl Render for Sidebar {
                 }
             }))
             .children(self.menu.render())
+            .children(self.dialog.render())
     }
 }

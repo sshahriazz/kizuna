@@ -30,8 +30,9 @@ const fn kind_of(glyph: Glyph) -> ChannelKind {
 /// The Direct messages section's name (the DM models' region).
 pub const DMS: &str = kizuna_client_view::dms::REGION;
 
-/// A shortcut to a place that isn't a channel (Inbox, Threads), with its count when there is
-/// one above zero (the Inbox's unread notifications).
+/// A shortcut to a place that isn't a channel (Inbox, Threads, Saved), with its count when
+/// there is one above zero (the Inbox's unread notifications, the followed threads with new
+/// replies).
 pub fn shortcut(
     place: Place,
     glyph: Icon,
@@ -45,7 +46,8 @@ pub fn shortcut(
         place.title(),
     );
     let item = match count {
-        Some(n) if n > 0 => item.count(n),
+        // Threads with new replies also take the unread weight (§9.5, G56).
+        Some(n) if n > 0 => item.count(n).unread(place == Place::Threads),
         _ => item,
     };
     item.icon(glyph)
@@ -107,6 +109,9 @@ pub fn channel(
         .role(RowRole::TreeItem)
         .level(if row.indented { 2 } else { 1 })
         .channel(kind_of(row.glyph), row.private)
+        .unread(row.unread)
+        .mentions(row.mentions)
+        .muted(row.muted)
         .selected(selected)
         .focusable(focus)
         .on_click(cx.listener(move |sidebar, _, _, cx| {

@@ -1,6 +1,7 @@
 //! Threads opened from elsewhere, and what an open thread leaves alone (S9), headless: an
 //! Inbox row and an OS notification in a thread open it beside its channel; no OS notification
-//! posts for the thread open beside it; closing the thread syncs its draft at once; a reply
+//! posts for the thread open beside it; closing the thread syncs its draft at once, and ⌘.
+//! after it has gone opens it again (owner decision 16); a reply
 //! arriving in the thread, or sent from it, redraws neither the main list nor the sidebar.
 
 #![allow(clippy::unwrap_used)]
@@ -201,6 +202,30 @@ fn closing_the_thread_syncs_its_draft_at_once(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(shown(&shell, cx).is_none());
     assert_eq!(saves().len(), 1, "synced as the thread closed");
+}
+
+#[gpui::test]
+fn after_a_full_close_the_shortcut_reopens_the_thread(cx: &mut TestAppContext) {
+    let (view, server, session, cx) = shell_window(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1600.0), gpui::px(1200.0)));
+    people(&server, &session, cx);
+    open_plan(&server, &session, cx);
+    let shell = shell(&view, cx);
+    assert_eq!(shown(&shell, cx), Some(id("plan")));
+    cx.dispatch_action(kizuna_ui_kit::shell::ToggleRightPanel);
+    cx.run_until_parked();
+    assert!(shown(&shell, cx).is_none(), "closed, the thread goes");
+    support::motion::quiet(cx);
+    assert!(
+        cx.debug_bounds(kizuna_desktop::shell::names::DETAILS)
+            .is_none(),
+        "the panel has gone"
+    );
+    // ⌘. again: the thread it showed, not the details (owner decision 16, as in v1).
+    cx.dispatch_action(kizuna_ui_kit::shell::ToggleRightPanel);
+    cx.run_until_parked();
+    assert!(shell.read_with(cx, |s, _| s.sizes().right_open));
+    assert_eq!(shown(&shell, cx), Some(id("plan")), "the thread again");
 }
 
 #[gpui::test]

@@ -18,6 +18,7 @@
 //!   rows: their heads and their workspaces' channels).
 //! - **Words**: `words`, one place each.
 
+mod badge;
 mod inbox;
 mod panel;
 pub mod words;
@@ -31,6 +32,7 @@ use kizuna_client_core::backend::{
 };
 use kizuna_client_engine::Engine;
 
+pub use badge::ThreadsBadgeModel;
 pub use inbox::{InboxArgs, InboxModel, InboxState, ThreadCard};
 pub use panel::{PanelArgs, PanelModel, PostHead, RootModel};
 

@@ -32,6 +32,7 @@ fn view_models_and_their_parts_are_plain_send_data() {
         &ChannelListArgs {
             workspace: ws(),
             window: Window::top(20),
+            now: crate::channel::Minute::default(),
         },
     );
     let total = std::thread::spawn(move || model.rows.total).join().unwrap();
@@ -79,6 +80,7 @@ fn args(window: Window) -> ChannelListArgs {
     ChannelListArgs {
         workspace: ws(),
         window,
+        now: crate::channel::Minute::default(),
     }
 }
 
@@ -96,7 +98,18 @@ fn the_stamp_names_exactly_the_topics_the_model_reads() {
     let memo = Memo::<ChannelListModel>::new(&e, args(Window::top(20)));
     assert_eq!(
         memo.stamp().topics().collect::<Vec<_>>(),
-        [Topic::Channels(ws()), Topic::Subscriptions, Topic::Layout]
+        [
+            Topic::Channels(ws()),
+            Topic::Subscriptions,
+            // Each listed channel's head (its unread mark), then the read states (mentions)
+            // and the mutes.
+            Topic::Head(id("c000")),
+            Topic::Head(id("c001")),
+            Topic::Head(id("c002")),
+            Topic::Layout,
+            Topic::ReadStates,
+            Topic::NotificationPrefs,
+        ]
     );
     assert!(memo.stamp().covers(Topic::Subscriptions));
     assert!(!memo.stamp().covers(Topic::Connection));
@@ -176,6 +189,7 @@ fn new_arguments_rebuild_it() {
     let elsewhere = ChannelListArgs {
         workspace: id("other"),
         window: Window::top(10),
+        now: crate::channel::Minute::default(),
     };
     assert_eq!(memo.refresh(&e, &elsewhere), Refresh::Changed);
     assert_eq!(memo.model().state, ListState::NotAsked);

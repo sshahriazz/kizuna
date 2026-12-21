@@ -105,6 +105,21 @@ fn the_saved_screen_shows_each_tab_s_list_and_says_when() {
     );
     assert_eq!(row.when, "Reminder 14:00");
     assert!(row.target.is_some());
+    // A menu acts on the item as it is now: a stale copy is read again, one gone is nothing.
+    let stale = Item::Saved {
+        channel: id("design"),
+        message: id("m1"),
+        done: false,
+        remind_at_ms: None,
+    };
+    assert_eq!(crate::channels::saved::current(&e, stale), Some(row.item));
+    let gone = Item::Saved {
+        channel: id("design"),
+        message: id("m9"),
+        done: false,
+        remind_at_ms: None,
+    };
+    assert_eq!(crate::channels::saved::current(&e, gone), None);
     let done = SavedModel::build(
         &e,
         &SavedArgs {

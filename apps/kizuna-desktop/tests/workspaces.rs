@@ -247,7 +247,7 @@ fn leaving_asks_first_then_the_shell_opens_the_next_workspace(cx: &mut TestAppCo
     let outline = tree.root.outline();
     assert!(find(&tree, "AlertDialog", |_| true).is_none(), "{outline}");
     assert!(
-        find(&tree, "Button", |l| l == "acme").is_none(),
+        find(&tree, "ListBoxOption", |l| l == "acme").is_none(),
         "off the rail:\n{outline}"
     );
     assert!(
@@ -465,4 +465,29 @@ fn the_invite_dialogs_buttons_hand_focus_on_as_they_go(cx: &mut TestAppContext) 
         "Revoke went: Create link:\n{}",
         snapshot(cx).root.outline()
     );
+}
+
+#[gpui::test]
+fn opening_another_workspace_never_leaves_focus_on_nothing(cx: &mut TestAppContext) {
+    let (view, server, session, cx) = shell_window(cx);
+    server.say(Event::Pushed(Push::WorkspaceCreated(workspace("beta"))));
+    poke(&session, cx);
+    let shell = shell(&view, cx);
+    // Focus in acme's open channel: the composer's field, which goes with it.
+    let field = shell.read_with(cx, |s, cx| s.composer().read(cx).focus_handle(cx));
+    cx.update(|window, cx| window.focus(&field, cx));
+    cx.run_until_parked();
+    assert_eq!(
+        support::world::region(&shell, cx),
+        Some(kizuna_desktop::shell::names::COMPOSER)
+    );
+
+    // Another workspace, not through the rail (a notification, the switcher): beta's channels
+    // aren't in yet, so the composer has gone.
+    let nav = shell.read_with(cx, |s, _| s.nav().clone());
+    nav.update(cx, |nav, cx| nav.open_workspace(id("beta"), cx));
+    cx.run_until_parked();
+    let drawn = cx.update(|window, cx| window.focused(cx).is_some_and(|h| h.is_rendered(window)));
+    assert!(drawn, "focus is on something drawn, not nothing");
+    assert!(support::world::region(&shell, cx).is_some(), "in a pane");
 }

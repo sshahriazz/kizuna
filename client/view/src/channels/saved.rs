@@ -131,6 +131,31 @@ impl ViewModel for SavedModel {
     }
 }
 
+/// `item` as the saved list has it now (a menu acts on what is there when an item is chosen,
+/// not on what was there when it opened: another device may have changed it since, G148);
+/// `None` if it is no longer listed. A scheduled message is acted on by its id as it is.
+#[must_use]
+pub fn current(engine: &Engine, item: Item) -> Option<Item> {
+    let Item::Saved {
+        channel, message, ..
+    } = item
+    else {
+        return Some(item);
+    };
+    let store = engine.saved();
+    store
+        .entries()
+        .iter()
+        .map(|e| &e.item)
+        .find(|i| i.channel == channel && i.message == message)
+        .map(|i| Item::Saved {
+            channel,
+            message,
+            done: i.done_at_ms.is_some(),
+            remind_at_ms: i.remind_at_ms,
+        })
+}
+
 /// The workspace `channel` is listed in, if any loaded list has it.
 fn workspace_of(engine: &Engine, channel: ChannelId) -> Option<WorkspaceId> {
     let channels = engine.channels();

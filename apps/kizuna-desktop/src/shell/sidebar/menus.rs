@@ -2,14 +2,19 @@
 //! folding it, and a row's menu (a channel's, a section's, a category's) on right-click
 //! (where the pointer is) or Shift+F10 (under the focused row).
 
+use std::rc::Rc;
+
 use gpui::{Context, Pixels, Point};
+use kizuna_client_view::ViewModel as _;
 use kizuna_client_view::channel_list::{ChannelListRow, Group};
 use kizuna_client_view::channels::words::{CHANNEL_ACTIONS, SECTION_ACTIONS};
+use kizuna_client_view::inbox::levels::{self, LevelsModel};
+use kizuna_feature_channels::row_menu::RowLevels;
 use kizuna_feature_channels::{ShowDetails, row_menu};
 use kizuna_feature_workspaces::HeadEvent;
 use kizuna_session::CategoryId;
 use kizuna_ui_kit::menu::{self as kit_menu, Menu};
-use kizuna_ui_kit::overlay::Kind;
+use kizuna_ui_kit::overlay::{Kind, TriggerBounds};
 use kizuna_ui_kit::prelude::*;
 
 use super::Sidebar;
@@ -33,7 +38,14 @@ impl Sidebar {
                     .update(cx, |d, cx| d.create(workspace, category, window, cx));
             }
             HeadEvent::BrowseChannels => self.open(Place::BrowseChannels, cx),
+            HeadEvent::NotificationSettings => self.notification_settings(window, cx),
         }
+    }
+
+    /// The notification settings, in the sidebar's dialog slot (focus comes back to what
+    /// opened them).
+    fn notification_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        kizuna_feature_inbox::settings::open(self, |s: &mut Self| &mut s.dialog, window, cx);
     }
 
     /// A category's +: Create channel with that category chosen.
@@ -94,7 +106,19 @@ impl Sidebar {
                     });
                 };
                 let name = format!("{CHANNEL_ACTIONS}: #{}", c.label);
-                (name, row_menu::channel_entries(&menu, dialogs, details))
+                let minute = kizuna_feature_messaging::Clock::current(cx).minute();
+                let scope = levels::channel(c.id, Some(workspace), minute);
+                let me = cx.weak_entity();
+                let levels = RowLevels {
+                    model: LevelsModel::build(engine, &scope),
+                    settings: Rc::new(move |window, cx| {
+                        let _ = me.update(cx, |s, cx| s.notification_settings(window, cx));
+                    }),
+                };
+                (
+                    name,
+                    row_menu::channel_entries(&menu, dialogs, details, levels),
+                )
             }
             ChannelListRow::Category(c) => {
                 let name = format!("{SECTION_ACTIONS}: {}", c.label);
@@ -117,7 +141,12 @@ impl Sidebar {
         // The pointer's menu where it was pressed; Shift+F10's under the focused row.
         let place = match at {
             Some(at) => kit_menu::at_pointer(at),
-            None => kit_menu::below(self.row_bounds.get()),
+            None => kit_menu::below(
+                self.row_bounds
+                    .get(index)
+                    .map(TriggerBounds::get)
+                    .unwrap_or_default(),
+            ),
         };
         self.menu.open(
             Kind::Menu,

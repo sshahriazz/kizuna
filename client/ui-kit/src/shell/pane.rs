@@ -301,11 +301,13 @@ impl Pane {
             .shadow(theme.elevation(level).to_vec())
             .child(self.content(w, frame, window));
         surface = if sheet {
-            // Full height, as docs/04 §5.1's size-class table says (§10's Panel row says 85 %).
-            let radius = theme.radius.xl;
+            // `compact-sheet-height-fraction` (85 %) of the window's height, up from the bottom,
+            // as every compact sheet (docs/04 §5.1, §10): open, its top is 15 % down; closed,
+            // it sits below the window's edge.
+            let (radius, tall) = (theme.radius.xl, theme.layout.compact_sheet_height_fraction);
             surface
-                .h_full()
-                .top(relative(1.0 - frame.open))
+                .h(relative(tall))
+                .top(relative(1.0 - tall * frame.open))
                 .rounded_tl(radius)
                 .rounded_tr(radius)
         } else {

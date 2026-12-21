@@ -22,6 +22,7 @@ fn model(engine: &Engine, window: Window) -> ChannelListModel {
         &ChannelListArgs {
             workspace: ws(),
             window,
+            now: crate::channel::Minute::default(),
         },
     )
 }

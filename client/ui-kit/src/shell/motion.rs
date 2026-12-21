@@ -117,11 +117,15 @@ impl Clock<'_> {
         }
     }
 
-    /// How far `kind`'s surface travels, in pixels: a sheet its height (the window's), a
-    /// pane its width. (At a fixed time there is no window: a sheet's width stands in.)
+    /// How far `kind`'s surface travels, in pixels: a sheet its height
+    /// (`compact-sheet-height-fraction` of the window's), a pane its width. (At a fixed time there is no window: a sheet's width stands
+    /// in.)
     fn travel(&self, kind: Placement) -> f32 {
         match (self, kind) {
-            (Self::Frame(window, _), Placement::Sheet(_)) => window.viewport_size().height.as_f32(),
+            (Self::Frame(window, cx), Placement::Sheet(_)) => {
+                window.viewport_size().height.as_f32()
+                    * cx.theme().layout.compact_sheet_height_fraction
+            }
             _ => kind.width().as_f32(),
         }
     }

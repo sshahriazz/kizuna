@@ -1,6 +1,6 @@
 //! The main pane's header (docs/04 §9.5 "Channel header"): the open channel's glyph, name and
-//! topic, then its actions: Members (with the count), which shows or hides the member list in
-//! the right panel (S11), Pinned messages (with the count), which shows or hides the pins panel
+//! topic, then its actions: Members (three faces and the count: the workspace's first members,
+//! asked for once per workspace), which shows or hides the member list in the right panel (S11), Pinned messages (with the count), which shows or hides the pins panel
 //! there (S14), Notifications (S10: the channel's level menu, its own view), Call, "coming soon"
 //! (§9.8: shown, disabled, its tooltip saying what it will do), and Details, which shows or
 //! hides the right panel (⌘.).
@@ -10,14 +10,18 @@
 //! It redraws when the channel's (or DM's) model, the place or the right panel's state changes.
 
 use gpui::{Context, Entity, FocusHandle, Subscription};
+use kizuna_client_core::backend::{CommandId, WorkspaceId};
+use kizuna_client_engine::DirectoryIntent;
 use kizuna_client_view::dms::{DmHeaderArgs, DmHeaderModel};
+use kizuna_client_view::shell::header::{faces_of, faces_query};
 use kizuna_client_view::shell::{ChannelHeaderArgs, HeaderChannel};
 use kizuna_client_view::{ChannelHeaderModel, Glyph};
 use kizuna_feature_dms::{DmHeaderKeys, dm_header};
 use kizuna_feature_inbox::LevelButton;
 use kizuna_feature_people::ToggleMembers;
-use kizuna_session::{Feed, Session, rendered};
-use kizuna_ui_kit::button::icon_button;
+use kizuna_session::{Feed, Intent, Outcome, Session, SessionEvent, rendered};
+use kizuna_ui_kit::avatar::Person;
+use kizuna_ui_kit::button::{icon_button, members_button};
 use kizuna_ui_kit::icon::{Icon, IconColor, IconSize, icon};
 use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::responsive::WindowClass;
@@ -43,7 +47,12 @@ pub struct Header {
     /// Whether the right panel shows the pins (the Pinned messages button's state).
     pins_open: bool,
     pins: FocusHandle,
+    /// The Members button's faces: whose, the page asked for, and who.
+    faces_of: Option<WorkspaceId>,
+    faces_asked: Option<CommandId>,
+    faces: Vec<Person>,
     _nav: Subscription,
+    _replies: Subscription,
 }
 
 fn channel(header: &mut Header) -> &mut Feed<ChannelHeaderModel> {
@@ -72,6 +81,19 @@ const fn glyph(glyph: Glyph) -> Icon {
 impl Header {
     pub fn new(session: Entity<Session>, nav: Entity<Nav>, cx: &mut Context<Self>) -> Self {
         let observing = cx.observe(&nav, |header: &mut Self, _, cx| header.follow(cx));
+        let replies = cx.subscribe(&session, |header: &mut Self, _, event, cx| {
+            if let SessionEvent::Reply(id, result) = event
+                && header.faces_asked == Some(*id)
+            {
+                header.faces_asked = None;
+                header.faces = faces_of(result)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|(person, name)| Person::new(&person.to_string(), name))
+                    .collect();
+                cx.notify();
+            }
+        });
         let notifications = cx.new(|cx| LevelButton::new(session.clone(), cx));
         let mut header = Self {
             session,
@@ -87,7 +109,11 @@ impl Header {
             members: cx.focus_handle().tab_stop(true),
             pins_open: false,
             pins: cx.focus_handle().tab_stop(true),
+            faces_of: None,
+            faces_asked: None,
+            faces: Vec::new(),
             _nav: observing,
+            _replies: replies,
         };
         header.follow(cx);
         header
@@ -123,6 +149,9 @@ impl Header {
             let nav = self.nav.read(cx);
             (nav.workspace(), nav.place())
         };
+        if let (Some(workspace), Some(Place::Channel(_))) = (workspace, place) {
+            self.ask_faces(workspace, cx);
+        }
         if let (Some(workspace), Some(Place::Channel(id))) = (workspace, place) {
             let args = ChannelHeaderArgs {
                 workspace,
@@ -155,6 +184,22 @@ impl Header {
         }
     }
 
+    /// The Members button's faces for `workspace`, asked for once (the server answers only the
+    /// asker).
+    fn ask_faces(&mut self, workspace: WorkspaceId, cx: &mut Context<Self>) {
+        if self.faces_of == Some(workspace) {
+            return;
+        }
+        self.faces_of = Some(workspace);
+        self.faces.clear();
+        let query = faces_query(workspace);
+        let intent = Intent::Directory(DirectoryIntent::FetchMembers { query });
+        self.faces_asked = match self.session.update(cx, |s, cx| s.handle(intent, cx)) {
+            Outcome::Sent(id) => Some(id),
+            _ => None,
+        };
+    }
+
     /// The channel's actions; Call is coming soon.
     fn actions(&self, channel: &HeaderChannel) -> Vec<AnyElement> {
         let soon = |id: &'static str, glyph: Icon, label: SharedString, reason: &'static str| {
@@ -164,11 +209,16 @@ impl Header {
                 .into_any_element()
         };
         vec![
-            icon_button("header-members", Icon::Users, channel.members_label.clone())
-                .toggle_state(self.members_open)
-                .focusable(&self.members)
-                .on_click(|_, window, cx| window.dispatch_action(Box::new(ToggleMembers), cx))
-                .into_any_element(),
+            members_button(
+                "header-members",
+                &self.faces,
+                channel.members,
+                channel.members_label.clone(),
+            )
+            .toggle_state(self.members_open)
+            .focusable(&self.members)
+            .on_click(|_, window, cx| window.dispatch_action(Box::new(ToggleMembers), cx))
+            .into_any_element(),
             icon_button("header-pins", Icon::Pin, channel.pins_label.clone())
                 .toggle_state(self.pins_open)
                 .focusable(&self.pins)
@@ -215,12 +265,20 @@ impl Render for Header {
         let header = match (self.place, &shown, &dm) {
             (Some(Place::Dm(_)), _, Some(dm)) => dm_header(dm, &self.dm_keys, self.details()),
             (Some(Place::Channel(_)), Some(channel), _) => {
+                // The kind glyph at `size-icon-control` in `text-header-glyph`; a private
+                // forum keeps `forum` and takes `lock` after its name, as in the sidebar.
+                let lock = (channel.private && channel.glyph == Glyph::ForumChannel).then(|| {
+                    icon(Icon::Lock)
+                        .icon_size(IconSize::Xs)
+                        .color(IconColor::Muted)
+                });
                 pane_header("channel-title", channel.name.clone(), 1)
                     .leading(
                         icon(glyph(channel.glyph))
-                            .icon_size(IconSize::Md)
-                            .color(IconColor::Muted),
+                            .icon_size(IconSize::Control)
+                            .color(IconColor::HeaderGlyph),
                     )
+                    .when_some(lock, |header, lock| header.mark(lock))
                     .subtitle("channel-topic", channel.topic.clone())
                     .children(self.actions(channel))
                     .into_any_element()

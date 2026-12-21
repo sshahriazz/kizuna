@@ -318,7 +318,10 @@ impl MainPane {
             return;
         }
         let session = self.session.clone();
-        let list = cx.new(|cx| DmListScreen::new(session, cx));
+        // The messages' clock, so the muted rows and the rest of the app agree on the time.
+        let wall: kizuna_feature_dms::WallClock =
+            Rc::new(|cx: &gpui::App| kizuna_feature_messaging::Clock::current(cx).now_ms());
+        let list = cx.new(|cx| DmListScreen::new(session, wall, cx));
         let opened = cx.subscribe(&list, |pane: &mut Self, _, event: &DmsEvent, cx| {
             let place = match *event {
                 DmsEvent::Open(channel) => Place::Dm(channel),

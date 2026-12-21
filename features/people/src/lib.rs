@@ -52,6 +52,8 @@ use kizuna_ui_kit::avatar::Presence;
 pub mod names {
     /// The account strip.
     pub const STRIP_VIEW: &str = "account-strip";
+    /// Your avatar at the foot of the rail, while the sidebar (and its strip) is hidden.
+    pub const RAIL_ACCOUNT_VIEW: &str = "rail-account";
     /// The profile popover's content.
     pub const CARD_VIEW: &str = "profile-card";
     /// The full profile in the right panel.

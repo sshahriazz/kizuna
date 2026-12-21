@@ -5,10 +5,12 @@
 //!   channel as the list has it) and [`Topic::Head`] of the channel (how
 //!   many messages are pinned: the Pins button's count, S14). Nothing else
 //!   is read.
-//!
-//! Not yet: the members button's three faces (the member list, S11).
+//! - **Faces:** the members button's three faces come from a members page
+//!   of three ([`faces_query`], [`faces_of`]), which the view asks for.
 
-use kizuna_client_core::backend::{ChannelId, ChannelKind, WorkspaceId};
+use kizuna_client_core::backend::{
+    BackendError, ChannelId, ChannelKind, DirectoryReply, MemberQuery, PersonId, Reply, WorkspaceId,
+};
 use kizuna_client_engine::{Engine, Topic};
 
 use crate::{Glyph, ViewModel};
@@ -80,5 +82,36 @@ impl ViewModel for ChannelHeaderModel {
                 pins_label: crate::channels::words::pins_label(pins),
             });
         Self { channel }
+    }
+}
+
+/// How many faces the members button shows (§9.7 "Avatar stack").
+pub const FACES: u32 = 3;
+
+/// The members button's faces (§9.5: three faces and the count): the first
+/// members of the workspace in the member list's order, asked for once per
+/// workspace (the server answers only the asker, so the header keeps them).
+#[must_use]
+pub fn faces_query(workspace: WorkspaceId) -> MemberQuery {
+    MemberQuery {
+        limit: FACES,
+        by_group: true,
+        ..MemberQuery::everyone(workspace)
+    }
+}
+
+/// The faces in an answer to [`faces_query`]: who, and what they are
+/// called here.
+#[must_use]
+pub fn faces_of(result: &Result<Reply, BackendError>) -> Option<Vec<(PersonId, String)>> {
+    match result {
+        Ok(Reply::Directory(DirectoryReply::Members(page))) => Some(
+            page.members
+                .iter()
+                .take(FACES as usize)
+                .map(|m| (m.person, crate::people::members::member_name(m)))
+                .collect(),
+        ),
+        _ => None,
     }
 }

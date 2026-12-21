@@ -115,10 +115,13 @@ pub enum IconColor {
     CodeMuted,
     /// `code-text`: on a code block (its copy button under the pointer).
     CodeText,
+    /// `text-header-glyph`: the channel's kind glyph before its name in the channel header
+    /// (3:1; the identity may point it at `accent-text`).
+    HeaderGlyph,
 }
 
 impl IconColor {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Primary,
         Self::Secondary,
         Self::Muted,
@@ -132,6 +135,7 @@ impl IconColor {
         Self::Disabled,
         Self::CodeMuted,
         Self::CodeText,
+        Self::HeaderGlyph,
     ];
 
     /// Its colour in `theme`.
@@ -152,6 +156,7 @@ impl IconColor {
             Self::Disabled => c.text_disabled,
             Self::CodeMuted => c.code_muted,
             Self::CodeText => c.code_text,
+            Self::HeaderGlyph => c.text_header_glyph,
         }
     }
 
@@ -172,6 +177,7 @@ impl IconColor {
             Self::Disabled => "text-disabled",
             Self::CodeMuted => "code-muted",
             Self::CodeText => "code-text",
+            Self::HeaderGlyph => "text-header-glyph",
         }
     }
 }

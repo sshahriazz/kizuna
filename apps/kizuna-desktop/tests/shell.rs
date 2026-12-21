@@ -109,7 +109,7 @@ fn the_live_workspace_and_its_channels_fill_the_regions(cx: &mut TestAppContext)
     let tree = snapshot(cx);
     let outline = tree.root.outline();
     assert!(
-        find(&tree, "Button", |l| l == "acme").is_some(),
+        find(&tree, "ListBoxOption", |l| l == "acme").is_some(),
         "{outline}"
     );
     assert!(

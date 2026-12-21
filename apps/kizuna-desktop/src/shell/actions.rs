@@ -268,7 +268,12 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.set_right_open(!self.panes.sizes.right_open, window, cx);
+        let open = !self.panes.sizes.right_open;
+        self.set_right_open(open, window, cx);
+        if open {
+            // After a full close, what it showed last comes back (owner decision 16).
+            self.reopen_last(window, cx);
+        }
     }
 
     /// The rail's open tile was pressed in a compact window.
@@ -359,6 +364,38 @@ pub(super) fn reveal(
         shell.panes.save(&shell.session, cx);
         cx.notify();
     }
+}
+
+/// Focus went to nothing: what had it was taken away (another workspace opened through
+/// [`Nav::open_workspace`], a panel's content replaced) and nothing else took it back. It lands
+/// in the pane that held it (where its last focus or entry still is, else its first control),
+/// else in the main pane, never on nothing (§11.2). `near`: the closest ancestor of what had
+/// focus still drawn, read as focus was lost.
+pub(super) fn focus_lost(
+    shell: &mut Shell,
+    near: Option<FocusHandle>,
+    window: &mut Window,
+    cx: &mut Context<Shell>,
+) {
+    // Something else gave it a home already (a menu's trigger, a closing pane's fallback).
+    if window.focused(cx).is_some_and(|h| h.is_rendered(window)) {
+        return;
+    }
+    let landed = shell.regions.recover(near.as_ref(), MAIN, window, cx);
+    if let Some(landed) = landed.filter(|l| l.reveal) {
+        reveal(shell, landed.name, window, cx);
+    }
+}
+
+/// Watches for focus going to nothing ([`focus_lost`]).
+pub(super) fn on_focus_lost(window: &mut Window, cx: &mut Context<Shell>) -> Subscription {
+    cx.on_focus_lost(window, |_, window, cx| {
+        // Only while the listeners run; acted on once they have (another may move it).
+        let near = window.focus_lost_restore_target(cx);
+        cx.defer_in(window, move |shell, window, cx| {
+            focus_lost(shell, near, window, cx);
+        });
+    })
 }
 
 /// The OS notifications this window answers (S10), and where answering one goes: the window

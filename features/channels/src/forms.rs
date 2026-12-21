@@ -14,8 +14,10 @@ use gpui::{
     App, AppContext as _, Context, IntoElement, ParentElement as _, SharedString, Styled as _,
     Window, div,
 };
-use kizuna_client_core::backend::{CategoryId, ChannelChange, LayoutPatch, SectionEdit, SectionId};
-use kizuna_client_engine::ConversationIntent;
+use kizuna_client_core::backend::{
+    CategoryId, ChannelChange, LayoutPatch, Level, PrefScope, SectionEdit, SectionId,
+};
+use kizuna_client_engine::{ConversationIntent, ReadStateIntent};
 use kizuna_client_view::channels::words::{
     ARCHIVE, ARCHIVE_BODY, CANCEL, CHANNEL_NAME, EDIT_TITLE, LEAVE_CHANNEL, LEAVE_PRIVATE_BODY,
     NEW_SECTION_TITLE, REMOVE_SECTION, REMOVE_SECTION_BODY, RENAME_SECTION_TITLE, SAVE,
@@ -166,6 +168,14 @@ impl ChannelDialogs {
     pub fn hide(&mut self, channel: ChannelId, hidden: bool, cx: &mut Context<Self>) {
         let intent = Intent::Conversation(ConversationIntent::HideChannel { channel, hidden });
         self.send(intent, Asked::Quiet, cx);
+    }
+
+    /// Sets a channel's notification level (the row menu's Notifications): at once, as the
+    /// header's level menu does.
+    pub fn set_level(&mut self, scope: PrefScope, level: Level, cx: &mut Context<Self>) {
+        let prefs = kizuna_client_view::inbox::levels::change(scope, level);
+        let intent = Intent::ReadState(ReadStateIntent::SetNotificationPrefs { prefs });
+        self.session.update(cx, |s, cx| s.handle(intent, cx));
     }
 
     /// Stars `channel` (into Starred) or unstars it.

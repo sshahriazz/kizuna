@@ -48,6 +48,14 @@ impl Hue {
         Self::Slot(u8::try_from(hash % u32::from(Self::SLOTS)).unwrap_or(0))
     }
 
+    /// The slot for a colour someone chose from a palette of their own (a workspace's icon
+    /// colour, `0..`): the palette's colours take the six slots in turn, so the first six are
+    /// six different hues.
+    #[must_use]
+    pub fn chosen(index: u32) -> Self {
+        Self::Slot(u8::try_from(index % u32::from(Self::SLOTS)).unwrap_or(0))
+    }
+
     /// The avatar fallback fill: `avatar-1` … `avatar-6`, or `avatar-self`.
     #[must_use]
     pub const fn fill(self, theme: &Theme) -> Hsla {
@@ -135,6 +143,14 @@ impl Person {
     #[must_use]
     pub fn picture(mut self, picture: MediaSource) -> Self {
         self.picture = Some(picture);
+        self
+    }
+
+    /// In the colour chosen for it (a workspace's icon colour, [`Hue::chosen`]), whatever its
+    /// ID hashes to.
+    #[must_use]
+    pub fn chosen_colour(mut self, index: u32) -> Self {
+        self.hue = Hue::chosen(index);
         self
     }
 

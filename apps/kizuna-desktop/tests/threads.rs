@@ -129,9 +129,10 @@ fn the_keyboard_opens_a_thread_in_the_right_panel_and_close_thread_closes_it(
     assert!(!shell.read_with(cx, |s, _| s.sizes().right_open));
     assert!(shell.read_with(cx, |s, _| s.thread_panel().is_none()));
     assert_eq!(focused(cx), Some(format!("option:{PLAN}")));
+    // ⌘. brings the thread back (owner decision 16), focus on its close button.
     cx.dispatch_action(kizuna_ui_kit::shell::ToggleRightPanel);
     cx.run_until_parked();
-    assert_eq!(focused(cx).as_deref(), Some("button:Close details"));
+    assert_eq!(focused(cx).as_deref(), Some("button:Close thread"));
 }
 
 #[gpui::test]

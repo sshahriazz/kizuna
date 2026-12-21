@@ -62,7 +62,7 @@ fn offline_the_app_opens_on_the_last_state(cx: &mut TestAppContext) {
         "{outline}"
     );
     assert!(
-        find(&tree, "Button", |l| l == "acme").is_some(),
+        find(&tree, "ListBoxOption", |l| l == "acme").is_some(),
         "{outline}"
     );
     for channel in ["general", "design"] {

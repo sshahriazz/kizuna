@@ -4,17 +4,18 @@
 //! - **Topics:** [`Topic::Dms`] (the list, loading, failure, more),
 //!   [`Topic::People`] and [`Topic::Connection`] (names, and who you are,
 //!   as `Engine::me` says), [`Topic::Presence`] (the
-//!   1:1 DMs' dots), [`Topic::ReadStates`] (unread and mentions) and
-//!   [`Topic::Subscriptions`] (which is open: the selected row). Nothing
-//!   else is read.
+//!   1:1 DMs' dots), [`Topic::ReadStates`] (unread and mentions),
+//!   [`Topic::NotificationPrefs`] (muted) and [`Topic::Subscriptions`]
+//!   (which is open: the selected row). Nothing else is read.
+//! - **Muted:** a mute in force at [`DmListArgs::now`] covers the DM (its
+//!   own, or every DM's); a timed one ends at
+//!   [`DmListModel::mute_ends_ms`]: the view moves `now` on then.
 //! - **Rows:** the store's order (newest activity first), or a search's
 //!   results in the server's order ([`DmListArgs::found`]). A row names
 //!   the DM, shows its faces (the person, or a group's first two), the
 //!   person's presence, the newest message's preview, unread and the
 //!   mention count (in a DM every message counts, docs/03).
 //! - **Window:** only the rows in [`DmListArgs::window`] are built.
-//!
-//! Not yet: muted DMs (the mutes are read with a clock: F-S8).
 
 use kizuna_client_core::backend::{ChannelId, Dm, PersonId};
 use kizuna_client_engine::{Engine, Topic};
@@ -23,7 +24,8 @@ use super::{
     DmFace, DmPresence, EMPTY, LOAD_FAILED, LOADING, NONE_FOUND, REFRESH_FAILED, REGION,
     UNREADABLE, YOU, face, mentions, title,
 };
-use crate::channel_list::Note;
+use crate::channel::Minute;
+use crate::channel_list::{Note, mute_ends};
 use crate::{Rows, Tone, ViewModel, Window};
 
 /// The faces a group's row shows (docs/04 §9.5: "a stack of two faces").
@@ -37,6 +39,8 @@ pub struct DmListArgs {
     /// The DMs a search found (`ConversationIntent::SearchDms`'s answer),
     /// in its order; `None`: the list.
     pub found: Option<Vec<Dm>>,
+    /// The minute the mutes are read at ([`DmListModel::mute_ends_ms`]).
+    pub now: Minute,
 }
 
 /// Where the list is.
@@ -73,6 +77,8 @@ pub struct DmRow {
     pub unread: bool,
     /// Mentions waiting (in a DM, its unread messages).
     pub mentions: u32,
+    /// A mute in force covers it: `text-muted`, no unread weight.
+    pub muted: bool,
     /// The one open now.
     pub selected: bool,
     /// The person is offline: the row is dimmed (the sample's).
@@ -100,6 +106,9 @@ pub struct DmListModel {
     /// "4 direct messages", or the note's text.
     pub a11y_summary: String,
     pub rows: Rows<DmRow>,
+    /// When the first timed mute in force ends (Unix ms): a row may stop
+    /// being muted then, so the view moves [`DmListArgs::now`] on.
+    pub mute_ends_ms: Option<i64>,
 }
 
 impl DmListModel {
@@ -117,6 +126,7 @@ impl ViewModel for DmListModel {
         vec![
             Topic::Connection,
             Topic::Dms,
+            Topic::NotificationPrefs,
             Topic::People,
             Topic::Presence,
             Topic::ReadStates,
@@ -139,8 +149,9 @@ impl ViewModel for DmListModel {
         let note = note_for(state, list.is_empty(), searching, error);
         let open = engine.messages().open();
         let me = engine.me();
+        let now_ms = args.now.unix_ms();
         let rows = Rows::collect(args.window, list.len(), list.iter(), |_, dm| {
-            row(engine, dm, open, me)
+            row(engine, dm, open, me, now_ms)
         });
         let a11y_summary = match &note {
             Some(note) => note.text.clone(),
@@ -155,6 +166,7 @@ impl ViewModel for DmListModel {
             a11y_label: REGION.to_owned(),
             a11y_summary,
             rows,
+            mute_ends_ms: mute_ends(engine, now_ms),
         }
     }
 }
@@ -185,7 +197,13 @@ fn note_for(state: DmListState, empty: bool, searching: bool, error: Option<&str
 }
 
 /// `dm`'s row.
-fn row(engine: &Engine, dm: &Dm, open: Option<ChannelId>, me: Option<PersonId>) -> DmRow {
+fn row(
+    engine: &Engine,
+    dm: &Dm,
+    open: Option<ChannelId>,
+    me: Option<PersonId>,
+    now_ms: i64,
+) -> DmRow {
     let label = title(engine, dm);
     let presence = (!dm.group)
         .then(|| dm.participants.first())
@@ -200,9 +218,17 @@ fn row(engine: &Engine, dm: &Dm, open: Option<ChannelId>, me: Option<PersonId>) 
     let reads = engine.read_states();
     let unread = reads.read_seq(dm.channel).is_some_and(|r| dm.last_seq > r);
     let mention_count = reads.channel_mention_count(dm.channel);
+    let muted = engine
+        .notifications()
+        .channel_muted(dm.channel, None, now_ms);
     let preview = preview(engine, dm, me);
-    let a11y_label = spoken(&label, presence, None, unread, mention_count);
-    let a11y_line = spoken(&label, presence, Some(&preview), unread, mention_count);
+    let marks = Marks {
+        unread,
+        mentions: mention_count,
+        muted,
+    };
+    let a11y_label = spoken(&label, presence, None, marks);
+    let a11y_line = spoken(&label, presence, Some(&preview), marks);
     DmRow {
         channel: dm.channel,
         label,
@@ -213,6 +239,7 @@ fn row(engine: &Engine, dm: &Dm, open: Option<ChannelId>, me: Option<PersonId>) 
         preview,
         unread,
         mentions: mention_count,
+        muted,
         selected: open == Some(dm.channel),
         dimmed: presence == Some(DmPresence::Offline),
         a11y_label,
@@ -246,14 +273,22 @@ fn preview(engine: &Engine, dm: &Dm, me: Option<PersonId>) -> String {
     }
 }
 
+/// A row's unread state, as [`spoken`] says it.
+#[derive(Clone, Copy)]
+struct Marks {
+    unread: bool,
+    mentions: u32,
+    muted: bool,
+}
+
 /// What a screen reader hears: the name, the presence, the preview, then
-/// unread or the mentions (the kit's order and words, docs/04 §11.3).
+/// unread (not when muted) or the mentions, then muted (the kit's order and
+/// words, docs/04 §11.3).
 fn spoken(
     label: &str,
     presence: Option<DmPresence>,
     preview: Option<&str>,
-    unread: bool,
-    mention_count: u32,
+    marks: Marks,
 ) -> String {
     let mut name = label.to_owned();
     let mut add = |part: &str| {
@@ -266,10 +301,13 @@ fn spoken(
     if let Some(preview) = preview.filter(|p| !p.is_empty()) {
         add(preview);
     }
-    match mention_count {
-        0 if unread => add("unread"),
+    match marks.mentions {
+        0 if marks.unread && !marks.muted => add("unread"),
         0 => {}
         n => add(&mentions(n)),
+    }
+    if marks.muted {
+        add("muted");
     }
     name
 }

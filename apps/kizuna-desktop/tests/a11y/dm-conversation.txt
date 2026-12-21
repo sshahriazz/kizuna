@@ -1,7 +1,8 @@
 Window "Kizuna"
   Navigation "Workspaces" · focusable
     Button "Direct messages, 1 unread" · focusable
-    Button "acme" · selected · focusable
+    ListBox "Workspaces"
+      ListBoxOption "acme" · selected · 1 of 1 · focusable
     Button "Create a workspace" · focusable
     Button "Discover communities" · focusable
   Navigation "Sidebar" · focusable

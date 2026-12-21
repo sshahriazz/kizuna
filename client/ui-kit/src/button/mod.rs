@@ -26,6 +26,7 @@
 
 mod icon_button;
 mod joined;
+mod members;
 mod pending;
 pub(crate) mod preview;
 pub(crate) mod style;
@@ -41,6 +42,7 @@ use gpui::{
 
 pub use icon_button::{IconButton, IconButtonSize, icon_button};
 pub use joined::{Joint, joined};
+pub use members::{MembersButton, members_button};
 pub use style::ButtonStyle;
 /// A button style's press-core layers, for kit parts drawn as a button with content of their own
 /// (the jump pill's number cross-fades, docs/04 §7.3 row 33).

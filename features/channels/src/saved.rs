@@ -116,6 +116,11 @@ impl SavedScreen {
 
     /// Does `what` to `item`.
     pub(crate) fn act(&mut self, item: Item, what: Do, cx: &mut Context<Self>) {
+        // As the list has it now, not as it was when the menu opened (G148).
+        let engine = self.session.read(cx).engine();
+        let Some(item) = kizuna_client_view::channels::saved::current(engine, item) else {
+            return;
+        };
         let clock = Clock::current(cx);
         if let Some(intent) = saved_rows::intent(item, what, &clock) {
             self.send(intent, cx);

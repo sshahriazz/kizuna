@@ -3,8 +3,16 @@
 //!
 //! - **Topics:** [`Topic::Channels`] of the workspace (the list, loading,
 //!   failure), [`Topic::Subscriptions`] (which channel is open: the
-//!   selected row) and [`Topic::Layout`] (the person's sections and
-//!   collapsed categories, S14). Nothing else is read.
+//!   selected row), [`Topic::Layout`] (the person's sections and
+//!   collapsed categories, S14), and for the marks (docs/04 §9.5 "Channel
+//!   row states"): [`Topic::ReadStates`] (where each is read to, its
+//!   mentions), [`Topic::NotificationPrefs`] (mutes and levels) and each
+//!   listed channel's [`Topic::Head`]. Nothing else is read.
+//! - **Marks:** a joined channel is unread when its newest message is past
+//!   where it is read to, with its mentions of the person; muted when a mute
+//!   in force at [`ChannelListArgs::now`] covers it (its own, its
+//!   workspace's, everywhere's) or its level is nothing. A timed mute ends
+//!   at [`ChannelListModel::mute_ends_ms`]: the view moves `now` on then.
 //! - **Rows** ([`groups`]): with personal sections (slice 5.5;
 //!   docs/design/workspace-kinds.md §4), Starred and each section with its
 //!   channels first, then a "Channels" header over the rest; then, as
@@ -16,11 +24,10 @@
 //!   header only.
 //! - **Window:** only the rows in [`ChannelListArgs::window`] are built;
 //!   [`Rows::total`] counts them all.
-//!
-//! Not yet: unread and mention badges (readstate, C23; they will read each
-//! visible channel's [`Topic::Head`]).
 
 pub mod groups;
+#[cfg(test)]
+pub(crate) mod marks_tests;
 #[cfg(test)]
 mod tests;
 
@@ -29,6 +36,7 @@ use kizuna_client_core::backend::{
 };
 use kizuna_client_engine::{Engine, Topic};
 
+use crate::channel::Minute;
 use crate::{Glyph, Rows, Tone, ViewModel, Window};
 
 /// The list's region, for screen readers (and the F6 cycle).
@@ -47,6 +55,9 @@ pub const EMPTY: &str = "No channels yet";
 pub struct ChannelListArgs {
     pub workspace: WorkspaceId,
     pub window: Window,
+    /// Now, for the mutes in force (moved on when one ends:
+    /// [`ChannelListModel::mute_ends_ms`]).
+    pub now: Minute,
 }
 
 /// Where the list is.
@@ -123,8 +134,16 @@ pub struct ChannelRow {
     pub indented: bool,
     /// The first channel under its header (or of the uncategorised ones).
     pub first_in_group: bool,
-    /// "general, private text channel, read only" (selection is the
-    /// accessibility tree's own state, not said here).
+    /// Joined, with a message newer than where it is read to: drawn at the
+    /// unread weight (unless muted).
+    pub unread: bool,
+    /// The mentions of the person waiting in it: a count badge.
+    pub mentions: u32,
+    /// A mute in force covers it, or its level is nothing: `text-muted`
+    /// with `bell-off`; a badge only if the person was mentioned.
+    pub muted: bool,
+    /// "general, private text channel, read only, 2 mentions" (selection
+    /// is the accessibility tree's own state, not said here).
     pub a11y_label: String,
 }
 
@@ -155,17 +174,32 @@ pub struct ChannelListModel {
     pub a11y_summary: String,
     /// The rows in view.
     pub rows: Rows<ChannelListRow>,
+    /// When the first timed mute in force ends (Unix ms): the marks may
+    /// change then, so the view moves [`ChannelListArgs::now`] on.
+    pub mute_ends_ms: Option<i64>,
 }
 
 impl ViewModel for ChannelListModel {
     type Args = ChannelListArgs;
 
-    fn topics(_engine: &Engine, args: &Self::Args) -> Vec<Topic> {
-        vec![
+    fn topics(engine: &Engine, args: &Self::Args) -> Vec<Topic> {
+        let mut topics = vec![
             Topic::Channels(args.workspace),
             Topic::Subscriptions,
             Topic::Layout,
-        ]
+            Topic::ReadStates,
+            Topic::NotificationPrefs,
+        ];
+        // Each listed channel's head: its unread mark.
+        if let Some(list) = engine.channels().get(args.workspace) {
+            topics.extend(
+                list.channels
+                    .iter()
+                    .filter(|c| c.joined && !c.hidden)
+                    .map(|c| Topic::Head(c.id)),
+            );
+        }
+        topics
     }
 
     fn build(engine: &Engine, args: &Self::Args) -> Self {
@@ -183,8 +217,10 @@ impl ViewModel for ChannelListModel {
         let note = note_for(state, list, error);
         let open = engine.messages().open();
         let layout = engine.layout().layout();
+        let now_ms = args.now.unix_ms();
+        let marks = |c: &Channel| marks_of(engine, c, workspace, now_ms);
         let rows = list.map_or_else(Rows::default, |list| {
-            groups::rows_in(list, layout, args.window, open)
+            groups::rows_in(list, layout, args.window, open, &marks)
         });
         let a11y_summary = match (&note, list) {
             (None, Some(list)) => summary(list),
@@ -201,8 +237,46 @@ impl ViewModel for ChannelListModel {
             a11y_label: REGION.to_owned(),
             a11y_summary,
             rows,
+            mute_ends_ms: mute_ends(engine, now_ms),
         }
     }
+}
+
+/// A channel row's marks (docs/04 §9.5 "Channel row states").
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct RowMarks {
+    pub unread: bool,
+    pub mentions: u32,
+    pub muted: bool,
+}
+
+/// `channel`'s marks at `now_ms`: unread and mentions only where the person
+/// has joined (as the quick switcher's).
+fn marks_of(engine: &Engine, channel: &Channel, workspace: WorkspaceId, now_ms: i64) -> RowMarks {
+    let joined = channel.joined;
+    RowMarks {
+        unread: joined && engine.channel_unread(channel.id),
+        mentions: if joined {
+            engine.read_states().channel_mention_count(channel.id)
+        } else {
+            0
+        },
+        muted: engine
+            .notifications()
+            .channel_muted(channel.id, Some(workspace), now_ms),
+    }
+}
+
+/// When the first timed mute in force at `now_ms` ends.
+pub(crate) fn mute_ends(engine: &Engine, now_ms: i64) -> Option<i64> {
+    engine
+        .notifications()
+        .prefs()
+        .mutes
+        .iter()
+        .filter(|m| m.in_force(now_ms) && m.muted_until_ms > 0)
+        .map(|m| m.muted_until_ms)
+        .min()
 }
 
 /// The line above the rows, if any.
@@ -247,8 +321,10 @@ pub(crate) fn glyph(channel: &Channel) -> Glyph {
     }
 }
 
-/// "general, private text channel, read only".
-pub(crate) fn channel_a11y(channel: &Channel, read_only: bool) -> String {
+/// "general, private text channel, read only, 2 mentions": its marks as
+/// the kit's rows say them (a mention count is exact; a row with mentions
+/// isn't also called unread, a muted one isn't either).
+pub(crate) fn channel_a11y(channel: &Channel, read_only: bool, marks: RowMarks) -> String {
     let kind = match channel.kind {
         ChannelKind::Text => "text channel",
         ChannelKind::Announcement => "announcement channel",
@@ -256,7 +332,17 @@ pub(crate) fn channel_a11y(channel: &Channel, read_only: bool) -> String {
     };
     let private = if channel.is_private { "private " } else { "" };
     let read_only = if read_only { ", read only" } else { "" };
-    format!("{}, {private}{kind}{read_only}", channel.name)
+    let mut said = format!("{}, {private}{kind}{read_only}", channel.name);
+    match marks.mentions {
+        0 if marks.unread && !marks.muted => said.push_str(", unread"),
+        0 => {}
+        1 => said.push_str(", 1 mention"),
+        n => said.push_str(&format!(", {n} mentions")),
+    }
+    if marks.muted {
+        said.push_str(", muted");
+    }
+    said
 }
 
 /// "12 channels in 3 categories", "1 channel".

@@ -15,7 +15,7 @@ use kizuna_client_core::backend::{
     Category, Channel, ChannelId, Id, LayoutState, SidebarSection, WorkspaceChannels,
 };
 
-use super::{CategoryRow, ChannelListRow, ChannelRow, Group, channel_a11y, count, glyph};
+use super::{CategoryRow, ChannelListRow, ChannelRow, Group, RowMarks, channel_a11y, count, glyph};
 use crate::{Rows, Window};
 
 /// The Starred section's name (not in docs/04 yet).
@@ -30,6 +30,7 @@ pub(super) fn rows_in(
     layout: &LayoutState,
     window: Window,
     open: Option<ChannelId>,
+    marks: &dyn Fn(&Channel) -> RowMarks,
 ) -> Rows<ChannelListRow> {
     let ws = list.workspace_id.as_bytes();
     let sections = || {
@@ -101,7 +102,7 @@ pub(super) fn rows_in(
     };
     let total = sources().count();
     Rows::collect(window, total, sources(), |index, source| {
-        source.row(index == 0, open)
+        source.row(index == 0, open, marks)
     })
 }
 
@@ -123,7 +124,12 @@ enum Source<'a> {
 }
 
 impl Source<'_> {
-    fn row(self, first: bool, open: Option<ChannelId>) -> ChannelListRow {
+    fn row(
+        self,
+        first: bool,
+        open: Option<ChannelId>,
+        marks: &dyn Fn(&Channel) -> RowMarks,
+    ) -> ChannelListRow {
         match self {
             Self::Header(header, channels) => {
                 let (group, label, collapsed, what) = match header {
@@ -155,6 +161,7 @@ impl Source<'_> {
             }
             Self::Channel(channel, indented, first_in_group) => {
                 let read_only = !channel.can_post;
+                let shown = marks(channel);
                 ChannelListRow::Channel(ChannelRow {
                     id: channel.id,
                     label: channel.name.clone(),
@@ -164,7 +171,10 @@ impl Source<'_> {
                     read_only,
                     indented,
                     first_in_group,
-                    a11y_label: channel_a11y(channel, read_only),
+                    unread: shown.unread,
+                    mentions: shown.mentions,
+                    muted: shown.muted,
+                    a11y_label: channel_a11y(channel, read_only, shown),
                 })
             }
         }

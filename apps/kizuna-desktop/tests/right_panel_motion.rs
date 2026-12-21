@@ -5,8 +5,9 @@
 //!   lay out once, and the header, composer and rail don't draw while it moves; the main pane
 //!   lays out once each way.
 //! - **Closing keeps what it shows** (the member list stays the member list, not "Details")
-//!   until the pane has gone; then the details are what ⌘. opens. The landmark is named after
-//!   what it shows ("Members").
+//!   until the pane has gone; then ⌘. opens what it showed last (owner decision 16), or the
+//!   details when nothing else was open. The landmark is named after what it shows
+//!   ("Members").
 //! - **⌘. pressed again while it closes** brings back what it showed.
 //! - **Reduce motion**: the same, with the reduced fade and no slide.
 //! - **Changed place while it closes**: ⌘. pressed again shows the new workspace's members,
@@ -181,13 +182,31 @@ fn a_closing_member_list_stays_until_the_panel_has_gone(cx: &mut TestAppContext)
         !seen.contains_key(MEMBERS_VIEW),
         "the member list isn't drawn again as it closes: {seen:?}"
     );
-    // Gone, the details are what ⌘. opens next.
+    // Gone, the list goes too; ⌘. brings a member list back, as the v1 sample did (owner
+    // decision 16), with focus in it.
     assert_eq!(label(&shell, cx), "Details");
     assert!(shell.read_with(cx, |s, _| s.members_panel().is_none()));
     cx.dispatch_action(ToggleRightPanel);
     cx.run_until_parked();
-    assert_eq!(label(&shell, cx), "Details");
+    assert_eq!(label(&shell, cx), "Members", "what it showed last");
+    assert!(shell.read_with(cx, |s, _| s.members_panel().is_some()));
+    assert_eq!(region(&shell, cx), Some("details"), "focus in it");
     quiet(cx);
+}
+
+#[gpui::test]
+fn after_a_full_close_it_opens_the_details_when_nothing_else_was_open(cx: &mut TestAppContext) {
+    let (shell, _server, _session, _counts, cx) = opened(cx);
+    for _ in 0..2 {
+        cx.dispatch_action(ToggleRightPanel);
+        cx.run_until_parked();
+        assert_eq!(label(&shell, cx), "Details");
+        quiet(cx);
+        cx.dispatch_action(ToggleRightPanel);
+        cx.run_until_parked();
+        quiet(cx);
+        assert!(!shell.read_with(cx, |s, _| s.sizes().right_open));
+    }
 }
 
 #[gpui::test]

@@ -6,7 +6,9 @@ mod focus_support;
 
 use std::time::Duration;
 
-use focus_support::{CONTENT, HEADER, INDEX, activate, focused, open, press, region, walk};
+use focus_support::{
+    CONTENT, HEADER, INDEX, SECTIONS, activate, focused, labels, open, press, region, walk,
+};
 use gpui::TestAppContext;
 use kizuna_ui_kit::ActiveTheme as _;
 
@@ -150,6 +152,25 @@ fn a_collapsed_pane_is_still_reached_with_f6(cx: &mut TestAppContext) {
         "the index is skipped"
     );
     assert_eq!(press(cx, "f6"), "button:Play", "the index is skipped");
+}
+
+#[gpui::test]
+fn focus_taken_away_stays_in_its_pane_when_the_pane_is_still_there(cx: &mut TestAppContext) {
+    let (desk, cx) = open(cx);
+    press(cx, "f6");
+    press(cx, "f6");
+    assert_eq!(press(cx, "end"), "section:Text and boxes");
+    // The row with focus goes away (its list changed: another workspace's), the pane stays:
+    // focus lands in the pane, on the list's current item (its first: the one that had focus
+    // went), never on nothing.
+    desk.update(cx, |d, cx| {
+        d.sections_shown = 3;
+        d.sections.set_labels(labels(&SECTIONS[..3]), cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert_eq!(region(&desk, cx), Some(INDEX));
+    assert_eq!(focused(cx), "section:Colours");
 }
 
 #[gpui::test]

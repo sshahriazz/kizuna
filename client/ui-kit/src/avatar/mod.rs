@@ -46,8 +46,8 @@ pub use ground::Ground;
 pub use person::{Hue, Person, initials};
 pub use presence::{Presence, PresenceMark, presence_mark};
 pub use separator::rail_separator;
-pub use size::{AvatarSize, presence_for};
-pub use stack::{AvatarStack, avatar_stack};
+pub use size::{AvatarSize, presence_for, presence_hang};
+pub use stack::{AvatarStack, FACES, avatar_stack};
 pub use tile::{RailTile, TileKind, rail_tile};
 
 use crate::{ActiveTheme as _, Theme, TypographyExt as _};
@@ -202,11 +202,13 @@ impl RenderOnce for Avatar {
         let el = match self.presence {
             Some(presence) => {
                 let mark = self.size.presence(theme);
+                // Out on the corner (`presence_hang`), its ring around it, clear of the face.
+                let out = -(mark.ring + presence_hang(mark));
                 el.child(
                     presence::ringed("presence", presence, mark, self.ground, self.in_row, theme)
                         .absolute()
-                        .right(-mark.ring)
-                        .bottom(-mark.ring),
+                        .right(out)
+                        .bottom(out),
                 )
             }
             None => el,

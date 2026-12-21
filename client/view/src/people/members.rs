@@ -213,7 +213,7 @@ pub struct MemberListModel {
 }
 
 /// What a member is called here: their nickname, their name, else @username.
-fn member_name(m: &Member) -> String {
+pub(crate) fn member_name(m: &Member) -> String {
     [&m.nickname, &m.display_name]
         .into_iter()
         .map(|s| s.trim())

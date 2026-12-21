@@ -1,6 +1,7 @@
 //! The sidebar's menus (slice 5.5; right-click a row, or Shift+F10 on it): a channel's (Star,
 //! Move to section with your sections, New section…, No section; Leave or Hide; Channel details;
-//! Notifications, coming soon), a section's (Rename section…, Remove section) and a
+//! Notifications: the channel's level as the header's bell offers it, then Notification
+//! settings…), a section's (Rename section…, Remove section) and a
 //! category's (Collapse or Expand). The host opens them with the kit's `Menu`; what they do is
 //! [`ChannelDialogs`]'.
 
@@ -11,8 +12,10 @@ use kizuna_client_core::backend::SectionId;
 use kizuna_client_view::channels::ChannelMenu;
 use kizuna_client_view::channels::words::{
     COLLAPSE, DETAILS_ITEM, EXPAND, HIDE_CHANNEL, LEAVE_CHANNEL, MOVE_TO, NEW_SECTION, NO_SECTION,
-    NOTIFICATIONS, NOTIFICATIONS_SOON, REMOVE_SECTION, RENAME_SECTION, SHOW_CHANNEL, STAR, UNSTAR,
+    NOTIFICATIONS, REMOVE_SECTION, RENAME_SECTION, SHOW_CHANNEL, STAR, UNSTAR,
 };
+use kizuna_client_view::inbox::levels::LevelsModel;
+use kizuna_client_view::inbox::words::NOTIFICATION_SETTINGS;
 use kizuna_client_view::workspaces::menu::CREATE_CHANNEL;
 use kizuna_session::{CategoryId, WorkspaceId};
 use kizuna_ui_kit::icon::Icon;
@@ -36,12 +39,59 @@ fn later(
     }
 }
 
+/// Opens the notification settings where the host keeps them.
+pub type OpenSettings = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// A channel's notification level, for its menu's Notifications.
+pub struct RowLevels {
+    /// The channel's level ([`kizuna_client_view::inbox::levels::channel`]).
+    pub model: LevelsModel,
+    /// Opens the notification settings where the host keeps them.
+    pub settings: OpenSettings,
+}
+
+/// Notifications' submenu: the levels (the chosen one marked), then Notification settings….
+fn level_entries(levels: RowLevels, dialogs: &Entity<ChannelDialogs>) -> Vec<MenuEntry> {
+    let scope = levels.model.scope;
+    let mut entries: Vec<MenuEntry> = levels
+        .model
+        .options
+        .iter()
+        .enumerate()
+        .map(|(i, option)| {
+            let level = option.level;
+            let row = item(format!("channel-menu-level-{i}"), option.label)
+                .chosen(option.chosen)
+                .on_choose(later(dialogs, move |d, _, cx| {
+                    d.set_level(scope, level, cx)
+                }));
+            match option.detail {
+                Some(detail) => row.detail(detail).entry(),
+                None => row.entry(),
+            }
+        })
+        .collect();
+    let settings = levels.settings;
+    entries.push(separator());
+    entries.push(
+        item("channel-menu-notification-settings", NOTIFICATION_SETTINGS)
+            .icon(Icon::Settings)
+            .on_choose(move |window, cx| {
+                let settings = Rc::clone(&settings);
+                window.defer(cx, move |window, cx| settings(window, cx));
+            })
+            .entry(),
+    );
+    entries
+}
+
 /// A sidebar channel's menu; `details` shows its details (the host opens it first).
 #[must_use]
 pub fn channel_entries(
     menu: &ChannelMenu,
     dialogs: &Entity<ChannelDialogs>,
     details: impl Fn(&mut Window, &mut App) + 'static,
+    levels: RowLevels,
 ) -> Vec<MenuEntry> {
     let (workspace, channel) = (menu.workspace, menu.channel);
     let starred = menu.starred;
@@ -93,8 +143,7 @@ pub fn channel_entries(
             .entry(),
         item("channel-menu-notifications", NOTIFICATIONS)
             .icon(Icon::Bell)
-            .disabled(true)
-            .reason(NOTIFICATIONS_SOON)
+            .submenu(level_entries(levels, dialogs))
             .entry(),
     ];
     let ship = menu.membership;

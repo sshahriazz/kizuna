@@ -116,6 +116,7 @@ fn list(e: &Engine) -> DmListModel {
         &DmListArgs {
             window: Window::top(50),
             found: None,
+            ..DmListArgs::default()
         },
     )
 }
@@ -221,6 +222,7 @@ fn only_the_window_s_rows_are_built() {
         &DmListArgs {
             window: Window::new(1, 2),
             found: None,
+            ..DmListArgs::default()
         },
     );
     assert_eq!((m.rows.start, m.rows.total, m.rows.rows.len()), (1, 4, 2));
@@ -252,6 +254,7 @@ fn loading_failing_empty_and_a_search_say_so() {
         &DmListArgs {
             window: Window::top(10),
             found: Some(Vec::new()),
+            ..DmListArgs::default()
         },
     );
     assert!(found.searching);
@@ -264,10 +267,12 @@ fn what_it_reads_rebuilds_it_and_nothing_else_does() {
     let args = DmListArgs {
         window: Window::top(50),
         found: None,
+        ..DmListArgs::default()
     };
     let mut memo = Memo::<DmListModel>::new(&e, args.clone());
     for topic in [
         Topic::Dms,
+        Topic::NotificationPrefs,
         Topic::People,
         Topic::Presence,
         Topic::ReadStates,
@@ -410,4 +415,53 @@ fn a_group_holds_no_more_than_its_most() {
     let started = Picker::new(PickerMode::New, Some(ME_ID)).with_chosen(vec![person("aiko")]);
     let aiko: PersonId = id("aiko");
     assert_eq!(started.chosen_ids(), [aiko]);
+}
+
+#[test]
+fn a_muted_dm_says_so_and_loses_its_unread_until_its_mute_ends() {
+    use crate::channel::Minute;
+    use crate::channel_list::marks_tests::{AT_MS, muted};
+    let (mut e, s) = sample();
+    muted(&mut e, &s, &[("plans", AT_MS + 60_000), ("lars", 0)]);
+    let at = |e: &Engine, ms: i64| {
+        DmListModel::build(
+            e,
+            &DmListArgs {
+                window: Window::top(50),
+                now: Minute::of_unix_ms(ms),
+                ..DmListArgs::default()
+            },
+        )
+    };
+    let row = |m: &DmListModel, label: &str| {
+        m.rows
+            .as_slice()
+            .iter()
+            .find(|r| r.label == label)
+            .cloned()
+            .unwrap_or_else(|| panic!("no row {label}"))
+    };
+    let m = at(&e, AT_MS);
+    let plans = row(&m, "Mei Chen, Priya Nair");
+    assert!(plans.muted && plans.unread, "{plans:?}");
+    assert!(
+        !plans.a11y_label.contains("unread") && plans.a11y_label.ends_with(", muted"),
+        "{}",
+        plans.a11y_label
+    );
+    assert!(row(&m, "Lars Eriksen").muted, "muted for good");
+    assert!(!row(&m, "Aiko Tanaka").muted);
+    assert_eq!(m.mute_ends_ms, Some(AT_MS + 60_000), "the view wakes then");
+
+    // The timed mute has ended: unread again.
+    let later = at(&e, AT_MS + 60_000);
+    let plans = row(&later, "Mei Chen, Priya Nair");
+    assert!(!plans.muted);
+    assert!(
+        plans.a11y_label.ends_with(", unread"),
+        "{}",
+        plans.a11y_label
+    );
+    assert!(row(&later, "Lars Eriksen").muted);
+    assert_eq!(later.mute_ends_ms, None);
 }

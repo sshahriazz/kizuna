@@ -41,10 +41,6 @@ pub const SETTINGS: &str = "Workspace settings";
 pub const NOTIFICATIONS: &str = "Notification settings";
 pub const LEAVE: &str = "Leave workspace";
 
-/// Why the items whose screens aren't built yet are disabled.
-/// Not in docs/04 yet.
-pub const NOTIFICATIONS_SOON: &str = "Notification settings are coming soon.";
-
 /// The leave confirmation's body (docs/04 §12.2's destructive question).
 pub const LEAVE_BODY: &str = "You'll need a new invite to come back.";
 /// Its safe choice.

@@ -22,7 +22,8 @@
 //! - **Splitters** drag or nudge (← →, announced in points) the panes' widths; the sizes are
 //!   the account's layout, sent when the pointer or key comes up ([`panes`]).
 //! - **Focus** follows the panes ([`actions`]): into the sidebar's open row and the right
-//!   panel as they open, back as they close.
+//!   panel as they open, back as they close. Focus taken away with what had it (another
+//!   workspace opened, a panel's content replaced) lands in its pane, else the main pane.
 //! - **⌘K** opens the quick switcher, **⌘F** the search overlay ([`search`], S15).
 //! - **OS notifications** ([`kizuna_feature_inbox::Alerts`], S10) post while this window
 //!   isn't showing their conversation; answering one brings the window forward where it
@@ -46,6 +47,7 @@ mod panes;
 mod parts;
 mod people;
 mod rail;
+mod reopen;
 mod right_panel;
 mod row;
 mod search;
@@ -53,6 +55,7 @@ mod settings;
 mod sidebar;
 mod sidebar_rows;
 mod status_bar;
+mod wake;
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -99,6 +102,8 @@ pub struct Shell {
     right_content: Option<(people::RightContent, Subscription)>,
     /// What the right panel still draws as it closes, until it has (`people.rs`).
     right_leaving: Option<(people::RightContent, Subscription)>,
+    /// What the right panel showed as it last closed fully: ⌘. shows it again.
+    right_last: Option<reopen::LastContent>,
     /// The profile popover and the status editor, and what they ask of the shell (S11).
     people: Entity<PeopleHost>,
     /// The right panel's close button: focus goes there as the panel opens.
@@ -129,7 +134,7 @@ pub struct Shell {
     /// The OS notifications this window answers.
     _alerts: Entity<Alerts>,
     _layout: Observed,
-    _subscriptions: [Subscription; 9],
+    _subscriptions: [Subscription; 10],
 }
 
 impl EventEmitter<MainEvent> for Shell {}
@@ -172,7 +177,8 @@ impl Shell {
             channels::parts(&session, &container(MAIN), window, cx);
         let rail = {
             let (session, nav, c) = (session.clone(), nav.clone(), container(RAIL));
-            cx.new(|cx| rail::Rail::new(session, nav, c, cx))
+            let people = people.clone();
+            cx.new(|cx| rail::Rail::new(session, nav, c, people, cx))
         };
         let rail_asked = cx.subscribe_in(&rail, window, |shell, _, event, window, cx| {
             shell.rail_asked(event, window, cx);
@@ -272,6 +278,7 @@ impl Shell {
         let layout = actions::observe_layout(&session, window, cx);
         let panes = Panes::new(&session, cx);
         let (alerts, alerted) = actions::alerts(&session, &nav, window, cx);
+        let lost = actions::on_focus_lost(window, cx);
         let entry = composer.read(cx).focus_handle(cx);
         regions.set_entry(COMPOSER, &entry);
         regions.set_entry(DETAILS, &details_entry);
@@ -288,6 +295,7 @@ impl Shell {
             details,
             right_content: None,
             right_leaving: None,
+            right_last: None,
             people,
             details_entry,
             before_details: None,
@@ -317,6 +325,7 @@ impl Shell {
                 place_moved,
                 threads,
                 searched,
+                lost,
             ],
         };
         shell.follow_right(cx);
@@ -365,6 +374,11 @@ impl Render for Shell {
         let covered = settings.is_some() || self.admin.is_some();
         self.regions
             .set_revealable(SIDEBAR, !covered && !a.sidebar.is_shown());
+        // The sidebar hidden, your avatar moves to the rail's foot (§9.5).
+        let account_on_rail = !a.sidebar.is_shown();
+        let rail_changed = self
+            .rail
+            .update(cx, |rail, _| rail.set_account_shown(account_on_rail));
         if let Some(entry) = self.sidebar_rows.update(cx, |s, cx| s.entry(cx)) {
             self.regions.set_entry(SIDEBAR, &entry);
         }
@@ -396,11 +410,20 @@ impl Render for Shell {
             .flex_1()
             .min_h_0()
             .w_full()
-            .child(a11y::cached(
-                self.rail.clone(),
-                StyleRefinement::default().flex_none().h_full().w(l.rail),
-                window,
-            ));
+            .child(if rail_changed {
+                div()
+                    .flex_none()
+                    .h_full()
+                    .w(l.rail)
+                    .child(self.rail.clone())
+                    .into_any_element()
+            } else {
+                a11y::cached(
+                    self.rail.clone(),
+                    StyleRefinement::default().flex_none().h_full().w(l.rail),
+                    window,
+                )
+            });
         // Settings in place of the sidebar, the main pane and the right panel (S17), over a
         // workspace's settings (S18) if those are open too.
         let row = match (settings, self.admin_screen()) {

@@ -45,6 +45,8 @@ pub struct Desk {
     pub modes: RovingList,
     pub mode: usize,
     pub sections: RovingList,
+    /// How many of the sections the index draws (the rest went away).
+    pub sections_shown: usize,
     pub opened: Option<usize>,
     buttons: Vec<FocusHandle>,
     pub presses: usize,
@@ -59,8 +61,10 @@ pub struct Desk {
 impl Desk {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let lost = cx.on_focus_lost(window, |desk, window, cx| {
-            // A pane vanished with focus inside: focus goes to the main pane (§11.2).
-            desk.regions.focus(CONTENT, window, cx);
+            // What had focus vanished: focus stays in its pane if that is still drawn, else it
+            // goes to the main pane (§11.2).
+            let near = window.focus_lost_restore_target(cx);
+            desk.regions.recover(near.as_ref(), CONTENT, window, cx);
         });
         let root = cx.focus_handle();
         window.focus(&root, cx);
@@ -70,6 +74,7 @@ impl Desk {
             modes: RovingList::new(labels(&MODES[..]), true, cx),
             mode: 0,
             sections: RovingList::new(labels(&SECTIONS[..]), false, cx),
+            sections_shown: SECTIONS.len(),
             opened: None,
             buttons: BUTTONS
                 .iter()
@@ -146,14 +151,18 @@ impl Desk {
     }
 
     fn index(&mut self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let items = SECTIONS.iter().enumerate().map(|(i, section)| {
-            Item::new("section", *section, Role::ListItem, self.sections.handle(i)).on_click(
-                cx.listener(move |desk, _, _, cx| {
-                    desk.opened = Some(i);
-                    cx.notify();
-                }),
-            )
-        });
+        let items = SECTIONS
+            .iter()
+            .take(self.sections_shown)
+            .enumerate()
+            .map(|(i, section)| {
+                Item::new("section", *section, Role::ListItem, self.sections.handle(i)).on_click(
+                    cx.listener(move |desk, _, _, cx| {
+                        desk.opened = Some(i);
+                        cx.notify();
+                    }),
+                )
+            });
         let list = div()
             .id("sections")
             .role(Role::List)
@@ -211,7 +220,7 @@ impl Desk {
     }
 }
 
-fn labels(labels: &[&str]) -> Vec<SharedString> {
+pub fn labels(labels: &[&str]) -> Vec<SharedString> {
     labels
         .iter()
         .map(|s| SharedString::from(s.to_string()))

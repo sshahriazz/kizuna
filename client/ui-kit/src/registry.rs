@@ -167,6 +167,7 @@ pub const COMPONENTS: &[Entry] = &[
     Entry::of::<crate::icon::IconMoment>(),
     Entry::of::<crate::button::Button>(),
     Entry::of::<crate::button::IconButton>(),
+    Entry::of::<crate::button::MembersButton>(),
     Entry::of::<crate::link::Link>(),
     Entry::of::<crate::toolbar::Toolbar>(),
     Entry::of::<crate::toolbar::ActionBar>(),

@@ -108,6 +108,15 @@ impl AvatarSize {
     }
 }
 
+/// How far a presence mark hangs past its avatar's right and bottom edges: a quarter of the
+/// mark, rounded (the identity pages' 3 px for a 12-px mark on a 24-px face, 2 px for Sumi's
+/// 9-px one). The mark sits out on the corner, so it never covers the face's initials (with a
+/// flush mark, a row avatar's single initial was half under it).
+#[must_use]
+pub fn presence_hang(mark: PresenceSize) -> Pixels {
+    (mark.badge / 4.).round()
+}
+
 /// The presence mark for an avatar `side` across: the first row of §4's table that covers it,
 /// or the largest.
 #[must_use]
@@ -148,9 +157,19 @@ mod tests {
                 assert_eq!(Some(&largest), theme.size.presence.last());
                 for size in AvatarSize::ALL {
                     let mark = size.presence(&theme);
+                    let side = size.of(&theme);
+                    assert!(mark.badge < side, "{size:?}: smaller than its face");
+                    // The mark's inner edge (and its ring's) keeps out of the face's middle,
+                    // where the initials are: from the row's face up (below it, §4's table
+                    // puts a corner dot on one small initial; `size-avatar-20` shares the
+                    // row's mark).
+                    if side < theme.size.avatar_24 {
+                        continue;
+                    }
+                    let inner = side + presence_hang(mark) - mark.badge;
                     assert!(
-                        mark.badge < size.of(&theme),
-                        "{size:?}: smaller than its face"
+                        inner - mark.ring >= side * 0.5,
+                        "{size:?} in {identity:?} {density:?}: the mark covers the initials"
                     );
                 }
             }
