@@ -14,3 +14,4 @@
 11. No "+" buttons in the Channels and Direct messages section headers (add channel, new message).
 12. An empty category shows nothing (v1: the heading stays, with a quiet "No channels" line for admins).
 13. To check: at a narrow window width the main pane disappears; compare with v1 (does the sidebar collapse first?).
+14. **Hover leak (P0).** With a menu or dropdown open, moving the pointer over it also shows the hover look on controls underneath it. GPUI's own rules look right (the overlay wrapper occludes while open, and hover styles are hit-tested), so the cause is still to be found: start with a headless kit test that opens a menu over a pressable row, moves the pointer onto a menu item and asserts the row's `on_hover` reports false, then check the menu's panel bounds against its wrapper, the leaving state, and overlays drawn without the layer (`text_editor/menus`, `features/composer/src/files.rs`).
