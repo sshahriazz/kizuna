@@ -5,17 +5,24 @@
 //!   so the list's overdraw never reaches past it. A row drawn outside it anyway (a long jump)
 //!   is drawn at the list's row estimate, not 0 px, and laid out again once the window is there.
 //! - **The first-unread pill** shows while the first unread message is above the screen: above
-//!   the loaded rows (the model says so), or its "New messages" divider above the first row on
-//!   screen.
-//! - **Jumping to the first unread** that isn't loaded goes to the oldest loaded row (loading
-//!   older ones) and on, page by page, until the divider is loaded, then shows it.
+//!   the loaded rows (the model says so), or its row (the first message under the "New
+//!   messages" divider) above the first row on screen.
+//! - **Jumping to the first unread** (the pill, or Enter or Space on it; G48) lands on the first
+//!   message under the divider where it is loaded. Where it isn't, the engine loads the page
+//!   around it in one go (`Intent::JumpToFirstUnread`, the page around its seq) in place of
+//!   the window, and the list goes there once it comes; a page that couldn't be loaded is said
+//!   politely and the list stays where it was. Landing selects that message as the keyboard's
+//!   place with the jumped-to tint (§7.3 row 22) and says it politely ("New messages: …"). The
+//!   reader moving the list, another jump or leaving the channel calls it off (the store drops
+//!   its page).
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 
 use gpui::{Context, Pixels};
 use kizuna_client_view::Window as ListWindow;
-use kizuna_client_view::channel::{ChannelRow, Edge, RowKey};
+use kizuna_client_view::channel::{RowKey, words};
+use kizuna_session::{Intent, Outcome, Page};
 
 use crate::screen::ChannelScreen;
 
@@ -94,10 +101,26 @@ impl ChannelScreen {
         }
     }
 
+    /// Where the first unread message is among the loaded rows: the first message under the
+    /// "New messages" divider (a day divider may come between), else the divider itself.
+    pub(crate) fn first_unread_row(&self) -> Option<usize> {
+        let at = self.divider?;
+        let view = self.view.borrow();
+        let first = view
+            .model()
+            .keys
+            .iter()
+            .enumerate()
+            .skip(at + 1)
+            .find(|(_, k)| matches!(k, RowKey::Message(_) | RowKey::Local(_)))
+            .map(|(i, _)| i);
+        Some(first.unwrap_or(at))
+    }
+
     /// The first-unread pill: shown while the first unread message is above the screen.
     pub(crate) fn top_pill(&mut self, cx: &mut Context<Self>) {
         let above_loaded = self.view.borrow().model().present.first_unread.is_some();
-        let above_screen = self.divider.is_some_and(|at| {
+        let above_screen = self.first_unread_row().is_some_and(|at| {
             let position = self.frame.before.get() + at;
             self.list
                 .read(cx)
@@ -110,38 +133,68 @@ impl ChannelScreen {
             .update(cx, |pill, cx| pill.set_unread_above(above, cx));
     }
 
-    /// The top pill was pressed: the "New messages" divider if it is loaded, else the oldest
-    /// loaded row (nearing it loads older ones), going on as they load until the reader moves
-    /// the list or leaves the channel.
+    /// The top pill was pressed (or Enter or Space on it): the first unread message, where it
+    /// is if its "New messages" divider is loaded; else once the page around it comes (G48).
     pub fn first_unread(&mut self, cx: &mut Context<Self>) {
-        self.seeking = true;
-        self.seek(cx);
+        // A jump to a message on its way gives way: this page replaces its.
+        self.jumping = None;
+        if self.divider.is_some() {
+            self.seeking = false;
+            self.land_on_first_unread(cx);
+            return;
+        }
+        let channel = self.channel;
+        let outcome = self.session.update(cx, |s, cx| {
+            s.handle(Intent::JumpToFirstUnread { channel }, cx)
+        });
+        // Nothing asked: nothing is unread here, unless its page is on its way already.
+        self.seeking = self.seeking || outcome != Outcome::Unchanged;
     }
 
-    /// One step towards the first unread message (after the pill's press, and as older pages
-    /// load): the divider once it is loaded; else the oldest loaded row, while there are older
-    /// ones to load.
+    /// After each sync, on the way to the first unread: once its page came (the divider is
+    /// loaded), the list goes there; a page that couldn't be loaded is said.
     pub(crate) fn seek(&mut self, cx: &mut Context<Self>) {
         if !self.seeking {
             return;
         }
         if self.divider.is_some() {
             self.seeking = false;
-            self.show(RowKey::NewMessages, cx);
+            self.land_on_first_unread(cx);
             return;
         }
-        let top = {
-            let view = self.view.borrow();
-            match view.model().rows.get(0) {
-                Some(ChannelRow::Top(top)) => Some(top.edge),
-                _ => None,
-            }
-        };
-        if matches!(top, Some(Edge::Start | Edge::Failed)) {
-            // Nothing older to load (or it failed): the oldest row is as far as it goes.
+        let failed = self
+            .session
+            .read(cx)
+            .messages()
+            .window(self.channel)
+            .and_then(|w| w.error())
+            .is_some_and(|(page, _)| matches!(page, Page::AroundSeq(_)));
+        if failed {
             self.seeking = false;
+            self.say(words::FIRST_UNREAD_FAILED, cx);
         }
-        let oldest = self.frame.before.get();
-        self.list.update(cx, |list, cx| list.select(oldest, cx));
+    }
+
+    /// Selects the first message under the loaded "New messages" divider (the divider itself if
+    /// none is loaded under it) with the jumped-to tint, and says it.
+    fn land_on_first_unread(&mut self, cx: &mut Context<Self>) {
+        let Some(at) = self.first_unread_row() else {
+            return;
+        };
+        let (key, label) = {
+            let view = self.view.borrow();
+            let model = view.model();
+            let key = model.keys.get(at).copied().unwrap_or(RowKey::NewMessages);
+            let label = match key {
+                RowKey::NewMessages => None,
+                _ => model.rows.get(at).map(|r| r.a11y_label().to_owned()),
+            };
+            (key, label.unwrap_or_default())
+        };
+        self.show(key, cx);
+        if let RowKey::Message(message) = key {
+            self.landed = Some(message);
+        }
+        self.say(words::first_unread_spoken(&label), cx);
     }
 }

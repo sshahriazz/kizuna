@@ -12,7 +12,12 @@
 //!   body gets a budget from its size at a floor speed, so a stalled line
 //!   ends instead of hanging.
 //! - **Stopped** when the engine says so (`Effect::StopUpload`): the flag
-//!   is checked between reads, and the request breaks off.
+//!   is checked between reads, and the request breaks off. A download
+//!   runs its request on a thread of its own and hands its bytes over in
+//!   chunks, so the caller looks at the flag every [`STOP_LOOK`] even while
+//!   the line is stalled (no byte coming, or no answer yet): stopped, it
+//!   breaks off at once, and the stalled request ends with its timeout,
+//!   its bytes going nowhere.
 //! - **No redirects:** the token is for this server only.
 //! - What a failure means and what to do next is core's
 //!   (`TransferFailure`, `Next`); the upload's answer is decoded by
@@ -20,6 +25,7 @@
 
 use std::io::{self, Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
 use std::time::Duration;
 
 use kizuna_client_core::backend::media::{MediaError, MediaFile, TransferFailure, UploadTicket};
@@ -36,6 +42,12 @@ const FLOOR_SPEED: u64 = 32 * 1024;
 const ANSWER_MAX: u64 = 64 * 1024;
 /// Progress is told at most every this many bytes (and at the end).
 const PROGRESS_STEP: u64 = 256 * 1024;
+/// How often a download waiting on the line looks at its stop flag.
+pub const STOP_LOOK: Duration = Duration::from_millis(100);
+/// The most bytes a download's thread reads at once (one chunk handed over).
+const CHUNK: usize = 64 * 1024;
+/// Chunks read ahead of the writer, at most.
+const CHUNKS_AHEAD: usize = 4;
 
 /// Streams the `size_bytes` bytes of `body` to the server at `base_url`
 /// with `ticket`, telling `progress` how many have gone every so often.
@@ -84,7 +96,9 @@ pub fn upload(
 
 /// Reads the file at `path` (a download link's: the endpoint's path with
 /// its token) from the server at `base_url` into `into`, at most `max`
-/// bytes; how many came. Stops early once `stop` is set.
+/// bytes; how many came. Stops once `stop` is set, within [`STOP_LOOK`],
+/// even while the line is stalled: the request runs on a thread of its
+/// own, and `into` is written here, a chunk at a time.
 ///
 /// # Errors
 /// The endpoint's refusal (a link no longer good says not found), or
@@ -98,23 +112,68 @@ pub fn download(
     stop: &AtomicBool,
 ) -> Result<u64, TransferFailure> {
     let url = format!("{}{path}", base_url.trim_end_matches('/'));
-    let mut response = agent(budget(max))
-        .get(&url)
-        .call()
+    let (chunks, came) = mpsc::sync_channel(CHUNKS_AHEAD);
+    std::thread::Builder::new()
+        .name("kizuna-download".into())
+        .spawn(move || fetch(&url, max, &chunks))
         .map_err(|_| TransferFailure::unreachable())?;
-    if !response.status().is_success() {
-        return Err(refusal(&mut response));
+    let mut written: u64 = 0;
+    loop {
+        if stop.load(Ordering::Relaxed) {
+            // Dropping the receiver ends the thread at its next chunk.
+            return Err(TransferFailure::unreachable());
+        }
+        match came.recv_timeout(STOP_LOOK) {
+            Ok(Chunk::Bytes(bytes)) => {
+                into.write_all(&bytes)
+                    .map_err(|_| TransferFailure::unreachable())?;
+                written = written.saturating_add(u64::try_from(bytes.len()).unwrap_or(u64::MAX));
+            }
+            Ok(Chunk::End) => return Ok(written),
+            Ok(Chunk::Failed(failure)) => return Err(failure),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return Err(TransferFailure::unreachable()),
+        }
     }
-    let mut reader = Counting {
-        inner: response.body_mut().with_config().limit(max).reader(),
-        // Its length is the answer's: told at its end only.
-        size: u64::MAX,
-        sent: 0,
-        told: 0,
-        stop,
-        progress: &mut |_| {},
+}
+
+/// What a download's thread hands over.
+enum Chunk {
+    Bytes(Vec<u8>),
+    /// All of it came.
+    End,
+    Failed(TransferFailure),
+}
+
+/// A download's thread: asks for `url` and hands its body over in chunks,
+/// at most `max` bytes, until it ends, fails or nobody takes them.
+fn fetch(url: &str, max: u64, chunks: &SyncSender<Chunk>) {
+    let mut response = match agent(budget(max)).get(url).call() {
+        Ok(response) => response,
+        Err(_) => {
+            let _ = chunks.send(Chunk::Failed(TransferFailure::unreachable()));
+            return;
+        }
     };
-    io::copy(&mut reader, into).map_err(|_| TransferFailure::unreachable())
+    if !response.status().is_success() {
+        let _ = chunks.send(Chunk::Failed(refusal(&mut response)));
+        return;
+    }
+    let mut body = response.into_body().into_with_config().limit(max).reader();
+    let mut buf = vec![0_u8; CHUNK];
+    loop {
+        let chunk = match body.read(&mut buf) {
+            Ok(0) => Chunk::End,
+            Ok(n) => Chunk::Bytes(buf[..n].to_vec()),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(_) => Chunk::Failed(TransferFailure::unreachable()),
+        };
+        let last = !matches!(chunk, Chunk::Bytes(_));
+        // Nobody takes them (stopped): the request breaks off.
+        if chunks.send(chunk).is_err() || last {
+            return;
+        }
+    }
 }
 
 /// An agent for one stream whose body may take `body` at most (also

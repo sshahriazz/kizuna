@@ -226,9 +226,10 @@ impl ChannelScreen {
             self.top_pill(cx);
             self.bottom_pill(cx);
             self.arrived(&edits, cx);
-            self.seek(cx);
             cx.notify();
         }
+        // After each sync (a failed page changes no row): a jump whose page came goes there.
+        self.seek(cx);
         self.land(cx);
         self.mark_read(cx);
     }
@@ -348,10 +349,7 @@ impl ChannelScreen {
             VirtualListEvent::NeedLatest => self.intent(Intent::JumpToPresent { channel }, cx),
             VirtualListEvent::JumpChanged => self.mark_read(cx),
             // The reader went elsewhere: the way to the first unread, or to a message, stops.
-            VirtualListEvent::ReaderMoved => {
-                self.seeking = false;
-                self.stop_jumping(cx);
-            }
+            VirtualListEvent::ReaderMoved => self.stop_jumping(cx),
             VirtualListEvent::Removed(position) => {
                 let gone = position
                     .checked_sub(self.frame.before.get())

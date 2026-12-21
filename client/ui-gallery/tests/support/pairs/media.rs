@@ -50,6 +50,8 @@ const FILE_CARD: &[Pair] = &[
     text("danger-text", "bg-raised"),
     ui("danger-text", "bg-raised"),
     text("accent-text", "bg-raised"),
+    // Its name or Open, a link, pressed on the card: accent-text on the card's pressed layer.
+    text("accent-text", "bg-pressed@bg-raised"),
     // The file tile: its icon on info-bg; a poster's skeleton.
     decor("info-bg", "bg-raised"),
     ui("info-text", "info-bg"),

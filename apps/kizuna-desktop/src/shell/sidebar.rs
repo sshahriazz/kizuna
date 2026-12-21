@@ -16,20 +16,21 @@
 //!
 //! Channel rows show their marks (§9.5 "Channel row states": unread weight, mention badge,
 //! muted with `bell-off`); a timed mute ending moves them on ([`marks`]).
+//!
+//! The rows are one virtual tree ([`tree`], G146): only those on screen are laid out, and only
+//! those near the screen are built, however many channels and DMs there are.
 
 use gpui::{
-    AppContext as _, Context, Entity, FocusHandle, MouseButton, MouseDownEvent, ScrollEvent,
-    ScrollHandle, StyleRefinement, Subscription, px,
+    AppContext as _, Context, Entity, FocusHandle, ListAlignment, ListState, StyleRefinement,
+    Subscription, px,
 };
-use kizuna_client_view::channel_list::ChannelListRow;
+use kizuna_client_view::ChannelListModel;
 use kizuna_client_view::dms::{DmListArgs, DmListModel};
 use kizuna_client_view::threads::ThreadsBadgeModel;
-use kizuna_client_view::{ChannelListModel, Window as RowWindow};
 use kizuna_feature_channels::ChannelDialogs;
 use kizuna_feature_people::{AccountStrip, PeopleHost};
 use kizuna_feature_workspaces::SidebarHead;
 use kizuna_session::{Feed, Intent, Observed, Session, Topic, observe_topic, rendered};
-use kizuna_ui_kit::OpenContextMenu;
 use kizuna_ui_kit::a11y;
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
 use kizuna_ui_kit::form::{TriggerPlace, field_trigger};
@@ -37,15 +38,15 @@ use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::menu::Menu;
 use kizuna_ui_kit::overlay::{Dialog, Slot, TriggerBounds};
 use kizuna_ui_kit::prelude::*;
-use kizuna_ui_kit::scroll::scroll_area;
+use kizuna_ui_kit::scroll::list_scrollbar;
 
+use super::names;
 use super::nav::{Nav, Place};
-use super::sidebar_rows::NoteOf;
-use super::{names, sidebar_rows as rows};
 
 mod dm_pages;
 mod marks;
 mod menus;
+mod tree;
 
 /// The shortcuts above the channels, in order.
 const SHORTCUTS: [(Place, Icon); 4] = [
@@ -89,11 +90,13 @@ pub struct Sidebar {
     menu: Slot<Menu>,
     /// The notification settings (the workspace menu's, a channel row's Notifications).
     dialog: Slot<Dialog>,
-    /// Each tree row's bounds: Shift+F10 opens a row's menu under that row (G148: not the
+    /// Each channel row's bounds: Shift+F10 opens a row's menu under that row (G148: not the
     /// row that had focus when the sidebar last drew).
     row_bounds: Vec<TriggerBounds>,
-    /// The rows' scroll, to load more DMs near its end.
-    scroll: ScrollHandle,
+    /// The rows, as GPUI lays them out (only those on screen, [`tree`]).
+    list: ListState,
+    /// Each item's focus handle as the list was last told ([`tree`]).
+    registered: Vec<Option<FocusHandle>>,
     /// When the first timed mute ends, and the task that wakes then ([`marks`]).
     mute_wake: kizuna_ui_kit::motion::WallWake,
     _head: Subscription,
@@ -153,7 +156,7 @@ impl Sidebar {
         ];
         kizuna_feature_dms::want_dms(&session, cx);
         let dm_args = DmListArgs {
-            window: RowWindow::top(RowWindow::MAX_ROWS),
+            window: tree::window_for(&(0..0), 0, usize::MAX),
             found: None,
             now: kizuna_feature_messaging::Clock::current(cx).minute(),
         };
@@ -167,11 +170,20 @@ impl Sidebar {
         let asked = cx.subscribe_in(&head, window, |s: &mut Self, _, event, window, cx| {
             s.head_asked(*event, window, cx);
         });
+        let list =
+            ListState::new(0, ListAlignment::Top, cx.theme().layout.list_overdraw).measure_all();
+        // The wheel near the end loads more DMs.
+        let me = cx.entity().downgrade();
+        list.set_scroll_handler(move |event, _, cx| {
+            let seen = event.visible_range.clone();
+            let _ = me.update(cx, |sidebar, cx| sidebar.scrolled(&seen, cx));
+        });
         let mut sidebar = Self {
             menu: Slot::new(&container),
             dialog: Slot::new(&container),
             row_bounds: Vec::new(),
-            scroll: ScrollHandle::new(),
+            list,
+            registered: Vec::new(),
             mute_wake: kizuna_ui_kit::motion::WallWake::new(),
             dialogs,
             _head: asked,
@@ -225,7 +237,14 @@ impl Sidebar {
         self.head
             .update(cx, |head, cx| head.set_workspace(workspace, cx));
         if let Some(workspace) = workspace {
-            let args = marks::args(workspace, cx);
+            // The same workspace keeps its rows' window (the scroll); another starts at the top.
+            let window = self
+                .channels
+                .as_ref()
+                .map(|f| f.memo().args())
+                .filter(|args| args.workspace == workspace)
+                .map_or(tree::window_for(&(0..0), 0, usize::MAX), |args| args.window);
+            let args = marks::args(workspace, window, cx);
             match &mut self.channels {
                 Some(feed) => feed.set_args(args, channels, cx),
                 None => self.channels = Some(Feed::new(&self.session, args, channels, cx)),
@@ -295,53 +314,13 @@ impl Sidebar {
     pub fn retry_dms(&mut self, cx: &mut Context<Self>) {
         kizuna_feature_dms::retry_dms(&self.session, cx);
     }
-
-    /// The rows' names for the roving list (shortcuts, the list's rows, Direct messages and the
-    /// DMs), and which is the open place's; only when a list or the place changed.
-    fn relabel(&mut self, cx: &mut Context<Self>) {
-        let key = (
-            self.channels.as_ref().map(|f| f.memo().builds()),
-            self.dms.memo().builds(),
-            self.place,
-        );
-        if self.labelled == Some(key) {
-            return;
-        }
-        self.labelled = Some(key);
-        let mut labels: Vec<SharedString> = SHORTCUTS
-            .iter()
-            .map(|(place, _)| SharedString::new_static(place.title()))
-            .collect();
-        let mut open = SHORTCUTS.iter().position(|(p, _)| Some(*p) == self.place);
-        if let Some(feed) = &self.channels {
-            for (_, row) in feed.model().rows.iter() {
-                match row {
-                    ChannelListRow::Category(c) => labels.push(c.label.clone().into()),
-                    ChannelListRow::Channel(c) => {
-                        if self.place == Some(Place::Channel(c.id)) {
-                            open = Some(labels.len());
-                        }
-                        labels.push(c.label.clone().into());
-                    }
-                }
-            }
-        }
-        labels.push(SharedString::new_static(rows::DMS));
-        for (_, row) in self.dms.model().rows.iter() {
-            if self.place == Some(Place::Dm(row.channel)) {
-                open = Some(labels.len());
-            }
-            labels.push(row.label.clone().into());
-        }
-        self.rows.set_labels(labels, cx);
-        self.open = open;
-    }
 }
 
 impl Render for Sidebar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         rendered(names::SIDEBAR_VIEW, cx);
         self.rows.sync(window);
+        self.follow_scroll(cx);
         self.relabel(cx);
         self.follow_mutes(cx);
         // The open place's row is the list's Tab stop, unless focus is in the list already.
@@ -352,96 +331,27 @@ impl Render for Sidebar {
         }
         let theme = cx.theme().clone();
         let s = &theme.space;
-        let model = self.channels.as_ref().map(|f| f.model().clone());
-
-        let mut list = div().flex().flex_col().gap(s.s0_5).py(s.s2);
-        for (i, (place, glyph)) in SHORTCUTS.iter().enumerate() {
-            let handle = self.rows.handle(i);
-            let selected = self.place == Some(*place);
-            let count = match place {
-                Place::Inbox => Some(self.inbox),
-                Place::Threads => Some(self.threads.model().unread),
-                _ => None,
-            };
-            list = list.child(rows::shortcut(*place, *glyph, selected, count, &handle, cx));
-        }
-        let mut tree = div()
-            .id("sidebar-channels")
-            .role(Role::Tree)
-            .aria_label(SharedString::new_static(names::CHANNELS))
-            .flex()
-            .flex_col()
-            .gap(s.s0_5)
-            .pt(s.s3);
-        if let Some(model) = &model {
-            if let Some(note) = &model.note {
-                tree = tree.child(rows::note(note, NoteOf::Channels, &self.retry, cx));
-            }
-            for (i, row) in model.rows.iter() {
-                let handle = self.rows.handle(SHORTCUTS.len() + i);
-                let row = match row {
-                    ChannelListRow::Category(c) => {
-                        rows::category(c, i, model.may_create_channels, &handle, cx)
-                    }
-                    ChannelListRow::Channel(c) => {
-                        let selected = self.place == Some(Place::Channel(c.id));
-                        rows::channel(c, i, selected, &handle, cx)
-                    }
-                };
-                if self.row_bounds.len() <= i {
-                    self.row_bounds.resize_with(i + 1, TriggerBounds::new);
-                }
-                let bounds = self.row_bounds[i].track();
-                tree = tree.child(
-                    div()
-                        .id(("sidebar-row-menu", i))
-                        .relative()
-                        .on_mouse_down(
-                            MouseButton::Right,
-                            cx.listener(move |s, e: &MouseDownEvent, window, cx| {
-                                s.open_menu(i, Some(e.position), window, cx);
-                                cx.stop_propagation();
-                            }),
-                        )
-                        .on_action(cx.listener(move |s, _: &OpenContextMenu, window, cx| {
-                            s.open_menu(i, None, window, cx);
-                        }))
-                        .child(row)
-                        .child(bounds),
-                );
-            }
-        }
-        let dm_model = self.dms.model().clone();
-        let dm_count = dm_model.rows.as_slice().len();
-        let dm_header = self.rows.len().saturating_sub(dm_count + 1);
-        tree = tree.child(rows::dm_header(&self.rows.handle(dm_header)));
-        for (i, row) in dm_model.rows.iter() {
-            let at = dm_header + 1 + i;
-            if at >= self.rows.len() {
-                break;
-            }
-            let channel = row.channel;
-            let selected = self.place == Some(Place::Dm(channel));
-            tree = tree.child(
-                kizuna_feature_dms::sidebar_row(row, selected, &self.rows.handle(at)).on_click(
-                    cx.listener(move |sidebar, _, _, cx| sidebar.open(Place::Dm(channel), cx)),
-                ),
-            );
-        }
-        // The DMs' note is no tree item: it follows the tree, under Direct messages (whose
-        // rows it stands in for).
-        let dm_note = dm_model
-            .note
-            .as_ref()
-            .map(|note| rows::note(note, NoteOf::Dms, &self.dm_retry, cx));
-        let scroller = focus::roving(
-            div().id("sidebar-rows").flex_1().min_h_0(),
+        let rows = gpui::list(
+            self.list.clone(),
+            cx.processor(|sidebar: &mut Self, place, window, cx| sidebar.item(place, window, cx)),
+        )
+        .size_full();
+        // One tree: the shortcuts, the channels and the DMs (with the lists' notes).
+        let tree = focus::roving(
+            div()
+                .id("sidebar-channels")
+                .role(Role::Tree)
+                .aria_label(SharedString::new_static(names::CHANNELS))
+                .relative()
+                .flex_1()
+                .min_h_0(),
             Axis::Vertical,
             rows_of,
             Self::moved,
             cx,
         )
-        .on_scroll(cx.listener(|s: &mut Self, _: &ScrollEvent, _, cx| s.scrolled(cx)));
+        .child(rows)
+        .child(list_scrollbar("sidebar-scrollbar", &self.list));
         div()
             .id(names::SIDEBAR)
             .track_focus(&self.container)
@@ -466,13 +376,7 @@ impl Render for Sidebar {
                         }),
                 ),
             )
-            .child(
-                scroller.child(
-                    scroll_area("sidebar-scroll")
-                        .track(&self.scroll)
-                        .child(list.child(tree).children(dm_note)),
-                ),
-            )
+            .child(tree)
             .children(self.account.is_some().then(|| {
                 // A cached view is laid out from its style alone: at the height the strip
                 // measured, drawn uncached until it has one.

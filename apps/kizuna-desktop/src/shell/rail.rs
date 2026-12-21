@@ -17,8 +17,11 @@
 //! of the rail (§9.5 "Account strip"): `kizuna_feature_people::AccountStrip` drawn
 //! [`AccountStrip::on_rail`], a cached region of its own, with the same presence picker.
 //!
-//! Not yet: workspace pictures and chosen colours (G125: the picture waits on the file reader,
-//! the colour on G39's mapping), reordering.
+//! A workspace's tile shows its picture where it has one (G125), read like a file through the
+//! session (`kizuna_feature_admin::IconSources`, made once per picture), its initials on its
+//! chosen colour while it loads, if it fails, and where it has none.
+//!
+//! Not yet: G39's 16 hues (the colour takes the 8 of `Person::workspace`), reordering.
 
 use std::collections::HashMap;
 
@@ -30,7 +33,9 @@ use kizuna_client_view::dms::DmBadgeModel;
 use kizuna_client_view::shell::{RailArgs, rail};
 use kizuna_feature_messaging::Clock;
 use kizuna_feature_people::{AccountStrip, PeopleHost};
-use kizuna_session::{Feed, Intent, Session, WorkspaceId, rendered};
+use kizuna_session::{
+    Feed, Intent, Observed, Session, Topic, WorkspaceId, observe_topic, rendered,
+};
 use kizuna_ui_kit::a11y;
 use kizuna_ui_kit::avatar::{Person, TileKind, rail_separator, rail_tile};
 use kizuna_ui_kit::button::icon_button;
@@ -94,9 +99,13 @@ pub struct Rail {
     account_shown: bool,
     /// Each workspace's badge motion, kept with it.
     badges: HashMap<WorkspaceId, CountMotion>,
+    /// The workspaces' pictures (G125).
+    icons: kizuna_feature_admin::IconSources,
     /// When the first timed mute ends, and the task that wakes then.
     mute_wake: WallWake,
     _nav: Subscription,
+    /// A picture waiting for its link draws once it comes.
+    _links: Observed,
 }
 
 impl EventEmitter<RailEvent> for Rail {}
@@ -162,6 +171,11 @@ impl Rail {
                 cx.notify();
             }
         });
+        let links = observe_topic(&session, Topic::Downloads, cx, |rail: &mut Self, _, cx| {
+            if rail.icons.link_came(&rail.session, cx) {
+                cx.notify();
+            }
+        });
         let mut rail = Self {
             session,
             nav,
@@ -175,8 +189,10 @@ impl Rail {
             account,
             account_shown: false,
             badges: HashMap::new(),
+            icons: kizuna_feature_admin::IconSources::default(),
             mute_wake: WallWake::new(),
             _nav: observing,
+            _links: links,
         };
         rail.relabel(cx);
         rail
@@ -333,6 +349,8 @@ impl Render for Rail {
         let model = self.model.model().clone();
         let count = model.workspaces.iter().count();
         self.badges.retain(|id, _| model.get(*id).is_some());
+        self.icons
+            .keep(model.workspaces.iter().filter_map(|(_, w)| w.icon));
         let in_compact = compact(window, cx);
 
         let mut column = div()
@@ -357,8 +375,14 @@ impl Render for Rail {
         for (i, workspace) in model.workspaces.iter() {
             let id = workspace.id;
             // Its chosen icon colour, else its ID's hue: the same face as its Overview preview.
-            let person =
+            let mut person =
                 Person::workspace(&id.to_string(), workspace.name.clone(), workspace.colour);
+            if let Some(source) = workspace
+                .icon
+                .and_then(|icon| self.icons.get(icon, &self.session, cx))
+            {
+                person = person.picture(source);
+            }
             let open = workspace.selected;
             let badge = self.badges.entry(id).or_default().clone();
             let tile = rail_tile(("rail-workspace", i), TileKind::Workspace(person))

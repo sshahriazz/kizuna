@@ -58,6 +58,12 @@ pub(crate) struct OverviewPage {
     pub(super) said: Option<Said>,
     /// The square picture made here for the icon, shown while it is the workspace's.
     pub(super) made: Option<PathBuf>,
+    /// The icon that picture became once the workspace had it (another device may change it
+    /// later: then the server's shows).
+    pub(super) made_for: Option<AttachmentId>,
+    /// The workspace's picture as the server has it (set on another device, or before this
+    /// page opened), read through the session (G70).
+    pub(super) icons: crate::IconSources,
     /// A picture sent: the icon it replaces, until the workspace has the new one.
     pub(super) setting_from: Option<Option<AttachmentId>>,
     /// How many roles the chart showed last (its skeleton's rows while it loads again).
@@ -72,6 +78,7 @@ pub(crate) struct OverviewPage {
     pub(super) asking: Asking,
     pub(super) focus: Focus,
     _subs: Vec<Subscription>,
+    _links: kizuna_session::Observed,
 }
 
 /// The page's choices not saved yet.
@@ -164,6 +171,17 @@ impl OverviewPage {
                 super::overview_icon::forget(&made);
             }
         });
+        // A picture set on another device shows once its link comes (G70).
+        let links = kizuna_session::observe_topic(
+            &session,
+            kizuna_session::Topic::Downloads,
+            cx,
+            |page: &mut Self, _, cx| {
+                if page.icons.link_came(&page.session, cx) {
+                    cx.notify();
+                }
+            },
+        );
         let mut subs = vec![replies, release];
         subs.extend(edits);
         let mut page = Self {
@@ -179,6 +197,8 @@ impl OverviewPage {
             just_saved: false,
             said: None,
             made: None,
+            made_for: None,
+            icons: crate::IconSources::default(),
             setting_from: None,
             chart_rows: CHART_ROWS_LOADING,
             pending: None,
@@ -188,6 +208,7 @@ impl OverviewPage {
             asking: Asking::default(),
             focus,
             _subs: subs,
+            _links: links,
         };
         page.fetch(cx);
         page

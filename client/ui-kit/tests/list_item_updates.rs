@@ -5,7 +5,7 @@
 
 mod list_item_support;
 
-use gpui::TestAppContext;
+use gpui::{Focusable as _, TestAppContext};
 use kizuna_ui_kit::ActiveTheme as _;
 use kizuna_ui_kit::a11y;
 use kizuna_ui_kit::list_item::Offer;
@@ -103,6 +103,20 @@ fn the_first_unread_pill_sits_at_the_top_and_asks_its_owner(cx: &mut TestAppCont
     click(cx, "jump-pill-top");
     assert_eq!(jump::asked(&view, cx), 1, "the owner goes there");
     assert!(jump::at_bottom(&view, cx), "the pill moves nothing itself");
+}
+
+/// G48: the top pill pressed from the keyboard asks its owner once and hands focus to the list
+/// (the pill goes), so the place the owner lands on is what is heard next.
+#[gpui::test]
+fn the_first_unread_pill_from_the_keyboard_hands_focus_to_the_list(cx: &mut TestAppContext) {
+    let (view, cx) = jump::open(cx, false);
+    jump::unread_above(&view, cx, true);
+    let top = view.read_with(cx, |m, cx| m.top.read(cx).focus_handle(cx));
+    cx.update(|window, cx| window.focus(&top, cx));
+    assert_eq!(focused(cx), "top pill");
+    activate(cx, "enter");
+    assert_eq!(jump::asked(&view, cx), 1, "the owner goes there");
+    assert_eq!(focused(cx), LIST, "focus is on the list");
 }
 
 #[gpui::test]

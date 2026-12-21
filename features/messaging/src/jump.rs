@@ -64,10 +64,12 @@ impl ChannelScreen {
         }
     }
 
-    /// The jump on its way is called off (the reader moved the list, or the channel left):
-    /// the store drops its page too, so a late one doesn't replace the window.
+    /// The jump on its way (to a message, or to the first unread) is called off (the reader
+    /// moved the list, or the channel left): the store drops its page too, so a late one
+    /// doesn't replace the window.
     pub fn stop_jumping(&mut self, cx: &mut Context<Self>) {
-        if self.jumping.take().is_some() {
+        let seeking = std::mem::take(&mut self.seeking);
+        if self.jumping.take().is_some() || seeking {
             let channel = self.channel;
             self.intent(Intent::StopJumping { channel }, cx);
         }

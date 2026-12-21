@@ -58,7 +58,7 @@ impl Messages {
         window.focus(&root, cx);
         let list = cx.new(|cx| VirtualList::new(LABEL, ROWS, ROWS, |p, _, _| message(p), cx));
         let pill = cx.new(|cx| JumpPill::new(&list, cx));
-        let top = cx.new(JumpPill::first_unread);
+        let top = cx.new(|cx| JumpPill::first_unread(&list, cx));
         let bottom_focus = pill.read(cx).focus_handle(cx);
         focus::name(&bottom_focus, "pill", cx);
         let top_focus = top.read(cx).focus_handle(cx);

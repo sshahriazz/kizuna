@@ -148,3 +148,62 @@ fn a_download_streams_into_its_writer_and_a_dead_link_is_not_found() {
     assert!(download(&base, path, &mut Vec::new(), 2, &stop).is_err());
     served.join().unwrap();
 }
+
+/// A server that takes one request and answers `head` (no blank line)
+/// and `start` of a longer body, then sends nothing more (a stalled
+/// line) until told to end; `head` empty: it never answers at all.
+fn stalled(head: &'static str, start: &'static [u8]) -> (String, std::sync::mpsc::Sender<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let (end, ended) = std::sync::mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        loop {
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            if line.trim().is_empty() {
+                break;
+            }
+        }
+        if !head.is_empty() {
+            let mut answer = format!("{head}\r\nContent-Length: 1000\r\n\r\n").into_bytes();
+            answer.extend_from_slice(start);
+            let _ = stream.write_all(&answer);
+            let _ = stream.flush();
+        }
+        // Held open, silent, until the test is done.
+        let _ = ended.recv_timeout(std::time::Duration::from_secs(30));
+    });
+    (base, end)
+}
+
+/// 1b's follow-up: a download whose line stalls (no answer, or a body
+/// that stops coming) breaks off soon after its stop flag is set, not
+/// at its timeout, and says it was unreachable; what came is kept.
+#[test]
+fn a_stalled_download_stops_when_told() {
+    use std::sync::Arc;
+    use std::time::Instant;
+
+    for (head, start) in [("HTTP/1.1 200 OK", &b"hello"[..]), ("", &b""[..])] {
+        let (base, end) = stalled(head, start);
+        let stop = Arc::new(AtomicBool::new(false));
+        let setter = Arc::clone(&stop);
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            setter.store(true, Ordering::Relaxed);
+        });
+        let began = Instant::now();
+        let mut into = Vec::new();
+        let failure = download(&base, "/v1/media/files/x?token=t", &mut into, 1000, &stop);
+        let took = began.elapsed();
+        assert!(failure.is_err(), "stopped: {failure:?}");
+        assert!(
+            took < std::time::Duration::from_secs(3),
+            "broke off at once, not at the timeout: {took:?}"
+        );
+        assert_eq!(into, start, "what came before the stall is written");
+        let _ = end.send(());
+    }
+}

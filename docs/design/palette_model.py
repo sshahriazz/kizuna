@@ -196,6 +196,9 @@ def checks():
     # the layer, §9.8) holds a title and a description only, never muted text.
     c += [(fg, "bg-pressed@bg-raised", TEXT) for fg in ("text-primary", "text-secondary", "text-muted")]
     c += [(fg, "bg-pressed@accent-subtle", TEXT) for fg in ("text-primary", "text-secondary")]
+    # A link pressed on a raised surface: a file card's name or Open (§9.6 "Attachments"), its
+    # accent-text on the card's pressed layer.
+    c += [("accent-text", "bg-pressed@bg-raised", TEXT)]
     # Buttons, icon buttons and links (§9.1, §10.3): a ghost or icon button pressed on the page
     # (text-primary), a link pressed on it (its accent behind bg-pressed); a soft button hovered
     # (bg-pressed where its bg-control was) and pressed (bg-hover over that), on the page and on

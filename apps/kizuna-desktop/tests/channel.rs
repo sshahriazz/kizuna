@@ -14,7 +14,7 @@ mod support;
 
 use std::collections::HashSet;
 
-use gpui::{Entity, Focusable as _, TestAppContext, VisualTestContext};
+use gpui::{Entity, TestAppContext, VisualTestContext};
 use kizuna_client_core::backend::body::{Builder, Line, Marks, Mention};
 use kizuna_client_core::backend::{Body, LinkCard, ReactionCount, ThreadSummary};
 use kizuna_desktop::app_view::AppView;
@@ -447,51 +447,4 @@ fn the_wheel_through_older_pages_never_draws_a_blank_row(cx: &mut TestAppContext
     );
     let top = list.read_with(cx, |l, _| l.rows_on_screen().first().copied());
     assert!(top.is_some(), "rows show");
-}
-
-#[gpui::test]
-fn the_way_to_the_first_unread_stops_when_the_reader_moves(cx: &mut TestAppContext) {
-    let (view, server, session, cx) = shell_window(cx);
-    // Older pages to load, and the first unread somewhere among them.
-    let mut page = long_history();
-    page.more_before = true;
-    answer_with(page, &server, &session, cx);
-    let screen = screen(&view, cx);
-    let list = screen.read_with(cx, |s, _| s.list().clone());
-    let seeking = |cx: &mut VisualTestContext| screen.read_with(cx, |s, _| s.is_seeking());
-    let seek = |cx: &mut VisualTestContext| {
-        screen.update(cx, |s, cx| s.first_unread(cx));
-        cx.run_until_parked();
-        assert!(seeking(cx), "on the way while older pages load");
-    };
-
-    // The keyboard.
-    seek(cx);
-    let focus = list.read_with(cx, |l, cx| l.focus_handle(cx));
-    cx.update(|window, cx| window.focus(&focus, cx));
-    cx.dispatch_action(kizuna_ui_kit::SelectPrev);
-    cx.run_until_parked();
-    assert!(!seeking(cx), "the keys stop it");
-
-    // The wheel.
-    seek(cx);
-    let middle = cx.update(|window, _| window.viewport_size()) / 2.0;
-    cx.simulate_event(gpui::ScrollEvent {
-        position: gpui::point(middle.width, middle.height),
-        delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.0), gpui::px(-120.0))),
-        ..Default::default()
-    });
-    cx.run_until_parked();
-    assert!(!seeking(cx), "the wheel stops it");
-
-    // Jump to present.
-    seek(cx);
-    list.update(cx, |l, cx| l.jump_to_latest(cx));
-    cx.run_until_parked();
-    assert!(!seeking(cx), "Jump to present stops it");
-
-    // Another channel.
-    seek(cx);
-    screen.update(cx, |s, cx| s.leave(cx));
-    assert!(!seeking(cx), "leaving the channel stops it");
 }

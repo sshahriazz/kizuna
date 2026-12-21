@@ -84,6 +84,9 @@ pub const JUMP_TO_FIRST_UNREAD: &str = "Jump to first unread";
 /// Jumping to a message (a search result, a reply's original) that couldn't be loaded
 /// (S15; not in docs/04 yet: the next copy pass).
 pub const JUMP_FAILED: &str = "Couldn't open that message.";
+/// Jumping to the first unread message whose page couldn't be loaded (G48; not in docs/04 yet:
+/// the next copy pass).
+pub const FIRST_UNREAD_FAILED: &str = "Couldn't load the first unread message.";
 /// A spoiler in a line read out or quoted: its words stay hidden.
 pub const SPOILER: &str = "(spoiler)";
 /// A time under a minute ago.
@@ -133,6 +136,17 @@ pub const EXCERPT_MAX: usize = 140;
 #[must_use]
 pub fn new_messages(n: usize) -> String {
     count(n, "new message", "new messages")
+}
+
+/// Said as a jump lands on the first unread message (G48): the divider's words, then the
+/// message as its row is heard ("New messages: Mateo, 10:42, Morning").
+#[must_use]
+pub fn first_unread_spoken(label: &str) -> String {
+    if label.is_empty() {
+        NEW_MESSAGES.to_owned()
+    } else {
+        format!("{NEW_MESSAGES}: {label}")
+    }
 }
 
 /// "1 reply", "1,204 replies".

@@ -1,6 +1,7 @@
 //! Roving focus (docs/04 §11.2): a composite widget is one Tab stop; arrows, Home and End move
 //! inside it, and typing jumps to a matching item.
 
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use gpui::{
@@ -168,31 +169,51 @@ impl RovingList {
     /// The items are now those known by `keys` (unique: a card's id), labelled `labels` (what
     /// type-ahead matches and focus is named by, which several items may share). An item whose
     /// key stays keeps its handle, as in [`RovingList::set_labels`].
+    ///
+    /// A new key where the old item's key is gone takes that item's handle: an item of a long
+    /// list known by its place until it is built (`"row:12"`), then by what it is, keeps its
+    /// focus as it is built or forgotten (the sidebar's rows, G146), so a list that registers
+    /// its items' handles once (GPUI's `ListState::splice_focusable`) needn't again.
     pub fn set_keyed(&mut self, keys: Vec<SharedString>, labels: Vec<SharedString>, cx: &mut App) {
         debug_assert_eq!(keys.len(), labels.len(), "a label for each key");
         let same_keys = keys.iter().eq(self.handles.iter().map(|(k, _)| k));
         if same_keys && labels == self.labels {
             return;
         }
-        let active = self
-            .handles
-            .get(self.roving.active())
-            .map(|(k, _)| k.clone());
-        let mut kept: Vec<(SharedString, FocusHandle)> = std::mem::take(&mut self.handles);
+        let active = self.handles.get(self.roving.active()).cloned();
+        let new: HashSet<&SharedString> = keys.iter().collect();
+        // The items whose keys stay, by key; the handles of those gone, by their place.
+        let old = std::mem::take(&mut self.handles);
+        let mut kept: HashMap<SharedString, FocusHandle> = HashMap::with_capacity(old.len());
+        let mut freed: Vec<Option<FocusHandle>> = Vec::with_capacity(old.len());
+        for (key, handle) in old {
+            if new.contains(&key) {
+                kept.insert(key, handle);
+                freed.push(None);
+            } else {
+                freed.push(Some(handle));
+            }
+        }
         self.handles = keys
             .iter()
             .zip(&labels)
-            .map(|(key, label)| {
-                let handle = match kept.iter().position(|(k, _)| k == key) {
-                    Some(i) => kept.swap_remove(i).1,
-                    None => cx.focus_handle(),
-                };
+            .enumerate()
+            .map(|(i, (key, label))| {
+                let handle = kept
+                    .remove(key)
+                    .or_else(|| freed.get_mut(i).and_then(Option::take))
+                    .unwrap_or_else(|| cx.focus_handle());
                 name_with(&handle, || format!("option:{label}"), cx);
                 (key.clone(), handle)
             })
             .collect();
+        // The active item stays active: by its key, or by its handle once another key took it.
         let index = active
-            .and_then(|active| keys.iter().position(|k| *k == active))
+            .and_then(|(key, handle)| {
+                keys.iter()
+                    .position(|k| *k == key)
+                    .or_else(|| self.handles.iter().position(|(_, h)| *h == handle))
+            })
             .unwrap_or(0);
         self.roving.set_len(keys.len());
         self.roving.select(index);
@@ -416,6 +437,35 @@ mod tests {
             // Moved first: still it, by its key, not its label.
             list.set_keyed(vec![key("b"), key("a")], same, cx);
             assert_eq!(list.active(), 0);
+            assert!(list.handle(0).is_focused(window));
+        });
+    }
+
+    #[gpui::test]
+    fn an_item_known_by_its_place_keeps_its_focus_as_it_is_built(cx: &mut gpui::TestAppContext) {
+        let key = |k: &'static str| SharedString::new_static(k);
+        let blank = || vec![key(""); 3];
+        let cx = cx.add_empty_window();
+        cx.update(|window, cx| {
+            let mut list = RovingList::new(Vec::new(), false, cx);
+            list.set_keyed(vec![key("a"), key("row:1"), key("row:2")], blank(), cx);
+            list.focus(1, window, cx);
+            let second = list.handle(1);
+
+            // Built: known by what it is now, the same handle, still focused.
+            list.set_keyed(vec![key("a"), key("general"), key("row:2")], blank(), cx);
+            assert_eq!(list.handle(1), second);
+            assert!(list.handle(1).is_focused(window));
+            assert_eq!(list.active(), 1);
+
+            // Forgotten again (scrolled far away): its place keeps the handle.
+            list.set_keyed(vec![key("a"), key("row:1"), key("row:2")], blank(), cx);
+            assert_eq!(list.handle(1), second);
+
+            // A key that stays keeps its own handle wherever it moves.
+            list.set_keyed(vec![key("a"), key("general"), key("row:2")], blank(), cx);
+            list.set_keyed(vec![key("general"), key("a"), key("row:2")], blank(), cx);
+            assert_eq!(list.handle(0), second);
             assert!(list.handle(0).is_focused(window));
         });
     }

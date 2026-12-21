@@ -10,11 +10,15 @@ use kizuna_session::WorkspaceId;
 
 use super::{Sidebar, channels, dms};
 
-/// The channel list's args for `workspace`, now.
-pub(super) fn args(workspace: WorkspaceId, cx: &Context<Sidebar>) -> ChannelListArgs {
+/// The channel list's args for `workspace`, now, its rows `window`.
+pub(super) fn args(
+    workspace: WorkspaceId,
+    window: RowWindow,
+    cx: &Context<Sidebar>,
+) -> ChannelListArgs {
     ChannelListArgs {
         workspace,
-        window: RowWindow::top(RowWindow::MAX_ROWS),
+        window,
         now: Clock::current(cx).minute(),
     }
 }

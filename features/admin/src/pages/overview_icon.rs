@@ -67,21 +67,17 @@ impl OverviewPage {
         let face = Person::workspace(&id, name, colour);
         let hue = face.hue();
         let side = AvatarSize::S64.of(&theme);
-        let shown = self.made.clone().filter(|_| model.has_picture);
+        let shown = self.icon_picture(model, cx);
         let label = w::icon_label(
             face.initials(true),
             hue.colour_name(&theme),
             shown.is_some(),
         );
         let preview = match &shown {
-            Some(path) => picture(
-                "overview-icon-preview",
-                &MediaSource::file(path.as_path()),
-                gpui::size(side, side),
-            )
-            .rounded(theme.radius.md)
-            .label(label)
-            .into_any_element(),
+            Some(source) => picture("overview-icon-preview", source, gpui::size(side, side))
+                .rounded(theme.radius.md)
+                .label(label)
+                .into_any_element(),
             None => monogram(&face)
                 .tile_size(TileSize::Avatar(AvatarSize::S64))
                 .label("overview-icon-preview", label)
@@ -157,6 +153,29 @@ impl OverviewPage {
             .into_any_element()
     }
 
+    /// The icon's picture: the square made on this device while it is the workspace's, else
+    /// the workspace's own as the server has it (set on another device: G70); `None` without
+    /// one. The initials show while it loads or if it can't be read (the kit's fallback).
+    fn icon_picture(
+        &mut self,
+        model: &OverviewModel,
+        cx: &mut Context<Self>,
+    ) -> Option<MediaSource> {
+        if !model.has_picture {
+            self.icons.keep([]);
+            return None;
+        }
+        // Made here: shown while it goes, and once in, while it is still the workspace's.
+        let mine =
+            self.setting_from.is_some() || (self.made_for.is_some() && self.made_for == model.icon);
+        if let Some(path) = self.made.as_ref().filter(|_| mine) {
+            return Some(MediaSource::file(path.as_path()));
+        }
+        let icon = model.icon?;
+        self.icons.keep([icon]);
+        self.icons.get(icon, &self.session, cx)
+    }
+
     /// "Picture set." once the workspace has the picture sent (not before); nothing to wait
     /// for once it failed.
     fn picture_landed(&mut self, model: &OverviewModel) {
@@ -166,6 +185,7 @@ impl OverviewPage {
         match &model.picture {
             PictureUpload::Idle if model.icon.is_some() && model.icon != before => {
                 self.setting_from = None;
+                self.made_for = model.icon;
                 self.said = Some(Said::Done(w::PICTURE_SET.into()));
             }
             PictureUpload::Failed { .. } | PictureUpload::NotUsed { .. } => {

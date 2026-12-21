@@ -305,6 +305,9 @@ pub struct Session {
     /// The download links, for the readers of files shown
     /// ([`Session::file_reader`]).
     links: Arc<pictures::LinkBook>,
+    /// How many times a view said it shows files (`MediaIntent::ShowFiles`): the redraw guard
+    /// counts them per frame ([`Session::files_shown_asks`]).
+    show_files: u64,
     /// Whose local database was last opened (or tried): wiped when the
     /// engine forgets them.
     local_person: Option<String>,
@@ -349,6 +352,7 @@ fn start(backend: Box<dyn Backend>, mode: Mode, host: Host, cx: &mut App) -> Ent
             exports: exports::Exports::default(),
             saves: saves::Saves::default(),
             links: Arc::default(),
+            show_files: 0,
             local_person: None,
             unkept: false,
             local_lost: false,
@@ -420,9 +424,20 @@ impl Session {
     /// Hands the engine `intent` now and polls: what it changed reaches
     /// views at once.
     pub fn handle(&mut self, intent: Intent, cx: &mut Context<Self>) -> Outcome {
+        if matches!(intent, Intent::Media(MediaIntent::ShowFiles { .. })) {
+            self.show_files = self.show_files.saturating_add(1);
+        }
         let outcome = self.engine.handle(intent, self.now(cx));
         self.pump(cx);
         outcome
+    }
+
+    /// How many times views have said they show files (`MediaIntent::ShowFiles`) since the
+    /// session began, asked for or not: nothing drawn again (a GIF playing) may say it again
+    /// (tests, the redraw guard).
+    #[must_use]
+    pub const fn files_shown_asks(&self) -> u64 {
+        self.show_files
     }
 
     /// Polls whenever the backend says it has news (a live connection).

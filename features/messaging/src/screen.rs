@@ -219,7 +219,7 @@ impl ChannelScreen {
             })
         };
         let bottom = cx.new(|cx| JumpPill::new(&list, cx));
-        let top = cx.new(JumpPill::first_unread);
+        let top = cx.new(|cx| JumpPill::first_unread(&list, cx));
         let typing = cx.new(|cx| TypingView::new(&session, channel, cx));
         let root = cx.focus_handle();
         let subscriptions = vec![
@@ -316,6 +316,12 @@ impl ChannelScreen {
         &self.list
     }
 
+    /// The pill at the top, "Jump to first unread" (tests).
+    #[must_use]
+    pub const fn first_unread_pill(&self) -> &Entity<JumpPill> {
+        &self.top
+    }
+
     /// What the screen last said of new messages (tests).
     #[must_use]
     pub fn announced(&self) -> SharedString {
@@ -342,7 +348,6 @@ impl ChannelScreen {
     /// The channel stops showing: its "New messages" divider may move again, and the way to
     /// the first unread stops. (A thread's replies never said they were viewed.)
     pub fn leave(&mut self, cx: &mut Context<Self>) {
-        self.seeking = false;
         self.stop_jumping(cx);
         if self.replies.is_some() {
             return;

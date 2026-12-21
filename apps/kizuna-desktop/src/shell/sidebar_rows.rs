@@ -30,7 +30,8 @@ const fn kind_of(glyph: Glyph) -> ChannelKind {
 /// The Direct messages section's name (the DM models' region).
 pub const DMS: &str = kizuna_client_view::dms::REGION;
 
-/// A shortcut to a place that isn't a channel (Inbox, Threads, Saved), with its count when
+/// A shortcut to a place that isn't a channel (Inbox, Threads, Saved, Browse channels), the
+/// tree's first items, with its count when
 /// there is one above zero (the Inbox's unread notifications, the followed threads with new
 /// replies).
 pub fn shortcut(
@@ -50,7 +51,10 @@ pub fn shortcut(
         Some(n) if n > 0 => item.count(n).unread(place == Place::Threads),
         _ => item,
     };
+    // A tree item at level 1, as in v1: the sidebar's rows are one virtual tree (G146).
     item.icon(glyph)
+        .role(RowRole::TreeItem)
+        .level(1)
         .selected(selected)
         .focusable(focus)
         .on_click(cx.listener(move |sidebar, _, _, cx| sidebar.open(place, cx)))

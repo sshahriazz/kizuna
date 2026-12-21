@@ -35,6 +35,7 @@
 mod clock;
 mod discover;
 mod discover_preview;
+mod icon_picture;
 mod nav;
 mod pages;
 mod screen;
@@ -44,6 +45,7 @@ use kizuna_ui_kit::Shortcut;
 
 pub use clock::{Clock, set_clock};
 pub use discover::{DiscoverEvent, DiscoverScreen};
+pub use icon_picture::{IconSources, icon_source};
 pub use kizuna_client_view::admin::Page;
 pub use screen::{AdminEvent, AdminScreen, Regions};
 

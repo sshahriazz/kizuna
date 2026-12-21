@@ -14,7 +14,9 @@
 //! ([`JumpPill::set_owner_offer`]: messages that came while the newest rows aren't loaded, which
 //! the list never sees). The top pill is the owner's: it says whether the first
 //! unread is above the screen ([`JumpPill::set_unread_above`]) and goes there on
-//! [`JumpPillEvent::FirstUnread`].
+//! [`JumpPillEvent::FirstUnread`]. Either pill pressed from the keyboard hands focus to its
+//! list first (the pill goes once it has done its work), so the list's keyboard place, where
+//! the owner lands, is what is heard next.
 //!
 //! Place it as a child of a `relative` container laid over the list.
 
@@ -137,11 +139,11 @@ impl JumpPill {
         }
     }
 
-    /// The top pill ("Jump to first unread"), hidden until the owner says the first unread is
-    /// above the screen.
-    pub fn first_unread(cx: &mut Context<Self>) -> Self {
+    /// The top pill ("Jump to first unread") over `list`, hidden until the owner says the first
+    /// unread is above the screen.
+    pub fn first_unread(list: &Entity<VirtualList>, cx: &mut Context<Self>) -> Self {
         Self {
-            list: None,
+            list: Some(list.downgrade()),
             top: true,
             offer: None,
             listed: None,
@@ -204,16 +206,16 @@ impl JumpPill {
         let Some(offer) = self.offer else {
             return;
         };
-        let had_focus = self.focus.is_focused(window);
-        match (offer, self.list.as_ref().and_then(WeakEntity::upgrade)) {
+        let list = self.list.as_ref().and_then(WeakEntity::upgrade);
+        if let Some(list) = &list
+            && self.focus.is_focused(window)
+        {
+            let handle = list.read(cx).focus_handle(cx);
+            window.focus(&handle, cx);
+        }
+        match (offer, list) {
             (Offer::FirstUnread, _) => cx.emit(JumpPillEvent::FirstUnread),
-            (_, Some(list)) => {
-                if had_focus {
-                    let handle = list.read(cx).focus_handle(cx);
-                    window.focus(&handle, cx);
-                }
-                list.update(cx, |list, cx| list.jump_to_latest(cx));
-            }
+            (_, Some(list)) => list.update(cx, |list, cx| list.jump_to_latest(cx)),
             (_, None) => {}
         }
     }
