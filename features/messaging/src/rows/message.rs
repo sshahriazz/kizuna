@@ -166,6 +166,11 @@ pub fn message(
         _ => el.child(tombstone(Icon::Trash, words::DELETED)),
     };
 
+    // attachments (batch 1b)
+    if let Some(files) = super::attachments(m, acts, window, cx) {
+        el = el.child(files);
+    }
+
     for (i, card) in m.cards.iter().enumerate() {
         el = el.child(
             link_card(

@@ -4,6 +4,8 @@
 //! ([`RowCache`]) and drawn from that, in a cached view of its own ([`RowViews`]) that keeps its
 //! motion (`motion`).
 
+// attachments (batch 1b)
+mod attachments;
 mod body;
 mod cache;
 mod message;
@@ -124,6 +126,18 @@ pub fn meta(prepared: &Prepared, cx: &App) -> (SharedString, Pixels) {
         }
         Prepared::System(system) => (system.label.clone(), Pixels::ZERO),
     }
+}
+
+// attachments (batch 1b): the one slot a message row gives its files, between the body and the
+// link cards (docs/04 §9.6 "After the body"). Batch 1b draws them in `rows/attachments.rs`.
+/// Message `m`'s attachments, if it has any to draw.
+pub fn attachments(
+    m: &cache::PreparedMessage,
+    acts: &Acts,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<AnyElement> {
+    attachments::draw(m, acts, window, cx)
 }
 
 /// The row `prepared`, drawn (a message with its `motion` this frame).
