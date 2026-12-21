@@ -54,21 +54,21 @@ impl Engine {
         match status {
             Status::Offline => {
                 self.was_down = true;
-                self.announce(
+                self.announce_connection(
                     "You're offline. Messages you send wait and go out when you're back.",
                     false,
                 );
             }
             Status::Failed => {
                 self.was_down = true;
-                self.announce(
+                self.announce_connection(
                     "Can't connect to the server. Messages you send wait and go out once it's back. Choose Retry to try again.",
                     false,
                 );
             }
             Status::Reconnecting { attempt: 1, .. } => {
                 self.was_down = true;
-                self.announce("Lost the connection to the server. Reconnecting…", false);
+                self.announce_connection("Lost the connection to the server. Reconnecting…", false);
             }
             Status::Connected { .. } if self.was_down => {
                 self.was_down = false;
@@ -84,7 +84,7 @@ impl Engine {
                     1 => "Connected again. Sending 1 waiting message.".to_owned(),
                     n => format!("Connected again. Sending {n} waiting messages."),
                 };
-                self.announce(text, false);
+                self.announce_connection(text, false);
             }
             // Asleep is quiet: nobody is there, and waking reconnects.
             Status::Connecting
@@ -353,7 +353,7 @@ impl Engine {
         if announce {
             let secs = crate::seconds(retry_after);
             let unit = if secs == 1 { "second" } else { "seconds" };
-            self.announce(
+            self.announce_connection(
                 format!("Slow down. You can send again in {secs} {unit}."),
                 true,
             );

@@ -163,8 +163,9 @@ pub mod messages {
 /// contract's words for breaking them (Settings → Profile checks them as you type).
 pub mod profiles {
     pub use kizuna_contract_identity::profiles::{
-        BAD_TIMEZONE, DISPLAY_NAME_MAX, NAME_EMPTY, NAME_TOO_LONG, PROFILES_MAX, PRONOUNS_MAX,
-        PRONOUNS_TOO_LONG, TIMEZONE_MAX, TITLE_MAX, TITLE_TOO_LONG, TOO_MANY_PROFILES,
+        BAD_TIMEZONE, DISPLAY_NAME_MAX, NAME_EMPTY, NAME_TOO_LONG, PICTURE_COLOURS, PROFILES_MAX,
+        PRONOUNS_MAX, PRONOUNS_TOO_LONG, TIMEZONE_MAX, TITLE_MAX, TITLE_TOO_LONG,
+        TOO_MANY_PROFILES, timezone_ok,
     };
 }
 

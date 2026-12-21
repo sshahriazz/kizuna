@@ -19,6 +19,8 @@ use kizuna_ui_kit::focus;
 use crate::support::world::{id, shell};
 use crate::support::{NOW_MS, TestServer, activate, find, poke, snapshot};
 
+pub mod profile;
+
 pub const HOUR: i64 = 3_600_000;
 pub const DAY: i64 = 24 * HOUR;
 

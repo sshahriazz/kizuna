@@ -410,6 +410,17 @@ impl Engine {
         self.effects.push(Effect::Announce {
             text: text.into(),
             urgent,
+            connection: false,
+        });
+    }
+
+    /// Screen readers hear `text`, about the connection (see
+    /// [`Effect::Announce`]).
+    fn announce_connection(&mut self, text: impl Into<String>, urgent: bool) {
+        self.effects.push(Effect::Announce {
+            text: text.into(),
+            urgent,
+            connection: true,
         });
     }
 }

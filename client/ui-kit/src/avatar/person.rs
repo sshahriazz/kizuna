@@ -138,6 +138,22 @@ impl Hue {
         }
     }
 
+    /// How many colours a person may choose for their initials today: the six people slots
+    /// (the contract allows 16; the palette grows with G39).
+    pub const PERSON_COLOURS: u32 = 6;
+
+    /// A person's chosen picture colour `colour` (`0..`[`Self::PERSON_COLOURS`]: the people
+    /// slots in order), or `None` past today's palette.
+    #[must_use]
+    pub const fn person_colour(colour: u32) -> Option<Self> {
+        match colour {
+            // `as u8` can't truncate below 6.
+            #[allow(clippy::cast_possible_truncation)]
+            0..6 => Some(Self::Slot(colour as u8)),
+            _ => None,
+        }
+    }
+
     /// A workspace's hue: its chosen icon colour, or the one its ID picks when none is chosen
     /// (or one past the palette).
     #[must_use]
@@ -189,6 +205,16 @@ impl Person {
     #[must_use]
     pub fn picture(mut self, picture: MediaSource) -> Self {
         self.picture = Some(picture);
+        self
+    }
+
+    /// In their chosen picture colour (`colour`, see [`Hue::person_colour`]); `None`, or one
+    /// past today's palette, keeps the hue they have.
+    #[must_use]
+    pub fn coloured(mut self, colour: Option<u32>) -> Self {
+        if let Some(hue) = colour.and_then(Hue::person_colour) {
+            self.hue = hue;
+        }
         self
     }
 
@@ -329,6 +355,18 @@ mod tests {
         assert_eq!(acme.hue(), Hue::Neutral);
         assert_eq!(acme.hue().ink(&theme), theme.colors.text_secondary);
         assert_eq!(Hue::You.ink(&theme), theme.colors.text_on_avatar);
+        // A person's chosen colour: the people slots in order; past them, their own hue.
+        assert_eq!(Hue::person_colour(0), Some(Hue::Slot(0)));
+        assert_eq!(Hue::person_colour(Hue::PERSON_COLOURS), None);
+        assert_eq!(
+            Person::new("p", "Ada").you().coloured(Some(2)).hue(),
+            Hue::Slot(2)
+        );
+        assert_eq!(
+            Person::new("p", "Ada").you().coloured(Some(9)).hue(),
+            Hue::You
+        );
+        assert_eq!(Person::new("p", "Ada").you().coloured(None).hue(), Hue::You);
     }
 
     #[test]

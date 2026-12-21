@@ -105,7 +105,11 @@ impl Session {
     fn run(&mut self, effect: Effect, cx: &mut Context<Self>) {
         let (vault, base) = (self.host.vault.clone(), self.host.base_url.clone());
         match effect {
-            Effect::Announce { text, urgent } => self.announce(text, urgent, cx),
+            Effect::Announce {
+                text,
+                urgent,
+                connection,
+            } => self.say(text.into(), urgent, connection, cx),
             Effect::KeepSession { account } => {
                 if let (Some(vault), Some(base)) = (vault, base) {
                     vault.set_device(&base, &account.device_id);
@@ -177,11 +181,21 @@ impl Session {
         urgent: bool,
         cx: &mut Context<Self>,
     ) {
-        let serial = self.announcement.as_ref().map_or(1, |a| a.serial + 1);
-        self.announcement = Some(Announcement {
-            text: text.into(),
+        self.say(text.into(), urgent, false, cx);
+    }
+
+    /// Keeps `text` as the newest announcement (the oldest goes past
+    /// [`crate::ANNOUNCEMENTS_KEPT`]).
+    fn say(&mut self, text: SharedString, urgent: bool, connection: bool, cx: &mut Context<Self>) {
+        let serial = self.announcements.back().map_or(1, |a| a.serial + 1);
+        if self.announcements.len() == crate::ANNOUNCEMENTS_KEPT {
+            self.announcements.pop_front();
+        }
+        self.announcements.push_back(Announcement {
+            text,
             urgent,
             serial,
+            connection,
         });
         cx.notify();
     }

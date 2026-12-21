@@ -38,6 +38,15 @@ fn announcements_count(cx: &mut TestAppContext) {
         .read_with(cx, |s, _| s.announcement().cloned())
         .unwrap();
     assert_eq!((a.serial, a.urgent), (2, true));
+    // Both kept, so a live region drawn after them says each; only a few are kept.
+    for n in 0..crate::ANNOUNCEMENTS_KEPT {
+        session.update(cx, |s, cx| s.announce(format!("Said {n}."), false, cx));
+    }
+    let kept: Vec<u64> =
+        session.read_with(cx, |s, _| s.announcements().map(|a| a.serial).collect());
+    assert_eq!(kept.len(), crate::ANNOUNCEMENTS_KEPT);
+    assert_eq!(kept.first(), Some(&3));
+    assert!(kept.windows(2).all(|w| w[0] + 1 == w[1]));
 }
 
 /// Refused for going too fast: views hear the countdown start, its watch

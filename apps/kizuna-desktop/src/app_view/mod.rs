@@ -287,6 +287,10 @@ impl AppView {
     }
 
     fn show(&mut self, stage: Stage, events: Option<Subscription>, cx: &mut Context<Self>) {
+        // The main view's status bar says how the connection is; the announcer doesn't too.
+        let status_bar = matches!(stage, Stage::Main(_));
+        self.announcer
+            .update(cx, |a, _| a.set_status_bar(status_bar));
         self.stage = stage;
         self._stage = events;
         self.entrance = Presence::new();

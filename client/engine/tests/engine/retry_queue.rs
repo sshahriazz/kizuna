@@ -250,6 +250,7 @@ fn sends_waiting_their_turn_are_counted_when_back_online() {
     assert!(update.effects.contains(&Effect::Announce {
         text: "Connected again. Sending 1 waiting message.".into(),
         urgent: false,
+        connection: true,
     }));
 }
 

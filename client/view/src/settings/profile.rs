@@ -1,7 +1,7 @@
 //! Settings → Profile (the sample's `settings.profile`; catalog `identity.update_profile`,
 //! 11.5's pictures): how others see you. Your picture, display name, username (fixed: it is
-//! how people mention you and how you sign in), pronouns, title and time zone; Save keeps the
-//! changed fields at once ("Saved" until the next edit).
+//! how people mention you and how you sign in), pronouns, title, time zone and your initials'
+//! colour; Save keeps the changed fields at once ("Saved" until the next edit).
 //!
 //! - **Topics:** [`Topic::People`] (your profile), [`Topic::Uploads`] (a new picture on its
 //!   way), [`Topic::Connection`] (who you are).
@@ -13,7 +13,7 @@ use kizuna_client_core::backend::profiles::{
     DISPLAY_NAME_MAX, NAME_EMPTY, NAME_TOO_LONG, PRONOUNS_MAX, PRONOUNS_TOO_LONG, TITLE_MAX,
     TITLE_TOO_LONG,
 };
-use kizuna_client_core::backend::{PersonId, ProfilePatch};
+use kizuna_client_core::backend::{AttachmentId, PersonId, ProfilePatch};
 use kizuna_client_engine::{Engine, Topic};
 use kizuna_client_store::{UploadId, UploadState};
 
@@ -26,6 +26,9 @@ pub enum PictureUpload {
     Going { permille: u16 },
     /// Given up on: why, in the server's words; Retry begins it again.
     Failed { upload: UploadId, why: String },
+    /// Uploaded, but your profile wouldn't take it: why, in the server's words; Try again puts
+    /// it to use again (`MediaIntent::UsePictureAgain`).
+    NotUsed { why: String },
 }
 
 /// Your profile as the page shows it.
@@ -41,8 +44,11 @@ pub struct ProfileModel {
     pub title: String,
     /// The IANA name; empty: not set.
     pub timezone: String,
-    /// You have an uploaded picture (else your initials show).
-    pub has_picture: bool,
+    /// Your uploaded picture, read like a file (else your initials show).
+    pub avatar: Option<AttachmentId>,
+    /// Your initials' colour, `0..`[`PICTURE_COLOURS`](kizuna_client_core::backend::profiles::PICTURE_COLOURS);
+    /// `None`: the app's.
+    pub picture_colour: Option<u32>,
     pub upload: Option<PictureUpload>,
 }
 
@@ -58,16 +64,22 @@ impl ViewModel for ProfileModel {
         let upload = engine
             .uploads()
             .picture(PictureFor::Avatar)
-            .and_then(|u| match &u.state {
-                UploadState::Failed(why) => Some(PictureUpload::Failed {
+            .map(|u| match &u.state {
+                UploadState::Failed(why) => PictureUpload::Failed {
                     upload: u.id,
                     why: why.clone(),
-                }),
-                UploadState::Sending { sent, .. } => Some(PictureUpload::Going {
+                },
+                UploadState::Sending { sent, .. } => PictureUpload::Going {
                     permille: permille(*sent, u.size_bytes),
-                }),
-                UploadState::Ready(_) => None,
-                _ => Some(PictureUpload::Going { permille: 0 }),
+                },
+                UploadState::Ready(_) => PictureUpload::Going { permille: 1000 },
+                _ => PictureUpload::Going { permille: 0 },
+            })
+            .or_else(|| {
+                engine
+                    .uploads()
+                    .unused(PictureFor::Avatar)
+                    .map(|u| PictureUpload::NotUsed { why: u.why.clone() })
             });
         let Some(p) = me.and_then(|me| engine.people().get(me)) else {
             return Self {
@@ -84,7 +96,8 @@ impl ViewModel for ProfileModel {
             pronouns: p.pronouns.clone(),
             title: p.title.clone(),
             timezone: p.timezone.clone(),
-            has_picture: p.avatar.is_some(),
+            avatar: p.avatar,
+            picture_colour: p.picture_colour,
             upload,
         }
     }
@@ -105,6 +118,8 @@ pub struct Draft {
     pub pronouns: String,
     pub title: String,
     pub timezone: String,
+    /// The initials' colour chosen (`None`: the app's).
+    pub colour: Option<u32>,
 }
 
 /// What is wrong with each field, in the contract's words.
@@ -160,10 +175,18 @@ pub fn changes(now: &ProfileModel, draft: &Draft) -> Result<Option<ProfilePatch>
     let pronouns = changed(&draft.pronouns, &now.pronouns);
     let title = changed(&draft.title, &now.title);
     let zone = changed(&draft.timezone, &now.timezone);
-    if name.is_none() && pronouns.is_none() && title.is_none() && zone.is_none() {
+    let colour = (draft.colour != now.picture_colour).then_some(draft.colour);
+    let same = name.is_none() && pronouns.is_none() && title.is_none() && zone.is_none();
+    if same && colour.is_none() {
         return Ok(None);
     }
-    Ok(Some(ProfilePatch::about(name, pronouns, title, zone)))
+    let mut patch = ProfilePatch::about(name, pronouns, title, zone);
+    match colour {
+        Some(Some(c)) => patch.0.picture_colour = Some(c),
+        Some(None) => patch.0.clear_picture_colour = true,
+        None => {}
+    }
+    Ok(Some(patch))
 }
 
 /// The draft of what the profile says now.
@@ -174,6 +197,7 @@ pub fn draft_of(model: &ProfileModel) -> Draft {
         pronouns: model.pronouns.clone(),
         title: model.title.clone(),
         timezone: model.timezone.clone(),
+        colour: model.picture_colour,
     }
 }
 
@@ -192,6 +216,7 @@ mod tests {
             pronouns: pronouns.into(),
             title: title.into(),
             timezone: zone.into(),
+            colour: None,
         }
     }
 
@@ -216,7 +241,7 @@ mod tests {
             ("ada", "Ada Okafor", "she/her")
         );
         assert_eq!(m.timezone, "Africa/Lagos");
-        assert!(!m.has_picture && m.upload.is_none());
+        assert!(m.avatar.is_none() && m.upload.is_none());
         assert_eq!(draft_of(m).timezone, "Africa/Lagos");
     }
 
@@ -265,6 +290,26 @@ mod tests {
         assert_eq!(patch.0.timezone.as_deref(), Some(""), "cleared");
         assert_eq!(patch.check(), Ok(()));
         assert!(changes(&now, &draft("", "", "", "")).is_err());
+
+        // The initials' colour: chosen, then back to the app's.
+        let mut teal = draft_of(&now);
+        teal.colour = Some(3);
+        let patch = changes(&now, &teal).unwrap().unwrap();
+        assert_eq!(
+            (patch.0.picture_colour, patch.0.clear_picture_colour),
+            (Some(3), false)
+        );
+        assert_eq!(patch.0.display_name, None);
+        let coloured = ProfileModel {
+            picture_colour: Some(3),
+            ..now.clone()
+        };
+        let patch = changes(&coloured, &draft_of(&now)).unwrap().unwrap();
+        assert_eq!(
+            (patch.0.picture_colour, patch.0.clear_picture_colour),
+            (None, true)
+        );
+        assert_eq!(patch.check(), Ok(()));
     }
 
     #[test]

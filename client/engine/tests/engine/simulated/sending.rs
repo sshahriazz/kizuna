@@ -182,7 +182,8 @@ fn refused_sends_say_why() {
         h.effects,
         [Effect::Announce {
             text: NOT_SENT.into(),
-            urgent: false
+            urgent: false,
+            connection: false
         }],
         "politely, once"
     );

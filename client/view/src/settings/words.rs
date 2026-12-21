@@ -40,13 +40,23 @@ pub const ABOUT_INTRO: &str = "This build, and the work it stands on.";
 
 /// Profile (the sample's `settings.profile`).
 pub const PICTURE: &str = "Picture";
-pub const PICTURE_ABOUT: &str = "Shown next to your messages and in the member list.";
+pub const PICTURE_ABOUT: &str = "Your picture, or your initials on a colour you choose.";
 pub const UPLOAD_PICTURE: &str = "Upload picture";
 pub const CHANGE_PICTURE: &str = "Change picture";
 pub const REMOVE_PICTURE: &str = "Remove picture";
-/// Under the picture: what it is now.
-pub const PICTURE_INITIALS: &str = "Your initials, on your colour.";
+/// Under the picture: what it is now (v1's "Your initials on teal").
+#[must_use]
+pub fn initials_on(colour: &str) -> String {
+    format!("Your initials on {}.", colour.to_lowercase())
+}
 pub const PICTURE_SET: &str = "Your picture.";
+/// The initials' colour (a select).
+pub const COLOUR: &str = "Colour";
+/// The colour the app picks ("Default (tea-green)").
+#[must_use]
+pub fn default_colour(colour: &str) -> String {
+    format!("Default ({})", colour.to_lowercase())
+}
 pub const PICTURE_HINT: &str =
     "A PNG, JPEG or WebP. It's made square and small on this device before it goes.";
 pub const PICTURE_UPLOADING: &str = "Uploading your picture…";
@@ -56,6 +66,10 @@ pub const PICTURE_TOO_SMALL: &str =
     "This picture is too small. Choose one at least 32 pixels across.";
 pub const PICTURE_NOT_MADE: &str = "The picture couldn't be prepared on this device.";
 pub const PICTURE_SAVED: &str = "Picture saved.";
+/// The upload failed (with the server's words after).
+pub const PICTURE_FAILED: &str = "The picture didn't upload.";
+/// Uploaded, but your profile wouldn't take it (with the server's words after).
+pub const PICTURE_NOT_USED: &str = "The picture uploaded but couldn't be put on your profile.";
 pub const PICTURE_REMOVED: &str = "Picture removed.";
 pub const RETRY: &str = "Try again";
 pub const ABOUT_YOU: &str = "About you";

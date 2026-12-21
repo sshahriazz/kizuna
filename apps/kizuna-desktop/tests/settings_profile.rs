@@ -1,8 +1,9 @@
-//! Settings → Profile (G25), headless: the page asks for your profile again on open, fills its fields, matches its snapshot, and Save sends only what changed; "Saved"
-//! shows once the server keeps it. An empty name is refused beside the field before anything
-//! goes; a change the server refuses says why beside Save. The time zone is chosen from the
-//! select. A chosen picture is made on this device and uploaded (a bar says how far); Remove
-//! picture clears it and is heard (the app's live region).
+//! Settings → Profile (G25), headless: the page asks for your profile again on open, fills its
+//! fields, matches its snapshot, and Save sends only what changed; "Saved" shows once the server
+//! keeps it. An empty name is refused beside the field before anything goes; a change the server
+//! refuses says why beside Save. The time zone and the initials' colour are chosen from selects.
+//! Edits made while a Save is on its way, or while a newer profile arrives, are kept. The
+//! picture's tests are in `settings_profile_picture`.
 
 #![allow(clippy::unwrap_used)]
 
@@ -10,57 +11,64 @@ mod settings_support;
 mod support;
 
 use gpui::{TestAppContext, VisualTestContext};
+use kizuna_client_core::backend::ProfilePatch;
 use kizuna_client_core::backend::profiles::NAME_EMPTY;
-use kizuna_client_core::backend::{MediaCommand, Profile, ProfilePatch};
 use kizuna_client_view::settings::{words, zones};
-use kizuna_feature_settings::Page;
-use kizuna_session::{
-    ApiError, BackendError, Command, ErrorCode, Event, IdentityCommand, IdentityReply, Reply,
-};
-use settings_support::{answer, labelled, me, open_at, page_outline, press, tab_to};
+use kizuna_session::{ApiError, BackendError, ErrorCode, Event, IdentityReply, Push};
+use settings_support::profile::{ada, open_profile, patch_sent, retype, update};
+use settings_support::{answer, labelled, page_outline, press, tab_to};
 use support::world::shell_window;
 use support::{NOW_MS, TestServer, activate, baseline, find, snapshot};
 
-fn ada() -> Profile {
-    let mut ada = Profile::new(me(), "ada", "Ada Lovelace");
-    ada.pronouns = "she/her".into();
-    ada.title = "Analyst".into();
-    ada
+/// The select whose name starts with `label` ("Time zone: …"), its name now.
+fn select_named(label: &str, cx: &mut VisualTestContext) -> String {
+    let tree = snapshot(cx);
+    let prefix = format!("{label}: ");
+    find(&tree, "ComboBox", |l| l.starts_with(&prefix))
+        .and_then(|n| n.label.clone())
+        .unwrap_or_else(|| panic!("no select {label:?}:\n{}", tree.root.outline()))
 }
 
-fn fetch_me(c: &Command) -> bool {
-    matches!(c, Command::Identity(IdentityCommand::FetchProfiles { ids }) if ids == &[me()])
-}
-
-fn update(c: &Command) -> bool {
-    matches!(c, Command::Identity(IdentityCommand::UpdateProfile(_)))
-}
-
-/// The profile update last sent.
-fn patch_sent(server: &TestServer) -> Option<ProfilePatch> {
-    match server.command(server.sent(update)?) {
-        Some(Command::Identity(IdentityCommand::UpdateProfile(patch))) => Some(patch),
-        _ => None,
-    }
-}
-
-/// Replaces what the field named `name` holds with `text`.
-fn retype(name: &str, text: &str, cx: &mut VisualTestContext) {
-    tab_to("TextInput", name, cx);
-    cx.simulate_keystrokes("secondary-a backspace");
-    if !text.is_empty() {
-        cx.simulate_input(text);
-    }
+/// Opens the select named from `label` and chooses with `keys` (End, then ↑ …) and Enter.
+fn choose(label: &str, keys: &str, cx: &mut VisualTestContext) {
+    let name = select_named(label, cx);
+    tab_to("ComboBox", &name, cx);
+    cx.simulate_keystrokes(keys);
     cx.run_until_parked();
+    activate(cx, "enter");
+}
+
+/// The time zones the select lists (name, label), as the page lists them with nothing chosen.
+fn zone_list() -> Vec<(String, String)> {
+    let device = kizuna_desktop::calendar::device_zone_name();
+    zones::options("", &device, |n| {
+        kizuna_desktop::calendar::offset_in(n, NOW_MS)
+    })
+    .into_iter()
+    .map(|z| (z.name, z.label))
+    .collect()
+}
+
+/// The server keeps the last profile update as `kept`.
+fn keep(
+    server: &TestServer,
+    session: &gpui::Entity<kizuna_session::Session>,
+    kept: kizuna_client_core::backend::Profile,
+    cx: &mut VisualTestContext,
+) {
+    answer(
+        server,
+        session,
+        update,
+        IdentityReply::Profile(kept).into(),
+        cx,
+    );
 }
 
 #[gpui::test]
 fn the_profile_fills_and_saves_only_what_changed(cx: &mut TestAppContext) {
     let (view, server, session, cx) = shell_window(cx);
-    cx.simulate_resize(gpui::size(gpui::px(1600.0), gpui::px(1200.0)));
-    open_at(&view, Page::Profile, cx);
-    let reply = Reply::Identity(IdentityReply::Profiles(vec![ada()]));
-    answer(&server, &session, fetch_me, reply, cx);
+    open_profile(&view, &server, &session, ada(), cx);
 
     let tree = snapshot(cx);
     let outline = tree.root.outline();
@@ -107,23 +115,14 @@ fn the_profile_fills_and_saves_only_what_changed(cx: &mut TestAppContext) {
     );
     let mut kept = ada();
     kept.display_name = "Ada King".into();
-    answer(
-        &server,
-        &session,
-        update,
-        IdentityReply::Profile(kept).into(),
-        cx,
-    );
+    keep(&server, &session, kept, cx);
     assert!(labelled(&snapshot(cx), |l| l == words::SAVED));
 }
 
 #[gpui::test]
 fn an_empty_name_and_a_refusal_are_said_beside_them(cx: &mut TestAppContext) {
     let (view, server, session, cx) = shell_window(cx);
-    cx.simulate_resize(gpui::size(gpui::px(1600.0), gpui::px(1200.0)));
-    open_at(&view, Page::Profile, cx);
-    let reply = Reply::Identity(IdentityReply::Profiles(vec![ada()]));
-    answer(&server, &session, fetch_me, reply, cx);
+    open_profile(&view, &server, &session, ada(), cx);
 
     retype(words::DISPLAY_NAME, "", cx);
     press(words::SAVE, cx);
@@ -154,21 +153,14 @@ fn an_empty_name_and_a_refusal_are_said_beside_them(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_time_zone_is_chosen_from_the_list(cx: &mut TestAppContext) {
     let (view, server, session, cx) = shell_window(cx);
-    cx.simulate_resize(gpui::size(gpui::px(1600.0), gpui::px(1200.0)));
-    open_at(&view, Page::Profile, cx);
-    let reply = Reply::Identity(IdentityReply::Profiles(vec![ada()]));
-    answer(&server, &session, fetch_me, reply, cx);
+    open_profile(&view, &server, &session, ada(), cx);
 
-    let name = format!("{}: {}", words::TIME_ZONE, words::ZONE_NOT_SET);
-    tab_to("ComboBox", &name, cx);
-    cx.simulate_keystrokes("end");
-    cx.run_until_parked();
-    activate(cx, "enter");
-    let device = kizuna_desktop::calendar::device_zone_name();
-    let options = zones::options("", &device, |n| {
-        kizuna_desktop::calendar::offset_in(n, NOW_MS)
-    });
-    let last = options.last().unwrap().name.clone();
+    assert_eq!(
+        select_named(words::TIME_ZONE, cx),
+        format!("{}: {}", words::TIME_ZONE, words::ZONE_NOT_SET)
+    );
+    choose(words::TIME_ZONE, "end", cx);
+    let last = zone_list().last().unwrap().0.clone();
     press(words::SAVE, cx);
     assert_eq!(
         patch_sent(&server),
@@ -177,73 +169,138 @@ fn the_time_zone_is_chosen_from_the_list(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_picture_is_made_here_and_uploaded_then_removed(cx: &mut TestAppContext) {
+fn the_initials_colour_is_chosen_and_saved(cx: &mut TestAppContext) {
     let (view, server, session, cx) = shell_window(cx);
-    cx.simulate_resize(gpui::size(gpui::px(1600.0), gpui::px(1200.0)));
-    open_at(&view, Page::Profile, cx);
-    let reply = Reply::Identity(IdentityReply::Profiles(vec![ada()]));
-    answer(&server, &session, fetch_me, reply, cx);
+    open_profile(&view, &server, &session, ada(), cx);
+    let initials = |cx: &mut VisualTestContext| {
+        let tree = snapshot(cx);
+        tree.root
+            .walk()
+            .into_iter()
+            .find_map(|(_, n)| {
+                n.label
+                    .clone()
+                    .filter(|l| l.starts_with("Your initials on "))
+            })
+            .unwrap_or_else(|| panic!("no initials line:\n{}", tree.root.outline()))
+    };
+    let before = initials(cx);
+    assert!(
+        select_named(words::COLOUR, cx).starts_with(&format!("{}: Default (", words::COLOUR)),
+        "the app's colour until one is chosen"
+    );
 
-    let chosen = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../deploy/desktop/icons/dev/linux-128.png");
-    assert!(
-        chosen.exists(),
-        "the test picture is at {}",
-        chosen.display()
+    // The last colour: the avatar and the line under it follow at once; Save sends it.
+    choose(words::COLOUR, "end", cx);
+    let after = initials(cx);
+    assert_ne!(before, after, "the line names the colour chosen");
+    press(words::SAVE, cx);
+    let patch = patch_sent(&server).expect("the colour went");
+    assert_eq!(
+        (patch.0.picture_colour, patch.0.clear_picture_colour),
+        (Some(5), false)
     );
-    press(words::UPLOAD_PICTURE, cx);
-    cx.simulate_path_prompt_response(|_| Some(vec![chosen.clone()]));
-    cx.run_until_parked();
-    assert!(
-        server
-            .sent(|c| matches!(c, Command::Media(MediaCommand::BeginPicture(_))))
-            .is_some(),
-        "the picture's upload began"
-    );
-    let tree = snapshot(cx);
-    let outline = tree.root.outline();
-    assert!(
-        labelled(&tree, |l| l == words::PICTURE_UPLOADING),
-        "{outline}"
-    );
-    assert!(
-        find(&tree, "Button", |l| l == words::REMOVE_PICTURE).is_some(),
-        "{outline}"
+    let mut kept = ada();
+    kept.picture_colour = Some(5);
+    keep(&server, &session, kept, cx);
+    assert!(labelled(&snapshot(cx), |l| l == words::SAVED));
+    assert_eq!(initials(cx), after);
+
+    // Back to the app's own: the colour is cleared.
+    choose(words::COLOUR, "home", cx);
+    assert_eq!(initials(cx), before);
+    press(words::SAVE, cx);
+    let patch = patch_sent(&server).expect("the clear went");
+    assert_eq!(
+        (patch.0.picture_colour, patch.0.clear_picture_colour),
+        (None, true)
     );
 }
 
 #[gpui::test]
-fn remove_picture_clears_it_and_is_heard(cx: &mut TestAppContext) {
+fn a_field_edited_while_save_is_on_its_way_is_kept(cx: &mut TestAppContext) {
     let (view, server, session, cx) = shell_window(cx);
-    cx.simulate_resize(gpui::size(gpui::px(1600.0), gpui::px(1200.0)));
-    open_at(&view, Page::Profile, cx);
-    let mut with = ada();
-    with.avatar = Some(support::world::id("avatar"));
-    let reply = Reply::Identity(IdentityReply::Profiles(vec![with]));
-    answer(&server, &session, fetch_me, reply, cx);
-    assert!(labelled(&snapshot(cx), |l| l == words::PICTURE_SET));
+    open_profile(&view, &server, &session, ada(), cx);
 
-    press(words::REMOVE_PICTURE, cx);
-    assert_eq!(patch_sent(&server), Some(ProfilePatch::picture(None)));
-    answer(
-        &server,
-        &session,
-        update,
-        IdentityReply::Profile(ada()).into(),
-        cx,
-    );
+    retype(words::DISPLAY_NAME, "Ada King", cx);
+    press(words::SAVE, cx);
+    retype(words::PRONOUNS, "they/them", cx);
+    let mut kept = ada();
+    kept.display_name = "Ada King".into();
+    keep(&server, &session, kept, cx);
     let tree = snapshot(cx);
-    let outline = tree.root.outline();
     assert!(
-        find(&tree, "Status", |l| l == words::PICTURE_REMOVED).is_some(),
-        "{outline}"
+        !labelled(&tree, |l| l == words::SAVED),
+        "the pronouns aren't saved yet:\n{}",
+        tree.root.outline()
     );
-    assert!(
-        labelled(&tree, |l| l == words::PICTURE_INITIALS),
-        "{outline}"
+
+    // The pronouns typed meanwhile are still there: Save sends them, and only them.
+    press(words::SAVE, cx);
+    assert_eq!(
+        patch_sent(&server),
+        Some(ProfilePatch::about(
+            None,
+            Some("they/them".into()),
+            None,
+            None
+        ))
     );
+}
+
+#[gpui::test]
+fn a_zone_changed_while_save_is_on_its_way_is_kept(cx: &mut TestAppContext) {
+    let (view, server, session, cx) = shell_window(cx);
+    open_profile(&view, &server, &session, ada(), cx);
+    let zones = zone_list();
+    let first = zones[zones.len() - 1].0.clone();
+    let (second, second_label) = zones[zones.len() - 2].clone();
+
+    choose(words::TIME_ZONE, "end", cx);
+    press(words::SAVE, cx);
+    assert_eq!(
+        patch_sent(&server),
+        Some(ProfilePatch::about(None, None, None, Some(first.clone())))
+    );
+    choose(words::TIME_ZONE, "end up", cx);
+    let mut kept = ada();
+    kept.timezone = first;
+    keep(&server, &session, kept, cx);
+    assert!(!labelled(&snapshot(cx), |l| l == words::SAVED));
     assert!(
-        find(&tree, "Button", |l| l == words::REMOVE_PICTURE).is_none(),
-        "{outline}"
+        select_named(words::TIME_ZONE, cx).ends_with(&second_label),
+        "the zone chosen meanwhile still shows"
+    );
+
+    press(words::SAVE, cx);
+    assert_eq!(
+        patch_sent(&server),
+        Some(ProfilePatch::about(None, None, None, Some(second)))
+    );
+}
+
+#[gpui::test]
+fn a_newer_profile_fills_only_the_fields_not_edited(cx: &mut TestAppContext) {
+    let (view, server, session, cx) = shell_window(cx);
+    open_profile(&view, &server, &session, ada(), cx);
+
+    retype(words::PRONOUNS, "they/them", cx);
+    // Changed on another device meanwhile: the title follows, the pronouns typed stay.
+    let mut newer = ada();
+    newer.pronouns = "he/him".into();
+    newer.title = "Engineer".into();
+    server.say(Event::Pushed(Push::ProfileUpdated(newer)));
+    support::poke(&session, cx);
+
+    press(words::SAVE, cx);
+    assert_eq!(
+        patch_sent(&server),
+        Some(ProfilePatch::about(
+            None,
+            Some("they/them".into()),
+            None,
+            None
+        )),
+        "the title took the newer one; only the pronouns typed differ"
     );
 }

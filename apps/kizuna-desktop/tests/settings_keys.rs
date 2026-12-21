@@ -42,16 +42,27 @@ fn recording(cx: &mut VisualTestContext) -> bool {
     labelled(&snapshot(cx), |l| l == words::PRESS_KEYS)
 }
 
+/// The recorder shows the first key and waits for a second.
+fn awaiting(cx: &mut VisualTestContext) -> bool {
+    labelled(&snapshot(cx), |l| l.contains("Press a second key"))
+}
+
 /// Settings → Keybindings, recording Settings' own keys.
 fn record_settings_keys(
     view: &gpui::Entity<kizuna_desktop::app_view::AppView>,
     cx: &mut VisualTestContext,
 ) {
     open_at(view, Page::Keybindings, cx);
+    record("settings", "Change Settings", cx);
+}
+
+/// On Keybindings: the shortcuts found by `filter`, then `change` pressed.
+fn record(filter: &str, change: &str, cx: &mut VisualTestContext) {
     tab_to("TextInput", words::FIND_SHORTCUT, cx);
-    cx.simulate_input("settings");
+    cx.simulate_keystrokes("secondary-a backspace");
+    cx.simulate_input(filter);
     cx.run_until_parked();
-    press("Change Settings", cx);
+    press(change, cx);
     assert!(recording(cx));
 }
 
@@ -281,4 +292,70 @@ fn text_size_back_to_the_default_follows_every_device(cx: &mut TestAppContext) {
     server.say(Event::Pushed(Push::PreferencesUpdated(synced(4, None))));
     poke(&session, cx);
     assert!((scale(cx) - 1.0).abs() < 0.001, "{}", scale(cx));
+}
+
+#[gpui::test]
+fn enter_keeps_the_first_key_alone(cx: &mut TestAppContext) {
+    let (view, server, _session, cx) = shell_window(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1600.0), gpui::px(1200.0)));
+    record_settings_keys(&view, cx);
+    cx.simulate_keystrokes("secondary-shift-y");
+    cx.run_until_parked();
+    assert!(awaiting(cx), "waiting for a second key");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert!(!recording(cx) && !awaiting(cx));
+    assert_eq!(
+        keys(OPEN_SETTINGS, cx).as_deref(),
+        Some("secondary-shift-y")
+    );
+    assert_eq!(
+        settings_keys_sent(&server).as_deref(),
+        Some("secondary-shift-y")
+    );
+}
+
+#[gpui::test]
+fn esc_while_the_second_key_is_awaited_changes_nothing(cx: &mut TestAppContext) {
+    let (view, server, _session, cx) = shell_window(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1600.0), gpui::px(1200.0)));
+    record_settings_keys(&view, cx);
+    let before = keys(OPEN_SETTINGS, cx);
+    cx.simulate_keystrokes("secondary-shift-y");
+    cx.run_until_parked();
+    assert!(awaiting(cx), "waiting for a second key");
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(!recording(cx) && !awaiting(cx));
+    // The pause passing later binds nothing either.
+    wait(std::time::Duration::from_secs(2), cx);
+    assert_eq!(keys(OPEN_SETTINGS, cx), before);
+    assert_eq!(updates(&server), 0);
+}
+
+#[gpui::test]
+fn keys_another_sequence_starts_with_are_refused(cx: &mut TestAppContext) {
+    let (view, server, _session, cx) = shell_window(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1600.0), gpui::px(1200.0)));
+    record_settings_keys(&view, cx);
+    cx.simulate_keystrokes("secondary-shift-y secondary-shift-u");
+    cx.run_until_parked();
+    assert_eq!(
+        keys(OPEN_SETTINGS, cx).as_deref(),
+        Some("secondary-shift-y secondary-shift-u")
+    );
+    let sent = updates(&server);
+
+    // Another shortcut can't take ⌘⇧Y alone: Settings' sequence starts with it.
+    record("sidebar", "Change Show or hide the sidebar", cx);
+    cx.simulate_keystrokes("secondary-shift-y enter");
+    cx.run_until_parked();
+    let tree = snapshot(cx);
+    assert!(
+        labelled(&tree, |l| l.contains("is already used by")),
+        "{}",
+        tree.root.outline()
+    );
+    assert!(recording(cx), "it waits for other keys");
+    assert_eq!(updates(&server), sent);
 }

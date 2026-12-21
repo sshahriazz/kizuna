@@ -19,7 +19,7 @@ fn announced(update: &Update) -> Vec<(&str, bool)> {
         .effects
         .iter()
         .filter_map(|e| match e {
-            Effect::Announce { text, urgent } => Some((text.as_str(), *urgent)),
+            Effect::Announce { text, urgent, .. } => Some((text.as_str(), *urgent)),
             _ => None,
         })
         .collect()

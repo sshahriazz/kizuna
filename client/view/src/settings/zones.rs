@@ -3,6 +3,8 @@
 //! common ones, by their offset from UTC now, then by name. Each reads "Tokyo (UTC+9)": the
 //! offset from the host (it knows the time zone database), at the time given.
 
+use kizuna_client_core::backend::profiles::timezone_ok;
+
 use super::words;
 
 /// The common zones, one or more for every offset people live at.
@@ -99,13 +101,17 @@ fn label(name: &str, offset: Option<i32>) -> String {
 
 /// The menu: "Not set" first, then `device` (this device's zone, said so), then every other
 /// zone (`current`, the profile's, if it isn't a common one) by offset and name. `offset`
-/// reads a zone's offset now (seconds east), `None` where the host doesn't know it.
+/// reads a zone's offset now (seconds east), `None` where the host doesn't know it. A device
+/// or current zone the contract wouldn't take (`timezone_ok`) isn't offered.
 #[must_use]
 pub fn options(
     current: &str,
     device: &str,
     offset: impl Fn(&str) -> Option<i32>,
 ) -> Vec<ZoneOption> {
+    let ok = |n: &&str| timezone_ok(n);
+    let current = Some(current).filter(ok).unwrap_or("");
+    let device = Some(device).filter(ok).unwrap_or("");
     let mut rest: Vec<(i32, String, String)> = COMMON
         .iter()
         .copied()
@@ -185,5 +191,13 @@ mod tests {
             COMMON.len() + 2,
             "not set, the profile's; Tokyo moved up"
         );
+
+        // Names the contract wouldn't take aren't offered.
+        let odd = options("not a zone", "../etc", offset);
+        assert!(
+            odd.iter()
+                .all(|z| z.name != "not a zone" && z.name != "../etc")
+        );
+        assert!(!odd[1].label.ends_with("this device"));
     }
 }

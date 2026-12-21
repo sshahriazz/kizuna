@@ -151,7 +151,7 @@ impl Host {
             next_wake: _,
         } = update;
         for effect in &effects {
-            if let Effect::Announce { text, urgent } = effect {
+            if let Effect::Announce { text, urgent, .. } = effect {
                 self.said.push((text.clone(), *urgent));
             }
         }

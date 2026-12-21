@@ -38,8 +38,14 @@ pub struct Update {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Effect {
     /// Screen readers hear `text` now (a live region); `urgent` interrupts
-    /// what is being read (errors).
-    Announce { text: String, urgent: bool },
+    /// what is being read (errors). `connection`: it says how the
+    /// connection is (gone, back, "Slow down"), which a host whose status
+    /// line already says so need not say again.
+    Announce {
+        text: String,
+        urgent: bool,
+        connection: bool,
+    },
     /// Keep `account` as the session for this server (the vault's entry,
     /// and the device id beside it, kept past signing out). Its `Debug`
     /// hides the token.

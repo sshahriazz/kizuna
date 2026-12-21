@@ -107,6 +107,14 @@ impl SettingsScreen {
         &self.view
     }
 
+    /// The cache key of the picture Profile's avatar draws, if Profile is open and draws one
+    /// (tests: the server's copy is `avatar:<file>`).
+    #[must_use]
+    pub fn profile_picture(&self, cx: &App) -> Option<SharedString> {
+        let page = self.view.clone().downcast::<ProfilePage>().ok()?;
+        page.read(cx).picture_key(cx)
+    }
+
     /// Opens `page` (the navigation follows).
     pub fn show(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
         if page == self.page {

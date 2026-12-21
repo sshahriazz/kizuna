@@ -204,7 +204,8 @@ fn a_failed_send_is_heard_once_then_retried_under_its_id_or_discarded() {
         update.effects,
         [Effect::Announce {
             text: NOT_SENT.into(),
-            urgent: false
+            urgent: false,
+            connection: false
         }],
         "heard once for both"
     );
@@ -259,7 +260,8 @@ fn a_send_refused_for_going_too_fast_says_slow_down_and_goes_again_by_itself() {
         update.effects,
         [Effect::Announce {
             text: "Slow down. You can send again in 2 seconds.".into(),
-            urgent: true
+            urgent: true,
+            connection: true
         }],
         "heard once, and not as {NOT_SENT:?}"
     );

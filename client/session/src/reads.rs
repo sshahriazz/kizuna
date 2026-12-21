@@ -281,9 +281,16 @@ impl Session {
         self.engine.network()
     }
 
-    /// What screen readers should hear now, if anything.
+    /// What screen readers should hear now, if anything: the newest
+    /// announcement.
     #[must_use]
     pub fn announcement(&self) -> Option<&Announcement> {
-        self.announcement.as_ref()
+        self.announcements.back()
+    }
+
+    /// The announcements kept, oldest first: a live region says each it
+    /// hasn't yet (by [`Announcement::serial`]).
+    pub fn announcements(&self) -> impl Iterator<Item = &Announcement> {
+        self.announcements.iter()
     }
 }

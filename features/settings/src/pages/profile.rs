@@ -62,11 +62,16 @@ pub(crate) struct ProfilePage {
     zones: Zones,
     /// The time zone chosen and not saved yet (`None`: the profile's).
     zone: Option<String>,
+    /// The initials' colour chosen and not saved yet (`None`: the profile's).
+    colour: Option<Option<u32>>,
+    /// Edits so far (fields, time zone, colour): a Save's answer knows if any came after it.
+    edits: u64,
     /// What the profile said when the name, pronouns and title fields were last filled (once
     /// it is known; again when a newer profile comes, into each field not edited meanwhile).
     filled: Option<[String; 4]>,
     saved: bool,
-    saving: Option<CommandId>,
+    /// The Save on its way: its command, the edits made before it, and what it sent.
+    saving: Option<(CommandId, u64, Draft)>,
     refused: Option<SharedString>,
     root: FocusHandle,
     zone_select: FocusHandle,
@@ -156,6 +161,8 @@ impl ProfilePage {
             username: None,
             zones,
             zone: None,
+            colour: None,
+            edits: 0,
             filled: None,
             saved: false,
             saving: None,
@@ -190,6 +197,7 @@ impl ProfilePage {
 
     /// A field changed: "Saved" goes, and the field's error once it is fixed.
     fn edited(&mut self, field: &Entity<TextField>, cx: &mut Context<Self>) {
+        self.edits += 1;
         self.saved = false;
         self.refused = None;
         let errors = profile::check(&self.draft(cx));
@@ -215,7 +223,26 @@ impl ProfilePage {
                 .zone
                 .clone()
                 .unwrap_or_else(|| self.model().timezone.clone()),
+            colour: self.colour_now(),
         }
+    }
+
+    /// The display name as typed now (the avatar's initials follow it).
+    pub(super) fn typed_name(&self, cx: &App) -> String {
+        typed(&self.name, cx)
+    }
+
+    /// The initials' colour: the one chosen, else the profile's.
+    pub(super) fn colour_now(&self) -> Option<u32> {
+        self.colour.unwrap_or(self.model().picture_colour)
+    }
+
+    /// The initials' colour chosen (saved with Save).
+    pub(super) fn choose_colour(&mut self, colour: Option<u32>, cx: &mut Context<Self>) {
+        self.colour = Some(colour);
+        self.edits += 1;
+        self.saved = false;
+        cx.notify();
     }
 
     fn show_errors(&self, errors: FieldErrors, cx: &mut Context<Self>) {
@@ -248,7 +275,7 @@ impl ProfilePage {
         self.show_errors(FieldErrors::default(), cx);
         let intent = Intent::Identity(IdentityIntent::UpdateProfile { patch });
         match self.session.update(cx, |s, cx| s.handle(intent, cx)) {
-            Outcome::Sent(id) => self.saving = Some(id),
+            Outcome::Sent(id) => self.saving = Some((id, self.edits, draft)),
             Outcome::Refused(why) => self.refused = Some(why.message().to_owned().into()),
             _ => {}
         }
@@ -257,12 +284,17 @@ impl ProfilePage {
 
     /// The server answered command `id`: `error` if it refused.
     fn answered(&mut self, id: CommandId, error: Option<String>, cx: &mut Context<Self>) {
-        if self.saving == Some(id) {
-            self.saving = None;
+        if let Some((_, edits, sent)) = self.saving.take_if(|(sent, ..)| *sent == id) {
             match &error {
+                // What was edited while it went stays, and isn't "Saved".
                 None => {
-                    self.saved = true;
-                    self.zone = None;
+                    self.saved = self.edits == edits;
+                    if self.zone.as_deref() == Some(sent.timezone.as_str()) {
+                        self.zone = None;
+                    }
+                    if self.colour == Some(sent.colour) {
+                        self.colour = None;
+                    }
                 }
                 Some(why) => self.refused = Some(why.clone().into()),
             }
@@ -274,6 +306,7 @@ impl ProfilePage {
     /// The time zone chosen (not saved yet).
     fn choose_zone(&mut self, name: String, cx: &mut Context<Self>) {
         self.zone = Some(name);
+        self.edits += 1;
         self.saved = false;
         cx.notify();
     }
@@ -382,7 +415,7 @@ impl Render for ProfilePage {
         rendered(PROFILE_VIEW, cx);
         let model = self.model().clone();
         self.fill_fields(&model, cx);
-        self.follow_upload(&model, cx);
+        self.follow_picture(&model, cx);
         let content = if model.known {
             let picture = self.picture_section(&model, cx);
             let about = self.about_you(&model, cx);

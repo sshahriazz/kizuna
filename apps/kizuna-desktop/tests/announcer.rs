@@ -1,6 +1,8 @@
 //! The window's one live region (G67), headless: what the session says is heard on every
 //! screen, onboarding too (it draws outside the shell): politely as a status, urgently as an
-//! alert, the same words twice as two announcements, and gone once `delay-toast` has passed.
+//! alert, the same words twice as two announcements, two in one update both, and gone once
+//! `delay-toast` has passed. On the main view, how the connection is stays the status bar's
+//! to say.
 
 #![allow(clippy::unwrap_used)]
 
@@ -10,9 +12,10 @@ use std::time::Duration;
 
 use gpui::TestAppContext;
 use kizuna_desktop::onboarding::Step;
+use kizuna_session::{Event, Status};
 use support::api::{self, Api};
 use support::arrival::{connected_window, session_at, step};
-use support::{find, snapshot, wait};
+use support::{find, poke, snapshot, wait};
 
 /// An API that keeps any username.
 fn keeps() -> Api {
@@ -35,7 +38,7 @@ fn what_is_said_during_onboarding_is_heard(cx: &mut TestAppContext) {
     let (view, cx) = connected_window(&session, &server, cx);
     assert_eq!(step(&view, cx), Step::Username);
     let announcer = view.read_with(cx, |v, _| v.announcer().clone());
-    assert!(announcer.read_with(cx, |a, _| a.saying().is_none()));
+    assert!(announcer.read_with(cx, |a, _| a.saying().is_empty()));
 
     // Onboarding's own announcement: the username kept.
     cx.simulate_keystrokes("enter");
@@ -69,7 +72,7 @@ fn what_is_said_during_onboarding_is_heard(cx: &mut TestAppContext) {
     wait(Duration::from_secs(30), cx);
     let tree = snapshot(cx);
     assert!(find(&tree, "Alert", |l| l == "Couldn't join.").is_none());
-    assert!(announcer.read_with(cx, |a, _| a.saying().is_none()));
+    assert!(announcer.read_with(cx, |a, _| a.saying().is_empty()));
 
     // The same words again are said again.
     for _ in 0..2 {
@@ -79,4 +82,27 @@ fn what_is_said_during_onboarding_is_heard(cx: &mut TestAppContext) {
         wait(Duration::from_secs(30), cx);
         assert!(find(&snapshot(cx), "Status", |l| l == "Copied.").is_none());
     }
+
+    // Two in one update: both heard, each its own node.
+    session.update(cx, |s, cx| {
+        s.announce("Joined Rust Tokyo.", false, cx);
+        s.announce("Couldn't open #design.", true, cx);
+    });
+    cx.run_until_parked();
+    let tree = snapshot(cx);
+    assert!(find(&tree, "Status", |l| l == "Joined Rust Tokyo.").is_some());
+    assert!(find(&tree, "Alert", |l| l == "Couldn't open #design.").is_some());
+    wait(Duration::from_secs(30), cx);
+
+    // The main view's status bar says the connection went: not said twice.
+    server.say(Event::Status(Status::Offline));
+    poke(&session, cx);
+    let said = session
+        .read_with(cx, |s, _| s.announcement().cloned())
+        .unwrap();
+    assert!(
+        said.connection && said.text.starts_with("You're offline"),
+        "{said:?}"
+    );
+    assert!(announcer.read_with(cx, |a, _| a.saying().is_empty()));
 }

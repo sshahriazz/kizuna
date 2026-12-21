@@ -245,7 +245,14 @@ pub struct Announcement {
     pub urgent: bool,
     /// Counts announcements, so the same words can be said again.
     pub serial: u64,
+    /// It says how the connection is (gone, back, "Slow down"): a screen
+    /// whose status line already says so need not say it again.
+    pub connection: bool,
 }
+
+/// How many announcements the session keeps, so a live region drawn after
+/// several came in one update still has each to say.
+pub const ANNOUNCEMENTS_KEPT: usize = 8;
 
 /// What the host supplies when it runs the engine's effects (live): the
 /// server's address, where the session is kept, this device's state
@@ -273,7 +280,8 @@ pub struct Session {
     /// take a `Moment`; the conversion is here).
     clock: HostClock,
     host: Host,
-    announcement: Option<Announcement>,
+    /// The last few announcements, oldest first ([`ANNOUNCEMENTS_KEPT`]).
+    announcements: std::collections::VecDeque<Announcement>,
     /// Wakes the session at the engine's next wake.
     driver: Option<Task<()>>,
     /// Wakes the session when the live connection has news.
@@ -329,7 +337,7 @@ fn start(backend: Box<dyn Backend>, mode: Mode, host: Host, cx: &mut App) -> Ent
             engine: Engine::new(backend, mode),
             clock,
             host,
-            announcement: None,
+            announcements: std::collections::VecDeque::new(),
             driver: None,
             listener: None,
             readers: None,
