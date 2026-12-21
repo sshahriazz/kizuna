@@ -439,7 +439,7 @@ impl RenderOnce for RailTile {
         let ringed = over_picture
             && match self.held {
                 Some(held) => held == Held::Focus,
-                None => press::ring_shown(self.focus.as_ref(), window),
+                None => press::ring_shown(self.focus.as_ref(), window, cx),
             };
         let frame = match (&self.mentions_motion, self.held) {
             (Some(motion), None) => motion.sample(self.mentions, CountRule::Badge, window, cx),

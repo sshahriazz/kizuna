@@ -198,7 +198,7 @@ impl RenderOnce for ListBox {
             (s.focus.clone(), o, s.chosen, s.current(), s.scroll.clone())
         };
         let focused = focus.contains_focused(window, cx);
-        let keyboard = focused && window.last_input_was_keyboard();
+        let keyboard = focused && crate::focus::rings_shown(window, cx);
         let count = options.len();
         let rows = options.into_iter().enumerate().map(|(i, option)| {
             let is_current = focused && i == current;

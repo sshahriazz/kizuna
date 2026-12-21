@@ -230,7 +230,7 @@ impl RenderOnce for Checkbox {
                 .into_any_element();
         }
         let mark = live_mark(&self.id, value, disabled, window, cx);
-        let ring = press::ring_shown(self.focus.as_ref(), window);
+        let ring = press::ring_shown(self.focus.as_ref(), window, cx);
         let part =
             press::part(choice_box(&self.id, false, &theme), &looks, ring, &theme).child(mark);
         let row = row

@@ -148,9 +148,11 @@ pub const ANIMATE_EMOJI_SOON: &str = "Stilling only emoji is coming soon.";
 pub const ANNOUNCE: &str = "Announce new messages";
 pub const ANNOUNCE_ABOUT: &str = "Screen readers read new messages in the open conversation aloud.";
 pub const UNDERLINE_LINKS: &str = "Underline links";
-pub const UNDERLINE_LINKS_ABOUT: &str = "Links in messages are always underlined.";
+pub const UNDERLINE_LINKS_ABOUT: &str =
+    "Every link is underlined, not only links in messages: names, replies and the rest.";
 pub const FOCUS_RINGS: &str = "Always show focus rings";
-pub const FOCUS_RINGS_SOON: &str = "Showing focus after a click too is coming soon.";
+pub const FOCUS_RINGS_ABOUT: &str =
+    "Show where focus is after a click too, not only from the keyboard.";
 
 /// Keybindings (the sample's).
 pub const FIND_SHORTCUT: &str = "Find a shortcut";

@@ -156,3 +156,27 @@ fn a_text_size_step_here_survives_another_preferences_change(cx: &mut TestAppCon
         assert!((a11y::prefs(cx).text_scale() - 1.2).abs() < 0.001);
     });
 }
+
+#[gpui::test]
+fn underline_links_and_focus_rings_apply_here_and_follow_another_device(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        kizuna_ui_kit::init(Preferences::default(), cx);
+        install(None, cx);
+        let now = |cx: &gpui::App| {
+            let p = a11y::prefs(cx);
+            (p.underline_links, p.focus_rings)
+        };
+        assert_eq!(now(cx), (false, false), "off until asked");
+        change(Change::UnderlineLinks(true), cx);
+        change(Change::FocusRings(true), cx);
+        assert_eq!(now(cx), (true, true), "applied at once");
+        // Another device turns them off (not set there means off too).
+        let mut synced = Synced::default();
+        synced.0.underline_links = Some(false);
+        apply_synced(&synced, cx);
+        assert_eq!(now(cx), (false, false));
+        synced.0.focus_rings = Some(true);
+        apply_synced(&synced, cx);
+        assert_eq!(now(cx), (false, true));
+    });
+}

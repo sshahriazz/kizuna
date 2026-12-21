@@ -316,7 +316,7 @@ impl Render for Calendar {
         let at = Frame {
             locale: date_locale(cx).clone(),
             focused,
-            ringed: focused && window.last_input_was_keyboard(),
+            ringed: focused && crate::focus::rings_shown(window, cx),
         };
         let header = self.header(&at.locale, &theme, cx);
         let weekdays = Self::weekdays(at.locale.week(), &at.locale, &theme);

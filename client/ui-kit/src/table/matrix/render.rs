@@ -253,7 +253,7 @@ impl Render for PermissionMatrix {
         let focused = self.focus.is_focused(window);
         let at = Focus {
             focused,
-            ringed: focused && window.last_input_was_keyboard(),
+            ringed: focused && focus::rings_shown(window, cx),
         };
         let label = self.label.clone();
         focus::name_with(&self.focus, || format!("matrix:{label}"), cx);

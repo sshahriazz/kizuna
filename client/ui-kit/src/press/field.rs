@@ -14,9 +14,9 @@ use crate::ActiveTheme as _;
 
 impl Press {
     /// Applies a field's states to `el`: `layers` (built in `render` from `cx.theme()`; its
-    /// hover and pressed layers are not drawn), the focus ring while focus came from the
-    /// keyboard, the disabled mark and look, and the field's accessibility children
-    /// ([`Press::a11y_children`]). `None` for a field drawn inside a frame that shows its
+    /// hover and pressed layers are not drawn), the focus ring while its focus shows (from the
+    /// keyboard, or always: [`crate::focus::rings_shown`]), the disabled mark and look, and
+    /// the field's accessibility children ([`Press::a11y_children`]). `None` for a field drawn inside a frame that shows its
     /// look and focus (the composer's card): it tracks focus and draws nothing of its own.
     /// Busy, selected, toggled and the click and hover handlers don't apply to a field.
     pub fn wire_field(
@@ -53,7 +53,7 @@ impl Press {
         }
         if let Some(focus) = &focus {
             el = match looks.as_ref().and_then(|looks| looks.focus.as_ref()) {
-                Some(look) => el.focus_ring(focus, look, &theme),
+                Some(look) => el.focus_ring(focus, look, &theme, cx),
                 None => el.track_focus(focus),
             };
         }

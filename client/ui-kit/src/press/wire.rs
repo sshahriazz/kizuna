@@ -42,6 +42,14 @@ impl Press {
         if shows_focus && !disabled {
             looks.rest = looks.rest.focused(&theme);
         }
+        if !on_part
+            && crate::focus::rings_always(cx)
+            && focus.as_ref().is_some_and(|f| f.is_focused(window))
+        {
+            // Rings always shown: under the pointer too, which focus-visible never is (a
+            // focus change redraws the window, so this follows it).
+            looks.ringed(&theme);
+        }
         let mut el = el;
         debug_assert!(
             el.style().background.is_none() && el.style().box_shadow.is_none(),
@@ -70,7 +78,7 @@ impl Press {
                 // The part draws the ring (`press::part`); the control only holds focus.
                 el.track_focus(focus)
             } else {
-                el.focus_ring(focus, look, &theme)
+                el.focus_ring(focus, look, &theme, cx)
             };
             if !busy {
                 let down = focus.clone();
@@ -166,13 +174,13 @@ fn mark(node: &mut accesskit::Node, disabled: bool, busy: bool) {
 /// clipping can't cut it. Children paint above it: a control whose child reaches its edge
 /// keeps `space-1` of padding.
 pub trait FocusRing: InteractiveElement + Styled + Sized {
-    /// Tracks `focus`, and shows `look` (a [`Look::focused`]) while it has keyboard focus.
-    /// The refinement is attached whether or not it has focus now, so focus given during a
-    /// draw (which doesn't redraw) still shows its ring.
+    /// Tracks `focus`, and shows `look` (a [`Look::focused`]) while its focus shows
+    /// ([`crate::focus::rings_shown`]: keyboard focus, or any focus while rings are always
+    /// shown). The refinement is attached whether or not it has focus now, so focus given
+    /// during a draw (which doesn't redraw) still shows its ring.
     #[must_use]
-    fn focus_ring(self, focus: &FocusHandle, look: &Look, theme: &Theme) -> Self {
-        self.track_focus(focus)
-            .focus_visible(|s| state_style(s, look, theme))
+    fn focus_ring(self, focus: &FocusHandle, look: &Look, theme: &Theme, cx: &App) -> Self {
+        crate::focus::on_focus_shown(self.track_focus(focus), |s| state_style(s, look, theme), cx)
     }
 }
 

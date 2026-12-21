@@ -132,7 +132,7 @@ impl EmojiPicker {
             self.aside_drawn = None;
             return None;
         }
-        let keyboard = window.last_input_was_keyboard() && self.aside_focus.is_focused(window);
+        let keyboard = crate::focus::rings_shown(window, cx) && self.aside_focus.is_focused(window);
         // The panel holds focus, so it carries the group's role: its cursor is the active
         // descendant screen readers follow.
         let (role, label, body) = match drawn {

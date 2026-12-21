@@ -2,8 +2,9 @@
 //! and the accessibility tree as screen readers get it.
 //!
 //! - [`Prefs`]: reduce motion (the OS's or the person's own), increase contrast (the OS's) and
-//!   the text size, 90–130 % (the OS's, or the person's own with ⌘+ ⌘− ⌘0), and how each
-//!   reaches GPUI and the theme (the table in `a11y/prefs.rs`).
+//!   the text size, 90–130 % (the OS's, or the person's own with ⌘+ ⌘− ⌘0), always show
+//!   focus rings and underline links (the person's own), and how each reaches GPUI, the theme
+//!   and the kit (the table in `a11y/prefs.rs`).
 //! - [`use_os_settings`]: the app's one call to follow the platform's settings (macOS reads
 //!   them through AppKit; GPUI reads only the text size) and to let the tree be turned on.
 //! - [`follow`]: per window, re-reads the OS settings whenever the window becomes active.
@@ -32,8 +33,9 @@ pub use os::{
 pub use parse::DumpError;
 pub(crate) use prefs::init;
 pub use prefs::{
-    OsPrefs, Prefs, PrefsSource, TEXT_SCALE_STEP, follow, prefs, refresh_os_prefs, set_os_prefs,
-    set_prefs_source, set_reduce_motion, set_text_scale, step_text_scale,
+    OsPrefs, Prefs, PrefsSource, TEXT_SCALE_STEP, follow, prefs, refresh_os_prefs, set_focus_rings,
+    set_os_prefs, set_prefs_source, set_reduce_motion, set_text_scale, set_underline_links,
+    step_text_scale,
 };
 pub use snapshot::{Node, Snapshot};
 

@@ -12,6 +12,6 @@ Main "Accessibility" · focusable
     Group "Announce new messages"
       Switch "Announce new messages" · toggled true · focusable
     Group "Underline links"
-      Switch "Underline links" · toggled true
+      Switch "Underline links" · toggled false · focusable
     Group "Always show focus rings"
-      Switch "Always show focus rings" · toggled false
+      Switch "Always show focus rings" · toggled false · focusable

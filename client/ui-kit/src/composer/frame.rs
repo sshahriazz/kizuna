@@ -87,7 +87,7 @@ impl RenderOnce for Composer {
             shadow: Shadow::Composer,
             ..Look::default()
         };
-        let look = if ring_shown(Some(&self.focus), window) {
+        let look = if ring_shown(Some(&self.focus), window, cx) {
             rest.focused(&theme)
         } else {
             rest

@@ -33,21 +33,21 @@ use crate::avatar::{Person, avatar_stack};
 use crate::card::card;
 use crate::icon::{Icon, IconColor, IconSize, icon};
 use crate::link::link;
-use crate::press::{Layers, Paint, Press};
+use crate::press::{Layers, Press};
 use crate::text::{caption, muted, secondary};
 use crate::theme::Tone;
 use crate::traits::{Clickable as _, Disableable as _};
 use crate::{ActiveTheme as _, Theme, TypographyExt as _};
 
-/// A plain link's layers, standing alone: underlined under the pointer, `bg-pressed` pressed.
-fn plain_link(theme: &Theme) -> Layers {
-    Layers {
-        style: Paint::CLEAR,
-        value: Paint::CLEAR,
-        hover: Paint::CLEAR.underline(true),
-        pressed: Paint::CLEAR.fill(theme.colors.bg_pressed),
-        disabled: Paint::CLEAR.content(theme.colors.text_disabled),
-    }
+/// A plain link's layers, standing alone: underlined under the pointer (at rest too while the
+/// person asked for **Underline links**), `bg-pressed` pressed.
+fn plain_link(theme: &Theme, cx: &App) -> Layers {
+    crate::link::layers(
+        None,
+        crate::link::underlined_at_rest(true, cx),
+        false,
+        theme,
+    )
 }
 
 /// A line of parts `space-1-5` apart.
@@ -130,7 +130,7 @@ impl RenderOnce for ReplyQuote {
             (Some(f), Some(focus)) => Press::default()
                 .focusable(&focus)
                 .on_click(move |_, window, cx| f(window, cx))
-                .wire(line, &plain_link(&theme), window, cx)
+                .wire(line, &plain_link(&theme, cx), window, cx)
                 .into_any_element(),
             _ => line.role(Role::Group).into_any_element(),
         }
@@ -347,7 +347,7 @@ impl RenderOnce for ThreadLine {
             None => press.disabled(true),
         };
         press
-            .wire(line, &plain_link(&theme), window, cx)
+            .wire(line, &plain_link(&theme, cx), window, cx)
             .into_any_element()
     }
 }
@@ -438,12 +438,26 @@ impl RenderOnce for LinkCard {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_plain_link_underlines_only_under_the_pointer() {
+    #[gpui::test]
+    fn a_plain_link_underlines_under_the_pointer_or_always_when_asked(
+        cx: &mut gpui::TestAppContext,
+    ) {
         use crate::tokens::{Density, Identity, Variant};
         let theme = Theme::new(Identity::Matsuri, Variant::Light, Density::Comfortable, 1.0);
-        let looks = plain_link(&theme).resolve(crate::press::Status::Ready, &theme);
-        assert!(!looks.rest.underline);
-        assert!(looks.hover.is_some_and(|l| l.underline));
+        cx.update(|cx| {
+            crate::init(crate::theme::Preferences::default(), cx);
+            let looks = plain_link(&theme, cx).resolve(crate::press::Status::Ready, &theme);
+            assert!(!looks.rest.underline);
+            assert!(looks.hover.is_some_and(|l| l.underline));
+            assert_eq!(
+                looks.pressed.and_then(|l| l.fill),
+                Some(theme.colors.bg_pressed)
+            );
+            crate::a11y::set_underline_links(true, cx);
+            let looks = plain_link(&theme, cx).resolve(crate::press::Status::Ready, &theme);
+            assert!(looks.rest.underline, "Underline links: at rest too");
+            let off = plain_link(&theme, cx).resolve(crate::press::Status::Disabled, &theme);
+            assert!(!off.rest.underline, "disabled: never");
+        });
     }
 }

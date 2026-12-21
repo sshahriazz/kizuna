@@ -5,8 +5,10 @@
 //!   the OS, the owner's decision, re-read while the page is open); Animate emoji, coming soon (the preferences keep no field
 //!   for it yet: contract-first).
 //! - **Screen readers:** Announce new messages (synced; the message list says nothing while
-//!   it is off); Underline links (always, in v2: shown on, fixed); Always show focus rings,
-//!   coming soon.
+//!   it is off); Underline links (synced: every link underlined at rest, not only links in
+//!   running text, which always are); Always show focus rings (synced: rings after a click
+//!   too). Both apply at once, everywhere, through the kit (`a11y::set_underline_links`,
+//!   `a11y::set_focus_rings`; G127, owner decision D7).
 
 use gpui::{Context, Entity, FocusHandle, Render, Subscription, Window};
 use kizuna_client_view::settings::{AccessibilityArgs, AccessibilityModel, Page, words};
@@ -28,6 +30,8 @@ pub(crate) struct AccessibilityPage {
     root: FocusHandle,
     reduce_motion: FocusHandle,
     announce: FocusHandle,
+    underline: FocusHandle,
+    rings: FocusHandle,
     _preferences: Subscription,
 }
 
@@ -35,12 +39,15 @@ fn feed(page: &mut AccessibilityPage) -> &mut Feed<AccessibilityModel> {
     &mut page.feed
 }
 
-/// The OS's and this device's reduce motion now.
+/// The OS's reduce motion, and this device's reduce motion, underline links and focus rings
+/// now.
 fn args(cx: &App) -> AccessibilityArgs {
     let prefs = a11y::prefs(cx);
     AccessibilityArgs {
         os_reduce_motion: prefs.os.reduce_motion,
         reduce_motion: prefs.reduce_motion,
+        underline_links: prefs.underline_links,
+        focus_rings: prefs.focus_rings,
     }
 }
 
@@ -58,6 +65,8 @@ impl AccessibilityPage {
             root: cx.focus_handle(),
             reduce_motion: cx.focus_handle().tab_stop(true),
             announce: cx.focus_handle().tab_stop(true),
+            underline: cx.focus_handle().tab_stop(true),
+            rings: cx.focus_handle().tab_stop(true),
             _preferences: preferences,
         }
     }
@@ -102,15 +111,22 @@ impl Render for AccessibilityPage {
             .on_toggle(move |on, _, cx| {
                 let _ = me.update(cx, |p, cx| p.set(Change::Announce(on), cx));
             });
-        // Always underlined in v2 (docs/04 §9.1): on, fixed.
+        let me = cx.weak_entity();
         let underline = switch("a11y-underline", words::UNDERLINE_LINKS)
             .label_shown(false)
-            .toggle_state(true)
-            .disabled(true);
+            .toggle_state(model.underline_links)
+            .focusable(&self.underline)
+            .on_toggle(move |on, _, cx| {
+                let _ = me.update(cx, |p, cx| p.set(Change::UnderlineLinks(on), cx));
+            });
+        let me = cx.weak_entity();
         let rings = switch("a11y-focus-rings", words::FOCUS_RINGS)
             .label_shown(false)
-            .toggle_state(false)
-            .disabled(true);
+            .toggle_state(model.focus_rings)
+            .focusable(&self.rings)
+            .on_toggle(move |on, _, cx| {
+                let _ = me.update(cx, |p, cx| p.set(Change::FocusRings(on), cx));
+            });
         let motion = section("a11y-motion", words::MOTION_AND_EMOJI).child(
             panel()
                 .rows()
@@ -140,7 +156,7 @@ impl Render for AccessibilityPage {
                 )
                 .child(
                     setting_row("a11y-focus-rings-row", words::FOCUS_RINGS)
-                        .about(words::FOCUS_RINGS_SOON)
+                        .about(words::FOCUS_RINGS_ABOUT)
                         .control(rings),
                 ),
         );

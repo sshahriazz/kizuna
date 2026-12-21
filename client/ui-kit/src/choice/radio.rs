@@ -183,7 +183,7 @@ fn live(
         .disabled(option.disabled)
         .toggle_state(value);
     let looks = style::mark_box(value, &theme).resolve(press.status(window, cx), &theme);
-    let ring = press::ring_shown(Some(focus), window);
+    let ring = press::ring_shown(Some(focus), window, cx);
     let circle = press::part(choice_box(&option.id, true, &theme), &looks, ring, &theme)
         .child(dot(&option, window, cx));
     let row = label_row(&option.id, &theme)

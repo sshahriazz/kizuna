@@ -237,8 +237,9 @@ impl Render for VirtualList {
         let label = self.label.clone();
         focus::name_with(&self.focus, || format!("list:{label}"), cx);
         let focused = self.focus.is_focused(window);
-        // The ring is for the keyboard only (§11.2), like every focus ring.
-        let ringed = focused && window.last_input_was_keyboard();
+        // The ring is for the keyboard only (§11.2), like every focus ring, unless the person
+        // asked to always see it.
+        let ringed = focused && focus::rings_shown(window, cx);
         // Arriving (Tab, F6, a click): the newest row on screen is active.
         if focused && self.active.is_none() {
             self.active = self.newest_on_screen();

@@ -10,8 +10,11 @@
 //! - [`Regions`] and [`region_keys`]: F6 and Shift-F6 cycle the panes of a window and come back
 //!   to where focus was in each. A pane that is collapsed (the sidebar in a compact window) is
 //!   still reachable: F6 lands in it and asks the view to show it (§5.1).
+//! - [`rings_shown`]: the one rule for when a focus ring shows: keyboard focus, or any focus
+//!   while the person asked for **Always show focus rings** ([`rings_always`]; refinements go
+//!   through [`on_focus_shown`]).
 //! - [`KeyboardRing`]: `ring-focus` on a focusable that isn't a control (a line focus moves
-//!   to), while it has keyboard focus.
+//!   to), while its focus shows.
 //! - [`FocusReturn`]: an overlay remembers what had focus and gives it back when it closes.
 //! - [`modal_keys`] ([`trap_next`], [`trap_prev`]): Tab, Shift-Tab and F6 stay inside a modal.
 //!   Only modals trap focus; everywhere else Tab, F6 or Esc always leave ([`leave_keys`]: a
@@ -38,7 +41,7 @@ pub use modal::{FocusReturn, OnLeave, leave_keys, modal_keys, trap_next, trap_pr
 pub use names::{focused_name, name, name_unless_named, name_with};
 pub use open::on_open;
 pub use regions::{Landed, OnReveal, Regions, region_keys};
-pub use ring::KeyboardRing;
+pub use ring::{KeyboardRing, on_focus_shown, rings_always, rings_shown};
 pub use roving::{Axis, OnMove, Roving, RovingList, Step, keyed, keyed_keys, roving, typed_letter};
 pub use type_ahead::TypeAhead;
 

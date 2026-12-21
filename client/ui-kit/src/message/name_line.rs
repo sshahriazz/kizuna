@@ -6,9 +6,9 @@
 //! `caption`, `text-muted`, whose tooltip gives when. `space-0-5` under it comes the body.
 //!
 //! Its words are in the row's label, so only the tooltips' triggers are named here, and the
-//! name: a link to the author's profile ([`NameLine::on_profile`], given where it opens), or,
-//! until profiles open ([`NameLine::profile_soon`]), a disabled link saying why (its look stays
-//! the name's).
+//! name: a link to the author's profile ([`NameLine::on_profile`], given where it opens;
+//! underlined at rest while the person asked for **Underline links**), or, until profiles
+//! open ([`NameLine::profile_soon`]), a disabled link saying why (its look stays the name's).
 //!
 //! In a list, the tooltips' state is built only while the row is hovered or the keyboard's
 //! place ([`crate::virtual_list::drawing`]): a row at rest draws its time as plain text.
@@ -230,8 +230,11 @@ impl RenderOnce for NameLine {
                     .role(Role::Link)
                     .aria_label(self.name)
                     .child(tracked.track());
+                // A plain link: underlined at rest only while the person asked for
+                // Underline links.
+                let underlined = crate::link::underlined_at_rest(true, cx);
                 let layers = Layers {
-                    style: Paint::CLEAR,
+                    style: Paint::CLEAR.underline(underlined),
                     value: Paint::CLEAR,
                     hover: Paint::CLEAR,
                     pressed: Paint::CLEAR,

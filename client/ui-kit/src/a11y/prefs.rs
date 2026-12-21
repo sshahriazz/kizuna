@@ -6,12 +6,15 @@
 //! | Reduce motion | the OS, or the person's own (Settings → Accessibility, synced) | `cx.set_reduce_motion`: on if either asks |
 //! | Increase contrast | the OS | `theme::set_increase_contrast`: contrast *System* turns high-contrast; *Standard* or *High* win (§0) |
 //! | Text size, 90–130 % | the OS size where it has one for apps, or the person's own (⌘+ ⌘− ⌘0, Settings → Appearance) | `theme::set_text_scale`: the theme rebuilds its ramp |
+//! | Always show focus rings | the person's own (Settings → Accessibility, synced) | every ring in the kit ([`crate::focus::rings_shown`]): after a click too, not only from the keyboard |
+//! | Underline links | the person's own (Settings → Accessibility, synced) | every link in the kit ([`crate::link::underlined_at_rest`]): underlined at rest, not only in running text |
 //!
 //! The person's own contrast choice is the theme's `Preferences::contrast`, not a setting here.
 //! Reduce transparency isn't read: nothing in Kizuna is see-through (§11.1).
 //!
-//! Every change rebuilds the theme at most once and redraws each window once; a change that
-//! leaves everything as it was redraws nothing.
+//! Every change rebuilds the theme at most once and redraws each window once (cached views
+//! included, as a ring or an underline may be anywhere); a change that leaves everything as it
+//! was redraws nothing.
 
 use gpui::{App, Context, Global, Subscription, Window};
 
@@ -48,6 +51,10 @@ pub struct Prefs {
     pub text_scale_override: Option<f32>,
     /// The person asked for reduced motion in the app (on top of the OS).
     pub reduce_motion: bool,
+    /// Focus rings show after a click too, not only when focus came from the keyboard.
+    pub focus_rings: bool,
+    /// Every link is underlined at rest, not only links in running text.
+    pub underline_links: bool,
 }
 
 impl Prefs {
@@ -114,8 +121,14 @@ fn update(cx: &mut App, change: impl FnOnce(&mut Prefs)) {
     let mut prefs = state.prefs;
     change(&mut prefs);
     if prefs != state.prefs {
+        let drawn = (state.prefs.focus_rings, state.prefs.underline_links)
+            != (prefs.focus_rings, prefs.underline_links);
         cx.global_mut::<State>().prefs = prefs;
         apply(cx);
+        if drawn {
+            // Rings and underlines are read while drawing: every window, cached views too.
+            cx.refresh_windows();
+        }
     }
 }
 
@@ -136,6 +149,16 @@ pub fn set_os_prefs(os: OsPrefs, cx: &mut App) {
 /// The person's own "Reduce motion": on if either it or the OS setting is.
 pub fn set_reduce_motion(on: bool, cx: &mut App) {
     update(cx, |p| p.reduce_motion = on);
+}
+
+/// The person's own "Always show focus rings".
+pub fn set_focus_rings(on: bool, cx: &mut App) {
+    update(cx, |p| p.focus_rings = on);
+}
+
+/// The person's own "Underline links".
+pub fn set_underline_links(on: bool, cx: &mut App) {
+    update(cx, |p| p.underline_links = on);
 }
 
 /// Sets the person's text size (clamped, and rounded to a whole percent so steps land on

@@ -15,7 +15,7 @@
 //! | 2 | The value state | selected, on, chosen, error, a tint | replaces what it sets |
 //! | 3 | The state layer | hover, or pressed (which replaces hover) | its fill is laid over 1–2 |
 //! | 4 | The content | text and icons, in the colour the layers above set | |
-//! | 5 | The focus ring | `ring-focus`, inset, with keyboard focus only | over every shadow |
+//! | 5 | The focus ring | `ring-focus`, inset, with keyboard focus (any focus while rings are always shown) | over every shadow |
 //! | 6 | Disabled | its own colours over 1, 2 and 4 | **last**: removes 3 and 5 |
 //!
 //! Hover and press are instant (§7.1 rows 39–41): no fade, no movement, no frame requests.
@@ -37,6 +37,11 @@
 //!   `HitboxId::is_hovered`): splitters and sliders being dragged (K9, K21);
 //! - the mouse held down on a control and then a key pressed: `active` and focus-visible
 //!   both apply until the mouse comes up.
+//!
+//! While the person asked for **Always show focus rings** ([`crate::focus::rings_always`]) the
+//! ring is GPUI's `focus` refinement instead of `focus_visible`, and a focused control's hover
+//! and pressed looks carry the ring too ([`Looks::ringed`]), so pointer and ring show together
+//! as §10.1's order says.
 //!
 //! Space or Enter held is kit state (`press/held.rs`): GPUI's `active` follows the mouse only.
 //!

@@ -6,7 +6,8 @@
 //! - **Underline**, `line-text` in the link's colour: a link in running text (a paragraph, a
 //!   message) is always underlined, so it never relies on colour alone (WCAG 1.4.1); a link
 //!   that stands alone ([`Link::standalone`]: "View full profile") underlines under the pointer
-//!   and while pressed.
+//!   and while pressed, or at rest too while the person asked for **Underline links**
+//!   (Settings → Accessibility; [`underlined_at_rest`], which every link in the kit asks).
 //! - **External mark** ([`Link::external`]): `external-link` at `size-icon-sm` after the text,
 //!   when it opens the browser; screen readers hear "Opens in your browser".
 //! - **Focus gutter:** `space-1` of padding round the text, given back by a negative margin,
@@ -124,13 +125,20 @@ impl Clickable for Link {
     }
 }
 
-/// A link's layers: its colour (`None` for a plain link: the text's), underlined at rest in
-/// running text, under the pointer otherwise; `bg-pressed` behind it pressed (`bg-hover` on a
-/// `sunken` ground); disabled `text-disabled` with no underline.
+/// Whether a link is underlined at rest: always in running text; standing alone, only while
+/// the person asked for **Underline links** (else it underlines under the pointer).
 #[must_use]
-fn layers(colour: Option<Hsla>, standalone: bool, sunken: bool, theme: &Theme) -> Layers {
+pub fn underlined_at_rest(standalone: bool, cx: &App) -> bool {
+    !standalone || crate::a11y::prefs(cx).underline_links
+}
+
+/// A link's layers: its colour (`None` for a plain link: the text's), underlined at rest when
+/// `at_rest` ([`underlined_at_rest`]), under the pointer always; `bg-pressed` behind it pressed
+/// (`bg-hover` on a `sunken` ground); disabled `text-disabled` with no underline.
+#[must_use]
+pub(crate) fn layers(colour: Option<Hsla>, at_rest: bool, sunken: bool, theme: &Theme) -> Layers {
     let c = &theme.colors;
-    let style = Paint::CLEAR.underline(!standalone);
+    let style = Paint::CLEAR.underline(at_rest);
     let pressed = if sunken { c.bg_hover } else { c.bg_pressed };
     Layers {
         style: match colour {
@@ -149,7 +157,8 @@ impl RenderOnce for Link {
         let theme = Arc::clone(cx.theme());
         let inherited = window.text_style().color;
         let colour = (!self.plain).then_some(theme.colors.accent_text);
-        let layers = layers(colour, self.standalone, self.sunken, &theme);
+        let at_rest = underlined_at_rest(self.standalone, cx);
+        let layers = layers(colour, at_rest, self.sunken, &theme);
         let gutter = theme.space.s1;
         let selector = self.id.clone();
         let el = div()
@@ -215,11 +224,11 @@ mod tests {
         let theme = Theme::new(Identity::Washi, Variant::Light, Density::Comfortable, 1.0);
         let c = &theme.colors;
         let inline =
-            layers(Some(c.accent_text), false, false, &theme).resolve(Status::Ready, &theme);
+            layers(Some(c.accent_text), true, false, &theme).resolve(Status::Ready, &theme);
         assert!(inline.rest.underline);
         assert!(inline.hover.is_some_and(|l| l.underline));
         assert_eq!(inline.rest.content, Some(c.accent_text));
-        let alone = layers(None, true, false, &theme).resolve(Status::Ready, &theme);
+        let alone = layers(None, false, false, &theme).resolve(Status::Ready, &theme);
         assert!(!alone.rest.underline, "no underline at rest");
         assert_eq!(
             alone.rest.content, None,
@@ -230,7 +239,7 @@ mod tests {
         assert!(pressed.underline, "underlined while pressed");
         assert_eq!(pressed.fill, Some(c.bg_pressed));
         let off =
-            layers(Some(c.accent_text), false, false, &theme).resolve(Status::Disabled, &theme);
+            layers(Some(c.accent_text), true, false, &theme).resolve(Status::Disabled, &theme);
         assert!(!off.rest.underline, "disabled: no underline");
         assert_eq!(off.rest.content, Some(c.text_disabled));
     }
@@ -239,9 +248,27 @@ mod tests {
     fn a_link_on_a_sunken_ground_keeps_the_hover_layer_pressed() {
         let theme = Theme::new(Identity::Sumi, Variant::Light, Density::Comfortable, 1.0);
         let c = &theme.colors;
-        let sunken = layers(Some(c.accent_text), true, true, &theme).resolve(Status::Ready, &theme);
+        let sunken =
+            layers(Some(c.accent_text), false, true, &theme).resolve(Status::Ready, &theme);
         let pressed = sunken.pressed.unwrap_or_default();
         assert_eq!(pressed.fill, Some(c.bg_hover));
         assert!(pressed.underline, "underlined while pressed");
+    }
+
+    #[gpui::test]
+    fn underline_links_underlines_standalone_links_at_rest(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            crate::init(crate::theme::Preferences::default(), cx);
+            assert!(underlined_at_rest(false, cx), "running text: always");
+            assert!(
+                !underlined_at_rest(true, cx),
+                "alone: under the pointer only"
+            );
+            crate::a11y::set_underline_links(true, cx);
+            assert!(underlined_at_rest(true, cx), "alone: at rest too");
+            assert!(underlined_at_rest(false, cx));
+            crate::a11y::set_underline_links(false, cx);
+            assert!(!underlined_at_rest(true, cx));
+        });
     }
 }

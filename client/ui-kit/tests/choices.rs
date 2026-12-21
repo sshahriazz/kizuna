@@ -2,8 +2,8 @@
 //! toggle on a click and on Space, a mixed checkbox turns on, a disabled one ignores both and
 //! Tab skips it; a radio group, a segmented control and tabs are one Tab stop each, the arrows
 //! move and choose (wrapping, Home and End, a letter in a radio group), reaching an unavailable
-//! option without choosing it; keyboard focus rings the box and the track, a click doesn't;
-//! and what a screen reader hears from each. Their motion is `choices_motion.rs`.
+//! option without choosing it; keyboard focus rings the box and the track, a click doesn't
+//! unless rings are always shown; and what a screen reader hears from each. Their motion is `choices_motion.rs`.
 
 mod choices_support;
 
@@ -188,6 +188,26 @@ fn keyboard_focus_rings_the_box_and_the_track_and_a_click_does_not(cx: &mut Test
         edge(t.cx, "wifi-track"),
         Some(ring),
         "the switch rings its track"
+    );
+}
+
+#[gpui::test]
+fn with_rings_always_shown_a_click_rings_the_track_too(cx: &mut TestAppContext) {
+    let t = open(cx);
+    let ring = t.cx.update(|_, cx| cx.theme().colors.focus_ring);
+    t.cx.update(|_, cx| kizuna_ui_kit::a11y::set_focus_rings(true, cx));
+    assert_ne!(edge(t.cx, "wifi-track"), Some(ring), "not focused: no ring");
+    click(t.cx, "wifi");
+    assert_eq!(
+        edge(t.cx, "wifi-track"),
+        Some(ring),
+        "a click rings the track, the pointer still on it"
+    );
+    t.cx.update(|_, cx| kizuna_ui_kit::a11y::set_focus_rings(false, cx));
+    assert_ne!(
+        edge(t.cx, "wifi-track"),
+        Some(ring),
+        "off: the pointer's focus shows none"
     );
 }
 

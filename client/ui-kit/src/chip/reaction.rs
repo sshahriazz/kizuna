@@ -344,7 +344,10 @@ impl RenderOnce for ReactionChip {
         let hovering = motion.as_ref().map(|motion| {
             let now = cx.background_executor().now();
             let playback = motion.playback().clone();
-            playback.focus(press::ring_shown(self.focus.as_ref(), window), now);
+            // The keyboard's focus only, whatever the rings do (a click plays nothing more).
+            let keyboard = self.focus.as_ref().is_some_and(|f| f.is_focused(window))
+                && window.last_input_was_keyboard();
+            playback.focus(keyboard, now);
             Box::new(move |on: bool, _: &mut Window, cx: &mut App| {
                 let now = cx.background_executor().now();
                 if let Some(view) = playback.hover(on, now) {

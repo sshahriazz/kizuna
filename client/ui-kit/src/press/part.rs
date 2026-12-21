@@ -11,9 +11,11 @@
 //!
 //! Hover and focus-visible don't show together (`press/mod.rs`); GPUI redraws the window when
 //! the input modality changes, so the ring read while drawing ([`ring_shown`]) stays in step.
+//! While rings are always shown ([`crate::focus::rings_always`]) the ring stays under the
+//! pointer and while pressed too.
 
 use gpui::{
-    Div, FocusHandle, InteractiveElement as _, Refineable as _, Stateful,
+    App, Div, FocusHandle, InteractiveElement as _, Refineable as _, Stateful,
     StatefulInteractiveElement as _, Styled as _, Window,
 };
 
@@ -21,16 +23,17 @@ use super::wire::{rest_style, state_style};
 use super::{GROUP, Look, Looks};
 use crate::Theme;
 
-/// Whether the control holding `focus` shows the keyboard ring: it has focus, and focus came
-/// from the keyboard (GPUI's focus-visible rule).
+/// Whether the control holding `focus` shows its ring: it has focus, and its focus shows
+/// ([`crate::focus::rings_shown`]: from the keyboard, or always when the person asked).
 #[must_use]
-pub fn ring_shown(focus: Option<&FocusHandle>, window: &Window) -> bool {
-    focus.is_some_and(|focus| focus.is_focused(window)) && window.last_input_was_keyboard()
+pub fn ring_shown(focus: Option<&FocusHandle>, window: &Window, cx: &App) -> bool {
+    focus.is_some_and(|focus| focus.is_focused(window)) && crate::focus::rings_shown(window, cx)
 }
 
 /// `el`, a part of a control wired with [`Press::ring_on_part`](super::Press::ring_on_part),
 /// painted from `looks` (resolved from the control's status): the focused look while `ring`
-/// ([`ring_shown`]), else the resting one, and hover and pressed through the control's group.
+/// ([`ring_shown`]), else the resting one, and hover and pressed through the control's group
+/// (ringed too while `ring`).
 /// `el` brings its layout and its edge width, never its fill or shadow.
 #[must_use]
 pub fn part(el: Stateful<Div>, looks: &Looks, ring: bool, theme: &Theme) -> Stateful<Div> {
@@ -38,6 +41,12 @@ pub fn part(el: Stateful<Div>, looks: &Looks, ring: bool, theme: &Theme) -> Stat
         (true, Some(focused)) => focused,
         _ => looks.rest,
     };
+    let mut looks = *looks;
+    if ring && looks.focus.is_some() {
+        // Hover and pressed show only while rings are always shown (the keyboard turns hover
+        // off): the ring stays with them.
+        looks.ringed(theme);
+    }
     let mut el = still(el, &rest, theme);
     if let Some(hover) = looks.hover {
         el = el.group_hover(GROUP, |s| state_style(s, &hover, theme));

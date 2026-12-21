@@ -7,8 +7,9 @@
 //!   before the server answers ([`saved`]).
 //! - **Synced:** signed in to a server, a change goes to the person's preferences
 //!   (`identity.update_preferences`, one field at a time), and the server's preferences, once
-//!   loaded, win: the appearance, the text size, reduce motion and the rebound shortcuts chosen
-//!   on another device show here too ([`install`]).
+//!   loaded, win: the appearance, the text size, reduce motion, underline links, always show
+//!   focus rings and the rebound shortcuts chosen on another device show here too
+//!   ([`install`]).
 //! - **A refused change** keeps showing here (it was applied at once) and is reported as C17
 //!   says ([`refused`]): the main pane shows it with Retry when trying again can work
 //!   ([`retry`]). It is the signed-in person's: signing out, or someone else signing in,
@@ -56,6 +57,10 @@ pub enum Change {
     TextSize(u32),
     ReduceMotion(bool),
     Announce(bool),
+    /// Every link underlined, not only links in running text.
+    UnderlineLinks(bool),
+    /// Focus rings after a click too.
+    FocusRings(bool),
     /// Shortcut `id` was rebound to `keys` here (the kit's registry has it already).
     Keys {
         id: String,
@@ -155,6 +160,14 @@ pub fn change(change: Change, cx: &mut App) {
             a11y_changes::set_reduce_motion(on)
         }
         Change::Announce(on) => a11y_changes::set_announce(on),
+        Change::UnderlineLinks(on) => {
+            a11y::set_underline_links(on, cx);
+            a11y_changes::set_underline_links(on)
+        }
+        Change::FocusRings(on) => {
+            a11y::set_focus_rings(on, cx);
+            a11y_changes::set_focus_rings(on)
+        }
         Change::Keys { id, keys } => changes::set_keys(&id, &keys),
         Change::ResetKeys(ids) => changes::reset_keys(ids),
     };
@@ -226,6 +239,8 @@ fn apply_synced(synced: &Synced, cx: &mut App) {
         }
     }
     a11y::set_reduce_motion(synced.reduce_motion.unwrap_or(false), cx);
+    a11y::set_underline_links(a11y_changes::underline_links(synced), cx);
+    a11y::set_focus_rings(a11y_changes::focus_rings(synced), cx);
     let keys = synced
         .keybindings
         .iter()

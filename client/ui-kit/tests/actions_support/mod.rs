@@ -1,6 +1,6 @@
 //! A headless window holding K12's components (docs/04 §9.1): buttons in each state, a toggle,
-//! an icon button with a shortcut, a link that opens the browser, and a floating toolbar with
-//! a disabled tool. Every press is recorded by name.
+//! an icon button with a shortcut, a link that opens the browser, a link standing alone (no
+//! Tab stop of its own), and a floating toolbar with a disabled tool. Every press is recorded by name.
 
 #![allow(dead_code)]
 
@@ -102,6 +102,11 @@ impl Render for Bench {
                     .external(true)
                     .focusable(&f[5])
                     .on_click(record(c, "guide")),
+            )
+            .child(
+                link("profile", "View full profile")
+                    .standalone(true)
+                    .on_click(record(c, "profile")),
             )
             .child(format)
     }
@@ -217,5 +222,36 @@ pub fn edge(cx: &mut VisualTestContext, name: &'static str) -> Option<gpui::Hsla
                     && (b.size.width.0 - f32::from(bounds.size.width) * scale).abs() < 0.5
             })
             .map(|quad| quad.border_color)
+    })
+}
+
+/// How many underlines are painted inside `name`'s bounds.
+pub fn underlines(cx: &mut VisualTestContext, name: &'static str) -> usize {
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let bounds = cx
+        .debug_bounds(name)
+        .unwrap_or_else(|| panic!("{name} is drawn"));
+    cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let (top, bottom) = (
+            f32::from(bounds.top()) * scale,
+            f32::from(bounds.bottom()) * scale,
+        );
+        let (left, right) = (
+            f32::from(bounds.left()) * scale,
+            f32::from(bounds.right()) * scale,
+        );
+        window
+            .painted_underlines()
+            .into_iter()
+            .filter(|u| {
+                let b = &u.bounds;
+                b.origin.y.0 >= top - 0.5
+                    && b.origin.y.0 <= bottom + 0.5
+                    && b.origin.x.0 >= left - 0.5
+                    && b.origin.x.0 <= right + 0.5
+            })
+            .count()
     })
 }

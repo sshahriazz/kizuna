@@ -294,6 +294,7 @@ fn reduce_motion_follows_the_os_and_announcing_is_on_by_default() {
         AccessibilityArgs {
             os_reduce_motion: false,
             reduce_motion: false,
+            ..AccessibilityArgs::default()
         },
     );
     let m = off.model();
@@ -303,11 +304,49 @@ fn reduce_motion_follows_the_os_and_announcing_is_on_by_default() {
         AccessibilityArgs {
             os_reduce_motion: true,
             reduce_motion: false,
+            ..AccessibilityArgs::default()
         },
     );
     let m = os.model();
     assert!(m.reduce_motion && m.reduce_motion_locked);
     assert_eq!(m.reduce_motion_about, words::REDUCE_MOTION_OS);
+}
+
+#[test]
+fn underline_links_and_focus_rings_show_what_this_device_applies_and_send_one_field() {
+    use super::accessibility::{
+        focus_rings, set_focus_rings, set_underline_links, underline_links,
+    };
+    let (engine, _) = engine();
+    let m = Memo::<AccessibilityModel>::new(&engine, AccessibilityArgs::default())
+        .model()
+        .clone();
+    assert!(!m.underline_links && !m.focus_rings, "off by default");
+    let on = Memo::<AccessibilityModel>::new(
+        &engine,
+        AccessibilityArgs {
+            underline_links: true,
+            focus_rings: true,
+            ..AccessibilityArgs::default()
+        },
+    );
+    assert!(on.model().underline_links && on.model().focus_rings);
+
+    let mut prefs = kizuna_client_core::backend::Preferences::default();
+    assert!(
+        !underline_links(&prefs) && !focus_rings(&prefs),
+        "not set: off"
+    );
+    prefs.0.underline_links = Some(true);
+    prefs.0.focus_rings = Some(true);
+    assert!(underline_links(&prefs) && focus_rings(&prefs));
+
+    let p = set_underline_links(true);
+    assert_eq!(p.set.underline_links, Some(true));
+    assert_eq!(p.set.focus_rings, None, "one field");
+    let p = set_focus_rings(false);
+    assert_eq!(p.set.focus_rings, Some(false));
+    assert_eq!(p.set.underline_links, None);
 }
 
 #[test]

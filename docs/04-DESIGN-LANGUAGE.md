@@ -1040,7 +1040,7 @@ One row per icon. **Our name** is the kit's name (kebab-case here, `Icon::Pascal
 | Our name | Phosphor | Fit | Replaces (D10 / v1) | Where used |
 |---|---|---|---|---|
 | `hash` | `hash` | exact | `hash` / `hash` | Channels in the sidebar, header, quick switcher, search results, inbox, create-channel modal, confirmations; admin channel pickers (moderation, retention) |
-| `lock` | `lock-simple` | close: no keyhole | `lock` / `lock` | Private channels; the permission-denied state; legal holds; security; channel access; a private forum: `lock` at `size-icon-xs` in `text-muted` after the channel's name (§9.5) |
+| `lock` | `lock-simple` | close: no keyhole | `lock` / `lock` | Private channels; the permission-denied state; legal holds; security; Settings' Privacy; channel access; a private forum: `lock` at `size-icon-xs` in `text-muted` after the channel's name (§9.5) |
 | `dm` | `chat-circle` | exact | `message-circle` / `message-square` | The DM tile on the rail, the DM list, the new-DM picker; forum posts; "posted" in agent activity; integration posts |
 | `threads` | `chats-circle` | exact | `messages` / `messages-square` | The Threads shortcut, a thread summary ("12 replies"), the thread panel, the threads inbox, the quick switcher; "created a thread" in agent activity |
 | `forum` | `chat-centered-text` | close: a square bubble with two lines and a centred tail | `message-2` / new | Forum channels: their sidebar row, the channel header, the quick switcher, search results, the create-channel modal's Forum kind. `chat-centered-text` (a square bubble with lines of text: a post) stays apart from `chats-circle` (`threads`, two round bubbles), which sits beside forum rows in the sidebar, and `chat-circle` (`dm`, one round bubble) |
@@ -1112,7 +1112,7 @@ One row per icon. **Our name** is the kit's name (kebab-case here, `Icon::Pascal
 | `circle-check` | `check-circle` | exact | `circle-check` / `circle-check` | Success banners and toasts, form rules that are met, approved (agents), a connected agent, a resolved moderation item |
 | `alert-circle` | `warning-circle` | exact | `alert-circle` / `circle-alert` | Errors: a failed send, error states, field errors, a stopped agent, the kill switch |
 | `alert-triangle` | `warning` | exact | `alert-triangle` / `triangle-alert` | Warnings: warning banners, a failed sign-in in security activity |
-| `info-circle` | `info` | exact | `info-circle` / `info` | The header's channel details button (⌘.), info callouts, system messages |
+| `info-circle` | `info` | exact | `info-circle` / `info` | The header's channel details button (⌘.), info callouts, system messages, Settings' About |
 | `help-circle` | `question` | exact | `help-circle` / `circle-question-mark` | Keyboard shortcuts and help |
 | `x` | `x` | exact; in duotone on a 0.2 box | `x` / `x` | Close dialogs, panes and toasts; remove a chip; cancel an upload; dismiss; denied (agents) |
 | `minus` | `minus` | exact; in duotone on a 0.2 box | `minus` / `minus` | The mixed checkbox, a form rule not met yet, a paused agent |
@@ -1350,7 +1350,7 @@ Every emoji the kit draws has a size token. The kit rasterises each emoji at the
 - **Stopping always shows the rest frame.** Whenever the clock pauses, a play is cut off (scrolled away, or its place taken at the cap), or reduce motion or the Animate emoji switch turns on, every affected emoji is painted at its rest frame at once, never left on a frame from the middle. A play-once that was cut off is dropped: nothing catches up later (§8.7). A hover loop paused while the pointer stays starts again from its rest frame when the clock resumes, with `emoji-hover-max` counted afresh.
 - **Played once per message.** Playback state is owned by the caller and keyed by message and emoji (§7.1 rule 9), so a virtualised row that scrolls back doesn't replay.
 - **Reduce motion** (§7.2.5): nothing plays and the clock never starts. Each animated emoji shows its rest frame, never a frame from the middle. The pop and burst don't play either (rows 52, 54).
-- **The Animate emoji switch** (Settings → Accessibility, on by default) stops emoji animation only: off, nothing plays and the clock never starts, as under reduce motion, but the pop and burst still play unless reduce motion is on. Accessibility settings sync to every device, so it is a synced preference beside `reduce_motion`. That needs a new field of `Preferences` in `contracts/catalog.toml` and its server slice first (contract-first); until both exist the switch isn't shown. The owner confirmed the switch, in Settings → Accessibility, on 2026-12-09.
+- **The Animate emoji switch** (Settings → Accessibility, on by default) stops emoji animation only: off, nothing plays and the clock never starts, as under reduce motion, but the pop and burst still play unless reduce motion is on. Accessibility settings sync to every device, so it is a synced preference beside `reduce_motion`. That needs a new field of `Preferences` in `contracts/catalog.toml` and its server slice first (contract-first); until both exist the switch is shown on and disabled, saying it is coming soon (owner, D4 and D14, 2026-12-18: a place the server lacks shows "coming soon" in place). The owner confirmed the switch, in Settings → Accessibility, on 2026-12-09.
 
 **Emoji motion values** (theme tokens beside §7's and §8.6's; tests zero `emoji-fps`, which stops every play):
 
@@ -1562,7 +1562,7 @@ Elevation: none (send: `shadow-button`). Density: the box, `size-icon-control`, 
 | Part | Tokens |
 |---|---|
 | Text | The surrounding type role. **Accent link:** `accent-text`. **Plain link** (an author's name, a reply quote, a thread summary's time): the surrounding text colour |
-| Underline | `line-text` in the link's colour (§4). Links inside message text and paragraphs are always underlined, so they never rely on colour alone (WCAG 1.4.1). Links that stand alone (a "View full profile" line) underline on hover and while pressed |
+| Underline | `line-text` in the link's colour (§4). Links inside message text and paragraphs are always underlined, so they never rely on colour alone (WCAG 1.4.1). Links that stand alone (a "View full profile" line) and plain links (an author's name, a reply quote, a thread summary) underline on hover and while pressed, and at rest too while **Underline links** is on (§11.1) |
 | External mark | `external-link` at `size-icon-sm` after the text, when the link opens the browser |
 | Focus gutter | `space-1` of padding round the text, given back by a negative margin, so `ring-focus` never touches the glyphs (v1, as built) |
 
@@ -1833,7 +1833,7 @@ The header is a button with an expanded state; collapsed categories are saved (a
 
 #### Side navigation (settings)
 
-A column `layout-sidebar` wide on `bg-sidebar`, with a `line-divider` edge in `border-subtle` on its right and padding `space-sidebar-inset`: a "Back" nav row first (`chevron-left`, Esc), then nav rows under group labels. The selected page is a selected nav row. It narrows with the window so the page keeps its room: the smallest width the sidebar may take (§5) in a medium window, and in a compact one only its icons, `layout-rail` wide: the kit's nav row in its icon-only mode, the icon centred in the row (each page's name in its tooltip and heard as before; the group labels, the title and Back's key cap go). Under Back and the title, the pages scroll in a short window (with the scrollbar of 9.5). Elevation: none. Density: as nav rows. Icons: `chevron-left`, and an icon per page (`user`, `device-desktop`, `bell`, `sun`, `accessible`, `keyboard`, `shield`; admin: `settings`, `shield`, `lock`, `users`, `mail`, `ban`, `history`, `clock`, `download`, `plug`, `robot`).
+A column `layout-sidebar` wide on `bg-sidebar`, with a `line-divider` edge in `border-subtle` on its right and padding `space-sidebar-inset`: a "Back" nav row first (`chevron-left`, Esc), then nav rows under group labels. The selected page is a selected nav row. It narrows with the window so the page keeps its room: the smallest width the sidebar may take (§5) in a medium window, and in a compact one only its icons, `layout-rail` wide: the kit's nav row in its icon-only mode, the icon centred in the row (each page's name in its tooltip and heard as before; the group labels, the title and Back's key cap go). Under Back and the title, the pages scroll in a short window (with the scrollbar of 9.5). Elevation: none. Density: as nav rows. Icons: `chevron-left`, and an icon per page (Profile `user`, Sessions and devices `device-desktop`, Security activity `shield`, Privacy `lock`, Notifications `bell`, Appearance `sun`, Accessibility `accessible`, Keybindings `keyboard`, About `info-circle`, as built in S17 and kept, 2026-12-21; admin: `settings`, `shield`, `lock`, `users`, `mail`, `ban`, `history`, `clock`, `download`, `plug`, `robot`).
 
 #### Setting row
 
@@ -2534,7 +2534,7 @@ Layers are painted in this order, and K2's tests pin it:
 2. **The value state:** selected, on, chosen, error, or a message's tint (pending, failed, jumped to, mentioned).
 3. **The state layer:** hover (`bg-hover`), or pressed (`bg-pressed`), which replaces hover while the pointer is down. Translucent, so it works on every fill, and a chip inside a hovered row stays a step apart from the row (§2.2).
 4. **The content:** text and icons.
-5. **The focus ring:** `ring-focus`, inset, when focus came from the keyboard.
+5. **The focus ring:** `ring-focus`, inset, when focus came from the keyboard, or after a click too while **Always show focus rings** is on (§11.1).
 6. **Disabled,** last: it removes 3 and 5 and replaces the colours of 1, 2 and 4.
 
 Rules that hold for every state:
@@ -2550,7 +2550,7 @@ Rules that hold for every state:
 | **Rest** | Nothing is happening | The style (9.x) | |
 | **Hover** | The pointer is over it | `bg-hover` layer; icon buttons' and ghost buttons' content turns `text-primary`; cards and chips take a `border-strong` edge, cards lift to `shadow-2`; filled buttons swap to their `-hover` fill | Row 39: instant |
 | **Pressed** | The pointer is down on it, or Space or Enter is held | `bg-pressed` layer; `shadow-pressed` on buttons with a shadow; filled buttons keep their `-hover` fill | Row 40: instant |
-| **Focus-visible** | Focus came from the keyboard | `ring-focus`: a `line-focus` ring in `focus-ring` over a `line-halo` halo in `bg-app`, inside the control; a bordered control's edge turns `focus-ring` too. Never shown for a pointer click | Row 41: instant |
+| **Focus-visible** | Focus came from the keyboard | `ring-focus`: a `line-focus` ring in `focus-ring` over a `line-halo` halo in `bg-app`, inside the control; a bordered control's edge turns `focus-ring` too. Never shown for a pointer click, unless **Always show focus rings** is on (§11.1): then any focus shows it, under the pointer and pressed too | Row 41: instant |
 | **Selected** | The current item of a set (the open channel, a chosen row) | `bg-selected` with `text-primary`; nav rows at `label`'s selected weight | Instant (row 18) |
 | **On, chosen, checked** | A toggle's or choice's value | Checkbox, radio, switch: `accent-solid` with `text-on-accent`. Toggle buttons: `bg-selected` with `accent-text`. Filter chips, your reaction, choice cards: `accent-subtle` with `accent-border` (your reaction `accent-edge`, choice cards `accent-solid`) and `accent-text`. Segmented: the raised plate. Tabs: the bar | Rows 42–44, 51 |
 | **Current** | The keyboard's row in a list whose focus stays in a field | `bg-hover`, never `bg-selected` | Instant |
@@ -2613,6 +2613,10 @@ Accessibility is a requirement, not a polish pass: every component is keyboard-o
   - **Increase contrast:** contrast set to System switches to high-contrast light or high-contrast dark, following the mode; choosing Standard or High wins (§0).
   - **Text size:** the whole type ramp scales from 90 % to 130 % (§3.2), following the OS size where the OS has one for apps, or the person's own choice: **⌘+ / ⌘− / ⌘0** step 10 %. Spacing doesn't scale; rows grow with their text (minimum heights, never fixed ones).
   - **Reduce transparency** is not read: Kizuna has no window vibrancy and nothing see-through to reduce (owner, 2026-12-08).
+- **The person's own, in Settings → Accessibility** (synced to every device, applied at once in every window, all through the kit; owner, D7, 2026-12-18):
+  - **Always show focus rings** (off by default): focus shows `ring-focus` after a click too, not only from the keyboard, on every control, row, list, grid and field the kit draws, and stays under the pointer and while pressed. Off, the ring is the keyboard's alone (§10.2).
+  - **Underline links** (off by default): every link is underlined at rest, standalone and plain links included (an author's name, a reply quote, a thread summary, "View full profile"). Off, links in running text (a message, a paragraph, a system message) are still always underlined (WCAG 1.4.1) and the rest underline under the pointer (§9.1 *Link*).
+  - Both are switches (a Tab stop each, Space flips one, heard as a switch with its state).
 - **Person-coloured names** (an option, off by default) are checked for contrast on every message surface like any other text (§2.3), and colour is never their only difference: the name is always written.
 
 ### 11.2 Keyboard model
@@ -2624,7 +2628,7 @@ Accessibility is a requirement, not a polish pass: every component is keyboard-o
 | **Roving focus** | Arrow keys move, Home and End jump, type-ahead letters find (channels, people, menu items), Enter and Space activate |
 | **Message list** | One Tab stop. ↑ ↓ move between messages (arriving starts at the newest on screen); Page Up and Page Down by a screenful less one; Home and End to the oldest loaded and the newest; the view scrolls only when the message isn't wholly in view. Enter opens its actions; R reply, T thread, E edit (yours), + react (at 20 different reactions it announces the limit instead, §8.8.5), → into its reactions bar (a toolbar: ← → move, Enter or Space toggle, Esc back to the message), P pin, Delete (yours, with a confirmation). Esc returns to the composer (as built) |
 | **Overlays** | Focus moves into the overlay and returns to its trigger on close. Esc always closes the topmost. Only modals (dialogs, sheets, the quick switcher) trap Tab and F6. While a menu, popover, dialog or sheet is open, nothing behind it is hovered, clicked or scrolled; a click outside closes it (except an alert dialog). Overlays stack in the order they opened (a menu opened from a dialog sits over it); toasts sit over them all, tooltips over everything. A closing overlay fades out (§7.3) but is closed at once: focus is already back, the window behind takes the pointer and the wheel again, and Tab never lands in it (as built) |
-| **Visible focus** | Always `ring-focus` for keyboard focus, the composer included; never removed, never clipped, never colour alone (it is a shape). Pointer clicks show no ring |
+| **Visible focus** | Always `ring-focus` for keyboard focus, the composer included; never removed, never clipped, never colour alone (it is a shape). Pointer clicks show no ring, unless the person turned on **Always show focus rings** (§11.1) |
 | **No traps** | Outside modals, focus can always leave a widget with Tab, F6 or Esc |
 | **Shortcuts** | One registry: every shortcut is rebindable (Settings → Keybindings), conflict-checked, shown in tooltips and menus, and listed on the **⌘/** sheet. Core set: ⌘K quick switcher · ⌘F search · ⌥↑ ↓ previous or next channel · ⌥⇧↑ ↓ previous or next unread · ⌘⇧A threads · ⌘⇧I inbox · ⌘⇧K all direct messages · ⌘N new message · ⌘. right panel · ⌘⇧D sidebar · ⌘, settings · ⌘/ shortcuts · ↑ in an empty composer edits your last message · Esc marks read or closes |
 | **Reordering** | Every item that can be dragged (a rail tile, a channel, a category, a pin, a role) has "Move up" and "Move down" in its menu. On the rail and in the role hierarchy, ⌥⇧↑ ↓ also move the focused item (as built) |

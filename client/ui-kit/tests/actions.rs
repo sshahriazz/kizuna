@@ -1,13 +1,15 @@
 //! K12's components in a headless window (docs/04 §9.1, §10, §11): buttons, icon buttons and
 //! links press on a click, Enter and Space, and never while disabled or loading; Tab skips a
 //! disabled button and keeps a loading one; a floating toolbar is one Tab stop with the arrows
-//! inside; keyboard focus rings a bordered button's edge and a click doesn't; a loading
+//! inside; keyboard focus rings a bordered button's edge and a click doesn't, unless rings are
+//! always shown (then a click rings it too, under the pointer and after); Underline links
+//! underlines a link standing alone at rest, and running-text links always are; a loading
 //! button's spinner waits for `delay-pending`, under reduce motion too; and what a screen
 //! reader hears from each.
 
 mod actions_support;
 
-use actions_support::{STOPS, click, edge, focus, focused, key, open};
+use actions_support::{STOPS, click, edge, focus, focused, key, open, underlines};
 use gpui::TestAppContext;
 use kizuna_ui_kit::ActiveTheme as _;
 use kizuna_ui_kit::a11y::{self, Node, Snapshot};
@@ -134,6 +136,58 @@ fn keyboard_focus_rings_the_edge_and_a_click_does_not(cx: &mut TestAppContext) {
     );
     click(t.cx, "save");
     assert_eq!(edge(t.cx, "save"), Some(strong), "a click shows no ring");
+}
+
+#[gpui::test]
+fn with_rings_always_shown_a_click_rings_the_edge_too(cx: &mut TestAppContext) {
+    let t = open(cx, false);
+    let (ring, strong) = t.cx.update(|_, cx| {
+        let c = &cx.theme().colors;
+        (c.focus_ring, c.border_strong)
+    });
+    t.cx.update(|_, cx| a11y::set_focus_rings(true, cx));
+    assert_eq!(edge(t.cx, "save"), Some(strong), "not focused: no ring");
+    click(t.cx, "save");
+    assert_eq!(
+        edge(t.cx, "save"),
+        Some(ring),
+        "a click rings it, the pointer still on it"
+    );
+    t.cx.simulate_mouse_move(
+        gpui::point(gpui::px(600.), gpui::px(620.)),
+        None,
+        gpui::Modifiers::none(),
+    );
+    t.cx.run_until_parked();
+    assert_eq!(
+        edge(t.cx, "save"),
+        Some(ring),
+        "and once the pointer leaves"
+    );
+    t.cx.update(|_, cx| a11y::set_focus_rings(false, cx));
+    assert_eq!(
+        edge(t.cx, "save"),
+        Some(strong),
+        "turned off: the pointer's focus shows none, at once"
+    );
+    key(t.cx, "a");
+    assert_eq!(edge(t.cx, "save"), Some(ring), "the keyboard's still does");
+}
+
+#[gpui::test]
+fn underline_links_underlines_a_link_standing_alone_at_rest(cx: &mut TestAppContext) {
+    let t = open(cx, false);
+    assert_eq!(underlines(t.cx, "guide"), 1, "running text: always");
+    assert_eq!(underlines(t.cx, "profile"), 0, "alone: not at rest");
+    t.cx.update(|_, cx| a11y::set_underline_links(true, cx));
+    assert_eq!(
+        underlines(t.cx, "profile"),
+        1,
+        "Underline links: at rest too"
+    );
+    assert_eq!(underlines(t.cx, "guide"), 1);
+    t.cx.update(|_, cx| a11y::set_underline_links(false, cx));
+    assert_eq!(underlines(t.cx, "profile"), 0, "off again at once");
 }
 
 #[gpui::test]

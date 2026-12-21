@@ -265,7 +265,7 @@ impl ModerationPage {
                         ];
                         let at = self.held_lines.untabbed(h.id, cx);
                         let line = Self::line(("held", i), &h.a11y_label, lines, buttons, cx);
-                        line.keyboard_ring(&at, cx.theme()).into_any_element()
+                        line.keyboard_ring(&at, cx).into_any_element()
                     })
                     .collect();
                 panel().rows().children(rows).into_any_element()

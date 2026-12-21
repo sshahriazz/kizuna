@@ -162,7 +162,7 @@ impl Render for DataTable {
             scroll_x: self.scroll_x,
             cursor: self.cursor(),
             focused,
-            ringed: focused && window.last_input_was_keyboard(),
+            ringed: focused && focus::rings_shown(window, cx),
         };
         let header = self.header(&frame, &theme, cx);
         let rows = Rows {

@@ -252,6 +252,15 @@ pub struct Looks {
     pub focus: Option<Look>,
 }
 
+impl Looks {
+    /// The ring (5) over hover and pressed too: for a focused control while rings are always
+    /// shown, so the pointer resting on it after a click doesn't take its ring away.
+    pub fn ringed(&mut self, theme: &Theme) {
+        self.hover = self.hover.map(|look| look.focused(theme));
+        self.pressed = self.pressed.map(|look| look.focused(theme));
+    }
+}
+
 impl Layers {
     /// Paints the layers in order: the style (1), the value state (2), the state layer (3),
     /// the content in each (4), the focus ring (5), and disabled last (6), which removes 3

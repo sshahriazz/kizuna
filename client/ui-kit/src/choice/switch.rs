@@ -206,7 +206,7 @@ impl RenderOnce for Switch {
                 .children(label)
                 .into_any_element();
         }
-        let ring = press::ring_shown(self.focus.as_ref(), window);
+        let ring = press::ring_shown(self.focus.as_ref(), window, cx);
         let row = row
             .role(Role::Switch)
             .aria_label(self.label.clone())

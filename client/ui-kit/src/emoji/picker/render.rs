@@ -173,7 +173,7 @@ impl EmojiPicker {
         let at = Draw {
             cursor: self.cursor,
             focused,
-            keyboard: focused && window.last_input_was_keyboard(),
+            keyboard: focused && crate::focus::rings_shown(window, cx),
         };
         self.ring.set(at.keyboard);
         if self.revealing.take() {
