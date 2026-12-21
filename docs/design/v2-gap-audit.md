@@ -310,6 +310,13 @@ The code shows these are done or out of date; the rows in `docs/CLIENT-WORK.md` 
 13. **D13 (X10, X30): "Can't connect" with Retry,** and a restart resumes; the docs/04 copy pass is done as part of the batches.
 14. **D14:** coming-soon places are turned on as soon as they work end to end, without asking each time (F-S2 (14)); New post stays in the right panel (F-S16 (8)); the macOS menu keeps Sign Out (F-S11 (9)); email verification stays in the browser (G138); the invite search wording while slow follows the kit's usual "Still looking…" line (G131).
 
+### Owner decisions (answered 2026-12-21)
+
+15. **G39, avatar colours: 16 hues, tuned per identity.** The avatar palette widens to 16 hues, each tuned for Matsuri, Washi and Sumi in light, dark and high contrast. A colour the person chose is used; with none chosen, one is picked from the account ID, so a person keeps the same colour everywhere. Built as a follow-up after batches 1a and 1b land, together with avatar pictures.
+16. **⌘. after a full close: reopen the last content, as v1 did** (the thread, members, profile or pins that was open), not Details. Details opens only when nothing was open before. Taken by batch 4.
+17. **Right panel motion: stay and uncover.** Batch 3's way stays: the panel's content is drawn once in place and revealed as the surface opens, not slid in.
+18. **Narrow-window sheet height: 85% of the window** (docs/04 §10). Batch 3 built it full height; batch 4 changes it, and docs/04 §5.1 is brought in line.
+
 ## Fix plan
 
 Ten batches, grouped by code area so writers don't edit the same files. P0 work comes first; each batch also takes the P1 gaps in the same code. P2 gaps are folded in only where the batch already has that file open; the rest wait for a later pass. Sizes are rough.
