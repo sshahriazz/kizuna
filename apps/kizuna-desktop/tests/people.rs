@@ -12,7 +12,7 @@ mod support;
 
 use gpui::{TestAppContext, bounds, point, px, size};
 use kizuna_client_core::backend::PresenceState;
-use kizuna_desktop::shell::names::{HEADER_VIEW, MAIN_VIEW, RAIL_VIEW, STATUS_BAR_VIEW};
+use kizuna_desktop::shell::names::{HEADER_VIEW, RAIL_VIEW, STATUS_BAR_VIEW};
 use kizuna_feature_messaging::ChannelEvent;
 use kizuna_feature_people::names::STRIP_VIEW;
 use kizuna_feature_people::{PeopleEvent, ToggleMembers};
@@ -84,7 +84,7 @@ fn a_presence_change_redraws_the_strip_not_the_rest(cx: &mut TestAppContext) {
     say_presence(&server, &session, ada(), PresenceState::Idle, cx);
     let redrawn = counts.since(&before);
     assert!(redrawn.contains_key(STRIP_VIEW), "{redrawn:?}");
-    for quiet in [RAIL_VIEW, HEADER_VIEW, MAIN_VIEW, STATUS_BAR_VIEW] {
+    for quiet in [RAIL_VIEW, HEADER_VIEW, STATUS_BAR_VIEW] {
         assert!(!redrawn.contains_key(quiet), "{quiet} redrew: {redrawn:?}");
     }
 }

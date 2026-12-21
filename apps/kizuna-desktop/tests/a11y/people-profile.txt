@@ -37,7 +37,7 @@ Window "Kizuna"
     Button "Attach" · focusable
     Button "Send"
   Splitter "Details width" · focusable
-  Complementary "Details" · focusable
+  Complementary "Profile" · focusable
     Heading "Profile" · level 2
     Button "Close profile" · focusable
     Heading "Mateo" · level 3

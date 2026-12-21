@@ -420,6 +420,17 @@ impl Render for MainPane {
                     .p(space.s4)
                     .children(notices)
             });
+            let style = StyleRefinement::default().flex_1().min_h_0().w_full();
+            // A channel's messages are thin down to the list, whose rows are cached, so a row's
+            // motion redraws that row alone (`shell/row.rs`); every other screen is a cached
+            // region.
+            let screen = if self.channel.is_some() {
+                let mut slot = div();
+                slot.style().refine(&style);
+                slot.child(screen).into_any_element()
+            } else {
+                a11y::cached(screen, style, window)
+            };
             return div()
                 .id(names::MAIN_CONTENT)
                 .debug_selector(|| names::MAIN_CONTENT.into())
@@ -427,11 +438,7 @@ impl Render for MainPane {
                 .flex()
                 .flex_col()
                 .children(notices)
-                .child(a11y::cached(
-                    screen,
-                    StyleRefinement::default().flex_1().min_h_0().w_full(),
-                    window,
-                ))
+                .child(screen)
                 .into_any_element();
         }
         div()

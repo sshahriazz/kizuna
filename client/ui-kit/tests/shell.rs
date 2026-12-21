@@ -1,9 +1,7 @@
 //! The shell's panes in a headless window (moved from v1's app shell tests onto a small
 //! fixture): splitters by keyboard and by pointer, the main pane kept readable at every
-//! width, the compact window's sidebar over the main pane and F6 into it, panes opening and
-//! closing on the pane spring with the main pane laid out once, a closing pane giving focus
-//! back, and what screen readers hear
-//! (docs/04 §5, §5.1, §7.3 rows 1–4, §9.5, §11).
+//! width, the compact window's sidebar over the main pane and F6 into it, and what screen
+//! readers hear (docs/04 §5, §5.1, §11). The panes' motion is in `shell_motion.rs`.
 
 mod shell_support;
 
@@ -14,8 +12,8 @@ use kizuna_ui_kit::shell::{PaneSizes, TitleKind, pane_header};
 use kizuna_ui_kit::theme::Preferences;
 use serde_json::Value;
 use shell_support::{
-    DETAILS, MAIN, SIDEBAR, Shell, activate, focused, frame, layout, line, open, press, resize,
-    sizes, tab_to, width,
+    DETAILS, MAIN, SIDEBAR, Shell, activate, focused, layout, line, open, press, resize, sizes,
+    tab_to, width,
 };
 
 fn region(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<&'static str> {
@@ -198,122 +196,6 @@ fn compact_windows_open_the_sidebar_over_the_main_pane(cx: &mut TestAppContext) 
     );
     press(cx, "escape");
     assert!(!sizes(&shell, cx).right_open);
-}
-
-fn main_renders(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> usize {
-    shell.read_with(cx, |s, _| s.main_renders.get())
-}
-
-/// Frames until nothing asks for another, with the sidebar's and the main pane's widths after
-/// each.
-fn run(cx: &mut VisualTestContext) -> Vec<(Option<Pixels>, Pixels)> {
-    let mut seen = Vec::new();
-    for _ in 0..300 {
-        let ran = frame(cx, 16);
-        seen.push((width(cx, SIDEBAR), width(cx, MAIN).expect("the main pane")));
-        if ran == 0 {
-            return seen;
-        }
-    }
-    panic!("the pane never settled");
-}
-
-#[gpui::test]
-fn panes_open_and_close_on_a_spring_and_the_main_pane_lays_out_once(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, 1200.0, false);
-    let start = width(cx, MAIN).expect("the main pane");
-    let full = width(cx, SIDEBAR).expect("the sidebar");
-
-    // Closing: the content fades first, so the surface is still open…
-    press(cx, "secondary-shift-d");
-    assert_eq!(width(cx, SIDEBAR), Some(full), "the content fades first");
-    let before = main_renders(&shell, cx);
-    let seen = run(cx);
-    // …then it narrows inside its slot while the main pane stays as it is…
-    assert!(
-        seen.iter()
-            .any(|(s, _)| s.is_some_and(|s| s > px(0.) && s < full)),
-        "it narrows: {seen:?}"
-    );
-    for (s, m) in &seen {
-        if s.is_some() {
-            assert_eq!(*m, start, "the main pane waits for the pane to close");
-        }
-    }
-    // …and once it is shut the main pane widens, at once.
-    assert_eq!(seen.last().map(|s| s.0), Some(None));
-    assert_eq!(width(cx, MAIN), Some(start + full));
-    assert!(
-        main_renders(&shell, cx) - before <= 1,
-        "the main pane laid out once"
-    );
-
-    // Opening: the main pane narrows at once and the surface widens in its slot.
-    press(cx, "secondary-shift-d");
-    assert_eq!(
-        width(cx, MAIN),
-        Some(start),
-        "the slot is full width at once"
-    );
-    let before = main_renders(&shell, cx);
-    let seen = run(cx);
-    assert!(
-        seen.iter()
-            .any(|(s, _)| s.is_some_and(|s| s > px(0.) && s < full)),
-        "it widens: {seen:?}"
-    );
-    assert!(seen.iter().all(|(_, m)| *m == start));
-    assert_eq!(seen.last().map(|s| s.0), Some(Some(full)));
-    assert_eq!(
-        main_renders(&shell, cx),
-        before,
-        "the main pane is not drawn again while the pane opens"
-    );
-
-    // Under reduce motion the surface never slides: the content fades, then it is gone.
-    cx.update(|_, cx| cx.set_reduce_motion(true));
-    press(cx, "secondary-shift-d");
-    let seen = run(cx);
-    assert!(
-        seen.iter().all(|(s, _)| s.is_none() || *s == Some(full)),
-        "no slide: {seen:?}"
-    );
-    assert_eq!(seen.last().map(|s| s.0), Some(None));
-}
-
-#[gpui::test]
-fn a_closing_pane_gives_focus_to_the_main_pane_and_takes_none(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, 1200.0, false);
-    let full = width(cx, SIDEBAR).expect("the sidebar");
-
-    // Focus in the sidebar as it starts to close goes to the main pane, not nowhere.
-    tab_to(cx, "button:sidebar");
-    press(cx, "secondary-shift-d");
-    assert_eq!(width(cx, SIDEBAR), Some(full), "still on screen, leaving");
-    assert_eq!(focused(cx), "region:main", "the fallback");
-    assert_eq!(region(&shell, cx), Some(MAIN));
-
-    // While it leaves, Shift-Tab back past the splitter doesn't land in it.
-    let mut seen = Vec::new();
-    for _ in 0..6 {
-        seen.push(press(cx, "shift-tab"));
-    }
-    assert!(
-        seen.iter().all(|n| n != "button:sidebar" && n != "nothing"),
-        "a leaving pane takes no Tab focus: {seen:?}"
-    );
-    assert!(
-        seen.iter().any(|n| n == "region:main"),
-        "Tab into it went to the fallback: {seen:?}"
-    );
-    assert_eq!(width(cx, SIDEBAR), Some(full), "it was leaving all along");
-    run(cx);
-    assert_eq!(width(cx, SIDEBAR), None);
-    assert_ne!(focused(cx), "nothing");
-
-    // Open again, it takes Tab focus as before.
-    press(cx, "secondary-shift-d");
-    tab_to(cx, "button:sidebar");
 }
 
 /// The aria fields of the node labelled `label` in the window's accessibility tree.

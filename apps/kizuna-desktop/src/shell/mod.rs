@@ -68,7 +68,7 @@ use kizuna_feature_inbox::Alerts;
 use kizuna_feature_messaging::Clock;
 use kizuna_feature_people::{Offers, PeopleHost};
 use kizuna_feature_search::SearchHost;
-use kizuna_session::{Observed, Session, Topic, observe_topic};
+use kizuna_session::{Observed, Session};
 use kizuna_ui_kit::a11y;
 use kizuna_ui_kit::focus::{self, Regions};
 use kizuna_ui_kit::overlay::{Dialog, Slot};
@@ -97,6 +97,8 @@ pub struct Shell {
     /// The right panel's content, and what it shows in place of its details (S11).
     details: Entity<right_panel::RightPanel>,
     right_content: Option<(people::RightContent, Subscription)>,
+    /// What the right panel still draws as it closes, until it has (`people.rs`).
+    right_leaving: Option<(people::RightContent, Subscription)>,
     /// The profile popover and the status editor, and what they ask of the shell (S11).
     people: Entity<PeopleHost>,
     /// The right panel's close button: focus goes there as the panel opens.
@@ -213,12 +215,15 @@ impl Shell {
             })
         });
         let right = cx.new(|cx| {
-            Pane::new(DETAILS, Side::Right, PaneFill::App, shown, &fallback, cx).on_dismiss(
-                move |window, cx| {
+            let closed = this.clone();
+            Pane::new(DETAILS, Side::Right, PaneFill::App, shown, &fallback, cx)
+                .on_dismiss(move |window, cx| {
                     this.update(cx, |shell, cx| shell.set_right_open(false, window, cx))
                         .ok();
-                },
-            )
+                })
+                .on_closed(move |_, cx| {
+                    closed.update(cx, |shell, cx| shell.right_closed(cx)).ok();
+                })
         });
         let header = {
             let (session, nav) = (session.clone(), nav.clone());
@@ -264,12 +269,7 @@ impl Shell {
             };
             shell.nav.update(cx, |nav, cx| nav.open(place, cx));
         });
-        let layout = observe_topic(&session, Topic::Layout, cx, |shell: &mut Self, _, cx| {
-            if shell.panes.heard(&shell.session, cx) {
-                shell.follow_right(cx);
-                cx.notify();
-            }
-        });
+        let layout = actions::observe_layout(&session, window, cx);
         let panes = Panes::new(&session, cx);
         let (alerts, alerted) = actions::alerts(&session, &nav, window, cx);
         let entry = composer.read(cx).focus_handle(cx);
@@ -287,6 +287,7 @@ impl Shell {
             right,
             details,
             right_content: None,
+            right_leaving: None,
             people,
             details_entry,
             before_details: None,

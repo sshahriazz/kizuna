@@ -1,32 +1,42 @@
 //! A pane (the sidebar, the right panel) as its own small view, so its opening and closing ask
-//! for frames for it alone (docs/04 §7.3 "Region (the pane only)", §7.4). The pane's region is
-//! what animates: its content (a cached view, [`a11y::cached`], laid out at its full width so nothing reflows)
-//! is drawn again while it moves, since GPUI keys a cached view on its bounds, clip and
-//! opacity. The shell's other regions keep their bounds, so their cached views are reused: the
-//! main pane lays out once.
+//! for frames for it alone (docs/04 §7.3 "Pane", §7.4). Its content is a cached view
+//! ([`a11y::cached`]) laid out at its full width, so nothing reflows.
 //!
-//! Beside the main pane it is a slot its full width (so the main pane lays out once) holding
-//! the surface, which widens from 0 anchored to the window's edge; its content slides with the
-//! surface's inner edge (the sidebar out from behind the rail). Over the main pane it is level
-//! 3 (`bg-overlay`, `shadow-3`, its edge) over a scrim, drawn after everything else in the
-//! window (`deferred`), so it is on top whatever order the shell draws its regions in: the
-//! sidebar slides out from behind the rail, the right panel in from the window's right edge.
-//! A click on the scrim calls [`Pane::on_dismiss`]. A closing pane takes no clicks and no focus:
-//! if focus is in it, or Tab reaches it, while it leaves, focus goes to its fallback (the main
-//! pane, say), never nowhere.
+//! **Beside the main pane** it is a slot its full width (so the main pane lays out once). The
+//! content is pinned in the slot, so its bounds and clip never change and GPUI reuses it from
+//! its cache: it is drawn once per open or close, not each frame. What moves is drawn over it:
+//! the surface (the pane's fill) widens from 0 anchored to the window's edge, a curtain in the
+//! shell's fill (`bg-app`) covers what isn't open yet (and takes its clicks), the moving edge
+//! (`line-divider` in `border-subtle`) rides on the surface's inner side, and while the content
+//! fades a cover of the pane's fill over it does the fading. At rest the splitter beside it
+//! draws that line instead: a shell draws the splitter's line only while [`Pane::settled`]. A
+//! closing right panel keeps its splitter's slot (`arrange` shows that splitter only beside a
+//! docked panel), so the main pane re-wraps once, as the pane goes.
+//!
+//! A change of the window's size class puts the pane at its end state at once (§7.3 row 16).
+//!
+//! **Over the main pane** it is level 3 (`bg-overlay`, `shadow-3`, its edge) over a scrim,
+//! drawn after everything else in the window (`deferred`), so it is on top whatever order the
+//! shell draws its regions in: the sidebar slides out from behind the rail, the right panel in
+//! from the window's right edge, and a compact window's sheet up from the bottom. Its content
+//! moves with it, so it is drawn each frame it moves (GPUI has no transform on boxes). A click
+//! on the scrim calls [`Pane::on_dismiss`]. A closing pane takes no clicks and no focus: if
+//! focus is in it, or Tab reaches it, while it leaves, focus goes to its fallback (the main
+//! pane, say), never nowhere. Once it has closed, [`Pane::on_closed`] is called.
 
 use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, AnyView, App, AppContext as _, Context, Div, EmptyView, FocusHandle,
+    AnyElement, AnyView, App, AppContext as _, Context, Div, EmptyView, FocusHandle, Hsla,
     InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Render, SharedString,
     StatefulInteractiveElement as _, StyleRefinement, Styled as _, Window, deferred, div,
-    prelude::FluentBuilder as _,
+    prelude::FluentBuilder as _, relative,
 };
 
 use super::{PaneFrame, PaneMotion, Placement};
 use crate::registry::{self, Component, Scope};
+use crate::responsive::SizeClass;
 use crate::theme::Elevation;
 use crate::{ActiveTheme as _, Theme};
 use crate::{a11y, focus};
@@ -49,7 +59,7 @@ pub enum PaneFill {
     App,
 }
 
-type OnDismiss = Rc<dyn Fn(&mut Window, &mut App)>;
+type Callback = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// A pane around its content. Create it with `cx.new`, give it its [`Placement`] each time the
 /// shell arranges ([`Pane::set_placement`]), and draw it in the shell's row where the pane goes
@@ -57,12 +67,19 @@ type OnDismiss = Rc<dyn Fn(&mut Window, &mut App)>;
 pub struct Pane {
     name: SharedString,
     scrim_name: SharedString,
+    /// The moving edge's debug selector (`"sidebar-edge"`).
+    edge_name: SharedString,
     side: Side,
     fill: PaneFill,
     placement: Placement,
     motion: PaneMotion,
+    /// What it drew last frame (`None`: nothing).
+    last: Option<PaneFrame>,
+    /// The window's size class when it last drew.
+    class: Option<SizeClass>,
     content: AnyView,
-    on_dismiss: Option<OnDismiss>,
+    on_dismiss: Option<Callback>,
+    on_closed: Option<Callback>,
     /// Tracked around the content, to tell whether focus is in the pane.
     inside: FocusHandle,
     /// Where focus goes when the pane leaves with focus in it.
@@ -84,13 +101,17 @@ impl Pane {
         let name: SharedString = name.into();
         Self {
             scrim_name: format!("{name}-scrim").into(),
+            edge_name: format!("{name}-edge").into(),
             name,
             side,
             fill,
             placement: Placement::Hidden,
             motion: PaneMotion::new(),
+            last: None,
+            class: None,
             content: content.into(),
             on_dismiss: None,
+            on_closed: None,
             inside: cx.focus_handle(),
             fallback: fallback.clone(),
         }
@@ -100,6 +121,14 @@ impl Pane {
     #[must_use]
     pub fn on_dismiss(mut self, dismiss: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_dismiss = Some(Rc::new(dismiss));
+        self
+    }
+
+    /// Called once the pane has finished closing and is no longer drawn (after the frame it
+    /// went in): what it showed may go now.
+    #[must_use]
+    pub fn on_closed(mut self, closed: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_closed = Some(Rc::new(closed));
         self
     }
 
@@ -116,19 +145,31 @@ impl Pane {
         self.placement
     }
 
+    /// Whether the pane is at rest where it goes now (open there, or shut): the splitter beside
+    /// it draws its line then. While it moves, the pane draws its own moving edge in that
+    /// place, and the splitter draws none. Read it after [`Self::set_placement`].
+    #[must_use]
+    pub fn settled(&self) -> bool {
+        match self.last {
+            None => !self.placement.is_shown(),
+            Some(f) => f.at_rest() && f.placement.same_kind(self.placement),
+        }
+    }
+
     /// Replaces the content (another conversation's thread in the right panel).
     pub fn set_content(&mut self, content: impl Into<AnyView>, cx: &mut Context<Self>) {
         self.content = content.into();
         cx.notify();
     }
 
-    /// The content at its full width `w`, clipped by the surface. It tracks `inside` (not a
-    /// tab stop: only there to tell whether focus is in the pane). Over the main pane, and
-    /// open, it is a non-modal overlay (§11.2): Tab past either end, or F6, closes it (its
-    /// [`Self::on_dismiss`]) and focus goes to the fallback as it leaves.
+    /// The content at its full width `w` (pinned: its bounds don't move while a docked pane
+    /// opens or closes). It tracks `inside` (not a tab stop: only there to tell whether focus
+    /// is in the pane). Over the main pane, and open, it is a non-modal overlay (§11.2): Tab
+    /// past either end, or F6, closes it (its [`Self::on_dismiss`]) and focus goes to the
+    /// fallback as it leaves.
     fn content(&self, w: Pixels, frame: &PaneFrame, window: &Window) -> Div {
         let style = StyleRefinement::default().size_full();
-        let over = matches!(frame.placement, Placement::Overlay(_)) && frame.interactive;
+        let over = frame.placement.is_over() && frame.interactive;
         let wrapper = match self.on_dismiss.as_ref().filter(|_| over) {
             Some(dismiss) => focus::leave_keys(div(), &self.inside, dismiss),
             None => div().track_focus(&self.inside),
@@ -137,8 +178,8 @@ impl Pane {
             .absolute()
             .top_0()
             .bottom_0()
+            .left_0()
             .w(w)
-            .opacity(frame.content)
             .child(a11y::cached(self.content.clone(), style, window))
             // On its way out it takes no clicks (§7.1 rule 4).
             .when(!frame.interactive, |d| {
@@ -146,33 +187,72 @@ impl Pane {
             })
     }
 
-    fn docked(&self, w: Pixels, frame: &PaneFrame, theme: &Theme, window: &Window) -> AnyElement {
+    /// Beside the main pane: the pinned content, under the surface's moving parts. `edge`:
+    /// the pane draws its moving edge (the splitter isn't drawing that line).
+    fn docked(
+        &self,
+        w: Pixels,
+        frame: &PaneFrame,
+        edge: bool,
+        theme: &Theme,
+        window: &Window,
+    ) -> AnyElement {
+        let c = &theme.colors;
         let fill = match self.fill {
-            PaneFill::Sidebar => theme.colors.bg_sidebar,
-            PaneFill::App => theme.colors.bg_app,
+            PaneFill::Sidebar => c.bg_sidebar,
+            PaneFill::App => c.bg_app,
         };
-        let hidden = w * (1.0 - frame.open);
+        let line = theme.line.divider;
+        let open = w * frame.open;
+        let shut = w - open;
+        // A right panel closing keeps its splitter's slot (the shell has stopped drawing the
+        // splitter), on its inner side.
+        let inset = if self.side == Side::Right && !matches!(self.placement, Placement::Docked(_)) {
+            line
+        } else {
+            Pixels::ZERO
+        };
+        // In the slot: where the open part starts, where the shut part (the curtain) starts,
+        // and where the moving edge is (just outside the open part, where the splitter's line
+        // is once it is fully open).
+        let (surface_x, curtain_x, edge_x) = match self.side {
+            Side::Right => (inset + shut, inset, inset + shut - line),
+            Side::Left => (Pixels::ZERO, open, open),
+        };
+        let band = |x: Pixels, width: Pixels, colour: Hsla| {
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left(x)
+                .w(width)
+                .bg(colour)
+        };
         let selector = self.name.clone();
-        let surface = div()
+        let surface = band(surface_x, open, fill)
             .id(self.name.clone())
-            .debug_selector(move || selector.to_string())
-            .relative()
-            .h_full()
-            .w(w * frame.open)
-            .overflow_hidden()
-            .bg(fill)
-            // The content's inner edge follows the surface's.
-            .child(
-                self.content(w, frame, window)
-                    .when(self.side == Side::Left, |d| d.left(-hidden)),
-            );
+            .debug_selector(move || selector.to_string());
+        // The content fading in or out: a cover of the pane's fill over it, so the cached
+        // content itself keeps its opacity.
+        let cover =
+            (frame.content < 1.0).then(|| band(surface_x, open, fill).opacity(1.0 - frame.content));
+        let curtain = (shut > Pixels::ZERO).then(|| band(curtain_x, shut, c.bg_app).occlude());
+        let edge = edge.then(|| {
+            let selector = self.edge_name.clone();
+            band(edge_x, line, c.border_subtle)
+                .id(self.edge_name.clone())
+                .debug_selector(move || selector.to_string())
+        });
         div()
             .flex_none()
-            .flex()
+            .relative()
             .h_full()
-            .w(w)
-            .when(self.side == Side::Right, |d| d.justify_end())
+            .w(w + inset)
             .child(surface)
+            .child(self.content(w, frame, window).left(inset))
+            .children(cover)
+            .children(curtain)
+            .children(edge)
             .into_any_element()
     }
 
@@ -180,23 +260,28 @@ impl Pane {
         let c = &theme.colors;
         let rail = theme.layout.rail;
         let hidden = w * (1.0 - frame.open);
+        let sheet = matches!(frame.placement, Placement::Sheet(_));
         let selector = self.name.clone();
         let mut surface = div()
             .id(self.name.clone())
             .debug_selector(move || selector.to_string())
             .absolute()
-            .top_0()
-            .bottom_0()
             .w(w)
             .overflow_hidden()
             .opacity(frame.opacity)
             .bg(c.bg_overlay)
             .shadow(theme.elevation(Elevation::Overlay).to_vec())
             .child(self.content(w, frame, window));
+        surface = if sheet {
+            surface.h_full().top(relative(1.0 - frame.open))
+        } else {
+            surface.top_0().bottom_0()
+        };
         if let Some(edge) = theme.edge(Elevation::Overlay) {
-            surface = match self.side {
-                Side::Left => surface.border_r(theme.line.edge),
-                Side::Right => surface.border_l(theme.line.edge),
+            surface = match (sheet, self.side) {
+                (true, _) => surface.border_t(theme.line.edge),
+                (false, Side::Left) => surface.border_r(theme.line.edge),
+                (false, Side::Right) => surface.border_l(theme.line.edge),
             }
             .border_color(edge);
         }
@@ -217,9 +302,17 @@ impl Pane {
                 self.on_dismiss.clone().filter(|_| frame.interactive),
                 |d, dismiss| d.on_click(move |_, window, cx| dismiss(window, cx)),
             );
-        let pane = match self.side {
+        let pane = match (sheet, self.side) {
+            // Up from the bottom, across the whole window.
+            (true, _) => div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left_0()
+                .right_0()
+                .child(surface.left_0()),
             // Out from behind the rail: clipped at the rail's edge.
-            Side::Left => div()
+            (false, Side::Left) => div()
                 .absolute()
                 .top_0()
                 .bottom_0()
@@ -228,7 +321,7 @@ impl Pane {
                 .overflow_hidden()
                 .child(surface.left(-hidden)),
             // In from the window's right edge.
-            Side::Right => div()
+            (false, Side::Right) => div()
                 .absolute()
                 .top_0()
                 .bottom_0()
@@ -253,7 +346,16 @@ impl Pane {
 
 impl Render for Pane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Read before this frame moves it on: the shell decided its splitter's line on it.
+        let splitter_line = self.settled();
+        // Another size class: at its end state at once, whatever was running (row 16).
+        let class = SizeClass::from_width(window.viewport_size().width, &cx.theme().layout);
+        if self.class.replace(class).is_some_and(|was| was != class) {
+            let now = cx.background_executor().now();
+            self.motion.settle(self.placement, now);
+        }
         let frame = self.motion.frame(self.placement, window, cx);
+        let before = std::mem::replace(&mut self.last, frame);
         // Leaving (or gone), it keeps no focus: focus in it as it starts to close, or Tab
         // reaching its content while it fades, goes to the fallback. Its content's controls
         // aren't the pane's to take out of the Tab order, so focus is moved on instead (as an
@@ -264,12 +366,24 @@ impl Render for Pane {
             window.focus(&self.fallback, cx);
         }
         let Some(frame) = frame else {
+            if before.is_some()
+                && let Some(closed) = self.on_closed.clone()
+            {
+                cx.defer_in(window, move |_, window, cx| closed(window, cx));
+            }
             return div().into_any_element();
         };
         let theme = Arc::clone(cx.theme());
         match frame.placement {
-            Placement::Docked(w) => self.docked(w, &frame, &theme, window),
-            Placement::Overlay(w) => self.over(w, &frame, &theme, window),
+            Placement::Docked(w) => {
+                // Just come to rest with its own edge drawn: one more frame, in which the
+                // splitter takes the line over (in the same place).
+                if frame.at_rest() && !splitter_line {
+                    window.request_animation_frame();
+                }
+                self.docked(w, &frame, !splitter_line, &theme, window)
+            }
+            Placement::Overlay(w) | Placement::Sheet(w) => self.over(w, &frame, &theme, window),
             Placement::Hidden => div().into_any_element(),
         }
     }

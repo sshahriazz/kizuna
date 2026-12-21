@@ -5,10 +5,13 @@
 //! main view's.
 //!
 //! What the right panel shows in place of its details (and S9's thread, `actions.rs`) is held
-//! here with its subscription; it goes (and stops watching its people) as the panel closes or
-//! shows something else. The
-//! panels' close buttons are the shell's `details_entry`, so focus lands on them as the panel
-//! opens, and F6 enters the panel there.
+//! here with its subscription. It stays drawn while the panel closes (docs/04 §7.3 row 2), and
+//! goes, stopping its watching (a thread's composer syncing its draft), once the panel has
+//! closed, or at once when something else takes its place; the panel opened again before it
+//! has closed shows it still. Each names the panel's landmark after itself ("Members",
+//! "Profile", "Pinned messages", "Thread", "New post"). The panels' close buttons are the
+//! shell's `details_entry`, so focus lands on them as the panel opens, and F6 enters the panel
+//! there.
 
 use gpui::{AnyView, AppContext as _, Context, Entity, Subscription};
 use kizuna_client_view::channels::words as channel_words;
@@ -51,10 +54,12 @@ impl RightContent {
         }
     }
 
-    /// The right panel's landmark name while it shows this.
+    /// The right panel's landmark name while it shows this: its own title.
     const fn landmark(&self) -> &'static str {
         match self {
-            Self::Members(_) | Self::Profile(_) | Self::Pins(_) => names::DETAILS_LABEL,
+            Self::Members(_) => words::MEMBERS,
+            Self::Profile(_) => words::PROFILE,
+            Self::Pins(_) => channel_words::PINS,
             Self::Thread(_) => thread_words::THREAD,
             Self::NewPost(_) => forum_words::NEW_POST,
         }
@@ -142,6 +147,12 @@ impl Shell {
         }
     }
 
+    /// The right panel's landmark name now: what it draws, also while it closes (tests).
+    #[must_use]
+    pub fn right_label(&self, cx: &App) -> &'static str {
+        self.details.read(cx).label()
+    }
+
     /// `workspace`'s member list in the right panel (whether it is open or not).
     pub(super) fn show_members(
         &mut self,
@@ -204,11 +215,44 @@ impl Shell {
         }
     }
 
-    /// What the right panel shows stops watching (before another takes its place).
+    /// What the right panel shows stops watching (before another takes its place), and what
+    /// it still drew as it closed goes too.
     fn leave_right(&mut self, cx: &mut Context<Self>) {
-        if let Some((left, _)) = self.right_content.take() {
+        let shown = self.right_content.take();
+        for (left, _) in shown.into_iter().chain(self.right_leaving.take()) {
             left.leave(cx);
         }
+    }
+
+    /// The right panel starts to close: what it shows stays drawn until it has closed
+    /// ([`Self::right_closed`]); the header's buttons go off at once.
+    pub(super) fn right_closing(&mut self, cx: &mut Context<Self>) {
+        if let Some(closing) = self.right_content.take()
+            && let Some((left, _)) = self.right_leaving.replace(closing)
+        {
+            left.leave(cx);
+        }
+        self.follow_content(cx);
+    }
+
+    /// The right panel opens again: what it still drew as it closed is back (⌘. pressed twice
+    /// reverses the close), unless something else has taken its place.
+    pub(super) fn right_reopened(&mut self, cx: &mut Context<Self>) {
+        if self.right_content.is_none()
+            && let Some(back) = self.right_leaving.take()
+        {
+            self.right_content = Some(back);
+            self.follow_content(cx);
+        }
+    }
+
+    /// The right panel has closed (its pane stopped drawing): what it showed goes, and the
+    /// details are there for ⌘. to open next.
+    pub(super) fn right_closed(&mut self, cx: &mut Context<Self>) {
+        if self.panes.sizes.right_open || self.right_leaving.is_none() {
+            return;
+        }
+        self.set_right_content(None, cx);
     }
 
     /// What the right panel shows in place of its details (`None`: the details), the one
@@ -229,17 +273,20 @@ impl Shell {
             .map_or(names::DETAILS_LABEL, |(c, _)| c.landmark());
         self.details
             .update(cx, |panel, cx| panel.show(view, label, cx));
-        let members = content
-            .as_ref()
-            .is_some_and(|(c, _)| matches!(c, RightContent::Members(_)));
-        let pins = content
-            .as_ref()
-            .is_some_and(|(c, _)| matches!(c, RightContent::Pins(_)));
+        self.right_content = content;
+        self.follow_content(cx);
+    }
+
+    /// The header's Members and Pins buttons, and whether the details are shown, follow what
+    /// the right panel shows.
+    fn follow_content(&self, cx: &mut Context<Self>) {
+        let shown = self.right_content.as_ref().map(|(c, _)| c);
+        let members = matches!(shown, Some(RightContent::Members(_)));
+        let pins = matches!(shown, Some(RightContent::Pins(_)));
         self.header.update(cx, |header, cx| {
             header.set_members_open(members, cx);
             header.set_pins_open(pins, cx);
         });
-        self.right_content = content;
         self.details_shown(cx);
     }
 

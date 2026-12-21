@@ -552,7 +552,7 @@ Behaviour (as built in v1; kept for v2):
 - **Who gives up width.** The main pane keeps 480 px whenever it can: the right panel narrows first (to 320), then the sidebar (to 220); if the panel still doesn't fit beside them, it overlays the main pane instead. The saved sizes never change by themselves: widen the window and the panes come back.
 - **Splitters.** The edge between the sidebar or the right panel and the main pane is a `line-divider` line in `border-subtle` with an 8-px grab area (resize cursor; `border-strong` on hover, `focus-ring` while focused or dragged). It is a focusable separator: ← → move it 8 px, Home and End take the pane to its narrowest and widest, Enter collapses the sidebar and brings it back at its old width; dragging the sidebar below half its minimum (the `splitter_collapse_fraction` layout rule, 0.5) collapses it, and a double click restores the default width. A collapsed sidebar keeps its splitter beside the rail. The grab area and the key step are the `splitter_grab` and `splitter_key_step` layout rules.
 - **Show and hide.** ⌘⇧D shows or hides the sidebar (compact windows: over the main pane); ⌘. the right panel (focus goes into it). Esc closes whichever is over the main pane. Panes over the main pane are level 3 (§4.1).
-- **Saved.** Sizes, the collapsed sidebar and the open right panel are saved shortly after a change and restored at the next start. A saved width wins over the density's default; changing density never moves a pane the person has sized.
+- **Saved.** Sizes, the collapsed sidebar and the open right panel are saved shortly after a change and restored at the next start. A saved width wins over the density's default; changing density never moves a pane the person has sized. They sync across the person's devices: the right panel opened on another device opens here too, without taking focus from the composer while it is being typed in; a change from elsewhere during a drag keeps both, field by field (the drag's own fields win).
 
 ### Overlay and dialog widths
 
@@ -815,8 +815,9 @@ No other frame loop is allowed: a view never asks for frames by hand.
 | **None** | Nothing: the change happens in one render (GPUI may already redraw for a click, focus change or resize) | Anything |
 | **GPU** | No render or layout: GPUI moves an SVG sprite in the scene it already has and presents it | Loops and icon motion |
 | **Leaf** | A small view (an overlay, the pill, a toast, a burst) plus its thin parents; cached siblings are reused | One-shots; loops only with `with_max_fps(30)` |
-| **Row** | The message list's frame, with every other visible row reused from its cache (rows that animate must be cached views, task K7) | One-shots up to `duration-settle` |
-| **Region** | One cached region: the sidebar, the message list, a pane, the rail | One-shots up to `duration-page`, never loops, never on frequent actions, one at a time |
+| **Row** | The message list's frame, with every other visible row reused from its cache (rows that animate must be cached views, task K7). The views between the window and the list (the main column, the main pane, the channel screen, the list) are thin and uncached, so they only arrange again and the header, the typing line, the composer and the other rows are reused: GPUI draws every cached view inside a cached view that draws again | One-shots up to `duration-settle` |
+| **Region** | One cached region: the sidebar's list, the message list, the rail | One-shots up to `duration-page`, never loops, never on frequent actions, one at a time |
+| **Pane** | A pane opening or closing: the pane's thin view and the shell's; its content, pinned, is drawn once and reused | Rows 1–5 only; one per pane (two at once), so a region animating never makes a pane snap |
 | **Window** | A full redraw every frame | Never |
 
 The **GPUI method** column names the kind of drive: `with_animation` (timed, eased), `with_spring` (retargetable), `SVG timed` (`with_timed_transformation`) or "none". The kit runs timed and spring motion that can be interrupted or kept by a row on its caller-owned samplers, which drive the same way (§7.2.5). "Presence" means the kit keeps the leaving element mounted until its exit ends, because GPUI has no exit API.
@@ -824,11 +825,11 @@ The **GPUI method** column names the kind of drive: `with_animation` (timed, eas
 | # | Moment | Element | What changes | Token | GPUI method | Cost | Reduce motion |
 |---|---|---|---|---|---|---|---|
 | **Panes, overlays and windows** | | | | | | | |
-| 1 | Pane opens beside the main pane (thread, members, details) | Pane surface and content | The main pane narrows at once (one re-wrap). The surface widens from 0 to its width inside its slot, anchored to the outer edge. Its content, laid out at full width and clipped, fades in after `delay-content` | Surface `spring-settle`; content `duration-small`, `ease-enter` | `with_spring` (width), `with_animation` (opacity) | Region (the pane only; the main pane lays out once) | Reduced fade at full width |
-| 2 | Pane closes beside the main pane | Pane surface and content | Content fades out, the surface narrows to 0, then the main pane widens at once | Content `duration-small` exit; surface `spring-snug` | `with_spring`, Presence | Region | Reduced fade out, then removed |
-| 3 | Pane opens over the main pane (narrow window), or the sidebar in a compact window | Pane, scrim | Slides in its full width from its window edge; the scrim fades in. Closing runs backwards | Pane `spring-settle`; scrim `duration-large`, `ease-enter` | `with_spring` (offset), `with_animation` (scrim opacity), Presence | Region (pane) + Leaf (scrim) | Pane and scrim take the reduced fade together |
-| 4 | Sidebar collapses or shows | Sidebar | Like row 1 and 2, from the left, out from behind the rail. Dragging a splitter follows the pointer with no animation | `spring-settle` / `spring-snug` | `with_spring` | Region | Instant, then the reduced fade on the sidebar's content |
-| 5 | Sheet opens or closes | Sheet, scrim | Slides in its full width from the window's edge (compact: its full height from the bottom); the scrim fades. Exit fades out with its scrim | In `spring-settle`; exit `duration-large` exit, `ease-exit` | `with_spring`, `with_animation`, Presence | Region (sheet) + Leaf (scrim) | Reduced fade |
+| 1 | Pane opens beside the main pane (thread, members, details) | Pane surface, its edge and content | The main pane narrows at once (one re-wrap). The surface widens from 0 to its width inside its slot, anchored to the outer edge, its inner edge (`line-divider`, `border-subtle`) moving with it; the splitter draws that line once the pane is at rest, in the same place. Its content, laid out at full width and pinned in the slot (drawn once, not each frame), is uncovered as the surface widens and fades in after `delay-content` | Surface `spring-settle`; content `duration-small`, `ease-enter` | `with_spring` (width), `with_animation` (opacity of a cover over the content) | Pane (the pane only; the main pane lays out once) | Reduced fade at full width |
+| 2 | Pane closes beside the main pane | Pane surface, its edge and content | What it shows stays (it isn't swapped for anything else) while the content fades out and the surface narrows to 0, together, its edge moving with it, so no empty column waits; the splitter's slot stays until the pane has gone, then the main pane widens at once (one re-wrap) | Content `duration-small` exit; surface `spring-snug` | `with_spring`, Presence | Pane | Reduced fade out at full width, then removed |
+| 3 | Pane opens over the main pane (narrow window), or the sidebar in a compact window | Pane, scrim | Slides in its full width from its window edge; the scrim fades in. Closing runs backwards | Pane `spring-settle`; scrim `duration-large`, `ease-enter` | `with_spring` (offset), `with_animation` (scrim opacity), Presence | Pane + Leaf (scrim) | Pane and scrim take the reduced fade together |
+| 4 | Sidebar collapses or shows | Sidebar | Like row 1 and 2, from the left: the surface widens from the rail's edge over its pinned content, its edge moving with it. Dragging a splitter follows the pointer with no animation | `spring-settle` / `spring-snug` | `with_spring` | Pane | Instant, then the reduced fade on the sidebar's content |
+| 5 | Sheet opens or closes (in a compact window the right panel is one, §5.1) | Sheet, scrim | Slides in its full width from the window's edge (compact: its full height from the bottom); the scrim fades. Exit fades out with its scrim | In `spring-settle`; exit `duration-large` exit, `ease-exit` | `with_spring`, `with_animation`, Presence | Region (sheet; the right panel's: Pane) + Leaf (scrim) | Reduced fade |
 | 6 | Dialog opens | Dialog, scrim | Scrim fades in; the dialog fades in and rises 8 px | Dialog `duration-medium`, `ease-enter`; scrim `duration-large` | `with_animation` (opacity, `top`) | Leaf (overlay layer) | Reduced fade |
 | 7 | Dialog closes | Dialog, scrim | Both fade out where they are | `duration-medium` exit, `ease-exit` | `with_animation`, Presence | Leaf | Reduced fade out |
 | 8 | Quick switcher opens; closes | Switcher | Fades in and rises 4 px. Choosing a result closes it at once (the destination is the feedback); Esc fades it out | In `duration-small`, `ease-enter`; Esc `duration-micro` exit | `with_animation`, Presence | Leaf | Reduced fade in; closing instant |
@@ -922,6 +923,7 @@ The **GPUI method** column names the kind of drive: `with_animation` (timed, eas
 | Leaf | ≤ 1 ms | Up to 8; a ninth starts at its end state |
 | Row | ≤ 2 ms | Up to 4 rows in the visible list; more start at their end state |
 | Region | ≤ 3 ms | One; a second starts at its end state |
+| Pane | ≤ 3 ms | Two (the sidebar and the right panel); a third starts at its end state |
 | Whole frame, everything together | ≤ 8 ms, so 120 Hz displays keep up | |
 
 ### 7.5 Hooks for later tasks, and what GPUI lacks
@@ -1939,7 +1941,7 @@ A toggle that is on is `bg-selected` with its icon in `accent-text`. Elevation: 
 
 #### Right panel
 
-`layout-panel` wide (320–520). Beside the main pane it is `bg-app` with the splitter on its left edge; over the main pane (medium and compact windows) it is level 3: `bg-overlay`, `shadow-3`. It holds a pane header and one of the thread, members, details, pins, files or full profile. Motion: rows 1–3. Density: none.
+`layout-panel` wide (320–520). Beside the main pane it is `bg-app` with the splitter on its left edge; over the main pane it is level 3: `bg-overlay`, `shadow-3`, sliding in from the right in a medium window and rising as a full-height sheet in a compact one. It holds a pane header and one of the thread, members, details, pins, files or full profile; its landmark is named after what it holds ("Thread", "Members", "Details", "Pinned messages", "Profile", "New post"), also while it closes. Motion: rows 1–3 and 5. Density: none.
 
 #### Splitter
 

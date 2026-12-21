@@ -288,11 +288,14 @@ fn pinned_messages_show_in_the_right_panel(cx: &mut TestAppContext) {
     let before = counts.snapshot();
     server.say(Event::Status(connected(42)));
     poke(&session, cx);
-    let redrawn: Vec<&str> = counts.since(&before).into_keys().collect();
+    let redrawn = support::regions(counts.since(&before));
     assert_eq!(redrawn, ["status-bar"]);
     let tree = snapshot(cx);
     assert!(tree.problems().is_empty(), "{:?}", tree.problems());
-    baseline::check("channels-pins", &outline_of("Complementary", "Details", cx));
+    baseline::check(
+        "channels-pins",
+        &outline_of("Complementary", "Pinned messages", cx),
+    );
 
     // Pinned messages again closes the panel.
     cx.dispatch_action(TogglePins);
@@ -329,7 +332,7 @@ fn saved_shows_its_tabs_and_asks_for_each(cx: &mut TestAppContext) {
     let before = counts.snapshot();
     server.say(Event::Status(connected(42)));
     poke(&session, cx);
-    let redrawn: Vec<&str> = counts.since(&before).into_keys().collect();
+    let redrawn = support::regions(counts.since(&before));
     assert_eq!(redrawn, ["status-bar"]);
     let tree = snapshot(cx);
     assert!(tree.problems().is_empty(), "{:?}", tree.problems());

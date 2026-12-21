@@ -28,6 +28,8 @@ pub struct MotionBudget {
     pub row: CostBudget,
     /// `region`.
     pub region: CostBudget,
+    /// `pane`.
+    pub pane: CostBudget,
     /// `frame`.
     pub frame: CostBudget,
 }
@@ -51,6 +53,10 @@ pub const BUDGET: MotionBudget = MotionBudget {
     region: CostBudget {
         cpu: Duration::from_millis(3),
         at_once: Some(1),
+    },
+    pane: CostBudget {
+        cpu: Duration::from_millis(3),
+        at_once: Some(2),
     },
     frame: CostBudget {
         cpu: Duration::from_millis(8),

@@ -322,7 +322,7 @@ fn presence_redraws_the_sidebar_but_not_the_rail_and_the_list_skips_the_connecti
     let before = counts.snapshot();
     server.say(Event::Status(connected(42)));
     poke(&session, cx);
-    let redrawn: Vec<&str> = counts.since(&before).into_keys().collect();
+    let redrawn = support::regions(counts.since(&before));
     assert_eq!(redrawn, [STATUS_BAR_VIEW]);
 }
 

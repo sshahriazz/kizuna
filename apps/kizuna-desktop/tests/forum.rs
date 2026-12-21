@@ -167,7 +167,7 @@ fn a_connection_update_redraws_neither_the_grid_nor_the_new_post(cx: &mut TestAp
     let before = counts.snapshot();
     server.say(Event::Status(connected(42)));
     poke(&session, cx);
-    let redrawn: Vec<&str> = counts.since(&before).into_keys().collect();
+    let redrawn = support::regions(counts.since(&before));
     assert_eq!(redrawn, ["status-bar"]);
 }
 

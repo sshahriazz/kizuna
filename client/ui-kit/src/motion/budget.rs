@@ -30,20 +30,25 @@ pub enum Cost {
     Leaf,
     /// The message list's frame, every other visible row reused from its cache.
     Row,
-    /// One cached region (the sidebar, the message list, a pane, the rail).
+    /// One cached region (the sidebar's list, the message list, the rail).
     Region,
+    /// A pane (the sidebar, the right panel) opening or closing: the pane's thin view and the
+    /// shell's, its content drawn once (§7.3 rows 1–4). Panes have slots of their own, so a
+    /// banner or a first-load fade never makes a pane snap.
+    Pane,
     /// A full redraw every frame: never allowed.
     Window,
 }
 
 impl Cost {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::None,
         Self::Rides,
         Self::Gpu,
         Self::Leaf,
         Self::Row,
         Self::Region,
+        Self::Pane,
         Self::Window,
     ];
 
@@ -56,6 +61,7 @@ impl Cost {
             Self::Leaf => budget.leaf.at_once,
             Self::Row => budget.row.at_once,
             Self::Region => budget.region.at_once,
+            Self::Pane => budget.pane.at_once,
             Self::Window => Some(0),
         }
     }
@@ -70,6 +76,7 @@ impl Cost {
             Self::Leaf => Some(budget.leaf.cpu),
             Self::Row => Some(budget.row.cpu),
             Self::Region => Some(budget.region.cpu),
+            Self::Pane => Some(budget.pane.cpu),
             Self::Window => None,
         }
     }
@@ -246,6 +253,23 @@ mod tests {
     }
 
     #[test]
+    fn a_pane_never_waits_for_a_region_and_both_panes_move_at_once() {
+        let t0 = Instant::now();
+        let mut ledger = Ledger::<u8>::default();
+        let (banner, sidebar, right) = (Owner::numbered(1), Owner::numbered(2), Owner::numbered(3));
+        let region = BUDGET.region.at_once.expect("regions are limited");
+        let panes = BUDGET.pane.at_once.expect("panes are limited");
+        assert!(panes >= 2, "the sidebar and the right panel together");
+        // The connection banner holds the region slot…
+        assert!(ledger.admit(1, banner, Cost::Region, t0, t0 + MS * 400, region));
+        // …and both panes still run.
+        assert!(ledger.admit(1, sidebar, Cost::Pane, t0, t0 + MS * 400, panes));
+        assert!(ledger.admit(1, right, Cost::Pane, t0, t0 + MS * 400, panes));
+        assert_eq!(ledger.running(1, Cost::Region), 1);
+        assert_eq!(ledger.running(1, Cost::Pane), 2);
+    }
+
+    #[test]
     fn one_that_rides_books_nothing() {
         let t0 = Instant::now();
         let mut ledger = Ledger::<u8>::default();
@@ -260,6 +284,7 @@ mod tests {
         assert_eq!(Cost::None.at_once(&BUDGET), None);
         assert_eq!(Cost::Window.at_once(&BUDGET), Some(0), "never");
         assert_eq!(Cost::Region.at_once(&BUDGET), BUDGET.region.at_once);
+        assert_eq!(Cost::Pane.at_once(&BUDGET), BUDGET.pane.at_once);
         let cpu = |c: Cost| c.cpu(&BUDGET).unwrap_or(Duration::MAX);
         for pair in Cost::ALL.windows(2) {
             assert!(cpu(pair[0]) <= cpu(pair[1]), "cheapest first: {pair:?}");

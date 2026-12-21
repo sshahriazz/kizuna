@@ -370,11 +370,9 @@ impl Render for ChannelScreen {
                     .absolute()
                     .size_full()
                 })
-                .child(a11y::cached(
-                    self.list.clone(),
-                    StyleRefinement::default().size_full(),
-                    window,
-                ))
+                // Thin, uncached: its rows are the cached parts, so one row's motion redraws
+                // that row alone, the list only arranging the others again (docs/04 §7.3 "Row").
+                .child(div().size_full().child(self.list.clone()))
                 .child(self.top.clone())
                 .child(self.bottom.clone())
                 .into_any_element(),

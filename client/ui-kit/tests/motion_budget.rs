@@ -1,5 +1,5 @@
 //! The cost budget in a headless GPUI window (docs/04 §7.3, §7.4): bookings are by owner, so a
-//! pane toggled open, shut and open again keeps its one region slot and a spring retargeted
+//! pane toggled open, shut and open again keeps its one pane slot and a spring retargeted
 //! mid-flight books until its new settle; a pane's content and the banner's text ride on their
 //! surface's booking, so rows 1, 2 and 14 play whole. Frames are delivered by hand.
 
@@ -100,10 +100,21 @@ fn set<V: Render + 'static>(
 }
 
 fn regions<V: Render + 'static>(window: &WindowHandle<V>, cx: &mut TestAppContext) -> usize {
+    booked(Cost::Region, window, cx)
+}
+
+/// Pane springs book their own class (docs/04 §7.3): never waiting for a Region.
+fn panes<V: Render + 'static>(window: &WindowHandle<V>, cx: &mut TestAppContext) -> usize {
+    booked(Cost::Pane, window, cx)
+}
+
+fn booked<V: Render + 'static>(
+    cost: Cost,
+    window: &WindowHandle<V>,
+    cx: &mut TestAppContext,
+) -> usize {
     window
-        .update(cx, |_, window, cx| {
-            budget::running(Cost::Region, window, cx)
-        })
+        .update(cx, |_, window, cx| budget::running(cost, window, cx))
         .expect("the window is open")
 }
 
@@ -159,7 +170,8 @@ fn a_pane_opens_with_its_surface_and_its_content_both_moving(cx: &mut TestAppCon
         until_both_move(&window, &seen, cx),
         "row 1: the content fades in while the surface opens"
     );
-    assert_eq!(regions(&window, cx), 1, "one region: the pane");
+    assert_eq!(panes(&window, cx), 1, "one pane booking");
+    assert_eq!(regions(&window, cx), 0, "and no region");
 }
 
 #[gpui::test]
@@ -182,14 +194,14 @@ fn a_pane_closed_during_its_content_fade_plays_its_close(cx: &mut TestAppContext
     let (closing, content) = last(&seen);
     assert!(closing > 0.0, "still closing, not jumped shut: {closing}");
     assert_ne!(content.phase, Phase::Absent, "still fading out");
-    assert_eq!(regions(&window, cx), 1, "one booking for the pane, not two");
+    assert_eq!(panes(&window, cx), 1, "one booking for the pane, not two");
 
     // And open again mid-close: the same owner, the same slot.
     set(&window, cx, |p| p.open = true);
     let (reopening, content) = last(&seen);
     assert!(reopening > 0.0 && reopening < WIDTH, "moving: {reopening}");
     assert_eq!(content.phase, Phase::Entering);
-    assert_eq!(regions(&window, cx), 1);
+    assert_eq!(panes(&window, cx), 1);
 }
 
 #[gpui::test]

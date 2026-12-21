@@ -2,10 +2,11 @@
 //! across the main area", pushing the content down, never covering it), then the channel
 //! header, then the content. A main landmark, and the main F6 region.
 //!
-//! A cached view of the shell's that only arranges. The banner inside it is not cached (its
-//! height comes from its content and motion), so the banner going or coming redraws this
-//! column and, as they move, the header and the content; a round trip, which the banner
-//! doesn't show, redraws none of them.
+//! A thin view of the shell's that only arranges, drawn uncached, and so is the main pane in it
+//! (`shell/row.rs` says why): the header is its cached region. The banner inside it is not
+//! cached (its height comes from its content and motion), so the banner going or coming moves
+//! the header and the content, which then draw again; a round trip, which the banner doesn't
+//! show, redraws none of them.
 
 use gpui::{Entity, FocusHandle, StyleRefinement};
 use kizuna_ui_kit::a11y;
@@ -62,10 +63,7 @@ impl Render for MainColumn {
                 StyleRefinement::default().flex_none().w_full().h(header_h),
                 window,
             ))
-            .child(a11y::cached(
-                self.main.clone(),
-                StyleRefinement::default().flex_1().min_h_0().w_full(),
-                window,
-            ))
+            // Thin: the screen in it is the cached part, or the message list's rows are.
+            .child(div().flex_1().min_h_0().w_full().child(self.main.clone()))
     }
 }

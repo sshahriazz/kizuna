@@ -2358,6 +2358,11 @@
      "at_once": 1
     },
     {
+     "class": "pane",
+     "cpu_ms": 3,
+     "at_once": 2
+    },
+    {
      "class": "frame",
      "cpu_ms": 8
     }

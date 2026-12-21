@@ -37,7 +37,7 @@ Window "Kizuna"
     Button "Attach" · focusable
     Button "Send"
   Splitter "Details width" · focusable
-  Complementary "Details" · focusable
+  Complementary "Members" · focusable
     Heading "Members, 3" · level 2
     Button "Close members" · focusable
     TextInput "Find a member" · focusable

@@ -58,6 +58,9 @@ pub struct Shell {
     pub right: Entity<Pane>,
     main: Entity<Column>,
     pub main_renders: Rc<Cell<usize>>,
+    /// The panes' contents' renders: drawn once per open or close, not each frame.
+    pub sidebar_renders: Rc<Cell<usize>>,
+    pub details_renders: Rc<Cell<usize>>,
     sidebar_splitter: FocusHandle,
     right_splitter: FocusHandle,
 }
@@ -75,9 +78,10 @@ impl Shell {
                 renders,
             })
         };
-        let sidebar_column = column(SIDEBAR, Rc::default(), cx);
+        let (sidebar_renders, details_renders) = (Rc::default(), Rc::default());
+        let sidebar_column = column(SIDEBAR, Rc::clone(&sidebar_renders), cx);
         let main = column(MAIN, main_renders.clone(), cx);
-        let details_column = column(DETAILS, Rc::default(), cx);
+        let details_column = column(DETAILS, Rc::clone(&details_renders), cx);
         let this = cx.weak_entity();
         // A pane that closes with focus in it gives it to the main pane.
         let fallback = regions.container(MAIN).clone();
@@ -127,6 +131,8 @@ impl Shell {
             right,
             main,
             main_renders,
+            sidebar_renders,
+            details_renders,
             sidebar_splitter: cx.focus_handle().tab_stop(true),
             right_splitter: cx.focus_handle().tab_stop(true),
         }
@@ -154,7 +160,7 @@ impl Shell {
     }
 
     fn dismiss(&mut self, _: &Dismiss, window: &mut Window, cx: &mut Context<Self>) {
-        let right_over = matches!(self.right.read(cx).placement(), Placement::Overlay(_));
+        let right_over = self.right.read(cx).placement().is_over();
         if self.peek {
             self.peek = false;
         } else if right_over {
@@ -235,7 +241,8 @@ impl Render for Shell {
                             .ok();
                     },
                 )
-                .collapsible(self.sizes.sidebar_width(l)),
+                .collapsible(self.sizes.sidebar_width(l))
+                .line(self.sidebar.read(cx).settled()),
             );
         }
         row = row.child(
@@ -270,7 +277,8 @@ impl Render for Shell {
                         .ok();
                     },
                 )
-                .panel(l),
+                .panel(l)
+                .line(self.right.read(cx).settled()),
             );
         }
         row.child(self.right.clone())

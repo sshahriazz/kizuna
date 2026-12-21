@@ -1,4 +1,4 @@
-Complementary "Details" · focusable
+Complementary "Pinned messages" · focusable
   Heading "Pinned messages, 1" · level 2
   Button "Close pinned messages" · focusable
   List "Pinned messages"

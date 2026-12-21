@@ -6,7 +6,12 @@
 //! - The sidebar, shown in a compact window, takes focus on its open row ([`Shell::render`] sets
 //!   it as the region's entry each time it draws).
 //! - The right panel takes focus as it opens (on its close button) and, closing with focus in
-//!   it, gives focus back to where it was before, or to the main pane.
+//!   it, gives focus back to where it was before, or to the main pane. What it shows stays
+//!   drawn until it has closed (`people.rs`).
+//! - The account's layout changed on another device: the panes follow, and the right panel
+//!   opens or closes just as it does here, except that opening doesn't take focus from the
+//!   composer you may be typing in. A change of ours still unsent (a drag) keeps what we
+//!   changed and takes the rest ([`super::panes`]).
 //! - ⌘⇧A shows the threads inbox; a thread opened shows in the right panel (in place of what it
 //!   showed), which opens with focus on Close thread (S9).
 
@@ -22,14 +27,14 @@ use kizuna_feature_composer::{ComposerView, WallClock};
 use kizuna_feature_inbox::{Alerts, AlertsEvent, Focused};
 use kizuna_feature_messaging::{ChannelScreen, Clock};
 use kizuna_feature_threads::{PanelEvent, ShowThreads, ThreadPanel, ThreadRef, ThreadViews};
-use kizuna_session::{ChannelId, Session};
+use kizuna_session::{ChannelId, Observed, Session, Topic, observe_topic};
 use kizuna_ui_kit::Dismiss;
 use kizuna_ui_kit::focus::Regions;
 use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::responsive::SizeClass;
-use kizuna_ui_kit::shell::{Placement, ToggleRightPanel, ToggleSidebar};
+use kizuna_ui_kit::shell::{ToggleRightPanel, ToggleSidebar};
 
-use super::names::{DETAILS, MAIN, RAIL, SIDEBAR};
+use super::names::{COMPOSER, DETAILS, MAIN, RAIL, SIDEBAR};
 use super::nav::{Nav, Place};
 use super::people::RightContent;
 use super::rail::RailEvent;
@@ -64,18 +69,55 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.right_opens(open, true, window, cx);
+    }
+
+    /// [`Self::set_right_open`]; `focus`: opening may move focus into it.
+    fn right_opens(
+        &mut self,
+        open: bool,
+        focus: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let was = self.panes.sizes.right_open;
         self.panes.sizes.right_open = open;
         self.panes.save(&self.session, cx);
-        self.follow_right(cx);
         if open && !was {
+            // Opened again while closing, it shows what it showed.
+            self.right_reopened(cx);
             self.before_details = window.focused(cx).map(|h| h.downgrade());
-            window.focus(&self.details_entry, cx);
+            if focus {
+                window.focus(&self.details_entry, cx);
+            }
         } else if was && !open {
             self.leave_details(window, cx);
-            // The member list or a profile goes; ⌘. opens the details again.
-            self.set_right_content(None, cx);
+            // What it shows stays drawn while it closes, then goes; ⌘. opens the details
+            // again.
+            self.right_closing(cx);
         }
+        self.follow_right(cx);
+        cx.notify();
+    }
+
+    /// The account's layout changed (another device, or the server): the panes follow. The
+    /// right panel opens or closes as it does here, but opening it doesn't take focus from the
+    /// composer.
+    pub(super) fn layout_heard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let was = self.panes.sizes.right_open;
+        if !self.panes.heard(&self.session, cx) {
+            return;
+        }
+        let open = self.panes.sizes.right_open;
+        if open != was {
+            self.panes.sizes.right_open = was;
+            let typing = self
+                .regions
+                .container(COMPOSER)
+                .contains_focused(window, cx);
+            self.right_opens(open, !typing, window, cx);
+        }
+        self.follow_right(cx);
         cx.notify();
     }
 
@@ -238,7 +280,7 @@ impl Shell {
     /// Esc: whatever is over the main pane closes. The sidebar gives focus to the main pane;
     /// the right panel gives it back as it does when it closes.
     pub(super) fn dismiss(&mut self, _: &Dismiss, window: &mut Window, cx: &mut Context<Self>) {
-        let right_over = matches!(self.right.read(cx).placement(), Placement::Overlay(_));
+        let right_over = self.right.read(cx).placement().is_over();
         if self.panes.peek {
             self.set_peek(false, cx);
             self.regions.focus(MAIN, window, cx);
@@ -269,6 +311,24 @@ impl Shell {
     pub(super) fn save(&mut self, cx: &mut Context<Self>) {
         self.panes.save(&self.session, cx);
     }
+}
+
+/// Watches the account's layout for `shell` in `window` ([`Shell::layout_heard`]).
+pub(super) fn observe_layout(
+    session: &Entity<Session>,
+    window: &Window,
+    cx: &mut Context<Shell>,
+) -> Observed {
+    let handle = window.window_handle();
+    observe_topic(session, Topic::Layout, cx, move |_, _, cx| {
+        let shell = cx.weak_entity();
+        // Outside the shell's update, so the window can be had too.
+        App::defer(cx, move |cx| {
+            let _ = handle.update(cx, |_, window, cx| {
+                shell.update(cx, |shell, cx| shell.layout_heard(window, cx))
+            });
+        });
+    })
 }
 
 pub(super) fn regions(shell: &mut Shell) -> &mut Regions {

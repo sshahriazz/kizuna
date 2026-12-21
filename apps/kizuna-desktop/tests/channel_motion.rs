@@ -3,8 +3,8 @@
 //!
 //! - **Motion stays in the channel and ends.** A message coming in at the bottom fades in with
 //!   the fresh tint, which then settles, within its tokens' frames; no row draws more than once a
-//!   frame, the composer isn't drawn, and then nothing asks for frames. (Every row on screen
-//!   draws each frame today: the views above the list are cached regions, F-S6.)
+//!   frame, only the moving row draws each frame (the views above the list are thin and
+//!   uncached, G51), the header, rail and composer aren't drawn, and then nothing asks for frames.
 //! - **Reduce motion**: the same message takes the reduced fade with no tint, so it is still
 //!   well before the tint would have settled.
 //! - **Your reaction** pops its chip and plays its emoji once; someone
@@ -19,6 +19,7 @@ mod support;
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use kizuna_client_core::backend::ReactionChange;
 use kizuna_desktop::app_view::AppView;
+use kizuna_desktop::shell::names::{HEADER_VIEW, RAIL_VIEW};
 use kizuna_feature_composer::names::COMPOSER_VIEW;
 use kizuna_feature_messaging::names::{ROW_VIEW, SEND_NOTE};
 use kizuna_session::{
@@ -73,15 +74,18 @@ fn a_message_coming_in_fades_and_settles_then_nothing_draws(cx: &mut TestAppCont
         frames <= longest,
         "the motion ends with its tokens: {frames} frames"
     );
-    // Today every row on screen draws each frame: the views above the list are cached regions,
-    // and GPUI redraws every cached view inside one that redraws (F-S6). Never more than that.
+    // Only the moving row draws each frame: the views between it and the window are thin and
+    // uncached, so GPUI keeps every other row's cached frame (G51). The push itself may lay the
+    // rows out once.
     assert!(
-        row_draws <= (frames + 2) * (rows + 2),
-        "rows draw at most once a frame: {drawn:?} over {frames} frames"
+        row_draws <= frames + rows + 4,
+        "only the moving row draws each frame: {drawn:?} over {frames} frames"
     );
+    for quiet in [HEADER_VIEW, RAIL_VIEW, COMPOSER_VIEW] {
+        assert!(!drawn.contains_key(quiet), "{quiet} drew: {drawn:?}");
+    }
     // The status bar draws once, for the push ("Syncing…"), not for the motion.
     assert!(drawn.get("status-bar").is_none_or(|n| *n <= 1), "{drawn:?}");
-    assert!(!drawn.contains_key(COMPOSER_VIEW), "{drawn:?}");
 
     let before = counts.snapshot();
     frame(cx, 16);
@@ -145,9 +149,9 @@ fn your_reaction_pops_and_plays_once_and_someone_elses_new_chip_plays(cx: &mut T
     let drawn = counts.since(&before);
     let rows = on_screen(&view, cx).len() as u64;
     let row_draws = drawn.get(ROW_VIEW).copied().unwrap_or(0);
-    // Every row on screen at most once a frame (F-S6: the views above the list are cached).
+    // Only the reacted row draws each frame (G51); the reply may lay the rows out once more.
     assert!(
-        row_draws <= frames * (rows + 2),
+        row_draws <= frames + 2 * (rows + 2),
         "the pop, the burst and the play: {drawn:?} over {frames} frames"
     );
     assert!(drawn.get("status-bar").is_none_or(|n| *n <= 1), "{drawn:?}");

@@ -1,6 +1,15 @@
 //! The panes the shell arranges after the rail (docs/04 §5.1): the sidebar, the main pane
 //! (the column over the composer) and the right panel, with their splitters. Settings (S17)
 //! stands in for all three while open, and a workspace's settings (S18) the same.
+//!
+//! A splitter draws its line only while its pane is at rest; while the pane opens or closes,
+//! the pane draws its moving edge in that place (`Pane::settled`, §7.3 rows 1–4).
+//!
+//! The main column, and the views between it and the message list, are thin and uncached
+//! (docs/04 §7.3 "Row"): GPUI draws every cached view inside a cached view that draws again, so
+//! a message row's motion would otherwise redraw the header, the list and every visible row
+//! each frame. Uncached, they draw again each frame (they only arrange), and the rows, the
+//! header, the typing line and the composer are reused from their caches.
 
 use std::sync::Arc;
 
@@ -45,7 +54,8 @@ impl Shell {
                             .ok();
                     },
                 )
-                .collapsible(self.panes.sizes.sidebar_width(l)),
+                .collapsible(self.panes.sizes.sidebar_width(l))
+                .line(self.sidebar.read(cx).settled()),
             );
         }
         // The slot is the shell's (uncached), so the main pane's bounds are measured here. The
@@ -77,11 +87,8 @@ impl Shell {
                 .h_full()
                 .flex()
                 .flex_col()
-                .child(a11y::cached(
-                    self.column.clone(),
-                    StyleRefinement::default().flex_1().min_h_0().w_full(),
-                    window,
-                ))
+                // Thin: drawn each frame, its regions reused (see the module's note).
+                .child(div().flex_1().min_h_0().w_full().child(self.column.clone()))
                 .children(composer),
         );
         if let Placement::Docked(w) = a.right {
@@ -97,9 +104,11 @@ impl Shell {
                         this.update(cx, |shell, cx| shell.resize_right(w, cx)).ok();
                     },
                 )
-                .panel(l),
+                .panel(l)
+                .line(self.right.read(cx).settled()),
             );
         }
+        // Closing, it keeps the splitter's slot itself until it has gone.
         row = row.child(self.right.clone());
         row
     }

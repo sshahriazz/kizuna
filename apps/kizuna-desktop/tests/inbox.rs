@@ -407,6 +407,6 @@ fn a_connection_update_redraws_neither_the_inbox_nor_the_bell(cx: &mut TestAppCo
     let before = counts.snapshot();
     server.say(Event::Status(connected(42)));
     poke(&session, cx);
-    let redrawn: Vec<&str> = counts.since(&before).into_keys().collect();
+    let redrawn = support::regions(counts.since(&before));
     assert_eq!(redrawn, ["status-bar"]);
 }

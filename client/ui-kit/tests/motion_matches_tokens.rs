@@ -234,6 +234,7 @@ fn the_budget_matches_and_zeroing_leaves_it() {
             ("leaf", b.leaf),
             ("row", b.row),
             ("region", b.region),
+            ("pane", b.pane),
             ("frame", b.frame),
         ];
         assert_eq!(classes.len(), arr(budget).len(), "every class is checked");

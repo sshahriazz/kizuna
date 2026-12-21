@@ -1,7 +1,8 @@
 //! The splitter between a pane and the main pane (docs/04 §5 "Splitters", §9.5, §11): a
 //! `line-divider` line in `border-subtle` with a `splitter_grab` grab area and the resize
 //! cursor; `border-strong` on hover; `focus-ring` while focused or dragged. A state change
-//! never changes its width.
+//! never changes its width. While its pane opens or closes, the pane draws its moving edge and
+//! the splitter's resting line steps aside ([`Splitter::line`]).
 //!
 //! It is a focusable separator with its value (the WAI-ARIA window splitter): ← and → move the
 //! line by `splitter_key_step`, Home and End take the pane to its narrowest and widest, Enter
@@ -111,6 +112,8 @@ pub struct Splitter {
     max: Pixels,
     default: Pixels,
     collapsible: bool,
+    /// Whether it draws its line at rest (focused or dragged, it always does).
+    line: bool,
     on_resize: OnResize,
 }
 
@@ -138,6 +141,7 @@ pub fn splitter(
         max: layout.sidebar_max,
         default: layout.sidebar,
         collapsible: false,
+        line: true,
         on_resize: Rc::new(on_resize),
     }
 }
@@ -147,6 +151,15 @@ impl Splitter {
     #[must_use]
     pub fn panel(mut self, layout: &Layout) -> Self {
         (self.min, self.max, self.default) = (layout.panel_min, layout.panel_max, layout.panel);
+        self
+    }
+
+    /// Whether it draws its resting line: not while its pane opens or closes, when the pane
+    /// draws its moving edge in that place (`Pane::settled`). Focused or dragged, the line
+    /// shows in `focus-ring` either way.
+    #[must_use]
+    pub const fn line(mut self, shown: bool) -> Self {
+        self.line = shown;
         self
     }
 
@@ -180,6 +193,7 @@ impl RenderOnce for Splitter {
             max,
             default,
             collapsible,
+            line: line_shown,
             on_resize,
         } = self;
         let step = layout.splitter_key_step;
@@ -261,14 +275,11 @@ impl RenderOnce for Splitter {
                             .bottom_0()
                             .left(inset)
                             .w(line)
-                            .bg(if active {
-                                c.focus_ring
-                            } else {
-                                c.border_subtle
-                            })
-                            .when(!active, |d| {
+                            .when(active, |d| d.bg(c.focus_ring))
+                            .when(!active && line_shown, |d| {
                                 let strong = c.border_strong;
-                                d.group_hover(GRAB, move |s| s.bg(strong))
+                                d.bg(c.border_subtle)
+                                    .group_hover(GRAB, move |s| s.bg(strong))
                             }),
                     ),
             )

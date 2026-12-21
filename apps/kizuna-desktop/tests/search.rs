@@ -297,7 +297,7 @@ fn typing_in_the_switcher_or_the_overlay_redraws_only_it(cx: &mut TestAppContext
     let before = counts.snapshot();
     cx.simulate_input("g");
     cx.run_until_parked();
-    let redrawn: Vec<&str> = counts.since(&before).into_keys().collect();
+    let redrawn = support::regions(counts.since(&before));
     assert_eq!(redrawn, [SWITCHER_VIEW]);
 
     cx.simulate_keystrokes("escape");
@@ -307,7 +307,7 @@ fn typing_in_the_switcher_or_the_overlay_redraws_only_it(cx: &mut TestAppContext
     let before = counts.snapshot();
     cx.simulate_input("rail");
     cx.run_until_parked();
-    let redrawn: Vec<&str> = counts.since(&before).into_keys().collect();
+    let redrawn = support::regions(counts.since(&before));
     assert!(
         redrawn.iter().all(|v| *v == SEARCH_VIEW),
         "typing redraws the overlay at most: {redrawn:?}"

@@ -4,7 +4,8 @@
 //! A drag changes the width every frame, so nothing is sent while it lasts: the shell sends
 //! once the pointer or the key comes up ([`Panes::save`] from its mouse-up and key-up). The
 //! sample keeps no layout, so there the sizes live only in the window. A change the server
-//! sends (another device) moves the panes unless one of ours is still unsent.
+//! sends (another device) moves the panes; while one of ours is still unsent (a drag), what we
+//! changed stays ours and the rest is theirs, so neither is lost.
 
 use gpui::{App, Entity, Pixels, px};
 use kizuna_client_core::backend::layout::{PANEL_MAX, PANEL_MIN, SIDEBAR_MAX, SIDEBAR_MIN};
@@ -33,20 +34,19 @@ impl Panes {
         }
     }
 
-    /// The account's layout changed: take it, unless a change of ours is still unsent (the
-    /// engine applies ours at once, so ours is what it says then anyway). True if it moved.
+    /// The account's layout changed: take what changed, except what we have changed and not
+    /// sent yet (the engine applies ours at once, so ours is what it says then anyway). True if
+    /// the panes moved.
     pub fn heard(&mut self, session: &Entity<Session>, cx: &App) -> bool {
         let layout = saved(session, cx);
         if layout == self.saved {
             return false;
         }
-        let pending = self.sizes != self.saved;
-        self.saved = layout;
-        if pending || self.sizes == layout {
-            return false;
-        }
-        self.sizes = layout;
-        true
+        let before = std::mem::replace(&mut self.saved, layout);
+        let merged = merge(before, self.sizes, layout);
+        let moved = merged != self.sizes;
+        self.sizes = merged;
+        moved
     }
 
     /// Sends what changed since the account's layout, if anything did (live only: the sample
@@ -62,6 +62,24 @@ impl Panes {
             // Clamped to the contract's ranges first, so only a contract change gets here.
             log::warn!("the layout was refused: {why:?}");
         }
+    }
+}
+
+/// `ours` with what changed from `before` to `theirs`, field by field, except the fields we
+/// changed since `before` ourselves (still unsent: ours win, and go once the drag ends).
+fn merge(before: PaneSizes, ours: PaneSizes, theirs: PaneSizes) -> PaneSizes {
+    fn pick<T: PartialEq>(before: T, ours: T, theirs: T) -> T {
+        if ours == before { theirs } else { ours }
+    }
+    PaneSizes {
+        sidebar: pick(before.sidebar, ours.sidebar, theirs.sidebar),
+        right: pick(before.right, ours.right, theirs.right),
+        sidebar_collapsed: pick(
+            before.sidebar_collapsed,
+            ours.sidebar_collapsed,
+            theirs.sidebar_collapsed,
+        ),
+        right_open: pick(before.right_open, ours.right_open, theirs.right_open),
     }
 }
 
@@ -101,6 +119,39 @@ fn patch(before: PaneSizes, now: PaneSizes) -> Option<PanesPatch> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_change_from_elsewhere_during_a_drag_is_kept_and_so_is_ours() {
+        let before = PaneSizes::default();
+        // We drag the sidebar wider (unsent) while another device opens the right panel.
+        let ours = PaneSizes {
+            sidebar: Some(px(300.0)),
+            ..before
+        };
+        let theirs = PaneSizes {
+            right_open: true,
+            ..before
+        };
+        let merged = merge(before, ours, theirs);
+        assert_eq!(merged.sidebar, Some(px(300.0)), "ours stays");
+        assert!(merged.right_open, "theirs is taken");
+        // So what goes once the drag ends is ours alone.
+        assert_eq!(
+            patch(theirs, merged),
+            Some(PanesPatch {
+                sidebar_width: Some(300),
+                ..PanesPatch::default()
+            })
+        );
+        // Both changed the same thing: ours wins (it goes when the drag ends).
+        let theirs = PaneSizes {
+            sidebar: Some(px(250.0)),
+            ..before
+        };
+        assert_eq!(merge(before, ours, theirs).sidebar, Some(px(300.0)));
+        // Nothing of ours unsent: theirs, all of it.
+        assert_eq!(merge(before, before, theirs), theirs);
+    }
 
     #[test]
     fn only_what_changed_is_sent_inside_the_contracts_range() {

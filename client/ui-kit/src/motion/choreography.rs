@@ -281,8 +281,8 @@ pub enum Sprung {
 #[must_use]
 pub fn sprung(m: &Motion, row: Sprung) -> SpringPolicy {
     let (token, unit, cost) = match row {
-        Sprung::PaneOpen => (SpringToken::Settle, Unit::Size, Cost::Region),
-        Sprung::PaneClose => (SpringToken::Snug, Unit::Size, Cost::Region),
+        Sprung::PaneOpen => (SpringToken::Settle, Unit::Size, Cost::Pane),
+        Sprung::PaneClose => (SpringToken::Snug, Unit::Size, Cost::Pane),
         Sprung::ToastGap => (SpringToken::Settle, Unit::Offset, Cost::Leaf),
         Sprung::ScrollToLatest => (SpringToken::Settle, Unit::Offset, Cost::Region),
         Sprung::SwitchKnob => (SpringToken::Snug, Unit::Offset, Cost::Region),
@@ -380,7 +380,7 @@ mod tests {
                 Reduced::Instant,
                 "row 14: going is instant"
             );
-            assert_eq!(sprung(m, Sprung::PaneOpen).cost, Cost::Region);
+            assert_eq!(sprung(m, Sprung::PaneOpen).cost, Cost::Pane);
         });
     }
 

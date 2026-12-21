@@ -2,8 +2,10 @@
 //! headed "Details" with its close button (⌘. as well), where focus lands as it opens, over the
 //! open channel's details (S14's `DetailsPanel`, the channel feature's). The member list and a
 //! full profile (S11), a thread (S9) and the pinned messages (S14) show in it in place of the
-//! details (`people::RightContent`), each headed with its own title and close button; while a
-//! thread shows, the landmark is named "Thread" (its pane's title).
+//! details (`people::RightContent`), each headed with its own title and close button, and the
+//! landmark named after it ("Members", "Profile", "Pinned messages", "Thread", "New post").
+//! What it shows stays as it is while the panel closes: the shell swaps it back to the details
+//! only once the panel has closed.
 
 use gpui::{AnyView, Context, Entity, FocusHandle};
 use kizuna_feature_channels::DetailsPanel;
@@ -25,7 +27,7 @@ pub struct RightPanel {
     /// What it shows in place of the details, if anything (S11's member list or profile, S9's
     /// thread).
     content: Option<AnyView>,
-    /// The landmark's name: "Details", or the content's ("Thread").
+    /// The landmark's name: "Details", or the content's ("Members", "Thread").
     label: &'static str,
     /// The open channel's details, under the "Details" header.
     details: Entity<DetailsPanel>,
@@ -48,8 +50,14 @@ impl RightPanel {
         }
     }
 
+    /// The landmark's name now: what it draws, also while the panel closes.
+    #[must_use]
+    pub const fn label(&self) -> &'static str {
+        self.label
+    }
+
     /// Shows `content` (its own header and close button, focused through `close`) in place of
-    /// the details, or the details again; the landmark is named `label` ("Details", "Thread").
+    /// the details, or the details again; the landmark is named `label` ("Details", "Members").
     pub fn show(&mut self, content: Option<AnyView>, label: &'static str, cx: &mut Context<Self>) {
         self.content = content;
         self.label = label;

@@ -282,3 +282,18 @@ pub fn stage(view: &Entity<AppView>, cx: &mut VisualTestContext) -> &'static str
         Stage::Update(_) => "update",
     })
 }
+
+/// The thin views between the window and the message list (the banner, the main pane, the
+/// channel screen and the list's pass). Uncached, they draw again whenever the window draws, so
+/// a message row's motion redraws that row alone (docs/04 §7.3 "Row", the gap audit's G51).
+pub const THIN: [&str; 4] = [
+    kizuna_desktop::shell::names::BANNER_VIEW,
+    kizuna_desktop::shell::names::MAIN_VIEW,
+    kizuna_feature_messaging::names::SCREEN_VIEW,
+    kizuna_feature_messaging::names::LIST_VIEW,
+];
+
+/// The cached views that drew, by name: `drawn` less the [`THIN`] ones, which draw with any.
+pub fn regions(drawn: std::collections::BTreeMap<&'static str, u64>) -> Vec<&'static str> {
+    drawn.into_keys().filter(|v| !THIN.contains(v)).collect()
+}

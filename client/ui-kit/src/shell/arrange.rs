@@ -7,7 +7,7 @@
 //! - **Medium:** the sidebar pushes (giving up width down to its minimum); the right panel
 //!   overlays.
 //! - **Compact:** the sidebar is hidden behind the rail and opens over the main pane; the
-//!   right panel opens over everything, full width.
+//!   right panel opens over everything as a full-height sheet (§5.1), rising from the bottom.
 //!
 //! The saved sizes never change by themselves: widen the window and the panes come back.
 
@@ -72,8 +72,11 @@ impl PaneSizes {
 pub enum Placement {
     /// Beside the main pane, this wide.
     Docked(Pixels),
-    /// Over the main pane, this wide.
+    /// Over the main pane, this wide, in from its window edge.
     Overlay(Pixels),
+    /// Over the whole window, this wide and its full height, up from the bottom: a compact
+    /// window's right panel (§5.1 "full-height sheets", §7.3 row 5).
+    Sheet(Pixels),
     Hidden,
 }
 
@@ -83,11 +86,24 @@ impl Placement {
         self != Self::Hidden
     }
 
+    /// Whether it is drawn over the main pane (Esc closes it, a scrim is behind it).
+    #[must_use]
+    pub const fn is_over(self) -> bool {
+        matches!(self, Self::Overlay(_) | Self::Sheet(_))
+    }
+
+    /// Whether `self` and `other` are the same kind of place, whatever their widths: a pane
+    /// that changes kind (a window resized across a breakpoint) changes at once (§7.3 row 16).
+    #[must_use]
+    pub fn same_kind(self, other: Self) -> bool {
+        std::mem::discriminant(&self) == std::mem::discriminant(&other)
+    }
+
     /// Its width where it shows.
     #[must_use]
     pub fn width(self) -> Pixels {
         match self {
-            Self::Docked(w) | Self::Overlay(w) => w,
+            Self::Docked(w) | Self::Overlay(w) | Self::Sheet(w) => w,
             Self::Hidden => Pixels::ZERO,
         }
     }
@@ -135,7 +151,7 @@ pub fn arrange(
                 Placement::Hidden
             },
             right: if sizes.right_open {
-                Placement::Overlay(width)
+                Placement::Sheet(width)
             } else {
                 Placement::Hidden
             },
@@ -307,7 +323,14 @@ mod tests {
 
             let a = arrange(s, px(500.0), SizeClass::Compact, false, t);
             assert_eq!(a.sidebar, Placement::Hidden);
-            assert_eq!(a.right, Placement::Overlay(px(500.0)), "full width");
+            assert_eq!(
+                a.right,
+                Placement::Sheet(px(500.0)),
+                "a full-height sheet, full width"
+            );
+            assert!(a.right.is_over() && Placement::Overlay(px(1.0)).is_over());
+            assert!(a.right.same_kind(Placement::Sheet(px(1.0))));
+            assert!(!a.right.same_kind(Placement::Overlay(px(500.0))));
             assert!(!a.sidebar_splitter);
             let narrow = l.rail + px(200.0);
             let a = arrange(

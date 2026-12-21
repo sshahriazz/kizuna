@@ -132,6 +132,12 @@ impl Presence {
         self.value.jump_to(0.0);
     }
 
+    /// Present at once, with no entrance (a pane that moves from beside the main pane to over
+    /// it as the window is resized, §7.3 row 16).
+    pub fn show_now(&self) {
+        self.value.jump_to(1.0);
+    }
+
     /// Where it is at `now`. Pure: no frame, no budget (see [`Self::sample`]).
     pub fn sample_at(
         &self,

@@ -165,6 +165,7 @@ BUDGET = [
     {"class": "leaf", "cpu_ms": 1, "at_once": 8},
     {"class": "row", "cpu_ms": 2, "at_once": 4},
     {"class": "region", "cpu_ms": 3, "at_once": 1},
+    {"class": "pane", "cpu_ms": 3, "at_once": 2},
     {"class": "frame", "cpu_ms": 8},
 ]
 

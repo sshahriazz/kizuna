@@ -1,5 +1,5 @@
 //! The composer (S5), headless: under #general's messages, named for the channel; typing in it
-//! redraws neither the message list nor its screen; Enter sends, and the message shows at once
+//! redraws no message row and no other region; Enter sends, and the message shows at once
 //! (sending); reply mode names the author and sends a reply; ↑ in an empty field edits your
 //! last message and Esc gives the draft back; each channel keeps its own text and syncs it as a
 //! draft; `@` lists the people known; a file shows as a tile with its progress; and the tree
@@ -15,10 +15,11 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 use kizuna_client_core::backend::Body;
 use kizuna_client_engine::MediaIntent;
 use kizuna_client_view::composer::Mode;
+use kizuna_desktop::shell::names::HEADER_VIEW;
 use kizuna_desktop::shell::{Place, Shell};
 use kizuna_feature_composer::ComposerView;
 use kizuna_feature_composer::names::COMPOSER_VIEW;
-use kizuna_feature_messaging::names::{LIST_VIEW, SCREEN_VIEW};
+use kizuna_feature_messaging::names::ROW_VIEW;
 use kizuna_session::{
     ChatMessage, Command, Event, History, IdentityCommand, IdentityReply, Intent, MessageId,
     MessageKind, MessagingCommand, MessagingReply, PersonId, Profile, RenderCounts, Reply, Session,
@@ -176,11 +177,10 @@ fn typing_redraws_neither_the_list_nor_its_screen(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let redrawn = counts.since(&before);
     assert_eq!(words(&composer, cx), "Shipping");
-    assert!(!redrawn.contains_key(LIST_VIEW), "{redrawn:?}");
-    assert!(!redrawn.contains_key(SCREEN_VIEW), "{redrawn:?}");
-    // Only the composer: no other region either.
-    let redrawn: Vec<&str> = redrawn.into_keys().collect();
-    assert_eq!(redrawn, [COMPOSER_VIEW]);
+    assert!(!redrawn.contains_key(ROW_VIEW), "{redrawn:?}");
+    assert!(!redrawn.contains_key(HEADER_VIEW), "{redrawn:?}");
+    // Only the composer: no other region either (the thin views above it draw with any).
+    assert_eq!(support::regions(redrawn), [COMPOSER_VIEW]);
 }
 
 #[gpui::test]
