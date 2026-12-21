@@ -334,7 +334,11 @@ impl Render for JumpPill {
             .whitespace_nowrap()
             .child(icon)
             .child(label(offer, &self.count, window, cx));
-        let button = press.wire(button, &layers, window, cx);
+        // Floating over the list: the rows under it don't take the hover (or a press), but the
+        // wheel still scrolls the list.
+        let button = press
+            .wire(button, &layers, window, cx)
+            .block_mouse_except_scroll();
         place(self.top, offset, &theme)
             .when(sample.opacity() < 1.0, |d| d.opacity(sample.opacity()))
             .child(button)

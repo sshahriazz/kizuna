@@ -269,3 +269,32 @@ fn under_reduce_motion_a_badge_appears_at_once(cx: &mut TestAppContext) {
         "whole at once: {first} of {full}"
     );
 }
+
+#[gpui::test]
+fn the_row_under_the_jump_pill_takes_no_hover(cx: &mut TestAppContext) {
+    let (view, cx) = jump::open(cx, false);
+    jump::wheel(cx, 1500.0);
+    jump::push(&view, cx, 2);
+    let pill = jump::pill(cx).expect("the pill is drawn");
+    let list = view.read_with(cx, |m, _| m.list.clone());
+    let frame = jump::frame(cx);
+    // A row away from the pill takes the hover…
+    let away = gpui::point(pill.center().x, frame.top() + gpui::px(60.));
+    cx.simulate_mouse_move(away, None, gpui::Modifiers::none());
+    cx.run_until_parked();
+    assert!(
+        list.read_with(cx, |l, _| l.hovered()).is_some(),
+        "a row is hovered"
+    );
+    // …the one under the pill doesn't, while the pointer is on the pill.
+    for dx in [0., 2., 4.] {
+        let on = gpui::point(pill.center().x + gpui::px(dx), pill.center().y);
+        cx.simulate_mouse_move(on, None, gpui::Modifiers::none());
+        cx.run_until_parked();
+    }
+    assert_eq!(
+        list.read_with(cx, |l, _| l.hovered()),
+        None,
+        "the row under the pill took the hover"
+    );
+}
