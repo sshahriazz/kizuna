@@ -56,6 +56,9 @@ pub(crate) struct RolesPage {
     /// there it shows the drop tint, and focus follows it after a move by keys (`follow`).
     pub(super) landing: Option<(RoleId, usize)>,
     pub(super) follow: bool,
+    /// The reorder on its way: refused, its landing goes at once; answered, it goes with the
+    /// next roles load if the new order still isn't shown (a push that never came).
+    reordering: Option<CommandId>,
     pub(super) dialog: Slot<Dialog>,
     pub(super) stops: Stops,
     root: FocusHandle,
@@ -103,7 +106,16 @@ impl RolesPage {
                 page.pending.retain(|p| p.id != id);
                 let failure = page.changes.failure.clone();
                 page.asking.answered(id, ok, failure, &page.dialog, cx);
+                if page.reordering.take_if(|r| *r == id).is_some() && !ok {
+                    (page.landing, page.follow) = (None, false);
+                }
                 cx.notify();
+            } else if let SessionEvent::Reply(_, Ok(Reply::Access(AccessReply::Roles(_)))) = event
+                && page.reordering.is_none()
+            {
+                // The roles loaded again after the move was answered: a landing still waiting
+                // for its order won't see it now, so focus never jumps later.
+                (page.landing, page.follow) = (None, false);
             }
             if let SessionEvent::Reply(id, Ok(Reply::Access(AccessReply::Role(role)))) = event
                 && page.creating == Some(*id)
@@ -128,6 +140,7 @@ impl RolesPage {
             dragging: None,
             landing: None,
             follow: false,
+            reordering: None,
             dialog: Slot::new(&root),
             stops: Stops {
                 new_role: stop(cx),
@@ -159,6 +172,22 @@ impl RolesPage {
         ] {
             let _ = ask(&self.session, Intent::Access(intent), cx);
         }
+    }
+
+    /// Sends the hierarchy's new `order` from `place`; `landing` (the role and the row it goes
+    /// to) shows the drop tint there, and focus follows it there when `follow` (a move by keys).
+    pub(super) fn reorder(
+        &mut self,
+        place: &'static str,
+        workspace: WorkspaceId,
+        order: Vec<RoleId>,
+        landing: (RoleId, usize),
+        follow: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let intent = Intent::Access(AccessIntent::ReorderRoles { workspace, order });
+        self.reordering = self.changes.send_at(place, &self.session, intent, cx);
+        (self.landing, self.follow) = (Some(landing), follow);
     }
 
     /// Selects `role`: its editor shows.

@@ -3,6 +3,8 @@
 //! 8-bit alpha in gamma-encoded sRGB, as GPUI paints them. The pairs themselves are the
 //! design's (`docs/design/contrast-report.txt`); the kit's contrast test checks every one.
 
+use gpui::Hsla;
+
 use crate::tokens::{ColorSet, Hex, Variant};
 
 /// What a foreground is, which decides its minimum ratio.
@@ -69,6 +71,27 @@ pub fn relative_luminance(hex: Hex) -> f64 {
 #[must_use]
 pub fn ratio(a: Hex, b: Hex) -> f64 {
     let (la, lb) = (relative_luminance(a), relative_luminance(b));
+    let (hi, lo) = if la >= lb { (la, lb) } else { (lb, la) };
+    (hi + 0.05) / (lo + 0.05)
+}
+
+/// The contrast ratio of two opaque colours as they are drawn (a theme's, or one a person
+/// chose), 1 to 21: for parts whose colour is only known at run time (a role's dot).
+#[must_use]
+pub fn drawn_ratio(a: Hsla, b: Hsla) -> f64 {
+    let luminance = |c: Hsla| {
+        let rgb = c.to_rgb();
+        let channel = |v: f32| {
+            let v = f64::from(v.clamp(0.0, 1.0));
+            if v <= 0.040_45 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * channel(rgb.r) + 0.7152 * channel(rgb.g) + 0.0722 * channel(rgb.b)
+    };
+    let (la, lb) = (luminance(a), luminance(b));
     let (hi, lo) = if la >= lb { (la, lb) } else { (lb, la) };
     (hi + 0.05) / (lo + 0.05)
 }

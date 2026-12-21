@@ -89,6 +89,9 @@ impl RenderOnce for ScrollArea {
             .w_full()
             .min_w_0()
             .overflow_y_scroll()
+            // Only an up-and-down wheel scrolls it: a sideways swipe over a matrix, a table or
+            // a code block scrolls that, never the page (GPUI would turn it into this one's).
+            .restrict_scroll_to_axis()
             .track_scroll(&handle)
             .when(self.contain, |el| el.contain_scroll(&handle))
             .children(self.children);

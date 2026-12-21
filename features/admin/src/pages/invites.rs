@@ -363,6 +363,10 @@ impl InvitesPage {
     /// Once the list came again after a revoke: focus on the row now in the revoked one's
     /// place (else the last), or on Create invite when none is left.
     fn refocus_row(&mut self, model: &InvitesModel, window: &mut Window, cx: &mut Context<Self>) {
+        if model.state == Loading::Failed {
+            // The list didn't come: the move is dropped, so focus never jumps later.
+            self.refocus = None;
+        }
         if self.asked.is_some() || model.state != Loading::Ready {
             return;
         }
@@ -371,7 +375,7 @@ impl InvitesPage {
         };
         let table = self.table.as_ref().map(|(t, _, _)| t.clone());
         let last = model.rows.len().checked_sub(1);
-        // After the frame: the table takes its new rows first.
+        // After the frame, and after the table's own update queued while drawing it.
         cx.defer_in(window, move |p, window, cx| match (last, table) {
             (Some(last), Some(table)) => {
                 table.update(cx, |t, cx| t.focus_row(row.min(last), window, cx));
@@ -430,7 +434,6 @@ impl Render for InvitesPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         rendered(INVITES_VIEW, cx);
         let model = self.feed.model().clone();
-        self.refocus_row(&model, window, cx);
         self.refocus_fresh(window, cx);
         let content = match model.state {
             Loading::Loading => self.loading(cx),
@@ -449,6 +452,9 @@ impl Render for InvitesPage {
             Loading::Ready if model.rows.is_empty() => div().into_any_element(),
             Loading::Ready => self.list(&model, window, cx),
         };
+        // After the list: the table takes its new rows first, then focus goes to the row and
+        // scrolls it into view (new rows put the table back at its top).
+        self.refocus_row(&model, window, cx);
         let ready = model.state == Loading::Ready;
         // Create invite stays put while the list comes (the empty state offers its own).
         let listed = model.state == Loading::Loading || !model.rows.is_empty();

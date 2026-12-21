@@ -7,10 +7,8 @@
 //! said under it.
 
 use gpui::{Context, Window};
-use kizuna_client_engine::AccessIntent;
 use kizuna_client_view::admin::roles::RolesModel;
 use kizuna_client_view::admin::words as w;
-use kizuna_session::Intent;
 use kizuna_ui_kit::badge::role_dot;
 use kizuna_ui_kit::button::{ButtonStyle, button};
 use kizuna_ui_kit::card::panel;
@@ -31,12 +29,8 @@ impl RolesPage {
         let model = self.feed.model();
         let role = model.rows.get(from).map(|r| r.id);
         if let (Some(order), Some(role)) = (model.dragged(from, to), role) {
-            let intent = Intent::Access(AccessIntent::ReorderRoles {
-                workspace: model.workspace,
-                order,
-            });
-            self.changes.send_at(AT_LIST, &self.session, intent, cx);
-            (self.landing, self.follow) = (Some((role, to)), false);
+            let workspace = model.workspace;
+            self.reorder(AT_LIST, workspace, order, (role, to), false, cx);
         }
         cx.notify();
     }
@@ -59,12 +53,7 @@ impl RolesPage {
             return;
         };
         let to = if up { at - 1 } else { at + 1 };
-        let intent = Intent::Access(AccessIntent::ReorderRoles {
-            workspace: model.workspace,
-            order,
-        });
-        self.changes.send_at(AT_LIST, &self.session, intent, cx);
-        (self.landing, self.follow) = (Some((row.id, to)), true);
+        self.reorder(AT_LIST, model.workspace, order, (row.id, to), true, cx);
         self.select(row.id, cx);
     }
 
@@ -198,6 +187,6 @@ fn dot(colour: Option<u32>, cx: &gpui::App) -> AnyElement {
         .flex()
         .items_center()
         .justify_center()
-        .child(role_dot(colour, theme))
+        .child(role_dot(colour, theme.colors.bg_raised, theme))
         .into_any_element()
 }

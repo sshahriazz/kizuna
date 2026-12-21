@@ -48,14 +48,10 @@ impl RolesPage {
             return;
         };
         let at = model.rows.iter().position(|r| r.id == editor.id);
-        let intent = Intent::Access(AccessIntent::ReorderRoles {
-            workspace: model.workspace,
-            order,
-        });
-        self.changes.send_at(AT_EDITOR, &self.session, intent, cx);
         // The moved role shows the drop tint once it stands in its new place.
-        let to = at.map(|at| if up { at.saturating_sub(1) } else { at + 1 });
-        (self.landing, self.follow) = (to.map(|to| (editor.id, to)), false);
+        let to = at.map_or(0, |at| if up { at.saturating_sub(1) } else { at + 1 });
+        let workspace = model.workspace;
+        self.reorder(AT_EDITOR, workspace, order, (editor.id, to), false, cx);
     }
 
     /// Delete role: asked first (Cancel focused); the dialog waits for the answer and stays,

@@ -18,7 +18,8 @@
 //!
 //! - **Role dot** ([`role_dot`]): a `size-dot` disc in a role's colour (`border-strong` when
 //!   it has none) before its name: on member chips ([`Tag::role`]), hierarchy rows and the
-//!   permission matrix's headers.
+//!   permission matrix's headers; ringed in `border-strong` when its colour wouldn't show on
+//!   its surface (under 3:1), and always in high contrast.
 //!
 //! None of them moves, and none takes the pointer. A tag or a status is heard as a label with
 //! its words unless the row around it already says them ([`Tag::decorative`]); an icon tile or a
@@ -30,7 +31,7 @@ mod status;
 mod tag;
 mod tile;
 
-pub use role_dot::{role_colour, role_dot};
+pub use role_dot::{role_colour, role_dot, role_dot_edged};
 pub use status::{StatusLabel, status};
 pub use tag::{Tag, coming_soon, tag};
 pub use tile::{IconTile, TileSize, icon_tile, monogram};

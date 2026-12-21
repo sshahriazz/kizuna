@@ -6,18 +6,18 @@
 //! along the bottom doesn't take the pointer from the last row.
 
 use gpui::{
-    AppContext as _, Context, Entity, Focusable as _, InteractiveElement as _, IntoElement,
-    Modifiers, MouseButton, ParentElement as _, Render, ScrollDelta, ScrollEvent, ScrollHandle,
-    SharedString, StatefulInteractiveElement as _, Styled as _, TestAppContext, VisualTestContext,
-    Window, div, point, px, size,
+    AppContext as _, Context, Entity, Focusable as _, IntoElement, Modifiers, MouseButton,
+    ParentElement as _, Render, ScrollDelta, ScrollEvent, ScrollHandle, SharedString, Styled as _,
+    TestAppContext, VisualTestContext, Window, div, point, px, size,
 };
 use kizuna_ui_kit::ActiveTheme as _;
+use kizuna_ui_kit::scroll::scroll_area;
 use kizuna_ui_kit::table::{MatrixRole, PermissionMatrix};
 use kizuna_ui_kit::theme::Preferences;
 
 const ROLES: usize = 12;
 
-/// The matrix on a page that scrolls up and down.
+/// The matrix on a page that scrolls up and down: the kit's scroll area, as every page is.
 struct Bench {
     matrix: Entity<PermissionMatrix>,
     page: ScrollHandle,
@@ -25,12 +25,8 @@ struct Bench {
 
 impl Render for Bench {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .id("page")
-            .size_full()
-            .overflow_y_scroll()
-            .restrict_scroll_to_axis()
-            .track_scroll(&self.page)
+        scroll_area("page")
+            .track(&self.page)
             .child(self.matrix.clone())
             .child(div().h(px(2000.)))
     }
@@ -118,6 +114,11 @@ fn an_up_and_down_wheel_scrolls_the_page_not_the_grid(cx: &mut TestAppContext) {
     let moved = cx.debug_bounds("matrix-cell-1-0").expect("a cell");
     assert!(moved.left() < before.left(), "{moved:?}");
     let page_before = page.offset().y;
+    assert_eq!(
+        page_before,
+        px(0.),
+        "a sideways wheel never scrolls the page"
+    );
 
     // An up-and-down one goes on to the page.
     cx.simulate_event(ScrollEvent {

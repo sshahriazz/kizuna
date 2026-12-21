@@ -50,7 +50,7 @@ impl PermissionMatrix {
                 .items_center()
                 .justify_center()
                 .gap(theme.space.s1)
-                .child(role_dot(role.role_colour(), theme))
+                .child(role_dot(role.role_colour(), theme.colors.bg_raised, theme))
                 .child(div().min_w_0().truncate().child(role.name().clone()))
                 .when(role.is_locked(), |d| {
                     d.child(

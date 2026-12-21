@@ -13,6 +13,7 @@ use kizuna_client_view::admin::{Loading, May, words as w};
 use kizuna_session::Intent;
 use kizuna_ui_kit::button::{ButtonStyle, button};
 use kizuna_ui_kit::card::panel;
+use kizuna_ui_kit::focus::KeyboardRing as _;
 use kizuna_ui_kit::heading::section;
 use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::status::{SkeletonShape, inline_error, skeleton};
@@ -263,9 +264,8 @@ impl ModerationPage {
                             ),
                         ];
                         let at = self.held_lines.untabbed(h.id, cx);
-                        Self::line(("held", i), &h.a11y_label, lines, buttons, cx)
-                            .track_focus(&at)
-                            .into_any_element()
+                        let line = Self::line(("held", i), &h.a11y_label, lines, buttons, cx);
+                        line.keyboard_ring(&at, cx.theme()).into_any_element()
                     })
                     .collect();
                 panel().rows().children(rows).into_any_element()

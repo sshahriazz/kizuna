@@ -147,7 +147,15 @@ impl RenderOnce for Tag {
             .when(self.corner, |el| {
                 el.absolute().top(space.s3).right(space.s3)
             })
-            .when_some(self.role, |el, colour| el.child(role_dot(colour, theme)))
+            .when_some(self.role, |el, colour| {
+                // On its own fill, or on the panel under it when it has none.
+                let surface = if filled {
+                    tone.bg
+                } else {
+                    theme.colors.bg_raised
+                };
+                el.child(role_dot(colour, surface, theme))
+            })
             .when_some(self.emoji, |el, emoji| el.child(emoji))
             .child(self.label);
         match name {
