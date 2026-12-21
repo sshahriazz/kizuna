@@ -7,6 +7,7 @@
 use gpui::{Context, FocusHandle};
 use kizuna_client_view::Glyph;
 use kizuna_client_view::channel_list::{CategoryRow, ChannelRow, Group, Note};
+use kizuna_client_view::workspaces::menu::CREATE_CHANNEL;
 use kizuna_ui_kit::button::{ButtonStyle, button, icon_button};
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::list_item::{ChannelKind, RowRole, nav_item, section_header};
@@ -54,11 +55,13 @@ pub fn shortcut(
         .into_any_element()
 }
 
-/// A section's header in the tree: a category's collapses or expands when pressed (synced);
-/// the person's sections (Starred, their own) stay open.
+/// A section's header in the tree: a category's collapses or expands when pressed (synced),
+/// and its + (on hover and focus, when the person may create channels) starts Create channel
+/// in it; the person's sections (Starred, their own) stay open.
 pub fn category(
     row: &CategoryRow,
     index: usize,
+    may_create: bool,
     focus: &FocusHandle,
     cx: &mut Context<Sidebar>,
 ) -> AnyElement {
@@ -67,9 +70,26 @@ pub fn category(
         .collapsed(row.collapsed)
         .focusable(focus);
     match row.group {
-        Group::Category(_) => header
-            .on_click(cx.listener(move |sidebar, _, _, cx| sidebar.fold(index, cx)))
-            .into_any_element(),
+        Group::Category(category) => {
+            let header = if may_create {
+                header.add_button(
+                    icon_button(
+                        ("sidebar-category-create", index),
+                        Icon::Plus,
+                        CREATE_CHANNEL,
+                    )
+                    .on_click(cx.listener(move |sidebar, _, window, cx| {
+                        cx.stop_propagation();
+                        sidebar.create_in(category, window, cx);
+                    })),
+                )
+            } else {
+                header
+            };
+            header
+                .on_click(cx.listener(move |sidebar, _, _, cx| sidebar.fold(index, cx)))
+                .into_any_element()
+        }
         _ => header.into_any_element(),
     }
 }

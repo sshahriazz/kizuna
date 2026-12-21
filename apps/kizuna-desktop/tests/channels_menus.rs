@@ -9,7 +9,7 @@ mod support;
 
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use kizuna_client_core::backend::{
-    LayoutPatch, LayoutState, SavedEntry, SavedItem, SavedPage, SavedUpdate, SectionEdit,
+    Category, LayoutPatch, LayoutState, SavedEntry, SavedItem, SavedPage, SavedUpdate, SectionEdit,
 };
 use kizuna_desktop::shell::Place;
 use kizuna_session::{
@@ -313,4 +313,77 @@ fn a_saved_rows_menu_acts_on_its_own_message_when_a_row_above_goes(cx: &mut Test
         )
     });
     assert!(removed.is_some(), "{}", outline(cx));
+}
+
+/// The server lists acme with a category "Product" holding #roadmap; Ada may create channels.
+fn product(server: &TestServer, session: &Entity<Session>, cx: &mut VisualTestContext) {
+    let mut roadmap = channel("acme", "roadmap", 2);
+    roadmap.category_id = Some(id("product"));
+    session.update(cx, |s, cx| {
+        s.handle(
+            kizuna_session::Intent::FetchChannels {
+                workspace: id("acme"),
+            },
+            cx,
+        );
+    });
+    let list = WorkspaceChannels {
+        workspace_id: id("acme"),
+        categories: vec![Category {
+            id: id("product"),
+            workspace_id: id("acme"),
+            name: "Product".into(),
+            position: 0,
+        }],
+        channels: vec![
+            channel("acme", "general", 0),
+            channel("acme", "design", 1),
+            roadmap,
+        ],
+        channel_list: ChannelList::Joined,
+        may_create_channels: true,
+        may_create_categories: true,
+    };
+    answer(
+        server,
+        session,
+        |c| {
+            matches!(
+                c,
+                Command::Conversation(ConversationCommand::FetchChannels { .. })
+            )
+        },
+        Reply::Conversation(ConversationReply::Channels(list)),
+        cx,
+    );
+}
+
+#[gpui::test]
+fn a_categorys_menu_creates_a_channel_in_it(cx: &mut TestAppContext) {
+    let (_view, server, session, cx) = shell_window(cx);
+    product(&server, &session, cx);
+    tab_to("TreeItem", |l| l == "general", cx);
+    for _ in 0..4 {
+        if find(&snapshot(cx), "TreeItem", |l| l.starts_with("Product")).is_some_and(|n| n.focused)
+        {
+            break;
+        }
+        cx.simulate_keystrokes("down");
+        cx.run_until_parked();
+    }
+    cx.simulate_keystrokes("shift-f10");
+    cx.run_until_parked();
+    down_to("Create channel", cx);
+    activate(cx, "enter");
+    let tree = snapshot(cx);
+    assert!(
+        find(&tree, "Dialog", |l| l.contains("channel")).is_some(),
+        "Create channel opened:\n{}",
+        tree.root.outline()
+    );
+    assert!(
+        find(&tree, "ComboBox", |l| l.ends_with(": Product")).is_some(),
+        "with Product chosen:\n{}",
+        tree.root.outline()
+    );
 }

@@ -7,6 +7,7 @@ use kizuna_client_view::channel_list::{ChannelListRow, Group};
 use kizuna_client_view::channels::words::{CHANNEL_ACTIONS, SECTION_ACTIONS};
 use kizuna_feature_channels::{ShowDetails, row_menu};
 use kizuna_feature_workspaces::HeadEvent;
+use kizuna_session::CategoryId;
 use kizuna_ui_kit::menu::{self as kit_menu, Menu};
 use kizuna_ui_kit::overlay::Kind;
 use kizuna_ui_kit::prelude::*;
@@ -33,6 +34,20 @@ impl Sidebar {
             }
             HeadEvent::BrowseChannels => self.open(Place::BrowseChannels, cx),
         }
+    }
+
+    /// A category's +: Create channel with that category chosen.
+    pub(in crate::shell) fn create_in(
+        &mut self,
+        category: CategoryId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(workspace) = self.nav.read(cx).workspace() else {
+            return;
+        };
+        self.dialogs
+            .update(cx, |d, cx| d.create_in(workspace, category, window, cx));
     }
 
     /// A category's header was pressed: it collapses or expands (synced).
@@ -86,7 +101,13 @@ impl Sidebar {
                 match c.group {
                     Group::Category(id) => (
                         name,
-                        row_menu::category_entries(workspace, id, c.collapsed, dialogs),
+                        row_menu::category_entries(
+                            workspace,
+                            id,
+                            c.collapsed,
+                            feed.model().may_create_channels,
+                            dialogs,
+                        ),
                     ),
                     Group::Section(id) => (name, row_menu::section_entries(id, &c.label, dialogs)),
                     Group::Starred | Group::Channels => return,

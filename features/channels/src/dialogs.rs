@@ -19,8 +19,8 @@ use gpui::{
 };
 use kizuna_client_view::channels::words::{CANCEL, CREATE, CREATE_TITLE};
 use kizuna_session::{
-    CommandId, ConversationReply, Intent, Outcome as Answer, Reply, Session, SessionEvent,
-    WorkspaceId,
+    CategoryId, CommandId, ConversationReply, Intent, Outcome as Answer, Reply, Session,
+    SessionEvent, WorkspaceId,
 };
 use kizuna_ui_kit::button::ButtonStyle;
 use kizuna_ui_kit::form::TextField;
@@ -81,6 +81,21 @@ impl ChannelDialogs {
     #[must_use]
     pub const fn is_open(&self) -> bool {
         self.slot.is_open()
+    }
+
+    /// "Create a channel" in `workspace` with `category` chosen (a category's +, its menu's
+    /// Create channel).
+    pub fn create_in(
+        &mut self,
+        workspace: WorkspaceId,
+        category: CategoryId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.create(workspace, false, window, cx);
+        if let Some(view) = &self.create {
+            view.update(cx, |v, cx| v.choose_category(category, cx));
+        }
     }
 
     /// "Create a channel" in `workspace`, on its Category tab if `category`.

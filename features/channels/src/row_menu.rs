@@ -13,6 +13,7 @@ use kizuna_client_view::channels::words::{
     COLLAPSE, DETAILS_ITEM, EXPAND, HIDE_CHANNEL, LEAVE_CHANNEL, MOVE_TO, NEW_SECTION, NO_SECTION,
     NOTIFICATIONS, NOTIFICATIONS_SOON, REMOVE_SECTION, RENAME_SECTION, SHOW_CHANNEL, STAR, UNSTAR,
 };
+use kizuna_client_view::workspaces::menu::CREATE_CHANNEL;
 use kizuna_session::{CategoryId, WorkspaceId};
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::menu::{MenuEntry, item, separator};
@@ -156,27 +157,41 @@ pub fn section_entries(
     ]
 }
 
-/// A category's menu: Collapse or Expand (synced), and New section… (the person's).
+/// A category's menu: Create channel in it (when the person may create channels; the
+/// keyboard's way to the header's +), Collapse or Expand (synced), and New section… (the
+/// person's).
 #[must_use]
 pub fn category_entries(
     workspace: WorkspaceId,
     category: CategoryId,
     collapsed: bool,
+    may_create: bool,
     dialogs: &Entity<ChannelDialogs>,
 ) -> Vec<MenuEntry> {
-    vec![
-        item(
-            "category-menu-fold",
-            if collapsed { EXPAND } else { COLLAPSE },
-        )
-        .on_choose(later(dialogs, move |d, _, cx| {
-            d.collapse(category, !collapsed, cx);
-        }))
-        .entry(),
-        item("category-menu-new-section", NEW_SECTION)
+    let create = may_create.then(|| {
+        item("category-menu-create", CREATE_CHANNEL)
+            .icon(Icon::Plus)
             .on_choose(later(dialogs, move |d, window, cx| {
-                d.new_section(workspace, None, window, cx);
+                d.create_in(workspace, category, window, cx);
+            }))
+            .entry()
+    });
+    create
+        .into_iter()
+        .chain([
+            item(
+                "category-menu-fold",
+                if collapsed { EXPAND } else { COLLAPSE },
+            )
+            .on_choose(later(dialogs, move |d, _, cx| {
+                d.collapse(category, !collapsed, cx);
             }))
             .entry(),
-    ]
+            item("category-menu-new-section", NEW_SECTION)
+                .on_choose(later(dialogs, move |d, window, cx| {
+                    d.new_section(workspace, None, window, cx);
+                }))
+                .entry(),
+        ])
+        .collect()
 }

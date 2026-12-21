@@ -129,6 +129,14 @@ impl CreateView {
         field.read(cx).editor().read(cx).focus_handle().clone()
     }
 
+    /// Starts with `category` chosen (a category's +, its menu's Create channel).
+    pub(crate) fn choose_category(&mut self, category: CategoryId, cx: &mut Context<Self>) {
+        if let Some(at) = self.choices(cx).iter().position(|c| c.id == Some(category)) {
+            self.category = at;
+            cx.notify();
+        }
+    }
+
     /// The category choices, from the workspace's list as it is now.
     fn choices(&self, cx: &App) -> Vec<CategoryChoice> {
         category_choices(self.session.read(cx).channels().get(self.workspace))

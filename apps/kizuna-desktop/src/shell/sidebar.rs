@@ -349,7 +349,9 @@ impl Render for Sidebar {
             for (i, row) in model.rows.iter() {
                 let handle = self.rows.handle(SHORTCUTS.len() + i);
                 let row = match row {
-                    ChannelListRow::Category(c) => rows::category(c, i, &handle, cx),
+                    ChannelListRow::Category(c) => {
+                        rows::category(c, i, model.may_create_channels, &handle, cx)
+                    }
                     ChannelListRow::Channel(c) => {
                         let selected = self.place == Some(Place::Channel(c.id));
                         rows::channel(c, i, selected, &handle, cx)
