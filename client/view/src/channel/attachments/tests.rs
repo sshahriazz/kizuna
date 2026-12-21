@@ -337,4 +337,18 @@ fn names_that_hide_or_run_something_are_shown_safely() {
     let pdf = file(3, "report.pdf", "application/pdf", 10);
     let v = one(&pdf, &Uploads::default(), &FileSaves::default());
     assert_eq!(v.open_label, "Open report.pdf");
+    // Saved under a risky name (the host changed it): its saved path decides too.
+    let mut saves = FileSaves::default();
+    saves.add(pdf.id, pdf.filename.clone(), pdf.size_bytes);
+    saves.started(pdf.id);
+    saves.finished(pdf.id, Ok("/Users/me/Downloads/report.command".into()));
+    let v = one(&pdf, &Uploads::default(), &saves);
+    assert!(matches!(
+        v.save,
+        SaveView::Saved {
+            reveal_only: true,
+            ..
+        }
+    ));
+    assert!(v.open_label.starts_with("Show report.pdf in "));
 }

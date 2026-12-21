@@ -216,13 +216,15 @@ pub(super) fn end_button(
 
 /// The line under an attachment's name (or under an image): its details at rest, how far
 /// while it comes down, where it went with "Show in Finder" once saved, why it failed (in
-/// `danger-text` after `alert-circle`) with "Try again" when that may help.
+/// `danger-text` after `alert-circle`) with "Try again" when that may help. `wrap`: under a
+/// narrow image it wraps (its link onto the next line) instead of cutting the words; a card's
+/// line keeps to one line, so the card never changes height.
 pub(super) fn detail_line(
     id: &ElementId,
     look: &SaveLook,
     details: &SharedString,
-    words: &SaveWords,
-    on_save: Option<&OnSave>,
+    (words, on_save): (&SaveWords, Option<&OnSave>),
+    wrap: bool,
     window: &mut Window,
     cx: &mut App,
 ) -> gpui::Div {
@@ -252,7 +254,8 @@ pub(super) fn detail_line(
                     .color(IconColor::Danger),
             )
         })
-        .child(div().min_w_0().truncate().child(shown));
+        .when(wrap, |el| el.flex_wrap())
+        .child(div().min_w_0().when(!wrap, |el| el.truncate()).child(shown));
     let follow = match (look, on_save) {
         (SaveLook::Saved { .. }, Some(on)) => Some((&words.reveal, SaveAct::Reveal, on)),
         (SaveLook::Failed { retry: true, .. }, Some(on)) => {
@@ -324,8 +327,8 @@ impl RenderOnce for FileCard {
             &id,
             &self.look,
             &self.details,
-            &self.words,
-            on_save.as_ref(),
+            (&self.words, on_save.as_ref()),
+            false,
             window,
             cx,
         );

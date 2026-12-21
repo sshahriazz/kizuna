@@ -325,7 +325,8 @@ fn save(file: &MediaFile, name: &str, saves: &FileSaves) -> SaveView {
         SaveState::Saved { path } => SaveView::Saved {
             path: path.clone(),
             place: words::saved(folder_of(path)),
-            reveal_only: names::risky(&file.filename),
+            // Its name as sent, and as it was saved (the host may have changed it).
+            reveal_only: names::risky(&file.filename) || names::risky(path),
         },
         SaveState::Failed(why) => SaveView::Failed {
             why: match why {
@@ -401,7 +402,14 @@ fn view(file: &MediaFile, stores: Stores<'_>) -> AttachmentView {
         kind,
         picture,
         download_label: words::download(&name),
-        open_label: if names::risky(&name) {
+        open_label: if names::risky(&name)
+            || matches!(
+                save,
+                SaveView::Saved {
+                    reveal_only: true,
+                    ..
+                }
+            ) {
             words::reveal_named(&name)
         } else {
             words::open(&name)

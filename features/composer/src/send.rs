@@ -39,6 +39,29 @@ impl Names for Known<'_> {
     }
 }
 
+/// What Enter finds in the composer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Holds {
+    /// No text and no files: Enter does nothing.
+    Nothing,
+    /// A file still on its way (uploading, or its preview still being made): refused, said.
+    NotReady,
+    /// Text, and every file uploaded: it sends.
+    Ready,
+}
+
+/// What Enter finds: `empty` text, the engine's uploads (`has_files`, `settled`), and files
+/// picked whose previews are still being made (`preparing`, the composer's own).
+pub(crate) const fn holds(empty: bool, has_files: bool, settled: bool, preparing: bool) -> Holds {
+    if empty && !has_files && !preparing {
+        Holds::Nothing
+    } else if !settled || preparing {
+        Holds::NotReady
+    } else {
+        Holds::Ready
+    }
+}
+
 impl ComposerView {
     /// Hands the engine `intent`.
     pub(crate) fn intent(&self, intent: Intent, cx: &mut Context<Self>) -> Outcome {
@@ -78,14 +101,17 @@ impl ComposerView {
             }
             return;
         }
-        if text.is_empty() && !model.has_files {
+        // Files still being prepared (their previews) are files, not ready yet.
+        let preparing = self.preparing.in_channel(args.channel).next().is_some();
+        let holds = holds(text.is_empty(), model.has_files, model.settled, preparing);
+        if holds == Holds::Nothing {
             return;
         }
         if let Some(status) = model.status.as_ref().filter(|s| s.kind == StatusKind::Slow) {
             self.refuse(status.spoken.clone(), cx);
             return;
         }
-        if !model.settled {
+        if holds == Holds::NotReady {
             self.refuse(words::FILES_NOT_READY, cx);
             return;
         }
@@ -244,5 +270,27 @@ impl ComposerView {
     pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
         let focus = self.editor.read(cx).focus_handle().clone();
         window.focus(&focus, cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_still_being_prepared_holds_the_send() {
+        // Text with a file still preparing: refused, never sent without it.
+        assert_eq!(holds(false, false, true, true), Holds::NotReady);
+        assert_eq!(holds(false, true, true, true), Holds::NotReady);
+        // Only a preparing file, no text: refused and said, not silently nothing.
+        assert_eq!(holds(true, false, true, true), Holds::NotReady);
+    }
+
+    #[test]
+    fn enter_sends_only_what_is_ready() {
+        assert_eq!(holds(true, false, true, false), Holds::Nothing);
+        assert_eq!(holds(false, false, true, false), Holds::Ready);
+        assert_eq!(holds(true, true, true, false), Holds::Ready);
+        assert_eq!(holds(true, true, false, false), Holds::NotReady);
     }
 }

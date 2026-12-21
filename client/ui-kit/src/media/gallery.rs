@@ -12,7 +12,9 @@
 //! has focus, and shown while a download is under way, done or failed; while one is under way
 //! a bar runs along the image's bottom. Once saved or given up on, a line under the image says
 //! where it went ("Saved to Downloads", "Show in Finder") or why not, with "Try again" — the
-//! file card's line ([`super::attachment`]).
+//! file card's line ([`super::attachment`]), wrapping under a narrow cell rather than cutting
+//! its words (v1 had no such line; its cells were all one height, as the boxes here are: a
+//! row's pictures line up, and a caption only adds below its own).
 //!
 //! **Narrow panes.** The boxes are the largest they may be: in a pane narrower than
 //! `size-attachment-max` the grid takes the pane's width and every box shrinks with it, its
@@ -232,8 +234,8 @@ impl RenderOnce for ImageGrid {
                         &id,
                         &image.look,
                         &SharedString::default(),
-                        &image.words,
-                        Some(&image.on_save),
+                        (&image.words, Some(&image.on_save)),
+                        true,
                         window,
                         cx,
                     )
