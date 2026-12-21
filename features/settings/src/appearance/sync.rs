@@ -55,6 +55,8 @@ pub enum Change {
     Density(Density),
     /// The text size, in percent (90 to 130).
     TextSize(u32),
+    /// The text size back to the default (⌘0): the OS size where it has one for apps.
+    DefaultTextSize,
     ReduceMotion(bool),
     Announce(bool),
     /// Every link underlined, not only links in running text.
@@ -80,9 +82,10 @@ struct State {
     /// The last change the server refused, why, and when the answer came (the executor's
     /// clock).
     refused: Option<(PreferencesPatch, BackendError, Instant)>,
-    /// The text size the server's preferences last said: a preferences event that doesn't
-    /// change it leaves this device's (⌘+ and ⌘− send theirs) alone.
-    synced_text: Option<u32>,
+    /// The text size the server's preferences last said (`Some(None)`: the default), once
+    /// heard: a preferences event that doesn't change it leaves this device's (⌘+ and ⌘−
+    /// send theirs) alone.
+    synced_text: Option<Option<u32>>,
     _session: Option<Subscription>,
 }
 
@@ -154,6 +157,10 @@ pub fn change(change: Change, cx: &mut App) {
         Change::TextSize(percent) => {
             a11y::set_text_scale(Some(percent_scale(percent)), cx);
             changes::set_text_size(percent)
+        }
+        Change::DefaultTextSize => {
+            a11y::set_text_scale(None, cx);
+            changes::default_text_size()
         }
         Change::ReduceMotion(on) => {
             a11y::set_reduce_motion(on, cx);
@@ -230,12 +237,15 @@ fn apply_synced(synced: &Synced, cx: &mut App) {
     show(from_synced(synced), cx);
     let text = synced.text_size_percent;
     let last = cx.try_global::<State>().and_then(|s| s.synced_text);
-    if text != last {
-        if let Some(percent) = text {
-            a11y::set_text_scale(Some(percent_scale(percent)), cx);
+    if Some(text) != last {
+        match text {
+            Some(percent) => a11y::set_text_scale(Some(percent_scale(percent)), cx),
+            // Put back to the default on another device (⌘0 there): the default here too.
+            None if last.flatten().is_some() => a11y::set_text_scale(None, cx),
+            None => {}
         }
         if cx.has_global::<State>() {
-            cx.global_mut::<State>().synced_text = text;
+            cx.global_mut::<State>().synced_text = Some(text);
         }
     }
     a11y::set_reduce_motion(synced.reduce_motion.unwrap_or(false), cx);
@@ -250,12 +260,12 @@ fn apply_synced(synced: &Synced, cx: &mut App) {
     }
 }
 
-/// ⌘+ and ⌘− (the kit's text size steps), sent to the person's preferences; ⌘0 goes back to
-/// the system's size on this device only (the preferences have no "the system's").
+/// ⌘+ and ⌘− (the kit's text size steps) and ⌘0 (back to the default: the OS size where it
+/// has one for apps), sent to the person's preferences, so every device follows.
 pub(crate) fn follow_text_size(cx: &mut App) {
     cx.on_action(|_: &TextBigger, cx: &mut App| step_text(1, cx));
     cx.on_action(|_: &TextSmaller, cx: &mut App| step_text(-1, cx));
-    cx.on_action(|_: &TextReset, cx: &mut App| a11y::set_text_scale(None, cx));
+    cx.on_action(|_: &TextReset, cx: &mut App| change(Change::DefaultTextSize, cx));
 }
 
 /// One text size step, sent.

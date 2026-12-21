@@ -21,7 +21,8 @@ use crate::appearance::AppearancePage;
 use crate::names::SCREEN_VIEW;
 use crate::nav::{NavEvent, SettingsNav};
 use crate::pages::{
-    AccessibilityPage, KeybindingsPage, PlainPage, PrivacyPage, SecurityPage, SessionsPage,
+    AccessibilityPage, KeybindingsPage, PlainPage, PrivacyPage, ProfilePage, SecurityPage,
+    SessionsPage, Zones,
 };
 use kizuna_client_view::settings::words;
 
@@ -38,13 +39,15 @@ pub enum SettingsEvent {
 /// so the host hands it in).
 pub type NotificationsPage = Rc<dyn Fn(&mut Window, &mut App) -> AnyView>;
 
-/// What the host gives Settings: the regions it draws in, and the notifications' body.
+/// What the host gives Settings: the regions it draws in, the notifications' body, and what
+/// it knows of time zones (Profile's menu).
 pub struct Hosts {
     /// The sidebar's region: the navigation tracks it.
     pub nav: FocusHandle,
     /// The main pane's region: the page tracks it.
     pub page: FocusHandle,
     pub notifications: NotificationsPage,
+    pub zones: Zones,
 }
 
 /// Settings. Make it with `cx.new` and [`SettingsScreen::new`] as it opens.
@@ -147,7 +150,11 @@ fn make(
             let body = (hosts.notifications)(window, cx);
             cx.new(|_| PlainPage::notifications(body)).into()
         }
-        Page::Profile => cx.new(|_| PlainPage::profile()).into(),
+        Page::Profile => {
+            let zones = hosts.zones.clone();
+            cx.new(|cx| ProfilePage::new(session, zones, window, cx))
+                .into()
+        }
         Page::About => {
             let licences = Rc::new(move |_: &mut Window, cx: &mut App| {
                 let _ = screen.update(cx, |_, cx| cx.emit(SettingsEvent::Licences));

@@ -1,8 +1,10 @@
 //! The main window's root view: the launch screen, then onboarding (live, nobody signed in) or
 //! the main view; "Update required" over everything once the server asks for it. Screens change
 //! with a fade (docs/04 §7.3 row 21). The root view holds keyboard focus while nothing else
-//! does, so Tab and the shortcuts always reach the window (K5).
+//! does, so Tab and the shortcuts always reach the window (K5). Its [`Announcer`] is the
+//! window's one live region for what the session says, heard on every screen.
 
+mod announcer;
 mod flow;
 mod links;
 
@@ -17,6 +19,7 @@ use kizuna_ui_kit::motion::Presence;
 use kizuna_ui_kit::motion::choreography;
 use kizuna_ui_kit::theme;
 
+pub use self::announcer::Announcer;
 use crate::launch::LaunchScreen;
 use crate::main_view::{MainEvent, MainView};
 use crate::onboarding::{Onboarding, OnboardingEvent, Step};
@@ -47,6 +50,8 @@ pub struct AppView {
     /// The fade each new screen enters with.
     entrance: Presence,
     root: FocusHandle,
+    /// What the session says, heard on every screen.
+    announcer: Entity<Announcer>,
     _stage: Option<Subscription>,
     _follow: [Subscription; 3],
 }
@@ -67,6 +72,7 @@ impl AppView {
         let root = cx.focus_handle();
         on_open(&root, window, cx);
         let launch = cx.new(LaunchScreen::new);
+        let announcer = cx.new(|cx| Announcer::new(&session, cx));
         let mut view = Self {
             session,
             prefs,
@@ -77,6 +83,7 @@ impl AppView {
             link: None,
             entrance: Presence::new(),
             root,
+            announcer,
             _stage: None,
             _follow: [
                 events,
@@ -92,6 +99,12 @@ impl AppView {
     #[must_use]
     pub const fn stage(&self) -> &Stage {
         &self.stage
+    }
+
+    /// The window's live region for what the session says.
+    #[must_use]
+    pub const fn announcer(&self) -> &Entity<Announcer> {
+        &self.announcer
     }
 
     fn session_event(&mut self, event: &SessionEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -313,6 +326,7 @@ impl Render for AppView {
         )
         .on_action(cx.listener(Self::sign_out))
         .child(div().size_full().opacity(opacity).child(shown))
+        .child(self.announcer.clone())
     }
 }
 

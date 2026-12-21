@@ -120,6 +120,21 @@ pub const DESKTOP: &str = "Desktop notifications";
 pub const DESKTOP_ABOUT: &str = "Shown by your system, even when Kizuna is in the background.";
 pub const SOUNDS: &str = "Sounds";
 
+/// The email digest (the sample's "Email" section).
+pub const EMAIL: &str = "Email";
+pub const EMAIL_ABOUT: &str = "A summary of what you missed, if you weren't around.";
+pub const DIGEST: &str = "Email digest";
+pub const DIGEST_ABOUT: &str = "Unread mentions, replies and direct messages, at 8:00 in your time zone (weekly: on Mondays). Sent only when something is new.";
+pub const DIGEST_NEVER: &str = "Never";
+pub const DIGEST_DAILY: &str = "Daily";
+pub const DIGEST_WEEKLY: &str = "Weekly";
+
+/// Said once the digest changes ("Email digest: Weekly.").
+#[must_use]
+pub fn digest_set(choice: &str) -> String {
+    format!("{DIGEST}: {choice}.")
+}
+
 /// The schedule (the sample's dialog).
 pub const SCHEDULE_TITLE: &str = "Do not disturb schedule";
 pub const SCHEDULE_INTRO: &str = "Pause notifications at the same times every week.";

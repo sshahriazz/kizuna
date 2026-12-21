@@ -154,6 +154,14 @@ fn validate(keys: &str, os: OperatingSystem) -> Result<String, RebindError> {
     normalize(keys, os).ok_or_else(invalid)
 }
 
+/// Whether two canonical bindings clash: the same keystrokes, or one sequence the start of
+/// the other.
+fn overlaps(a: &str, b: &str) -> bool {
+    let (a, b): (Vec<&str>, Vec<&str>) = (a.split(' ').collect(), b.split(' ').collect());
+    let shorter = a.len().min(b.len());
+    a[..shorter] == b[..shorter]
+}
+
 /// `keys` in a canonical form for `os` (resolves `secondary-`, orders modifiers).
 fn normalize(keys: &str, os: OperatingSystem) -> Option<String> {
     let strokes: Option<Vec<String>> = keys
@@ -204,31 +212,65 @@ impl ShortcutRegistry {
         (!keys.is_empty()).then_some(keys)
     }
 
-    /// Rebinds `id` to `keys` (`""` unbinds it), refusing invalid keys and conflicts.
+    /// Whether `id` may take `keys`, without changing anything: their canonical form, or why
+    /// not. Keys clash with another shortcut in the same context when they are the same, or
+    /// when one is the start of the other's sequence (`⌘K` against `⌘K ⌘S`: GPUI would wait
+    /// after `⌘K` for the rest).
     ///
     /// # Errors
     /// See [`RebindError`].
-    pub fn rebind(&mut self, id: &str, keys: &str, os: OperatingSystem) -> Result<(), RebindError> {
+    pub fn check(&self, id: &str, keys: &str, os: OperatingSystem) -> Result<String, RebindError> {
         let shortcut = self
             .get(id)
             .ok_or_else(|| RebindError::UnknownShortcut(id.to_owned()))?;
         let (own_id, context) = (shortcut.id, shortcut.context);
-        if !keys.is_empty() {
-            let wanted = validate(keys, os)?;
-            let taken = self.shortcuts.iter().find(|other| {
-                other.id != own_id
+        let wanted = validate(keys, os)?;
+        let taken = self.shortcuts.iter().find(|other| {
+            other.id != own_id
+                && other.context == context
+                && self
+                    .keys(other.id)
+                    .and_then(|k| normalize(k, os))
+                    .is_some_and(|k| overlaps(&k, &wanted))
+        });
+        match taken {
+            Some(other) => Err(RebindError::Conflict {
+                keys: keys.to_owned(),
+                with: other.label,
+            }),
+            None => Ok(wanted),
+        }
+    }
+
+    /// The shortcut in `id`'s context whose keys are exactly `keys` (one keystroke or a
+    /// sequence), if another has them: a recorder refuses those at once, since no sequence
+    /// starting with them could be bound either.
+    #[must_use]
+    pub fn taken_by(&self, id: &str, keys: &str, os: OperatingSystem) -> Option<&'static str> {
+        let context = self.get(id)?.context;
+        let wanted = normalize(keys, os)?;
+        self.shortcuts
+            .iter()
+            .find(|other| {
+                other.id != id
                     && other.context == context
-                    && self
-                        .keys(other.id)
-                        .and_then(|k| normalize(k, os))
-                        .is_some_and(|k| k == wanted)
-            });
-            if let Some(other) = taken {
-                return Err(RebindError::Conflict {
-                    keys: keys.to_owned(),
-                    with: other.label,
-                });
-            }
+                    && self.keys(other.id).and_then(|k| normalize(k, os)) == Some(wanted.clone())
+            })
+            .map(|other| other.label)
+    }
+
+    /// Rebinds `id` to `keys` (`""` unbinds it), refusing invalid keys and conflicts
+    /// ([`Self::check`]).
+    ///
+    /// # Errors
+    /// See [`RebindError`].
+    pub fn rebind(&mut self, id: &str, keys: &str, os: OperatingSystem) -> Result<(), RebindError> {
+        let own_id = self
+            .get(id)
+            .ok_or_else(|| RebindError::UnknownShortcut(id.to_owned()))?
+            .id;
+        if !keys.is_empty() {
+            self.check(id, keys, os)?;
         }
         self.overrides.insert(own_id, keys.to_owned());
         Ok(())

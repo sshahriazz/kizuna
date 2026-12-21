@@ -5,13 +5,15 @@
 //! it, and focus goes back to where it was.
 //!
 //! Its Notifications page is S10's settings form, made here (features don't depend on each
-//! other), whose "Do not disturb schedule" opens S10's dialog in the shell's slot.
+//! other), whose "Do not disturb schedule" opens S10's dialog in the shell's slot. Its
+//! Profile page's time zones come from this device's time zone database.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui::{AnyView, AppContext as _, Context, Entity, Subscription, WeakFocusHandle, Window};
 use kizuna_feature_settings::{
-    Hosts, NotificationsPage, OpenSettings, Page, SettingsEvent, SettingsScreen,
+    Hosts, NotificationsPage, OpenSettings, Page, SettingsEvent, SettingsScreen, Zones,
 };
 use kizuna_ui_kit::prelude::*;
 
@@ -73,6 +75,10 @@ impl Shell {
             nav: self.regions.container(SIDEBAR).clone(),
             page: self.regions.container(MAIN).clone(),
             notifications,
+            zones: Zones {
+                device: crate::calendar::device_zone_name(),
+                offset_in: Arc::new(crate::calendar::offset_in),
+            },
         };
         let screen = cx.new(|cx| SettingsScreen::new(session, hosts, Page::Profile, window, cx));
         let asked = cx.subscribe_in(

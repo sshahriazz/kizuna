@@ -789,7 +789,7 @@ slice = "3.6"
 changes = ["Preferences"]
 emits = ["identity.preferences_updated"]
 idempotent = true
-notes = "A partial patch (only the fields changed), field-level last writer wins; applied at once on this device, pushed to the person's other sessions. Built 3.6 (preferences.proto): UpdatePreferences {set: Preferences (the fields set change; keybindings given are set), reset_keybindings} → Preferences now; the rules are the contract's (apply_preferences: mode, contrast, identity and density from the list, text size 90-130, shortcut ids and keys ≤ 64 ASCII, ≤ 300 rebound). A patch that changes nothing writes and pushes nothing. Rate class prefs (2/s, burst 10)."
+notes = "A partial patch (only the fields changed), field-level last writer wins; applied at once on this device, pushed to the person's other sessions. Built 3.6 (preferences.proto): UpdatePreferences {set: Preferences (the fields set change; keybindings given are set), reset_keybindings, reset_text_size (the text size back to the default, ⌘0; not with a size set)} → Preferences now; the rules are the contract's (apply_preferences: mode, contrast, identity and density from the list, text size 90-130, shortcut ids and keys ≤ 64 ASCII, ≤ 300 rebound). A patch that changes nothing writes and pushes nothing. Rate class prefs (2/s, burst 10)."
 
 [[command]]
 name = "identity.update_layout"

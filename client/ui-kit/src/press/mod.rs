@@ -69,7 +69,7 @@ mod wire;
 
 use gpui::{A11ySubtreeBuilder, App, ClickEvent, FocusHandle, Window};
 
-pub use live::{Politeness, live};
+pub use live::{Politeness, live, spoken};
 pub use modal::modal;
 pub use paint::{Layers, Look, Looks, Paint, Shadow, Status};
 pub use part::{part, ring_shown, still};

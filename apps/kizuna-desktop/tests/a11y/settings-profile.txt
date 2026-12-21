@@ -1,0 +1,25 @@
+Main "Profile" · focusable
+  Heading "Profile" · level 1
+  Label "How others see you."
+  Group "Picture"
+    Heading "Picture" · level 2
+    Label "Shown next to your messages and in the member list."
+    Image "Ada Lovelace"
+    Button "Upload picture" · focusable
+    Label "Your initials, on your colour."
+    Label "A PNG, JPEG or WebP. It's made square and small on this device before it goes."
+  Group "About you"
+    Heading "About you" · level 2
+    TextInput "Display name" · focusable
+      TextRun "Ada Lovelace"
+    TextInput "Username" · focusable
+      TextRun "@ada"
+    Button "Copy" · focusable
+    Label "Your username can't be changed: it's how people mention you and how you sign in."
+    TextInput "Pronouns" · focusable
+      TextRun "she/her"
+    TextInput "Title" · focusable
+      TextRun "Analyst"
+    ComboBox "Time zone: Not set" · collapsed · focusable
+    Label "People see your local time on your profile."
+  Button "Save" · focusable

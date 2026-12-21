@@ -7,6 +7,7 @@ fn prefs(set: Preferences, reset: &[&str]) -> UpdatePreferences {
     UpdatePreferences {
         set: Some(set),
         reset_keybindings: reset.iter().map(|s| (*s).to_owned()).collect(),
+        reset_text_size: false,
     }
 }
 
@@ -169,6 +170,7 @@ fn bad_preferences_change_nothing() {
         let patch = UpdatePreferences {
             set: Some(set),
             reset_keybindings: reset,
+            reset_text_size: false,
         };
         assert_eq!(apply_preferences(&mut now, &patch), Err(why));
         assert_eq!(now, before);
@@ -294,4 +296,29 @@ fn bad_layout_changes_nothing() {
         assert!(apply_layout(&mut now, &patch).is_err());
         assert_eq!(now, LayoutState::default());
     }
+}
+
+#[test]
+fn the_text_size_goes_back_to_the_default() {
+    let mut now = prefs(
+        Preferences {
+            text_size_percent: Some(120),
+            ..Preferences::default()
+        },
+        &[],
+    );
+    let mut p = Preferences::default();
+    assert_eq!(apply_preferences(&mut p, &now), Ok(true));
+    let reset = UpdatePreferences {
+        set: None,
+        reset_keybindings: Vec::new(),
+        reset_text_size: true,
+    };
+    assert_eq!(apply_preferences(&mut p, &reset), Ok(true));
+    assert_eq!(p.text_size_percent, None);
+    assert_eq!(apply_preferences(&mut p, &reset), Ok(false), "already so");
+    // Setting a size and resetting it at once is refused; nothing changes.
+    now.reset_text_size = true;
+    assert_eq!(apply_preferences(&mut p, &now), Err(BAD_TEXT_SIZE));
+    assert_eq!(p.text_size_percent, None);
 }

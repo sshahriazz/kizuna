@@ -1,7 +1,7 @@
 //! The audit log and data requests (C25), scripted: security activity
 //! and a workspace's log a page at a time, entries pushed in, the
 //! requests asked for, undone and pushed, and an export's download handed
-//! to the host. Each intent sends the command spelled out here, checked
+//! to the host (how far it is said as it goes). Each intent sends the command spelled out here, checked
 //! first by the contract's rules; each answer marks exactly the topics
 //! whose state it changed.
 
@@ -243,6 +243,25 @@ fn a_ready_export_is_downloaded_by_the_host() {
         e.handle(download(until - 1), at(2)),
         Outcome::Unchanged,
         "under way"
+    );
+    // How far it is: each step further along redraws the page, once.
+    let progress = |received| {
+        compliance(ComplianceIntent::ExportProgress {
+            request: ready.id,
+            received,
+        })
+    };
+    assert_eq!(e.handle(progress(10), at(2)), Outcome::Done);
+    assert_eq!(e.poll(at(2)).topics, [Topic::DataRequests]);
+    assert_eq!(
+        e.data_requests().download(ready.id),
+        Some(ExportDownload::Downloading { received: 10 })
+    );
+    assert_eq!(e.handle(progress(10), at(2)), Outcome::Unchanged, "no news");
+    assert_eq!(
+        e.handle(progress(4), at(2)),
+        Outcome::Unchanged,
+        "never back"
     );
     let ended = |result| {
         compliance(ComplianceIntent::ExportDownloaded {

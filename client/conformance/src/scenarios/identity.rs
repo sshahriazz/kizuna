@@ -173,6 +173,7 @@ fn change_preferences(set: wire::Preferences) -> IdentityCommand {
     IdentityCommand::UpdatePreferences(PreferencesPatch {
         set: Preferences(set),
         reset_keybindings: Vec::new(),
+        reset_text_size: false,
     })
 }
 

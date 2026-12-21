@@ -45,11 +45,14 @@ impl From<wire::Preferences> for Preferences {
 
 /// A change to the preferences (`identity.update_preferences`): the fields
 /// set in `set` change (each keybinding given is set), and the shortcuts
-/// named in `reset_keybindings` go back to their defaults.
+/// named in `reset_keybindings` go back to their defaults, and with
+/// `reset_text_size` the text size goes back to the default (⌘0: the OS
+/// size where it has one for apps).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PreferencesPatch {
     pub set: Preferences,
     pub reset_keybindings: Vec<String>,
+    pub reset_text_size: bool,
 }
 
 impl PreferencesPatch {
@@ -59,6 +62,7 @@ impl PreferencesPatch {
         wire::UpdatePreferences {
             set: Some(self.set.0.clone()),
             reset_keybindings: self.reset_keybindings.clone(),
+            reset_text_size: self.reset_text_size,
         }
     }
 
@@ -78,6 +82,7 @@ impl PreferencesPatch {
         let fields = wire::UpdatePreferences {
             set: Some(fields),
             reset_keybindings: Vec::new(),
+            reset_text_size: newer.reset_text_size,
         };
         if wire::apply_preferences(&mut set, &fields).is_err() {
             // Never: `newer` was checked when it was made. It alone.
@@ -94,9 +99,14 @@ impl PreferencesPatch {
                 reset_keybindings.push(id.clone());
             }
         }
+        // A size set after a reset stands alone; a reset after a size
+        // takes the size away (`apply_preferences` cleared it above).
+        let reset_text_size =
+            (self.reset_text_size || newer.reset_text_size) && set.text_size_percent.is_none();
         Self {
             set: Preferences(set),
             reset_keybindings,
+            reset_text_size,
         }
     }
 }
@@ -160,6 +170,16 @@ mod tests {
             same_as_in_turn(&compact, &comfortable).density(),
             Density::Comfortable
         );
+    }
+
+    #[test]
+    fn the_text_size_set_then_reset_and_reset_then_set() {
+        let size = patch(|p| p.set.0.text_size_percent = Some(120));
+        let reset = patch(|p| p.reset_text_size = true);
+        assert_eq!(same_as_in_turn(&size, &reset).text_size_percent, None);
+        assert!(size.then(&reset).reset_text_size);
+        assert_eq!(same_as_in_turn(&reset, &size).text_size_percent, Some(120));
+        assert!(!reset.then(&size).reset_text_size, "not with a size set");
     }
 
     #[test]

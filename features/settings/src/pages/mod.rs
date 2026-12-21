@@ -7,6 +7,8 @@ mod keybindings;
 mod plain;
 mod privacy;
 mod privacy_dialogs;
+mod profile;
+mod profile_picture;
 mod recorder;
 mod security;
 mod sessions;
@@ -25,6 +27,8 @@ pub(crate) use accessibility::AccessibilityPage;
 pub(crate) use keybindings::KeybindingsPage;
 pub(crate) use plain::PlainPage;
 pub(crate) use privacy::PrivacyPage;
+pub(crate) use profile::ProfilePage;
+pub use profile::{OffsetIn, Zones};
 pub(crate) use security::SecurityPage;
 pub(crate) use sessions::SessionsPage;
 

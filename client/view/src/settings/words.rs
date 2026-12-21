@@ -38,8 +38,45 @@ pub const ACCESSIBILITY_INTRO: &str = "Motion, emoji, seeing and hearing, on eve
 pub const KEYBINDINGS_INTRO: &str = "Change any shortcut. Your changes follow you to every device.";
 pub const ABOUT_INTRO: &str = "This build, and the work it stands on.";
 
-/// Profile: S11 shows your profile; editing it is a later step.
-pub const PROFILE_SOON: &str = "Editing your profile here is coming soon.";
+/// Profile (the sample's `settings.profile`).
+pub const PICTURE: &str = "Picture";
+pub const PICTURE_ABOUT: &str = "Shown next to your messages and in the member list.";
+pub const UPLOAD_PICTURE: &str = "Upload picture";
+pub const CHANGE_PICTURE: &str = "Change picture";
+pub const REMOVE_PICTURE: &str = "Remove picture";
+/// Under the picture: what it is now.
+pub const PICTURE_INITIALS: &str = "Your initials, on your colour.";
+pub const PICTURE_SET: &str = "Your picture.";
+pub const PICTURE_HINT: &str =
+    "A PNG, JPEG or WebP. It's made square and small on this device before it goes.";
+pub const PICTURE_UPLOADING: &str = "Uploading your picture…";
+pub const PICTURE_UNREADABLE: &str =
+    "Kizuna can't read this file as a picture. Choose a PNG, JPEG or WebP.";
+pub const PICTURE_TOO_SMALL: &str =
+    "This picture is too small. Choose one at least 32 pixels across.";
+pub const PICTURE_NOT_MADE: &str = "The picture couldn't be prepared on this device.";
+pub const PICTURE_SAVED: &str = "Picture saved.";
+pub const PICTURE_REMOVED: &str = "Picture removed.";
+pub const RETRY: &str = "Try again";
+pub const ABOUT_YOU: &str = "About you";
+pub const DISPLAY_NAME: &str = "Display name";
+pub const USERNAME: &str = "Username";
+pub const USERNAME_HINT: &str =
+    "Your username can't be changed: it's how people mention you and how you sign in.";
+pub const PRONOUNS: &str = "Pronouns";
+pub const TITLE: &str = "Title";
+pub const TIME_ZONE: &str = "Time zone";
+pub const TIME_ZONE_HINT: &str = "People see your local time on your profile.";
+pub const ZONE_NOT_SET: &str = "Not set";
+pub const SAVE: &str = "Save";
+pub const SAVED: &str = "Saved";
+pub const PROFILE_LOADING: &str = "Loading your profile";
+
+/// This device's time zone in the menu ("Tokyo (UTC+9), this device").
+#[must_use]
+pub fn this_device_zone(zone: &str) -> String {
+    format!("{zone}, this device")
+}
 
 /// Sessions and devices (the sample's).
 pub const WHERE_SIGNED_IN: &str = "Where you're signed in";
@@ -89,6 +126,12 @@ pub const EXPORT_FAILED: &str = "Your export couldn't be prepared. Ask for it ag
 pub const EXPORT_EXPIRED: &str = "Your last export has expired. Ask for a new one.";
 pub const DOWNLOAD: &str = "Download";
 pub const DOWNLOADING: &str = "Downloading your export…";
+
+/// How far an export's download is: "4.1 MB of 12.4 MB".
+#[must_use]
+pub fn downloaded_of(got: &str, total: &str) -> String {
+    format!("{got} of {total}")
+}
 pub const SAVE_EXPORT_AS: &str = "kizuna-export.zip";
 pub const REQUESTS_LOADING: &str = "Loading your requests";
 pub const REQUESTS_FAILED: &str = "Couldn't load your data requests.";
@@ -163,6 +206,31 @@ pub const RESET_ALL: &str = "Reset all shortcuts";
 pub const NOT_SET: &str = "not set";
 pub const PRESS_KEYS: &str = "Press the new keys, or Esc to stop.";
 pub const NO_SHORTCUT_MATCHES: &str = "No shortcut matches.";
+
+/// The recorder after a first key (`keys`, as its key cap shows it), waiting for a second.
+#[must_use]
+pub fn keys_so_far(keys: &str) -> String {
+    format!("{keys}, then… Press a second key for a sequence, or Enter to use {keys} alone.")
+}
+
+/// Said once `shortcut` (its name) takes `keys`.
+#[must_use]
+pub fn keys_set(shortcut: &str, keys: &str) -> String {
+    format!("{shortcut} is now {keys}.")
+}
+
+/// Said once Reset puts `shortcut` back to `keys` (none: "not set").
+#[must_use]
+pub fn keys_back(shortcut: &str, keys: &str) -> String {
+    if keys.is_empty() {
+        format!("{shortcut} is back to its default: {NOT_SET}.")
+    } else {
+        format!("{shortcut} is back to {keys}.")
+    }
+}
+
+/// Said once "Reset all shortcuts" is done.
+pub const ALL_KEYS_BACK: &str = "Every shortcut is back to its default keys.";
 
 /// The recorder's refusals: `keys` as their key caps show them.
 #[must_use]

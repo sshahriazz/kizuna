@@ -16,6 +16,7 @@ fn set(p: Preferences) -> UpdatePreferences {
     UpdatePreferences {
         set: Some(p),
         reset_keybindings: Vec::new(),
+        reset_text_size: false,
     }
 }
 
@@ -99,13 +100,14 @@ async fn preferences_merge_field_by_field() {
             &UpdatePreferences {
                 set: None,
                 reset_keybindings: vec!["app.search".into()],
+                reset_text_size: false,
             },
         )
         .await
         .unwrap();
     assert!(!reset.keybindings.contains_key("app.search"));
     // The expanded composer is remembered (6.5).
-    let (reset, _) = store
+    store
         .update_preferences(
             ada,
             &set(Preferences {
@@ -119,6 +121,35 @@ async fn preferences_merge_field_by_field() {
         store.preferences(ada).await.unwrap().0.composer_expanded,
         Some(true)
     );
+    // ⌘0 on any device: the text size back to the default, kept unset.
+    store
+        .update_preferences(
+            ada,
+            &set(Preferences {
+                text_size_percent: Some(120),
+                ..Preferences::default()
+            }),
+        )
+        .await
+        .unwrap();
+    let (back, changed) = store
+        .update_preferences(
+            ada,
+            &UpdatePreferences {
+                set: None,
+                reset_keybindings: Vec::new(),
+                reset_text_size: true,
+            },
+        )
+        .await
+        .unwrap();
+    assert!(changed);
+    assert_eq!(back.text_size_percent, None);
+    assert_eq!(
+        store.preferences(ada).await.unwrap().0.text_size_percent,
+        None
+    );
+    let reset = back;
     let refused = store
         .update_preferences(
             ada,

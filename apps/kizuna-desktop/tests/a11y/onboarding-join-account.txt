@@ -11,3 +11,4 @@ Window "Kizuna"
   Button "Sign in" · focusable
   Label "Then you're in: the invite is accepted when your browser sends you back."
   Button "Not now" · focusable
+  Status "To join Tea Circle, sign in or create an account in your browser."

@@ -1,7 +1,8 @@
 //! Settings (S17; docs/04 §0 *Preferences*, §9.4 *Side navigation (settings)* and *Setting
 //! row*, §11.1; the sample's settings pages): which pages there are and their order
 //! ([`Page`]), the person's sessions ([`SessionsModel`]), their security activity
-//! ([`SecurityModel`]), their data requests and whether their account can be deleted
+//! ([`SecurityModel`]), their profile ([`ProfileModel`]) and the time zones it offers
+//! ([`zones`]), their data requests and whether their account can be deleted
 //! ([`PrivacyModel`]), the accessibility switches the server keeps ([`AccessibilityModel`]),
 //! and the words ([`words`]).
 //!
@@ -11,12 +12,15 @@
 pub mod accessibility;
 pub mod appearance;
 pub mod privacy;
+pub mod profile;
 pub mod security;
 pub mod sessions;
 pub mod words;
+pub mod zones;
 
 pub use accessibility::{AccessibilityArgs, AccessibilityModel};
 pub use privacy::{Erasure, Export, PrivacyArgs, PrivacyModel};
+pub use profile::ProfileModel;
 pub use security::{SecurityArgs, SecurityModel, SecurityRow};
 pub use sessions::{SessionRow, SessionsArgs, SessionsModel};
 

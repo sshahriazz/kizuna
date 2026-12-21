@@ -3,7 +3,8 @@
 //! creates the file the person chose and streams the archive into it on a
 //! thread of its own (`kizuna_client_host_native::compliance`: never whole
 //! in memory, with the session's token); a GPUI task looks in on it a few
-//! times a second and, once, hands the engine how it ended
+//! times a second, hands the engine how far it got when that moved on
+//! ([`ComplianceIntent::ExportProgress`]) and, once, how it ended
 //! ([`ComplianceIntent::ExportDownloaded`]).
 //! [`Effect::StopExport`](kizuna_client_engine::Effect::StopExport) sets its
 //! stop flag: the download breaks off and its end goes unheard.
@@ -16,10 +17,10 @@
 
 use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
-use std::io::{self, BufWriter};
+use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, TryRecvError};
 use std::time::Duration;
 
@@ -59,6 +60,8 @@ impl Session {
         let base = self.host.base_url.clone();
         let token = self.engine.account().map(|a| a.token.clone());
         let theirs = Arc::clone(&stop);
+        let received = Arc::new(AtomicU64::new(0));
+        let counted = Arc::clone(&received);
         let spawned = std::thread::Builder::new()
             .name("kizuna-export".into())
             .spawn(move || {
@@ -69,6 +72,7 @@ impl Session {
                     &into,
                     size_bytes,
                     &theirs,
+                    &counted,
                 );
                 // The session may be gone, or the download stopped: unheard.
                 let _ = end.send(result);
@@ -79,6 +83,7 @@ impl Session {
             log_warn(&format!("starting an export's download: {e}"));
         }
         cx.spawn(async move |this, cx| {
+            let mut told = 0;
             loop {
                 cx.background_executor().timer(LOOK_EVERY).await;
                 if stop.load(Ordering::Relaxed) {
@@ -86,7 +91,20 @@ impl Session {
                 }
                 let result = match ended.try_recv() {
                     Ok(result) => result,
-                    Err(TryRecvError::Empty) => continue,
+                    Err(TryRecvError::Empty) => {
+                        let got = received.load(Ordering::Relaxed);
+                        if got > told {
+                            told = got;
+                            let intent = ComplianceIntent::ExportProgress {
+                                request,
+                                received: got,
+                            };
+                            let _ = this.update(cx, |s, cx| {
+                                s.handle(Intent::Compliance(intent), cx);
+                            });
+                        }
+                        continue;
+                    }
                     Err(TryRecvError::Disconnected) => Err(ExportFailure::Unreachable),
                 };
                 let went = this.update(cx, |s, cx| {
@@ -137,6 +155,7 @@ fn save(
     into: &str,
     size_bytes: u64,
     stop: &AtomicBool,
+    received: &AtomicU64,
 ) -> Ended {
     let (Some(base), Some(token)) = (base, token) else {
         return Err(ExportFailure::Unreachable);
@@ -145,8 +164,17 @@ fn save(
     let partial = partial_of(into).ok_or(ExportFailure::Unwritable)?;
     let file = create_private(&partial).map_err(|_| ExportFailure::Unwritable)?;
     let mut file = BufWriter::new(file);
+    let mut counted = Counted {
+        into: &mut file,
+        received,
+    };
     let done = kizuna_client_host_native::compliance::download_export(
-        base, token, request, &mut file, size_bytes, stop,
+        base,
+        token,
+        request,
+        &mut counted,
+        size_bytes,
+        stop,
     )
     .and_then(|written| {
         if written != size_bytes {
@@ -162,6 +190,24 @@ fn save(
         let _ = std::fs::remove_file(&partial);
     }
     done
+}
+
+/// A writer that counts the bytes through it, for the page's progress.
+struct Counted<'a, W> {
+    into: W,
+    received: &'a AtomicU64,
+}
+
+impl<W: Write> Write for Counted<'_, W> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let n = self.into.write(buf)?;
+        self.received.fetch_add(n as u64, Ordering::Relaxed);
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.into.flush()
+    }
 }
 
 /// Where export `into` is written until it is whole: a hidden file beside
@@ -257,6 +303,7 @@ mod tests {
         let dir = folder("whole");
         let into = dir.join("export.zip");
         let stop = AtomicBool::new(false);
+        let got = AtomicU64::new(0);
         let size = u64::try_from(ARCHIVE.len()).unwrap();
         let ended = save(
             Some(&serving(ARCHIVE)),
@@ -265,8 +312,10 @@ mod tests {
             into.to_str().unwrap(),
             size,
             &stop,
+            &got,
         );
         assert_eq!(ended, Ok(size));
+        assert_eq!(got.load(Ordering::Relaxed), size, "counted as it came");
         assert_eq!(std::fs::read(&into).unwrap(), ARCHIVE);
         assert!(!partial_of(&into).unwrap().exists());
         #[cfg(unix)]
@@ -290,6 +339,7 @@ mod tests {
             into.to_str().unwrap(),
             22,
             &stop,
+            &AtomicU64::new(0),
         );
         assert_eq!(ended, Err(ExportFailure::Unreachable));
         assert!(!into.exists());
@@ -310,6 +360,7 @@ mod tests {
             into.to_str().unwrap(),
             22,
             &stop,
+            &AtomicU64::new(0),
         );
         assert_eq!(ended, Err(ExportFailure::Unreachable));
         assert!(!into.exists());

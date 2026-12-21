@@ -25,7 +25,9 @@ use kizuna_ui_kit::heading::section;
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::overlay::{Dialog, Slot};
 use kizuna_ui_kit::prelude::*;
-use kizuna_ui_kit::status::{SkeletonShape, callout, inline_error, live_line, skeleton};
+use kizuna_ui_kit::status::{
+    SkeletonShape, callout, inline_error, live_line, progress_bar, skeleton,
+};
 use kizuna_ui_kit::text::muted;
 
 use super::privacy_dialogs::Erasing;
@@ -197,12 +199,29 @@ impl PrivacyPage {
                 download,
             } => {
                 let request = *id;
-                let downloading = *download == Some(Download::Downloading);
+                let downloading = matches!(download, Some(Download::Downloading { .. }));
                 let state = download.as_ref().map(|d| match d {
-                    Download::Downloading => {
-                        live_line("privacy-download", Tone::Info, words::DOWNLOADING)
-                            .into_any_element()
-                    }
+                    // Said once as it starts; the bar and the bytes move without being read
+                    // out each time (they are readable).
+                    Download::Downloading { permille, said } => div()
+                        .flex()
+                        .flex_col()
+                        .gap(cx.theme().space.s1)
+                        .child(live_line(
+                            "privacy-download",
+                            Tone::Info,
+                            words::DOWNLOADING,
+                        ))
+                        .child(
+                            progress_bar(
+                                "privacy-download-progress",
+                                words::DOWNLOADING,
+                                f32::from(*permille) / 1000.0,
+                            )
+                            .show_value(true),
+                        )
+                        .child(muted(said.clone()).readable("privacy-download-bytes"))
+                        .into_any_element(),
                     Download::Saved(said) => {
                         live_line("privacy-download", Tone::Success, said.clone())
                             .into_any_element()

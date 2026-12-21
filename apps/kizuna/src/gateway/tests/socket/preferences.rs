@@ -34,6 +34,7 @@ async fn a_change_on_one_device_reaches_the_others() {
             ..Default::default()
         }),
         reset_keybindings: Vec::new(),
+        reset_text_size: false,
     };
     send(
         &mut on_mac,
@@ -101,6 +102,7 @@ async fn a_change_on_one_device_reaches_the_others() {
             ..Default::default()
         }),
         reset_keybindings: Vec::new(),
+        reset_text_size: false,
     };
     send(
         &mut on_mac,

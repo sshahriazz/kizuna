@@ -3,13 +3,15 @@
 //! action, category or keys. Change records the next keys pressed ([`super::recorder`]): the
 //! registry checks them (a real key, a modifier for a plain character, no clash in the same
 //! place) and binds them at once, and they go to the person's preferences, so every device
-//! follows; Reset puts one back, "Reset all shortcuts" every one.
+//! follows; Reset puts one back, "Reset all shortcuts" every one. Each change is said politely
+//! through the app's live region ("Settings is now ⌘⇧Y.").
 
 use gpui::{
-    AppContext as _, Context, Entity, FocusHandle, Render, SharedString, Subscription, Window,
+    AppContext as _, Context, Entity, FocusHandle, Keystroke, Render, SharedString, Subscription,
+    Task, Window,
 };
 use kizuna_client_view::settings::{Page, words};
-use kizuna_session::rendered;
+use kizuna_session::{Session, rendered};
 use kizuna_ui_kit::button::{ButtonStyle, button};
 use kizuna_ui_kit::card::panel;
 use kizuna_ui_kit::form::{FormField, TextField};
@@ -70,6 +72,7 @@ fn rows(
 
 /// The keybindings page.
 pub(crate) struct KeybindingsPage {
+    session: Entity<Session>,
     root: FocusHandle,
     filter: Entity<TextField>,
     /// Each row's Change and Reset buttons, by shortcut id.
@@ -80,6 +83,10 @@ pub(crate) struct KeybindingsPage {
     /// The shortcut whose keys are being recorded, and why the last keys were refused.
     pub(super) recording: Option<&'static str>,
     pub(super) refused: Option<SharedString>,
+    /// The first key of what is being recorded, while a second is waited for.
+    pub(super) first: Option<Keystroke>,
+    /// The wait for that second key: once over, the first is taken alone.
+    pub(super) waiting: Option<Task<()>>,
     /// While recording: every key pressed in the window comes here first (before its
     /// bindings), and focus leaving the recorder stops it.
     pub(super) listening: Option<[Subscription; 2]>,
@@ -87,7 +94,7 @@ pub(crate) struct KeybindingsPage {
 }
 
 impl KeybindingsPage {
-    pub(crate) fn new(_session: Entity<kizuna_session::Session>, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(session: Entity<Session>, cx: &mut Context<Self>) -> Self {
         let filter = cx.new(|cx| TextField::filter(words::FIND_SHORTCUT, cx));
         let editor = filter.read(cx).editor().clone();
         let typed = cx.subscribe(&editor, |_, _, event: &TextEditorEvent, cx| {
@@ -96,6 +103,7 @@ impl KeybindingsPage {
             }
         });
         Self {
+            session,
             root: cx.focus_handle(),
             filter,
             buttons: Vec::new(),
@@ -103,6 +111,8 @@ impl KeybindingsPage {
             recorder: cx.focus_handle().tab_stop(true),
             recording: None,
             refused: None,
+            first: None,
+            waiting: None,
             listening: None,
             _filter: typed,
         }
@@ -129,6 +139,8 @@ impl KeybindingsPage {
     fn record(&mut self, id: &'static str, window: &mut Window, cx: &mut Context<Self>) {
         self.recording = Some(id);
         self.refused = None;
+        self.first = None;
+        self.waiting = None;
         let recorder = self.recorder.clone();
         self.listening = Some(super::recorder::listen(&recorder, window, cx));
         window.focus(&self.recorder, cx);
@@ -148,16 +160,43 @@ impl KeybindingsPage {
     pub(super) fn end(&mut self, cx: &mut Context<Self>) {
         self.recording = None;
         self.refused = None;
+        self.first = None;
+        self.waiting = None;
         self.listening = None;
         cx.notify();
     }
 
-    /// Reset: `id` back to its default keys.
+    /// Says `words` politely, through the app's live region.
+    pub(super) fn say(&self, words: String, cx: &mut Context<Self>) {
+        self.session
+            .update(cx, |s, cx| s.announce(words, false, cx));
+    }
+
+    /// Shortcut `id`'s name ("Settings").
+    pub(super) fn label_of(&self, id: &str, cx: &App) -> &'static str {
+        cx.try_global::<ShortcutRegistry>()
+            .and_then(|r| r.get(id))
+            .map_or("", |s| s.label)
+    }
+
+    /// Reset: `ids` back to their default keys (one, or every one rebound).
     fn reset(&mut self, ids: Vec<String>, cx: &mut Context<Self>) {
         for id in &ids {
             kizuna_ui_kit::shortcuts::reset(cx, id);
         }
+        let said = match ids.as_slice() {
+            [one] => {
+                let os = cx.platform_info().os;
+                let keys = cx
+                    .try_global::<ShortcutRegistry>()
+                    .and_then(|r| r.display(one, os))
+                    .unwrap_or_default();
+                words::keys_back(self.label_of(one, cx), &keys)
+            }
+            _ => words::ALL_KEYS_BACK.to_owned(),
+        };
         change(Change::ResetKeys(ids), cx);
+        self.say(said, cx);
         cx.notify();
     }
 

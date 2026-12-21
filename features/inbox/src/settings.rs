@@ -1,7 +1,8 @@
 //! The notification settings (the sample's Settings → Notifications): in a dialog from the
 //! inbox and the level menu, and on Settings → Notifications ([`form`], S17). "How you're
 //! notified" (desktop notifications on this device, sounds, the do not disturb schedule's
-//! button) and "Notify me about" (the level everywhere). Each change applies at once; the ×
+//! button), "Notify me about" (the level everywhere) and "Email" (the email digest: never,
+//! daily or weekly, synced; said politely once changed). Each change applies at once; the ×
 //! closes the dialog.
 //!
 //! **Not in docs/04 yet:** the dialog itself (docs/04 puts these on Settings → Notifications)
@@ -13,8 +14,9 @@ use gpui::{
     App, AppContext as _, Context, Entity, FocusHandle, IntoElement, ParentElement as _, Render,
     Styled as _, Window, div,
 };
-use kizuna_client_core::backend::{Level, PrefScope};
+use kizuna_client_core::backend::{EmailDigest, Level, PrefScope};
 use kizuna_client_engine::ReadStateIntent;
+use kizuna_client_view::inbox::digest::{self, DigestModel};
 use kizuna_client_view::inbox::levels::{self, LevelArgs, LevelsModel};
 use kizuna_client_view::inbox::words;
 use kizuna_session::{Feed, Intent, Session};
@@ -23,6 +25,7 @@ use kizuna_ui_kit::choice::{radio, radio_group, switch};
 use kizuna_ui_kit::form::setting_row;
 use kizuna_ui_kit::heading::section;
 use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::menu::{option, select};
 use kizuna_ui_kit::overlay::{Dialog, Kind, Slot};
 use kizuna_ui_kit::prelude::*;
 
@@ -39,13 +42,19 @@ pub type OpenSchedule = Rc<dyn Fn(&mut Window, &mut App)>;
 pub struct SettingsForm {
     session: Entity<Session>,
     levels: Feed<LevelsModel>,
+    digest: Feed<DigestModel>,
     desktop: FocusHandle,
+    digest_select: FocusHandle,
     schedule_button: FocusHandle,
     open_schedule: OpenSchedule,
 }
 
 fn levels_feed(form: &mut SettingsForm) -> &mut Feed<LevelsModel> {
     &mut form.levels
+}
+
+fn digest_feed(form: &mut SettingsForm) -> &mut Feed<DigestModel> {
+    &mut form.digest
 }
 
 impl SettingsForm {
@@ -57,11 +66,28 @@ impl SettingsForm {
         };
         Self {
             levels: Feed::new(&session, args, levels_feed, cx),
+            digest: Feed::new(&session, (), digest_feed, cx),
             session,
             desktop: cx.focus_handle().tab_stop(true),
+            digest_select: cx.focus_handle().tab_stop(true),
             schedule_button: cx.focus_handle().tab_stop(true),
             open_schedule,
         }
+    }
+
+    /// The email digest becomes `choice`, said politely once asked for.
+    fn choose_digest(&self, choice: EmailDigest, cx: &mut Context<Self>) {
+        if choice == self.digest.model().chosen {
+            return;
+        }
+        let prefs = digest::change(choice);
+        self.session.update(cx, |s, cx| {
+            s.handle(
+                Intent::ReadState(ReadStateIntent::SetNotificationPrefs { prefs }),
+                cx,
+            );
+            s.announce(words::digest_set(digest::label(choice)), false, cx);
+        });
     }
 
     /// The level everywhere becomes `level`.
@@ -111,6 +137,19 @@ impl Render for SettingsForm {
         for option in &model.options {
             levels = levels.child(radio(option.label));
         }
+        let me = cx.weak_entity();
+        let email = select(
+            "settings-digest",
+            words::DIGEST,
+            digest::CHOICES.map(|c| option(digest::label(c))),
+        )
+        .value(Some(self.digest.model().index))
+        .focusable(&self.digest_select)
+        .on_change(move |i, _, cx| {
+            if let Some(choice) = digest::CHOICES.get(i).copied() {
+                let _ = me.update(cx, |form, cx| form.choose_digest(choice, cx));
+            }
+        });
         let theme = cx.theme();
         div()
             .flex()
@@ -131,6 +170,15 @@ impl Render for SettingsForm {
                     .child(div().child(schedule)),
             )
             .child(section("settings-notify", words::NOTIFY_ME_ABOUT).child(levels))
+            .child(
+                section("settings-email", words::EMAIL)
+                    .about(words::EMAIL_ABOUT)
+                    .child(
+                        setting_row("settings-digest-row", words::DIGEST)
+                            .about(words::DIGEST_ABOUT)
+                            .control(email),
+                    ),
+            )
     }
 }
 

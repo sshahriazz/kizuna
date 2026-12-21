@@ -73,6 +73,24 @@ impl ProfilePatch {
     pub fn check(&self) -> Result<(), &'static str> {
         profiles::checked(&self.0).map(|_| ())
     }
+
+    /// Settings → Profile's fields: each `Some` changes (trimmed by the contract; an empty
+    /// pronouns, title or time zone clears it), each `None` stays.
+    #[must_use]
+    pub fn about(
+        display_name: Option<String>,
+        pronouns: Option<String>,
+        title: Option<String>,
+        timezone: Option<String>,
+    ) -> Self {
+        Self(profiles::UpdateProfile {
+            display_name,
+            pronouns,
+            title,
+            timezone,
+            ..profiles::UpdateProfile::default()
+        })
+    }
 }
 
 /// Someone's presence (the catalog's `Presence`), as the server works it

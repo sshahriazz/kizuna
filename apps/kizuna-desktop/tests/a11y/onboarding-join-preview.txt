@@ -12,3 +12,4 @@ Window "Kizuna"
     Label "42 members · Invite expires in 6 days"
   Button "Accept invite" · focusable
   Button "Not now" · focusable
+  Status "Invite to Tea Circle from Mei."

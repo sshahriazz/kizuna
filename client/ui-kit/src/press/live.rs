@@ -5,7 +5,10 @@
 //! the same slot as every pressable, field and modal (`wire::a11y_slot`). Toasts use it; so
 //! can banners and other announcements (K19).
 
-use gpui::{A11ySubtreeBuilder, Div, Stateful, accesskit};
+use gpui::{
+    A11ySubtreeBuilder, Div, ElementId, InteractiveElement as _, Role, SharedString, Stateful,
+    StatefulInteractiveElement as _, Styled as _, accesskit, div,
+};
 
 use super::wire::a11y_slot;
 
@@ -40,6 +43,31 @@ pub fn live(element: Stateful<Div>, politeness: Politeness) -> Stateful<Div> {
         Some(Box::new(move |b: &mut A11ySubtreeBuilder| {
             mark_live(b.parent_node(), politeness);
         })),
+    )
+}
+
+/// Words heard and not seen (an announcement: "Joined Rust Tokyo.", "Settings is now ⌘⇧Y."):
+/// a live region of no size, a status read out politely or an alert read out at once. Give
+/// each announcement its own `id` (a count), so the same words said twice are a new node and
+/// heard again; take it away once said.
+#[must_use]
+pub fn spoken(
+    id: impl Into<ElementId>,
+    words: impl Into<SharedString>,
+    politeness: Politeness,
+) -> Stateful<Div> {
+    let role = match politeness {
+        Politeness::Polite => Role::Status,
+        Politeness::Assertive => Role::Alert,
+    };
+    live(
+        div()
+            .id(id)
+            .role(role)
+            .aria_label(words.into())
+            .absolute()
+            .size_0(),
+        politeness,
     )
 }
 

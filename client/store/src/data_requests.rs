@@ -25,8 +25,8 @@ use kizuna_client_core::backend::{
 /// An export's download to this device.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExportDownload {
-    /// The host is streaming it.
-    Downloading,
+    /// The host is streaming it: this many bytes are in so far.
+    Downloading { received: u64 },
     /// Saved where the person chose: this many bytes.
     Saved { bytes: u64 },
     /// It didn't come down: why.
@@ -151,11 +151,32 @@ impl DataRequests {
     /// The host began downloading export `request`; false if a download
     /// of it is already under way.
     pub fn download_started(&mut self, request: DataRequestId) -> bool {
-        let running = self.download(request) == Some(ExportDownload::Downloading);
+        let running = self.downloading(request);
         if !running {
-            self.downloads.insert(request, ExportDownload::Downloading);
+            self.downloads
+                .insert(request, ExportDownload::Downloading { received: 0 });
         }
         !running
+    }
+
+    /// Whether export `request` is being downloaded now.
+    fn downloading(&self, request: DataRequestId) -> bool {
+        matches!(
+            self.download(request),
+            Some(ExportDownload::Downloading { .. })
+        )
+    }
+
+    /// The host's download of `request` has `received` bytes so far; true if that is news
+    /// (one under way, further along than it was).
+    pub fn download_progress(&mut self, request: DataRequestId, received: u64) -> bool {
+        match self.downloads.get_mut(&request) {
+            Some(ExportDownload::Downloading { received: had }) if *had < received => {
+                *had = received;
+                true
+            }
+            _ => false,
+        }
     }
 
     /// The host's download of `request` ended: the bytes saved, or why
@@ -165,7 +186,7 @@ impl DataRequests {
         request: DataRequestId,
         result: Result<u64, ExportFailure>,
     ) -> bool {
-        if self.download(request) != Some(ExportDownload::Downloading) {
+        if !self.downloading(request) {
             return false;
         }
         let ended = match result {
@@ -183,7 +204,7 @@ impl DataRequests {
         let running = self
             .downloads
             .iter()
-            .filter(|(_, d)| **d == ExportDownload::Downloading)
+            .filter(|(_, d)| matches!(d, ExportDownload::Downloading { .. }))
             .map(|(r, _)| *r)
             .collect();
         *self = Self::default();

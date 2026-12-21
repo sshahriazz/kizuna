@@ -73,6 +73,13 @@ pub enum ComplianceIntent {
         into: String,
         now_ms: i64,
     },
+    /// The host's download of `request` has `received` bytes so far.
+    /// Said every so often (a few times a second at most): each one that
+    /// is further along redraws the page.
+    ExportProgress {
+        request: DataRequestId,
+        received: u64,
+    },
     /// The host's download of `request` ended: the bytes written, or why
     /// not. One the server says isn't there has its list asked for again.
     ExportDownloaded {
@@ -150,6 +157,16 @@ impl Engine {
                 into,
                 now_ms,
             } => self.download_export(request, into, now_ms),
+            I::ExportProgress { request, received } => {
+                let news = self
+                    .compliance
+                    .requests
+                    .download_progress(request, received);
+                if news {
+                    self.topics.mark(Topic::DataRequests);
+                }
+                crate::done(news)
+            }
             I::ExportDownloaded { request, result } => {
                 let ask_again = result.is_err_and(ExportFailure::ask_again);
                 let ended = self.compliance.requests.download_finished(request, result);

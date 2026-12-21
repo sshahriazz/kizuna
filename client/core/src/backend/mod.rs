@@ -159,9 +159,13 @@ pub mod messages {
     };
 }
 
-/// Profile batches (the identity contract's, slice 6.1).
+/// Profile batches (the identity contract's, slice 6.1), and a profile's limits and the
+/// contract's words for breaking them (Settings → Profile checks them as you type).
 pub mod profiles {
-    pub use kizuna_contract_identity::profiles::{PROFILES_MAX, TOO_MANY_PROFILES};
+    pub use kizuna_contract_identity::profiles::{
+        BAD_TIMEZONE, DISPLAY_NAME_MAX, NAME_EMPTY, NAME_TOO_LONG, PROFILES_MAX, PRONOUNS_MAX,
+        PRONOUNS_TOO_LONG, TIMEZONE_MAX, TITLE_MAX, TITLE_TOO_LONG, TOO_MANY_PROFILES,
+    };
 }
 
 /// A server connection, real or simulated.

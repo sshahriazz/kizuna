@@ -45,6 +45,7 @@ Window "Kizuna"
     Label "Connected"
     Label "10 ms"
     Label "Syncing…"
+  Status "Searching…"
   Dialog "New message" · focusable
     Button "Close" · keys Escape · focusable
     TextInput "To" · focusable

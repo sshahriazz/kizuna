@@ -326,10 +326,11 @@ fn a_shortcut_changes_by_pressing_its_new_keys(cx: &mut TestAppContext) {
         tree.root.outline()
     );
 
-    // Change, then the new keys: they're used at once and go to the account.
+    // Change, then the new keys (Enter: these alone, no second key): they're used at once
+    // and go to the account.
     press("Change Settings", cx);
     assert!(labelled(&snapshot(cx), |l| l == words::PRESS_KEYS));
-    cx.simulate_keystrokes("secondary-shift-y");
+    cx.simulate_keystrokes("secondary-shift-y enter");
     cx.run_until_parked();
     let tree = snapshot(cx);
     assert!(

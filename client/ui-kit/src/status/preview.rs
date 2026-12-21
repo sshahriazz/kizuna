@@ -12,6 +12,7 @@ use super::{Banner, Callout, LiveLine, ProgressBar, banner, callout, live_line, 
 use crate::button::button;
 use crate::button::preview::{row, stops};
 use crate::icon::Icon;
+use crate::press::{Politeness, spoken};
 use crate::registry::{Component, Scope, Status};
 use crate::theme::Tone;
 use crate::traits::Clickable as _;
@@ -196,7 +197,8 @@ impl Component for LiveLine {
     const STATUS: Status = Status::Draft;
     const DESCRIPTION: &'static str = "One line saying what just happened (docs/04 §9.8), in \
         a status's text colour with its icon: a status region read out politely when it \
-        appears.";
+        appears. Its unseen sibling, `press::spoken`, is words heard and not seen (the app's \
+        one announcer): a status, or an alert when urgent, of no size.";
 
     fn preview(_: &mut Window, cx: &mut App) -> AnyElement {
         let theme = Arc::clone(cx.theme());
@@ -211,7 +213,18 @@ impl Component for LiveLine {
                 Tone::Danger,
                 "Couldn't save. Check your connection and try again.",
             ))
-            .child(live_line("live-copied", Tone::Info, "Link copied."));
+            .child(live_line("live-copied", Tone::Info, "Link copied."))
+            // Heard, not seen (no size, so no colours): the app's announcer draws these.
+            .child(spoken(
+                "live-spoken",
+                "Settings is now ⌘⇧Y.",
+                Politeness::Polite,
+            ))
+            .child(spoken(
+                "live-spoken-urgent",
+                "Couldn't join Rust Tokyo.",
+                Politeness::Assertive,
+            ));
         div()
             .w(t.size.dialog_sm)
             .child(framed(lines, t))

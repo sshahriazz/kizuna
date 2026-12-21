@@ -103,6 +103,16 @@ pub fn set_text_size(percent: u32) -> PreferencesPatch {
     patch(|p| p.set.0.text_size_percent = Some(percent))
 }
 
+/// The change that puts the text size back to the default (⌘0): the OS size where it has
+/// one for apps, on every device.
+#[must_use]
+pub fn default_text_size() -> PreferencesPatch {
+    PreferencesPatch {
+        reset_text_size: true,
+        ..PreferencesPatch::default()
+    }
+}
+
 /// The change that rebinds shortcut `id` to `keys` (GPUI keystrokes, "secondary-k").
 #[must_use]
 pub fn set_keys(id: &str, keys: &str) -> PreferencesPatch {

@@ -80,8 +80,21 @@ fn downloads_run_one_at_a_time_and_stop_when_forgotten() {
     let (a, b) = (id("a"), id("b"));
     assert!(d.download_started(a));
     assert!(!d.download_started(a), "under way");
-    assert_eq!(d.download(a), Some(ExportDownload::Downloading));
+    assert_eq!(
+        d.download(a),
+        Some(ExportDownload::Downloading { received: 0 })
+    );
+    // How far it got: only news counts.
+    assert!(d.download_progress(a, 10));
+    assert!(!d.download_progress(a, 10), "the same");
+    assert!(!d.download_progress(a, 4), "never back");
+    assert_eq!(
+        d.download(a),
+        Some(ExportDownload::Downloading { received: 10 })
+    );
+    assert!(!d.download_progress(b, 3), "not under way");
     assert!(d.download_finished(a, Ok(22)));
+    assert!(!d.download_progress(a, 30), "ended");
     assert!(!d.download_finished(a, Ok(22)), "ended once");
     assert_eq!(d.download(a), Some(ExportDownload::Saved { bytes: 22 }));
     assert!(d.download_started(a), "again");

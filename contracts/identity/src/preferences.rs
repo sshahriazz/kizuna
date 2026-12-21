@@ -120,6 +120,7 @@ pub fn apply_preferences(
     if set
         .text_size_percent
         .is_some_and(|p| !(TEXT_SIZE_MIN..=TEXT_SIZE_MAX).contains(&p))
+        || (patch.reset_text_size && set.text_size_percent.is_some())
     {
         return Err(BAD_TEXT_SIZE);
     }
@@ -151,6 +152,9 @@ pub fn apply_preferences(
         announce_new_messages,
         composer_expanded
     );
+    if patch.reset_text_size {
+        next.text_size_percent = None;
+    }
     for id in &patch.reset_keybindings {
         next.keybindings.remove(id);
     }

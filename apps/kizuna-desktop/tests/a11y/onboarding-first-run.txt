@@ -13,3 +13,4 @@ Window "Kizuna"
   Label "Private: people join by invite, and every member can make channels."
   Button "Create workspace" · focusable
   Button "Not now" · focusable
+  Status "You're @ada."

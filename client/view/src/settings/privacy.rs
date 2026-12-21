@@ -52,7 +52,8 @@ pub enum Export {
 /// A ready export's download to this device.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Download {
-    Downloading,
+    /// Coming down: how far, in thousandths of the whole, and in words ("4.1 MB of 12.4 MB").
+    Downloading { permille: u16, said: String },
     /// Saved: "Saved (12.4 MB)."
     Saved(String),
     /// It didn't come down: why.
@@ -187,6 +188,19 @@ pub fn size(bytes: u64) -> String {
     }
 }
 
+/// A download `received` bytes along of `total`.
+fn downloading(received: u64, total: u64) -> Download {
+    let received = received.min(total);
+    let permille = received
+        .saturating_mul(1000)
+        .checked_div(total)
+        .map_or(0, |p| u16::try_from(p).unwrap_or(1000));
+    Download::Downloading {
+        permille,
+        said: words::downloaded_of(&size(received), &size(total)),
+    }
+}
+
 fn scheduled(at_ms: i64, calendar: &Calendar) -> String {
     format!(
         "Your account will be deleted on {}. Until then you can undo this here.",
@@ -210,7 +224,9 @@ fn export(
             ),
             size: size(request.size_bytes),
             download: download.map(|d| match d {
-                ExportDownload::Downloading => Download::Downloading,
+                ExportDownload::Downloading { received } => {
+                    downloading(received, request.size_bytes)
+                }
                 ExportDownload::Saved { bytes } => {
                     Download::Saved(format!("Saved ({}).", size(bytes)))
                 }
@@ -225,5 +241,25 @@ fn export(
         DataRequestStatus::Scheduled
         | DataRequestStatus::Cancelled
         | DataRequestStatus::Completed => Export::None,
+    }
+}
+
+#[cfg(test)]
+mod download_tests {
+    use super::{Download, downloading};
+
+    #[test]
+    fn a_download_says_how_far_it_is() {
+        assert_eq!(
+            downloading(250_000, 1_000_000),
+            Download::Downloading {
+                permille: 250,
+                said: "250 KB of 1.0 MB".into(),
+            }
+        );
+        let done = downloading(9, 4);
+        assert!(matches!(done, Download::Downloading { permille: 1000, .. }));
+        let empty = downloading(0, 0);
+        assert!(matches!(empty, Download::Downloading { permille: 0, .. }));
     }
 }

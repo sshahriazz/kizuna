@@ -4,8 +4,8 @@
 //! what, where (the sample's words) and how long ago, unread or not, with
 //! the place opening it shows. Also here, for the host's other notification
 //! parts: an OS notification's words for an alert ([`notice`]), the level
-//! menus ([`levels`]) and the do not disturb schedule's words
-//! ([`schedule`]).
+//! menus ([`levels`]), the email digest ([`digest`]) and the do not
+//! disturb schedule's words ([`schedule`]).
 //!
 //! - **Topics:** [`Topic::Inbox`] (the rows, counts and state), and for the
 //!   rows' words [`Topic::People`], [`Topic::Threads`], [`Topic::Dms`] and
@@ -15,6 +15,7 @@
 //!
 //! Not yet: the actors' faces (avatars come with the member list, S11).
 
+pub mod digest;
 pub mod invites;
 pub mod levels;
 pub mod notice;

@@ -81,6 +81,10 @@ message UpdatePreferences {
   Preferences set = 1;
   // Shortcuts back to their defaults.
   repeated string reset_keybindings = 2;
+  // The text size back to the app's default (the OS size where it has one
+  // for apps, else 100%): text_size_percent unset. Not with
+  // set.text_size_percent.
+  bool reset_text_size = 3;
 }
 
 // Pane sizes and what is collapsed. A field not set: the app's default.

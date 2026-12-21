@@ -63,6 +63,25 @@ pub fn rebind(cx: &mut App, id: &str, keys: &str) -> Result<(), RebindError> {
     Ok(())
 }
 
+/// Whether shortcut `id` may take `keys` ([`ShortcutRegistry::check`]), changing nothing.
+///
+/// # Errors
+/// See [`RebindError`].
+pub fn check(cx: &App, id: &str, keys: &str) -> Result<(), RebindError> {
+    let os = cx.platform_info().os;
+    cx.try_global::<ShortcutRegistry>()
+        .ok_or_else(|| RebindError::UnknownShortcut(id.to_owned()))?
+        .check(id, keys, os)
+        .map(|_| ())
+}
+
+/// Another shortcut whose keys are exactly `keys` ([`ShortcutRegistry::taken_by`]).
+#[must_use]
+pub fn taken_by(cx: &App, id: &str, keys: &str) -> Option<&'static str> {
+    let os = cx.platform_info().os;
+    cx.try_global::<ShortcutRegistry>()?.taken_by(id, keys, os)
+}
+
 /// Makes `overrides` the whole set of rebindings and applies the result
 /// ([`ShortcutRegistry::replace`]); the pairs refused come back.
 pub fn replace<'a>(

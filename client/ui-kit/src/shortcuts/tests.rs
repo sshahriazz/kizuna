@@ -218,3 +218,40 @@ fn recorded_keys_read_the_same_on_every_os() {
     let alt = Keystroke::parse_with_os("alt-k", OperatingSystem::Mac).unwrap();
     assert_eq!(portable(&alt, OperatingSystem::Mac), "alt-k");
 }
+
+#[test]
+fn a_sequence_clashes_with_keys_it_starts_with() {
+    let mut r = registry();
+    let mac = OperatingSystem::Mac;
+    // ⌘/ is the sheet's: a sequence starting with it would make GPUI wait after ⌘/.
+    assert!(matches!(
+        r.rebind("a.next", "cmd-/ cmd-s", mac),
+        Err(RebindError::Conflict {
+            with: "Show shortcuts",
+            ..
+        })
+    ));
+    r.rebind("a.next", "cmd-k cmd-s", mac).unwrap();
+    // And the other way: ⌘K alone would cut that sequence short.
+    assert!(matches!(
+        r.rebind("a.sheet", "cmd-k", mac),
+        Err(RebindError::Conflict {
+            with: "Next control",
+            ..
+        })
+    ));
+    assert_eq!(
+        r.check("a.sheet", "cmd-k cmd-j", mac),
+        Ok("cmd-k cmd-j".into())
+    );
+    assert_eq!(
+        r.keys("a.sheet"),
+        Some("secondary-/"),
+        "check changes nothing"
+    );
+    // Only the very same keys are taken outright (what a recorder refuses at once).
+    assert_eq!(r.taken_by("a.next", "cmd-/", mac), Some("Show shortcuts"));
+    assert_eq!(r.taken_by("a.sheet", "cmd-k", mac), None);
+    // Another context never clashes.
+    assert_eq!(r.check("a.down", "cmd-k", mac), Ok("cmd-k".into()));
+}
