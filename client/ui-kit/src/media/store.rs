@@ -32,9 +32,14 @@ pub(crate) struct Load {
     waiting: Vec<EntityId>,
     /// Set once it is dropped while decoding: a stoppable loader stops.
     stop: Arc<AtomicBool>,
-    /// When its views were told to draw again because none drew it (decoding): drawn again
-    /// since, it is still wanted; not within [`STOP_AFTER_MS`], it stops.
+    /// When its views were last told to draw again because none drew it (decoding): drawn
+    /// again since, it is still wanted; not within [`STOP_AFTER_MS`], it stops. At most once
+    /// each [`STOP_AFTER_MS`]: two views reused from their caches, each drawing only when told,
+    /// would otherwise take turns being unseen and told, frame after frame (forever in a test
+    /// window, which draws as soon as a view is told).
     nudged: Option<Instant>,
+    /// Drawn since its views were last told to draw again.
+    seen: bool,
 }
 
 /// How long a decoding load may go undrawn after its views were told to draw again before it
@@ -170,7 +175,7 @@ impl Media {
             Lookup::Ready(image) => Shown::Ready(image),
             Lookup::Failed => Shown::Failed,
             Lookup::Pending(load) => {
-                load.nudged = None;
+                load.seen = true;
                 if !load.waiting.contains(&view) {
                     load.waiting.push(view);
                 }
@@ -187,6 +192,7 @@ impl Media {
                     waiting: vec![view],
                     stop: Arc::default(),
                     nudged: None,
+                    seen: false,
                 };
                 self.cache.insert_in(key.clone(), want, source.pool, load);
                 if !delay.is_zero() {
@@ -318,8 +324,9 @@ impl Media {
     }
 
     /// Loads decoding that no view drew: their views are told to draw again (a view reused
-    /// from its cache shows a picture without drawing it); one still undrawn
-    /// [`STOP_AFTER_MS`] later has gone from view, and is dropped and told to stop.
+    /// from its cache shows a picture without drawing it), at most once each
+    /// [`STOP_AFTER_MS`]; one still undrawn that long after has gone from view, and is dropped
+    /// and told to stop.
     fn stop_unseen(&mut self, unseen: Vec<(SharedString, Want)>, cx: &mut App) {
         let now = cx.background_executor().now();
         let after = Duration::from_millis(STOP_AFTER_MS);
@@ -327,20 +334,22 @@ impl Media {
             let Some(load) = self.cache.pending_mut(&key, want) else {
                 continue;
             };
-            match load.nudged {
-                None => {
-                    load.nudged = Some(now);
-                    for &view in &load.waiting {
-                        cx.notify(view);
-                    }
-                    wake_after(key, want, load.id, after, cx);
+            let due = load
+                .nudged
+                .is_none_or(|at| now.saturating_duration_since(at) >= after);
+            if !due {
+                continue;
+            }
+            if load.nudged.is_none() || load.seen {
+                // Not told yet, or drawn since it was: told (again), once in a while.
+                load.nudged = Some(now);
+                load.seen = false;
+                for &view in &load.waiting {
+                    cx.notify(view);
                 }
-                Some(at) if now.saturating_duration_since(at) >= after => {
-                    if let Some(load) = self.cache.drop_started(&key, want) {
-                        load.stop.store(true, Ordering::Relaxed);
-                    }
-                }
-                Some(_) => {}
+                wake_after(key, want, load.id, after, cx);
+            } else if let Some(load) = self.cache.drop_started(&key, want) {
+                load.stop.store(true, Ordering::Relaxed);
             }
         }
     }

@@ -120,3 +120,51 @@ fn two_cached_views_over_a_full_queue_never_redraw_each_other(cx: &mut TestAppCo
         "a handful of draws each, not a draw per frame: {after:?}"
     );
 }
+
+#[gpui::test]
+fn two_cached_views_with_decoding_pictures_never_redraw_each_other(cx: &mut TestAppContext) {
+    // A decode running while its view (reused from its cache) draws nothing: its view is told
+    // to draw again, to tell whether it still shows it. Each such view told at most once in a
+    // while: two of them, each drawing only when told, would otherwise take turns, frame
+    // after frame (an endless loop in a test window, as Noto's emoji did in the message list
+    // and the picker).
+    let reads = Reads::default();
+    let pictures = items(2, &png(64, 64), SIDE, &reads);
+    init(cx);
+    let limits = Limits {
+        decodes: 2,
+        ..Limits::default()
+    };
+    cx.update(|cx| media::set_limits(limits, cx));
+    let renders: [Rc<Cell<usize>>; 2] = [Rc::default(), Rc::default()];
+    let (pair, cx) = cx.add_window_view(|_, cx| Pair {
+        halves: std::array::from_fn(|i| {
+            let pictures = pictures[i..=i].to_vec();
+            let renders = Rc::clone(&renders[i]);
+            cx.new(|_| Half {
+                pictures,
+                shown: false,
+                renders,
+            })
+        }),
+    });
+    cx.run_until_parked();
+    let halves = pair.read_with(cx, |p, _| p.halves.clone());
+    let before = renders.each_ref().map(|r| r.get());
+
+    // Each half starts its decode in turn, before either ends.
+    for half in &halves {
+        half.update(cx, |h, cx| {
+            h.shown = true;
+            cx.notify();
+        });
+    }
+    let drawn = renders.each_ref().map(|r| r.get());
+    assert!(
+        drawn[0] - before[0] <= 3 && drawn[1] - before[1] <= 3,
+        "each half drew for its change and once when told, not in turn: {before:?} -> {drawn:?}"
+    );
+    cx.run_until_parked();
+    let now = snapshot(cx);
+    assert_eq!((now.ready, now.decoding), (2, 0), "both loaded");
+}
