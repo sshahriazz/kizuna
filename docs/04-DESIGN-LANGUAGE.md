@@ -1966,7 +1966,7 @@ A **scroll area** (K11) is any pane, page body or well that scrolls: the content
 |---|---|
 | Bar | Along the window's bottom, `layout-statusbar` tall (`caption`'s line, centred, with at least `space-1` above and below; checked per part), `bg-rail`, a `line-divider` rule in `border-subtle` above, padding `space-3` at the sides; items `space-4` apart |
 | Item | An icon at `size-icon-sm` and words in `caption`, `text-muted`, `space-1` apart |
-| Connection | A status dot (9.7): `success-solid` "Connected", `warning-solid` "Reconnecting…", `danger-solid` with `wifi-off` "Offline" |
+| Connection | A status dot (9.7): `success-solid` "Connected", `warning-solid` "Reconnecting…", `danger-solid` with `wifi-off` "Offline", `danger-solid` "Can't connect" (it stopped trying by itself after failing again and again: only Retry starts it again) |
 | Round trip | `activity` and "42 ms" (tabular) |
 | Sync | `refresh` and "Synced" at rest; `loader` and "Syncing…" while syncing, after `delay-pending` |
 | Slow down | `hourglass` and "Slow down" in `warning-text`, while the server is limiting you |
@@ -1975,7 +1975,9 @@ It is a `Status` region: changes are announced politely. Elevation: none. Densit
 
 #### Connection banner
 
-A banner (9.8) under the title bar, across the main area, at most 40 tall (§7 row 14): the warning colours, `wifi-off`, "You're offline. Messages will send when you're back." and a Small soft button "Reconnect now" with `refresh`. While reconnecting, `loader` and "Reconnecting…". Content below stays readable and is pushed down, never covered. Motion: row 14. Icons: `wifi-off`, `refresh`, `loader`.
+A banner (9.8) under the title bar, across the main area, at most 40 tall (§7 row 14): the warning colours, `wifi-off`, "You're offline. Messages will send when you're back." and a Small soft button "Reconnect now" with `refresh`. While reconnecting, `loader` and "Reconnecting…". When the app stopped trying by itself (the connection failed again and again in a short time), the danger colours, `alert-circle`, "Can't connect to the server. Messages will send once it's back." and "Retry" with `refresh`; a restart picks the session up where it was. Content below stays readable and is pushed down, never covered. Motion: row 14. Icons: `wifi-off`, `alert-circle`, `refresh`, `loader`.
+
+**This device's saved copy can't be opened.** When the copy the app keeps on this device (what it shows before the server answers, and messages waiting to send) can't be opened because its key is missing from the keychain, a warning banner (9.8) sits under the connection banner: "Kizuna can't open what it saved on this device: its key is missing from the keychain. Until you start fresh, new messages are kept only while Kizuna is open." with a Small soft button "Start fresh" with `refresh`. The copy is never deleted unless the person chooses Start fresh; kept, the banner comes back at the next launch (the key may come back with the keychain). Before saying so, the app asks the keychain again twice, briefly. It can't be exported: without its key nobody can read it.
 
 #### Drop zone
 
@@ -2677,7 +2679,7 @@ Kizuna's voice is a friend who is good at this: **warm, calm and plain**. It say
 | Waiting | Calm, present tense | "Sending…" · "Waiting for your browser…" · "Taking longer than usual." |
 | Success | Quiet, often silent | "Saved" · "Copied" |
 | Error | Plain, kind, with a way out | "Couldn't send. Try again." · "Couldn't load this channel. Check your connection and try again." |
-| Offline | Reassuring: nothing is lost | "You're offline. Messages will send when you're back." |
+| Offline | Reassuring: nothing is lost | "You're offline. Messages will send when you're back." · "Can't connect to the server. Messages will send once it's back." |
 | Permission | Clear about who can help | "You can read #deploys but not post. Ask an admin of Kizuna Core." |
 | Destructive question | Direct, with the cost | "Leave Kizuna Core? You'll need a new invite to come back." |
 | Limits | Factual, with the next step | "Slow mode is on. You can send again in 12 s." |

@@ -76,6 +76,7 @@ impl Engine {
             IdentityIntent::SetPresence { change } => match change.check() {
                 Err(why) => refused(why),
                 Ok(()) => {
+                    self.presences.chose(change);
                     let id = self.send(requests::set_presence(change), now);
                     self.presences.asked_set(id);
                     Outcome::Sent(id)

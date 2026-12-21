@@ -5,12 +5,12 @@
 //! wait to go, and the preferences changes a newer one carries. The
 //! decisions that need the stores are the engine's (`releasing`).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use kizuna_client_core::backend::{BackendError, ChannelId, Command, CommandId, Moment, Reply};
 use kizuna_client_store::LocalId;
 
-use crate::kinds::{self, Latest};
+use crate::kinds::{self, Latest, Target};
 use crate::retry::{self, Kind};
 
 /// The classes the server limits apart: going too fast at one doesn't
@@ -40,6 +40,11 @@ struct Kept {
     command: Command,
     kind: Kind,
     latest: Option<Latest>,
+    /// The state it sets, if a newer command could undo it.
+    target: Option<Target>,
+    /// A newer command for the same state was asked since: it never goes
+    /// again (it would undo that one).
+    superseded: bool,
     /// The channel, if it is one of your sends.
     channel: Option<ChannelId>,
     /// Failures without a wait the server named (they count against
@@ -91,17 +96,29 @@ pub(crate) struct Retrying {
     /// carrier's (the failure, if they are forgotten first).
     awaiting: BTreeMap<CommandId, BackendError>,
     /// Your sends that landed by their own message (O7) while on their
-    /// way: their answer, when it comes, is nobody's.
-    landed: BTreeSet<CommandId>,
+    /// way, with their channel: their answer, when it comes, is nobody's
+    /// but the channel's slow mode.
+    landed: BTreeMap<CommandId, ChannelId>,
 }
 
 impl Retrying {
     /// Command `id` went (again, after Retry by hand: its failures start
     /// over).
+    /// A command kept for the same state as it is superseded.
     pub(crate) fn sent(&mut self, id: CommandId, command: Command) {
+        let target = kinds::target(&command);
+        if let Some(target) = &target {
+            for (_, older) in self.kept.iter_mut().filter(|(k, _)| **k != id) {
+                if older.target.as_ref() == Some(target) {
+                    older.superseded = true;
+                }
+            }
+        }
         let kept = Kept {
             kind: kinds::kind(&command),
             latest: kinds::latest(&command),
+            target,
+            superseded: false,
             channel: kinds::sends_to(&command),
             command,
             unnamed: 0,
@@ -127,6 +144,12 @@ impl Retrying {
         self.kept
             .get(&id)
             .is_some_and(|k| retry::policy(error).again.allows(k.kind))
+    }
+
+    /// A newer command for the same state as command `id` was asked since
+    /// it went: sent again, it would undo that one.
+    pub(crate) fn superseded(&self, id: CommandId) -> bool {
+        self.kept.get(&id).is_some_and(|k| k.superseded)
     }
 
     /// Which latest-wins command `id` is, if it is one.
@@ -326,14 +349,18 @@ impl Retrying {
     /// ([`Retrying::answer_of_landed`]).
     pub(crate) fn landed(&mut self, id: CommandId) {
         self.lane_answered(id);
-        if self.kept.remove(&id).is_some_and(|k| k.held.is_none()) {
-            self.landed.insert(id);
+        if let Some(kept) = self.kept.remove(&id)
+            && kept.held.is_none()
+            && let Some(channel) = kept.channel
+        {
+            self.landed.insert(id, channel);
         }
     }
 
     /// Command `id`'s answer is that of a send that landed by its own
-    /// message: nobody's (true), and no longer awaited.
-    pub(crate) fn answer_of_landed(&mut self, id: CommandId) -> bool {
+    /// message: nobody's but its channel's slow mode (the channel), and no
+    /// longer awaited.
+    pub(crate) fn answer_of_landed(&mut self, id: CommandId) -> Option<ChannelId> {
         self.landed.remove(&id)
     }
 

@@ -5,7 +5,8 @@
 //! the server limits them apart); your sends wait behind "Slow down",
 //! behind their channel's slow mode, and behind an earlier failed send to
 //! the same channel, and go in the order written; a preferences change a newer one carries is answered as that
-//! one is. Only the last answer reaches the stores and views.
+//! one is; a set-state command goes again only while no newer one for the
+//! same state was asked. Only the last answer reaches the stores and views.
 
 use std::collections::BTreeSet;
 
@@ -44,7 +45,7 @@ impl Engine {
             }
             None => {}
         }
-        if !self.retrying.goes_again(id, error) {
+        if !self.retrying.goes_again(id, error) || self.retrying.superseded(id) {
             return false;
         }
         let current = self
@@ -130,10 +131,12 @@ impl Engine {
     }
 
     /// Held command `id` goes again now, under its id; a latest-wins one
-    /// no longer the latest is answered with its last failure instead.
+    /// no longer the latest, or a set-state one a newer command for the
+    /// same state superseded, is answered with its last failure instead.
     /// True if it went.
     fn go_again(&mut self, id: CommandId, now: Moment) -> bool {
         let command = match self.retrying.latest(id) {
+            _ if self.retrying.superseded(id) => None,
             Some(latest) if !self.is_latest(id, latest) => None,
             // The whole set, as wanted now.
             Some(Latest::Subscriptions) => Some(requests::subscribe(self.messages.wanted())),

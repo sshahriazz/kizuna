@@ -63,6 +63,7 @@ pub use self::commands::idempotency_key;
 use self::jitter::Jitter;
 pub use self::jitter::{BACKOFF_BASE, BACKOFF_MAX, backoff_ceiling};
 pub use self::lifecycle::CHECK_TIMEOUT;
+pub use self::resume::ResumeTicket;
 use crate::wire::ClientInfo;
 
 mod commands;

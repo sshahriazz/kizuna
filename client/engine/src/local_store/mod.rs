@@ -189,6 +189,17 @@ impl Batch {
     }
 }
 
+/// A batch to build, where [`LocalStore::apply_made`] builds it.
+pub type MakeBatch = Box<dyn FnOnce() -> Made + Send>;
+
+/// What [`MakeBatch`] built: the batch, and what it couldn't keep (each a
+/// line for the log).
+#[derive(Debug, Default)]
+pub struct Made {
+    pub batch: Batch,
+    pub warnings: Vec<String>,
+}
+
 /// Where the app keeps what it needs between runs (the port; the host
 /// implements it). Calls are synchronous and short: one small transaction
 /// each. Implementations fail closed: data they can't read is an error,
@@ -228,6 +239,31 @@ pub trait LocalStore: Send {
     /// # Errors
     /// Part of it couldn't be deleted; the host's own wipe can try again.
     fn wipe(self: Box<Self>) -> Result<(), StoreError>;
+
+    /// Applies the batch `make` builds, all or none, like
+    /// [`LocalStore::apply`]: here, now, by default; a store may build and
+    /// write it later, off the caller's thread (the desktop's: on a thread
+    /// of its own, G85), in the order it was given among the other calls.
+    /// Returns what `make` couldn't keep (for the log) when it ran here; a
+    /// store that runs it later logs that itself.
+    ///
+    /// # Errors
+    /// The store can't be written. A store that writes later says so at
+    /// a later call (any of them), or at [`LocalStore::flush`].
+    fn apply_made(&mut self, make: MakeBatch) -> Result<Vec<String>, StoreError> {
+        let made = make();
+        self.apply(&made.batch)?;
+        Ok(made.warnings)
+    }
+
+    /// Returns once every write given so far is written (the app quits;
+    /// the computer sleeps). Nothing to wait for by default.
+    ///
+    /// # Errors
+    /// A write given earlier failed.
+    fn flush(&mut self) -> Result<(), StoreError> {
+        Ok(())
+    }
 
     /// Keeps `value` under `key` in `table`: a batch of one.
     ///

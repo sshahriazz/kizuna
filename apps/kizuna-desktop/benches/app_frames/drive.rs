@@ -10,13 +10,14 @@
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyWindowHandle, HeadlessAppContext, Modifiers, MouseMoveEvent, PlatformInput, point, px,
+    AnyWindowHandle, HeadlessAppContext, Keystroke, Modifiers, MouseMoveEvent, PlatformInput,
+    ScrollDelta, ScrollEvent, point, px,
 };
 use kizuna_desktop::shell::Place;
 use kizuna_session::ChannelId;
 use kizuna_ui_kit::shell::{ToggleRightPanel, ToggleSidebar};
 
-use crate::world::World;
+use crate::world::{HEIGHT, WIDTH, World};
 
 /// One display frame at 60 Hz.
 pub const DISPLAY_FRAME: Duration = Duration::from_millis(16);
@@ -33,6 +34,10 @@ pub enum Input {
     Open(ChannelId),
     /// ⌘⇧D (the sidebar) or ⌘. (the right panel).
     Toggle(Panel),
+    /// A character typed where focus is (the composer, in the typing phase).
+    Key(char),
+    /// The wheel over the message list moves it this many px (up: older messages).
+    Wheel(f32),
     /// Nothing new: what is animating moves on.
     Tick,
     /// A full redraw, every cached view bypassed: the frame GPUI draws after a click, a focus
@@ -104,6 +109,31 @@ impl World {
                     }
                     Input::Toggle(Panel::Right) => {
                         window.dispatch_action(Box::new(ToggleRightPanel), cx);
+                    }
+                    Input::Key(c) => {
+                        let key = if c == ' ' {
+                            "space".into()
+                        } else {
+                            c.to_string()
+                        };
+                        window.dispatch_keystroke(
+                            Keystroke {
+                                modifiers: Modifiers::default(),
+                                key,
+                                key_char: Some(c.to_string()),
+                            },
+                            cx,
+                        );
+                    }
+                    Input::Wheel(dy) => {
+                        window.dispatch_event(
+                            PlatformInput::Scroll(ScrollEvent {
+                                position: point(px(WIDTH * 0.6), px(HEIGHT * 0.5)),
+                                delta: ScrollDelta::Pixels(point(px(0.0), px(dy))),
+                                ..Default::default()
+                            }),
+                            cx,
+                        );
                     }
                     Input::Tick => {}
                     Input::Redraw => window.refresh(),

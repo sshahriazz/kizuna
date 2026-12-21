@@ -121,3 +121,72 @@ fn a_send_written_while_its_channel_is_slowed_waits_for_the_countdown() {
     assert_eq!(script.take_sent(), [(3, send_message(ch("a"), "soon"))]);
     assert_eq!(e.messages().slow_mode_remaining(ch("a"), at(30_002)), None);
 }
+
+#[test]
+fn a_late_answer_to_a_send_that_landed_by_its_own_copy_still_starts_the_countdown() {
+    use kizuna_client_core::backend::{History, MessagingCommand, Push};
+
+    let (mut e, script) = signed_in();
+    e.handle(
+        Intent::OpenChannel {
+            channel: ch("general"),
+        },
+        at(1),
+    );
+    e.poll(at(1));
+    let fetch = script
+        .take_sent()
+        .into_iter()
+        .find_map(|(id, c)| {
+            matches!(c, Command::Messaging(MessagingCommand::FetchHistory { .. })).then_some(id)
+        })
+        .unwrap();
+    script.say(Event::Reply(
+        fetch,
+        Ok(Reply::Messaging(MessagingReply::History(History {
+            messages: Vec::new(),
+            more_before: false,
+            more_after: false,
+            last_seq: 0,
+            quoted: Vec::new(),
+            threads: Vec::new(),
+        }))),
+    ));
+    e.poll(at(1));
+    let local = send(&mut e, "general", "hello", 2);
+    e.poll(at(2));
+    let sent_as = script
+        .take_sent()
+        .into_iter()
+        .find_map(|(id, c)| {
+            matches!(c, Command::Messaging(MessagingCommand::SendMessage { .. })).then_some(id)
+        })
+        .unwrap();
+    let key = script.key_of(sent_as).unwrap();
+
+    // Its own copy comes first: landed (O7).
+    let mut mine = message("general", 1, ada());
+    mine.kind = MessageKind::Text("hello".into());
+    mine.send_key = Some(key);
+    script.say(Event::Pushed(Push::MessagePosted(Box::new(mine), None)));
+    e.poll(at(3));
+    assert!(e.messages().outgoing_message(local).is_none(), "landed");
+
+    // Its answer comes late, naming when the channel takes the next one:
+    // the countdown starts all the same.
+    script.say(Event::Reply(
+        sent_as,
+        Ok(Reply::Messaging(MessagingReply::MessageSent {
+            id: id("general-1"),
+            seq: 1,
+            created_at_ms: 1_000,
+            channel: ch("general"),
+            next_post_at_ms: Some(31_000),
+        })),
+    ));
+    e.poll(at(4));
+    assert_eq!(
+        e.messages().slow_mode_remaining(ch("general"), at(4)),
+        Some(Duration::from_secs(30))
+    );
+}

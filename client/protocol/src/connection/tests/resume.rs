@@ -91,6 +91,38 @@ fn the_next_hello_resumes_with_the_last_token_and_seq() {
     );
 }
 
+/// O6: a connection that replaces one on the same session (the live
+/// backend's restart after its thread panicked) is handed the session to
+/// resume, so its first `Hello` resumes it; signed out there is none to
+/// hand, and the ticket never shows its token.
+#[test]
+fn a_new_connection_handed_the_ticket_resumes_the_session() {
+    let mut rig = Rig::with(Some("kzs_me"), 1);
+    assert_eq!(rig.conn.resume_ticket(), None, "never welcomed");
+    hello(&mut rig);
+    rig.say(welcome_with(&FIRST, false, false));
+    rig.say(numbered(9));
+    let ticket = rig.conn.resume_ticket().expect("a session to resume");
+    assert_eq!(format!("{ticket:?}"), "ResumeTicket { seen: 9, .. }");
+
+    let mut next = Rig::with(Some("kzs_me"), 2);
+    next.conn.resume_from(ticket.clone());
+    let hello = hello(&mut next);
+    assert_eq!(
+        (hello.resume_token.as_slice(), hello.last_session_seq),
+        (FIRST.as_slice(), 9)
+    );
+
+    // Signed out: nothing to resume, and nothing taken.
+    let mut nobody = Rig::with(None, 3);
+    assert_eq!(nobody.conn.resume_ticket(), None);
+    nobody.conn.resume_from(ticket);
+    let Body::Hello(plain) = written(&nobody.up())[0].clone() else {
+        panic!("hello")
+    };
+    assert!(plain.resume_token.is_empty());
+}
+
 #[test]
 fn a_session_not_resumed_starts_its_seqs_over() {
     let mut rig = Rig::with(Some("kzs_me"), 1);

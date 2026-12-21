@@ -82,7 +82,8 @@ impl ScreenState {
 #[must_use]
 pub fn screen_state(status: Status, was_down: bool) -> ScreenState {
     match status {
-        Status::Offline => ScreenState::Offline,
+        // Failing again and again reads as offline: content, and the banner says why.
+        Status::Offline | Status::Failed => ScreenState::Offline,
         Status::Reconnecting { .. } => ScreenState::Reconnecting,
         Status::Connecting | Status::Suspended if was_down => ScreenState::Reconnecting,
         Status::Connecting | Status::Suspended | Status::Connected { .. } => ScreenState::Populated,

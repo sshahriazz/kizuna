@@ -13,7 +13,7 @@ use super::*;
 /// `screen_state` reads the engine (`None`: the content, no banner).
 fn banner(h: &Host) -> Option<&'static str> {
     match h.status() {
-        Status::Offline => Some("offline"),
+        Status::Offline | Status::Failed => Some("offline"),
         Status::Reconnecting { .. } => Some("reconnecting"),
         Status::Connecting | Status::Suspended if h.was_down() => Some("reconnecting"),
         Status::Connecting | Status::Suspended | Status::Connected { .. } => None,

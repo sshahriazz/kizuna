@@ -14,9 +14,11 @@
 //!   or doesn't open it ([`DbError::Unreadable`]) stays shut, untouched,
 //!   until it is wiped; a build without SQLCipher refuses to open anything
 //!   ([`DbError::NoEncryption`]). Nothing is ever kept unencrypted. The
-//!   app opens with [`LocalDbs::open_or_start_over`] (O5): one that can
-//!   never be read is wiped and made again, empty (it only held what the
-//!   server has, and the outbox); anything else stays shut.
+//!   app opens with [`LocalDbs::open_kept`]: a key the keychain didn't
+//!   give is asked for again before the database counts as lost, and one
+//!   that can never be read is never wiped by itself (G84): it may hold
+//!   sends that haven't gone out. The person chooses to start fresh
+//!   ([`LocalDbs::start_over`]) or keeps it for the next launch.
 //! - **Migrations:** numbered steps, each in its own transaction with
 //!   `user_version` (`migrations`); a database from a newer build is left
 //!   alone ([`DbError::Newer`]).
@@ -37,12 +39,14 @@ mod keys;
 mod migrations;
 mod open;
 mod sql;
+mod writer;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub use keys::{DbKey, KEY_BYTES, KeyError, KeyStore, KeychainKeys, MemoryKeys};
 pub use sql::LocalDb;
+pub use writer::Writer;
 
 use crate::prefs::Prefs;
 
@@ -90,6 +94,22 @@ impl std::fmt::Display for DbError {
 }
 
 impl std::error::Error for DbError {}
+
+impl DbError {
+    /// It can never be read as it is (its key gone, or a key that doesn't
+    /// open it): only starting over opens anything there.
+    #[must_use]
+    pub const fn is_lost(&self) -> bool {
+        matches!(self, Self::KeyLost | Self::Unreadable)
+    }
+}
+
+/// How many more times [`LocalDbs::open_kept`] asks the keychain for a
+/// key it didn't give.
+pub const KEY_ASKS: u32 = 2;
+
+/// How long [`LocalDbs::open_kept`] waits before asking again.
+pub const KEY_ASK_WAIT: std::time::Duration = std::time::Duration::from_millis(50);
 
 impl From<KeyError> for DbError {
     fn from(e: KeyError) -> Self {
@@ -144,29 +164,47 @@ impl LocalDbs {
         self.open_with(server, principal, migrations::MIGRATIONS)
     }
 
-    /// [`LocalDbs::open`], starting over when what is there can never be
-    /// read (O5): a database whose key is gone ([`DbError::KeyLost`]) or
-    /// that doesn't open with it ([`DbError::Unreadable`]: a wrong key, a
-    /// damaged file) is wiped and made again, empty. The error that made
-    /// it start over comes back with it, for the log. Any other failure
-    /// (the keychain locked, a newer build's, no SQLCipher, the disk)
-    /// leaves the database as it is.
+    /// [`LocalDbs::open`], asking the keychain again ([`KEY_ASKS`] more
+    /// times, [`KEY_ASK_WAIT`] apart) when it doesn't give the key of a
+    /// database that is there: a keychain that answers late (just
+    /// unlocked, busy) isn't a lost key. Whatever still fails is left as
+    /// it is, never wiped (G84): the person decides
+    /// ([`LocalDbs::start_over`]).
     ///
     /// # Errors
-    /// See [`DbError`]: opening failed, or so did starting over.
-    pub fn open_or_start_over(
+    /// See [`DbError`]; [`DbError::is_lost`] says it can never be read.
+    pub fn open_kept(&self, server: &str, principal: &str) -> Result<LocalDb, DbError> {
+        self.open_kept_waiting(server, principal, KEY_ASK_WAIT)
+    }
+
+    /// [`LocalDbs::open_kept`], waiting `wait` between asks (tests: none).
+    fn open_kept_waiting(
         &self,
         server: &str,
         principal: &str,
-    ) -> Result<(LocalDb, Option<DbError>), DbError> {
-        match self.open(server, principal) {
-            Ok(db) => Ok((db, None)),
-            Err(why @ (DbError::KeyLost | DbError::Unreadable)) => {
-                self.wipe(server, principal)?;
-                Ok((self.open(server, principal)?, Some(why)))
+        wait: std::time::Duration,
+    ) -> Result<LocalDb, DbError> {
+        let mut asked = 0;
+        loop {
+            match self.open(server, principal) {
+                Err(DbError::KeyLost) if asked < KEY_ASKS => {
+                    asked += 1;
+                    std::thread::sleep(wait);
+                }
+                done => return done,
             }
-            Err(e) => Err(e),
         }
+    }
+
+    /// Starts `principal`'s database at `server` again, empty: what is
+    /// there (one that can never be read) is wiped, then a new one made.
+    /// Only when the person chooses it.
+    ///
+    /// # Errors
+    /// See [`DbError`]: wiping or making it failed.
+    pub fn start_over(&self, server: &str, principal: &str) -> Result<LocalDb, DbError> {
+        self.wipe(server, principal)?;
+        self.open(server, principal)
     }
 
     /// [`LocalDbs::open`] with these migration steps (tests try older and
@@ -299,3 +337,5 @@ mod tests;
 mod tests_cipher;
 #[cfg(test)]
 mod tests_migrations;
+#[cfg(test)]
+mod tests_writer;

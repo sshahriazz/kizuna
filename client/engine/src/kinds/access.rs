@@ -1,6 +1,8 @@
 //! Access's kinds (C20): its six queries read only; the gateway keys none
-//! of its eighteen changes, so none goes again by itself (it may have
-//! landed).
+//! of its eighteen changes. Those that only set a state go again (owner
+//! D11: the same state twice changes nothing more on the server); making
+//! and deleting a role, and muting or timing out a member (the end is
+//! counted from when it lands, so it would move later), never do.
 
 use kizuna_client_core::backend::AccessCommand;
 
@@ -15,24 +17,24 @@ pub(super) fn kind(command: &AccessCommand) -> Kind {
         | AccessCommand::FetchAutomodRules { .. }
         | AccessCommand::FetchEffectivePermissions { .. }
         | AccessCommand::FetchRulesScreening { .. } => Kind::ReadOnly,
-        AccessCommand::CreateRole(_)
-        | AccessCommand::UpdateRole(_)
+        AccessCommand::UpdateRole(_)
         | AccessCommand::ReorderRoles { .. }
-        | AccessCommand::DeleteRole { .. }
         | AccessCommand::SetMemberRoles { .. }
         | AccessCommand::Grant(_)
         | AccessCommand::Revoke { .. }
         | AccessCommand::SetChannelAccess { .. }
         | AccessCommand::RemoveChannelAccess { .. }
-        | AccessCommand::MuteMember { .. }
         | AccessCommand::UnmuteMember { .. }
         | AccessCommand::BanMember { .. }
         | AccessCommand::UnbanMember { .. }
-        | AccessCommand::TimeoutMember { .. }
         | AccessCommand::EndTimeout { .. }
         | AccessCommand::UpdateAutomod(_)
         | AccessCommand::UpdateRulesScreening(_)
-        | AccessCommand::AgreeToRules { .. } => Kind::NotRetried,
+        | AccessCommand::AgreeToRules { .. } => Kind::SetState,
+        AccessCommand::CreateRole(_)
+        | AccessCommand::DeleteRole { .. }
+        | AccessCommand::MuteMember { .. }
+        | AccessCommand::TimeoutMember { .. } => Kind::NotRetried,
     }
 }
 
@@ -48,7 +50,7 @@ mod tests {
     use crate::retry::Kind;
 
     #[test]
-    fn access_queries_read_only_and_its_changes_never_go_again_by_themselves() {
+    fn access_queries_read_only_and_only_its_set_state_changes_go_again() {
         let (team, general, ada, role) = (
             Id::from_u128(1),
             Id::from_u128(2),
@@ -76,53 +78,50 @@ mod tests {
             (requests::fetch_permissions(team), Kind::ReadOnly),
             (requests::fetch_rules_screening(team), Kind::ReadOnly),
             (requests::create_role(draft), Kind::NotRetried),
-            (
-                requests::update_role(RoleChange::of(role)),
-                Kind::NotRetried,
-            ),
-            (requests::reorder_roles(team, vec![role]), Kind::NotRetried),
+            (requests::update_role(RoleChange::of(role)), Kind::SetState),
+            (requests::reorder_roles(team, vec![role]), Kind::SetState),
             (requests::delete_role(role), Kind::NotRetried),
             (
                 requests::set_member_roles(team, ada, Vec::new()),
-                Kind::NotRetried,
+                Kind::SetState,
             ),
-            (requests::grant(grant), Kind::NotRetried),
+            (requests::grant(grant), Kind::SetState),
             (
                 requests::revoke(team, "kick_members".into(), Subject::Role(role)),
-                Kind::NotRetried,
+                Kind::SetState,
             ),
             (
                 requests::set_channel_access(general, Subject::Person(ada), AccessLevel::See, None),
-                Kind::NotRetried,
+                Kind::SetState,
             ),
             (
                 requests::remove_channel_access(general, Subject::Person(ada)),
-                Kind::NotRetried,
+                Kind::SetState,
             ),
             (
                 requests::mute_member(general, ada, MuteFor::Hour, String::new()),
                 Kind::NotRetried,
             ),
-            (requests::unmute_member(general, ada), Kind::NotRetried),
+            (requests::unmute_member(general, ada), Kind::SetState),
             (
                 requests::ban_member(team, ada, String::new(), DeleteWindow::None),
-                Kind::NotRetried,
+                Kind::SetState,
             ),
-            (requests::unban_member(team, ada), Kind::NotRetried),
+            (requests::unban_member(team, ada), Kind::SetState),
             (
                 requests::timeout_member(team, ada, TimeoutFor::Hour, String::new()),
                 Kind::NotRetried,
             ),
-            (requests::end_timeout(team, ada), Kind::NotRetried),
+            (requests::end_timeout(team, ada), Kind::SetState),
             (
                 requests::update_automod(AutomodChange::of(team)),
-                Kind::NotRetried,
+                Kind::SetState,
             ),
             (
                 requests::update_rules_screening(ScreeningChange::of(team)),
-                Kind::NotRetried,
+                Kind::SetState,
             ),
-            (requests::agree_to_rules(team), Kind::NotRetried),
+            (requests::agree_to_rules(team), Kind::SetState),
         ];
         assert_eq!(rows.len(), 24, "every access command");
         for (command, want) in rows {

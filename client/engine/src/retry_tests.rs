@@ -8,10 +8,11 @@ fn api(code: ErrorCode) -> BackendError {
     ApiError::new(code, "no").into()
 }
 
-const ALL: [Kind; 4] = [
+const ALL: [Kind; 5] = [
     Kind::Keyed,
     Kind::ReadOnly,
     Kind::LatestWins,
+    Kind::SetState,
     Kind::NotRetried,
 ];
 
@@ -49,12 +50,21 @@ fn which_kinds_go_again() {
     assert_eq!(allowed(Again::Never), []);
     assert_eq!(
         allowed(Again::Retryable),
-        [Kind::Keyed, Kind::ReadOnly, Kind::LatestWins]
+        [
+            Kind::Keyed,
+            Kind::ReadOnly,
+            Kind::LatestWins,
+            Kind::SetState
+        ]
     );
-    assert_eq!(allowed(Again::SafeToRepeat), [Kind::Keyed, Kind::ReadOnly]);
+    assert_eq!(
+        allowed(Again::SafeToRepeat),
+        [Kind::Keyed, Kind::ReadOnly, Kind::SetState]
+    );
     let internal = api(ErrorCode::Internal);
     assert!(wait(&internal, Kind::LatestWins, 1, Duration::ZERO).is_none());
     assert!(wait(&internal, Kind::Keyed, 1, Duration::ZERO).is_some());
+    assert!(wait(&internal, Kind::SetState, 1, Duration::ZERO).is_some());
     for kind in ALL {
         assert_eq!(
             wait(&api(ErrorCode::Unavailable), kind, 1, Duration::ZERO).is_some(),

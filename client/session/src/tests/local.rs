@@ -1,7 +1,7 @@
 //! Each person's local database (O5, F-O4): opened for whoever is signed
 //! in as the session starts and after a sign-in, one per person per server,
-//! wiped when their session ends, and a locked keychain never stops the
-//! app. What the engine keeps in it is the engine's tests'
+//! wiped when their session ends, a locked keychain never stops the app,
+//! and one whose key is gone waits for the person to start fresh (G84). What the engine keeps in it is the engine's tests'
 //! (`client/engine/tests/engine/snapshots.rs`).
 
 use super::*;
@@ -260,7 +260,7 @@ fn a_session_that_couldn_t_be_kept_leaves_nothing_at_quit(cx: &mut TestAppContex
     let kept = session.update(cx, |s, cx| s.sign_in_as(ada(), cx));
     assert!(kept.is_err(), "not kept");
     assert!(stores.has(BASE, ME), "opened for the run");
-    session.update(cx, |s, _| s.at_quit());
+    session.update(cx, |s, cx| s.at_quit(cx));
     assert!(!stores.has(BASE, ME));
 }
 
@@ -269,7 +269,7 @@ fn a_session_that_couldn_t_be_kept_leaves_nothing_at_quit(cx: &mut TestAppContex
 fn a_kept_session_s_database_stays_at_quit(cx: &mut TestAppContext) {
     let stores = MemoryStores::default();
     let session = live_with(&stores, BASE, Some(ada()), cx);
-    session.update(cx, |s, _| s.at_quit());
+    session.update(cx, |s, cx| s.at_quit(cx));
     assert!(stores.has(BASE, ME));
 }
 
@@ -289,6 +289,66 @@ fn a_name_change_that_couldn_t_be_kept_leaves_the_database(cx: &mut TestAppConte
     let mut principal = ada().principal;
     principal.username = "ada.l".into();
     session.update(cx, |s, cx| s.update_principal(principal, cx));
-    session.update(cx, |s, _| s.at_quit());
+    session.update(cx, |s, cx| s.at_quit(cx));
     assert!(stores.has(BASE, ME));
+}
+
+/// Ada's database is there but its key is gone from the keychain (G84):
+/// it is kept, untouched, and the session says so; she chooses to start
+/// fresh, and from then on what she sends is kept in a new one.
+#[gpui::test]
+fn a_database_whose_key_is_gone_waits_for_the_person_to_start_fresh(cx: &mut TestAppContext) {
+    let stores = MemoryStores::default();
+    stores.lose_key(BASE, ME);
+    let session = live_with(&stores, BASE, Some(ada()), cx);
+    assert!(session.read_with(cx, |s, _| s.local_lost()));
+    assert!(stores.has(BASE, ME), "never wiped by itself");
+    assert!(session.read_with(cx, |s, _| s.account().is_some()));
+
+    let (heard, _sub) = listen(&session, cx);
+    session.update(cx, |s, cx| s.start_local_over(cx));
+    assert!(!session.read_with(cx, |s, _| s.local_lost()));
+    assert!(heard.borrow().contains(&SessionEvent::LocalLost));
+    assert!(stores.has(BASE, ME), "made again, empty");
+    assert_eq!(stores.opened(), vec![opened(BASE, ME), opened(BASE, ME)]);
+
+    // Once is enough: starting over again does nothing.
+    session.update(cx, |s, cx| s.start_local_over(cx));
+    assert_eq!(stores.opened().len(), 2);
+}
+
+/// Kept rather than started over: the next launch asks again.
+#[gpui::test]
+fn a_database_kept_unread_is_asked_about_at_the_next_launch(cx: &mut TestAppContext) {
+    let stores = MemoryStores::default();
+    stores.lose_key(BASE, ME);
+    let first = live_with(&stores, BASE, Some(ada()), cx);
+    assert!(first.read_with(cx, |s, _| s.local_lost()));
+    first.update(cx, |s, cx| s.at_quit(cx));
+    assert!(stores.has(BASE, ME));
+
+    let next = live_with(&stores, BASE, Some(ada()), cx);
+    assert!(next.read_with(cx, |s, _| s.local_lost()));
+}
+
+/// Signing out wipes one that couldn't be read too, and nothing is lost
+/// any more.
+#[gpui::test]
+fn signing_out_wipes_a_database_whose_key_is_gone(cx: &mut TestAppContext) {
+    let stores = MemoryStores::default();
+    stores.lose_key(BASE, ME);
+    let session = live_with(&stores, BASE, Some(ada()), cx);
+    let (heard, _sub) = listen(&session, cx);
+    session.update(cx, |s, cx| s.sign_out(cx));
+    cx.run_until_parked();
+    assert!(!stores.has(BASE, ME));
+    assert!(!session.read_with(cx, |s, _| s.local_lost()));
+    assert!(heard.borrow().contains(&SessionEvent::LocalLost));
+}
+
+/// A locked keychain isn't a lost key: nothing to start over.
+#[gpui::test]
+fn a_locked_keychain_is_not_a_lost_database(cx: &mut TestAppContext) {
+    let (_stores, session, _) = locked_with_ada_s_kept(cx);
+    assert!(!session.read_with(cx, |s, _| s.local_lost()));
 }

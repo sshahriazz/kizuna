@@ -28,6 +28,8 @@ pub const CONNECTING: &str = "Connecting…";
 pub const RECONNECTING: &str = "Reconnecting…";
 /// "Offline".
 pub const OFFLINE: &str = "Offline";
+/// "Can't connect" (it stopped trying by itself: Retry, owner D13).
+pub const CANT_CONNECT: &str = "Can't connect";
 /// Nothing waiting.
 pub const SYNCED: &str = "Synced";
 /// Something sent and not yet answered, or waiting to go.
@@ -44,6 +46,8 @@ pub enum Link {
     /// It was up, and is coming back.
     Reconnecting,
     Offline,
+    /// It failed again and again and stopped trying: Retry.
+    CantConnect,
 }
 
 impl Link {
@@ -54,6 +58,7 @@ impl Link {
         match status {
             Status::Connected { .. } => Self::Connected,
             Status::Offline => Self::Offline,
+            Status::Failed => Self::CantConnect,
             Status::Reconnecting { .. } => Self::Reconnecting,
             Status::Connecting | Status::Suspended if was_down => Self::Reconnecting,
             Status::Connecting | Status::Suspended => Self::Connecting,
@@ -68,17 +73,18 @@ impl Link {
             Self::Connected => CONNECTED,
             Self::Reconnecting => RECONNECTING,
             Self::Offline => OFFLINE,
+            Self::CantConnect => CANT_CONNECT,
         }
     }
 
     /// Its dot's tone: success connected, warning on the way, danger
-    /// offline.
+    /// offline or failing.
     #[must_use]
     pub const fn tone(self) -> Tone {
         match self {
             Self::Connected => Tone::Success,
             Self::Connecting | Self::Reconnecting => Tone::Warning,
-            Self::Offline => Tone::Danger,
+            Self::Offline | Self::CantConnect => Tone::Danger,
         }
     }
 }
@@ -141,9 +147,12 @@ pub enum LinkBanner {
     Offline,
     /// "Reconnecting…"
     Reconnecting,
+    /// "Can't connect to the server. Messages will send once it's back."
+    /// with Retry.
+    CantConnect,
 }
 
-/// The connection banner: shown while offline or reconnecting, nothing
+/// The connection banner: shown while offline, reconnecting or failing, nothing
 /// otherwise (connecting at start shows what was saved, no banner).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct BannerModel {
@@ -161,6 +170,7 @@ impl ViewModel for BannerModel {
         let banner = match Link::of(engine.status(), engine.was_down()) {
             Link::Offline => Some(LinkBanner::Offline),
             Link::Reconnecting => Some(LinkBanner::Reconnecting),
+            Link::CantConnect => Some(LinkBanner::CantConnect),
             Link::Connecting | Link::Connected => None,
         };
         Self { banner }

@@ -2,9 +2,9 @@
 //! no window. One test binary.
 //!
 //! - **Scripted** (`access`, `account`, `compliance`, `conversation`,
-//!   `directory`, `events`, `identity`, `intents`, `kept_outbox`,
+//!   `directory`, `events`, `identity`, `intents`, `jump_unread`, `kept_outbox`,
 //!   `lifecycle`, `media`,
-//!   `messaging`, `own_copies`, `readstate`, `readstate_threads`, `retry`, `retry_kinds`, `retry_queue`,
+//!   `messaging`, `own_copies`, `presence_resend`, `readstate`, `readstate_threads`, `retry`, `retry_kinds`, `retry_queue`, `retry_set_state`,
 //!   `revisions`, `sending`, `settings`, `snapshots`): a
 //!   scripted backend records what the engine sends and hands it the
 //!   events a test queues, so each test sees exactly what an intent or an
@@ -41,6 +41,8 @@ mod identity;
 #[cfg(test)]
 mod intents;
 #[cfg(test)]
+mod jump_unread;
+#[cfg(test)]
 mod kept_outbox;
 #[cfg(test)]
 mod lifecycle;
@@ -51,6 +53,8 @@ mod messaging;
 #[cfg(test)]
 mod own_copies;
 #[cfg(test)]
+mod presence_resend;
+#[cfg(test)]
 mod readstate;
 #[cfg(test)]
 mod readstate_threads;
@@ -60,6 +64,8 @@ mod retry;
 mod retry_kinds;
 #[cfg(test)]
 mod retry_queue;
+#[cfg(test)]
+mod retry_set_state;
 #[cfg(test)]
 mod revisions;
 #[cfg(test)]

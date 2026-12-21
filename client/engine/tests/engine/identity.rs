@@ -15,7 +15,7 @@ use super::retry::api;
 use crate::support::commands;
 use crate::support::*;
 
-fn identity(intent: IdentityIntent) -> Intent {
+pub(super) fn identity(intent: IdentityIntent) -> Intent {
     Intent::Identity(intent)
 }
 

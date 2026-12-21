@@ -145,3 +145,26 @@ async fn the_heartbeat_heads_reach_the_app() {
     let heads = Event::Heads(vec![(Id::from_u128(0xc1), 7)]);
     until(&mut backend, |e| *e == heads).await;
 }
+
+/// O6 with D13: the socket thread panics, and the restart resumes the
+/// session (its token and the newest seq handed over), as after a blip.
+#[tokio::test]
+async fn a_restart_after_a_panic_resumes_the_session() {
+    let (base, mut conns) = gateway().await;
+    let mut backend = LiveBackend::start_with(&base, "1.2.3", Some("kzs_me".to_owned())).unwrap();
+    let mut ws = accept(&mut conns).await;
+    hello(&mut ws).await;
+    write(&mut ws, signed_in(4, SessionStart::New)).await;
+    until(&mut backend, connected).await;
+    for n in 1..=3 {
+        write(&mut ws, revoked(n)).await;
+    }
+    until(&mut backend, |e| *e == pushed(3)).await;
+
+    backend.panic_thread();
+    let mut again = accept(&mut conns).await;
+    let resumed = hello(&mut again).await;
+    assert_eq!(resumed.session_token, b"kzs_me");
+    assert_eq!(resumed.resume_token, vec![4; 32], "handed over");
+    assert_eq!(resumed.last_session_seq, 3);
+}

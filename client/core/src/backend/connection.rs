@@ -215,6 +215,12 @@ pub enum Status {
     Reconnecting { attempt: u32, retry_at: Moment },
     /// No network: commands wait in the outbox.
     Offline,
+    /// It can't connect, and stopped trying by itself: the connection
+    /// failed again and again (its thread panicked over and over, O6).
+    /// Commands wait in the outbox; only Retry
+    /// ([`Backend::retry_now`](super::Backend::retry_now)) tries again
+    /// ("Can't connect" with Retry, owner D13).
+    Failed,
     /// The app sleeps ([`Lifecycle::Suspend`]): no connection and no
     /// attempts; commands wait in the outbox until it wakes. Also after
     /// [`Event::UpdateRequired`]: stopped until Retry (the update screen

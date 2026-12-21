@@ -13,7 +13,11 @@
 //!   [`SNAPSHOT_EVERY`] (one batch, whole or nothing), and all at once
 //!   when the computer sleeps or the host asks ([`Engine::keep_snapshots_now`],
 //!   as the app quits). A window is kept only while loaded and at the
-//!   newest; one forgotten (no longer recent) goes.
+//!   newest; one forgotten (no longer recent) goes. What is written is
+//!   copied here; encoding it and the write itself are the store's to do
+//!   where it likes ([`LocalStore::apply_made`]: the desktop's, on a
+//!   thread of its own, never the UI's; G85), and the host's quit waits
+//!   for them (`write`).
 //! - **Opened** with the store, for the signed-in person only: shown at
 //!   once (each store takes it only if it knows nothing yet), then the
 //!   first connection catches up as any new one does (`resume`): the
@@ -36,6 +40,7 @@ mod directory;
 mod dms;
 mod message;
 mod record;
+mod write;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -115,6 +120,7 @@ impl Engine {
         );
         all.extend(std::mem::take(&mut self.snapshots.dirty));
         self.write_snapshots(all);
+        self.flush_local();
     }
 
     /// After each poll: what `topics` changed is written once
@@ -150,60 +156,6 @@ impl Engine {
     /// is waiting, nor came back.
     pub(crate) fn forget_snapshots(&mut self) {
         self.snapshots = Snapshots::default();
-    }
-
-    /// Writes `parts` as they are now, in one batch.
-    fn write_snapshots(&mut self, parts: BTreeSet<Part>) {
-        self.snapshots.due = None;
-        let Some(owner) = self.local_owner() else {
-            return;
-        };
-        let mut batch = Batch::new();
-        for part in parts {
-            let key = record::key(&owner, part);
-            let value = match part {
-                Part::Rail => {
-                    let list = self.workspaces.list();
-                    Some(record::bytes(
-                        &list
-                            .iter()
-                            .map(directory::encode_workspace)
-                            .collect::<Vec<_>>(),
-                    ))
-                }
-                Part::Opened => {
-                    let opened = self.messages.opened_channels();
-                    Some(record::bytes(
-                        &opened.iter().map(|c| record::id(*c)).collect::<Vec<_>>(),
-                    ))
-                }
-                Part::Dms => {
-                    let list = self.dms.list();
-                    (!list.is_empty()).then(|| record::bytes(&dms::encode(list)))
-                }
-                Part::Channels(w) => self
-                    .channels
-                    .get(w)
-                    .map(|list| record::bytes(&directory::encode_channels(list))),
-                Part::Window(c) => match self.messages.snapshot(c) {
-                    Some(page) => Some(record::bytes(&message::encode(&page))),
-                    // Scrolled back: what was kept stays.
-                    None if self.messages.window(c).is_some() => continue,
-                    None => None,
-                },
-            };
-            match value {
-                Some(Ok(value)) => batch.put(Table::Snapshots, key, value),
-                Some(Err(why)) => {
-                    self.warn_snapshots(&format!("one isn't kept ({why})"));
-                    batch.delete(Table::Snapshots, key)
-                }
-                None => batch.delete(Table::Snapshots, key),
-            };
-        }
-        if !batch.is_empty() {
-            self.apply_local(&batch);
-        }
     }
 
     /// Shows what `store` kept for `owner`, deleting what isn't theirs or

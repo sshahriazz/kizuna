@@ -82,13 +82,31 @@ type A11yChildren = Box<dyn FnOnce(&mut A11ySubtreeBuilder)>;
 /// What a control opens ([`Press::popup`]): a menu (a menu button), a list box, or a dialog
 /// (the add chip's emoji picker).
 ///
-/// GPUI 0.3.16 has no `aria-haspopup` (AccessKit's `has_popup` isn't reachable from an
-/// element), so the kind is not announced yet; the control is heard collapsed or expanded.
+/// Screen readers hear the kind (`aria-haspopup`, set on the control's own node through the
+/// accessibility slot, as the text editor's link button does) and whether it is collapsed or
+/// expanded ([`Press::expanded`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Popup {
     Menu,
     ListBox,
     Dialog,
+}
+
+impl Popup {
+    /// Its `aria-haspopup` value.
+    #[must_use]
+    pub const fn has_popup(self) -> gpui::accesskit::HasPopup {
+        match self {
+            Self::Menu => gpui::accesskit::HasPopup::Menu,
+            Self::ListBox => gpui::accesskit::HasPopup::Listbox,
+            Self::Dialog => gpui::accesskit::HasPopup::Dialog,
+        }
+    }
+
+    /// Marks `node` as opening this kind of popup.
+    pub fn mark(self, node: &mut gpui::accesskit::Node) {
+        node.set_has_popup(self.has_popup());
+    }
 }
 
 /// What every interactive component holds besides its look: its focus, its states and its

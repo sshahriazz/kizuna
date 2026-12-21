@@ -64,6 +64,10 @@ impl<'k> Driver<'k> {
         for (id, key) in &kept.keys {
             connection.keep_key(*id, *key);
         }
+        // The session the one before it would have resumed (O6, D13).
+        if let Some(ticket) = kept.resume.take() {
+            connection.resume_from(ticket);
+        }
         for (id, command) in &kept.unanswered {
             connection.send(*id, command.clone());
         }
@@ -81,6 +85,11 @@ impl<'k> Driver<'k> {
     pub(super) async fn run(mut self) {
         loop {
             self.carry_out().await;
+            // What a restart after a panic resumes: kept as it changes.
+            let ticket = self.connection.resume_ticket();
+            if self.kept.resume != ticket {
+                self.kept.resume = ticket;
+            }
             if self.stopped {
                 return;
             }
@@ -190,5 +199,5 @@ impl<'k> Driver<'k> {
 /// Says what this build couldn't read: which answer or event, and why;
 /// never its contents.
 fn warn(message: &str) {
-    eprintln!("kizuna: {message}");
+    log::warn!("{message}");
 }

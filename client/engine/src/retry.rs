@@ -8,10 +8,10 @@
 //!
 //! | Failure | Again by itself, for | Wait | Shown |
 //! |---|---|---|---|
-//! | `RATE_LIMITED` | keyed, read-only, latest-wins (still the latest) | the server's `retry_after` (else [`BACKOFF_BASE`] doubling) | [`Shown::SlowDown`] (your sends; the rest wait quietly) |
+//! | `RATE_LIMITED` | keyed, read-only, set-state (still the newest for its state), latest-wins (still the latest) | the server's `retry_after` (else [`BACKOFF_BASE`] doubling) | [`Shown::SlowDown`] (your sends; the rest wait quietly) |
 //! | `RATE_LIMITED` `SLOWED` (a channel's slow mode) | keyed (your sends) | the server's `retry_after`, however long | the channel's countdown (`slow_mode_remaining`); no "Slow down" |
-//! | `UNAVAILABLE` | keyed, read-only, latest-wins (still the latest) | the server's `retry_after`, at least [`BACKOFF_BASE`]; else [`BACKOFF_BASE`] doubling | [`Shown::TryAgain`] |
-//! | `INTERNAL` | keyed, read-only | as `UNAVAILABLE` | [`Shown::TryAgain`] |
+//! | `UNAVAILABLE` | keyed, read-only, set-state (still the newest for its state), latest-wins (still the latest) | the server's `retry_after`, at least [`BACKOFF_BASE`]; else [`BACKOFF_BASE`] doubling | [`Shown::TryAgain`] |
+//! | `INTERNAL` | keyed, read-only, set-state (still the newest for its state) | as `UNAVAILABLE` | [`Shown::TryAgain`] |
 //! | `UNAUTHENTICATED` | never | | [`Shown::SignIn`] |
 //! | `FORBIDDEN` | never | | [`Shown::NotAllowed`] |
 //! | `NOT_FOUND` | never | | [`Shown::NotFound`] |
@@ -24,18 +24,23 @@
 //! - **Which commands.** A command goes again under its own id, so with
 //!   its own idempotency key ([`kizuna_client_core::backend::Backend::resend`]).
 //!   That is only safe when the server dedupes the key ([`Kind::Keyed`]),
-//!   when the command changes nothing ([`Kind::ReadOnly`]), or when it
+//!   when the command changes nothing ([`Kind::ReadOnly`]), when it only
+//!   sets a state, so the same state sent twice changes nothing
+//!   ([`Kind::SetState`]: a reaction, a pin, saved, read marks, a
+//!   preference, a grant; the owner's rule D11, 2026-12-18), or when it
 //!   replaces the whole of something and is still the latest of its kind
-//!   ([`Kind::LatestWins`]: an older one going again would undo a newer
-//!   one, so a superseded one is answered with its failure instead). A
-//!   mutation the server doesn't dedupe is never sent again by itself
-//!   ([`Kind::NotRetried`]).
+//!   ([`Kind::LatestWins`]). Both of the last two go again only while
+//!   nothing newer was asked for the same state: an older one going again
+//!   would undo the newer one, so a superseded one is answered with its
+//!   failure instead (`kinds::target`). A mutation the server doesn't
+//!   dedupe and that does more than set a state is never sent again by
+//!   itself ([`Kind::NotRetried`]).
 //! - **Which codes.** `RATE_LIMITED` and `UNAVAILABLE` say the server did
 //!   nothing and may later. `INTERNAL` is one request that failed inside
 //!   the server (a handler that panicked answers it): docs/02's failure
 //!   table says clients retry it idempotently, but it may have done part
-//!   of a command before failing, so only keyed and read-only commands go
-//!   again. Every other code would get the same answer again, and a code
+//!   of a command before failing, so only keyed, read-only and set-state
+//!   commands go again (setting a state again finishes what was begun). Every other code would get the same answer again, and a code
 //!   this build doesn't know is shown, never guessed at.
 //! - **The wait.** The server's `retry_after` when it names one; for
 //!   `UNAVAILABLE` and `INTERNAL` never less than [`BACKOFF_BASE`] (a
@@ -104,6 +109,12 @@ pub enum Kind {
     /// the preferences): it goes again only while it is still the latest
     /// of its kind, so a newer one is never undone.
     LatestWins,
+    /// It only sets a state (a reaction on or off, pinned, saved, read up
+    /// to, a preference, a grant), so the server running it twice ends
+    /// where running it once does (owner D11): it goes again as a keyed
+    /// one does, while no newer command was asked for the same state
+    /// (`kinds::target`).
+    SetState,
     /// A mutation the server doesn't dedupe: never sent again by itself.
     NotRetried,
 }
@@ -115,8 +126,8 @@ pub enum Again {
     Never,
     /// All but [`Kind::NotRetried`] (the server did nothing).
     Retryable,
-    /// [`Kind::Keyed`] and [`Kind::ReadOnly`] only (the server may have
-    /// done part of it).
+    /// [`Kind::Keyed`], [`Kind::ReadOnly`] and [`Kind::SetState`] only
+    /// (the server may have done part of it).
     SafeToRepeat,
 }
 
@@ -127,7 +138,7 @@ impl Again {
         match self {
             Self::Never => false,
             Self::Retryable => kind != Kind::NotRetried,
-            Self::SafeToRepeat => matches!(kind, Kind::Keyed | Kind::ReadOnly),
+            Self::SafeToRepeat => matches!(kind, Kind::Keyed | Kind::ReadOnly | Kind::SetState),
         }
     }
 }

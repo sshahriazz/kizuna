@@ -27,6 +27,8 @@ kizuna-contract-health.workspace = true
 rustls = { workspace = true, features = ["ring", "tls12"] }
 # The live connection (slice 2.3) runs on its own Tokio thread.
 fastrand.workspace = true
+# Its warnings and the supervisor's panics go to the app's logger (O6).
+log.workspace = true
 futures-util = { workspace = true, features = ["sink"] }
 tokio = { workspace = true, features = ["rt", "net", "time", "sync", "macros"] }
 tokio-rustls.workspace = true

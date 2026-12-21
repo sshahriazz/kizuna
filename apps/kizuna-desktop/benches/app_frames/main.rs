@@ -13,8 +13,12 @@
 //!   frames of its spring (v1 redrew the whole window on each; v2 draws what moved).
 //! - **redraw:** 100 full redraws, every cached view bypassed (a click, a focus change, a
 //!   resize: `window.refresh()`).
-//!
-//! v1's typing and history phases wait for the composer and the message list (F-T5).
+//! - **typing:** 200 characters typed into the composer, one a frame (G52); the rail, the
+//!   sidebar, the header, the right panel and the banner may redraw a few times (the draft
+//!   starting), never at each key, and the composer must hold what was typed.
+//! - **history** (a second window, every channel 100,000 messages long): the wheel moves up
+//!   over the message list 600 times, 120 px each, older pages loading as it nears them (G52);
+//!   older messages must have loaded.
 //!
 //! **Judged:** each phase's frame work (the input, what it notified, layout, shaping, paint):
 //! median, p99 and max at or under v1's floor (`floor.rs`; `KIZUNA_BENCH_FLOOR=off` reports it
@@ -64,6 +68,28 @@ const QUIET: [&str; 6] = [
 /// The phases checked for what they redraw.
 const CONNECTION: &str = "connection (cached)";
 const PANELS: &str = "panels";
+const TYPING: &str = "typing";
+const HISTORY: &str = "history (100,000)";
+/// The regions typing must not redraw at each key: each may redraw a few times in the phase
+/// (the draft starting: the sidebar's mark, the header), never once a key.
+const QUIET_TYPING_MAX: u64 = 4;
+const QUIET_TYPING: [&str; 5] = [
+    names::RAIL_VIEW,
+    names::SIDEBAR_VIEW,
+    names::HEADER_VIEW,
+    names::DETAILS_VIEW,
+    names::BANNER_VIEW,
+];
+/// What the typing phase types, again and again.
+const WORDS: &str = "The launch checklist is ready for review, see the notes in design. ";
+/// Characters typed, and the fewest the composer must hold after.
+const TYPED: usize = 200;
+const TYPED_KEPT: usize = 150;
+/// Every channel's length in the history window (v1's).
+const HISTORY_LENGTH: u64 = 100_000;
+/// The wheel's steps and each one's px (up: older).
+const WHEEL_STEPS: usize = 600;
+const WHEEL_PX: f32 = 120.0;
 
 /// A phase: its name, its floor and its frames' inputs.
 struct Step {
@@ -94,7 +120,7 @@ fn script(world: &World) -> Vec<Step> {
     vec![
         Step {
             name: CONNECTION,
-            floor: &floor::TYPING,
+            floor: &floor::CONNECTION,
             inputs: connection,
         },
         Step {
@@ -117,11 +143,25 @@ fn script(world: &World) -> Vec<Step> {
             floor: &floor::REDRAW,
             inputs: vec![Input::Redraw; 100],
         },
+        Step {
+            name: TYPING,
+            floor: &floor::TYPING,
+            inputs: WORDS.chars().cycle().take(TYPED).map(Input::Key).collect(),
+        },
     ]
 }
 
+/// The history window's one phase.
+fn history() -> Step {
+    Step {
+        name: HISTORY,
+        floor: &floor::HISTORY,
+        inputs: vec![Input::Wheel(WHEEL_PX); WHEEL_STEPS],
+    }
+}
+
 fn main() -> ExitCode {
-    let mut world = World::open();
+    let mut world = World::open(0);
     let budget = world.budget();
     let before = world.counts.snapshot();
     world.settle(AT_REST);
@@ -135,6 +175,15 @@ fn main() -> ExitCode {
         phases.push(run(&mut world, step));
         world.settle(BETWEEN);
     }
+    drop(world);
+
+    let mut world = World::open(HISTORY_LENGTH);
+    for _ in 0..WARM_UP {
+        world.frame(Input::Redraw);
+    }
+    phases.push(run(&mut world, history()));
+    drop(world);
+
     let runs = binding::compare();
     report::print(&phases, &at_rest, &runs, budget)
 }
@@ -146,6 +195,10 @@ fn run(world: &mut World, step: Step) -> Phase {
         Input::Open(channel) => Some(*channel),
         _ => None,
     });
+    if step.name == TYPING {
+        world.focus_composer();
+    }
+    let oldest = world.oldest_loaded();
     let before = world.counts.snapshot();
     let profile = Profile::start(&mut world.cx);
     let frames = step.inputs.into_iter().map(|i| world.frame(i)).collect();
@@ -174,6 +227,28 @@ fn run(world: &mut World, step: Step) -> Phase {
             let at = world.channels.iter().position(|c| *c == channel);
             let name = at.map_or("the last channel", |at| CHANNELS[at]);
             problems.push(format!("#{name} isn't open at the end"));
+        }
+    }
+    if step.name == TYPING {
+        let kept = world.composer_chars();
+        if kept < TYPED_KEPT {
+            problems.push(format!(
+                "the composer holds {kept} of {TYPED} characters typed"
+            ));
+        }
+        for quiet in QUIET_TYPING {
+            let times = redrawn.get(quiet).copied().unwrap_or(0);
+            if times > QUIET_TYPING_MAX {
+                problems.push(format!("{quiet} redrew {times} times in {frames_in} keys"));
+            }
+        }
+    }
+    if step.name == HISTORY {
+        let now = world.oldest_loaded();
+        if !matches!((oldest, now), (Some(before), Some(after)) if after < before) {
+            problems.push(format!(
+                "no older page loaded (oldest seq {oldest:?}, then {now:?})"
+            ));
         }
     }
     if step.name == PANELS && !redrawn.contains_key(names::DETAILS_VIEW) {

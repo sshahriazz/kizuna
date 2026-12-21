@@ -41,6 +41,13 @@ pub enum Intent {
         channel: ChannelId,
         message: kizuna_client_core::backend::MessageId,
     },
+    /// To the first unread message of `channel` (opened: the "New
+    /// messages" divider, G48): the page around it loads in place of the
+    /// window (`messaging.fetch_history` around the seq after the last
+    /// read), however far back it is, unless the window holds it already
+    /// or nothing is unread ([`Outcome::Unchanged`]). Called off as a jump
+    /// to a message is.
+    JumpToFirstUnread { channel: ChannelId },
     /// The jump to a message of `channel` is called off (the reader moved
     /// the list, or left the channel): its page no longer replaces the
     /// window when it comes ([`Outcome::Unchanged`] if no jump was on).

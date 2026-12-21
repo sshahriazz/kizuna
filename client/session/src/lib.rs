@@ -102,7 +102,7 @@ pub use live::init_live;
 pub use live::{init_as_server, init_as_server_at, init_as_server_keeping};
 #[cfg(any(test, feature = "test-support"))]
 pub use local::memory::MemoryStores;
-pub use local::{LocalStores, app_stores};
+pub use local::{LocalStores, OpenError, app_stores};
 pub use render_count::{RenderCounts, rendered};
 pub use screen_state::{ScreenState, screen_state};
 pub use watch::{Observed, Watch, observe_topic};
@@ -221,6 +221,9 @@ pub enum SessionEvent {
     /// The person's data requests or an export's download changed:
     /// [`Session::data_requests`].
     DataRequests,
+    /// Whether the person's local database can't be read changed:
+    /// [`Session::local_lost`].
+    LocalLost,
 }
 
 /// Something screen readers should hear now.
@@ -282,6 +285,8 @@ pub struct Session {
     /// The sign-in couldn't be kept in the vault (the next launch is
     /// signed out): their database goes as the app quits.
     unkept: bool,
+    /// Their local database can never be read as it is ([`Session::local_lost`]).
+    local_lost: bool,
     /// Writes the snapshots as the app quits.
     _quit: Option<Subscription>,
 }
@@ -317,12 +322,13 @@ fn start(backend: Box<dyn Backend>, mode: Mode, host: Host, cx: &mut App) -> Ent
             exports: exports::Exports::default(),
             local_person: None,
             unkept: false,
+            local_lost: false,
             _quit: None,
         };
         // Before the first poll: the last state shows at once (O5).
         s.open_local(cx);
-        s._quit = Some(cx.on_app_quit(|s: &mut Session, _| {
-            s.at_quit();
+        s._quit = Some(cx.on_app_quit(|s: &mut Session, cx| {
+            s.at_quit(cx);
             async {}
         }));
         s.listen(cx);
@@ -430,6 +436,7 @@ pub fn status_label(status: Status) -> String {
         Status::Reconnecting { attempt: 1, .. } => "Reconnecting…".into(),
         Status::Reconnecting { attempt, .. } => format!("Reconnecting (try {attempt})…"),
         Status::Offline => "Offline".into(),
+        Status::Failed => "Can't connect".into(),
     }
 }
 

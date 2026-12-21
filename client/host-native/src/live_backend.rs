@@ -177,6 +177,7 @@ impl LiveBackend {
             key_prefix,
             keys: BTreeMap::new(),
             unanswered: BTreeMap::new(),
+            resume: None,
         };
         let runtime = fresh_runtime()?;
         std::thread::Builder::new()

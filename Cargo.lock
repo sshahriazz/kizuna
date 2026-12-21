@@ -4141,6 +4141,7 @@ dependencies = [
  "kizuna-contract-identity",
  "kizuna-contract-media",
  "kizuna-contract-messaging",
+ "log",
  "rusqlite",
  "rustls",
  "serde",

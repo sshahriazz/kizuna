@@ -13,7 +13,12 @@
 //! - The server forgets the set when a connection closes: every signed-in
 //!   connection sends it again ([`Presences::reconnected`]).
 //! - The person's own, as they set it (`identity.set_presence`), is its
-//!   answer.
+//!   answer. What they chose (online, away, do not disturb and until
+//!   when, appear offline; and this device's away) is kept
+//!   ([`Presences::choice`]): the server forgets it once no connection of
+//!   theirs is left for long enough, so every signed-in connection that
+//!   isn't resumed sends it again, and a do not disturb never lapses
+//!   unseen while the picker still shows it.
 //! - Someone not known shows offline ([`Presences::shown`]: the catalog's
 //!   `presence_indicator`, by [`Presence::shown`]).
 //! - Signing out or in forgets them.
@@ -22,7 +27,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use kizuna_client_core::backend::people::PRESENCE_WATCH_MAX;
 use kizuna_client_core::backend::{
-    BackendError, CommandId, IdentityReply, PersonId, Presence, PresenceState, Push, Reply,
+    BackendError, CommandId, IdentityReply, PersonId, Presence, PresenceChange, PresenceState,
+    Push, Reply,
 };
 
 /// The presence store.
@@ -44,6 +50,9 @@ pub struct Presences {
     known: HashMap<PersonId, Presence>,
     /// The person's own changes on their way.
     setting: BTreeSet<CommandId>,
+    /// What the person chose, every change asked so far together (`None`:
+    /// nothing yet this run).
+    chosen: Option<PresenceChange>,
 }
 
 impl Presences {
@@ -161,6 +170,32 @@ impl Presences {
     /// The person's own change went as `id`.
     pub fn asked_set(&mut self, id: CommandId) {
         self.setting.insert(id);
+    }
+
+    /// The person asked for `change`: kept with what they chose before
+    /// (a field it leaves out stays as it was; do not disturb's end goes
+    /// with its state).
+    pub fn chose(&mut self, change: PresenceChange) {
+        let mut chosen = self.chosen.unwrap_or_default();
+        if let Some(state) = change.state {
+            chosen.state = Some(state);
+            chosen.dnd_until_ms = change.dnd_until_ms;
+        }
+        if change.invisible.is_some() {
+            chosen.invisible = change.invisible;
+        }
+        if change.away.is_some() {
+            chosen.away = change.away;
+        }
+        self.chosen = Some(chosen);
+    }
+
+    /// What the person chose, to send again on a connection the server
+    /// didn't resume (it may have forgotten it); `None` if they chose
+    /// nothing this run (the server's own default stands).
+    #[must_use]
+    pub fn choice(&self) -> Option<PresenceChange> {
+        self.chosen
     }
 
     /// A new signed-in connection: the server knows no set (sent again if

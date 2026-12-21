@@ -9,7 +9,7 @@ use kizuna_client_core::backend::{
 };
 
 use crate::retrying::Class;
-use crate::{Engine, Notice, Topic, UpdateRequired};
+use crate::{Engine, Notice, Topic, UpdateRequired, requests};
 
 impl Engine {
     pub(crate) fn apply(&mut self, event: Event, now: Moment) {
@@ -59,6 +59,13 @@ impl Engine {
                     false,
                 );
             }
+            Status::Failed => {
+                self.was_down = true;
+                self.announce(
+                    "Can't connect to the server. Messages you send wait and go out once it's back. Choose Retry to try again.",
+                    false,
+                );
+            }
             Status::Reconnecting { attempt: 1, .. } => {
                 self.was_down = true;
                 self.announce("Lost the connection to the server. Reconnecting…", false);
@@ -99,8 +106,11 @@ impl Engine {
     }
 
     fn replied(&mut self, id: CommandId, result: Result<Reply, BackendError>, now: Moment) {
-        // A send that landed by its own message was settled then (O7).
-        if self.retrying.answer_of_landed(id) {
+        // A send that landed by its own message was settled then (O7); its
+        // late answer still starts the channel's slow mode (the server
+        // took it, so the countdown runs from then).
+        if let Some(channel) = self.retrying.answer_of_landed(id) {
+            self.messages.slow_mode_in(channel, &result, now);
             return;
         }
         // "Slow down" is your sends': the server limits them apart, and a
@@ -250,8 +260,14 @@ impl Engine {
         self.access_welcomed(now);
         self.compliance_welcomed(now);
         // The server forgot whose presence this device watches: the set
-        // goes again (at settle).
+        // goes again (at settle). And it may have forgotten the person's
+        // own choice (do not disturb, away, appear offline): it goes again
+        // now, so the picker never shows one the server dropped.
         self.presences.reconnected();
+        if let Some(choice) = self.presences.choice() {
+            let id = self.send(requests::set_presence(choice), now);
+            self.presences.asked_set(id);
+        }
         let asked: Vec<WorkspaceId> = self.channels.workspaces().collect();
         for workspace in asked {
             self.ask_channels(workspace, now);

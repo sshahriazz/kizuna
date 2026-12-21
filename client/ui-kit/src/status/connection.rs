@@ -2,7 +2,9 @@
 //! banner right under the title bar, in warning colours, one line and `size-control` tall
 //! (within the 40 px the shell gives it). Offline: `wifi-off`, "You're offline. Messages will
 //! send when you're back." and a Small soft "Reconnect now" with `refresh`. Reconnecting: the
-//! turning `loader` and "Reconnecting…". It pushes the content below it down, never covering
+//! turning `loader` and "Reconnecting…". Can't connect (it failed again and again and stopped
+//! trying, owner D13): the danger colours, `alert-circle`, "Can't connect to the server.
+//! Messages will send once it's back." and a Small soft "Retry" with `refresh`. It pushes the content below it down, never covering
 //! it; it grows in and shrinks out on [`BannerMotion`]. A polite live region (§11.3).
 //!
 //! Keep it drawn while online too ([`Connection::Online`] draws nothing): its motion state
@@ -35,6 +37,8 @@ pub enum Connection {
     Offline,
     /// Trying to connect again.
     Reconnecting,
+    /// It failed again and again and stopped trying: Retry.
+    CantConnect,
 }
 
 /// The offline banner's message (§12's voice: what happened, and what it means for you).
@@ -42,6 +46,10 @@ pub const OFFLINE_MESSAGE: &str = "You're offline. Messages will send when you'r
 
 /// The reconnecting banner's message.
 pub const RECONNECTING: &str = "Reconnecting…";
+
+/// The can't-connect banner's message (§12: what happened, and what it means for you).
+pub const CANT_CONNECT_MESSAGE: &str =
+    "Can't connect to the server. Messages will send once it's back.";
 
 type Handler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
@@ -66,7 +74,8 @@ pub fn connection_banner(id: impl Into<ElementId>, connection: Connection) -> Co
 }
 
 impl ConnectionBanner {
-    /// What "Reconnect now" does; without it, the offline banner has no action.
+    /// What "Reconnect now" (offline) and "Retry" (can't connect) do; without it, the banner
+    /// has no action.
     #[must_use]
     pub fn on_reconnect(
         mut self,
@@ -117,27 +126,41 @@ impl RenderOnce for ConnectionBanner {
         let Some(frame) = motion.frame(present, height, window, cx) else {
             return slot;
         };
-        let (glyph, message) = match shown.get() {
+        let (glyph, message, tone) = match shown.get() {
             Connection::Reconnecting => (
                 icon(Icon::Loader)
                     .icon_size(IconSize::Md)
                     .color(IconColor::Warning)
                     .waiting(true),
                 RECONNECTING,
+                Tone::Warning,
             ),
-            _ => (
+            Connection::CantConnect => (
+                icon(Icon::AlertCircle)
+                    .icon_size(IconSize::Md)
+                    .color(IconColor::Danger),
+                CANT_CONNECT_MESSAGE,
+                Tone::Danger,
+            ),
+            Connection::Offline | Connection::Online => (
                 icon(Icon::WifiOff)
                     .icon_size(IconSize::Md)
                     .color(IconColor::Warning),
                 OFFLINE_MESSAGE,
+                Tone::Warning,
             ),
         };
-        let action = match (shown.get(), self.on_reconnect) {
-            (Connection::Offline, Some(handler)) => {
+        let label = match shown.get() {
+            Connection::Offline => Some("Reconnect now"),
+            Connection::CantConnect => Some("Retry"),
+            Connection::Online | Connection::Reconnecting => None,
+        };
+        let action = match (label, self.on_reconnect) {
+            (Some(label), Some(handler)) => {
                 let focus = self
                     .focus
                     .unwrap_or_else(|| kept_focus(&self.id, "reconnect-focus", window, cx));
-                let action = button(child_id(&self.id, "reconnect"), "Reconnect now")
+                let action = button(child_id(&self.id, "reconnect"), label)
                     .icon(Icon::Refresh)
                     .focusable(&focus);
                 // A going banner's action does nothing.
@@ -152,7 +175,7 @@ impl RenderOnce for ConnectionBanner {
         let bar = bar(
             Bar {
                 id: child_id(&self.id, "bar"),
-                tone: Tone::Warning,
+                tone,
                 glyph: glyph.into_any_element(),
                 message: message.into(),
                 action,

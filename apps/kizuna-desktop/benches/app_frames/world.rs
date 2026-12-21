@@ -128,12 +128,12 @@ pub fn headless() -> HeadlessAppContext {
     cx
 }
 
-/// A session signed in to the simulated server, connected, and the handle moving its round
-/// trip.
-pub fn session(cx: &mut HeadlessAppContext) -> (Entity<Session>, Rtt) {
+/// A session signed in to the simulated server, connected, each channel starting with
+/// `history` messages, and the handle moving its round trip.
+pub fn session(cx: &mut HeadlessAppContext, history: u64) -> (Entity<Session>, Rtt) {
     let rtt = Rtt::default();
     let server = Server {
-        mock: MockBackend::connected(),
+        mock: MockBackend::connected().with_history(history),
         next: rtt.clone(),
         rtt: None,
     };
@@ -154,11 +154,12 @@ pub struct World {
 }
 
 impl World {
-    /// Opens the app's window, makes the workspace and its channels, and waits until it rests.
-    pub fn open() -> Self {
+    /// Opens the app's window, makes the workspace and its channels (each starting with
+    /// `history` messages), and waits until it rests.
+    pub fn open(history: u64) -> Self {
         let mut cx = headless();
         let counts = cx.update(RenderCounts::install);
-        let (session, rtt) = session(&mut cx);
+        let (session, rtt) = session(&mut cx, history);
         let view = {
             let session = session.clone();
             cx.open_window(size(px(WIDTH), px(HEIGHT)), move |window, cx| {
@@ -225,5 +226,44 @@ impl World {
     /// The frame budget (`budget-frame`, 8 ms): no frame's work may take longer.
     pub fn budget(&mut self) -> Duration {
         self.cx.update(|cx| cx.theme().motion.budget.frame.cpu)
+    }
+}
+
+impl World {
+    /// Focus in the composer, as after a click into it.
+    pub fn focus_composer(&mut self) {
+        let shell = self.shell.clone();
+        self.cx
+            .update_window(self.window, |_, window, cx| {
+                let handle = shell.read(cx).composer().read(cx).focus_handle(cx);
+                window.focus(&handle, cx);
+            })
+            .expect("window");
+        self.settle(2);
+    }
+
+    /// How many characters the composer holds.
+    pub fn composer_chars(&mut self) -> usize {
+        let shell = self.shell.clone();
+        self.cx.update(|cx| {
+            let composer = shell.read(cx).composer().read(cx);
+            composer
+                .editor()
+                .read(cx)
+                .editor()
+                .plain_text()
+                .chars()
+                .count()
+        })
+    }
+
+    /// The oldest message loaded in the open channel (its seq), if any.
+    pub fn oldest_loaded(&mut self) -> Option<u64> {
+        let (session, shell) = (self.session.clone(), self.shell.clone());
+        self.cx.update(|cx| {
+            let channel = shell.read(cx).nav().read(cx).channel()?;
+            let window = session.read(cx).messages().window(channel)?;
+            window.messages().first().map(|m| m.seq)
+        })
     }
 }

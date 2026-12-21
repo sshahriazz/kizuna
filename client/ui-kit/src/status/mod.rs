@@ -62,7 +62,8 @@ pub use banner::{Banner, banner};
 pub use banner_motion::{BannerFrame, BannerMotion};
 pub use callout::{Callout, callout};
 pub use connection::{
-    Connection, ConnectionBanner, OFFLINE_MESSAGE, RECONNECTING, connection_banner,
+    CANT_CONNECT_MESSAGE, Connection, ConnectionBanner, OFFLINE_MESSAGE, RECONNECTING,
+    connection_banner,
 };
 pub use empty::{EmptyState, Placement, empty_state, inline_empty};
 pub use error::{InlineError, ScreenError, inline_error, permission_denied, screen_error};

@@ -234,7 +234,7 @@ pub fn compare() -> Vec<Run> {
 fn run(binding: Binding, n: usize) -> Run {
     let mut cx: HeadlessAppContext = world::headless();
     let counts = cx.update(RenderCounts::install);
-    let (session, rtt) = world::session(&mut cx);
+    let (session, rtt) = world::session(&mut cx, 0);
     let wakes = Rc::new(Cell::new(0));
     let window = {
         let (session, wakes) = (session.clone(), Rc::clone(&wakes));

@@ -208,7 +208,7 @@ impl Session {
         // signed out (a changed name that couldn't be kept leaves the
         // session that was).
         self.unkept = self.keep_failed.is_some();
-        self.wipe_local();
+        self.wipe_local(cx);
         self.open_local(cx);
         self.keep_failed.take().map_or(Ok(()), Err)
     }

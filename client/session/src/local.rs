@@ -8,14 +8,20 @@
 //!   first poll: the window opens on the last state, whatever the
 //!   network), and after each browser sign-in.
 //! - **Whose:** one database per person per server ([`LocalStores`]; the
-//!   app's is [`LocalDbs`], SQLCipher with its key in the OS keychain). A
-//!   database that can never be read starts over, empty
-//!   ([`LocalDbs::open_or_start_over`]); any other failure (the keychain
-//!   locked, a newer build's) is logged, and the outbox stays in memory.
+//!   app's is [`LocalDbs`], SQLCipher with its key in the OS keychain).
+//!   Any failure is logged and the outbox stays in memory. A database
+//!   that can never be read (its key gone from the keychain) is never
+//!   wiped by itself (G84): it may hold sends that haven't gone out. The
+//!   session says so ([`Session::local_lost`], [`SessionEvent::LocalLost`])
+//!   and the person chooses to start fresh ([`Session::start_local_over`])
+//!   or keep it: it is asked about again at the next launch.
 //! - **Wiped:** the engine wipes the one it holds on signing out or in and
 //!   when the server ends the session; the session wipes the person's too
 //!   when the engine says to forget them, in case it couldn't be opened
 //!   (F-O4).
+//! - **Written off the UI thread** (G85): the database is handed to the
+//!   engine behind a writer thread of its own
+//!   ([`kizuna_client_host_native::local_db::Writer`]).
 //! - **Kept as the app quits:** every snapshot is written then
 //!   ([`kizuna_client_engine::Engine::keep_snapshots_now`]), unless the
 //!   session couldn't be kept in the vault: the next launch is signed out,
@@ -28,17 +34,44 @@ use std::sync::Arc;
 use gpui::Context;
 use kizuna_client_core::backend::{Answered, CommandId};
 use kizuna_client_engine::local_store::LocalStore;
-use kizuna_client_host_native::local_db::LocalDbs;
+use kizuna_client_host_native::local_db::{LocalDb, LocalDbs, Writer};
 
-use crate::{Session, log_warn, wall_clock_ms};
+use crate::{Session, SessionEvent, log_warn, wall_clock_ms};
+
+/// Why a person's store didn't open; the text is for the log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OpenError {
+    /// It can never be read as it is (its key gone from the keychain, or
+    /// a key that doesn't open it). Kept, untouched, until the person
+    /// starts over ([`LocalStores::start_over`]).
+    Lost(String),
+    /// Not now: the keychain locked, a newer build's, the disk.
+    Failed(String),
+}
+
+impl std::fmt::Display for OpenError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Lost(why) | Self::Failed(why) => f.write_str(why),
+        }
+    }
+}
 
 /// Where each person's local database is, per server.
 pub trait LocalStores {
     /// `person`'s store at `server`, made the first time.
     ///
     /// # Errors
-    /// It can't be opened now; the text is for the log.
-    fn open(&self, server: &str, person: &str) -> Result<Box<dyn LocalStore>, String>;
+    /// It can't be opened now, or can never be read as it is
+    /// ([`OpenError::Lost`]: it is kept as it is).
+    fn open(&self, server: &str, person: &str) -> Result<Box<dyn LocalStore>, OpenError>;
+
+    /// `person`'s store at `server` made again, empty: what is there is
+    /// wiped first (the person chose to start fresh).
+    ///
+    /// # Errors
+    /// It couldn't be wiped or made; the text is for the log.
+    fn start_over(&self, server: &str, person: &str) -> Result<Box<dyn LocalStore>, String>;
 
     /// Deletes `person`'s store at `server` (nothing there is fine).
     ///
@@ -56,14 +89,18 @@ pub trait LocalStores {
 }
 
 impl LocalStores for LocalDbs {
-    fn open(&self, server: &str, person: &str) -> Result<Box<dyn LocalStore>, String> {
-        let (db, started_over) = self
-            .open_or_start_over(server, person)
-            .map_err(|e| e.to_string())?;
-        if let Some(why) = started_over {
-            log_warn(&format!("{why}; started over with an empty one"));
+    fn open(&self, server: &str, person: &str) -> Result<Box<dyn LocalStore>, OpenError> {
+        match self.open_kept(server, person) {
+            Ok(db) => Ok(on_its_own_thread(db)),
+            Err(e) if e.is_lost() => Err(OpenError::Lost(e.to_string())),
+            Err(e) => Err(OpenError::Failed(e.to_string())),
         }
-        Ok(Box::new(db))
+    }
+
+    fn start_over(&self, server: &str, person: &str) -> Result<Box<dyn LocalStore>, String> {
+        LocalDbs::start_over(self, server, person)
+            .map(on_its_own_thread)
+            .map_err(|e| e.to_string())
     }
 
     fn wipe(&self, server: &str, person: &str) -> Result<(), String> {
@@ -72,6 +109,18 @@ impl LocalStores for LocalDbs {
 
     fn wipe_server(&self, server: &str) -> Result<(), String> {
         LocalDbs::wipe_server(self, server).map_err(|e| e.to_string())
+    }
+}
+
+/// `db`, written on a thread of its own (G85: never the UI's); here if
+/// that thread can't start.
+fn on_its_own_thread(db: LocalDb) -> Box<dyn LocalStore> {
+    match Writer::new(Box::new(db)) {
+        Ok(writer) => Box::new(writer),
+        Err(db) => {
+            log_warn("the local database's writer didn't start; it writes on the UI thread");
+            db
+        }
     }
 }
 
@@ -104,15 +153,62 @@ impl Session {
                 let now = self.now(cx);
                 self.engine.open_local(store, wall_clock_ms(), now);
             }
-            Err(e) => log_warn(&format!(
-                "{e}; your messages on their way are kept in memory only"
-            )),
+            Err(e) => {
+                log_warn(&format!(
+                    "{e}; your messages on their way are kept in memory only"
+                ));
+                if matches!(e, OpenError::Lost(_)) {
+                    self.set_local_lost(true, cx);
+                }
+            }
+        }
+    }
+
+    /// The person's local database can never be read as it is (its key
+    /// is gone from the keychain): kept, untouched, until they choose to
+    /// start fresh ([`Session::start_local_over`]); meanwhile what they
+    /// send waits in memory only. Asked again at the next launch.
+    #[must_use]
+    pub const fn local_lost(&self) -> bool {
+        self.local_lost
+    }
+
+    /// The person chose to start fresh: their database that can't be read
+    /// is wiped and made again, empty, and what waits in memory is kept
+    /// in it from now on. Logged if that fails (it stays lost).
+    pub fn start_local_over(&mut self, cx: &mut Context<Self>) {
+        let (Some(stores), Some(base), Some(person)) = (
+            self.host.local.clone(),
+            self.host.base_url.clone(),
+            self.local_person.clone(),
+        ) else {
+            return;
+        };
+        if !self.local_lost {
+            return;
+        }
+        match stores.start_over(&base, &person) {
+            Ok(store) => {
+                let now = self.now(cx);
+                self.engine.open_local(store, wall_clock_ms(), now);
+                self.set_local_lost(false, cx);
+                self.pump(cx);
+            }
+            Err(e) => log_warn(&format!("starting the local database over: {e}")),
+        }
+    }
+
+    fn set_local_lost(&mut self, lost: bool, cx: &mut Context<Self>) {
+        if self.local_lost != lost {
+            self.local_lost = lost;
+            cx.emit(SessionEvent::LocalLost);
         }
     }
 
     /// Deletes the store of the person last opened for (their session
     /// ended), whether or not it opened: the engine wiped the one it held.
-    pub(crate) fn wipe_local(&mut self) {
+    pub(crate) fn wipe_local(&mut self, cx: &mut Context<Self>) {
+        self.set_local_lost(false, cx);
         let Some(person) = self.local_person.take() else {
             return;
         };
@@ -133,10 +229,10 @@ impl Session {
     /// person's session couldn't be kept in the vault (the next launch
     /// starts signed out, so nothing of theirs may stay): then their
     /// database goes.
-    pub(crate) fn at_quit(&mut self) {
+    pub(crate) fn at_quit(&mut self, cx: &mut Context<Self>) {
         if self.unkept {
             self.engine.wipe_local();
-            self.wipe_local();
+            self.wipe_local(cx);
         } else {
             self.engine.keep_snapshots_now();
         }
@@ -178,7 +274,7 @@ pub mod memory {
         Batch, Entry, LocalStore, MemoryStore, StoreError, Table,
     };
 
-    use super::LocalStores;
+    use super::{LocalStores, OpenError};
 
     type Shared = Arc<Mutex<MemoryStore>>;
 
@@ -190,6 +286,8 @@ pub mod memory {
         opened: Vec<(String, String)>,
         /// Refuse to open (a locked keychain).
         locked: bool,
+        /// Stores that can never be read (their key gone), until started over.
+        lost: Vec<(String, String)>,
     }
 
     /// [`LocalStores`] in memory.
@@ -224,6 +322,15 @@ pub mod memory {
             self.lock().locked = locked;
         }
 
+        /// `person`'s store at `server` is there and can never be read
+        /// (its key gone), until started over.
+        pub fn lose_key(&self, server: &str, person: &str) {
+            self.make(server, person);
+            self.lock()
+                .lost
+                .push((server.to_owned(), person.to_owned()));
+        }
+
         fn lock(&self) -> std::sync::MutexGuard<'_, Disk> {
             self.0
                 .lock()
@@ -232,13 +339,16 @@ pub mod memory {
     }
 
     impl LocalStores for MemoryStores {
-        fn open(&self, server: &str, person: &str) -> Result<Box<dyn LocalStore>, String> {
+        fn open(&self, server: &str, person: &str) -> Result<Box<dyn LocalStore>, OpenError> {
             let mut disk = self.lock();
             if disk.locked {
-                return Err("the local database's key: locked".into());
+                return Err(OpenError::Failed("the local database's key: locked".into()));
             }
             let at = (server.to_owned(), person.to_owned());
             disk.opened.push(at.clone());
+            if disk.lost.contains(&at) {
+                return Err(OpenError::Lost("the local database's key is gone".into()));
+            }
             let shared = disk.stores.entry(at.clone()).or_default().clone();
             Ok(Box::new(Handle {
                 shared,
@@ -247,15 +357,23 @@ pub mod memory {
             }))
         }
 
+        fn start_over(&self, server: &str, person: &str) -> Result<Box<dyn LocalStore>, String> {
+            LocalStores::wipe(self, server, person)?;
+            self.open(server, person).map_err(|e| e.to_string())
+        }
+
         fn wipe(&self, server: &str, person: &str) -> Result<(), String> {
-            self.lock()
-                .stores
-                .remove(&(server.to_owned(), person.to_owned()));
+            let at = (server.to_owned(), person.to_owned());
+            let mut disk = self.lock();
+            disk.stores.remove(&at);
+            disk.lost.retain(|lost| *lost != at);
             Ok(())
         }
 
         fn wipe_server(&self, server: &str) -> Result<(), String> {
-            self.lock().stores.retain(|(at, _), _| at != server);
+            let mut disk = self.lock();
+            disk.stores.retain(|(at, _), _| at != server);
+            disk.lost.retain(|(at, _)| at != server);
             Ok(())
         }
     }

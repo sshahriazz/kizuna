@@ -125,7 +125,7 @@ fn a_lost_key_fails_closed_and_leaves_the_file() {
 }
 
 #[test]
-fn the_app_starts_over_from_a_database_that_can_never_be_read() {
+fn a_database_that_can_never_be_read_is_kept_until_the_person_starts_over() {
     let temp = Temp::new("start-over");
     let (dbs, keys) = temp.dbs();
     let name = name_for(SERVER, PERSON);
@@ -134,31 +134,62 @@ fn the_app_starts_over_from_a_database_that_can_never_be_read() {
         db.put(Table::Snapshots, b"k", b"kept").unwrap();
     };
 
-    // Its key gone.
+    // Its key gone: asked for again, then left as it is (G84).
     kept(&dbs);
+    let before = bytes(&temp.db_file());
     keys.delete(&name).unwrap();
-    let (db, why) = dbs.open_or_start_over(SERVER, PERSON).unwrap();
-    assert_eq!(why, Some(DbError::KeyLost));
-    assert_eq!(
-        db.get(Table::Snapshots, b"k"),
-        Ok(None),
-        "empty, made again"
-    );
-    drop(db);
+    let lost = dbs.open_kept(SERVER, PERSON).unwrap_err();
+    assert_eq!(lost, DbError::KeyLost);
+    assert!(lost.is_lost());
+    assert_eq!(bytes(&temp.db_file()), before, "never wiped by itself");
 
-    // A key that doesn't open it (or a damaged file).
-    kept(&dbs);
+    // A key that doesn't open it (or a damaged file): kept too.
     keys.save(&name, &DbKey::random().unwrap()).unwrap();
-    let (db, why) = dbs.open_or_start_over(SERVER, PERSON).unwrap();
-    assert_eq!(why, Some(DbError::Unreadable));
+    let lost = dbs.open_kept(SERVER, PERSON).unwrap_err();
+    assert_eq!(lost, DbError::Unreadable);
+    assert!(lost.is_lost());
+    assert_eq!(bytes(&temp.db_file()), before);
+
+    // The person starts over: empty, made again.
+    let db = dbs.start_over(SERVER, PERSON).unwrap();
     assert_eq!(db.get(Table::Snapshots, b"k"), Ok(None));
     drop(db);
 
     // One that opens is opened.
     kept(&dbs);
-    let (db, why) = dbs.open_or_start_over(SERVER, PERSON).unwrap();
-    assert_eq!(why, None);
+    let db = dbs.open_kept(SERVER, PERSON).unwrap();
     assert_eq!(db.get(Table::Snapshots, b"k"), Ok(Some(b"kept".to_vec())));
+}
+
+#[test]
+fn a_key_the_keychain_gives_late_opens_the_database() {
+    let temp = Temp::new("late-key");
+    let (dbs, keys) = temp.dbs();
+    let name = name_for(SERVER, PERSON);
+    {
+        let mut db = dbs.open(SERVER, PERSON).unwrap();
+        db.put(Table::Snapshots, b"k", b"kept").unwrap();
+    }
+    let key = keys.load(&name).unwrap().unwrap();
+    let late = Arc::new(Late {
+        key,
+        misses: std::sync::Mutex::new(KEY_ASKS),
+    });
+    let slow = LocalDbs::at(temp.0.join(FOLDER), late.clone());
+    let db = slow
+        .open_kept_waiting(SERVER, PERSON, std::time::Duration::ZERO)
+        .unwrap();
+    assert_eq!(db.get(Table::Snapshots, b"k"), Ok(Some(b"kept".to_vec())));
+
+    // One more miss than it asks: lost, and still there.
+    drop(db);
+    *late.misses.lock().unwrap() = KEY_ASKS + 1;
+    assert_eq!(
+        slow.open_kept_waiting(SERVER, PERSON, std::time::Duration::ZERO)
+            .unwrap_err(),
+        DbError::KeyLost
+    );
+    assert!(temp.db_file().exists());
 }
 
 #[test]
@@ -168,11 +199,34 @@ fn a_locked_keychain_never_starts_over() {
     drop(dbs.open(SERVER, PERSON).unwrap());
     let before = bytes(&temp.db_file());
     let locked = LocalDbs::at(temp.0.join(FOLDER), Arc::new(Locked));
-    assert!(matches!(
-        locked.open_or_start_over(SERVER, PERSON),
-        Err(DbError::Keychain(_))
-    ));
+    let failed = locked.open_kept(SERVER, PERSON).unwrap_err();
+    assert!(matches!(failed, DbError::Keychain(_)));
+    assert!(!failed.is_lost());
     assert_eq!(bytes(&temp.db_file()), before, "left as it was");
+}
+
+/// A keychain that answers "nothing there" `misses` times, then has the
+/// key (one that answers late).
+struct Late {
+    key: DbKey,
+    misses: std::sync::Mutex<u32>,
+}
+
+impl KeyStore for Late {
+    fn load(&self, _: &str) -> Result<Option<DbKey>, KeyError> {
+        let mut misses = self.misses.lock().unwrap();
+        if *misses > 0 {
+            *misses -= 1;
+            return Ok(None);
+        }
+        Ok(Some(self.key.clone()))
+    }
+    fn save(&self, _: &str, _: &DbKey) -> Result<(), KeyError> {
+        Ok(())
+    }
+    fn delete(&self, _: &str) -> Result<(), KeyError> {
+        Ok(())
+    }
 }
 
 /// A keychain that can't be used (locked, refused).

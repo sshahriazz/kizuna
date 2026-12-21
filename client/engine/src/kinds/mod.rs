@@ -5,17 +5,40 @@
 //! Keyed are the mutations the gateway runs once per idempotency key
 //! (`apps/kizuna/src/gateway/session.rs`, slice 6.3; `join_workspace` in
 //! `commands_discover.rs`; `archive_channel` in
-//! `commands_channel_settings.rs`). A mutation the gateway doesn't key
-//! never goes again by itself: it may have landed (C19, C21, C22: of
-//! messaging's, only `send_message` is keyed; read state's three, C23,
-//! are unkeyed too; so are media's four, C24, access's eighteen, C20:
-//! `access`, and compliance's three, C25).
+//! `commands_channel_settings.rs`).
+//!
+//! **Set-state** (owner D11, 2026-12-18; F-C21 (a)): the unkeyed
+//! mutations that only set a state, which the server, given the same one
+//! twice, answers the same and changes nothing more (checked against each
+//! handler, 2026-12-21): a reaction on or off, pinned or not, saved, read
+//! marks, notifications read by id or channel, the notification
+//! preferences, your presence, status, profile and layout, a channel's,
+//! a workspace's, a role's and a forum post's settings, joining a channel,
+//! hiding one, following a thread, renaming a group DM, Discover's hide,
+//! declining an invite, and access's grants, revokes, role order and
+//! holders, channel access, unmute, ban and unban, ending a timeout,
+//! automod, screening and agreeing to the rules; an edit (the same words
+//! make no new revision) and clearing a draft. They go again while no
+//! newer command was asked for the same state ([`target`]).
+//!
+//! **Not retried** stays every other unkeyed mutation: it may have landed
+//! and would do more the second time. Leaving a private channel (the
+//! second is refused: you can't see it any more), a draft's update (a
+//! second update row), tags with new names (made again under new ids),
+//! muting or timing out a member (the end moves later, and it is audited
+//! again), reviewing a held message (refused once reviewed), marking every
+//! notification read (it would take in ones that came meanwhile),
+//! deleting, opening DMs and threads, media's and compliance's (C19–C25,
+//! X26: the server keys them first).
 
 mod access;
+mod target;
+
+pub(crate) use target::{Target, target};
 
 use kizuna_client_core::backend::{
     AuditCommand, ChannelId, Command, ComplianceCommand, ConversationCommand, DirectoryCommand,
-    IdentityCommand, MediaCommand, MessagingCommand, ReadStateCommand,
+    IdentityCommand, MediaCommand, MessagingCommand, NotificationTarget, ReadStateCommand,
 };
 
 use crate::retry::Kind;
@@ -54,7 +77,7 @@ pub(crate) fn kind(command: &Command) -> Kind {
             IdentityCommand::UpdateProfile(_)
             | IdentityCommand::SetStatus(_)
             | IdentityCommand::UpdateLayout(_)
-            | IdentityCommand::SetPresence(_) => Kind::NotRetried,
+            | IdentityCommand::SetPresence(_) => Kind::SetState,
         },
         Command::Directory(c) => match c {
             DirectoryCommand::FetchMyWorkspaces
@@ -71,12 +94,12 @@ pub(crate) fn kind(command: &Command) -> Kind {
             | DirectoryCommand::JoinWorkspace { .. } => Kind::Keyed,
             DirectoryCommand::ReorderWorkspaces { .. } => Kind::LatestWins,
             DirectoryCommand::UpdateWorkspace(_)
-            | DirectoryCommand::TransferOwnership { .. }
+            | DirectoryCommand::DeclineInvite { .. }
+            | DirectoryCommand::SetDiscoverHidden { .. } => Kind::SetState,
+            DirectoryCommand::TransferOwnership { .. }
             | DirectoryCommand::LeaveWorkspace { .. }
             | DirectoryCommand::KickMember { .. }
-            | DirectoryCommand::InviteMembers { .. }
-            | DirectoryCommand::DeclineInvite { .. }
-            | DirectoryCommand::SetDiscoverHidden { .. } => Kind::NotRetried,
+            | DirectoryCommand::InviteMembers { .. } => Kind::NotRetried,
         },
         Command::Conversation(c) => match c {
             ConversationCommand::FetchChannels { .. }
@@ -92,16 +115,16 @@ pub(crate) fn kind(command: &Command) -> Kind {
             | ConversationCommand::ArchiveChannel { .. } => Kind::Keyed,
             ConversationCommand::UpdateChannel(_)
             | ConversationCommand::JoinChannel { .. }
-            | ConversationCommand::LeaveChannel { .. }
             | ConversationCommand::HideChannel { .. }
+            | ConversationCommand::RenameGroupDm { .. }
+            | ConversationCommand::SetThreadFollowing { .. }
+            | ConversationCommand::UpdateForumPost(_) => Kind::SetState,
+            ConversationCommand::LeaveChannel { .. }
             | ConversationCommand::OpenDm { .. }
             | ConversationCommand::AddToGroupDm { .. }
-            | ConversationCommand::RenameGroupDm { .. }
             | ConversationCommand::LeaveGroupDm { .. }
             | ConversationCommand::CreateThread { .. }
-            | ConversationCommand::SetThreadFollowing { .. }
-            | ConversationCommand::SetForumTags { .. }
-            | ConversationCommand::UpdateForumPost(_) => Kind::NotRetried,
+            | ConversationCommand::SetForumTags { .. } => Kind::NotRetried,
         },
         Command::Messaging(c) => match c {
             MessagingCommand::FetchHistory { .. }
@@ -118,15 +141,16 @@ pub(crate) fn kind(command: &Command) -> Kind {
             | MessagingCommand::SearchMessages(_) => Kind::ReadOnly,
             MessagingCommand::SendMessage { .. } => Kind::Keyed,
             MessagingCommand::SubscribeChannels { .. } => Kind::LatestWins,
-            // Every change the gateway doesn't key: never again by
-            // themselves.
             MessagingCommand::EditMessage { .. }
-            | MessagingCommand::DeleteMessage { .. }
             | MessagingCommand::AddReaction { .. }
             | MessagingCommand::RemoveReaction { .. }
             | MessagingCommand::PinMessage { .. }
             | MessagingCommand::UnpinMessage { .. }
-            | MessagingCommand::SetSaved(_)
+            | MessagingCommand::SetSaved(_) => Kind::SetState,
+            MessagingCommand::UpdateDraft(change) if change.clear => Kind::SetState,
+            // Every other change the gateway doesn't key: never again by
+            // themselves.
+            MessagingCommand::DeleteMessage { .. }
             | MessagingCommand::ScheduleMessage { .. }
             | MessagingCommand::RescheduleMessage { .. }
             | MessagingCommand::CancelScheduledMessage { .. }
@@ -138,9 +162,13 @@ pub(crate) fn kind(command: &Command) -> Kind {
             ReadStateCommand::FetchReadStates { .. }
             | ReadStateCommand::FetchNotifications(_)
             | ReadStateCommand::FetchNotificationPrefs => Kind::ReadOnly,
-            ReadStateCommand::MarkRead { .. }
-            | ReadStateCommand::SetNotificationsRead { .. }
-            | ReadStateCommand::SetNotificationPrefs(_) => Kind::NotRetried,
+            ReadStateCommand::MarkRead { .. } | ReadStateCommand::SetNotificationPrefs(_) => {
+                Kind::SetState
+            }
+            ReadStateCommand::SetNotificationsRead { target, .. } => match target {
+                NotificationTarget::All => Kind::NotRetried,
+                NotificationTarget::Ids(_) | NotificationTarget::Channel(_) => Kind::SetState,
+            },
         },
         Command::Media(c) => match c {
             MediaCommand::AuthorizeDownloads { .. } | MediaCommand::FetchChannelFiles(_) => {

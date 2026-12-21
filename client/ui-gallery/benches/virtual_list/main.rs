@@ -1,8 +1,9 @@
 //! Frame-time bench for the v2 virtual list (T3; v1's slice 1.8 bench, ported): 100,000
 //! messages, scrolled up through many pages of history (each loaded as the reader nears it),
 //! jumped back to the newest, read slowly with a trackpad, and fed new messages at the bottom.
-//! The script, the window and the rows are v1's, frame for frame, so the numbers compare with
-//! v1's floor (`floor.rs`). The list hints the history it loaded once the reader is still
+//! The script, the window and the rows' words are v1's, frame for frame, so the numbers compare
+//! with v1's floor (`floor.rs`); some rows also carry a reply quote, a code block or reactions,
+//! as live channels do (`row.rs`, G52), which v1's plain rows didn't. The list hints the history it loaded once the reader is still
 //! (`delay-list-settle`, `hints.rs`), so that frame lands where it lands in v1's script (in the
 //! arrivals) and is judged there. After the script, a resync replaces the newest page on screen
 //! (a splice), reported on its own.

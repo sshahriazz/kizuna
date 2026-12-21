@@ -47,7 +47,48 @@ impl fmt::Debug for Resume {
     }
 }
 
+/// The session to resume, handed from a connection to the next one on
+/// the same session token (the live backend's restart after its thread
+/// panicked, O6): the last welcome's token and the newest event seen.
+/// Secret: its `Debug` never shows the token.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ResumeTicket {
+    token: Vec<u8>,
+    seen: u64,
+}
+
+impl fmt::Debug for ResumeTicket {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ResumeTicket")
+            .field("seen", &self.seen)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Connection {
+    /// The session the next `Hello` would ask to resume, to hand to a new
+    /// connection on the same session token ([`Connection::resume_from`]);
+    /// `None` when there is none (signed out, or never welcomed).
+    #[must_use]
+    pub fn resume_ticket(&self) -> Option<ResumeTicket> {
+        (!self.resume.token.is_empty() && self.session_token.is_some()).then(|| ResumeTicket {
+            token: self.resume.token.clone(),
+            seen: self.resume.seen,
+        })
+    }
+
+    /// Asks to resume the session `ticket` names at the next `Hello`, as
+    /// the connection it came from would have (O6: a restart resumes, so
+    /// what was missed is replayed instead of caught up in full). Only
+    /// before this connection was welcomed, and only signed in; a server
+    /// that can't resume it starts a new session as ever.
+    pub fn resume_from(&mut self, ticket: ResumeTicket) {
+        if self.session_token.is_some() && self.resume.token.is_empty() {
+            self.resume.token = ticket.token;
+            self.resume.seen = ticket.seen;
+        }
+    }
+
     /// The `Hello` for the socket now up: who this build is, the session
     /// token, and the session to resume, if any (only signed in).
     pub(super) fn hello(&self) -> Frame {

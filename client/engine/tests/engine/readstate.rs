@@ -18,7 +18,7 @@ use kizuna_client_engine::{Intent, Notice, Outcome, ReadStateIntent, Topic};
 
 use crate::support::*;
 
-fn readstate(intent: ReadStateIntent) -> Intent {
+pub(super) fn readstate(intent: ReadStateIntent) -> Intent {
     Intent::ReadState(intent)
 }
 
@@ -26,7 +26,7 @@ fn answer(r: ReadStateReply) -> Result<Reply, BackendError> {
     Ok(Reply::ReadState(r))
 }
 
-fn state(channel: &str, read: u64, mentions: u32, last_mention: u64) -> ReadState {
+pub(super) fn state(channel: &str, read: u64, mentions: u32, last_mention: u64) -> ReadState {
     ReadState {
         channel: ch(channel),
         workspace: Some(id("team")),
@@ -98,7 +98,7 @@ fn fetched_states(states: Vec<ReadState>) -> (Engine, Script, CommandId) {
 }
 
 /// Signed in, the read states fetched: `states` (their heads not yet).
-fn loaded(states: Vec<ReadState>) -> (Engine, Script) {
+pub(super) fn loaded(states: Vec<ReadState>) -> (Engine, Script) {
     let (mut e, script, heads) = fetched_states(states);
     let none = ChannelDeltas {
         channels: Vec::new(),

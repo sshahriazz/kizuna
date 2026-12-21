@@ -54,9 +54,13 @@ impl Press {
         if let Some(toggle) = toggle {
             el = el.aria_toggled(toggle.accessible());
         }
-        if popup.is_some() {
-            el = el.aria_expanded(expanded);
-        }
+        let a11y_children = match popup {
+            Some(popup) => {
+                el = el.aria_expanded(expanded);
+                Some(with_popup(popup, a11y_children))
+            }
+            None => a11y_children,
+        };
         el = a11y_slot(el, disabled, busy, a11y_children);
         if disabled {
             return wire_disabled(el, focus, focusable_when_disabled, window);
@@ -111,6 +115,17 @@ pub(super) fn a11y_slot(
     }
     el.a11y_synthetic_children(move |b: &mut A11ySubtreeBuilder| {
         mark(b.parent_node(), disabled, busy);
+        if let Some(children) = children {
+            children(b);
+        }
+    })
+}
+
+/// The accessibility children of a control that opens `popup`: its own node says which kind
+/// (`aria-haspopup`), then the component's children, if any.
+fn with_popup(popup: super::Popup, children: Option<A11yChildren>) -> A11yChildren {
+    Box::new(move |b: &mut A11ySubtreeBuilder| {
+        popup.mark(b.parent_node());
         if let Some(children) = children {
             children(b);
         }
@@ -311,5 +326,23 @@ mod tests {
         let mut node = accesskit::Node::new(Role::Button);
         mark(&mut node, false, true);
         assert!(node.is_busy() && !node.is_disabled());
+    }
+
+    #[test]
+    fn a_control_that_opens_a_popup_says_which_kind() {
+        use gpui::accesskit::{HasPopup, Node, Role};
+
+        use super::super::Popup;
+
+        for (popup, heard) in [
+            (Popup::Menu, HasPopup::Menu),
+            (Popup::ListBox, HasPopup::Listbox),
+            (Popup::Dialog, HasPopup::Dialog),
+        ] {
+            let mut node = Node::new(Role::Button);
+            assert_eq!(node.has_popup(), None);
+            popup.mark(&mut node);
+            assert_eq!(node.has_popup(), Some(heard), "{popup:?}");
+        }
     }
 }

@@ -27,6 +27,7 @@ impl Messages {
                     Page::Older => HistoryAnchor::Before(w.first_seq()),
                     Page::Newer => HistoryAnchor::After(w.hi),
                     Page::Around(message) => HistoryAnchor::AroundId(message),
+                    Page::AroundSeq(seq) => HistoryAnchor::AroundSeq(seq),
                 };
                 Some((channel, page, anchor))
             })
@@ -39,14 +40,14 @@ impl Messages {
             return;
         };
         let at = match page {
-            Page::Latest | Page::Around(_) => 0,
+            Page::Latest | Page::Around(_) | Page::AroundSeq(_) => 0,
             Page::Older => w.first_seq(),
             Page::Newer => w.hi,
         };
         match page {
             Page::Older => w.older = Some(id),
             Page::Latest | Page::Newer => w.newer = Some(id),
-            Page::Around(_) => {
+            Page::Around(_) | Page::AroundSeq(_) => {
                 // The newest page on its way (the channel just opened) is
                 // no longer the one waited for.
                 let latest = w
@@ -75,7 +76,7 @@ impl Messages {
         let slot = match asked.page {
             Page::Older => &mut w.older,
             Page::Latest | Page::Newer => &mut w.newer,
-            Page::Around(_) => &mut w.around,
+            Page::Around(_) | Page::AroundSeq(_) => &mut w.around,
         };
         // A later request for the same side is the one waited for.
         let current = *slot == Some(id);
@@ -86,7 +87,7 @@ impl Messages {
         // jump's page): this page no longer matters, failed or not.
         let superseded = match asked.page {
             Page::Latest => !current || w.around.is_some(),
-            Page::Around(_) => !current,
+            Page::Around(_) | Page::AroundSeq(_) => !current,
             Page::Older | Page::Newer => false,
         };
         if superseded {
@@ -108,7 +109,7 @@ impl Messages {
         // A page for a window that moved on meanwhile (jumped, or dropped
         // that end) no longer fits it.
         let fits = match asked.page {
-            Page::Latest | Page::Around(_) => true,
+            Page::Latest | Page::Around(_) | Page::AroundSeq(_) => true,
             Page::Older => w.loaded && w.first_seq() == asked.at,
             Page::Newer => w.loaded && w.hi == asked.at,
         };

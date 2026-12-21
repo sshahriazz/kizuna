@@ -140,7 +140,7 @@ impl Window {
     pub(super) fn take(&mut self, page: Page, history: &History) {
         match page {
             // Around a message: the window is that page, as the newest is.
-            Page::Latest | Page::Around(_) => self.latest(history),
+            Page::Latest | Page::Around(_) | Page::AroundSeq(_) => self.latest(history),
             Page::Older => self.older(history),
             Page::Newer => self.newer(history),
         }

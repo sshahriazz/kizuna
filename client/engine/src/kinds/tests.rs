@@ -110,23 +110,23 @@ fn c19_rows(team: kizuna_client_core::backend::WorkspaceId) -> Vec<(Command, Kin
         (requests::reorder_workspaces(vec![team]), Kind::LatestWins),
         (
             requests::update_profile(ProfilePatch::default()),
-            Kind::NotRetried,
+            Kind::SetState,
         ),
         (
             requests::set_status(CustomStatus::default()),
-            Kind::NotRetried,
+            Kind::SetState,
         ),
         (
             requests::update_layout(LayoutPatch::default()),
-            Kind::NotRetried,
+            Kind::SetState,
         ),
         (
             requests::set_presence(PresenceChange::default()),
-            Kind::NotRetried,
+            Kind::SetState,
         ),
         (
             requests::update_workspace(WorkspaceChange::of(team)),
-            Kind::NotRetried,
+            Kind::SetState,
         ),
         (requests::transfer_ownership(team, ada), Kind::NotRetried),
         (requests::leave_workspace(team), Kind::NotRetried),
@@ -135,8 +135,8 @@ fn c19_rows(team: kizuna_client_core::backend::WorkspaceId) -> Vec<(Command, Kin
             Kind::NotRetried,
         ),
         (requests::invite_members(team, vec![ada]), Kind::NotRetried),
-        (requests::decline_invite("c".into()), Kind::NotRetried),
-        (requests::set_discover_hidden(team, true), Kind::NotRetried),
+        (requests::decline_invite("c".into()), Kind::SetState),
+        (requests::set_discover_hidden(team, true), Kind::SetState),
     ]
 }
 
@@ -175,11 +175,11 @@ fn c21_rows(
         (requests::archive_channel(general), Kind::Keyed),
         (
             requests::update_channel(ChannelChange::of(general)),
-            Kind::NotRetried,
+            Kind::SetState,
         ),
-        (requests::join_channel(general), Kind::NotRetried),
+        (requests::join_channel(general), Kind::SetState),
         (requests::leave_channel(general), Kind::NotRetried),
-        (requests::hide_channel(general, true), Kind::NotRetried),
+        (requests::hide_channel(general, true), Kind::SetState),
         (requests::open_dm(vec![ada]), Kind::NotRetried),
         (
             requests::add_to_group_dm(general, vec![ada]),
@@ -187,13 +187,13 @@ fn c21_rows(
         ),
         (
             requests::rename_group_dm(general, String::new()),
-            Kind::NotRetried,
+            Kind::SetState,
         ),
         (requests::leave_group_dm(general), Kind::NotRetried),
         (requests::create_thread(general, root), Kind::NotRetried),
         (
             requests::set_thread_following(general, false),
-            Kind::NotRetried,
+            Kind::SetState,
         ),
         (
             requests::set_forum_tags(general, Vec::new()),
@@ -201,7 +201,7 @@ fn c21_rows(
         ),
         (
             requests::update_forum_post(ForumPostChange::of(general)),
-            Kind::NotRetried,
+            Kind::SetState,
         ),
     ]
 }
@@ -269,20 +269,20 @@ fn c22_rows(
         (requests::search_messages(search), Kind::ReadOnly),
         (
             requests::edit_message(general, m, "hi".into(), None),
-            Kind::NotRetried,
+            Kind::SetState,
         ),
         (requests::delete_message(general, m), Kind::NotRetried),
         (
             requests::react(general, m, "👍".into(), true),
-            Kind::NotRetried,
+            Kind::SetState,
         ),
         (
             requests::react(general, m, "👍".into(), false),
-            Kind::NotRetried,
+            Kind::SetState,
         ),
-        (requests::pin(general, m, true), Kind::NotRetried),
-        (requests::pin(general, m, false), Kind::NotRetried),
-        (requests::set_saved(saved), Kind::NotRetried),
+        (requests::pin(general, m, true), Kind::SetState),
+        (requests::pin(general, m, false), Kind::SetState),
+        (requests::set_saved(saved), Kind::SetState),
         (
             requests::schedule(general, "hi".into(), 1),
             Kind::NotRetried,
@@ -294,12 +294,21 @@ fn c22_rows(
             Kind::NotRetried,
         ),
         (requests::start_typing(general), Kind::NotRetried),
-        (requests::update_draft(draft), Kind::NotRetried),
+        (requests::update_draft(draft.clone()), Kind::NotRetried),
+        (
+            requests::update_draft(DraftChange {
+                update: Vec::new(),
+                clear: true,
+                ..draft
+            }),
+            Kind::SetState,
+        ),
     ]
 }
 
-/// Read state's (C23): queries read only; the rest not again by
-/// themselves (the gateway doesn't key them).
+/// Read state's (C23): queries read only; marks, preferences and
+/// notifications read by id or channel set a state (owner D11); every
+/// notification read at once would take in ones that came meanwhile.
 fn c23_rows(general: ChannelId) -> Vec<(Command, Kind)> {
     use crate::requests::readstate as r;
     use kizuna_client_core::backend::{
@@ -317,7 +326,7 @@ fn c23_rows(general: ChannelId) -> Vec<(Command, Kind)> {
                 channel: general,
                 seq: 1,
             }]),
-            Kind::NotRetried,
+            Kind::SetState,
         ),
         (
             r::set_notifications_read(NotificationTarget::All, true),
@@ -325,7 +334,49 @@ fn c23_rows(general: ChannelId) -> Vec<(Command, Kind)> {
         ),
         (
             r::set_notification_prefs(NotificationPrefs::default()),
-            Kind::NotRetried,
+            Kind::SetState,
+        ),
+        (
+            r::set_notifications_read(NotificationTarget::Channel(general), true),
+            Kind::SetState,
         ),
     ]
+}
+
+/// A set-state command names the state it sets, and opposite commands
+/// name the same one, so the newer supersedes the older (`retrying`).
+#[test]
+fn opposite_commands_name_the_same_state() {
+    let (general, m) = (
+        kizuna_client_core::backend::Id::from_u128(2),
+        kizuna_client_core::backend::Id::from_u128(3),
+    );
+    let pairs = [
+        (
+            requests::react(general, m, "👍".into(), true),
+            requests::react(general, m, "👍".into(), false),
+        ),
+        (
+            requests::pin(general, m, true),
+            requests::pin(general, m, false),
+        ),
+        (
+            requests::join_channel(general),
+            requests::leave_channel(general),
+        ),
+    ];
+    for (on, off) in pairs {
+        assert!(target(&on).is_some(), "{on:?}");
+        assert_eq!(target(&on), target(&off), "{on:?}");
+    }
+    assert_ne!(
+        target(&requests::react(general, m, "👍".into(), true)),
+        target(&requests::react(general, m, "🎉".into(), true)),
+        "each emoji its own"
+    );
+    assert_eq!(
+        target(&crate::requests::readstate::mark_read(Vec::new())),
+        None,
+        "read marks only move forward"
+    );
 }

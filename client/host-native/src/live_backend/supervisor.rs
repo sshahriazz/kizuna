@@ -4,24 +4,28 @@
 //! The thread's entry point runs each driver under `catch_unwind`. After
 //! a panic the old runtime goes, its socket with it (no goodbye), and:
 //!
-//! - **The log says so**, at error level: that it panicked and what comes
-//!   next. The panic's message only when it is a literal in the code; a
+//! - **The log says so**, at error level, through the `log` facade (the
+//!   app's logger; the app's panic hook logs the panic itself the same
+//!   way): that it panicked and what comes next. The panic's message only when it is a literal in the code; a
 //!   formatted one could carry what it formatted (a token, an address
 //!   with one), so it is left out.
 //! - **A restart, after a wait:** full jitter up to the reconnect
 //!   backoff's ceiling ([`backoff_ceiling`]) for the panics so far, shown
 //!   as `Reconnecting { attempt, retry_at }`, then `Connecting`, a fresh
 //!   runtime and a new `Connection` on what is [`Kept`]: the session the
-//!   app last set, the same idempotency keys' prefix, and the commands not
-//!   answered yet, which go again with the keys they had (the outbox after
-//!   a drop). What the app sent meanwhile waits in the channel. The
-//!   welcome is a new session (the old connection's resume token went
-//!   with it), so a signed-in engine catches up in full.
+//!   app last set, the same idempotency keys' prefix, the session to
+//!   resume (the last welcome's token and the newest event seen, handed
+//!   over: owner D13, so the restart resumes and what was missed is
+//!   replayed, as after a blip), and the commands not answered yet, which
+//!   go again with the keys they had (the outbox after a drop). What the
+//!   app sent meanwhile waits in the channel. A server that can no longer
+//!   resume it starts a new session, and a signed-in engine catches up in
+//!   full.
 //! - **Bounded:** the [`PANIC_LIMIT`]th panic within [`PANIC_WINDOW`]
-//!   stops the restarts: the app hears `Status::Offline` (a stable state
-//!   with its banner and "Reconnect now"), commands wait as they do
-//!   offline, and only Retry ([`Backend::retry_now`]) starts again, the
-//!   count starting over.
+//!   stops the restarts: the app hears `Status::Failed` ("Can't connect",
+//!   a stable state with its banner and Retry: owner D13), commands wait
+//!   as they do offline, and only Retry ([`Backend::retry_now`]) starts
+//!   again, the count starting over.
 //!
 //! The release profiles keep `panic = "unwind"` (the workspace's
 //! `Cargo.toml`), which this relies on.
@@ -34,7 +38,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::{Duration, Instant};
 
 use kizuna_client_core::backend::{Command, CommandId, Event, IdempotencyKey, Refusal, Status};
-use kizuna_client_protocol::connection::{MAX_UNANSWERED, backoff_ceiling};
+use kizuna_client_protocol::connection::{MAX_UNANSWERED, ResumeTicket, backoff_ceiling};
 use kizuna_client_protocol::wire::ClientInfo;
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc;
@@ -79,6 +83,9 @@ pub(super) struct Kept {
     /// connection holds its own), so a new one can send them after a
     /// panic. At most `MAX_UNANSWERED`, as the connection holds.
     pub(super) unanswered: BTreeMap<CommandId, Command>,
+    /// The session the connection would resume next (a copy, kept as it
+    /// changes), handed to the next connection after a panic. Secret.
+    pub(super) resume: Option<ResumeTicket>,
 }
 
 impl Kept {
@@ -159,7 +166,7 @@ impl Supervisor {
                     return Some(runtime);
                 }
                 Err(e) => {
-                    eprintln!("kizuna: error: {e}");
+                    log::error!("{e}");
                     self.stopped()?;
                 }
             }
@@ -179,11 +186,12 @@ impl Supervisor {
         self.panics.len()
     }
 
-    /// Restarts stopped: the app hears `Offline` and its commands wait
-    /// (`Queued`, as offline, the kept ones too) until Retry, which
-    /// starts again with the count at zero. `None`: the app is gone.
+    /// Restarts stopped: the app hears `Failed` ("Can't connect") and its
+    /// commands wait (`Queued`, as offline, the kept ones too) until
+    /// Retry, which starts again with the count at zero. `None`: the app
+    /// is gone.
     fn stopped(&mut self) -> Option<()> {
-        self.kept.emit(Event::Status(Status::Offline));
+        self.kept.emit(Event::Status(Status::Failed));
         for id in self.kept.unanswered.keys() {
             self.kept.emit(Event::Queued(*id));
         }
@@ -235,6 +243,8 @@ impl Supervisor {
             for id in std::mem::take(&mut kept.unanswered).into_keys() {
                 kept.emit(Event::Reply(id, Err(Refusal::NotConnected.into())));
             }
+            // Another person's (or nobody's) session is never resumed.
+            kept.resume = None;
         }
         kept.session = token;
     }
@@ -267,5 +277,5 @@ fn log_panic(payload: &(dyn Any + Send), then: &str) {
     let what = payload
         .downcast_ref::<&'static str>()
         .map_or_else(String::new, |message| format!(" ({message})"));
-    eprintln!("kizuna: error: the connection's thread panicked{what}; {then}");
+    log::error!("the connection's thread panicked{what}; {then}");
 }

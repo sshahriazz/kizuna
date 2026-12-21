@@ -1,7 +1,7 @@
 //! A panic on the socket thread (O6) over a real socket: the thread
 //! restarts with a new connection that delivers what is sent after;
 //! commands on their way or sent meanwhile go once, with their keys;
-//! rapid panics stop at the bound (`Offline`) until Retry.
+//! rapid panics stop at the bound (`Failed`: "Can't connect") until Retry; a restart resumes the session.
 
 use std::time::Duration;
 
@@ -186,7 +186,7 @@ async fn rapid_panics_stop_at_the_bound_until_retry() {
     for _ in 0..PANIC_LIMIT {
         backend.panic_thread();
     }
-    let seen = until(&mut backend, |e| status(e, Status::Offline)).await;
+    let seen = until(&mut backend, |e| status(e, Status::Failed)).await;
     let waits: Vec<u32> = seen
         .iter()
         .filter_map(|e| match e {
@@ -206,7 +206,7 @@ async fn rapid_panics_stop_at_the_bound_until_retry() {
         !quiet.iter().any(|e| matches!(e, Event::Status(_))),
         "stays stopped: {quiet:?}"
     );
-    assert_eq!(backend.status(), Status::Offline);
+    assert_eq!(backend.status(), Status::Failed);
 
     // Retry starts again, and the waiting command goes.
     backend.retry_now(at_now());

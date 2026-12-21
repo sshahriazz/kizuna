@@ -216,7 +216,7 @@ const SCREEN_FRAME: [Pair; 9] = [
 /// The connection banner: its warning fill, message and icon, its rule on that fill;
 /// "Reconnect now" (Small soft, on tone) and its ring; the content under it; the frames; the
 /// captions.
-const CONNECTION_BANNER: [Pair; 9] = [
+const CONNECTION_BANNER: [Pair; 15] = [
     text("text-muted", PAGE),
     text("text-primary", "warning-bg"),
     ui("warning-text", "warning-bg"),
@@ -224,6 +224,13 @@ const CONNECTION_BANNER: [Pair; 9] = [
     text("text-primary", "bg-control@warning-bg"),
     text("text-primary", "bg-pressed@warning-bg"),
     ui("focus-ring", "warning-bg"),
+    // "Can't connect" (owner D13): the danger colours, with Retry.
+    text("text-primary", "danger-bg"),
+    ui("danger-text", "danger-bg"),
+    decor("danger-border", "danger-bg"),
+    text("text-primary", "bg-control@danger-bg"),
+    text("text-primary", "bg-pressed@danger-bg"),
+    ui("focus-ring", "danger-bg"),
     text("text-secondary", PAGE),
     decor("border-subtle", PAGE),
 ];

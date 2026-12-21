@@ -267,13 +267,36 @@ impl Engine {
         self.kept.store.as_ref().map(|_| self.kept.owner)
     }
 
-    /// Applies `batch` to the store held, if one is (O5's snapshots); one
-    /// that fails is let go as the outbox's own writes do.
-    pub(crate) fn apply_local(&mut self, batch: &Batch) {
+    /// Applies the batch `make` builds to the store held, if one is (O5's
+    /// snapshots), where the store builds it ([`LocalStore::apply_made`]);
+    /// what couldn't be kept is said, and a store that fails is let go as
+    /// the outbox's own writes do.
+    pub(crate) fn apply_local_made(&mut self, make: crate::local_store::MakeBatch) {
         let Some(store) = self.kept.store.as_mut() else {
             return;
         };
-        if let Err(e) = store.apply(batch)
+        match store.apply_made(make) {
+            Ok(warnings) => {
+                for why in warnings {
+                    self.effects
+                        .push(Effect::Warn(format!("the snapshots kept: {why}")));
+                }
+            }
+            Err(e) => {
+                if let Some(store) = self.kept.store.take() {
+                    self.store_failed(store, &e);
+                }
+            }
+        }
+    }
+
+    /// Waits until everything given to the store held is written (the app
+    /// quits; the computer sleeps); one that fails is let go.
+    pub(crate) fn flush_local(&mut self) {
+        let Some(store) = self.kept.store.as_mut() else {
+            return;
+        };
+        if let Err(e) = store.flush()
             && let Some(store) = self.kept.store.take()
         {
             self.store_failed(store, &e);

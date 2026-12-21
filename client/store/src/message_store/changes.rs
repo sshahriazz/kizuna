@@ -130,6 +130,19 @@ impl Messages {
         else {
             return;
         };
+        self.slow_mode_in(channel, result, now);
+    }
+
+    /// Slow mode in `channel` from the answer to one of your sends to it,
+    /// as [`Messages::slow_mode`]: for a send that landed by its own
+    /// message before its answer came (O7), so the outbox no longer holds
+    /// it, the answer still starts the countdown.
+    pub fn slow_mode_in(
+        &mut self,
+        channel: ChannelId,
+        result: &Result<Reply, BackendError>,
+        now: Moment,
+    ) {
         let wait = match result {
             Ok(Reply::Messaging(MessagingReply::MessageSent {
                 next_post_at_ms,

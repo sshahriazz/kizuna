@@ -2,3 +2,5 @@ Group "Connection banner"
   Status "You're offline. Messages will send when you're back."
     Button "Reconnect now" · focusable
   Status "Reconnecting…"
+  Alert "Can't connect to the server. Messages will send once it's back."
+    Button "Retry" · focusable

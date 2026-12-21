@@ -9,8 +9,8 @@
 //! of the two runs recorded.
 //!
 //! The numbers are each frame's work on the UI thread (input, layout, text shaping, paint), in
-//! ms. v1's typing and history phases have no v2 counterpart yet (no composer, no message list
-//! in the shell): they join when those screens land (F-T5).
+//! ms. Every v1 phase has its v2 counterpart now (G52: typing into the composer, and 100,000
+//! messages scrolled up).
 
 /// One v1 phase's frame work, in ms.
 #[derive(Debug, Clone, Copy)]
@@ -22,13 +22,28 @@ pub struct Floor {
     pub max: f64,
 }
 
-/// v1's typing (0.3.15): one region (the composer) redrawn, every other view cached. The floor
-/// for v2's cached frame, a connection update that redraws the status bar alone.
+/// v1's typing (0.3.15): one region (the composer) redrawn, every other view cached.
 pub const TYPING: Floor = Floor {
     name: "v1's typing, GPUI 0.3.15",
     median: 0.70,
     p99: 1.13,
     max: 3.10,
+};
+
+/// v2's cached frame, a connection update that redraws the status bar alone. v1 had no such
+/// phase: its floor is v1's nearest, typing's (one region redrawn), until the owner's Mac
+/// records one of v2's own.
+pub const CONNECTION: Floor = Floor {
+    name: "v1's typing (nearest cached frame), GPUI 0.3.15",
+    ..TYPING
+};
+
+/// v1's 100,000 messages scrolled up by the wheel, pages loading (0.3.16, the stricter run).
+pub const HISTORY: Floor = Floor {
+    name: "v1's history, GPUI 0.3.16",
+    median: 1.36,
+    p99: 1.94,
+    max: 2.34,
 };
 
 /// v1's pointer moving over the sidebar and the messages (0.3.15).

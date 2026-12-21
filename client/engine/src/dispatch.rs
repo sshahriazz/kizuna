@@ -17,6 +17,13 @@ impl Engine {
             Intent::JumpToMessage { channel, message } => {
                 done(self.messages.want_around(channel, message))
             }
+            Intent::JumpToFirstUnread { channel } => {
+                let first = self
+                    .read_states()
+                    .new_messages_marker(channel)
+                    .map(|read| read.saturating_add(1));
+                done(first.is_some_and(|seq| self.messages.want_around_seq(channel, seq)))
+            }
             Intent::StopJumping { channel } => done(self.messages.stop_around(channel)),
             Intent::SendMessage {
                 workspace,

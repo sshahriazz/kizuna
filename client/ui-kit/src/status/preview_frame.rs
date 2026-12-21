@@ -107,11 +107,12 @@ impl Component for ConnectionBanner {
     const SCOPE: Scope = Scope::Shell;
     const STATUS: Status = Status::Draft;
     const DESCRIPTION: &'static str = "The banner under the title bar while the connection is \
-        lost (docs/04 §9.5): offline with \"Reconnect now\", then reconnecting. It grows in \
-        and shrinks out, pushing the content below it, and is read out politely.";
+        lost (docs/04 §9.5): offline with \"Reconnect now\", then reconnecting; can't connect \
+        with \"Retry\" once it stopped trying. It grows in and shrinks out, pushing the content \
+        below it, and is read out politely.";
 
     fn preview(window: &mut Window, cx: &mut App) -> AnyElement {
-        let mut focus = stops("status-connection-preview", 1, window, cx);
+        let mut focus = stops("status-connection-preview", 2, window, cx);
         let reconnect = next(&mut focus, cx);
         let theme = Arc::clone(cx.theme());
         let t = &theme;
@@ -119,6 +120,10 @@ impl Component for ConnectionBanner {
             .focusable(&reconnect)
             .on_reconnect(|_, _, _| {});
         let reconnecting = connection_banner("connection-reconnecting", Connection::Reconnecting);
+        let retry = next(&mut focus, cx);
+        let cant = connection_banner("connection-cant-connect", Connection::CantConnect)
+            .focusable(&retry)
+            .on_reconnect(|_, _, _| {});
         let pane = |banner: ConnectionBanner| {
             framed(
                 div()
@@ -138,6 +143,7 @@ impl Component for ConnectionBanner {
             .gap(t.space.s4)
             .child(row("Offline", [pane(offline)], t))
             .child(row("Reconnecting", [pane(reconnecting)], t))
+            .child(row("Can't connect", [pane(cant)], t))
             .into_any_element()
     }
 }

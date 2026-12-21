@@ -31,10 +31,13 @@ pub(super) struct Launching {
     _events: Subscription,
 }
 
-/// The connection is up, or there is no network (the app opens on what this device saved, and
-/// says it is offline).
+/// The connection is up, or there is no network or it can't connect (the app opens on what
+/// this device saved, and says so).
 const fn settled(status: Status) -> bool {
-    matches!(status, Status::Connected { .. } | Status::Offline)
+    matches!(
+        status,
+        Status::Connected { .. } | Status::Offline | Status::Failed
+    )
 }
 
 impl AppView {

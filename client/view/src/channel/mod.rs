@@ -277,8 +277,8 @@ fn frame(
     let note = match failed {
         // The top row says it, with its Try again; a jump that failed is
         // the screen's to say (S15), the rows staying as they were.
-        Some((Page::Older | Page::Around(_), _)) | None if !empty => None,
-        Some((Page::Older | Page::Around(_), _)) | None => {
+        Some((Page::Older | Page::Around(_) | Page::AroundSeq(_), _)) | None if !empty => None,
+        Some((Page::Older | Page::Around(_) | Page::AroundSeq(_), _)) | None => {
             Some(note(words::EMPTY, None, Tone::Neutral, None))
         }
         Some((page, why)) => {
