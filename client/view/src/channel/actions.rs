@@ -90,9 +90,12 @@ pub struct MessageActions {
     pub reply: bool,
     pub thread: ThreadOffer,
     pub react: AddReaction,
-    /// Yours: Edit is offered (the composer may still find words it can't keep).
+    /// Yours, where you may post (the server's edit needs post): Edit is enabled (the composer
+    /// may still find words it can't keep). Otherwise it shows disabled, saying why
+    /// ([`MessageActions::edit_refusal`]).
     pub edit: bool,
-    /// Yours, or you manage messages here.
+    /// Yours, or anyone's where you're known to manage messages: Delete is enabled. Otherwise
+    /// it shows disabled, saying [`CANT_DELETE`].
     pub delete: bool,
     pub pinned: bool,
     /// You may pin or unpin here.
@@ -103,6 +106,19 @@ pub struct MessageActions {
 }
 
 impl MessageActions {
+    /// Why Edit is disabled, if it is: someone else's ([`NOT_YOURS`]), or yours where you can't
+    /// post ([`CANT_POST`]).
+    #[must_use]
+    pub const fn edit_refusal(&self) -> Option<&'static str> {
+        if self.edit {
+            None
+        } else if self.yours {
+            Some(CANT_POST)
+        } else {
+            Some(NOT_YOURS)
+        }
+    }
+
     /// Pin it, or unpin it if it is pinned.
     #[must_use]
     pub fn pin_intent(&self) -> Intent {
@@ -175,6 +191,12 @@ pub fn unknown_people(engine: &Engine, reactors: &[PersonId]) -> Option<Intent> 
     }))
 }
 
+/// Whether you may post in `args`' channel (offered where it isn't known: the server decides).
+#[must_use]
+pub fn may_post(engine: &Engine, args: &ChannelArgs) -> bool {
+    allowed(engine, args, POST)
+}
+
 /// Whether you manage messages in `args`' channel, known for sure: deleting someone else's
 /// message is never offered on a guess (a DM has no one who manages it).
 fn manages(engine: &Engine, args: &ChannelArgs) -> bool {
@@ -217,7 +239,7 @@ pub fn message_actions(
     let Content::Form(form) = &row.content else {
         return None;
     };
-    let reply = allowed(engine, args, POST);
+    let reply = may_post(engine, args);
     let thread = if in_thread {
         ThreadOffer::None
     } else {
@@ -239,7 +261,7 @@ pub fn message_actions(
         reply,
         thread,
         react: row.react.clone(),
-        edit: yours,
+        edit: yours && reply,
         delete: yours || manages(engine, args),
         pinned: row.pinned,
         pin: allowed(engine, args, PIN_PERMISSION),

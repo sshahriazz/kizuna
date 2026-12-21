@@ -59,6 +59,9 @@ impl ChannelScreen {
 
     /// The key of `message`'s row among the loaded ones (yours keeps the key it was sent with).
     pub(crate) fn key_of(&self, message: MessageId) -> RowKey {
+        if let Some(root) = self.root_of(message) {
+            return root.key;
+        }
         let view = self.view.borrow();
         view.model()
             .rows
@@ -115,14 +118,53 @@ impl ChannelScreen {
         cx.notify();
     }
 
-    /// Row `key` stays hovered while the pointer is on its toolbar (`over`).
-    fn hold(&self, key: RowKey, over: bool, cx: &mut Context<Self>) {
-        let position = over
-            .then(|| self.view.borrow().model().position(key))
-            .flatten()
-            .map(|at| self.frame.before.get() + at);
+    /// Row `key` stays hovered while the pointer is on its toolbar (`over`); leaving it lets go
+    /// (only this row's hold).
+    fn hold(&mut self, key: RowKey, over: bool, cx: &mut Context<Self>) {
+        if self.hold_root(key, over, cx) {
+            return;
+        }
+        if over {
+            let Some(at) = self.view.borrow().model().position(key) else {
+                return;
+            };
+            let position = self.frame.before.get() + at;
+            self.held = Some(key);
+            self.list
+                .update(cx, |list, cx| list.hold_hover(hold_key(key), position, cx));
+        } else {
+            self.release(key, cx);
+        }
+    }
+
+    /// Lets go of row `key`'s hold, if it has it.
+    pub(crate) fn release(&mut self, key: RowKey, cx: &mut Context<Self>) {
+        if self.held == Some(key) {
+            self.held = None;
+        }
         self.list
-            .update(cx, |list, cx| list.hold_hover(position, cx));
+            .update(cx, |list, cx| list.release_hover(hold_key(key), cx));
+    }
+
+    /// After a refresh: the held row gone, or left without actions (deleted, now a tombstone),
+    /// lets go (its toolbar has gone from under the pointer, and nothing would say so).
+    pub(crate) fn check_hold(&mut self, cx: &mut Context<Self>) {
+        let Some(key) = self.held else {
+            return;
+        };
+        let keeps = {
+            let view = self.view.borrow();
+            let model = view.model();
+            model.position(key).is_some_and(|at| {
+                matches!(
+                    model.rows.as_slice().get(at),
+                    Some(ChannelRow::Message(m)) if m.actions && m.id.is_some()
+                )
+            })
+        };
+        if !keeps {
+            self.release(key, cx);
+        }
     }
 
     /// Brings the row known by `key` into view as the keyboard's place, if it is loaded.
@@ -148,4 +190,12 @@ impl ChannelScreen {
             .unwrap_or(Retry::Latest);
         self.intent(retry.intent(self.channel), cx);
     }
+}
+
+/// The list's key for a row's hold.
+fn hold_key(key: RowKey) -> u64 {
+    use std::hash::{Hash as _, Hasher as _};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    key.hash(&mut hasher);
+    hasher.finish()
 }

@@ -11,7 +11,7 @@ use gpui::{
     ParentElement as _, Render, SharedString, StyleRefinement, Styled as _, Subscription, Task,
     Window, canvas, div,
 };
-use kizuna_client_view::channel::{ChannelArgs, ListState, words};
+use kizuna_client_view::channel::{ChannelArgs, ListState, RowKey, words};
 use kizuna_client_view::{ChannelView, Window as ListWindow};
 use kizuna_session::{
     ChannelId, CommandId, Intent, MessageId, Observed, PersonId, ReadStateIntent, Session,
@@ -94,6 +94,8 @@ pub struct ChannelScreen {
     pub(crate) starting: Option<(CommandId, MessageId)>,
     /// Where the last message menu opened (a profile opened from it opens there).
     pub(crate) acted_at: gpui::Point<gpui::Pixels>,
+    /// The row whose toolbar the pointer is on (held hovered by the list).
+    pub(crate) held: Option<RowKey>,
     /// What the list's rows share with the screen as they draw (`frame`).
     pub(crate) frame: Rc<Frame>,
     /// Where the "New messages" divider is among the loaded rows.
@@ -262,6 +264,7 @@ impl ChannelScreen {
             asked_reactors: HashMap::new(),
             starting: None,
             acted_at: gpui::Point::default(),
+            held: None,
             root,
             picking: None,
             frame,
@@ -438,6 +441,7 @@ impl Render for ChannelScreen {
         };
         let overlay = self.slot.render();
         let (menu, dialog) = (self.menu.render(), self.dialog.render());
+        self.menu_closed(cx);
         let said = self.announcer.region();
         div()
             .id("channel-screen")

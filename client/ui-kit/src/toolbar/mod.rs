@@ -13,16 +13,22 @@
 //!   keyboard uses the message's own shortcuts (+ react, R reply, T thread, E edit, Enter for
 //!   the actions menu), which each tool names ([`IconButton::shortcut`]). It appears at once
 //!   when its row is hovered or is the keyboard's place, and goes at once (§7.3 row 39): the
-//!   row decides when it is drawn, and places it over the plate's top edge.
+//!   row decides when it is drawn, and places it with [`over_row`].
+//!
+//! Every toolbar is drawn over what is under it, so it blocks the pointer from that (nothing
+//! under it takes the hover or a click) and lets the wheel through, so the list under a hover
+//! toolbar still scrolls.
 
 mod action_bar;
 mod preview;
 
+use std::rc::Rc;
 use std::sync::Arc;
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
+    App, Div, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
+    Role, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 
 pub use action_bar::{ActionBar, action_bar};
@@ -32,6 +38,9 @@ use crate::button::{IconButton, IconButtonSize};
 use crate::focus::{Axis, keyed, keyed_keys};
 use crate::theme::Elevation;
 
+/// What a toolbar's hover tells ([`Toolbar::on_hover`]).
+type OnHover = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
+
 /// A toolbar of icon buttons. Build it with [`toolbar`]; add tools with [`Toolbar::tool`].
 #[derive(IntoElement)]
 pub struct Toolbar {
@@ -39,6 +48,7 @@ pub struct Toolbar {
     label: SharedString,
     hover: bool,
     tools: Vec<IconButton>,
+    hovered: Option<OnHover>,
 }
 
 /// A floating toolbar named `label` for screen readers ("Format", "Message actions"), with
@@ -50,6 +60,7 @@ pub fn toolbar(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Tool
         label: label.into(),
         hover: false,
         tools: Vec::new(),
+        hovered: None,
     }
 }
 
@@ -62,6 +73,15 @@ impl Toolbar {
         self
     }
 
+    /// Told when the pointer comes onto the toolbar (`true`) or leaves it. The toolbar blocks
+    /// the pointer from what is under it, its own place included, so this is where its hover
+    /// is known (a message's hover toolbar keeps its row hovered meanwhile).
+    #[must_use]
+    pub fn on_hover(mut self, hovered: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
+        self.hovered = Some(Rc::new(hovered));
+        self
+    }
+
     /// Adds `tool`, drawn at `size-tool` with its icon `text-muted`. Its own Tab stop is
     /// replaced by the toolbar's.
     #[must_use]
@@ -70,6 +90,17 @@ impl Toolbar {
             .push(tool.box_size(IconButtonSize::Tool).muted(true));
         self
     }
+}
+
+/// A hover toolbar's place over its row (docs/04 §9.1, v1): its top `space-3` above the
+/// plate's top edge, its right edge `space-4` in from the plate's. The toolbar blocks the
+/// pointer from the row above it (the wheel still scrolls the list); know its hover with
+/// [`Toolbar::on_hover`] (this place is under the toolbar, so it never is). Give the row
+/// `relative()`.
+#[must_use]
+pub fn over_row(id: impl Into<ElementId>, bar: Toolbar, cx: &App) -> Stateful<Div> {
+    let s = &cx.theme().space;
+    div().id(id).absolute().top(-s.s3).right(s.s4).child(bar)
 }
 
 impl RenderOnce for Toolbar {
@@ -89,7 +120,11 @@ impl RenderOnce for Toolbar {
             .border(theme.line.strong)
             .border_color(c.border_strong)
             .rounded(theme.radius.lg)
-            .shadow(theme.elevation(Elevation::Lifted).to_vec());
+            .shadow(theme.elevation(Elevation::Lifted).to_vec())
+            .block_mouse_except_scroll()
+            .when_some(self.hovered, |el, hovered| {
+                el.on_hover(move |over, window, cx| hovered(over, window, cx))
+            });
         if self.hover {
             return el.children(self.tools);
         }

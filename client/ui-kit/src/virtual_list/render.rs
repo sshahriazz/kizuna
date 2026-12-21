@@ -202,7 +202,7 @@ impl VirtualList {
             total: self.total,
             len: self.state.item_count(),
             active: self.active,
-            hovered: self.held.or(self.hovered),
+            hovered: self.held_position().or(self.hovered),
             ringed,
             lit,
             wants_older: self.first > 0 && !self.waiting,
@@ -255,6 +255,8 @@ impl Render for VirtualList {
             self.active = self.newest_on_screen();
         }
         let away = self.is_away();
+        // A held row that moved or wasn't drawn is no longer under the part holding it.
+        self.check_held();
         self.drawn.borrow_mut().clear();
 
         let rows = self.rows(ringed, lit, cx);

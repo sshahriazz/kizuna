@@ -353,6 +353,9 @@ pub struct MessageRow {
     /// Adding a reaction here, with or without reactions yet: the hover
     /// toolbar's `add-reaction`, the More menu's and + (§8.8.5).
     pub react: AddReaction,
+    /// You may post here: the hover toolbar's Reply, Reply in thread and Edit are offered
+    /// (otherwise disabled, saying why).
+    pub post: bool,
     /// It pings you (a mention of you, @here, @channel, a role of yours,
     /// a reply to you): `mention-bg` and the bar.
     pub mentions_you: bool,

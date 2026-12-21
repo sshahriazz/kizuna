@@ -48,6 +48,7 @@ mod edit;
 mod ends;
 mod fades;
 mod hints;
+mod hold;
 mod keys;
 mod latest;
 mod preview;
@@ -68,6 +69,7 @@ use drawn::Frame;
 use fades::Fades;
 pub use fades::arrival_window;
 use hints::Hints;
+pub use row::lone_plate;
 
 /// Within this many rows of the oldest (or newest) loaded one, ask for more.
 pub const LOAD_AHEAD: usize = 40;
@@ -200,7 +202,7 @@ pub struct VirtualList {
     hovered: Option<usize>,
     /// The row a part of it drawn outside its plate holds as hovered while the pointer is on
     /// that part ([`VirtualList::hold_hover`]).
-    held: Option<usize>,
+    held: Option<hold::Held>,
     /// Rows that arrived while the reader was scrolled up.
     unseen: usize,
     /// `NeedOlder` went out and nothing has been prepended since.
@@ -318,15 +320,6 @@ impl VirtualList {
     #[must_use]
     pub fn active(&self) -> Option<usize> {
         self.active.map(|ix| self.first + ix)
-    }
-
-    /// Row `position` stays hovered while the pointer is on a part of it drawn outside its
-    /// plate (a message's hover toolbar over the row above); `None`: the part was left.
-    pub fn hold_hover(&mut self, position: Option<usize>, cx: &mut Context<Self>) {
-        if self.held != position {
-            self.held = position;
-            cx.notify();
-        }
     }
 
     /// Rows that arrived while scrolled up (the pill's count).

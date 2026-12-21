@@ -37,6 +37,8 @@ pub struct Frame {
 impl ChannelScreen {
     /// The list drew a frame.
     pub(crate) fn after_frame(&mut self, cx: &mut Context<Self>) {
+        // → asked for a row's reactions bar that didn't draw this frame: it no longer waits.
+        self.tips.borrow_mut().entering = None;
         self.recentre(cx);
         self.top_pill(cx);
     }

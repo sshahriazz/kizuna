@@ -2,7 +2,8 @@
 //! opens its actions (as Shift+F10 and the Menu key do), R replies, T replies in its thread, E
 //! edits yours, + reacts (at 20 different reactions it says the limit instead), → moves into its
 //! reactions bar, P pins or unpins, Delete (or Backspace) deletes it after asking; Esc goes back
-//! to the composer. Each works only while the list itself has focus: a control inside a row
+//! to the composer where you may post (else it goes on, as in v1). Each works only while the
+//! list itself (or the thread's root, `root`) has focus: a control inside a row
 //! (a reaction chip, a link) keeps its own Enter and Space.
 //!
 //! The hover toolbar's tools name these shortcuts by id ([`REACT`], [`REPLY`], [`THREAD`],
@@ -12,6 +13,7 @@ use gpui::{
     App, Context, Div, Focusable as _, InteractiveElement as _, Pixels, Point, Window, actions,
     point,
 };
+use kizuna_client_view::channel::actions::may_post;
 use kizuna_client_view::channel::{AddReaction, ChannelRow, SendState};
 use kizuna_session::MessageId;
 use kizuna_ui_kit::prelude::ActiveTheme as _;
@@ -93,7 +95,7 @@ pub fn init(cx: &mut App) {
     shortcuts::apply(cx);
 }
 
-/// The keyboard's message in the list: its id (none for yours on its way), the row's key and
+/// The keyboard's message in the list (or the thread's root): its id (none for yours on its way), the row's key and
 /// where it was drawn.
 pub(crate) struct Focused {
     pub message: Option<MessageId>,
@@ -154,21 +156,29 @@ impl ChannelScreen {
                 });
             }))
             .on_action(cx.listener(|s, _: &IntoReactions, window, cx| {
-                if !s.list_focused(window, cx) || !s.enter_reactions(window, cx) {
+                if !s.enter_reactions(window, cx) {
                     cx.propagate();
                 }
             }))
             .on_action(cx.listener(|s, _: &Dismiss, window, cx| {
                 let list = s.list.focus_handle(cx);
-                if list.is_focused(window) {
+                if (list.is_focused(window) || s.root_focused(window)) && s.may_post(cx) {
                     cx.emit(ChannelEvent::Compose);
-                } else if list.contains_focused(window, cx) {
+                } else if list.contains_focused(window, cx) && !list.is_focused(window) {
                     // In a row's control (its reactions bar): back to the message.
                     window.focus(&list, cx);
+                } else if s.in_root(window, cx) {
+                    s.focus_root(window, cx);
                 } else {
+                    // Where you can't post the composer can't take it: Esc goes on.
                     cx.propagate();
                 }
             }))
+    }
+
+    /// Whether you may post here (the composer takes Esc from the list only then).
+    pub(crate) fn may_post(&self, cx: &App) -> bool {
+        may_post(self.session.read(cx).engine(), &self.args)
     }
 
     /// Whether the list itself has focus (not a control inside a row).
@@ -178,27 +188,37 @@ impl ChannelScreen {
 
     /// → on the keyboard's message: focus goes into its reactions bar as the row next draws
     /// (false: it has none).
-    fn enter_reactions(&mut self, _: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(key) = self.focused(cx).and_then(|f| f.reactions) else {
+    fn enter_reactions(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(key) = self.key_target(window, cx).and_then(|f| f.reactions) else {
             return false;
         };
         self.tips.borrow_mut().entering = Some(key);
         self.views.borrow().refresh(key, cx);
+        // The thread's root draws with the screen.
+        cx.notify();
         true
     }
 
-    /// Does what `act` makes of the keyboard's message, if the list has focus and has one;
-    /// otherwise the key goes on to whatever else wants it.
+    /// The keyboard's message, if the list itself or the thread's root has focus.
+    fn key_target(&self, window: &Window, cx: &App) -> Option<Focused> {
+        if self.list_focused(window, cx) {
+            self.focused(cx)
+        } else if self.root_focused(window) {
+            self.root_target(cx)
+        } else {
+            None
+        }
+    }
+
+    /// Does what `act` makes of the keyboard's message, if the list (or the thread's root) has
+    /// focus and has one; otherwise the key goes on to whatever else wants it.
     fn by_key(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
         act: impl FnOnce(&Focused) -> Option<Act>,
     ) {
-        if !self.list_focused(window, cx) {
-            return cx.propagate();
-        }
-        match self.focused(cx).as_ref().and_then(act) {
+        match self.key_target(window, cx).as_ref().and_then(act) {
             Some(act) => self.act(act, window, cx),
             None => cx.propagate(),
         }

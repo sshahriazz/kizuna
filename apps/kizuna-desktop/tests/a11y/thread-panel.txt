@@ -2,7 +2,7 @@ Complementary "Thread" · focusable
   Heading "Thread" · level 2
   Label "#general · 2 replies"
   Button "Close thread" · keys Meta+. · focusable
-  Group "Mei Chen, 10:00, Shall we move the launch to Friday?"
+  Group "Mei Chen, 10:00, Shall we move the launch to Friday?" · focusable
     Link "Mei Chen"
   List "Replies" · focusable
     ListItem "This is the start of this conversation." · 1 of 4

@@ -28,6 +28,8 @@ pub(super) struct Context<'e> {
     pub me: Option<PersonId>,
     /// You may react here: an add chip, and others' chips toggle.
     pub may_react: bool,
+    /// You may post here: the hover toolbar's Reply, Reply in thread and Edit.
+    pub may_post: bool,
     /// The channel's name, if known here.
     pub channel_name: Option<&'e str>,
     roles: Option<&'e Roles>,
@@ -61,6 +63,7 @@ impl<'e> Context<'e> {
         // Until what you may do here is known (or in a channel it doesn't
         // list), the server decides: offered.
         let may_react = super::actions::allowed(engine, args, REACT);
+        let may_post = super::actions::may_post(engine, args);
         let held = match (args.workspace, me) {
             (Some(ws), Some(me)) => access
                 .held(ws, me)
@@ -78,13 +81,14 @@ impl<'e> Context<'e> {
             .unwrap_or_default();
         let calendar = args.calendar.as_ref();
         let mut base = DefaultHasher::new();
-        (calendar, me, may_react, channel_name).hash(&mut base);
+        (calendar, me, may_react, may_post, channel_name).hash(&mut base);
         Self {
             people: engine.people(),
             messages,
             saved: engine.saved(),
             me,
             may_react,
+            may_post,
             channel_name,
             roles: args.workspace.and_then(|ws| access.roles(ws)),
             held,

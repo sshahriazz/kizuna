@@ -96,6 +96,7 @@ impl ChannelScreen {
             built: 0,
         };
         self.apply(update, cx);
+        self.want_saved(cx);
     }
 
     /// A topic moved: one refresh, after the session's update is done.
@@ -124,6 +125,8 @@ impl ChannelScreen {
             cx.notify();
         }
         self.apply(update, cx);
+        self.check_hold(cx);
+        self.want_saved(cx);
         // Names that came for who reacted; reactors of messages gone from the window.
         if !self.tips.borrow().is_empty() {
             self.forget_tips();

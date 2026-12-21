@@ -6,7 +6,7 @@ use std::ops::Range;
 use gpui::Context;
 
 use super::drawn::shift;
-use super::{VirtualList, VirtualListEvent};
+use super::{VirtualList, VirtualListEvent, hold};
 use crate::ActiveTheme as _;
 use crate::motion::{Presence, choreography};
 
@@ -56,6 +56,7 @@ impl VirtualList {
         self.after = 0;
         self.total = before + loaded;
         self.active = None;
+        self.held = None;
         self.unseen = 0;
         self.waiting = false;
         self.waiting_newer = false;
@@ -138,6 +139,7 @@ impl VirtualList {
         if self.fades.is_leaving(ix) {
             return;
         }
+        self.held = self.held.filter(|h| h.ix != ix);
         let policy = choreography::row_item(&cx.theme().motion).presence;
         let now = cx.background_executor().now();
         let presence = Presence::settled();
@@ -169,6 +171,9 @@ impl VirtualList {
     /// rows drawn and the fades move with their rows.
     fn moved(&mut self, removed: &Range<usize>, added: usize) {
         self.active = self.active.and_then(|ix| shift(ix, removed, added));
+        self.held = self
+            .held
+            .and_then(|h| shift(h.ix, removed, added).map(|ix| hold::Held { ix, ..h }));
         self.drawn.borrow_mut().splice(removed.clone(), added);
         self.fades.splice(removed, added);
     }

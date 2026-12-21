@@ -1,0 +1,183 @@
+//! The thread root's actions (docs/04 §9.6, §9.9, §11.2; v1's thread panel): drawn over the
+//! replies as its channel's row, it acts as any message in a list. It is a Tab stop; hovered,
+//! held by its toolbar or focused, its plate shows and its hover toolbar with it (no Reply in
+//! thread: threads don't nest). Right-click, Enter, Shift+F10 or the Menu key open its actions,
+//! and R, E, +, →, P and Delete do what they do in the list, for its own channel (where you
+//! may post there, pin there, manage messages there). Reply goes to the thread's composer (a
+//! reply in the thread answers the root); Edit goes to the main pane's composer, where its
+//! channel is; Esc goes back to the thread's composer where you may post.
+
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use gpui::{
+    AnyElement, Bounds, Context, FocusHandle, InteractiveElement as _, IntoElement as _,
+    ParentElement as _, Pixels, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
+    canvas, point,
+};
+use kizuna_client_view::channel::{AddReaction, ChannelArgs, ChannelRow, MessageRow, RowKey};
+use kizuna_session::MessageId;
+use kizuna_ui_kit::prelude::ActiveTheme as _;
+use kizuna_ui_kit::virtual_list::{RowShown, lone_plate};
+
+use crate::keys::Focused;
+use crate::screen::ChannelScreen;
+
+/// The selector tests find the root's plate by.
+pub const THREAD_ROOT: &str = "thread-root";
+
+/// The root's own place over the replies.
+pub(crate) struct RootPlace {
+    /// A Tab stop: the keyboard's message while it has focus.
+    pub focus: FocusHandle,
+    /// The pointer is on its plate.
+    hovered: bool,
+    /// The pointer is on its toolbar (over the plate's edge, blocking the plate).
+    held: bool,
+    /// Where it drew last (its menu opens by it).
+    bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+}
+
+impl RootPlace {
+    pub fn new(cx: &mut Context<ChannelScreen>) -> Self {
+        Self {
+            focus: cx.focus_handle().tab_stop(true),
+            hovered: false,
+            held: false,
+            bounds: Rc::default(),
+        }
+    }
+
+    /// How the root stands this frame, and whether its ring shows (focused by the keyboard).
+    pub fn shown(&self, window: &Window) -> (RowShown, bool) {
+        let focused = self.focus.is_focused(window);
+        let shown = RowShown {
+            hovered: self.hovered || self.held,
+            current: focused,
+            keyboard: focused,
+        };
+        (shown, focused && window.last_input_was_keyboard())
+    }
+
+    /// The root's plate around its drawn row `element`, named `label`.
+    pub fn plate(
+        &self,
+        label: SharedString,
+        shown: RowShown,
+        ringed: bool,
+        element: AnyElement,
+        cx: &mut Context<ChannelScreen>,
+    ) -> AnyElement {
+        let theme = Arc::clone(cx.theme());
+        let bounds = Rc::clone(&self.bounds);
+        lone_plate(THREAD_ROOT, label, shown, ringed, &theme)
+            .debug_selector(|| THREAD_ROOT.into())
+            .track_focus(&self.focus)
+            .py(theme.space.s3)
+            .on_hover(cx.listener(|s, over: &bool, _, cx| s.root_hovered(*over, cx)))
+            .child(
+                canvas(move |b, _, _| bounds.set(Some(b)), |_, (), _, _| {})
+                    .absolute()
+                    .size_full(),
+            )
+            .child(element)
+            .into_any_element()
+    }
+}
+
+impl ChannelScreen {
+    /// The root's row, if this is a thread's replies and it shows.
+    pub(crate) fn root_row(&self) -> Option<Arc<MessageRow>> {
+        match self.replies.as_ref()?.root.model().root.as_ref()? {
+            ChannelRow::Message(m) => Some(Arc::clone(m)),
+            _ => None,
+        }
+    }
+
+    /// The root's row if it is `message`'s.
+    pub(crate) fn root_of(&self, message: MessageId) -> Option<Arc<MessageRow>> {
+        self.root_row().filter(|m| m.id == Some(message))
+    }
+
+    /// The model's args for the root's own channel (what you may do there).
+    pub(crate) fn root_args(&self) -> Option<ChannelArgs> {
+        let open = self.replies.as_ref()?.open;
+        Some(ChannelArgs {
+            channel: open.channel,
+            ..self.args.clone()
+        })
+    }
+
+    /// The root has focus itself (not a control inside it).
+    pub(crate) fn root_focused(&self, window: &Window) -> bool {
+        self.replies
+            .as_ref()
+            .is_some_and(|r| r.place.focus.is_focused(window))
+    }
+
+    /// Focus is inside the root (its reactions bar), not on it.
+    pub(crate) fn in_root(&self, window: &Window, cx: &gpui::App) -> bool {
+        self.replies.as_ref().is_some_and(|r| {
+            r.place.focus.contains_focused(window, cx) && !r.place.focus.is_focused(window)
+        })
+    }
+
+    /// Focus on the thread's root (Esc from a control inside it; tests).
+    pub fn focus_root(&self, window: &mut Window, cx: &mut gpui::App) {
+        if let Some(r) = &self.replies {
+            window.focus(&r.place.focus, cx);
+        }
+    }
+
+    /// The root as the keyboard's message: its menu opens where a list row's does.
+    pub(crate) fn root_target(&self, cx: &gpui::App) -> Option<Focused> {
+        let row = self.root_row()?;
+        let bounds = self.replies.as_ref()?.place.bounds.get();
+        let theme = cx.theme();
+        let at = bounds.map_or_else(gpui::Point::default, |b| {
+            point(
+                b.right() - theme.layout.menu_min_width,
+                b.top() + theme.space.s2,
+            )
+        });
+        let reactions = row
+            .reactions
+            .as_ref()
+            .filter(|bar| !bar.chips.is_empty() || bar.add != AddReaction::NotAllowed)
+            .map(|_| row.key);
+        Some(Focused {
+            message: row.id.filter(|_| row.actions),
+            local: None,
+            failed: None,
+            reactions,
+            at,
+            bounds,
+        })
+    }
+
+    /// The pointer came onto the root's plate or left it.
+    fn root_hovered(&mut self, over: bool, cx: &mut Context<Self>) {
+        if let Some(r) = self.replies.as_mut()
+            && r.place.hovered != over
+        {
+            r.place.hovered = over;
+            cx.notify();
+        }
+    }
+
+    /// The pointer came onto the root's toolbar (row `key`) or left it: true if `key` is the
+    /// root's.
+    pub(crate) fn hold_root(&mut self, key: RowKey, over: bool, cx: &mut Context<Self>) -> bool {
+        if self.root_row().is_none_or(|m| m.key != key) {
+            return false;
+        }
+        if let Some(r) = self.replies.as_mut()
+            && r.place.held != over
+        {
+            r.place.held = over;
+            cx.notify();
+        }
+        true
+    }
+}

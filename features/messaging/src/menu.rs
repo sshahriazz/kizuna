@@ -3,18 +3,21 @@
 //! reactions (the toolbar's `add-reaction`, +). The sample's order: Add a reaction (the quick
 //! row), Reply, Reply in thread, Edit; Pin or Unpin, Save or Remove from saved, Copy text; Copy
 //! link, Mark unread and Forward, disabled until the server has them (owner decision D5); View
-//! profile; Delete message. Yours that failed to send has Retry sending and Delete under
-//! "Couldn't send". A choice acts once the menu has closed, focus back where it was.
+//! profile; Delete message. As in v1, what you can't do shows disabled saying why (Edit and
+//! Delete on someone else's message, Reply where you can't post). Yours that failed to send has
+//! Retry sending and Delete under "Couldn't send": it has no id on the server yet, so nothing
+//! else can act on it. A choice acts once the menu has closed, focus back where it was; while
+//! a message's menu is open its row keeps its toolbar.
 
 use std::rc::Rc;
 
 use gpui::{App, Bounds, Context, Pixels, Point, SharedString, Window, size};
-use kizuna_client_view::channel::AddReaction;
 use kizuna_client_view::channel::actions::{
-    ADD_REACTION, CANT_PIN, CANT_POST, COPY_LINK, COPY_TEXT, DELETE, EDIT, FORWARD, MARK_UNREAD,
-    MESSAGE_ACTIONS, MORE_EMOJI, MessageActions, NOT_SENT, PIN, REPLY, REPLY_IN_THREAD, RETRY,
-    SAVE, SOON, ThreadOffer, UNPIN, UNSAVE, VIEW_PROFILE,
+    ADD_REACTION, CANT_DELETE, CANT_PIN, CANT_POST, COPY_LINK, COPY_TEXT, DELETE, EDIT, FORWARD,
+    MARK_UNREAD, MESSAGE_ACTIONS, MORE_EMOJI, MessageActions, NOT_SENT, PIN, REPLY,
+    REPLY_IN_THREAD, RETRY, SAVE, SOON, ThreadOffer, UNPIN, UNSAVE, VIEW_PROFILE,
 };
+use kizuna_client_view::channel::{AddReaction, RowKey};
 use kizuna_session::{Intent, LocalId, MessageId};
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::menu::{self, Menu, MenuEntry, heading, item, separator};
@@ -108,6 +111,7 @@ impl ChannelScreen {
         cx: &mut Context<Self>,
     ) {
         let entries = self.quick_entries(message, at, cx);
+        self.menu_on(Some(self.key_of(message)), cx);
         let place = menu::at_pointer(at);
         self.menu.open(
             Kind::Menu,
@@ -128,6 +132,7 @@ impl ChannelScreen {
         cx: &mut Context<Self>,
     ) {
         let entries = self.action_entries(actions, at, cx);
+        self.menu_on(Some(self.key_of(actions.message)), cx);
         let place = menu::at_pointer(at);
         self.menu.open(
             Kind::Menu,
@@ -149,6 +154,7 @@ impl ChannelScreen {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.menu_on(None, cx);
         let me = cx.weak_entity();
         let mut entries = vec![heading(NOT_SENT)];
         if retry {
@@ -179,6 +185,32 @@ impl ChannelScreen {
             cx,
         );
         cx.notify();
+    }
+
+    /// The row whose menu is open now (`None`: no message's), keeping its toolbar; the rows
+    /// that change are drawn again.
+    pub(crate) fn menu_on(&mut self, key: Option<RowKey>, cx: &mut Context<Self>) {
+        let was = std::mem::replace(&mut self.tips.borrow_mut().menu, key);
+        if was != key {
+            let views = self.views.borrow();
+            for key in [was, key].into_iter().flatten() {
+                views.refresh(key, cx);
+            }
+            // The thread's root draws with the screen.
+            cx.notify();
+        }
+    }
+
+    /// After a draw: the message menu closed (chosen, Esc, a click away), so its row lets go of
+    /// its toolbar.
+    pub(crate) fn menu_closed(&self, cx: &mut Context<Self>) {
+        if self.tips.borrow().menu.is_none() || self.menu.view().is_some() {
+            return;
+        }
+        let me = cx.weak_entity();
+        cx.defer(move |cx| {
+            let _ = me.update(cx, |s, cx| s.menu_on(None, cx));
+        });
     }
 
     /// The entries of `a`'s menu.
@@ -226,15 +258,14 @@ impl ChannelScreen {
                 disabled(thread, CANT_POST)
             });
         }
-        if a.edit {
-            entries.push(
-                item("message-edit", EDIT)
-                    .icon(Icon::Pencil)
-                    .shortcut(keys::EDIT)
-                    .on_choose(later(&me, move |s, _, cx| s.edit(message, cx)))
-                    .entry(),
-            );
-        }
+        let edit = item("message-edit", EDIT)
+            .icon(Icon::Pencil)
+            .shortcut(keys::EDIT)
+            .on_choose(later(&me, move |s, _, cx| s.edit(message, cx)));
+        entries.push(match a.edit_refusal() {
+            None => edit.entry(),
+            Some(why) => disabled(edit, why),
+        });
         entries.push(separator());
         let pin = item("message-pin", if a.pinned { UNPIN } else { PIN })
             .icon(Icon::Pin)
@@ -280,19 +311,19 @@ impl ChannelScreen {
                 }))
                 .entry(),
         );
-        if a.delete {
-            entries.push(separator());
-            entries.push(
-                item("message-delete", DELETE)
-                    .icon(Icon::Trash)
-                    .shortcut(keys::DELETE)
-                    .destructive()
-                    .on_choose(later(&me, move |s, window, cx| {
-                        s.ask_delete(message, window, cx)
-                    }))
-                    .entry(),
-            );
-        }
+        entries.push(separator());
+        let delete = item("message-delete", DELETE)
+            .icon(Icon::Trash)
+            .shortcut(keys::DELETE)
+            .destructive()
+            .on_choose(later(&me, move |s, window, cx| {
+                s.ask_delete(message, window, cx)
+            }));
+        entries.push(if a.delete {
+            delete.entry()
+        } else {
+            disabled(delete, CANT_DELETE)
+        });
         entries
     }
 }

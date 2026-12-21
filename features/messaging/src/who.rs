@@ -6,15 +6,18 @@
 //! (the emoji by shortcode) and the description's (by name). People the cache can't name are
 //! fetched, and the sentences made again as they come (each refresh).
 //!
+//! A fetch that failed isn't sent again for that message, emoji and count (the chip keeps
+//! saying how many); a new count asks again.
+//!
 //! The rows read the sentences as they draw ([`Tips`], shared with [`crate::rows::Acts`]); a row
 //! whose sentences changed is drawn again.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use gpui::{Context, SharedString};
-use kizuna_client_view::channel::ChannelRow;
 use kizuna_client_view::channel::actions::{reactors_intent, unknown_people};
 use kizuna_client_view::channel::reactors::sentence;
+use kizuna_client_view::channel::{ChannelRow, RowKey};
 use kizuna_session::{CommandId, MessageId, MessagingReply, Outcome, PersonId, Reply};
 use kizuna_ui_kit::emoji::catalog;
 
@@ -35,15 +38,20 @@ struct Known {
 #[derive(Default)]
 pub struct Tips {
     known: HashMap<(MessageId, SharedString), Known>,
-    /// The row whose reactions bar takes focus as it next draws (→ on the keyboard's message).
-    pub entering: Option<kizuna_client_view::channel::RowKey>,
+    /// Fetches that failed: the message, emoji and count they were for.
+    failed: HashSet<(MessageId, SharedString, u32)>,
+    /// The row whose reactions bar takes focus as it next draws (→ on the keyboard's message);
+    /// gone after the list's next frame either way.
+    pub entering: Option<RowKey>,
+    /// The row whose menu is open: it keeps its toolbar meanwhile.
+    pub menu: Option<RowKey>,
 }
 
 impl Tips {
     /// Nothing known yet.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.known.is_empty()
+        self.known.is_empty() && self.failed.is_empty()
     }
 
     /// The tooltip and description last made for `emoji` on `message`, whatever the count
@@ -96,7 +104,9 @@ impl ChannelScreen {
         count: u32,
         cx: &mut Context<Self>,
     ) {
-        if self.tips.borrow().get(message, &emoji, count).is_some()
+        let tips = self.tips.borrow();
+        if tips.get(message, &emoji, count).is_some()
+            || tips.failed.contains(&(message, emoji.clone(), count))
             || self
                 .asked_reactors
                 .values()
@@ -104,6 +114,7 @@ impl ChannelScreen {
         {
             return;
         }
+        drop(tips);
         let channel = self.channel_of(message);
         let intent = reactors_intent(channel, message, &emoji);
         let outcome = self.session.update(cx, |s, cx| s.handle(intent, cx));
@@ -123,6 +134,11 @@ impl ChannelScreen {
             return;
         };
         let Some(Reply::Messaging(MessagingReply::Reactors(page))) = reply else {
+            // Not asked again at this count.
+            self.tips
+                .borrow_mut()
+                .failed
+                .insert((message, emoji, count));
             return;
         };
         let people = page.people.clone();
@@ -179,9 +195,10 @@ impl ChannelScreen {
                 _ => None,
             })
             .collect();
-        self.tips
-            .borrow_mut()
-            .known
+        let mut tips = self.tips.borrow_mut();
+        tips.known
             .retain(|(message, _), _| loaded.contains(message));
+        tips.failed
+            .retain(|(message, _, _)| loaded.contains(message));
     }
 }

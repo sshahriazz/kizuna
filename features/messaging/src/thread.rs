@@ -4,19 +4,19 @@
 //!   ([`crate::ChannelEvent::OpenThread`]).
 //! - [`ChannelScreen::replies`]: the screen on a thread's own channel, for the thread panel. Its
 //!   root message is drawn over the list (its channel's row, read where it was written; reacting
-//!   to it reacts there), the list is named "Replies", and an empty thread says "No replies
-//!   yet". It never tells the engine it is viewed (the main pane's channel keeps its "New
+//!   to it reacts there), with the row's toolbar, menu and keys as any message in a list
+//!   (`root`); the list is named "Replies", and an empty thread says "No replies yet". It never tells the engine it is viewed (the main pane's channel keeps its "New
 //!   messages" divider); it marks the replies read as they show at the newest, as any channel.
 
 use gpui::{
-    AnyElement, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Role,
-    StatefulInteractiveElement as _, Styled as _, Window, div,
+    AnyElement, Context, Entity, IntoElement, ParentElement as _, Styled as _, Window, div,
 };
 use kizuna_client_view::threads::{PanelArgs, RootModel, ThreadRef, words};
 use kizuna_client_view::{Memo, ViewModel as _};
 use kizuna_session::{ChannelId, MessageId, Session, Topic};
 use kizuna_ui_kit::prelude::ActiveTheme as _;
 use kizuna_ui_kit::scroll::scroll_area;
+use kizuna_ui_kit::virtual_list::while_drawing;
 
 use crate::clock::Clock;
 use crate::rows::{self, Acts, RowCache};
@@ -28,6 +28,8 @@ pub(crate) struct Replies {
     pub root: Memo<RootModel>,
     /// The root's row, put together once (as the list's rows are).
     pub prepared: RowCache,
+    /// The root's own place: its focus, hover and where it drew (`root`).
+    pub place: crate::root::RootPlace,
 }
 
 impl ChannelScreen {
@@ -51,6 +53,7 @@ impl ChannelScreen {
                 open,
                 root,
                 prepared: RowCache::default(),
+                place: crate::root::RootPlace::new(cx),
             }),
             cx,
         )
@@ -103,34 +106,26 @@ impl ChannelScreen {
     }
 
     /// The root over the replies, as its channel's list draws it: a group named as the row is,
-    /// at most the panel's width tall (then it scrolls).
+    /// at most the panel's width tall (then it scrolls), with the row's toolbar, menu and keys
+    /// (`root`).
     pub(crate) fn root_element(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
+        let acts = Acts::new(cx.weak_entity(), true, std::rc::Rc::clone(&self.tips));
         let replies = self.replies.as_mut()?;
         let row = replies.root.model().root.as_ref()?;
         let prepared = replies.prepared.get(row);
         replies.prepared.keep([row]);
-        let acts = Acts::new(cx.weak_entity(), true, std::rc::Rc::clone(&self.tips));
+        let (shown, ringed) = replies.place.shown(window);
         // Drawn still: the root stands over the replies, not arriving (S6's motion is the
         // replies' rows').
         let (label, _) = rows::meta(&prepared, cx);
-        let element = rows::draw(&prepared, &acts, None, window, cx);
+        let element = while_drawing(shown, || rows::draw(&prepared, &acts, None, window, cx));
+        let plate = replies.place.plate(label, shown, ringed, element, cx);
         let theme = cx.theme();
-        let (s, l) = (&theme.space, &theme.layout);
-        let plate = div()
-            .id("thread-root")
-            .role(Role::Group)
-            .aria_label(label)
-            .flex_1()
-            .min_w_0()
-            .max_w(l.reading_max)
-            .ml(s.message_plate)
-            .mr(s.message_plate.max(theme.size.scrollbar.track))
-            .py(s.s3)
-            .child(element);
+        let l = &theme.layout;
         Some(
             div()
                 .flex_none()
@@ -138,9 +133,10 @@ impl ChannelScreen {
                 .border_b(theme.line.divider)
                 .border_color(theme.colors.border_subtle)
                 .child(
-                    scroll_area("thread-root-scroll")
-                        .max_height(l.panel)
-                        .child(div().w_full().flex().justify_center().child(plate)),
+                    scroll_area("thread-root-scroll").max_height(l.panel).child(
+                        self.keyed(div().w_full().flex().justify_center(), cx)
+                            .child(plate),
+                    ),
                 )
                 .into_any_element(),
         )

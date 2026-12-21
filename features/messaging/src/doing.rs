@@ -11,7 +11,7 @@
 use gpui::{Bounds, Context, IntoElement as _, Pixels, Point, Window, size};
 use kizuna_client_view::channel::actions::{
     CANCEL, CANT_DELETE, CANT_EDIT, CANT_PIN, CANT_POST, COPIED, DELETE, DELETE_BODY, DELETE_TITLE,
-    MessageActions, NOT_YOURS, STARTING_THREAD, THREAD_FAILED, ThreadOffer, message_actions,
+    MessageActions, STARTING_THREAD, THREAD_FAILED, ThreadOffer, message_actions,
 };
 use kizuna_client_view::channel::{AddReaction, ChannelRow, MessageRow};
 use kizuna_session::{ConversationReply, MessageId, Outcome, Reply};
@@ -24,8 +24,11 @@ use crate::clock::Clock;
 use crate::screen::{ChannelEvent, ChannelScreen};
 
 impl ChannelScreen {
-    /// The loaded row of `message`.
+    /// The loaded row of `message` (or the thread's root).
     pub(crate) fn row_of(&self, message: MessageId) -> Option<std::sync::Arc<MessageRow>> {
+        if let Some(root) = self.root_of(message) {
+            return Some(root);
+        }
         let view = self.view.borrow();
         view.model()
             .rows
@@ -45,7 +48,10 @@ impl ChannelScreen {
     ) -> Option<MessageActions> {
         let row = self.row_of(message)?;
         let engine = self.session.read(cx).engine();
-        message_actions(engine, &self.args, &row, self.replies.is_some())
+        // The thread's root: what you may do in its own channel.
+        let root = self.root_of(message).and_then(|_| self.root_args());
+        let args = root.as_ref().unwrap_or(&self.args);
+        message_actions(engine, args, &row, self.replies.is_some())
     }
 
     /// The quick reactions (`at`: by the toolbar's tool, or the keyboard's message); at 20
@@ -94,6 +100,10 @@ impl ChannelScreen {
     /// Reply to `message` in the composer.
     pub(crate) fn reply(&mut self, message: MessageId, cx: &mut Context<Self>) {
         match self.actions_of(message, cx) {
+            // A reply in the thread answers its root: the thread's composer, as it is.
+            Some(a) if a.reply && self.root_of(message).is_some() => {
+                cx.emit(ChannelEvent::Compose);
+            }
             Some(a) if a.reply => cx.emit(ChannelEvent::Reply(message)),
             Some(_) => self.say(CANT_POST, cx),
             None => {}
@@ -146,10 +156,11 @@ impl ChannelScreen {
 
     /// Edit your `message` in the composer.
     pub(crate) fn edit(&mut self, message: MessageId, cx: &mut Context<Self>) {
-        match self.actions_of(message, cx) {
-            Some(a) if a.edit => cx.emit(ChannelEvent::Edit(message)),
-            Some(_) => self.say(NOT_YOURS, cx),
-            None => {}
+        if let Some(a) = self.actions_of(message, cx) {
+            match a.edit_refusal() {
+                None => cx.emit(ChannelEvent::Edit(message)),
+                Some(why) => self.say(why, cx),
+            }
         }
     }
 

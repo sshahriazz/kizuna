@@ -8,147 +8,18 @@
 
 #![allow(clippy::unwrap_used)]
 
+mod message_world;
 mod support;
 
-use gpui::{Entity, Focusable as _, TestAppContext, VisualTestContext};
-use kizuna_client_core::backend::{Body, ReactionCount, Reactors, Thread, ThreadSummary};
+use gpui::{Focusable as _, TestAppContext};
+use kizuna_client_core::backend::{Reactors, Thread};
 use kizuna_client_view::composer::Mode;
-use kizuna_desktop::app_view::AppView;
-use kizuna_feature_messaging::ChannelScreen;
 use kizuna_session::{
-    ChatMessage, Command, ConversationCommand, ConversationReply, Event, History, IdentityCommand,
-    IdentityReply, MessageKind, MessagingCommand, MessagingReply, PersonId, Profile, Reply,
-    Session,
+    Command, ConversationCommand, ConversationReply, Event, MessagingCommand, MessagingReply, Reply,
 };
-use support::world::{id, shell, shell_window};
-use support::{NOW_MS, TestServer, activate, find, poke, snapshot};
-
-const MINUTE: i64 = 60_000;
-
-/// Ada, the signed-in person (`support::signed_in`).
-fn ada() -> PersonId {
-    "00000000-0000-7000-8000-000000000001".parse().unwrap()
-}
-
-fn message(name: &str, seq: u64, author: PersonId, words: &str, at_ms: i64) -> ChatMessage {
-    let kind = MessageKind::Text(Body::plain(words));
-    ChatMessage::new(id("general"), id(name), seq, author, kind, at_ms)
-}
-
-/// #general: Aiko's message with a thread and two reactions (yours among the 👍), Mateo's
-/// with none, and yours last.
-fn history() -> History {
-    let mut first = message(
-        "m1",
-        1,
-        id("aiko"),
-        "The new tokens are in.",
-        NOW_MS - 30 * MINUTE,
-    );
-    first.reactions = vec![ReactionCount {
-        emoji: "👍".into(),
-        count: 2,
-        me: true,
-    }];
-    first.thread = Some(id("thread"));
-    let second = message(
-        "m2",
-        2,
-        id("mateo"),
-        "Who reviews them?",
-        NOW_MS - 20 * MINUTE,
-    );
-    let mine = message("m3", 3, ada(), "I will.", NOW_MS - 10 * MINUTE);
-    History {
-        messages: vec![first, second, mine],
-        more_before: false,
-        more_after: false,
-        last_seq: 3,
-        quoted: Vec::new(),
-        threads: vec![ThreadSummary {
-            thread: id("thread"),
-            channel: id("general"),
-            root: id("m1"),
-            reply_count: 1,
-            last_reply_at_ms: NOW_MS - 25 * MINUTE,
-            recent_authors: vec![id("mateo")],
-            last_message_seq: 1,
-        }],
-    }
-}
-
-fn profiles() -> Vec<Profile> {
-    vec![
-        Profile::new(ada(), "ada", "Ada"),
-        Profile::new(id("aiko"), "aiko", "Aiko"),
-        Profile::new(id("mateo"), "mateo", "Mateo"),
-    ]
-}
-
-/// The server answers #general's first page and who its people are.
-fn answer(server: &TestServer, session: &Entity<Session>, cx: &mut VisualTestContext) {
-    let asked = server
-        .sent(|c| matches!(c, Command::Messaging(MessagingCommand::FetchHistory { .. })))
-        .expect("the open channel asked for its history");
-    server.say(Event::Reply(
-        asked,
-        Ok(Reply::Messaging(MessagingReply::History(history()))),
-    ));
-    poke(session, cx);
-    if let Some(asked) =
-        server.sent(|c| matches!(c, Command::Identity(IdentityCommand::FetchProfiles { .. })))
-    {
-        server.say(Event::Reply(
-            asked,
-            Ok(Reply::Identity(IdentityReply::Profiles(profiles()))),
-        ));
-        poke(session, cx);
-    }
-}
-
-fn screen(view: &Entity<AppView>, cx: &mut VisualTestContext) -> Entity<ChannelScreen> {
-    let shell = shell(view, cx);
-    cx.update(|_, cx| shell.read(cx).channel_screen(cx))
-        .expect("a channel is open")
-}
-
-/// #general open with its page in, and the list focused at its newest message (yours); `up`
-/// more presses move the keyboard's place up.
-fn focused_at(
-    up: usize,
-    cx: &mut TestAppContext,
-) -> (
-    Entity<AppView>,
-    TestServer,
-    Entity<Session>,
-    &mut VisualTestContext,
-) {
-    let (view, server, session, cx) = shell_window(cx);
-    cx.simulate_resize(gpui::size(gpui::px(1400.0), gpui::px(1000.0)));
-    answer(&server, &session, cx);
-    let screen = screen(&view, cx);
-    cx.update(|window, cx| {
-        let list = screen.read(cx).list().focus_handle(cx);
-        window.focus(&list, cx);
-    });
-    cx.run_until_parked();
-    for _ in 0..up {
-        cx.simulate_keystrokes("up");
-    }
-    cx.run_until_parked();
-    (view, server, session, cx)
-}
-
-fn composer_mode(view: &Entity<AppView>, cx: &mut VisualTestContext) -> Mode {
-    let shell = shell(view, cx);
-    cx.update(|_, cx| shell.read(cx).composer().read(cx).mode())
-}
-
-fn toolbar_shows(cx: &mut VisualTestContext) -> bool {
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
-    cx.debug_bounds("message-toolbar").is_some()
-}
+use message_world::{ada, composer_mode, focused_at, screen, toolbar_shows};
+use support::world::{id, shell};
+use support::{NOW_MS, activate, find, poke, snapshot};
 
 #[gpui::test]
 fn the_toolbar_shows_at_the_keyboards_place_and_under_the_pointer(cx: &mut TestAppContext) {
@@ -239,10 +110,34 @@ fn enter_opens_the_actions_with_the_coming_soon_ones_disabled(cx: &mut TestAppCo
         let item = find(&tree, "MenuItem", |l| l.starts_with(name)).expect(name);
         assert!(!item.clickable, "{name}: disabled, coming soon");
     }
-    assert!(
-        find(&tree, "MenuItem", |l| l.starts_with("Delete message")).is_none(),
-        "Mateo's message isn't yours to delete:\n{outline}"
-    );
+    // As in v1: what you can't do with Mateo's shows, disabled.
+    for name in ["Edit", "Delete message"] {
+        let item = find(&tree, "MenuItem", |l| l.starts_with(name))
+            .unwrap_or_else(|| panic!("{name}:\n{outline}"));
+        assert!(!item.clickable, "{name}: not yours");
+    }
+}
+
+#[gpui::test]
+fn shift_f10_and_the_menu_key_open_the_actions(cx: &mut TestAppContext) {
+    let (view, _server, _session, cx) = focused_at(1, cx);
+    let menu_open = |cx: &mut gpui::VisualTestContext| {
+        find(&snapshot(cx), "MenuItem", |l| l.starts_with("Copy text")).is_some()
+    };
+    cx.simulate_keystrokes("shift-f10");
+    assert!(menu_open(cx), "Shift+F10");
+    // The menu's row keeps its toolbar while the menu is open.
+    assert!(toolbar_shows(cx), "its toolbar stays");
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    message_world::focus_list(&view, cx);
+    if cfg!(target_os = "macos") {
+        // macOS keyboards have no Menu key: its action, as the key sends it elsewhere.
+        cx.dispatch_action(kizuna_ui_kit::OpenContextMenu);
+    } else {
+        cx.simulate_keystrokes("menu");
+    }
+    assert!(menu_open(cx), "the Menu key");
 }
 
 #[gpui::test]

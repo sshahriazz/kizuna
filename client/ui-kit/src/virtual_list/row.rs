@@ -67,6 +67,37 @@ impl Plate {
     }
 }
 
+/// A row drawn on its own as the list draws its rows (a thread's root over its replies): the
+/// same plate, inset, capped and rounded, `bg-hover` under the pointer and while it stands as
+/// hot (`shown`: hovered, held by its toolbar, or focused), with `ring-focus` inside it while
+/// the keyboard focused it (`ringed`). A group named `label`; give it its focus and pointer
+/// handlers, and draw its row inside [`super::while_drawing`] with the same `shown`.
+#[must_use]
+pub fn lone_plate(
+    id: impl Into<gpui::ElementId>,
+    label: impl Into<gpui::SharedString>,
+    shown: super::RowShown,
+    ringed: bool,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let hover = theme.colors.bg_hover;
+    let right = theme.space.message_plate.max(theme.size.scrollbar.track);
+    div()
+        .id(id)
+        .role(Role::Group)
+        .aria_label(label)
+        .relative()
+        .flex_1()
+        .min_w_0()
+        .max_w(theme.layout.reading_max)
+        .ml(theme.space.message_plate)
+        .mr(right)
+        .rounded(theme.radius.md)
+        .hover(move |s| s.bg(hover))
+        .when(shown.hot(), |d| d.bg(hover))
+        .when(ringed, |d| d.shadow(theme.shadow.ring_focus.clone()))
+}
+
 /// The row's slot in the list: the space above it, then its plate centred in the width.
 pub(super) fn slot(space_before: Pixels, plate: impl IntoElement) -> AnyElement {
     div()

@@ -1,10 +1,12 @@
 //! What a message's actions ask of the app (batch 1a; docs/04 §9.6): Reply and Edit put the
 //! composer under the list in reply or edit mode, focused; Esc in the list goes back to it. The
-//! main pane's list asks the shell's composer; a thread's replies ask the thread panel's own.
+//! main pane's list asks the shell's composer; a thread's replies ask the thread panel's own,
+//! except Edit on the thread's root, which is in the main pane's channel: the shell's composer
+//! edits it.
 //! An edit the composer can't keep (a message mentioning a role, @here or a channel not known
 //! here) is said by the list instead.
 
-use gpui::{AnyWindowHandle, App, Context, Entity};
+use gpui::{AnyWindowHandle, App, Context, Entity, WeakEntity};
 use kizuna_feature_composer::ComposerView;
 use kizuna_feature_messaging::{ChannelEvent, ChannelScreen};
 use kizuna_feature_people::PeopleHost;
@@ -56,11 +58,11 @@ pub fn ask_composer(
     }
 }
 
-/// A thread's replies (`replies`, in `workspace`) ask its panel's `composer`, and open profiles
-/// with `people`, in `window`.
+/// A thread's replies (`replies`, in `workspace`) ask its panel's `composer` (an edit of the
+/// root: the `main` one), and open profiles with `people`, in `window`.
 pub fn wire_replies<V: 'static>(
     replies: &Entity<ChannelScreen>,
-    composer: &Entity<ComposerView>,
+    (composer, main): (&Entity<ComposerView>, WeakEntity<ComposerView>),
     (people, workspace): (&Entity<PeopleHost>, Option<WorkspaceId>),
     window: AnyWindowHandle,
     cx: &mut Context<V>,
@@ -80,7 +82,12 @@ pub fn wire_replies<V: 'static>(
         let Some(ask) = MessageAsk::of(*event) else {
             return;
         };
-        let Some(composer) = composer.upgrade() else {
+        let root = screen.read(cx).thread().and_then(|t| t.root);
+        let asked = match ask {
+            MessageAsk::Edit(message) if Some(message) == root => &main,
+            _ => &composer,
+        };
+        let Some(composer) = asked.upgrade() else {
             return;
         };
         let _ = window.update(cx, |_, window, cx| {

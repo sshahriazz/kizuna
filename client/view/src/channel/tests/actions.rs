@@ -10,6 +10,7 @@ use kizuna_client_engine::AccessIntent;
 
 use super::*;
 use crate::body::{Marks, Mention};
+use crate::channel::actions::{CANT_POST, NOT_YOURS};
 use crate::channel::{AddReaction, MessageActions, RowKey, ThreadOffer, message_actions};
 
 fn actions(chat: &Chat, seq: u64, in_thread: bool) -> Option<MessageActions> {
@@ -68,10 +69,27 @@ fn yours_can_be_edited_and_deleted_and_others_only_where_you_manage() {
     let mine = actions(&chat, 1, false).expect("actions");
     assert!(mine.delete, "your own, always");
 
+    assert_eq!(
+        hers.edit_refusal(),
+        Some(NOT_YOURS),
+        "shown disabled, saying why"
+    );
+    assert_eq!(mine.edit_refusal(), None);
+
     only(&mut chat, &["view", "manage_messages", "pin"]);
     let hers = actions(&chat, 2, false).expect("actions");
     assert!(hers.delete && hers.pin && !hers.reply);
     assert_eq!(hers.thread, ThreadOffer::Start);
+    // Where you can't post the server refuses an edit: yours shows Edit disabled, saying so.
+    let mine = actions(&chat, 1, false).expect("actions");
+    assert!(mine.yours && !mine.edit && !mine.reply);
+    assert_eq!(mine.edit_refusal(), Some(CANT_POST));
+    assert!(super::super::actions::may_post(&chat.engine, &chat.args) == mine.reply);
+    let row = chat.row(RowKey::Message(mid(1)));
+    assert!(
+        !row.post,
+        "the row knows it too (its toolbar's Reply and Edit)"
+    );
 }
 
 #[test]
