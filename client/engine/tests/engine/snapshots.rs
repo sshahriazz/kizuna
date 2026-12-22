@@ -131,6 +131,7 @@ fn first_run(disk: &Disk) {
         Ok(Reply::Messaging(MessagingReply::History(History {
             messages: (1..=3).map(|n| message("general", n, ada())).collect(),
             last_seq: 3,
+            saved: vec![done_saved()],
             ..History::default()
         }))),
     ));
@@ -139,6 +140,18 @@ fn first_run(disk: &Disk) {
     let update = e.poll(at(4) + SNAPSHOT_EVERY);
     assert!(warnings(&update).is_empty(), "written without a word");
     assert_eq!(disk.snapshots().len(), 4, "rail, opened, sidebar, window");
+}
+
+/// The first run's second message, saved and done (G37).
+fn done_saved() -> kizuna_client_core::backend::SavedItem {
+    kizuna_client_core::backend::SavedItem {
+        channel: ch("general"),
+        message: id("general-2"),
+        remind_at_ms: None,
+        reminded_at_ms: None,
+        done_at_ms: Some(3),
+        saved_at_ms: 2,
+    }
 }
 
 fn seqs(e: &Engine, channel: &str) -> Vec<u64> {
@@ -180,6 +193,16 @@ fn offline_the_next_run_opens_on_the_last_state() {
     assert_eq!(seqs(&e, "general"), [1, 2, 3]);
     let window = e.messages().window(ch("general")).unwrap();
     assert!(window.is_loaded() && window.at_latest());
+    // Its saved marks with it, the done one too.
+    let saved = done_saved();
+    assert_eq!(
+        e.saved().mark(id("general-2")),
+        kizuna_client_store::SavedMark::Saved(&saved)
+    );
+    assert_eq!(
+        e.saved().mark(id("general-1")),
+        kizuna_client_store::SavedMark::NotSaved
+    );
     let update = e.poll(at(1));
     for topic in [
         Topic::Workspaces,

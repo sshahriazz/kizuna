@@ -332,6 +332,17 @@ fn members_holding_a_capability_are_listed_like_the_server_s() {
         };
         page
     };
+    // A plain member may not ask (it would name who is timed out).
+    assert_eq!(
+        ask(
+            &mut b,
+            DirectoryCommand::FetchMembers(MemberQuery::holding(garden.id, "manage_invites")),
+            t
+        ),
+        refused(ErrorCode::Forbidden, directory::NO_CAPABILITY_FILTER)
+    );
+    // Someone who may time members out may.
+    b.make_moderator(garden.id, ME_ID);
     let managers = members(&mut b, MemberQuery::holding(garden.id, "manage_workspace"));
     let people: Vec<PersonId> = managers.members.iter().map(|m| m.person).collect();
     assert_eq!(

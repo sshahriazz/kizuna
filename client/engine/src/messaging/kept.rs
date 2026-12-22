@@ -60,8 +60,13 @@ impl Engine {
     }
 
     /// A signed-in connection opened: what was asked for starts from the
-    /// server's first pages again.
+    /// server's first pages again. Saved marks are unknown until the
+    /// catch-up's deltas, pages or list cover them (saves made meanwhile
+    /// elsewhere weren't pushed here; G37).
     pub(crate) fn messaging_welcomed(&mut self, now: Moment) {
+        if self.saved.caught_up() {
+            self.topics.mark(Topic::Saved);
+        }
         let pins: Vec<ChannelId> = self.pins.channels().collect();
         for channel in pins {
             self.fetch_pins(channel, now);

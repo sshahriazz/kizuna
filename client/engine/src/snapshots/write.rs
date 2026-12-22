@@ -45,7 +45,10 @@ impl Engine {
                 }
                 Part::Channels(w) => Source::Channels(self.channels.get(w).cloned()),
                 Part::Window(c) => match self.messages.snapshot(c) {
-                    Some(page) => Source::Window(Some(page)),
+                    Some(mut page) => {
+                        page.saved = self.saved.marks().among(&page.messages);
+                        Source::Window(Some(page))
+                    }
                     // Scrolled back: what was kept stays.
                     None if self.messages.window(c).is_some() => continue,
                     None => Source::Window(None),

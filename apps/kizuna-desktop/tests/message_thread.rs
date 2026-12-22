@@ -174,6 +174,7 @@ fn editing_your_root_goes_to_the_threads_composer(cx: &mut TestAppContext) {
             last_seq: 0,
             quoted: Vec::new(),
             threads: Vec::new(),
+            saved: Vec::new(),
         };
         server.say(Event::Reply(
             asked,

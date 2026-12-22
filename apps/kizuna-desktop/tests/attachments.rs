@@ -70,6 +70,7 @@ fn history() -> History {
         last_seq: 1,
         quoted: Vec::new(),
         threads: Vec::new(),
+        saved: Vec::new(),
     }
 }
 

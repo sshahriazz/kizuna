@@ -16,9 +16,9 @@ use super::messaging::new_id;
 use crate::backend::messaging::limits;
 use crate::backend::{
     ApiError, ChannelId, ChatMessage, Draft, DraftChange, DraftHead, DraftUpdate, ErrorCode,
-    HeldMessage, IdempotencyKey, MessageId, MessageRevision, MessagingReply, PersonId, SavedChange,
-    SavedEntry, SavedItem, SavedPage, SavedQuery, SavedUpdate, ScheduledId, ScheduledMessage,
-    ScheduledStatus, ThreadSummary, check_send_at, messages,
+    HeldMessage, IdempotencyKey, MessageId, MessageKind, MessageRevision, MessagingReply, PersonId,
+    SavedChange, SavedEntry, SavedItem, SavedPage, SavedQuery, SavedUpdate, ScheduledId,
+    ScheduledMessage, ScheduledStatus, ThreadSummary, check_send_at, messages,
 };
 
 /// What the mock keeps besides each channel's log (C22).
@@ -127,15 +127,18 @@ impl MockBackend {
     }
 
     /// Which of `messages` the mock person saved, done ones too (G37: a
-    /// page's `saved`, as the server reads it).
+    /// page's `saved`, as the server reads it: a deleted one's is left
+    /// out).
     pub(super) fn saved_among(&self, messages: &[ChatMessage]) -> Vec<SavedItem> {
         self.kept
             .saved
             .iter()
             .filter(|s| {
-                messages
-                    .iter()
-                    .any(|m| m.channel_id == s.channel && m.id == s.message)
+                messages.iter().any(|m| {
+                    m.channel_id == s.channel
+                        && m.id == s.message
+                        && !matches!(m.kind, MessageKind::Deleted)
+                })
             })
             .cloned()
             .collect()

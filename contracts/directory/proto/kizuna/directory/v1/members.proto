@@ -60,7 +60,12 @@ message FetchMembers {
   // (the base role's grant is everyone's), not timed out; as SpiceDB's
   // permission of that name reads it. With the query, paging, ids and
   // groups as ever: total and the groups count only them. Empty: everyone;
-  // another name is INVALID (UNKNOWN_CAPABILITY).
+  // another name is INVALID (UNKNOWN_CAPABILITY). Only the owner, or a
+  // caller who may time members out or manage roles (who see timeouts and
+  // grants already), may ask: anyone else is FORBIDDEN
+  // (NO_CAPABILITY_FILTER), since everyone less a capability everyone holds
+  // would name who is timed out. A server older than this field ignores it
+  // and lists everyone.
   string capability = 7;
 }
 

@@ -8,12 +8,17 @@ use kizuna_client_core::backend::{
 };
 use kizuna_contract_directory::{self as directory, discover};
 
-use super::{create, invite_link, sorted, why, with_member};
+use super::{create, invite_link, joined_theirs, sorted, why, with_member};
 use crate::Failure;
 use crate::world::World;
 use crate::{Scenario, ensure, same, want};
 
 pub(super) const SCENARIOS: &[Scenario] = &[
+    Scenario {
+        name: "fetch_members_holding",
+        covers: &[directory::FETCH_MEMBERS],
+        run: fetch_members_holding,
+    },
     Scenario {
         name: "fetch_my_workspaces",
         covers: &[directory::FETCH_MY_WORKSPACES],
@@ -315,5 +320,42 @@ fn fetch_members(w: &mut dyn World) -> Result<(), Failure> {
         DirectoryCommand::FetchMembers(long),
         ErrorCode::Invalid,
         directory::QUERY_TOO_LONG,
+    )
+}
+
+/// Only those who hold a capability (Transfer ownership's finder): the
+/// owner; a capability the base role holds, everyone. Asked only by the
+/// owner, moderators and role managers; an unknown name is refused.
+fn fetch_members_holding(w: &mut dyn World) -> Result<(), Failure> {
+    let me = w.my_id();
+    let (team, co) = with_member(w, WorkspaceKind::Team)?;
+    let ask = |w: &mut dyn World, capability: &str| -> Result<Vec<_>, Failure> {
+        let page = want!(
+            w.me().directory(DirectoryCommand::FetchMembers(MemberQuery::holding(team.id, capability)))?,
+            DirectoryReply::Members(p) => p
+        );
+        same!(
+            page.total as usize,
+            page.members.len(),
+            "counted: {capability}"
+        );
+        Ok(sorted(page.members.iter().map(|m| m.person).collect()))
+    };
+    same!(ask(w, "manage_workspace")?, vec![me], "the owner");
+    same!(
+        ask(w, "manage_invites")?,
+        sorted(vec![me, co.id]),
+        "the base role's: everyone"
+    );
+    w.me().refused(
+        DirectoryCommand::FetchMembers(MemberQuery::holding(team.id, "rule_everything")),
+        ErrorCode::Invalid,
+        directory::UNKNOWN_CAPABILITY,
+    )?;
+    let theirs = joined_theirs(w, WorkspaceKind::Team)?;
+    w.me().refused(
+        DirectoryCommand::FetchMembers(MemberQuery::holding(theirs.id, "manage_invites")),
+        ErrorCode::Forbidden,
+        directory::NO_CAPABILITY_FILTER,
     )
 }

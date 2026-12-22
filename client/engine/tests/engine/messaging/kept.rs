@@ -7,7 +7,7 @@
 use kizuna_client_core::backend::{
     DraftChange, DraftPushed, HeldQuery, Pin, PinChange, SavedQuery, Typing,
 };
-use kizuna_client_store::TypingLine;
+use kizuna_client_store::{SavedMark, TypingLine};
 
 use super::*;
 
@@ -247,8 +247,9 @@ fn a_page_marks_the_messages_you_saved() {
     };
     script.say(Event::Reply(page, answer(MessagingReply::History(history))));
     assert!(e.poll(at(2)).topics.contains(&Topic::Saved));
-    assert_eq!(e.saved().mark(id("general-2")), Some(&done));
-    assert!(e.saved().mark(id("general-1")).is_none());
+    assert_eq!(e.saved().mark(id("general-2")), SavedMark::Saved(&done));
+    assert_eq!(e.saved().mark(id("general-1")), SavedMark::NotSaved);
+    assert_eq!(e.saved().mark(id("general-9")), SavedMark::Unknown);
 
     // Saved on another device.
     script.say(Event::Pushed(Push::SavedUpdated(
@@ -263,5 +264,5 @@ fn a_page_marks_the_messages_you_saved() {
         },
     )));
     assert!(e.poll(at(3)).topics.contains(&Topic::Saved));
-    assert!(e.saved().mark(id("general-1")).is_some());
+    assert!(e.saved().mark(id("general-1")).is_saved());
 }

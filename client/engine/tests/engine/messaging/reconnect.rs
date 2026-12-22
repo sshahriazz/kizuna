@@ -4,7 +4,10 @@
 //! than its log), or a resync that failed, catches up by pages after the
 //! run, as before deltas.
 
-use kizuna_client_core::backend::{ApiError, ErrorCode, HistoryAnchor, Lifecycle};
+use kizuna_client_core::backend::{
+    ApiError, ErrorCode, HistoryAnchor, Lifecycle, SavedItem, SavedUpdate,
+};
+use kizuna_client_store::SavedMark;
 
 use super::*;
 
@@ -129,4 +132,57 @@ fn waking_from_sleep_resyncs() {
     assert!(script.take_sent().is_empty(), "nothing before the welcome");
     let (_, pages) = reconnect(&mut e, &script, later + 1);
     assert!(pages.is_empty(), "no pages: {pages:?}");
+}
+
+/// Saves made elsewhere while away weren't pushed here: after a catch-up
+/// every saved mark is unknown, never "not saved", until the resync's
+/// deltas (or pages) cover its message again (G37).
+#[test]
+fn a_reconnect_leaves_saved_marks_unknown_until_covered() {
+    let (mut e, script) = opened();
+    let item = |seq: u64| SavedItem {
+        channel: ch("general"),
+        message: id(&format!("general-{seq}")),
+        remind_at_ms: None,
+        reminded_at_ms: None,
+        done_at_ms: Some(4),
+        saved_at_ms: 3,
+    };
+    for (seq, removed) in [(1, false), (2, true)] {
+        script.say(Event::Pushed(Push::SavedUpdated(SavedUpdate {
+            item: item(seq),
+            removed,
+            reminder: false,
+        })));
+    }
+    e.poll(at(2));
+    assert!(e.saved().mark(id("general-1")).is_saved());
+    assert_eq!(e.saved().mark(id("general-2")), SavedMark::NotSaved);
+
+    let (resync, _) = reconnect(&mut e, &script, 3);
+    assert_eq!(e.saved().mark(id("general-1")), SavedMark::Unknown);
+    assert_eq!(e.saved().mark(id("general-2")), SavedMark::Unknown);
+
+    // The resync covers the edited one and the new one.
+    let deltas = ChannelDeltas {
+        channels: vec![ChannelDelta {
+            head: head("general", 5),
+            messages: vec![message("general", 5, id("mei"))],
+            reload: false,
+            quoted: Vec::new(),
+            updated: vec![message("general", 1, id("mei"))],
+            threads: Vec::new(),
+            saved: vec![item(1)],
+        }],
+        refused: Vec::new(),
+    };
+    script.say(Event::Reply(resync, answer(MessagingReply::Deltas(deltas))));
+    assert!(e.poll(at(4)).topics.contains(&Topic::Saved));
+    assert_eq!(e.saved().mark(id("general-1")), SavedMark::Saved(&item(1)));
+    assert_eq!(e.saved().mark(id("general-5")), SavedMark::NotSaved);
+    assert_eq!(
+        e.saved().mark(id("general-2")),
+        SavedMark::Unknown,
+        "not covered"
+    );
 }

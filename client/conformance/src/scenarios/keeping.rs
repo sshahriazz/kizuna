@@ -3,8 +3,9 @@
 //! heard by the person's other sessions only.
 
 use kizuna_client_core::backend::{
-    ChannelId, ErrorCode, MessageId, MessagingCommand, MessagingReply, Push, SavedChange,
-    SavedItem, SavedPage, SavedQuery, SavedUpdate, ScheduledId, ScheduledMessage, ScheduledStatus,
+    ChannelId, ErrorCode, HistoryAnchor, MessageId, MessagingCommand, MessagingReply, Push,
+    SavedChange, SavedItem, SavedPage, SavedQuery, SavedUpdate, ScheduledId, ScheduledMessage,
+    ScheduledStatus,
 };
 use kizuna_contract_messaging::{self as messaging, saved, scheduled};
 
@@ -23,6 +24,11 @@ pub(super) const SCENARIOS: &[Scenario] = &[
         name: "fetch_saved",
         covers: &[saved::FETCH_SAVED],
         run: fetch_saved,
+    },
+    Scenario {
+        name: "fetch_history_saved",
+        covers: &[messaging::FETCH_HISTORY],
+        run: fetch_history_saved,
     },
     Scenario {
         name: "schedule_message",
@@ -155,6 +161,52 @@ fn set_saved(w: &mut dyn World) -> Result<(), Failure> {
         ErrorCode::Forbidden,
         saved::CANNOT_SAVE,
     )
+}
+
+/// A page of history says which of its messages the person saved, done
+/// ones too (G37), each once; a deleted one's isn't said.
+fn fetch_history_saved(w: &mut dyn World) -> Result<(), Failure> {
+    let general = general_of_a_team(w)?;
+    let (open, _) = said(w, general, "open")?;
+    let (done, _) = said(w, general, "done")?;
+    let (plain, _) = said(w, general, "plain")?;
+    let (gone, _) = said(w, general, "gone")?;
+    for message in [open, done, gone] {
+        set(w, save(general, message))?;
+    }
+    let finished = set(
+        w,
+        SavedChange {
+            done: true,
+            ..save(general, done)
+        },
+    )?;
+    w.me().messaging(MessagingCommand::DeleteMessage {
+        channel: general,
+        message: gone,
+    })?;
+    let got = w.me().messaging(MessagingCommand::FetchHistory {
+        channel: general,
+        anchor: HistoryAnchor::Latest,
+        limit: 10,
+    })?;
+    let page = want!(got, MessagingReply::History(h) => h);
+    let mut marks: Vec<(MessageId, bool)> = page
+        .saved
+        .iter()
+        .map(|s| (s.message, s.done_at_ms.is_some()))
+        .collect();
+    marks.sort();
+    let mut want = vec![(open, false), (done, true)];
+    want.sort();
+    same!(
+        marks,
+        want,
+        "the open and the done one, not {plain} nor {gone}"
+    );
+    let kept = page.saved.iter().find(|s| s.message == done);
+    same!(kept, Some(&finished.item), "as the list has it");
+    Ok(())
 }
 
 fn page(w: &mut dyn World, query: SavedQuery) -> Result<SavedPage, Failure> {

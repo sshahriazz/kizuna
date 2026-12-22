@@ -69,6 +69,7 @@ pub fn history() -> History {
             recent_authors: vec![id("mateo")],
             last_message_seq: 1,
         }],
+        saved: Vec::new(),
     }
 }
 
@@ -234,6 +235,7 @@ pub fn open_thread(
         last_seq: 2,
         quoted: Vec::new(),
         threads: Vec::new(),
+        saved: Vec::new(),
     };
     server.say(Event::Reply(
         asked,

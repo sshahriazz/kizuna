@@ -75,6 +75,15 @@ impl SavedMarks {
         self.marks.values().flatten()
     }
 
+    /// The saved items among `messages` (a window kept on this device).
+    #[must_use]
+    pub fn among<'a>(&self, messages: impl IntoIterator<Item = &'a ChatMessage>) -> Vec<SavedItem> {
+        messages
+            .into_iter()
+            .filter_map(|m| self.marks.get(&m.id).cloned().flatten())
+            .collect()
+    }
+
     /// A page of `messages` came saying which of them are `saved`; true if
     /// any mark changed.
     pub(crate) fn paged<'a>(
@@ -103,9 +112,9 @@ impl SavedMarks {
 
     /// `messages` aren't known any more; true if any was.
     pub(crate) fn forget(&mut self, messages: impl IntoIterator<Item = MessageId>) -> bool {
-        messages
-            .into_iter()
-            .fold(false, |changed, m| self.marks.remove(&m).is_some() | changed)
+        messages.into_iter().fold(false, |changed, m| {
+            self.marks.remove(&m).is_some() | changed
+        })
     }
 
     /// Nothing is known any more; true if anything was.
@@ -162,7 +171,11 @@ mod tests {
         let done = marks.get(id("done"));
         assert!(matches!(done, SavedMark::Saved(i) if i.done_at_ms == Some(5)));
         assert!(marks.get(id("open")).is_saved());
-        assert_eq!(marks.get(id("not")), SavedMark::NotSaved, "known: not saved");
+        assert_eq!(
+            marks.get(id("not")),
+            SavedMark::NotSaved,
+            "known: not saved"
+        );
         assert_eq!(marks.get(id("elsewhere")), SavedMark::Unknown);
         assert!(!marks.paged(&page, &[item("open", None), item("done", Some(5))]));
 
@@ -184,6 +197,7 @@ mod tests {
         assert_eq!(marks.get(id("open")), SavedMark::NotSaved, "the page says");
         assert!(marks.get(id("done")).is_saved(), "not on that page: kept");
         assert_eq!(marks.saved().count(), 1);
+        assert_eq!(marks.among(&page), [item("done", Some(5))]);
     }
 
     #[test]

@@ -15,7 +15,10 @@
 //! - **Some members by id** (3.4: a profile card's role): the same, among
 //!   the people named only.
 //! - **Those who hold a capability** (Transfer ownership's finder: who
-//!   may manage the workspace): access gives who holds it by its grants,
+//!   may manage the workspace): only for the owner, or a caller who may
+//!   time members out or manage roles (everyone less a capability the
+//!   base role holds would name who is timed out; they see timeouts or
+//!   grants already); access gives who holds it by its grants,
 //!   less those timed out (one statement, alongside directory's), and
 //!   the owner, who holds every one, is added; the rest is the same, so
 //!   the query, paging, total and groups count only them.
@@ -78,7 +81,8 @@ impl Workspaces {
     /// # Errors
     /// `Invalid` for a malformed id, a query that's too long or an
     /// unknown capability (`UNKNOWN_CAPABILITY`); `Forbidden`
-    /// (`NOT_A_MEMBER`); `Unavailable` when a module fails.
+    /// (`NOT_A_MEMBER`, or `NO_CAPABILITY_FILTER` for a capability asked by
+    /// someone who may not); `Unavailable` when a module fails.
     pub async fn fetch_members_seen(
         &self,
         principal: Uuid,
@@ -104,6 +108,27 @@ impl Workspaces {
         let (workspace, owner) = self
             .member_of(principal, &asked.workspace_id, directory::NOT_A_MEMBER)
             .await?;
+        // Timeouts (10.4), for those who may time people out; rules
+        // screening (10.6), for those who may kick or time people out; a
+        // capability's holders for the owner and those who see timeouts or
+        // grants already (everyone less the base role's would name who is
+        // timed out).
+        let d = self
+            .access
+            .authorizer()
+            .decide(
+                principal,
+                kizuna_module_access::Resource::Workspace(workspace),
+            )
+            .await;
+        let times_out = d.can(Capability::TimeoutMembers);
+        if capability.is_some()
+            && principal != owner
+            && !times_out
+            && !d.can(Capability::ManageRoles)
+        {
+            return Err(Error::Forbidden(directory::NO_CAPABILITY_FILTER));
+        }
         let only = if asked.principal_ids.is_empty() {
             None
         } else {
@@ -181,17 +206,6 @@ impl Workspaces {
             .held_roles(workspace, &page)
             .await
             .map_err(unavailable)?;
-        // Timeouts (10.4), for those who may time people out; rules
-        // screening (10.6), for those who may kick or time people out.
-        let d = self
-            .access
-            .authorizer()
-            .decide(
-                principal,
-                kizuna_module_access::Resource::Workspace(workspace),
-            )
-            .await;
-        let times_out = d.can(Capability::TimeoutMembers);
         let agreements = if times_out || d.can(Capability::KickMembers) {
             self.access
                 .store()

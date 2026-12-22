@@ -3,11 +3,13 @@
 //! [`History`] page the messages store takes back. Every message is the
 //! page's channel's (the key names it), so it isn't written per message;
 //! nor is a send's key (the outbox matches keys only on what arrives in
-//! this run, O7).
+//! this run, O7). Which of its messages you saved (G37) are kept with it,
+//! so a window opened from the store shows its marks.
 
 use kizuna_client_core::backend::messages::HISTORY_PAGE_MAX;
 use kizuna_client_core::backend::{
-    ChannelId, ChatMessage, History, LinkCard, Mentions, MessageKind, ReactionCount, ThreadSummary,
+    ChannelId, ChatMessage, History, LinkCard, Mentions, MessageKind, ReactionCount, SavedItem,
+    ThreadSummary,
 };
 use serde::{Deserialize, Serialize};
 
@@ -28,6 +30,21 @@ pub(super) struct PageValue {
     quoted: Vec<MessageValue>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     threads: Vec<ThreadValue>,
+    /// Which of `messages` you saved, done ones too (G37).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    saved: Vec<SavedValue>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct SavedValue {
+    message: String,
+    saved_ms: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    remind_ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reminded_ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    done_ms: Option<i64>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -110,6 +127,17 @@ pub(super) fn encode(page: &History) -> PageValue {
                 last_message_seq: t.last_message_seq,
             })
             .collect(),
+        saved: page
+            .saved
+            .iter()
+            .map(|s| SavedValue {
+                message: id(s.message),
+                saved_ms: s.saved_at_ms,
+                remind_ms: s.remind_at_ms,
+                reminded_ms: s.reminded_at_ms,
+                done_ms: s.done_at_ms,
+            })
+            .collect(),
     }
 }
 
@@ -165,7 +193,11 @@ fn message(m: &ChatMessage) -> MessageValue {
 /// # Errors
 /// What is wrong with it, for the log.
 pub(super) fn decode(channel: ChannelId, value: PageValue) -> Result<History, String> {
-    if value.messages.len() > PAGE || value.quoted.len() > PAGE || value.threads.len() > PAGE {
+    if value.messages.len() > PAGE
+        || value.quoted.len() > PAGE
+        || value.threads.len() > PAGE
+        || value.saved.len() > PAGE
+    {
         return Err("more than a page".into());
     }
     let messages = value
@@ -200,6 +232,20 @@ pub(super) fn decode(channel: ChannelId, value: PageValue) -> Result<History, St
             })
         })
         .collect::<Result<_, String>>()?;
+    let saved = value
+        .saved
+        .into_iter()
+        .map(|s| {
+            Ok(SavedItem {
+                channel,
+                message: parse(&s.message, "a saved message")?,
+                remind_at_ms: s.remind_ms,
+                reminded_at_ms: s.reminded_ms,
+                done_at_ms: s.done_ms,
+                saved_at_ms: s.saved_ms,
+            })
+        })
+        .collect::<Result<_, String>>()?;
     Ok(History {
         messages,
         more_before: value.more_before,
@@ -207,7 +253,7 @@ pub(super) fn decode(channel: ChannelId, value: PageValue) -> Result<History, St
         last_seq: value.last_seq,
         quoted,
         threads,
-        saved: Vec::new(),
+        saved,
     })
 }
 

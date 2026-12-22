@@ -54,6 +54,11 @@ pub const TOO_MANY_MEMBERS: &str = "Too many people at once.";
 /// `FetchMembers.capability` that isn't a workspace capability's name
 /// (contracts/authz `Capability`).
 pub const UNKNOWN_CAPABILITY: &str = "That isn't a permission members can hold.";
+/// `FetchMembers.capability` asked by someone who is neither the owner
+/// nor may time members out or manage roles (it would tell them who is
+/// timed out).
+pub const NO_CAPABILITY_FILTER: &str =
+    "Only the owner, moderators and role managers can list who holds a permission.";
 
 /// `Command.type`: [`UpdateWorkspace`] → [`Workspace`] (4.6: needs
 /// manage_workspace).

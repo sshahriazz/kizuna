@@ -6,8 +6,9 @@
 //! - **What is kept** ([`Table::Snapshots`], `record`): the person's
 //!   workspaces in rail order (the rail), each workspace's channels and
 //!   categories (the sidebar), the channels opened, most recent first,
-//!   and each one's newest page with the originals it quotes and the
-//!   threads under it (the channel windows). Not the policy, read
+//!   and each one's newest page with the originals it quotes, the
+//!   threads under it and which of its messages you saved (the channel
+//!   windows; a saved mark changing writes them again). Not the policy, read
 //!   states, names or presence: they wait for the server.
 //! - **Written** as they change, together, at most every
 //!   [`SNAPSHOT_EVERY`] (one batch, whole or nothing), and all at once
@@ -133,11 +134,20 @@ impl Engine {
             self.snapshots.due = None;
             return;
         }
-        let changed = topics
+        let changed: Vec<Topic> = topics
             .iter()
-            .filter(|t| fresh.get(*t) != Some(&self.topics.revision(**t)))
-            .filter_map(|t| part(*t));
-        self.snapshots.dirty.extend(changed);
+            .copied()
+            .filter(|t| fresh.get(t) != Some(&self.topics.revision(*t)))
+            .collect();
+        // A saved mark is kept with its window (G37): each opened one is
+        // written again.
+        if changed.contains(&Topic::Saved) {
+            let windows = self.messages.opened_channels().iter().copied();
+            self.snapshots.dirty.extend(windows.map(Part::Window));
+        }
+        self.snapshots
+            .dirty
+            .extend(changed.into_iter().filter_map(part));
         if self.snapshots.dirty.is_empty() {
             return;
         }
@@ -239,6 +249,9 @@ impl Engine {
             && let Err(e) = store.apply(&batch)
         {
             self.warn_snapshots(&format!("dropping what can't be read: {e}"));
+        }
+        if self.saved.restored(pages.iter().map(|(_, page)| page)) {
+            self.restored(Topic::Saved);
         }
         let had_opened = !self.messages.opened_channels().is_empty();
         let filled: Vec<ChannelId> = self.messages.restore(&opened, pages);

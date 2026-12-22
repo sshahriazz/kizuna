@@ -262,7 +262,8 @@ impl MockBackend {
     /// `directory.fetch_members`: by name (the start of the name, of a
     /// word in it, or of the username), a page at a time, only those who
     /// hold the capability asked for (the owner, and whoever it is granted
-    /// to, not timed out); grouped, everyone is in "Members" (the mock has
+    /// to, not timed out; asked only by the owner, a moderator or a role
+    /// manager); grouped, everyone is in "Members" (the mock has
     /// no hoisted roles).
     pub(super) fn fetch_members(
         &mut self,
@@ -282,6 +283,11 @@ impl MockBackend {
         let w = self.mine(asked.workspace)?.clone();
         if !capability.is_empty() {
             self.ready_grants(&w);
+            // Only the owner, moderators and role managers (it would name
+            // who is timed out).
+            if !self.can(&w, ME_ID, "timeout_members") && !self.can(&w, ME_ID, "manage_roles") {
+                return Err(forbidden(directory::NO_CAPABILITY_FILTER));
+            }
         }
         let w = &w;
         let q = asked.query.trim().to_lowercase();
@@ -442,6 +448,12 @@ impl MockBackend {
     /// so may manage it (ownership can be handed to them).
     pub fn make_admin(&mut self, workspace: WorkspaceId, person: PersonId) {
         self.hold_admin(workspace, person);
+    }
+
+    /// Tests: `person` holds `workspace`'s Moderator role from now on, so
+    /// may time members out.
+    pub fn make_moderator(&mut self, workspace: WorkspaceId, person: PersonId) {
+        self.hold_moderator(workspace, person);
     }
 
     /// Tests (C32): someone else joins one of the mock person's

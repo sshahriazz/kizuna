@@ -5,8 +5,8 @@
 use kizuna_client_core::backend::body::{Builder, Line, Marks, Mention};
 use kizuna_client_core::backend::{
     Body, Category, Channel, ChannelKind, ChannelList, ChannelRef, ChatMessage, Dm, History, Id,
-    LastMessage, LinkCard, MessageKind, ReactionCount, ThreadSummary, Workspace, WorkspaceAbout,
-    WorkspaceCategory, WorkspaceChannels, WorkspaceKind, WorkspaceVisibility,
+    LastMessage, LinkCard, MessageKind, ReactionCount, SavedItem, ThreadSummary, Workspace,
+    WorkspaceAbout, WorkspaceCategory, WorkspaceChannels, WorkspaceKind, WorkspaceVisibility,
 };
 
 use kizuna_client_core::backend::media::{FilePreview, FileState, MediaFile};
@@ -192,7 +192,14 @@ fn a_page_reads_back_as_kept() {
             recent_authors: vec![id(2), id(7)],
             last_message_seq: 30,
         }],
-        saved: Vec::new(),
+        saved: vec![SavedItem {
+            channel: id(1),
+            message: Id::from_u128(6),
+            remind_at_ms: Some(20),
+            reminded_at_ms: Some(21),
+            done_at_ms: Some(22),
+            saved_at_ms: 19,
+        }],
     };
     assert_eq!(
         message::decode(id(1), round(&message::encode(&page))),

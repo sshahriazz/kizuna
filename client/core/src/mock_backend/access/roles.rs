@@ -334,11 +334,33 @@ impl MockBackend {
     /// Tests (C32): `person` holds `workspace`'s Admin role from now on
     /// (as [`MockBackend::make_admin`] says).
     pub(in crate::mock_backend) fn hold_admin(&mut self, workspace: WorkspaceId, person: PersonId) {
+        self.hold_default(workspace, person, 2);
+    }
+
+    /// Tests: `person` holds `workspace`'s Moderator role from now on (as
+    /// [`MockBackend::make_moderator`] says).
+    pub(in crate::mock_backend) fn hold_moderator(
+        &mut self,
+        workspace: WorkspaceId,
+        person: PersonId,
+    ) {
+        self.hold_default(workspace, person, 1);
+    }
+
+    /// `person` holds `workspace`'s default role `which` (1 Moderator, 2
+    /// Admin) from now on.
+    fn hold_default(&mut self, workspace: WorkspaceId, person: PersonId, which: usize) {
         let Some(w) = self.workspaces.iter().find(|w| w.id == workspace).cloned() else {
             return;
         };
         self.access.ensure(&mut self.rng, &w);
-        let Some([_, _, admin]) = self.access.defaults.get(&w.id).copied() else {
+        let Some(role) = self
+            .access
+            .defaults
+            .get(&w.id)
+            .and_then(|ids| ids.get(which))
+            .copied()
+        else {
             return;
         };
         let mut held = self
@@ -347,9 +369,9 @@ impl MockBackend {
             .get(&(w.id, person))
             .cloned()
             .unwrap_or_default();
-        if !held.iter().any(|h| h.role == admin) {
+        if !held.iter().any(|h| h.role == role) {
             held.push(HeldRole {
-                role: admin,
+                role,
                 until_ms: None,
             });
             self.hold_roles(&w, person, held);
