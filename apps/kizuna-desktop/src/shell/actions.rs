@@ -199,18 +199,19 @@ impl Shell {
                     composer.open(Some((thread.workspace, thread.thread)), cx);
                     composer
                 });
-                // Its rows' Reply, Edit and Esc ask this composer (batch 1a).
+                let (also, gone) = (composer.downgrade(), composer.downgrade());
+                // The newcomer's rules step in its place until they agree (G26).
+                let place = (thread.workspace, thread.channel);
+                let gated = cx.new(|cx| Gated::new(composer.clone(), replying, nav, place, cx));
+                // Its rows' Reply, Edit and Esc ask this composer, or the step (batch 1a).
+                let rules = gated.read(cx).rules().clone();
                 super::message_asks::wire_replies(
                     &replies,
-                    &composer,
+                    (&composer, &rules),
                     (&people, thread.workspace),
                     handle,
                     cx,
                 );
-                let (also, gone) = (composer.downgrade(), composer.downgrade());
-                // The newcomer's rules step in its place until they agree (G26).
-                let place = (thread.workspace, thread.channel);
-                let gated = cx.new(|cx| Gated::new(composer, replying, nav, place, cx));
                 let measured = gated.downgrade();
                 ThreadViews {
                     replies: AnyView::from(replies),

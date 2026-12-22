@@ -4,11 +4,13 @@
 //! Edit on the thread's root too (as v1's thread pane did): the root is in the thread's
 //! channel, which the main pane may not show.
 //! An edit the composer can't keep (a message mentioning a role, @here or a channel not known
-//! here) is said by the list instead.
+//! here) is said by the list instead. While the newcomer's rules step stands in the composer's
+//! place (G26), any ask lands on the step's Agree instead of the hidden composer.
 
 use gpui::{AnyWindowHandle, App, Context, Entity};
 use kizuna_feature_composer::ComposerView;
 use kizuna_feature_messaging::{ChannelEvent, ChannelScreen};
+use kizuna_feature_onboarding::RulesStepView;
 use kizuna_feature_people::PeopleHost;
 use kizuna_session::{ChannelId, MessageId, WorkspaceId};
 
@@ -38,14 +40,20 @@ impl MessageAsk {
     }
 }
 
-/// Does `ask` with `composer` in `window`; `screen` says an edit the composer refused.
+/// Does `ask` with `composer` in `window`; `screen` says an edit the composer refused. While
+/// `rules` (the step in the composer's place) shows, focus goes to its Agree instead.
 pub fn ask_composer(
     ask: MessageAsk,
-    composer: &Entity<ComposerView>,
+    (composer, rules): (&Entity<ComposerView>, &Entity<RulesStepView>),
     screen: Option<Entity<ChannelScreen>>,
     window: &mut gpui::Window,
     cx: &mut App,
 ) {
+    if rules.read(cx).shown() {
+        let agree = rules.read(cx).entry();
+        window.focus(&agree, cx);
+        return;
+    }
     match ask {
         MessageAsk::Reply(message) => {
             composer.update(cx, |c, cx| c.reply_to(message, window, cx));
@@ -65,15 +73,16 @@ pub fn ask_composer(
 }
 
 /// A thread's replies (`replies`, in `workspace`) ask its panel's `composer` (an edit of the
-/// root too, in the root's channel), and open profiles with `people`, in `window`.
+/// root too, in the root's channel), or its `rules` step while that shows, and open profiles
+/// with `people`, in `window`.
 pub fn wire_replies<V: 'static>(
     replies: &Entity<ChannelScreen>,
-    composer: &Entity<ComposerView>,
+    (composer, rules): (&Entity<ComposerView>, &Entity<RulesStepView>),
     (people, workspace): (&Entity<PeopleHost>, Option<WorkspaceId>),
     window: AnyWindowHandle,
     cx: &mut Context<V>,
 ) {
-    let (composer, people) = (composer.downgrade(), people.downgrade());
+    let (composer, rules, people) = (composer.downgrade(), rules.downgrade(), people.downgrade());
     cx.subscribe(replies, move |_, screen, event: &ChannelEvent, cx| {
         if let ChannelEvent::Profile { person, at } = *event {
             let people = people.clone();
@@ -95,11 +104,11 @@ pub fn wire_replies<V: 'static>(
             }
             (ask, _) => ask,
         };
-        let Some(composer) = composer.upgrade() else {
+        let (Some(composer), Some(rules)) = (composer.upgrade(), rules.upgrade()) else {
             return;
         };
         let _ = window.update(cx, |_, window, cx| {
-            ask_composer(ask, &composer, Some(screen), window, cx);
+            ask_composer(ask, (&composer, &rules), Some(screen), window, cx);
         });
     })
     .detach();

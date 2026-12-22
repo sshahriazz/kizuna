@@ -5,7 +5,8 @@
 use gpui::{AppContext as _, Context};
 use kizuna_feature_inbox::{InboxEvent, InboxScreen};
 
-use super::main_pane::{MainPane, PaneEvent, thread_of};
+use super::main_pane::{MainPane, PaneEvent};
+use super::right_panel::thread_of;
 
 impl MainPane {
     /// Shows the Inbox (`shown`) or lets it go.

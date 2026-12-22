@@ -46,7 +46,6 @@ use kizuna_ui_kit::status::callout;
 use super::message_asks::MessageAsk;
 use super::names;
 use super::nav::{Nav, Place};
-use super::right_panel::thread_of;
 use crate::failure::{self, Actions, Failure, OnRetry};
 use crate::main_view::MainEvent;
 

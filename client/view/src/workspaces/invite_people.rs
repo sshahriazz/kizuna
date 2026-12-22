@@ -34,9 +34,8 @@ pub const MEMBER: &str = "Already a member";
 pub const INVITED: &str = "Invited already";
 /// Nobody matched. Not in docs/04 yet.
 pub const NOBODY: &str = "Nobody on this server matches.";
-/// Under the field while a search is on its way (G131).
-pub const SEARCHING: &str = "Searching…";
-/// The same once it has waited `delay-pending`, and said then (G131; owner answer D14).
+/// Under the field, and said, once a search has waited `delay-pending` (G131; owner answer
+/// D14). A quicker search shows nothing.
 pub const STILL_LOOKING: &str = "Still looking…";
 /// "Send invites" with nobody chosen. Not in docs/04 yet.
 pub const CHOOSE_FIRST: &str = "Choose someone to invite first, or share the link.";
@@ -268,14 +267,14 @@ impl InvitePeople {
         self.slow = self.searching.is_some();
     }
 
-    /// The line under the field while a search is on its way: [`SEARCHING`], then
-    /// [`STILL_LOOKING`] once it is slow.
+    /// The line under the field: [`STILL_LOOKING`] once the search on its way is slow; none
+    /// before (a quick search shows nothing).
     #[must_use]
     pub const fn search_status(&self) -> Option<&'static str> {
-        match (self.searching.is_some(), self.slow) {
-            (false, _) => None,
-            (true, false) => Some(SEARCHING),
-            (true, true) => Some(STILL_LOOKING),
+        if self.searching.is_some() && self.slow {
+            Some(STILL_LOOKING)
+        } else {
+            None
         }
     }
 

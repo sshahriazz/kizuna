@@ -24,9 +24,16 @@ pub trait Overlay: Render + EventEmitter<DismissEvent> + Focusable {
     fn first_focus(&self, cx: &App) -> FocusHandle {
         self.focus_handle(cx)
     }
+
+    /// Whether Esc-like closing may close it now: false while it waits on something it
+    /// mustn't drop (a dialog's busy action). True by default.
+    fn may_dismiss(&self) -> bool {
+        true
+    }
 }
 
-/// Asks one open overlay to close (emits its `DismissEvent`); false if it is gone.
+/// Asks one open overlay to close (emits its `DismissEvent` unless it may not be dismissed
+/// now, [`Overlay::may_dismiss`]); false if it is gone.
 type Dismiss = Box<dyn Fn(&mut App) -> bool>;
 
 /// The overlays open in the app, with their windows, for [`dismiss_all`].
@@ -38,17 +45,16 @@ impl Global for OpenOverlays {}
 /// Closes every overlay open in `window` (dialogs, sheets, popovers, menus), each as if Esc
 /// closed it, so focus goes back the usual way. For something from outside the window that
 /// takes the screen (an invite link opened from a browser): its screen isn't left behind a
-/// modal that keeps the keys.
+/// modal that keeps the keys. A dialog busy with an action stays open, as it does for Esc.
 pub fn dismiss_all(window: &Window, cx: &mut App) {
     let here = window.window_handle();
-    let open = std::mem::take(&mut cx.default_global::<OpenOverlays>().0);
-    let (mine, others): (Vec<_>, Vec<_>) = open.into_iter().partition(|(w, ..)| *w == here);
-    cx.default_global::<OpenOverlays>().0.extend(others);
-    for (_, shown, dismiss) in mine {
-        if shown.is_open() {
-            dismiss(cx);
-        }
+    let mut open = std::mem::take(&mut cx.default_global::<OpenOverlays>().0);
+    open.retain(|(_, shown, _)| shown.is_open());
+    for (_, _, dismiss) in open.iter().filter(|(w, ..)| *w == here) {
+        dismiss(cx);
     }
+    // Kept: one that stayed open (busy) is still open the next time; closed ones drop out.
+    cx.default_global::<OpenOverlays>().0.extend(open);
 }
 
 /// An overlay in its slot.
@@ -137,7 +143,14 @@ impl<T: Overlay> Slot<T> {
         overlays.0.push((
             window.window_handle(),
             shown.clone(),
-            Box::new(move |cx: &mut App| weak.update(cx, |_, cx| cx.emit(DismissEvent)).is_ok()),
+            Box::new(move |cx: &mut App| {
+                weak.update(cx, |overlay, cx| {
+                    if overlay.may_dismiss() {
+                        cx.emit(DismissEvent);
+                    }
+                })
+                .is_ok()
+            }),
         ));
         let closed = cx.subscribe_in(
             &view,

@@ -1,7 +1,7 @@
 //! The invite dialog's people search: a search field (a change searches after a pause, the
 //! kit's [`Debounce`](kizuna_ui_kit::form::Debounce), once the query has 2 characters, and
-//! Enter at once; Esc clears it; "Searching…" shows under it while a search is on its way,
-//! and once it is slow the icon sways and "Still looking…" shows and is said, G131 and D14),
+//! Enter at once; Esc clears it; once a search is slow the icon sways and "Still looking…"
+//! shows under it and is said, G131 and D14; a quick search shows no line),
 //! the results as a
 //! list box (↓ from the field or Tab into it, ↑ ↓, Enter chooses; people in the workspace or
 //! invited already are read out and can't be chosen), the
@@ -55,8 +55,8 @@ impl InviteView {
         self.search(cx);
     }
 
-    /// The query: search (or clear the results). "Searching…" shows while it is on its way;
-    /// slow, the field sways and "Still looking…" shows and is said.
+    /// The query: search (or clear the results). Slow, the field sways and "Still looking…"
+    /// shows and is said.
     pub(crate) fn search(&mut self, cx: &mut Context<Self>) {
         self.pause.cancel();
         let query = self.search.read(cx).editor().read(cx).editor().plain_text();

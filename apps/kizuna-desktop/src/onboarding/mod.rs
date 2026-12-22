@@ -231,8 +231,9 @@ impl Onboarding {
         let Some(session) = self.session.clone() else {
             return false;
         };
-        if matches!(self.shown, Shown::Username(_)) {
-            // The username comes first: the link waits for it.
+        // The username comes first: the link waits for it. Chosen already, the workspaces
+        // still on their way, the join screen shows now (and the wait is over).
+        if matches!(self.shown, Shown::Username(_)) && self.wait.is_none() {
             self.link = Some(link);
             return true;
         }

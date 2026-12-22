@@ -63,6 +63,12 @@ impl Gated {
         &self.composer
     }
 
+    /// The rules step.
+    #[must_use]
+    pub const fn rules(&self) -> &Entity<RulesStepView> {
+        &self.rules
+    }
+
     /// Whether the rules step stands in the composer's place.
     #[must_use]
     pub fn rules_shown(&self, cx: &App) -> bool {

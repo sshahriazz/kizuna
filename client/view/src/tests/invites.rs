@@ -357,7 +357,7 @@ fn the_search_lists_people_and_only_the_latest_answer_counts() {
 }
 
 #[test]
-fn a_search_on_its_way_says_searching_then_still_looking() {
+fn only_a_slow_search_says_still_looking() {
     let mut people = InvitePeople::new(ws());
     assert_eq!(people.search_status(), None);
     people.went_slow();
@@ -368,13 +368,13 @@ fn a_search_on_its_way_says_searching_then_still_looking() {
     );
     people.search("mei");
     people.sent_search(&Outcome::Sent(1));
-    assert_eq!(people.search_status(), Some(invite_people::SEARCHING));
+    assert_eq!(people.search_status(), None, "quick so far: nothing shows");
     people.went_slow();
     assert_eq!(people.search_status(), Some(invite_people::STILL_LOOKING));
     // A new query starts over.
     people.search("meil");
     people.sent_search(&Outcome::Sent(2));
-    assert_eq!(people.search_status(), Some(invite_people::SEARCHING));
+    assert_eq!(people.search_status(), None);
     let none = Ok(Reply::Identity(IdentityReply::People(Vec::new())));
     people.answered(2, &none);
     assert_eq!(people.search_status(), None);

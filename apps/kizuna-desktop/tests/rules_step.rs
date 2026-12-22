@@ -1,7 +1,8 @@
 //! The newcomer's rules step (G26), headless: in a workspace whose admins turned rules
 //! screening on, someone who hasn't agreed sees "Before you post" in the composer's place, the
 //! rules channel to open and Agree to the rules; agreeing brings the composer back with the
-//! keys and says so. A thread's composer has the step in its place too. A post the server
+//! keys and says so. A list asking for the composer (Esc, Reply) lands on the step's Agree
+//! while it shows. A thread's composer has the step in its place too. A post the server
 //! refuses until the rules are agreed to asks for the screening again, so the step shows.
 //! With screening off, or agreed already, the composer shows. A clean tree matching its
 //! snapshot.
@@ -17,6 +18,7 @@ use kizuna_client_core::backend::{
     AccessCommand, AccessReply, ApiError, ErrorCode, MessagingCommand, RulesScreening,
 };
 use kizuna_desktop::shell::Gated;
+use kizuna_feature_messaging::{ChannelEvent, ChannelScreen};
 use kizuna_session::{Command, Event, Reply, Session};
 use support::world::{id, shell, shell_window};
 use support::{TestServer, activate, baseline, find, poke, snapshot};
@@ -59,6 +61,19 @@ fn find_in(node: &kizuna_ui_kit::a11y::Node, role: &str, name: &str) -> bool {
         .any(|(_, n)| n.role == role && n.label.as_deref() == Some(name))
 }
 
+/// Whether the Agree under `node` has the keys.
+fn agree_focused(node: &kizuna_ui_kit::a11y::Node) -> bool {
+    node.walk().into_iter().any(|(_, n)| {
+        n.role == "Button" && n.label.as_deref() == Some("Agree to the rules") && n.focused
+    })
+}
+
+/// `screen`'s list asks for the composer, as Esc in it does.
+fn ask_compose(screen: &gpui::Entity<ChannelScreen>, cx: &mut VisualTestContext) {
+    screen.update(cx, |_, cx| cx.emit(ChannelEvent::Compose));
+    cx.run_until_parked();
+}
+
 fn composer_shown(cx: &mut VisualTestContext) -> bool {
     find(&snapshot(cx), "MultilineTextInput", |l| {
         l == "Message #general"
@@ -68,7 +83,7 @@ fn composer_shown(cx: &mut VisualTestContext) -> bool {
 
 #[gpui::test]
 fn a_newcomer_agrees_to_the_rules_before_posting(cx: &mut TestAppContext) {
-    let (_view, server, session, cx) = shell_window(cx);
+    let (view, server, session, cx) = shell_window(cx);
     answer(&server, &session, fetch, screening(true), cx);
     let tree = snapshot(cx);
     let outline = tree.root.outline();
@@ -80,6 +95,17 @@ fn a_newcomer_agrees_to_the_rules_before_posting(cx: &mut TestAppContext) {
     assert!(tree.problems().is_empty(), "{:?}", tree.problems());
     let step = find(&tree, "Region", |l| l == "Before you post").unwrap();
     baseline::check("rules-step", &step.outline());
+
+    // The list asks for the composer: the keys go to the step's Agree, not the hidden field.
+    let list = shell(&view, cx)
+        .read_with(cx, |s, cx| s.channel_screen(cx))
+        .expect("the channel's list");
+    ask_compose(&list, cx);
+    assert!(
+        agree_focused(&snapshot(cx).root),
+        "{}",
+        snapshot(cx).root.outline()
+    );
 
     support::arrival::tab_to("Button", "Agree to the rules", cx);
     activate(cx, "enter");
@@ -107,10 +133,10 @@ fn a_threads_composer_has_the_step_in_its_place(cx: &mut TestAppContext) {
     threads_world::people(&server, &session, cx);
     threads_world::open_plan(&server, &session, cx);
     let shell = shell(&view, cx);
-    let panel = shell
+    let panel_view = shell
         .read_with(cx, |s, _| s.thread_panel().cloned())
         .expect("the thread shows");
-    let gated = panel
+    let gated = panel_view
         .read_with(cx, |p, _| p.composer().clone())
         .downcast::<Gated>()
         .expect("the thread's composer, gated");
@@ -127,6 +153,16 @@ fn a_threads_composer_has_the_step_in_its_place(cx: &mut TestAppContext) {
         "no reply field while the step shows"
     );
     assert!(tree.problems().is_empty(), "{:?}", tree.problems());
+
+    // Its replies ask for the composer: the keys go to the thread's Agree.
+    let replies = panel_view
+        .read_with(cx, |p, _| p.replies().clone())
+        .downcast::<ChannelScreen>()
+        .expect("the thread's replies");
+    ask_compose(&replies, cx);
+    let tree = snapshot(cx);
+    let thread = find(&tree, "Complementary", |l| l == "Thread").expect("the thread panel");
+    assert!(agree_focused(thread), "{}", tree.root.outline());
 
     // Agree from the thread's step: its composer is back, with the keys.
     cx.update(|window, cx| Gated::focus_in(&gated, window, cx));

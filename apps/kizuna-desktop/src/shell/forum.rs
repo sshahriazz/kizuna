@@ -41,7 +41,8 @@ impl Shell {
             }
             PaneEvent::Message(ask) => {
                 let screen = self.channel_screen(cx);
-                super::message_asks::ask_composer(ask, &self.composer, screen, window, cx);
+                let asked = (&self.composer, &self.rules.view);
+                super::message_asks::ask_composer(ask, asked, screen, window, cx);
             }
             PaneEvent::Arrived => self.arrived(cx),
         }

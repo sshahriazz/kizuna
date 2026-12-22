@@ -4,7 +4,8 @@
 //! this server opens that preview in the main view; one for another server says whose it is;
 //! one handed while the app launches waits for the main view; one handed while a join is on its
 //! way waits for its answer (opened if it failed, said if it joined); an open dialog closes
-//! first; signed out, onboarding's join step takes it. The HTTP side (the preview) is an `Api`
+//! first; signed out, onboarding's join step takes it, as it does while a new account waits
+//! for its workspaces. The HTTP side (the preview) is an `Api`
 //! on a loopback port.
 
 #![allow(clippy::unwrap_used)]
@@ -273,4 +274,38 @@ fn a_link_handed_while_a_dialog_is_open_closes_it_first(cx: &mut TestAppContext)
     open_urls(&view, &[link(&api)], cx);
     assert!(!open(cx), "closed first");
     previewed(cx);
+}
+
+#[gpui::test]
+fn a_link_handed_while_a_new_account_waits_for_its_list_opens_the_join_step(
+    cx: &mut TestAppContext,
+) {
+    let api = Api::start(|method, path, body| match (method, path) {
+        ("POST", "/v1/identity/username") => api::kept(
+            &body
+                .split('"')
+                .nth(3)
+                .map_or_else(String::new, str::to_owned),
+        ),
+        ("GET", p) if p == format!("/v1/invites/{CODE}") => api::preview(CODE, NOW_MS + 6 * DAY_MS),
+        _ => (404, "{}".to_owned()),
+    });
+    let (session, server) = session_at(&api, false, cx);
+    let (view, cx) = connected_window(&session, &server, cx);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    let waiting = |view: &Entity<AppView>, cx: &mut VisualTestContext| {
+        onboarding(view, cx).read_with(cx, |o, _| o.waiting_for_workspaces())
+    };
+    assert!(waiting(&view, cx), "the username chosen, the list not in");
+    open_urls(&view, &[link(&api)], cx);
+    assert_eq!(step(&view, cx), Step::Join);
+    assert!(!waiting(&view, cx), "the wait is over");
+    support::wait(kizuna_desktop::timing::WORKSPACES_WAIT, cx);
+    assert_eq!(step(&view, cx), Step::Join, "the join screen stays");
+    let join = onboarding(&view, cx).read_with(cx, |o, _| o.join_view().unwrap());
+    assert_eq!(
+        join.read_with(cx, |j, _| j.model().phase()),
+        JoinPhase::Preview
+    );
 }

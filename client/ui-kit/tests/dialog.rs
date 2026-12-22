@@ -4,7 +4,7 @@
 //! the first Esc hides the tooltip only, WCAG 1.4.13, and the second closes the dialog); a press
 //! on the scrim closes a dialog but not an alert; a busy action keeps the dialog open until its
 //! owner finishes it; Tab past a popover's end closes it; `dismiss_all` closes what is open in
-//! the window. Motion is zeroed.
+//! the window, but not a busy dialog. Motion is zeroed.
 
 mod panels_support;
 
@@ -197,4 +197,28 @@ fn dismissing_all_closes_the_windows_open_dialog_and_gives_focus_back(cx: &mut T
     cx.update(|window, cx| kizuna_ui_kit::overlay::dismiss_all(window, cx));
     cx.run_until_parked();
     assert_eq!(focused(cx), "host:dialog");
+}
+
+#[gpui::test]
+fn dismissing_all_leaves_a_busy_dialog_open(cx: &mut TestAppContext) {
+    let (host, cx) = open(cx, true);
+    host.update(cx, |h, _| h.busy.set(true));
+    open_by_keyboard(cx, "alert");
+    assert_eq!(press(cx, "tab"), "dialog:alert-leave");
+    activate(cx, "enter");
+    cx.update(|window, cx| kizuna_ui_kit::overlay::dismiss_all(window, cx));
+    cx.run_until_parked();
+    assert!(dialog_open(&host, cx), "its action is on its way");
+
+    // Once its action is done and it is usable again, it closes.
+    host.update(cx, |h, cx| {
+        if let Some(dialog) = h.dialog.view().cloned() {
+            dialog.update(cx, |d, cx| d.finish(false, cx));
+        }
+    });
+    cx.run_until_parked();
+    assert!(dialog_open(&host, cx), "stays open, usable");
+    cx.update(|window, cx| kizuna_ui_kit::overlay::dismiss_all(window, cx));
+    cx.run_until_parked();
+    assert!(!dialog_open(&host, cx), "no longer busy: closed");
 }

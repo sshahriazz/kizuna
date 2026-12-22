@@ -176,6 +176,11 @@ impl Overlay for Dialog {
         &self.shown
     }
 
+    /// Not while an action is on its way: as for Esc, the × and the scrim.
+    fn may_dismiss(&self) -> bool {
+        self.busy.is_none()
+    }
+
     /// The first field, the safe choice, the first action, the ×, in that order.
     fn first_focus(&self, _: &App) -> FocusHandle {
         let safe = self.actions.iter().find(|(a, _)| a.safe);

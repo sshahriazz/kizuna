@@ -1,7 +1,7 @@
 //! Invite people's search (G131), headless: typing asks the server only after a pause (each
-//! keystroke starts it again) and Enter at once; "Searching…" shows while a search is out, and
-//! once it has waited `delay-pending` the field's icon sways and "Still looking…" shows and is
-//! said (D14); ↓ from the field goes into the results.
+//! keystroke starts it again) and Enter at once; once a search has waited `delay-pending` the
+//! field's icon sways and "Still looking…" shows and is said (D14), with no "Searching…" line
+//! before it; ↓ from the field goes into the results.
 
 #![allow(clippy::unwrap_used)]
 
@@ -91,8 +91,8 @@ fn a_slow_search_says_so_and_down_enters_the_results(cx: &mut TestAppContext) {
             .into_iter()
             .any(|(_, n)| n.label.as_deref() == Some(line))
     };
-    // ("Searching…" before it is slow is the model's test: motion is zeroed here, so the
-    // wait is over at once.)
+    // (Nothing before it is slow is the model's test: motion is zeroed here, so the wait is
+    // over at once.)
     wait(Duration::from_secs(1), cx);
     let said = session.read_with(cx, |s, _| s.announcement().map(|a| a.text.to_string()));
     assert_eq!(said.as_deref(), Some("Still looking…"), "slow (D14)");
