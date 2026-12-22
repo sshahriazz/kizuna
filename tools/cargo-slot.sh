@@ -7,6 +7,15 @@
 # Which crates to test: tools/affected-crates.py <base> (prints -p flags).
 D="${KIZUNA_SLOT_DIR:-${TMPDIR:-/tmp}/kizuna-cargo-slots}"
 SLOTS=2
+# A run that holds a slot longer than this is stopped (a hung test must not
+# block every other agent for hours). Override with KIZUNA_SLOT_MAX (seconds).
+MAX="${KIZUNA_SLOT_MAX:-5400}"
+killtree() { for c in $(pgrep -P "$1"); do killtree "$c"; done; kill -TERM "$1" 2>/dev/null; }
+# nextest's own 5-minute hang timeout does not stop a test run with
+# --no-capture, so gate runs refuse it.
+for a in "$@"; do
+  case "$a" in --nocapture|--no-capture) echo "cargo-slot: run nextest without $a (it disables the hang timeout); use a single named test outside the slot to see output" >&2; exit 98;; esac
+done
 mkdir -p "$D"
 export CARGO_BUILD_JOBS=3
 # One compile cache shared by every worktree (sccache strips the worktree's own
@@ -23,8 +32,13 @@ while :; do
     if mkdir "$D/$s" 2>/dev/null; then
       echo $$ > "$D/$s/pid"
       trap 'rm -rf "$D/$s"' EXIT INT TERM
-      "$@"
-      exit $?
+      "$@" &
+      cpid=$!
+      ( sleep "$MAX"; echo "cargo-slot: still running after ${MAX}s, stopping it" >&2; killtree "$cpid" ) &
+      wpid=$!
+      wait "$cpid"; rc=$?
+      killtree "$wpid" 2>/dev/null
+      exit $rc
     fi
     p=$(cat "$D/$s/pid" 2>/dev/null)
     if [ -n "$p" ] && ! kill -0 "$p" 2>/dev/null; then rm -rf "$D/$s"; fi
