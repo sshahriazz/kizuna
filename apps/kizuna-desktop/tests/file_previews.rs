@@ -12,10 +12,9 @@ mod support;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use gpui::{
-    Entity, KeyDownEvent, KeyUpEvent, Keystroke, ScrollDelta, ScrollEvent, TestAppContext,
-    VisualTestContext, point, px,
-};
+use gpui::{Entity, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point, px};
+#[cfg(target_os = "macos")]
+use gpui::{KeyDownEvent, KeyUpEvent, Keystroke};
 use kizuna_client_core::backend::Body;
 use kizuna_client_core::backend::media::{FileState, MediaFile};
 use kizuna_desktop::app_view::AppView;
@@ -200,6 +199,7 @@ impl World<'_> {
     }
 
     /// Space pressed down; `held`: the key repeating.
+    #[cfg(target_os = "macos")]
     fn space(&mut self, held: bool) {
         self.cx.simulate_event(KeyDownEvent {
             keystroke: Keystroke::parse("space").unwrap(),

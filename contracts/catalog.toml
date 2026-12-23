@@ -2683,7 +2683,7 @@ purpose = "the search overlay's recent searches (up to 8), kept in LocalCache fo
 
 [[local]]
 name = "NewPosts"
-store = "ForumStore"
+store = "ChannelStore"
 purpose = "the title and tags of a forum post being written, kept when its panel closes, for the last 20 forums of this run; forgotten when the post goes and on sign-out (its words are the forum's draft)"
 
 [[local]]
