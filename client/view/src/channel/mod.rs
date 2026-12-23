@@ -72,7 +72,7 @@ pub use attachments::{
 };
 pub use dates::{Calendar, Date, DateOrder, DateWords, HourCycle, Local, Minute, Zone};
 pub use edits::ListEdit;
-pub use empty::{EmptyKind, EmptyWords, empty_words};
+pub use empty::{EmptyWords, empty_words};
 pub use rows::{
     AddReaction, ChannelRow, Content, DayRow, Edge, Edited, Face, MentionName, MessageRow,
     NewMessagesRow, Reaction, Reactions, ReplyQuote, RowKey, SendState, SystemEvent, SystemPart,

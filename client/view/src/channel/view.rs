@@ -317,7 +317,7 @@ impl ChannelView {
             note,
             present,
             a11y_label: words::region(cx.channel_name),
-            empty: super::empty::empty_words(engine, args),
+            empty: super::empty::empty_words(engine, args, cx.channel_name),
             keys: keyed.iter().map(|(key, _)| *key).collect(),
             rows,
         };

@@ -172,3 +172,68 @@ fn a_spoiler_shows_and_hides_from_its_tab_stop(cx: &mut TestAppContext) {
     let (heard, _) = buttons(cx);
     assert_eq!(heard[0], "Show spoiler", "{heard:?}");
 }
+
+/// "[see ||the twist||](url)": a link around a hidden spoiler, from before it.
+struct Around {
+    root: FocusHandle,
+}
+
+impl Render for Around {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let url = Some(SharedString::new_static("https://kizuna.chat/twist"));
+        let link = Marks {
+            link: url.clone(),
+            ..Marks::default()
+        };
+        let hidden_link = Marks {
+            link: url,
+            spoiler: true,
+            ..Marks::default()
+        };
+        let line = BodyBlock::line(&[run("see ", link), run("the twist", hidden_link)]);
+        window_keys(div().track_focus(&self.root))
+            .size_full()
+            .child(message_body("around", vec![line]))
+    }
+}
+
+#[gpui::test]
+fn a_link_around_a_hidden_spoiler_waits_until_it_shows(cx: &mut TestAppContext) {
+    let light = Preferences {
+        mode: Mode::Light,
+        ..Preferences::default()
+    };
+    cx.update(|cx| kizuna_ui_kit::init(light, cx));
+    let (_view, cx) = cx.add_window_view(|window, cx| {
+        let root = cx.focus_handle();
+        window.focus(&root, cx);
+        Around { root }
+    });
+    cx.update(|window, _| window.set_window_title("Spoilers"));
+    cx.simulate_resize(size(px(640.), px(400.)));
+    cx.run_until_parked();
+    let (heard, _) = buttons(cx);
+    assert_eq!(
+        heard,
+        ["Show spoiler"],
+        "no link stop while any of it is hidden (its start shows)"
+    );
+    let tree = snapshot(cx);
+    let words: Vec<String> = tree
+        .root
+        .walk()
+        .into_iter()
+        .filter_map(|(_, n)| n.label.clone())
+        .collect();
+    assert!(
+        words.iter().all(|w| !w.contains("twist")),
+        "the hidden words are never heard: {words:?}"
+    );
+    key(cx, "tab");
+    key(cx, "enter");
+    let (heard, _) = buttons(cx);
+    assert!(
+        heard.contains(&"see the twist".to_owned()),
+        "shown: the link is a stop, named by its words: {heard:?}"
+    );
+}

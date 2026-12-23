@@ -27,6 +27,9 @@ pub struct History {
     /// Which of `messages` you saved for later (7.5), done ones too, each
     /// once: one of them not here isn't saved (G37).
     pub saved: Vec<SavedItem>,
+    /// The roots of the threads in `threads` you follow (9.4, G107), each
+    /// once: one of them not here isn't followed.
+    pub followed: Vec<MessageId>,
 }
 
 /// What a message says.

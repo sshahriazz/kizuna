@@ -11,7 +11,7 @@ use super::MockBackend;
 use super::directory::{forbidden, invalid, is_admin};
 use super::messaging::new_id;
 use crate::backend::{
-    ApiError, ChannelId, ChannelKind, ConversationReply, ErrorCode, FollowedThread,
+    ApiError, ChannelId, ChannelKind, ChatMessage, ConversationReply, ErrorCode, FollowedThread,
     FollowedThreads, ForumPage, ForumPost, ForumPostChange, ForumPostUpdated, ForumQuery, ForumTag,
     ForumTagId, ForumTags, LastMessage, MessageId, MessageKind, Push, TagDraft, Thread,
     ThreadFollowing, ThreadStart, ThreadsQuery, conversation::check_tags,
@@ -87,6 +87,25 @@ impl MockBackend {
             }));
         }
         Ok(ConversationReply::Thread(thread))
+    }
+
+    /// The roots among `messages` of the threads the mock person follows
+    /// (G107: a page's `followed`, as the server reads it).
+    pub(super) fn followed_among(&self, messages: &[ChatMessage]) -> Vec<MessageId> {
+        let mut roots: Vec<MessageId> = messages
+            .iter()
+            .filter(|m| {
+                m.thread.is_some_and(|thread| {
+                    self.talk
+                        .threads
+                        .iter()
+                        .any(|t| t.id == thread && t.following)
+                })
+            })
+            .map(|m| m.id)
+            .collect();
+        roots.dedup();
+        roots
     }
 
     /// `conversation.set_thread_following`: the same again changes

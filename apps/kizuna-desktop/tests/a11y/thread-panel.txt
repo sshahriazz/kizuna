@@ -4,9 +4,8 @@ Complementary "Thread" · focusable
   Button "Follow thread" · toggled true · focusable
   Button "Close thread" · keys Meta+. · focusable
   List "Replies" · focusable
-    Group "Mei Chen, 10:00, Shall we move the launch to Friday?" · focusable
+    ListItem "Mei Chen, 10:00, Shall we move the launch to Friday?, 2 replies" · 1 of 4
       Link "Mei Chen"
-    ListItem "2 replies" · 1 of 4
       Label "2 replies"
     ListItem "Today" · 2 of 4
       Label "Today"

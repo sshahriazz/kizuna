@@ -107,8 +107,8 @@ fn the_keyboard_opens_a_thread_in_the_right_panel_and_close_thread_closes_it(
         ("Heading", "Thread"),
         ("Label", "#general · 2 replies"),
         ("Button", "Close thread"),
-        ("Group", "Mei Chen"),
         ("List", "Replies"),
+        ("ListItem", "Mei Chen"),
         ("CheckBox", "Also send to #general"),
     ] {
         assert!(

@@ -157,6 +157,7 @@ pub fn answer_replies(server: &TestServer, session: &Entity<Session>, cx: &mut V
         quoted: Vec::new(),
         threads: Vec::new(),
         saved: Vec::new(),
+        followed: Vec::new(),
     };
     server.say(Event::Reply(
         asked,

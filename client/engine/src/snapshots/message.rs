@@ -264,6 +264,8 @@ pub(super) fn decode(channel: ChannelId, value: PageValue) -> Result<(History, b
             quoted,
             threads,
             saved,
+            // Not kept: the next page or resync says again (G107).
+            followed: Vec::new(),
         },
         marked,
     ))

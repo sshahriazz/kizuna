@@ -68,6 +68,7 @@ fn resync_threads_and_link_cards() {
                     saved_at_ms: 1_800,
                     ..messaging::SavedItem::default()
                 }],
+                followed: vec![MESSAGE.to_vec()],
                 ..messaging::ChannelDelta::default()
             },
             // Without its head: nothing to place it by.
@@ -108,6 +109,11 @@ fn resync_threads_and_link_cards() {
     );
     assert_eq!(delta.messages, [kept(7)]);
     assert_eq!(delta.threads, std::slice::from_ref(&kept_summary));
+    assert_eq!(
+        delta.followed,
+        [id(&MESSAGE)],
+        "G107: you follow its thread"
+    );
     assert_eq!(
         delta
             .saved

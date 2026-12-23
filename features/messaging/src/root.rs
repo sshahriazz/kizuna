@@ -1,6 +1,6 @@
 //! The thread root's actions (docs/04 §9.6, §9.9, §11.2; v1's thread panel): drawn over the
-//! replies as its channel's row, it acts as any message in a list. It is a Tab stop; hovered,
-//! held by its toolbar or focused, its plate shows and its hover toolbar with it (no Reply in
+//! replies as its channel's row, it acts as any message in a list. Hovered, held by its toolbar
+//! or the keyboard's place, its plate shows and its hover toolbar with it (no Reply in
 //! thread: threads don't nest). Right-click, Enter, Shift+F10 or the Menu key open its actions,
 //! and R, E, +, →, P and Delete do what they do in the list, for its own channel (where you
 //! may post there, pin there, manage messages there). Reply goes to the thread's composer (a
@@ -8,10 +8,11 @@
 //! has it edit the root in the root's channel); Esc goes back to the thread's composer where you
 //! may post.
 //!
-//! Leading the replies in their list (G15), it is the first message the arrows reach, as v1's
-//! root row was: ↓ (Page Down, End) from it goes into the list, at the divider under it (or the
-//! newest); ↑ from the list's first row comes back to it (`keys`); ↑, Page Up and Home on it
-//! stay.
+//! Once the replies' start is loaded it is the list's first row (G15), the divider under it
+//! (`thread`): the list's own keyboard place, as v1's root row was, so ↑, Page Up and Home reach
+//! it and focus stays in the list wherever it scrolls; its keys act on it as on any row there.
+//! On its own (no reply listed) it is a Tab stop of its own: the arrows on it stay (nothing is
+//! under it to go to), and once a reply is listed its focus moves into the list, onto it.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -20,9 +21,9 @@ use std::sync::Arc;
 use gpui::{
     AnyElement, App, Bounds, Context, FocusHandle, Focusable as _, InteractiveElement as _,
     IntoElement as _, ParentElement as _, Pixels, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Window, canvas, point,
+    Styled as _, Window, canvas,
 };
-use kizuna_client_view::channel::{AddReaction, ChannelArgs, ChannelRow, MessageRow, RowKey};
+use kizuna_client_view::channel::{ChannelArgs, ChannelRow, MessageRow, RowKey};
 use kizuna_session::MessageId;
 use kizuna_ui_kit::focus::rings_shown;
 use kizuna_ui_kit::prelude::ActiveTheme as _;
@@ -88,10 +89,10 @@ impl RootPlace {
             .track_focus(&self.focus)
             .py(theme.space.s3)
             .on_hover(cx.listener(|s, over: &bool, _, cx| s.root_hovered(*over, cx)))
-            // The first message the arrows reach: down goes into the replies; up stays.
-            .on_action(cx.listener(|s, _: &SelectNext, w, cx| s.root_down(false, w, cx)))
-            .on_action(cx.listener(|s, _: &SelectPageDown, w, cx| s.root_down(false, w, cx)))
-            .on_action(cx.listener(|s, _: &SelectLast, w, cx| s.root_down(true, w, cx)))
+            // On its own no reply is listed: the arrows stay.
+            .on_action(|_: &SelectNext, _, _| {})
+            .on_action(|_: &SelectPageDown, _, _| {})
+            .on_action(|_: &SelectLast, _, _| {})
             .on_action(|_: &SelectPrev, _, _| {})
             .on_action(|_: &SelectPageUp, _, _| {})
             .on_action(|_: &SelectFirst, _, _| {})
@@ -149,62 +150,34 @@ impl ChannelScreen {
         }
     }
 
-    /// The root as the keyboard's message: its menu opens where a list row's does.
+    /// The root on its own as the keyboard's message: its menu opens where a list row's does.
     pub(crate) fn root_target(&self, cx: &gpui::App) -> Option<Focused> {
         let row = self.root_row()?;
         let bounds = self.replies.as_ref()?.place.bounds.get();
-        let theme = cx.theme();
-        let at = bounds.map_or_else(gpui::Point::default, |b| {
-            point(
-                b.right() - theme.layout.menu_min_width,
-                b.top() + theme.space.s2,
-            )
-        });
-        let reactions = row
-            .reactions
-            .as_ref()
-            .filter(|bar| !bar.chips.is_empty() || bar.add != AddReaction::NotAllowed)
-            .map(|_| row.key);
-        Some(Focused {
-            message: row.id.filter(|_| row.actions),
-            local: None,
-            failed: None,
-            reactions,
-            at,
-            bounds,
-        })
+        Some(Focused::of(&row, bounds, cx).root(&row))
     }
 
-    /// ↓ (or End: `newest`) on the root: into the replies' list, at the divider under the root
-    /// (or the newest), as v1's next row was.
-    fn root_down(&mut self, newest: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let head = self.head_position();
-        self.list.update(cx, |list, cx| {
-            let last = (list.first_loaded() + list.loaded()).checked_sub(1);
-            if let Some(position) = if newest { last } else { head.or(last) } {
-                list.select(position, cx);
+    /// The root is the list's first row (a reply is listed, and their start is loaded).
+    pub(crate) fn root_in_list(&self) -> bool {
+        self.root_row().is_some() && self.listed() && self.head_position().is_some()
+    }
+
+    /// The root on its own had focus and a reply came: focus goes into the list, onto the root
+    /// (its first row), as the list draws.
+    pub(crate) fn root_into_list(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.root_focused(window) || !self.root_in_list() {
+            return;
+        }
+        cx.defer_in(window, |screen, window, cx| {
+            if !screen.root_focused(window) {
+                return;
             }
+            if let Some(head) = screen.head_position() {
+                screen.list.update(cx, |list, cx| list.select(head, cx));
+            }
+            let focus = screen.list.focus_handle(cx);
+            window.focus(&focus, cx);
         });
-        let focus = self.list.focus_handle(cx);
-        window.focus(&focus, cx);
-    }
-
-    /// ↑ on the replies' first row (the divider under the root): back to the root; false if the
-    /// list isn't there (it moves as before).
-    pub(crate) fn up_to_root(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.root_row().is_none() || !self.list_focused(window, cx) {
-            return false;
-        }
-        let Some(head) = self.head_position() else {
-            return false;
-        };
-        if self.list.read(cx).active() != Some(head) {
-            return false;
-        }
-        // The root shows above the divider it leads.
-        self.list.update(cx, |list, cx| list.select(head, cx));
-        self.focus_root(window, cx);
-        true
     }
 
     /// Where the replies' head (their start, the root leading it) is in the list, once their
@@ -230,10 +203,11 @@ impl ChannelScreen {
         }
     }
 
-    /// The pointer came onto the root's toolbar (row `key`) or left it: true if `key` is the
-    /// root's.
+    /// The pointer came onto the toolbar of the root on its own (row `key`) or left it: true if
+    /// `key` is that root's.
     pub(crate) fn hold_root(&mut self, key: RowKey, over: bool, cx: &mut Context<Self>) -> bool {
-        if self.root_row().is_none_or(|m| m.key != key) {
+        // In the list it is the list's row: the list holds it.
+        if self.root_row().is_none_or(|m| m.key != key) || self.root_in_list() {
             return false;
         }
         if let Some(r) = self.replies.as_mut()

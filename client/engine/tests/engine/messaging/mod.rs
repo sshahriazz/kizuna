@@ -66,6 +66,7 @@ fn opened() -> (Engine, Script) {
         quoted: Vec::new(),
         threads: Vec::new(),
         saved: Vec::new(),
+        followed: Vec::new(),
     };
     script.say(Event::Reply(page, answer(MessagingReply::History(history))));
     e.poll(at(1));
@@ -264,6 +265,7 @@ fn a_resync_asks_from_where_each_channel_is() {
             updated: Vec::new(),
             threads: Vec::new(),
             saved: Vec::new(),
+            followed: Vec::new(),
         }],
         refused: Vec::new(),
         saved: Vec::new(),

@@ -14,7 +14,9 @@
 //!   keys their sends went with (O7, [`super::sent_keys`]), their
 //!   threads' summaries (`ChannelDelta.threads`), which of them the
 //!   reader saved (7.5, `ChannelDelta.saved`; one read for every
-//!   channel), or `reload` when the event log can't cover the gap.
+//!   channel), which of those threads they follow (G107,
+//!   `ChannelDelta.followed`; one read for every channel), or `reload`
+//!   when the event log can't cover the gap.
 //! - **Every saved item in each open channel** (G37, `ChannelDeltas.saved`),
 //!   moved on or not, read alongside the deltas on the saved items' key
 //!   prefix: the app learns the mark of every message it holds there, not
@@ -137,12 +139,14 @@ impl Workspaces {
         }
         let (mut opened, quoted) = self.open_with_quoted(stored).await?;
         self.mark_own(principal, &mut opened).await?;
-        // Their threads' summaries (9.3), and which of them the reader
-        // saved (7.5): one read each for every channel, together.
+        // Their threads' summaries (9.3), which of them the reader saved
+        // (7.5) and which threads they follow (G107): one read each for
+        // every channel, together.
         let shown: Vec<&contract::ChatMessage> = opened.iter().collect();
-        let (summaries, saved) = tokio::try_join!(
+        let (summaries, saved, followed) = tokio::try_join!(
             self.summaries_of(&shown),
-            self.saved_marks(principal, &shown)
+            self.saved_marks(principal, &shown),
+            self.followed_marks(principal, &shown)
         )?;
         let mut opened = opened.into_iter();
         for (out, (new, updated)) in channels.iter_mut().zip(counts) {
@@ -158,6 +162,11 @@ impl Workspaces {
                 .iter()
                 .filter(|s| Some(&s.channel_id) == channel.as_ref())
                 .cloned()
+                .collect();
+            out.followed = followed
+                .iter()
+                .filter(|(c, _)| Some(c) == channel.as_ref())
+                .map(|(_, root)| root.clone())
                 .collect();
         }
         // Each original goes with its channel's delta.

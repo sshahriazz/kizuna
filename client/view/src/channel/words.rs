@@ -11,10 +11,9 @@
 //!   newer messages."
 //! - [`start_of`] "This is the start of #general." and "This is the start
 //!   of this conversation."
-//! - An empty DM's [`dm_start`] "This is the start of your conversation
-//!   with Aiko Tanaka." and a group's [`group_start`] "This is the start of
-//!   Design crew." (the sample's DM said "This is the start of Aiko
-//!   Tanaka. Say hello!"; G47).
+//! - An empty conversation's [`empty_start`] "This is the start of
+//!   #general. Say hello!" (v1's, for every kind; a DM or a group by its
+//!   title; G47).
 //! - [`region`] "Messages in #general" (the list's name).
 //! - [`UNREADABLE`] "This message can't be shown."
 //! - [`HELD`] "Waiting for a moderator's review", [`REJECTED`] "A
@@ -48,7 +47,7 @@ pub const LOADING: &str = "Loading messages";
 /// The first page failed (§12.2).
 pub const LOAD_FAILED: &str = "Couldn't load this channel. Check your connection and try again.";
 /// Loaded, and nothing in it (§12.2).
-pub const EMPTY: &str = "No messages yet. Say hello 👋";
+pub const EMPTY: &str = "No messages yet";
 /// An older page is on its way (the top row).
 pub const LOADING_OLDER: &str = "Loading older messages…";
 /// The older page failed (the top row, with Try again).
@@ -159,18 +158,13 @@ pub fn replies(n: u32) -> String {
     count(usize::try_from(n).unwrap_or(usize::MAX), "reply", "replies")
 }
 
-/// An empty DM's sentence: "This is the start of your conversation with
-/// Aiko Tanaka."
+/// An empty conversation's sentence, as v1's: "This is the start of
+/// #general. Say hello!", "This is the start of Aiko Tanaka. Say hello!"
+/// (a title not known here: "of this conversation").
 #[must_use]
-pub fn dm_start(name: &str) -> String {
-    format!("This is the start of your conversation with {name}.")
-}
-
-/// An empty group DM's sentence: "This is the start of Design crew." (its
-/// name, else its people's).
-#[must_use]
-pub fn group_start(title: &str) -> String {
-    format!("This is the start of {title}.")
+pub fn empty_start(title: Option<&str>) -> String {
+    let title = title.unwrap_or("this conversation");
+    format!("This is the start of {title}. Say hello!")
 }
 
 /// "This is the start of #general." (a channel whose name isn't known

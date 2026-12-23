@@ -255,6 +255,7 @@ impl MockBackend {
                 quoted: Vec::new(),
                 threads: Vec::new(),
                 saved: Vec::new(),
+                followed: Vec::new(),
             }));
         }
         let (lo, hi) = match anchor {
@@ -283,6 +284,7 @@ impl MockBackend {
         let quoted = self.quotes(channel, &page);
         let threads = self.summaries(&page);
         let saved = self.saved_among(&page);
+        let followed = self.followed_among(&page);
         Ok(MessagingReply::History(History {
             messages: page,
             more_before: lo > 0,
@@ -291,6 +293,7 @@ impl MockBackend {
             quoted,
             threads,
             saved,
+            followed,
         }))
     }
 }

@@ -151,6 +151,7 @@ fn a_late_answer_to_a_send_that_landed_by_its_own_copy_still_starts_the_countdow
             quoted: Vec::new(),
             threads: Vec::new(),
             saved: Vec::new(),
+            followed: Vec::new(),
         }))),
     ));
     e.poll(at(1));

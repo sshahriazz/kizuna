@@ -322,6 +322,12 @@ message History {
   // saved (the menu offers "Save for later"; one here, done or not,
   // "Remove from saved"). Kept since by messaging.saved_updated.
   repeated SavedItem saved = 7;
+  // The roots (ThreadSummary.root_message_id) of the threads in `threads`
+  // the reader follows (9.4, G107), each once: one of them not here isn't
+  // followed (the thread panel's Follow toggle). Kept since by
+  // conversation.set_thread_following's answer and push. An older server
+  // sends none.
+  repeated bytes followed = 8;
 }
 
 // One saved message of the reader's (7.5; the op table is saved.proto's).
@@ -401,4 +407,7 @@ message ChannelDelta {
   // Which of `messages` and `updated` the reader saved for later (7.5),
   // as History.saved.
   repeated SavedItem saved = 7;
+  // The roots of the threads in `threads` the reader follows (9.4, G107),
+  // as History.followed.
+  repeated bytes followed = 8;
 }

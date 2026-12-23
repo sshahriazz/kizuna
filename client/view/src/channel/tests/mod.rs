@@ -312,6 +312,7 @@ impl Chat {
             quoted: Vec::new(),
             threads,
             saved: Vec::new(),
+            followed: Vec::new(),
         };
         self.reply(id, Ok(Reply::Messaging(MessagingReply::History(history))));
     }

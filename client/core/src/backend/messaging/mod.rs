@@ -244,6 +244,9 @@ pub struct ChannelDelta {
     /// Which of `messages` and `updated` you saved (7.5), as
     /// [`History::saved`](crate::backend::History::saved).
     pub saved: Vec<SavedItem>,
+    /// The roots of the threads in `threads` you follow (G107), as
+    /// [`History::followed`](crate::backend::History::followed).
+    pub followed: Vec<MessageId>,
 }
 
 /// Resync's answer: the channels that moved on, in the order asked, and

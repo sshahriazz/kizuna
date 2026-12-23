@@ -77,6 +77,7 @@ pub(crate) fn reads(e: &mut Engine, s: &Script, states: &[(&str, u64, u32, u64)]
             updated: Vec::new(),
             threads: Vec::new(),
             saved: Vec::new(),
+            followed: Vec::new(),
         })
         .collect();
     let heads = ChannelDeltas {

@@ -2,8 +2,8 @@
 //! following it, and the threads the person follows.
 
 use kizuna_client_core::backend::{
-    ChannelId, ConversationCommand, ConversationReply, ErrorCode, MessageId, Thread,
-    ThreadFollowing, ThreadsQuery,
+    ChannelId, ConversationCommand, ConversationReply, ErrorCode, HistoryAnchor, MessageId,
+    MessagingCommand, MessagingReply, Thread, ThreadFollowing, ThreadsQuery,
 };
 use kizuna_contract_conversation::threads;
 
@@ -93,8 +93,25 @@ fn create_thread(w: &mut dyn World) -> Result<(), Failure> {
     )
 }
 
+/// The roots of the threads the newest page of `channel` says you follow
+/// (G107: `History.followed`).
+fn followed_roots(w: &mut dyn World, channel: ChannelId) -> Result<Vec<MessageId>, Failure> {
+    let page = w.me().messaging(MessagingCommand::FetchHistory {
+        channel,
+        anchor: HistoryAnchor::Latest,
+        limit: 10,
+    })?;
+    Ok(want!(page, MessagingReply::History(h) => h).followed)
+}
+
 fn set_thread_following(w: &mut dyn World) -> Result<(), Failure> {
-    let thread = a_thread(w)?.id;
+    let made = a_thread(w)?;
+    let (thread, root) = (made.id, made.root);
+    same!(
+        followed_roots(w, made.channel)?,
+        Vec::from_iter(root),
+        "its maker follows it: the page says so (G107)"
+    );
     same!(
         w.me().conversation(follow(thread, false))?,
         ConversationReply::ThreadFollowing(ThreadFollowing {
@@ -103,6 +120,10 @@ fn set_thread_following(w: &mut dyn World) -> Result<(), Failure> {
         }),
         "unfollowed"
     );
+    ensure!(
+        followed_roots(w, made.channel)?.is_empty(),
+        "the page no longer lists it"
+    );
     same!(
         w.me().conversation(follow(thread, true))?,
         ConversationReply::ThreadFollowing(ThreadFollowing {
@@ -110,6 +131,11 @@ fn set_thread_following(w: &mut dyn World) -> Result<(), Failure> {
             following: true,
         }),
         "followed again"
+    );
+    same!(
+        followed_roots(w, made.channel)?,
+        Vec::from_iter(root),
+        "listed again"
     );
     w.me().refused(
         follow(unknown(), true),

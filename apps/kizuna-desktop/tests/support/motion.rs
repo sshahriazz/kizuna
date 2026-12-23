@@ -56,6 +56,7 @@ pub fn history(lines: u64) -> History {
         quoted: Vec::new(),
         threads: Vec::new(),
         saved: Vec::new(),
+        followed: Vec::new(),
     }
 }
 

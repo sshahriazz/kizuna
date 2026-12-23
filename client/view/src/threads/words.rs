@@ -19,6 +19,8 @@
 //!   where its name isn't known; the option shown with it).
 //! - [`FOLLOW`] "Follow thread" (the panel header's toggle, pressed while
 //!   you follow it; G107, not in the sample).
+//! - [`ROOT_FAILED`] "Couldn't load the message this thread started from."
+//!   (in the root's place, with Try again; G13, not in the sample).
 
 use crate::channel::words::{grouped, replies, thread_spoken};
 
@@ -55,6 +57,8 @@ pub const CLOSE: &str = "Close thread";
 pub const REPLIES: &str = "Replies";
 /// A thread with no replies (the sample's, its inbox's words).
 pub const NO_REPLIES: &str = "No replies yet";
+/// The root, fetched on its own, failed (in its place, with Try again).
+pub const ROOT_FAILED: &str = "Couldn't load the message this thread started from.";
 /// The panel header's toggle: pressed while you follow the thread (its
 /// replies count as unread and it is in your threads inbox).
 pub const FOLLOW: &str = "Follow thread";

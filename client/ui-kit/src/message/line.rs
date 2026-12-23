@@ -112,12 +112,6 @@ fn targets(
     spoilers: &[Range<usize>],
     shown: &[bool],
 ) -> Vec<(Range<usize>, Target)> {
-    let hidden = |at: usize| {
-        spoilers
-            .iter()
-            .zip(shown)
-            .any(|(range, shown)| !shown && range.contains(&at))
-    };
     let mut out: Vec<(Range<usize>, Target)> = Vec::new();
     for (i, range) in spoilers.iter().enumerate() {
         if !shown[i] {
@@ -125,7 +119,7 @@ fn targets(
         }
     }
     for (i, range) in links.iter().enumerate() {
-        if !hidden(range.start) {
+        if !hides(range, spoilers, shown) {
             out.push((range.clone(), Target::Link(i)));
         }
     }
@@ -150,6 +144,40 @@ fn targets(
         }
     }
     out
+}
+
+/// How link `range` of `text` is heard when it touches a spoiler (`None`: none, as its words):
+/// as the line is (`heard`), a hidden one's words as [`super::spoiler::HIDDEN`].
+fn link_heard(
+    text: &str,
+    range: &Range<usize>,
+    spoilers: &[Range<usize>],
+    shown: &[bool],
+) -> Option<String> {
+    let (inside, shown): (Vec<Range<usize>>, Vec<bool>) = spoilers
+        .iter()
+        .zip(shown)
+        .filter(|(s, _)| s.start < range.end && range.start < s.end)
+        .map(|(s, shown)| {
+            let start = s.start.max(range.start) - range.start;
+            let end = s.end.min(range.end) - range.start;
+            (start..end, *shown)
+        })
+        .unzip();
+    if inside.is_empty() {
+        return None;
+    }
+    Some(heard(text.get(range.clone())?, &inside, &shown))
+}
+
+/// Whether a hidden spoiler (of `spoilers`, `shown` or not) covers any of `range`'s words: a
+/// link there waits until every spoiler it touches shows (its words would be heard, or opened
+/// unseen).
+fn hides(range: &Range<usize>, spoilers: &[Range<usize>], shown: &[bool]) -> bool {
+    spoilers
+        .iter()
+        .zip(shown)
+        .any(|(s, shown)| !shown && s.start < range.end && range.start < s.end)
 }
 
 /// A line in `ink`, as one shaped text with element `id`; `path` names where its Tab stops and
@@ -240,24 +268,21 @@ pub(super) fn line(
         targets(&link_ranges, spoiler_ranges, &shown)
             .into_iter()
             .unzip();
-    // The stops in the order of their words; a link inside a hidden spoiler has none until it
-    // shows (its words would be heard).
-    let hidden = |at: usize| {
-        spoiler_ranges
-            .iter()
-            .zip(&shown)
-            .any(|(range, shown)| !shown && range.contains(&at))
-    };
+    // The stops in the order of their words; a link touching a hidden spoiler has none until
+    // every spoiler it touches shows (its words would be heard). A stop is named as its words
+    // are heard (`heard`: a hidden spoiler's words never are).
     let mut stops: Vec<(usize, u8, AnyElement)> = body
         .links
         .iter()
         .zip(&link_stops)
         .enumerate()
-        .filter(|(_, (link, _))| !hidden(link.range.start))
+        .filter(|(_, (link, _))| !hides(&link.range, spoiler_ranges, &shown))
         .map(|(i, (link, focus))| {
             let url = link.url.clone();
             let open = move |_: &mut Window, cx: &mut App| cx.open_url(&url);
-            let stop = link_stop(i, link.words.clone(), focus, open, window, cx);
+            let name = link_heard(&body.text, &link.range, spoiler_ranges, &shown)
+                .map_or_else(|| link.words.clone(), SharedString::from);
+            let stop = link_stop(i, name, focus, open, window, cx);
             (link.range.start, 1, stop)
         })
         .collect();
@@ -349,5 +374,32 @@ mod tests {
         let out = targets(&[0..4], &[6..9], &[false]);
         assert_eq!(kinds(&out), vec![(6..9, "spoiler", 0), (0..4, "link", 0)]);
         assert_eq!(kinds(&targets(&[0..4], &[], &[])), vec![(0..4, "link", 0)]);
+    }
+
+    #[test]
+    fn a_link_around_a_hidden_spoiler_waits_and_is_heard_without_it() {
+        // "[see ||the twist||](url)": the link 0..13, the spoiler 4..13 inside it, from after
+        // the link's start (a check on its start alone would let it through).
+        let text = "see the twist";
+        let (links, spoilers) = ([0..13], [4..13]);
+        let hidden = targets(&links, &spoilers, &[false]);
+        assert_eq!(
+            kinds(&hidden),
+            vec![(4..13, "spoiler", 0)],
+            "no link to press while any of it is hidden"
+        );
+        assert!(hides(&links[0], &spoilers, &[false]));
+        assert_eq!(
+            link_heard(text, &links[0], &spoilers, &[false]).as_deref(),
+            Some("see (spoiler)")
+        );
+        let shown = targets(&links, &spoilers, &[true]);
+        assert_eq!(kinds(&shown), vec![(0..13, "link", 0)]);
+        assert!(!hides(&links[0], &spoilers, &[true]));
+        assert_eq!(
+            link_heard(text, &links[0], &spoilers, &[true]).as_deref(),
+            Some(text)
+        );
+        assert_eq!(link_heard(text, &(0..3), &spoilers, &[false]), None);
     }
 }

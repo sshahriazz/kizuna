@@ -76,6 +76,7 @@ use kizuna_client_core::backend::{
 use self::changes::Change;
 pub use self::changes::MessageChange;
 pub use self::outbox::{Delivery, LOCAL_PREFIX, LocalId, MessageKey, NOT_SENT, Outgoing};
+pub use self::singles::Single;
 pub use self::window::Window;
 
 mod cache;
@@ -191,6 +192,8 @@ pub struct Messages {
     /// Messages wanted on their own (`singles`), and those on their way.
     wanted_singles: Vec<(ChannelId, MessageId)>,
     singles: HashMap<CommandId, (ChannelId, MessageId)>,
+    /// How the last ask for each one not loaded ended (failed or gone).
+    single_ends: HashMap<MessageId, (ChannelId, singles::Single)>,
     /// Slow mode (10.4): when each channel takes your next message.
     slow_until: HashMap<ChannelId, Moment>,
     /// Your changes to messages on their way, by command (C22).
@@ -376,6 +379,7 @@ impl Messages {
     /// resumed, by the replay. Pages still on their way are sent again by
     /// the backend.
     pub fn reconnected(&mut self) {
+        self.singles_reconnected();
         let mut unloaded: Vec<ChannelId> = self
             .windows
             .iter()

@@ -190,6 +190,7 @@ pub fn answer_post(server: &TestServer, session: &Entity<Session>, cx: &mut Visu
         quoted: Vec::new(),
         threads: Vec::new(),
         saved: Vec::new(),
+        followed: Vec::new(),
     };
     server.say(Event::Reply(
         asked,

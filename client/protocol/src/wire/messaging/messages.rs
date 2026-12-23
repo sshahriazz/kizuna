@@ -85,6 +85,7 @@ pub(super) fn history(any: &Any) -> Result<MessagingReply, Fault> {
         quoted: chat_messages(page.quoted)?,
         threads: all(page.threads, thread_summary)?,
         saved: all(page.saved, super::keeping::saved_item)?,
+        followed: ids(&page.followed)?,
     }))
 }
 
@@ -135,6 +136,7 @@ fn delta(d: messaging::ChannelDelta) -> Result<Option<ChannelDelta>, IdError> {
         updated: chat_messages(d.updated)?,
         threads: all(d.threads, thread_summary)?,
         saved: all(d.saved, super::keeping::saved_item)?,
+        followed: ids(&d.followed)?,
     }))
 }
 

@@ -326,6 +326,7 @@ fn then_the_connection_catches_up_from_where_each_window_ends() {
                 updated: Vec::new(),
                 threads: Vec::new(),
                 saved: Vec::new(),
+                followed: Vec::new(),
             }],
             refused: Vec::new(),
             saved: Vec::new(),

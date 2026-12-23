@@ -16,6 +16,7 @@ mod changes;
 mod gaps;
 mod history;
 mod sending;
+mod singles;
 mod subscribing;
 
 const PAGE: usize = messages::HISTORY_PAGE_MAX as usize;
@@ -83,6 +84,7 @@ impl Channel {
             quoted: Vec::new(),
             threads: Vec::new(),
             saved: Vec::new(),
+            followed: Vec::new(),
         }))
     }
 }

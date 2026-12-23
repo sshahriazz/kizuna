@@ -10,7 +10,11 @@
 //!   one the inbox hasn't got, or starting one, makes the inbox stale: its
 //!   first page is fetched again ([`Threads::take_stale`]).
 //! - A thread made (`conversation.create_thread`'s answer) or listed is
-//!   known by its root message. Posting in a known thread follows it (as
+//!   known by its root message.
+//! - Whether you follow the threads under the messages a page of history
+//!   (or a resync's delta) carries comes with it (G107: `History.followed`,
+//!   their roots; one of its summaries not listed isn't followed), kept
+//!   since by the follow toggle's answer and push ([`Threads::paged`]). Posting in a known thread follows it (as
 //!   the server does): the send's answer counts as following.
 //! - A followed thread's news moves its row up the inbox at once: a reply
 //!   (its head, pushed to its followers) and the thread's summary (pushed
@@ -46,6 +50,8 @@ pub struct Threads {
     stale: bool,
     /// Threads known, by their root message.
     by_root: BTreeMap<MessageId, Thread>,
+    /// Whether you follow each thread a page of history carried (G107).
+    marks: BTreeMap<ChannelId, bool>,
 }
 
 impl Threads {
@@ -116,16 +122,42 @@ impl Threads {
     }
 
     /// Whether the person follows `thread`, when known (the inbox has it,
-    /// or it was made, looked up or listed since signing in).
+    /// a page of history carried it, or it was made, looked up or listed
+    /// since signing in).
     #[must_use]
     pub fn following(&self, thread: ChannelId) -> Option<bool> {
         if self.rows.iter().any(|r| r.thread.id == thread) {
             return Some(true);
         }
-        self.by_root
-            .values()
-            .find(|t| t.id == thread)
-            .map(|t| t.following)
+        self.marks.get(&thread).copied().or_else(|| {
+            self.by_root
+                .values()
+                .find(|t| t.id == thread)
+                .map(|t| t.following)
+        })
+    }
+
+    /// A page of history or a resync's deltas: whether you follow each
+    /// thread they carry a summary of (G107); true if anything changed.
+    pub fn paged(&mut self, reply: &MessagingReply) -> bool {
+        let before = self.marks.clone();
+        match reply {
+            MessagingReply::History(page) => self.mark(&page.threads, &page.followed),
+            MessagingReply::Deltas(deltas) => {
+                for d in &deltas.channels {
+                    self.mark(&d.threads, &d.followed);
+                }
+            }
+            _ => {}
+        }
+        self.marks != before
+    }
+
+    /// The threads of `summaries`, followed if their root is in `followed`.
+    fn mark(&mut self, summaries: &[ThreadSummary], followed: &[MessageId]) {
+        for s in summaries {
+            self.marks.insert(s.thread, followed.contains(&s.root));
+        }
     }
 
     /// The inbox's first page: for its workspace, or every one.
@@ -288,6 +320,7 @@ impl Threads {
         for t in self.by_root.values_mut().filter(|t| t.id == f.thread) {
             t.following = f.following;
         }
+        self.marks.insert(f.thread, f.following);
         let at = self.rows.iter().position(|r| r.thread.id == f.thread);
         match (f.following, at) {
             (false, Some(at)) => {

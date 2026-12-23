@@ -326,6 +326,7 @@ fn older_pages_load_on_asking_and_only_when_there_are_some() {
         quoted: Vec::new(),
         threads: Vec::new(),
         saved: Vec::new(),
+        followed: Vec::new(),
     };
     script.say(Event::Reply(
         latest,

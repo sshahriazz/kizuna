@@ -228,3 +228,93 @@ async fn the_inbox_lists_followed_threads_with_unread() {
     assert!(all(&w, cy).await.threads.is_empty());
     world.finish().await;
 }
+
+/// The newest page of `channel` as `who` reads it.
+async fn page(w: &Workspaces, who: Uuid, channel: Uuid) -> messaging::History {
+    w.fetch_history(
+        who,
+        &messaging::FetchHistory {
+            channel_id: bytes(channel),
+            anchor: None,
+            limit: 0,
+        },
+    )
+    .await
+    .unwrap()
+}
+
+/// G107: a page of history and a resync's delta say which of their
+/// threads the reader follows, by their roots, and only the reader's: so
+/// a thread opened from its summary knows whether you follow it.
+#[tokio::test]
+async fn history_and_deltas_carry_the_threads_the_reader_follows() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let access = world.access().await;
+    let kek: Arc<dyn Kek> = Arc::new(FakeKek::new());
+    let w = service(&world, &access).with_keys(Some(Keys::new(
+        world.pool.clone(),
+        kek,
+        KeyCacheConfig::default(),
+    )));
+    let [ada, bo, cy] = [(); 3].map(|()| Uuid::now_v7());
+    let made = w
+        .create(ada, "Studio", directory::Kind::Team)
+        .await
+        .unwrap();
+    relay_all(&access).await;
+    let general = Uuid::from_slice(&made.default_channel.as_ref().unwrap().id).unwrap();
+    join(&w, &access, &made, &[bo, cy]).await;
+
+    // No thread yet: nothing followed.
+    let first = say(&w, ada, general, "ship it friday?").await;
+    assert!(page(&w, ada, general).await.followed.is_empty());
+
+    // Bo starts a thread under Ada's message: both follow it, Cy doesn't.
+    let t1 = thread(&w, bo, general, &first).await;
+    say(&w, ada, general, "no thread here").await;
+    let read = page(&w, ada, general).await;
+    assert_eq!(read.threads.len(), 1);
+    assert_eq!(
+        read.followed,
+        std::slice::from_ref(&first.id),
+        "by its root"
+    );
+    assert_eq!(
+        page(&w, bo, general).await.followed,
+        std::slice::from_ref(&first.id)
+    );
+    assert!(
+        page(&w, cy, general).await.followed.is_empty(),
+        "only the reader's"
+    );
+
+    // Cy follows it, then stops.
+    follow(&w, cy, t1, true).await;
+    assert_eq!(
+        page(&w, cy, general).await.followed,
+        std::slice::from_ref(&first.id)
+    );
+    follow(&w, cy, t1, false).await;
+    assert!(page(&w, cy, general).await.followed.is_empty());
+
+    // A resync since before the root: the same.
+    let deltas = w
+        .fetch_channel_deltas(
+            ada,
+            &messaging::FetchChannelDeltas {
+                cursors: vec![messaging::ChannelCursor {
+                    channel_id: bytes(general),
+                    last_seq: first.seq - 1,
+                    open: true,
+                }],
+            },
+        )
+        .await
+        .unwrap();
+    let delta = &deltas.channels[0];
+    assert!(!delta.reload);
+    assert_eq!(delta.followed, std::slice::from_ref(&first.id));
+    world.finish().await;
+}

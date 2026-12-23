@@ -5,15 +5,17 @@
 //! own channel, a [`crate::ChannelModel`] of their own.
 //!
 //! **The reply count** comes from the best that is known: the replies
-//! themselves once all of them are loaded (kept live while open), else the
-//! root's thread summary (a page of its channel, a push, or the root
-//! fetched on its own), a forum post's head, the inbox's row. Unknown, the
-//! panel says only where the thread is (never a wrong "0 replies").
+//! themselves once all of them are loaded (kept live while open) and no
+//! older than the root's thread summary, else that summary (a page of its
+//! channel, a push, or the root fetched on its own), a forum post's head,
+//! the inbox's row. Unknown, the panel says only where the thread is
+//! (never a wrong "0 replies").
 
 use std::sync::Arc;
 
-use kizuna_client_core::backend::{ForumPost, MessageKind};
+use kizuna_client_core::backend::{ChannelId, ForumPost, MessageId, MessageKind};
 use kizuna_client_engine::{Engine, Topic};
+use kizuna_client_store::Single;
 
 use super::{ThreadRef, listed, place, root_message, words};
 use crate::channel::{Calendar, ChannelArgs, ChannelRow, Minute, lone_row};
@@ -127,14 +129,18 @@ impl ViewModel for PanelModel {
 /// module's note); `head`: a forum post's, when it is one.
 fn reply_count(engine: &Engine, open: &ThreadRef, head: Option<&PostHead>) -> Option<u32> {
     // A message's thread with every reply loaded (kept live while it is open): they are the
-    // count, the deleted ones aside; else what the root's summary, the post's head or the
-    // inbox's row last said. (A forum post's channel opens with the post itself: its head says.)
+    // count, the deleted ones aside, unless the root's summary is newer than them (a window
+    // restored from before a relaunch, not caught up yet); else what the summary, the post's
+    // head or the inbox's row last said. (A forum post's channel opens with the post itself:
+    // its head says.)
+    let summary = open.root.and_then(|root| engine.messages().thread(root));
     let whole = open
         .root
         .and(engine.messages().window(open.thread))
         .and_then(|window| {
             let whole = window.is_loaded() && !window.more_before() && window.at_latest();
-            whole.then(|| {
+            let newer = summary.is_some_and(|s| s.last_message_seq > window.last_seq());
+            (whole && !newer).then(|| {
                 let n = window
                     .messages()
                     .iter()
@@ -144,11 +150,7 @@ fn reply_count(engine: &Engine, open: &ThreadRef, head: Option<&PostHead>) -> Op
             })
         });
     whole
-        .or_else(|| {
-            open.root
-                .and_then(|root| engine.messages().thread(root))
-                .map(|summary| summary.reply_count)
-        })
+        .or_else(|| summary.map(|summary| summary.reply_count))
         .or_else(|| head.map(|p| p.reply_count))
         .or_else(|| listed(engine, open.thread).map(|row| row.reply_count))
 }
@@ -156,18 +158,20 @@ fn reply_count(engine: &Engine, open: &ThreadRef, head: Option<&PostHead>) -> Op
 /// A thread's root over its replies, as its channel's list draws it (the
 /// first of a group, without its thread line); `None` when it is gone or
 /// not loaded (neither the channel's window, the originals quoted, a fetch
-/// of it, nor the inbox has it: [`RootModel::fetch`] says to ask for it).
+/// of it, nor the inbox has it: [`RootModel::fetch`] says to ask for it;
+/// [`RootModel::failed`], that the last ask failed).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RootModel {
     pub root: Option<ChannelRow>,
     /// The divider under it: "12 replies" (`None`: not known yet).
     pub replies: Option<String>,
-    /// The root isn't loaded anywhere: fetch it on its own
-    /// ([`kizuna_client_engine::Intent::FetchMessage`]), once.
-    pub fetch: Option<(
-        kizuna_client_core::backend::ChannelId,
-        kizuna_client_core::backend::MessageId,
-    )>,
+    /// The root isn't loaded anywhere and may be asked for: fetch it on its
+    /// own ([`kizuna_client_engine::Intent::FetchMessage`]; the store asks
+    /// once at a time). `None` while it failed (Try again asks) or is gone.
+    pub fetch: Option<(ChannelId, MessageId)>,
+    /// The last ask for the root failed: a Try again in its place (it is
+    /// asked anew by itself once the connection is back).
+    pub failed: Option<(ChannelId, MessageId)>,
 }
 
 impl ViewModel for RootModel {
@@ -176,7 +180,8 @@ impl ViewModel for RootModel {
     fn topics(_engine: &Engine, args: &PanelArgs) -> Vec<Topic> {
         // The root: the channel's window, else the inbox's row; its row
         // as the channel's model reads it (names, you, the workspace's
-        // channels and roles).
+        // channels and roles); a failed fetch is asked anew once the
+        // connection is back.
         let open = args.open;
         let mut topics = vec![
             Topic::Messages(open.channel),
@@ -201,15 +206,19 @@ impl ViewModel for RootModel {
             calendar: Arc::clone(&args.calendar),
         };
         let root = root_message(engine, &open);
-        let fetch = match (open.root, &root) {
+        let missing = match (open.root, &root) {
             (Some(message), None) => Some((open.channel, message)),
             _ => None,
         };
+        let single = missing.and_then(|(_, message)| engine.messages().single(message));
+        let fetch = missing.filter(|_| single.is_none());
+        let failed = missing.filter(|_| single == Some(Single::Failed));
         Self {
             root: root.map(|m| lone_row(engine, &read_in, &m)),
             replies: reply_count(engine, &open, args.post.as_ref())
                 .map(crate::channel::words::replies),
             fetch,
+            failed,
         }
     }
 }

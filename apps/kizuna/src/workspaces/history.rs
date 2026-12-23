@@ -13,7 +13,9 @@
 //!   with (O7, [`super::sent_keys`]), its threads' summaries (9.3:
 //!   `History.threads`, one read of their heads), and which of its
 //!   messages the reader saved, done ones too (7.5: `History.saved`, one
-//!   read on the saved items' key, alongside the summaries).
+//!   read on the saved items' key, alongside the summaries), and which of
+//!   its threads the reader follows (G107: `History.followed`, their
+//!   roots, one read on the follows' key, alongside too).
 //! - **A thread** is read as any channel, with its parent's permission.
 //!
 //! The joiner's own devices may miss the head of their "joined" message
@@ -97,12 +99,14 @@ impl Workspaces {
             .ok_or_else(|| Error::NotFound(contract::NO_SUCH_MESSAGE.into()))?;
         let (mut messages, quoted) = self.open_with_quoted(page.messages).await?;
         self.mark_own(principal, &mut messages).await?;
-        // The summaries of its threads (9.3), one read for all; and which
-        // of its messages the reader saved (7.5), one read.
+        // The summaries of its threads (9.3), one read for all; which of
+        // its messages the reader saved (7.5), one read; and which of its
+        // threads they follow (G107), one read: together.
         let shown: Vec<&contract::ChatMessage> = messages.iter().collect();
-        let (threads, saved) = tokio::try_join!(
+        let (threads, saved, followed) = tokio::try_join!(
             self.summaries_of(&shown),
-            self.saved_marks(principal, &shown)
+            self.saved_marks(principal, &shown),
+            self.followed_marks(principal, &shown)
         )?;
         Ok(contract::History {
             messages,
@@ -112,6 +116,7 @@ impl Workspaces {
             quoted,
             threads,
             saved,
+            followed: followed.into_iter().map(|(_, root)| root).collect(),
         })
     }
 }

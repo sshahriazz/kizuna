@@ -266,7 +266,7 @@ fn the_list_loads_fails_and_is_empty_with_its_note() {
     assert_eq!(model.state, ListState::Ready);
     assert_eq!(
         model.note.as_ref().map(|n| n.text.as_str()),
-        Some("No messages yet. Say hello 👋")
+        Some("No messages yet")
     );
     assert!(model.keys.is_empty() && model.rows.total == 0);
 }

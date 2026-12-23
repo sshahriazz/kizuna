@@ -11,7 +11,7 @@ use gpui::{
     ParentElement as _, Render, SharedString, StyleRefinement, Styled as _, Subscription, Task,
     Window, canvas, div,
 };
-use kizuna_client_view::channel::{ChannelArgs, EmptyKind, ListState, RowKey, words};
+use kizuna_client_view::channel::{ChannelArgs, ListState, RowKey, words};
 use kizuna_client_view::{ChannelView, Window as ListWindow};
 use kizuna_session::{
     ChannelId, CommandId, Intent, MessageId, Observed, PersonId, ReadStateIntent, Session,
@@ -353,10 +353,11 @@ impl Render for ChannelScreen {
                 model.empty.clone(),
             )
         };
-        // A thread's root leads the replies in the list once their start is loaded
-        // (`thread_head`); until a reply is listed it stands at the top.
-        let listed = state == ListState::Ready && !empty;
+        // A thread's root is the list's first row once their start is loaded (`thread_head`);
+        // until a reply is listed it stands at the top on its own.
+        let listed = self.listed();
         let thread_root = if listed {
+            self.root_into_list(window, cx);
             None
         } else {
             self.root_element(window, cx)
@@ -388,18 +389,11 @@ impl Render for ChannelScreen {
                 inline_empty("replies-empty", Self::no_replies(), theme).into_any_element()
             }
             ListState::Ready if empty => {
-                // A DM's or a group's own words, never a channel's (G47).
-                let glyph = match empty_words.kind {
-                    EmptyKind::Channel => Icon::Hash,
-                    EmptyKind::Dm => Icon::Dm,
-                    EmptyKind::Group => Icon::Users,
-                };
-                let state = empty_state("channel-empty", glyph, empty_words.headline);
-                match empty_words.sentence {
-                    Some(sentence) => state.sentence(sentence),
-                    None => state,
-                }
-                .into_any_element()
+                // v1's words and its one messages glyph for every kind, a DM by its title
+                // (G47; the kit's `dm` bubble stands for v1's `MessagesSquare`).
+                empty_state("channel-empty", Icon::Dm, empty_words.headline)
+                    .sentence(empty_words.sentence)
+                    .into_any_element()
             }
             ListState::Ready => self
                 .keyed(div(), cx)

@@ -70,6 +70,7 @@ pub fn history() -> History {
             last_message_seq: 1,
         }],
         saved: Vec::new(),
+        followed: Vec::new(),
     }
 }
 
@@ -202,6 +203,21 @@ pub fn open_thread(
     Entity<ChannelScreen>,
     &mut VisualTestContext,
 ) {
+    open_thread_with(2, cx)
+}
+
+/// The same with `replies` of its replies in: Mateo's "I can.", yours "Thanks!", then more of
+/// Mateo's ("Reply 3", …); none: no reply yet.
+pub fn open_thread_with(
+    replies: u64,
+    cx: &mut TestAppContext,
+) -> (
+    Entity<AppView>,
+    TestServer,
+    Entity<Session>,
+    Entity<ChannelScreen>,
+    &mut VisualTestContext,
+) {
     let (view, server, session, cx) = focused_at(2, cx);
     cx.simulate_keystrokes("t");
     poke(&session, cx);
@@ -225,17 +241,22 @@ pub fn open_thread(
             NOW_MS - ago * MINUTE,
         )
     };
+    let messages = (1..=replies)
+        .map(|seq| match seq {
+            1 => reply("r1", 1, id("mateo"), "I can.", 25),
+            2 => reply("r2", 2, ada(), "Thanks!", 5),
+            n => reply(&format!("r{n}"), n, id("mateo"), &format!("Reply {n}"), 4),
+        })
+        .collect();
     let history = History {
-        messages: vec![
-            reply("r1", 1, id("mateo"), "I can.", 25),
-            reply("r2", 2, ada(), "Thanks!", 5),
-        ],
+        messages,
         more_before: false,
         more_after: false,
-        last_seq: 2,
+        last_seq: replies,
         quoted: Vec::new(),
         threads: Vec::new(),
         saved: Vec::new(),
+        followed: Vec::new(),
     };
     server.say(Event::Reply(
         asked,

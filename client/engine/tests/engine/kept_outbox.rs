@@ -421,6 +421,7 @@ fn a_send_answered_while_the_app_was_closed_shows_once() {
         quoted: Vec::new(),
         threads: Vec::new(),
         saved: Vec::new(),
+        followed: Vec::new(),
     };
     script.say(Event::Reply(
         page,

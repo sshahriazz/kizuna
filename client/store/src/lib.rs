@@ -60,7 +60,7 @@ pub use invitations::Invitations;
 pub use layout_store::Layout;
 pub use message_store::{
     Delivery, KEEP, LOCAL_PREFIX, LocalId, MessageChange, MessageKey, Messages, NOT_SENT, Outgoing,
-    Page, RECENT, Window,
+    Page, RECENT, Single, Window,
 };
 pub use notification_store::{AlertContext, Changed as NotificationsChanged, Notifications};
 pub use people_store::People;

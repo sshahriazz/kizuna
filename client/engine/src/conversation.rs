@@ -308,7 +308,17 @@ impl Engine {
             self.follow_dms();
         }
         self.thread_looked_up(id, result);
-        if self.threads.replied(id, result) {
+        let mut threads = self.threads.replied(id, result);
+        match result {
+            // Whether you follow the threads a page carries (G107).
+            Ok(Reply::Messaging(reply)) => threads |= self.threads.paged(reply),
+            // The toggle's answer: a thread looked up says so too.
+            Ok(Reply::Conversation(ConversationReply::ThreadFollowing(f))) => {
+                threads |= self.thread_lookups.followed(*f);
+            }
+            _ => {}
+        }
+        if threads {
             self.topics.mark(Topic::Threads);
         }
         if let Some(forum) = self.forums.replied(id, result) {
@@ -335,7 +345,12 @@ impl Engine {
             self.topics.mark(Topic::Dms);
             self.follow_dms();
         }
-        if self.threads.pushed(push) {
+        let mut threads = self.threads.pushed(push);
+        if let Push::ThreadFollowing(f) = push {
+            // From another device: a thread looked up says so too.
+            threads |= self.thread_lookups.followed(*f);
+        }
+        if threads {
             self.topics.mark(Topic::Threads);
         }
         if let Some(forum) = self.forums.pushed(push) {

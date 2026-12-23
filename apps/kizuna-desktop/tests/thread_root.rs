@@ -1,24 +1,33 @@
-//! A thread's root over its replies (batch 2; docs/04 §9.6; G13, G14, G15, G107), headless: the
-//! root leads the replies' list, with v1's "N replies" divider under it, and scrolls with them;
-//! ↓ from the root goes into the list and ↑ from its first row comes back; the header counts
-//! the replies and Follow thread follows it or stops; a thread known only from a notification
-//! fetches its root on its own.
+//! A thread's root over its replies (batch 2; docs/04 §9.6; G13, G14, G15), headless: once their
+//! start is loaded the root is the replies' first row, v1's "N replies" divider under it (one
+//! list item, heard as the root and its count), scrolling with them; the list's own keys reach
+//! it (↑, Home, Page Up), and focus stays in the list wherever it scrolls. With no reply listed
+//! the root stands on its own: the arrows on it stay, and once a reply comes its focus moves
+//! into the list, onto it.
 
 #![allow(clippy::unwrap_used)]
 
 mod message_world;
 mod support;
-mod threads_world;
 
-use gpui::{Focusable as _, Modifiers, TestAppContext, VisualTestContext};
+use gpui::{Focusable as _, TestAppContext, VisualTestContext, px, size};
+use kizuna_client_core::backend::Body;
 use kizuna_feature_messaging::ChannelScreen;
-use kizuna_session::{Command, ConversationCommand};
-use message_world::open_thread;
-use support::world::{id, shell, shell_window};
-use support::{find, poke, snapshot};
+use kizuna_session::{ChatMessage, Event, MessageKind, Push};
+use message_world::{ada, open_thread, open_thread_with};
+use support::world::id;
+use support::{NOW_MS, find, poke, snapshot};
 
 fn focus_root(replies: &gpui::Entity<ChannelScreen>, cx: &mut VisualTestContext) {
     replies.update_in(cx, |s, window, cx| s.focus_root(window, cx));
+    cx.run_until_parked();
+}
+
+fn focus_list(replies: &gpui::Entity<ChannelScreen>, cx: &mut VisualTestContext) {
+    cx.update(|window, cx| {
+        let list = replies.read(cx).list().focus_handle(cx);
+        window.focus(&list, cx);
+    });
     cx.run_until_parked();
 }
 
@@ -34,8 +43,19 @@ fn in_list(
     })
 }
 
+fn head(replies: &gpui::Entity<ChannelScreen>, cx: &mut VisualTestContext) -> usize {
+    replies
+        .read_with(cx, |s, _| s.head_position())
+        .expect("their start is loaded")
+}
+
+fn keys(keys: &str, cx: &mut VisualTestContext) {
+    cx.simulate_keystrokes(keys);
+    cx.run_until_parked();
+}
+
 #[gpui::test]
-fn the_root_leads_the_replies_and_scrolls_with_them(cx: &mut TestAppContext) {
+fn the_root_is_the_replies_first_row_and_scrolls_with_them(cx: &mut TestAppContext) {
     let (_view, _server, _session, _replies, cx) = open_thread(cx);
     let root = cx.debug_bounds("thread-root").expect("the root");
     let divider = cx
@@ -51,109 +71,146 @@ fn the_root_leads_the_replies_and_scrolls_with_them(cx: &mut TestAppContext) {
     );
     let tree = snapshot(cx);
     let outline = tree.root.outline();
+    let item = find(&tree, "ListItem", |l| {
+        l.contains("The new tokens are in.") && l.ends_with(", 2 replies")
+    })
+    .unwrap_or_else(|| panic!("heard as the root and the loaded replies' count:\n{outline}"));
     assert!(
-        find(&tree, "ListItem", |l| l == "2 replies").is_some(),
-        "the divider counts the loaded replies:\n{outline}"
+        item.walk()
+            .iter()
+            .any(|(_, n)| n.label.as_deref() == Some("2 replies")),
+        "one list item, the divider inside it:\n{}",
+        item.outline()
+    );
+    assert!(
+        find(&tree, "Group", |l| l.contains("The new tokens are in.")).is_none(),
+        "no group of its own inside the list:\n{outline}"
     );
     assert!(
         outline.contains("general · 2 replies"),
         "the header counts them too (G14):\n{outline}"
     );
 
-    // Scrolled up past it, the root goes with the replies (one list).
-    let before = root.top();
+    // Scrolled, the root goes with the replies (one list).
     cx.simulate_event(gpui::ScrollEvent {
         position: divider.center(),
-        delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.0), gpui::px(-40.0))),
+        delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.0), px(-40.0))),
         ..Default::default()
     });
     cx.run_until_parked();
-    let root_now = cx.debug_bounds("thread-root").map(|b| b.top());
-    let divider_now = cx.debug_bounds("replies-divider").map(|b| b.top());
-    if let (Some(root_now), Some(divider_now)) = (root_now, divider_now) {
-        assert_eq!(
-            divider_now - root_now,
-            divider.top() - before,
-            "they move together"
-        );
-    }
+    let root_now = cx
+        .debug_bounds("thread-root")
+        .expect("the root, still drawn");
+    let divider_now = cx
+        .debug_bounds("replies-divider")
+        .expect("the divider, still drawn");
+    assert_eq!(
+        divider_now.top() - root_now.top(),
+        divider.top() - root.top(),
+        "they move together"
+    );
 }
 
 #[gpui::test]
-fn the_arrows_go_from_the_root_into_the_replies_and_back(cx: &mut TestAppContext) {
+fn the_lists_keys_reach_the_root_as_v1s_first_row(cx: &mut TestAppContext) {
     let (_view, _server, _session, replies, cx) = open_thread(cx);
-    focus_root(&replies, cx);
-    let head = replies
-        .read_with(cx, |s, _| s.head_position())
-        .expect("their start is loaded");
-    cx.simulate_keystrokes("down");
-    cx.run_until_parked();
-    assert_eq!(
-        in_list(&replies, cx),
-        (true, Some(head)),
-        "↓: the divider under the root, as v1's next row"
-    );
-    cx.simulate_keystrokes("down");
-    cx.run_until_parked();
+    let head = head(&replies, cx);
+    focus_list(&replies, cx);
+    keys("home", cx);
+    assert_eq!(in_list(&replies, cx), (true, Some(head)), "Home: the root");
+    keys("down", cx);
     assert_eq!(
         in_list(&replies, cx),
         (true, Some(head + 1)),
-        "the first reply"
+        "↓: the first reply"
     );
-    cx.simulate_keystrokes("up up");
-    cx.run_until_parked();
-    let on_root = cx.update(|window, cx| replies.read(cx).root_focused(window));
-    assert!(on_root, "↑ from the divider: the root");
-    assert!(!in_list(&replies, cx).0);
-
-    // End from the root: the newest reply.
-    cx.simulate_keystrokes("end");
-    cx.run_until_parked();
-    let (focused, active) = in_list(&replies, cx);
-    let last = replies.read_with(cx, |s, cx| {
-        let list = s.list().read(cx);
-        list.first_loaded() + list.loaded() - 1
-    });
-    assert_eq!((focused, active), (true, Some(last)));
+    keys("up", cx);
+    assert_eq!(in_list(&replies, cx), (true, Some(head)), "↑: the root");
+    keys("end", cx);
+    let (_, newest) = in_list(&replies, cx);
+    assert!(newest > Some(head + 1), "End: the newest reply");
+    keys("pageup", cx);
+    assert_eq!(
+        in_list(&replies, cx),
+        (true, Some(head)),
+        "Page Up: the root, v1's row 1 of N"
+    );
 }
 
 #[gpui::test]
-fn follow_thread_follows_it_or_stops(cx: &mut TestAppContext) {
-    // A thread you follow ("plan", from the threads inbox).
-    let (view, server, session, cx) = shell_window(cx);
-    cx.simulate_resize(gpui::size(gpui::px(1600.0), gpui::px(1200.0)));
-    threads_world::people(&server, &session, cx);
-    threads_world::open_plan(&server, &session, cx);
-    let tree = snapshot(cx);
-    let outline = tree.root.outline();
-    let follow = find(&tree, "Button", |l| l == "Follow thread");
-    assert!(follow.is_some(), "the header's toggle:\n{outline}");
+fn the_root_scrolled_out_of_view_keeps_the_lists_focus(cx: &mut TestAppContext) {
+    let (_view, _server, _session, replies, cx) = open_thread_with(40, cx);
+    cx.simulate_resize(size(px(1400.0), px(600.0)));
+    cx.run_until_parked();
+    let head = head(&replies, cx);
+    focus_list(&replies, cx);
+    keys("home", cx);
+    assert_eq!(in_list(&replies, cx), (true, Some(head)));
+    assert!(cx.debug_bounds("thread-root").is_some(), "shown at Home");
+
+    // The wheel takes the root out of the drawn rows.
+    let over = cx
+        .debug_bounds("replies-divider")
+        .expect("the divider")
+        .center();
+    for _ in 0..30 {
+        cx.simulate_event(gpui::ScrollEvent {
+            position: over,
+            delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.0), px(-400.0))),
+            ..Default::default()
+        });
+        cx.run_until_parked();
+        if cx.debug_bounds("thread-root").is_none() {
+            break;
+        }
+    }
     assert!(
-        outline.contains("Button \"Follow thread\" · toggled true"),
-        "pressed while you follow it:\n{outline}"
+        cx.debug_bounds("thread-root").is_none(),
+        "scrolled out of the drawn rows"
     );
-    let shell = shell(&view, cx);
-    assert!(shell.read_with(cx, |s, _| s.thread_panel().is_some()));
-    let button = cx.debug_bounds("thread-follow").expect("the toggle");
-    cx.simulate_click(button.center(), Modifiers::none());
-    poke(&session, cx);
-    let asked = server
-        .sent(|c| {
-            matches!(
-                c,
-                Command::Conversation(ConversationCommand::SetThreadFollowing {
-                    following: false,
-                    ..
-                })
-            )
-        })
-        .and_then(|asked| server.command(asked));
+    assert_eq!(
+        in_list(&replies, cx),
+        (true, Some(head)),
+        "focus stays in the list, on the root"
+    );
+    keys("down", cx);
+    assert_eq!(
+        in_list(&replies, cx),
+        (true, Some(head + 1)),
+        "the keys go on from it"
+    );
+}
+
+#[gpui::test]
+fn the_root_on_its_own_stays_on_the_arrows_then_joins_the_list(cx: &mut TestAppContext) {
+    let (_view, server, session, replies, cx) = open_thread_with(0, cx);
     assert!(
-        matches!(
-            asked,
-            Some(Command::Conversation(ConversationCommand::SetThreadFollowing { thread, .. }))
-                if thread == id("plan")
-        ),
-        "stops following it: {asked:?}"
+        cx.debug_bounds("thread-root").is_some(),
+        "no reply yet: the root on its own, at the top"
+    );
+    focus_root(&replies, cx);
+    let on_root =
+        |cx: &mut VisualTestContext| cx.update(|window, cx| replies.read(cx).root_focused(window));
+    for key in ["down", "pagedown", "end", "up", "pageup", "home"] {
+        keys(key, cx);
+        assert!(on_root(cx), "{key}: nothing under it, focus stays");
+    }
+
+    // A reply comes: the root is the list's first row, and the focus goes with it.
+    let reply = ChatMessage::new(
+        id("thread"),
+        id("r1"),
+        1,
+        ada(),
+        MessageKind::Text(Body::plain("On it.")),
+        NOW_MS,
+    );
+    server.say(Event::Pushed(Push::MessagePosted(Box::new(reply), None)));
+    poke(&session, cx);
+    let head = head(&replies, cx);
+    assert_eq!(
+        in_list(&replies, cx),
+        (true, Some(head)),
+        "focus moved into the list, onto the root"
     );
 }

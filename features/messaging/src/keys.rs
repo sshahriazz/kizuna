@@ -14,7 +14,7 @@ use gpui::{
     point,
 };
 use kizuna_client_view::channel::actions::may_post;
-use kizuna_client_view::channel::{AddReaction, ChannelRow, SendState};
+use kizuna_client_view::channel::{AddReaction, ChannelRow, Edge, MessageRow, SendState};
 use kizuna_session::MessageId;
 use kizuna_ui_kit::prelude::ActiveTheme as _;
 use kizuna_ui_kit::shortcuts::{self, Shortcut};
@@ -123,12 +123,6 @@ impl ChannelScreen {
     /// `list` (the list's region) with the message keys on it.
     pub(crate) fn keyed(&self, list: Div, cx: &mut Context<Self>) -> Div {
         list.key_context(MESSAGE_LIST)
-            // ↑ on the replies' first row goes back to the thread's root leading them (`root`).
-            .capture_action(cx.listener(|s, _: &kizuna_ui_kit::SelectPrev, window, cx| {
-                if s.up_to_root(window, cx) {
-                    cx.stop_propagation();
-                }
-            }))
             .on_action(cx.listener(|s, _: &MessageActions, window, cx| {
                 s.by_key(window, cx, Focused::menu);
             }))
@@ -172,8 +166,7 @@ impl ChannelScreen {
                 if (list.is_focused(window) || root) && s.may_post(cx) {
                     cx.emit(ChannelEvent::Compose);
                 } else if s.in_root(window, cx) {
-                    // In the thread's root's control (it leads the replies, inside the list):
-                    // back to the root.
+                    // In a control of the thread's root on its own: back to the root.
                     s.focus_root(window, cx);
                 } else if list.contains_focused(window, cx) && !list.is_focused(window) && !root {
                     // In a row's control (its reactions bar): back to the message.
@@ -190,6 +183,13 @@ impl ChannelScreen {
         may_post(self.session.read(cx).engine(), &self.args)
     }
 
+    /// Whether the list is drawn: loaded, with a row (else the screen's state shows).
+    pub(crate) fn listed(&self) -> bool {
+        let view = self.view.borrow();
+        let model = view.model();
+        model.state == kizuna_client_view::channel::ListState::Ready && !model.keys.is_empty()
+    }
+
     /// Whether the list itself has focus (not a control inside a row).
     pub(crate) fn list_focused(&self, window: &Window, cx: &App) -> bool {
         self.list.focus_handle(cx).is_focused(window)
@@ -203,8 +203,9 @@ impl ChannelScreen {
         };
         self.tips.borrow_mut().entering = Some(key);
         self.views.borrow().refresh(key, cx);
-        // The thread's root draws with the screen.
+        // The thread's root draws with the screen (on its own) or as the list's first row.
         cx.notify();
+        self.list.update(cx, |_, cx| cx.notify());
         true
     }
 
@@ -233,16 +234,32 @@ impl ChannelScreen {
         }
     }
 
-    /// The keyboard's message, if it is one. Its menu opens where v1's did: in from the row's
-    /// right edge by the menu's width, `space-2` below its top.
+    /// The keyboard's message, if it is one (the replies' head: their root). Its menu opens
+    /// where v1's did: in from the row's right edge by the menu's width, `space-2` below its top.
     pub(crate) fn focused(&self, cx: &App) -> Option<Focused> {
         let list = self.list.read(cx);
         let ix = list.active()?.checked_sub(self.frame.before.get())?;
         let bounds = list.active_bounds();
         let view = self.view.borrow();
-        let ChannelRow::Message(row) = view.model().rows.get(ix)? else {
-            return None;
-        };
+        match view.model().rows.get(ix)? {
+            ChannelRow::Message(row) => Some(Focused::of(row, bounds, cx)),
+            ChannelRow::Top(top) if top.edge == Edge::Start => self
+                .root_row()
+                .map(|row| Focused::of(&row, bounds, cx).root(&row)),
+            _ => None,
+        }
+    }
+}
+
+impl Focused {
+    /// As the thread's root `row`: acted on only while it has actions (not once deleted).
+    pub(crate) fn root(mut self, row: &MessageRow) -> Self {
+        self.message = self.message.filter(|_| row.actions);
+        self
+    }
+
+    /// Message `row` as the keyboard's, drawn at `bounds`.
+    pub(crate) fn of(row: &MessageRow, bounds: Option<gpui::Bounds<Pixels>>, cx: &App) -> Self {
         let theme = cx.theme();
         let at = bounds.map_or_else(Point::default, |b| {
             point(
@@ -260,13 +277,13 @@ impl ChannelScreen {
             .as_ref()
             .filter(|bar| !bar.chips.is_empty() || bar.add != AddReaction::NotAllowed)
             .map(|_| row.key);
-        Some(Focused {
+        Self {
             message: row.id,
             local: row.local,
             failed,
             reactions,
             at,
             bounds,
-        })
+        }
     }
 }

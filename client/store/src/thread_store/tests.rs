@@ -225,3 +225,78 @@ fn a_thread_made_is_known_by_its_root() {
     t.replied(3, &again);
     assert!(t.take_stale(), "the inbox misses it");
 }
+
+fn summary(name: &str) -> ThreadSummary {
+    ThreadSummary {
+        thread: id(name),
+        channel: id("general"),
+        root: id(&format!("root-{name}")),
+        reply_count: 1,
+        last_reply_at_ms: 1,
+        recent_authors: Vec::new(),
+        last_message_seq: 1,
+    }
+}
+
+/// G107: a page says which of its threads you follow (by their roots;
+/// one not listed isn't followed), a resync's deltas too, and the toggle's
+/// answer and push keep it.
+#[test]
+fn pages_say_which_of_their_threads_you_follow() {
+    use kizuna_client_core::backend::{ChannelDelta, ChannelDeltas, ChannelHead, History};
+    let mut t = Threads::default();
+    assert_eq!(t.following(id("a")), None, "not known yet");
+    let page = MessagingReply::History(History {
+        threads: vec![summary("a"), summary("b")],
+        followed: vec![id("root-a")],
+        ..History::default()
+    });
+    assert!(t.paged(&page));
+    assert_eq!(
+        (t.following(id("a")), t.following(id("b"))),
+        (Some(true), Some(false))
+    );
+    assert!(!t.paged(&page), "the same again changes nothing");
+
+    // The toggle's answer, then a push from another device.
+    let set = |thread: &str, following| {
+        Ok(Reply::Conversation(ConversationReply::ThreadFollowing(
+            ThreadFollowing {
+                thread: id(thread),
+                following,
+            },
+        )))
+    };
+    t.replied(5, &set("b", true));
+    assert_eq!(t.following(id("b")), Some(true));
+    t.pushed(&Push::ThreadFollowing(ThreadFollowing {
+        thread: id("b"),
+        following: false,
+    }));
+    assert_eq!(t.following(id("b")), Some(false));
+
+    // A resync's delta: no longer following "a".
+    let deltas = MessagingReply::Deltas(ChannelDeltas {
+        channels: vec![ChannelDelta {
+            head: ChannelHead {
+                workspace_id: None,
+                channel_id: id("general"),
+                last_seq: 2,
+                last_message_seq: 2,
+                last_message_id: None,
+                last_message_at_ms: 1,
+                pin_count: 0,
+            },
+            messages: Vec::new(),
+            reload: false,
+            quoted: Vec::new(),
+            updated: Vec::new(),
+            threads: vec![summary("a")],
+            saved: Vec::new(),
+            followed: Vec::new(),
+        }],
+        ..ChannelDeltas::default()
+    });
+    assert!(t.paged(&deltas));
+    assert_eq!(t.following(id("a")), Some(false));
+}

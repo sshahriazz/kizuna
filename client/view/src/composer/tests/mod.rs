@@ -189,6 +189,7 @@ impl Desk {
             quoted: Vec::new(),
             threads: Vec::new(),
             saved: Vec::new(),
+            followed: Vec::new(),
         };
         desk.reply(page, Ok(Reply::Messaging(MessagingReply::History(history))));
         desk

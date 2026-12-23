@@ -340,6 +340,8 @@ fn history_is_asked_for_and_read_from_the_wire() {
             saved_at_ms: 1_800,
             ..messaging::SavedItem::default()
         }],
+        // G107: which of its threads you follow, by their roots.
+        followed: vec![message.to_vec()],
     };
     let ok = |type_url: &str, value: Vec<u8>| {
         Some(reply::Result::Ok(Any {
@@ -370,6 +372,7 @@ fn history_is_asked_for_and_read_from_the_wire() {
                 done_at_ms: Some(1_900),
                 saved_at_ms: 1_800,
             }],
+            followed: vec![id(&message)],
         })))
     );
     assert!(result(&fetch, ok(messaging::SUBSCRIBED_TYPE, Vec::new())).is_err());

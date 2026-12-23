@@ -112,24 +112,28 @@ impl Messages {
         }
     }
 
-    /// Message `message` of `channel`, if loaded, changed by `change`: true
-    /// if it was (the window shows the change).
+    /// Message `message` of `channel`, if loaded, changed by `change`: in
+    /// its window, and its copy kept as an original (a reply's quote, a
+    /// thread's root fetched on its own) too, so a root over its replies
+    /// shows its reactions, edits and pins as they come. True if either
+    /// was (their readers show the change).
     pub(super) fn amend(
         &mut self,
         channel: ChannelId,
         message: MessageId,
-        change: impl FnOnce(&mut ChatMessage),
+        change: impl Fn(&mut ChatMessage),
     ) -> bool {
-        let Some(m) = self
+        let kept = self.quoted.get_mut(&message).map(&change).is_some();
+        let shown = self
             .windows
             .get_mut(&channel)
             .and_then(|w| w.messages.iter_mut().find(|m| m.id == message))
-        else {
-            return false;
-        };
-        change(m);
-        self.changed.entry(channel).or_default();
-        true
+            .map(&change)
+            .is_some();
+        if kept || shown {
+            self.changed.entry(channel).or_default();
+        }
+        kept || shown
     }
 
     /// A change to `channel` took `seq`: no message will come there.
@@ -154,9 +158,7 @@ impl Messages {
                 r.me = mine.contains(&r.emoji);
             }
         };
-        let quoted = self.quoted.get_mut(&now.id).map(replace).is_some();
-        let shown = self.amend(now.channel_id, now.id, replace);
-        if quoted || shown {
+        if self.amend(now.channel_id, now.id, replace) {
             // An edit can mention someone new: their name is wanted too.
             self.authors.extend(now.people());
         }
@@ -164,9 +166,6 @@ impl Messages {
 
     /// Deleted: its tombstone keeps its place.
     pub(super) fn deleted(&mut self, channel: ChannelId, message: MessageId) {
-        if let Some(original) = self.quoted.get_mut(&message) {
-            original.delete();
-        }
         self.amend(channel, message, ChatMessage::delete);
     }
 

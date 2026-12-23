@@ -14,7 +14,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use kizuna_client_core::backend::conversation::limits::FOLLOWED_PAGE_MAX;
 use kizuna_client_core::backend::{
-    BackendError, ChannelId, CommandId, ConversationReply, Reply, Thread, ThreadsQuery, WorkspaceId,
+    BackendError, ChannelId, CommandId, ConversationReply, Reply, Thread, ThreadFollowing,
+    ThreadsQuery, WorkspaceId,
 };
 
 /// The threads looked up.
@@ -38,6 +39,18 @@ impl ThreadLookups {
             return;
         }
         self.wanted.entry(workspace).or_default().insert(channel);
+    }
+
+    /// Thread `f.thread` followed or not (the toggle's answer, or its push
+    /// from another device): a found one says so; true if it changed.
+    pub fn followed(&mut self, f: ThreadFollowing) -> bool {
+        match self.found.get_mut(&f.thread) {
+            Some(t) if t.following != f.following => {
+                t.following = f.following;
+                true
+            }
+            _ => false,
+        }
     }
 
     /// Thread `channel`, if a lookup found it.
@@ -195,5 +208,32 @@ mod tests {
         assert!(!l.replied(1, &failed));
         l.want(None, id("t1"));
         assert_eq!(l.take().len(), 1);
+    }
+
+    /// G107: a thread found by a lookup says whether you follow it as the
+    /// toggle answers, both ways.
+    #[test]
+    fn a_found_thread_follows_the_toggle() {
+        let mut l = ThreadLookups::default();
+        l.want(None, id("t1"));
+        let (_, channels) = l.take().pop().unwrap();
+        l.asked(1, channels);
+        l.replied(1, &page(&["t1"]));
+        let set = |following| ThreadFollowing {
+            thread: id("t1"),
+            following,
+        };
+        assert!(l.followed(set(false)));
+        assert_eq!(l.get(id("t1")).map(|t| t.following), Some(false));
+        assert!(!l.followed(set(false)), "the same again");
+        assert!(l.followed(set(true)));
+        assert_eq!(l.get(id("t1")).map(|t| t.following), Some(true));
+        assert!(
+            !l.followed(ThreadFollowing {
+                thread: id("t2"),
+                following: true,
+            }),
+            "not found: nothing to say"
+        );
     }
 }

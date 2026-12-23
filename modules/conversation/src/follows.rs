@@ -60,7 +60,9 @@ impl Conversation {
             .collect())
     }
 
-    /// Those of `threads` that `principal` follows.
+    /// Those of `threads` that `principal` follows: one probe of the
+    /// primary key per thread, none for no threads (a forum's posts; a page
+    /// of history's threads, `History.followed`, G107).
     ///
     /// # Errors
     /// The database failed.

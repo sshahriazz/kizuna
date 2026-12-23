@@ -29,6 +29,7 @@ fn reconnect(s: &mut Messages, c: &Channel, id: CommandId, reload: bool) {
             updated: Vec::new(),
             threads: Vec::new(),
             saved: Vec::new(),
+            followed: Vec::new(),
         })
         .into_iter()
         .collect();
@@ -303,6 +304,7 @@ impl Channel {
             quoted: Vec::new(),
             threads: Vec::new(),
             saved: Vec::new(),
+            followed: Vec::new(),
         }))
     }
 }

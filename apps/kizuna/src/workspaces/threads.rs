@@ -21,7 +21,9 @@
 //!   head: a thread reply never makes its channel unread.
 //! - **Summaries** are the thread's own head (count, last reply, last
 //!   writers), kept by each reply; pages carry those of their threads
-//!   ([`Workspaces::summaries_of`]), one primary-key read for all.
+//!   ([`Workspaces::summaries_of`]), one primary-key read for all, and
+//!   which of them the reader follows ([`Workspaces::followed_marks`],
+//!   one read of the follows' key).
 
 use kizuna_contract_authz::ChannelPermission;
 use kizuna_contract_conversation::threads::{
@@ -351,6 +353,37 @@ impl Workspaces {
         Ok(wanted
             .into_iter()
             .map(|w| summary(w, heads.iter().find(|h| h.thread == w.0)))
+            .collect())
+    }
+
+    /// The threads under `messages` (a page of history, a resync's) that
+    /// `principal` follows, each once, by their channel and root:
+    /// `History.followed` and `ChannelDelta.followed` (G107). One read of
+    /// the follows' key, none for a page without threads.
+    ///
+    /// # Errors
+    /// `Unavailable` when conversation fails.
+    pub(super) async fn followed_marks(
+        &self,
+        principal: Uuid,
+        messages: &[&messaging::ChatMessage],
+    ) -> Result<Vec<(Vec<u8>, Vec<u8>)>, Error> {
+        let mut under: Vec<(Uuid, &messaging::ChatMessage)> = messages
+            .iter()
+            .filter_map(|m| Some((Uuid::from_slice(&m.thread_id).ok()?, *m)))
+            .collect();
+        under.sort_unstable_by_key(|(thread, _)| *thread);
+        under.dedup_by_key(|(thread, _)| *thread);
+        let threads: Vec<Uuid> = under.iter().map(|(thread, _)| *thread).collect();
+        let followed = self
+            .conversation
+            .followed_among(principal, &threads)
+            .await
+            .map_err(unavailable)?;
+        Ok(under
+            .into_iter()
+            .filter(|(thread, _)| followed.contains(thread))
+            .map(|(_, m)| (m.channel_id.clone(), m.id.clone()))
             .collect())
     }
 

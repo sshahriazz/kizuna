@@ -62,6 +62,7 @@ fn page(messages: Vec<ChatMessage>) -> Result<Reply, BackendError> {
         quoted: Vec::new(),
         threads: Vec::new(),
         saved: Vec::new(),
+        followed: Vec::new(),
     })))
 }
 

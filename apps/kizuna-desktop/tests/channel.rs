@@ -149,6 +149,7 @@ fn history() -> History {
             last_message_seq: 4,
         }],
         saved: Vec::new(),
+        followed: Vec::new(),
     }
 }
 

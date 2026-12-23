@@ -423,8 +423,8 @@ fn nearing_the_sidebars_end_loads_the_next_page_of_dms(cx: &mut TestAppContext) 
     assert_eq!(more(&server).len(), 1, "one on its way at a time");
 }
 
-/// G47: an empty DM says whose conversation it starts under the DM glyph, as v1's did, never a
-/// channel's words; a group says its title.
+/// G47: an empty DM says v1's words with its own title, never a channel's name; a group says
+/// its title.
 #[gpui::test]
 fn an_empty_dm_says_whose_conversation_it_starts(cx: &mut TestAppContext) {
     use kizuna_session::{History, MessagingReply};
@@ -432,11 +432,8 @@ fn an_empty_dm_says_whose_conversation_it_starts(cx: &mut TestAppContext) {
     let (view, server, session, cx) = dm_window(cx);
     let shell = shell(&view, cx);
     for (channel, sentence) in [
-        (
-            "with-lars",
-            "This is the start of your conversation with Lars.",
-        ),
-        ("plans", "This is the start of Mei, Priya."),
+        ("with-lars", "This is the start of Lars. Say hello!"),
+        ("plans", "This is the start of Mei, Priya. Say hello!"),
     ] {
         shell.update(cx, |s, cx| {
             s.nav()
@@ -459,6 +456,7 @@ fn an_empty_dm_says_whose_conversation_it_starts(cx: &mut TestAppContext) {
             last_seq: 0,
             quoted: Vec::new(),
             threads: Vec::new(),
+            ..History::default()
         };
         server.say(Event::Reply(
             asked,

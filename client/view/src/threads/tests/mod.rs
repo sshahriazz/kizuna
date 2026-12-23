@@ -25,6 +25,8 @@ use crate::channel::{Calendar, ChannelRow, Content, Minute};
 use crate::tests::{channel, id, list, ws};
 use crate::{Memo, Refresh, ViewModel, Window};
 
+mod panel;
+
 /// The wall clock: 2026-12-11 15:00 UTC.
 const NOW_MS: i64 = 1_797_001_200_000;
 const MINUTE: i64 = 60_000;
@@ -394,123 +396,4 @@ fn the_inbox_says_a_root_gone_and_an_empty_inbox() {
         InboxModel::build(&empty.engine, &elsewhere).state,
         InboxState::Loading
     );
-}
-
-#[test]
-fn the_panel_shows_its_place_count_and_root() {
-    let mut w = World::new();
-    // Not loaded anywhere: only where it is (no count is better than a
-    // wrong "0 replies"), and the root is asked for on its own.
-    let model = PanelModel::build(&w.engine, &panel_args("plan"));
-    assert_eq!(model.place_line, "#general");
-    assert_eq!(model.also_send.as_deref(), Some("Also send to #general"));
-    assert_eq!(model.title, "Thread");
-    assert_eq!(model.following, None, "not known: no toggle yet");
-    let unknown = RootModel::build(&w.engine, &panel_args("plan"));
-    assert!(unknown.root.is_none());
-    assert_eq!(unknown.replies, None);
-    assert_eq!(unknown.fetch, Some((general(), root_id("plan"))));
-
-    // From the inbox: its root and count.
-    w.inbox(vec![row("plan", "The plan", 12, 3, true)], false);
-    let mut panel = Memo::<PanelModel>::new(&w.engine, panel_args("plan"));
-    let mut root = Memo::<RootModel>::new(&w.engine, panel_args("plan"));
-    assert_eq!(panel.model().place_line, "#general · 12 replies");
-    assert_eq!(
-        panel.model().following,
-        Some(true),
-        "the inbox lists followed threads"
-    );
-    assert_eq!(root.model().replies.as_deref(), Some("12 replies"));
-    assert_eq!(root.model().fetch, None, "the inbox has it");
-    let Some(ChannelRow::Message(row)) = &root.model().root else {
-        panic!("the root, from the inbox")
-    };
-    assert_eq!(row.author.name, "Mei Chen");
-    assert!(row.first_in_group && row.thread.is_none());
-    assert!(matches!(row.content, Content::Form(_)));
-
-    // #general loaded with the root and its summary: those win.
-    w.handle(Intent::OpenChannel { channel: general() });
-    let page = w
-        .script
-        .last(|c| matches!(c, Command::Messaging(MessagingCommand::FetchHistory { .. })));
-    let mut first = ChatMessage::new(
-        general(),
-        root_id("plan"),
-        1,
-        mei(),
-        MessageKind::Text("The plan, edited".into()),
-        NOW_MS - 60 * MINUTE,
-    );
-    first.thread = Some(id("plan"));
-    let summary = ThreadSummary {
-        thread: id("plan"),
-        channel: general(),
-        root: root_id("plan"),
-        reply_count: 13,
-        last_reply_at_ms: NOW_MS,
-        recent_authors: vec![mei()],
-        last_message_seq: 13,
-    };
-    let history = History {
-        last_seq: 1,
-        messages: vec![first],
-        more_before: false,
-        more_after: false,
-        quoted: Vec::new(),
-        threads: vec![summary],
-        saved: Vec::new(),
-    };
-    w.reply(page, Reply::Messaging(MessagingReply::History(history)));
-    assert_eq!(
-        panel.refresh(&w.engine, &panel_args("plan")),
-        Refresh::Changed
-    );
-    assert_eq!(panel.model().place_line, "#general · 13 replies");
-    assert_eq!(
-        root.refresh(&w.engine, &panel_args("plan")),
-        Refresh::Changed
-    );
-    let Some(ChannelRow::Message(row)) = &root.model().root else {
-        panic!("the root, from the channel")
-    };
-    assert!(row.thread.is_none(), "the panel is the thread");
-    assert!(row.a11y_label.contains("The plan, edited"));
-    assert!(!row.a11y_label.contains("replies"));
-    assert_eq!(root.model().replies.as_deref(), Some("13 replies"));
-}
-
-#[test]
-fn with_no_summary_the_loaded_replies_are_the_count() {
-    let mut w = World::new();
-    w.handle(Intent::OpenChannel {
-        channel: id("plan"),
-    });
-    let page = w
-        .script
-        .last(|c| matches!(c, Command::Messaging(MessagingCommand::FetchHistory { .. })));
-    let reply = |name: &str, seq: u64, kind: MessageKind| {
-        ChatMessage::new(id("plan"), id(name), seq, mei(), kind, NOW_MS - MINUTE)
-    };
-    let history = History {
-        last_seq: 3,
-        messages: vec![
-            reply("r1", 1, MessageKind::Text("One".into())),
-            reply("r2", 2, MessageKind::Deleted),
-            reply("r3", 3, MessageKind::Text("Three".into())),
-        ],
-        more_before: false,
-        more_after: false,
-        quoted: Vec::new(),
-        threads: Vec::new(),
-    };
-    w.reply(page, Reply::Messaging(MessagingReply::History(history)));
-    let panel = PanelModel::build(&w.engine, &panel_args("plan"));
-    assert_eq!(
-        panel.place_line, "#general · 2 replies",
-        "the deleted one aside"
-    );
-    let root = RootModel::build(&w.engine, &panel_args("plan"));
-    assert_eq!(root.replies.as_deref(), Some("2 replies"));
 }

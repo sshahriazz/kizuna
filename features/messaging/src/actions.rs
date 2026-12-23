@@ -125,10 +125,9 @@ impl ChannelScreen {
             return;
         }
         if over {
-            let Some(at) = self.view.borrow().model().position(key) else {
+            let Some(position) = self.position_of(key) else {
                 return;
             };
-            let position = self.frame.before.get() + at;
             self.held = Some(key);
             self.list
                 .update(cx, |list, cx| list.hold_hover(hold_key(key), position, cx));
@@ -162,9 +161,25 @@ impl ChannelScreen {
                     Some(ChannelRow::Message(m)) if m.actions && m.id.is_some()
                 )
             })
-        };
+        } || (self.root_in_list()
+            && self
+                .root_row()
+                .is_some_and(|m| m.key == key && m.actions && m.id.is_some()));
         if !keeps {
             self.release(key, cx);
+        }
+    }
+
+    /// Where the row known by `key` is in the list: a loaded row's place, or the replies' head
+    /// for their root once it is the list's first row.
+    fn position_of(&self, key: RowKey) -> Option<usize> {
+        let at = self.view.borrow().model().position(key);
+        match at {
+            Some(at) => Some(self.frame.before.get() + at),
+            None if self.root_in_list() && self.root_row().is_some_and(|m| m.key == key) => {
+                self.head_position()
+            }
+            None => None,
         }
     }
 

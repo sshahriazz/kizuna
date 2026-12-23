@@ -4,11 +4,12 @@
 //! right), spanning the pane (owner decision D1: no cap, as in the sample). It shows
 //! `bg-hover` under the pointer (at once, §7.1) and at the keyboard's place while the keyboard
 //! moves (§11.2), with `ring-focus` inside it (so the text never shifts). Screen readers hear
-//! the row as a list item with its position in the whole set.
+//! the row as a list item with its position in the whole set. A row's trail (a thread's
+//! replies divider under its root) is part of the item, outside the plate's fill.
 
 use gpui::{
-    AnyElement, Div, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Role,
-    Stateful, StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _,
+    AnyElement, Div, InteractiveElement, IntoElement, ParentElement as _, Pixels, Role, Stateful,
+    StatefulInteractiveElement as _, Styled, div, prelude::FluentBuilder,
 };
 
 use super::Row;
@@ -34,7 +35,9 @@ pub(super) struct Plate {
 
 impl Plate {
     /// The plate around `row`'s element, before the list adds its click and its record of where
-    /// the row landed. Space above the row stays outside the plate.
+    /// the row landed. Space above the row stays outside the plate. A row with a trail
+    /// ([`Row::trail`]) is one list item of both: the plate's fill and ring are around its
+    /// element only, the trail under it.
     pub fn build(self, row: Row, theme: &Theme) -> Stateful<Div> {
         let Plate {
             position,
@@ -44,8 +47,7 @@ impl Plate {
             current,
             opacity,
         } = self;
-        let hover = theme.colors.bg_hover;
-        div()
+        let item = div()
             .id(("row", position))
             .debug_selector(move || format!("row-{position}"))
             .role(Role::ListItem)
@@ -56,19 +58,42 @@ impl Plate {
             .relative()
             .min_w_0()
             .reading_column(theme)
-            .rounded(theme.radius.md)
-            .hover(move |s| s.bg(hover))
-            .when(active, |d| d.bg(hover))
-            .when(ringed, |d| d.shadow(theme.shadow.ring_focus.clone()))
-            .when(opacity < 1.0, |d| d.opacity(opacity))
-            .child(row.element)
+            .when(opacity < 1.0, |d| d.opacity(opacity));
+        match row.trail {
+            None => lit(item, active, ringed, theme).child(row.element),
+            Some(trail) => item
+                .flex()
+                .flex_col()
+                .child(
+                    lit(div().relative().w_full().min_w_0(), active, ringed, theme)
+                        .child(row.element),
+                )
+                .child(trail),
+        }
     }
 }
 
-/// A row drawn on its own as the list draws its rows (a thread's root over its replies): the
-/// same plate, in the reading column and rounded, `bg-hover` under the pointer and while it acts
-/// (`shown`: hovered, held by its toolbar, or the keyboard's place while the keyboard moves),
-/// with `ring-focus` inside it while its focus shows (`ringed`, [`crate::focus::rings_shown`]). A group named `label`; give it its focus and pointer
+/// `plate`'s fill and ring: `radius-md`, `bg-hover` under the pointer and while `active`,
+/// `ring-focus` inside it while `ringed`.
+fn lit<E: InteractiveElement + Styled + FluentBuilder>(
+    plate: E,
+    active: bool,
+    ringed: bool,
+    theme: &Theme,
+) -> E {
+    let hover = theme.colors.bg_hover;
+    plate
+        .rounded(theme.radius.md)
+        .hover(move |s| s.bg(hover))
+        .when(active, |d| d.bg(hover))
+        .when(ringed, |d| d.shadow(theme.shadow.ring_focus.clone()))
+}
+
+/// A row drawn on its own as the list draws its rows (a thread's root while no reply is
+/// listed): the same plate, in the reading column and rounded, `bg-hover` under the pointer and
+/// while it acts (`shown`: hovered, held by its toolbar, or the keyboard's place while the
+/// keyboard moves), with `ring-focus` inside it while its focus shows (`ringed`,
+/// [`crate::focus::rings_shown`]). A group named `label`; give it its focus and pointer
 /// handlers, and draw its row inside [`super::while_drawing`] with the same `shown`.
 #[must_use]
 pub fn lone_plate(
@@ -78,33 +103,21 @@ pub fn lone_plate(
     ringed: bool,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let hover = theme.colors.bg_hover;
-    div()
+    let plate = div()
         .id(id)
         .role(Role::Group)
         .aria_label(label)
         .relative()
         .min_w_0()
-        .reading_column(theme)
-        .rounded(theme.radius.md)
-        .hover(move |s| s.bg(hover))
-        .when(shown.acting(), |d| d.bg(hover))
-        .when(ringed, |d| d.shadow(theme.shadow.ring_focus.clone()))
+        .reading_column(theme);
+    lit(plate, shown.acting(), ringed, theme)
 }
 
-/// The row's slot in the list: the space above it, what leads it (outside its plate), then its
-/// plate across the width.
-pub(super) fn slot(
-    space_before: Pixels,
-    lead: Option<AnyElement>,
-    plate: impl IntoElement,
-) -> AnyElement {
+/// The row's slot in the list: the space above it, then its plate across the width.
+pub(super) fn slot(space_before: Pixels, plate: impl IntoElement) -> AnyElement {
     div()
         .w_full()
         .pt(space_before)
-        .flex()
-        .flex_col()
-        .children(lead)
         .child(plate)
         .into_any_element()
 }

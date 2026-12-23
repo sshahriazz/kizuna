@@ -65,6 +65,7 @@ impl Messages {
             quoted,
             threads,
             saved: Vec::new(),
+            followed: Vec::new(),
         })
     }
 
