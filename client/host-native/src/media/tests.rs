@@ -208,25 +208,93 @@ fn a_stalled_download_stops_when_told() {
     }
 }
 
+/// Round 2's re-check: stopped reads on stalled lines never hold up a live read; past the
+/// cap of threads left behind, a new read fails at once instead of waiting.
 #[test]
-fn download_threads_are_capped_and_a_waiting_read_can_be_stopped() {
-    let slots = Slots::new(2);
-    let go = AtomicBool::new(false);
-    let a = slots.take(&go).expect("free");
-    let b = slots.take(&go).expect("free");
-    assert_eq!(slots.live(), 2);
-    // Full: a read waits, and is stopped while it waits.
+fn reads_left_on_stalled_lines_never_hold_up_a_live_read() {
+    use std::time::Instant;
+
+    static LEFT: Abandoned = Abandoned::new(13);
+    let mut ends = Vec::new();
+    for _ in 0..12 {
+        let (base, end) = stalled("", b"");
+        ends.push(end);
+        let stop = AtomicBool::new(true);
+        let url = format!("{base}/v1/media/files/x?token=t");
+        let read = read_into(url, &mut Vec::new(), 1000, &stop, &LEFT, STALL);
+        assert!(read.is_err(), "stopped");
+    }
+    assert_eq!(LEFT.left(), 12, "left behind, still on their lines");
+    // A live read goes at once.
+    let (base, served) = one_answer("HTTP/1.1 200 OK".into(), b"hello".to_vec());
+    let began = Instant::now();
+    let mut into = Vec::new();
+    let url = format!("{base}/v1/media/files/y?token=t");
     let stop = AtomicBool::new(false);
-    std::thread::scope(|scope| {
-        let waiting = scope.spawn(|| slots.take(&stop).is_some());
-        std::thread::sleep(Duration::from_millis(250));
-        stop.store(true, Ordering::Relaxed);
-        assert!(!waiting.join().unwrap(), "stopped, it took no slot");
-    });
-    // A thread ending frees its slot.
-    drop(a);
-    assert_eq!(slots.live(), 1);
-    let c = slots.take(&go).expect("freed");
-    drop((b, c));
-    assert_eq!(slots.live(), 0);
+    assert_eq!(read_into(url, &mut into, 1000, &stop, &LEFT, STALL), Ok(5));
+    assert!(
+        began.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        began.elapsed()
+    );
+    served.join().unwrap();
+    // One more left behind fills the cap: the next read fails at once, asking nothing.
+    let (base, end) = stalled("", b"");
+    ends.push(end);
+    let stopped = AtomicBool::new(true);
+    let _ = read_into(
+        format!("{base}/x"),
+        &mut Vec::new(),
+        1000,
+        &stopped,
+        &LEFT,
+        STALL,
+    );
+    assert_eq!(LEFT.left(), 13);
+    let began = Instant::now();
+    let url = "http://127.0.0.1:9/never".to_owned();
+    assert!(read_into(url, &mut Vec::new(), 1000, &stop, &LEFT, STALL).is_err());
+    assert!(
+        began.elapsed() < Duration::from_millis(50),
+        "failed at once"
+    );
+    // Their lines give: they are counted no more.
+    for end in ends {
+        let _ = end.send(());
+    }
+    let began = Instant::now();
+    while LEFT.left() > 0 && began.elapsed() < Duration::from_secs(10) {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(LEFT.left(), 0);
+}
+
+/// A body that stops coming is broken off after the stall timeout with no byte, without
+/// being stopped.
+#[test]
+fn a_body_that_stops_coming_breaks_off_after_the_stall_timeout() {
+    use std::time::Instant;
+
+    static LEFT: Abandoned = Abandoned::new(4);
+    let (base, end) = stalled("HTTP/1.1 200 OK", b"hello");
+    let stop = AtomicBool::new(false);
+    let began = Instant::now();
+    let mut into = Vec::new();
+    let url = format!("{base}/v1/media/files/x?token=t");
+    let read = read_into(
+        url,
+        &mut into,
+        1000,
+        &stop,
+        &LEFT,
+        Duration::from_millis(300),
+    );
+    assert!(read.is_err());
+    assert!(
+        began.elapsed() < Duration::from_secs(3),
+        "{:?}",
+        began.elapsed()
+    );
+    assert_eq!(into, b"hello");
+    let _ = end.send(());
 }

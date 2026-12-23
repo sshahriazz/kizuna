@@ -276,3 +276,63 @@ fn f6_into_the_sidebar_scrolls_the_open_row_into_view(cx: &mut TestAppContext) {
         drawn(cx)
     );
 }
+
+/// The rows drawn blank (not built yet).
+fn blanks(counts: &RenderCounts) -> u64 {
+    counts.of(kizuna_desktop::shell::names::SIDEBAR_BLANK_VIEW)
+}
+
+#[gpui::test]
+fn a_far_jump_draws_no_blank_rows(cx: &mut TestAppContext) {
+    // The rows around where the list jumped to are built before it lays out: the frame right
+    // after the jump has none blank (the wheel 500 rows down; then End, from the top).
+    let counts = cx.update(RenderCounts::install);
+    let (_view, _server, _session, cx) = long_window(cx);
+    cx.simulate_resize(gpui::size(px(1280.), px(800.)));
+    cx.run_until_parked();
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let row = cx.update(|_, cx| {
+        let theme = kizuna_ui_kit::ActiveTheme::theme(cx);
+        theme.size.row_nav + theme.space.s0_5
+    });
+    let before = blanks(&counts);
+    cx.simulate_event(ScrollEvent {
+        position: point(px(160.), px(400.)),
+        delta: ScrollDelta::Pixels(point(px(0.), -(row * 500.))),
+        modifiers: Modifiers::default(),
+        ..Default::default()
+    });
+    cx.update(|window, cx| window.simulate_next_frame(cx));
+    let rows = drawn(cx);
+    assert!(rows.contains(&name(500)), "jumped 500 rows: {rows:?}");
+    assert_eq!(blanks(&counts) - before, 0, "no blank row after the jump");
+
+    // Back to the top, into the rows, then End: the last rows, built at once.
+    cx.simulate_event(ScrollEvent {
+        position: point(px(160.), px(400.)),
+        delta: ScrollDelta::Pixels(point(px(0.), px(100_000.))),
+        modifiers: Modifiers::default(),
+        ..Default::default()
+    });
+    cx.run_until_parked();
+    for _ in 0..12 {
+        if focused(cx).contains("Sidebar") {
+            break;
+        }
+        keys("f6", cx);
+    }
+    for _ in 0..6 {
+        if focused(cx).contains("Channels and direct messages ›") {
+            break;
+        }
+        keys("shift-tab", cx);
+    }
+    keys("home", cx);
+    let before = blanks(&counts);
+    cx.simulate_keystrokes("end");
+    cx.update(|window, cx| window.simulate_next_frame(cx));
+    assert!(focused(cx).contains("Direct messages"), "{}", focused(cx));
+    assert!(drawn(cx).contains(&name(CHANNELS - 1)));
+    assert_eq!(blanks(&counts) - before, 0, "no blank row after End");
+}

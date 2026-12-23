@@ -23,77 +23,14 @@ use kizuna_desktop::app_view::AppView;
 use kizuna_feature_admin::Page;
 use kizuna_feature_messaging::names::ROW_VIEW;
 use kizuna_session::{
-    AttachmentId, BackendError, ChatMessage, Command, DirectoryCommand, DirectoryReply, Event,
-    History, Intent, MediaIntent, MessageKind, MessagingCommand, MessagingReply, Push,
-    RenderCounts, Reply, Session, Status,
+    ChatMessage, Command, DirectoryCommand, DirectoryReply, Event, History, Intent, MediaIntent,
+    MessageKind, MessagingCommand, MessagingReply, Push, RenderCounts, Reply, Session,
 };
-use kizuna_ui_kit::media;
 use support::admin::{answer, fetch_roles, outline, role, settings};
-use support::files::{Files, gif, give_links};
-use support::world::{answer_channels, connected, id, shell, workspace};
-use support::{TestServer, kit, poke, stage, window};
-
-/// A signed-in window whose files come from `files`, "acme" open at #general (its picture
-/// `icon`).
-fn files_window<'a>(
-    files: &Files,
-    icon: Option<AttachmentId>,
-    cx: &'a mut TestAppContext,
-) -> (
-    Entity<AppView>,
-    TestServer,
-    Entity<Session>,
-    &'a mut VisualTestContext,
-) {
-    kit(cx);
-    let server = TestServer::default();
-    let backend = Box::new(server.clone());
-    let session = cx.update(|cx| kizuna_session::init_as_server_at(backend, &files.base, cx));
-    let (view, cx) = window(&session, cx);
-    cx.update(|window, _| window.set_window_title("Kizuna"));
-    server.say(Event::Status(connected(10)));
-    poke(&session, cx);
-    assert_eq!(stage(&view, cx), "main");
-    let mut acme = workspace("acme");
-    acme.about.icon = icon;
-    server.say(Event::Pushed(Push::WorkspaceCreated(acme)));
-    poke(&session, cx);
-    answer_channels(&server, &session, "acme", cx);
-    (view, server, session, cx)
-}
-
-/// What the picture cache holds.
-fn cache(cx: &mut VisualTestContext) -> media::Snapshot {
-    cx.update(|_, cx| media::snapshot(cx))
-}
-
-/// Gives the links asked for and lets the pictures load (read off the UI thread, decoded,
-/// drawn), until `ready` are.
-fn load(ready: usize, server: &TestServer, session: &Entity<Session>, cx: &mut VisualTestContext) {
-    let mut answered = Vec::new();
-    for _ in 0..40 {
-        give_links(server, session, &mut answered, cx);
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-        if cache(cx).ready >= ready {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(10));
-        cx.executor().advance_clock(Duration::from_millis(1_100));
-        cx.run_until_parked();
-    }
-    panic!("the pictures didn't load: {:?}", cache(cx).ready);
-}
-
-/// A link ask for `file`.
-fn asked_link(server: &TestServer, file: AttachmentId) -> bool {
-    server
-        .sent(|c| {
-            matches!(c, Command::Media(MediaCommand::AuthorizeDownloads { files })
-                if files.contains(&file))
-        })
-        .is_some()
-}
+use support::files::{Files, gif};
+use support::pictures::{asked_link, cache, files_window, load};
+use support::world::{id, shell, workspace};
+use support::{TestServer, poke};
 
 #[gpui::test]
 fn a_workspace_picture_shows_on_the_rail_once_its_link_comes(cx: &mut TestAppContext) {
@@ -437,42 +374,4 @@ fn a_picture_changed_here_shows_after_leaving_settings_and_on_the_rail(cx: &mut 
         now.images
     );
     let _ = std::fs::remove_dir_all(&folder);
-}
-
-#[gpui::test]
-fn an_icon_whose_link_failed_is_asked_again_once_the_connection_returns(cx: &mut TestAppContext) {
-    let files = Files::serve(gif(32, 1), "image/gif");
-    let icon = id("acme-icon");
-    let (_view, server, session, cx) = files_window(&files, Some(icon), cx);
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
-    let asks = |server: &TestServer| {
-        server.all_sent(|c| {
-            matches!(c, Command::Media(MediaCommand::AuthorizeDownloads { files })
-                if files.contains(&icon))
-        })
-    };
-    let first = *asks(&server).last().expect("the rail asked for its link");
-    // The ask fails (the connection dropped): no link.
-    server.say(Event::Reply(first, Err(BackendError::NotUnderstood)));
-    server.say(Event::Status(Status::Offline));
-    poke(&session, cx);
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
-    assert_eq!(
-        asks(&server).len(),
-        1,
-        "not again while offline, nor in a loop"
-    );
-    assert_eq!(cache(cx).ready, 0, "its initials");
-
-    // Back: asked again, and drawn.
-    server.say(Event::Status(connected(10)));
-    poke(&session, cx);
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
-    assert_eq!(asks(&server).len(), 2, "asked again on reconnecting");
-    load(1, &server, &session, cx);
-    assert_eq!(cache(cx).failed, 0);
-    assert!(files.served() >= 1);
 }

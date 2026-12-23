@@ -17,11 +17,12 @@
 //!   chunks, so the caller looks at the flag every [`STOP_LOOK`] even while
 //!   the line is stalled (no byte coming, or no answer yet): stopped, it
 //!   breaks off at once, and the stalled request ends with its timeout,
-//!   its bytes going nowhere. So that stopped reads on a stalled line
-//!   can't pile threads up, at most [`LIVE_MAX`] download threads live at
-//!   once (a read waits for a free one, still looking at its stop flag),
-//!   and a picture-sized read waits [`ANSWER_SMALL`] for its answer, not
-//!   [`ANSWER`]. (Where the bytes come from is the caller's `base_url` and
+//!   its bytes going nowhere. A body that stops coming is broken off
+//!   after [`STALL`] with no byte, and a picture-sized read waits
+//!   [`ANSWER_SMALL`] for its answer, not [`ANSWER`]. So that reads left
+//!   on stalled lines can't pile threads up, past [`LEFT_MAX`] of them a
+//!   new read fails at once (its caller tries again later); live reads
+//!   never wait on them. (Where the bytes come from is the caller's `base_url` and
 //!   `path`: object storage later, unchanged here.)
 //! - **No redirects:** the token is for this server only.
 //! - What a failure means and what to do next is core's
@@ -29,9 +30,10 @@
 //!   `kizuna-client-protocol`.
 
 use std::io::{self, Read, Write};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use kizuna_client_core::backend::media::{MediaError, MediaFile, TransferFailure, UploadTicket};
 
@@ -44,10 +46,12 @@ const ANSWER: Duration = Duration::from_secs(60);
 pub const ANSWER_SMALL: Duration = Duration::from_secs(20);
 /// A read this big at most is picture-sized.
 const SMALL: u64 = 16 * 1024 * 1024;
-/// Download threads alive at once, at most.
-pub const LIVE_MAX: usize = 12;
-/// The download threads alive now.
-static LIVE: Slots = Slots::new(LIVE_MAX);
+/// Download threads left behind (stopped or stalled, their lines still open), at most.
+pub const LEFT_MAX: usize = 32;
+/// The download threads left behind now.
+static ABANDONED: Abandoned = Abandoned::new(LEFT_MAX);
+/// A body that has begun is broken off after this long with no byte.
+pub const STALL: Duration = Duration::from_secs(15);
 /// The slowest line a body is given time for, in bytes a second.
 const FLOOR_SPEED: u64 = 32 * 1024;
 /// The most of an answer's body read when it isn't the file (the upload's
@@ -125,27 +129,63 @@ pub fn download(
     stop: &AtomicBool,
 ) -> Result<u64, TransferFailure> {
     let url = format!("{}{path}", base_url.trim_end_matches('/'));
-    let slot = LIVE.take(stop).ok_or_else(TransferFailure::unreachable)?;
+    read_into(url, into, max, stop, &ABANDONED, STALL)
+}
+
+/// [`download`] from `url`, its left-behind threads counted in `abandoned`, broken off after
+/// `stall` with no byte once the body has begun.
+fn read_into(
+    url: String,
+    into: &mut impl Write,
+    max: u64,
+    stop: &AtomicBool,
+    abandoned: &'static Abandoned,
+    stall: Duration,
+) -> Result<u64, TransferFailure> {
+    // Too many stopped reads still hang on stalled lines: this one fails at once (the
+    // caller tries again later) rather than piling up another thread.
+    if abandoned.full() {
+        return Err(TransferFailure::unreachable());
+    }
     let (chunks, came) = mpsc::sync_channel(CHUNKS_AHEAD);
+    let thread = Arc::new(AtomicU8::new(RUNNING));
+    let ours = Arc::clone(&thread);
     std::thread::Builder::new()
         .name("kizuna-download".into())
         .spawn(move || {
             fetch(&url, max, &chunks);
-            // The thread's slot frees as it ends (a stopped read's too, once its line gives).
-            drop(slot);
+            // Left behind, it is counted no more once its line gives.
+            if ours.swap(DONE, Ordering::AcqRel) == LEFT {
+                abandoned.count.fetch_sub(1, Ordering::AcqRel);
+            }
         })
         .map_err(|_| TransferFailure::unreachable())?;
+    // Leaves the thread behind (dropping the receiver ends it at its next chunk).
+    let leave = |failure: TransferFailure| {
+        if thread
+            .compare_exchange(RUNNING, LEFT, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+        {
+            abandoned.count.fetch_add(1, Ordering::AcqRel);
+        }
+        Err(failure)
+    };
+    let answer = if max <= SMALL { ANSWER_SMALL } else { ANSWER };
+    // Until the answer comes, the answer's wait; then `stall` from each chunk.
+    let mut due = Instant::now() + CONNECT + answer;
     let mut written: u64 = 0;
     loop {
-        if stop.load(Ordering::Relaxed) {
-            // Dropping the receiver ends the thread at its next chunk.
-            return Err(TransferFailure::unreachable());
+        if stop.load(Ordering::Relaxed) || Instant::now() >= due {
+            return leave(TransferFailure::unreachable());
         }
         match came.recv_timeout(STOP_LOOK) {
+            Ok(Chunk::Answered) => due = Instant::now() + stall,
             Ok(Chunk::Bytes(bytes)) => {
-                into.write_all(&bytes)
-                    .map_err(|_| TransferFailure::unreachable())?;
+                if into.write_all(&bytes).is_err() {
+                    return leave(TransferFailure::unreachable());
+                }
                 written = written.saturating_add(u64::try_from(bytes.len()).unwrap_or(u64::MAX));
+                due = Instant::now() + stall;
             }
             Ok(Chunk::End) => return Ok(written),
             Ok(Chunk::Failed(failure)) => return Err(failure),
@@ -155,60 +195,42 @@ pub fn download(
     }
 }
 
-/// A limit on threads alive at once.
-pub(crate) struct Slots {
-    live: AtomicUsize,
+/// A download thread runs, was left behind (stopped, stalled), or is done.
+const RUNNING: u8 = 0;
+const LEFT: u8 = 1;
+const DONE: u8 = 2;
+
+/// Download threads left behind and still alive (their lines stalled), at most [`LEFT_MAX`]
+/// before new reads fail at once. Live reads are the caller's to bound (the kit's loader runs
+/// a few at a time).
+pub(crate) struct Abandoned {
+    count: AtomicUsize,
     max: usize,
 }
 
-/// A thread's place among [`Slots`], given back when dropped.
-pub(crate) struct Slot<'a>(&'a Slots);
-
-impl Slots {
+impl Abandoned {
     pub(crate) const fn new(max: usize) -> Self {
         Self {
-            live: AtomicUsize::new(0),
+            count: AtomicUsize::new(0),
             max,
         }
     }
 
-    /// A slot once one is free (looking at `stop` every [`STOP_LOOK`]); `None` once `stop` is
-    /// set.
-    pub(crate) fn take(&self, stop: &AtomicBool) -> Option<Slot<'_>> {
-        loop {
-            if stop.load(Ordering::Relaxed) {
-                return None;
-            }
-            let live = self.live.load(Ordering::Acquire);
-            if live < self.max
-                && self
-                    .live
-                    .compare_exchange(live, live + 1, Ordering::AcqRel, Ordering::Acquire)
-                    .is_ok()
-            {
-                return Some(Slot(self));
-            }
-            if live >= self.max {
-                std::thread::sleep(STOP_LOOK);
-            }
-        }
+    fn full(&self) -> bool {
+        self.count.load(Ordering::Acquire) >= self.max
     }
 
-    /// The slots taken now.
+    /// The threads left behind now.
     #[cfg(test)]
-    pub(crate) fn live(&self) -> usize {
-        self.live.load(Ordering::Acquire)
-    }
-}
-
-impl Drop for Slot<'_> {
-    fn drop(&mut self) {
-        self.0.live.fetch_sub(1, Ordering::AcqRel);
+    pub(crate) fn left(&self) -> usize {
+        self.count.load(Ordering::Acquire)
     }
 }
 
 /// What a download's thread hands over.
 enum Chunk {
+    /// The answer's headers came, a success: the body follows.
+    Answered,
     Bytes(Vec<u8>),
     /// All of it came.
     End,
@@ -228,6 +250,9 @@ fn fetch(url: &str, max: u64, chunks: &SyncSender<Chunk>) {
     };
     if !response.status().is_success() {
         let _ = chunks.send(Chunk::Failed(refusal(&mut response)));
+        return;
+    }
+    if chunks.send(Chunk::Answered).is_err() {
         return;
     }
     let mut body = response.into_body().into_with_config().limit(max).reader();

@@ -12,6 +12,7 @@ pub mod baseline;
 pub mod files;
 pub mod motion;
 pub mod oidc;
+pub mod pictures;
 pub mod steps;
 pub mod world;
 

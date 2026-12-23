@@ -17,7 +17,7 @@
 //!   initials stay (the kit's fallback).
 
 use std::collections::{HashMap, HashSet};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use gpui::{App, Context, Entity};
 use kizuna_client_core::backend::AttachmentId;
@@ -52,6 +52,8 @@ pub struct IconSources {
     asked: HashMap<AttachmentId, Instant>,
     /// Was connected when last looked.
     connected: bool,
+    /// When the view is woken to ask again for a link whose ask ended without one.
+    wake: Option<Instant>,
 }
 
 impl IconSources {
@@ -71,6 +73,16 @@ impl IconSources {
                 move |view, _, cx| {
                     if sources(view).links_changed(&session, cx) {
                         cx.notify();
+                    }
+                    // An ask that ended without a link, still connected: the view draws again
+                    // when it may be made again (it is made as the view draws).
+                    let now = cx.background_executor().now();
+                    if let Some(wait) = sources(view).wake_due(&session, now, cx) {
+                        cx.spawn(async move |view, cx| {
+                            cx.background_executor().timer(wait).await;
+                            let _ = view.update(cx, |_, cx| cx.notify());
+                        })
+                        .detach();
                     }
                 },
             )
@@ -161,6 +173,23 @@ impl IconSources {
             }
         }
         came || ended || retried
+    }
+
+    /// How long until an icon whose ask ended without a link may be asked again, unless a wake
+    /// is set for then already.
+    fn wake_due(&mut self, session: &Entity<Session>, now: Instant, cx: &App) -> Option<Duration> {
+        let downloads = session.read(cx).downloads();
+        let due = self
+            .asked
+            .iter()
+            .filter(|(icon, _)| !downloads.known(**icon) && !downloads.asking(**icon))
+            .map(|(_, at)| *at + LINK_ASK_AGAIN)
+            .min()?;
+        if self.wake.is_some_and(|wake| wake > now && wake <= due) {
+            return None;
+        }
+        self.wake = Some(due);
+        Some(due.saturating_duration_since(now))
     }
 
     /// The connection came back: asks are made again at once, and pictures that couldn't be

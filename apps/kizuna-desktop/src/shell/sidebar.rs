@@ -102,9 +102,9 @@ pub struct Sidebar {
     /// after this layout is on its way.
     hinted_width: Option<Pixels>,
     hint_check: bool,
-    /// The channel row whose menu Shift+F10 asked for, opening once it is on screen
-    /// ([`Sidebar::menu_by_key`]).
-    menu_pending: Option<usize>,
+    /// The channel row whose menu Shift+F10 asked for, opening once it is on screen, and the
+    /// layouts it has waited ([`Sidebar::menu_by_key`]).
+    menu_pending: Option<(usize, u8)>,
     /// The row focus was on when the sidebar last drew ([`Sidebar::render`]).
     focus_drawn: Option<usize>,
     /// When the first timed mute ends, and the task that wakes then ([`marks`]).
@@ -344,6 +344,11 @@ impl Render for Sidebar {
                 self.reveal(row);
             }
         }
+        // The rows around where the list is now (a jump, End, the scrollbar dragged far) are
+        // built before it lays out, so no frame draws blanks; after the layout it is checked
+        // again ([`tree`]).
+        self.follow_scroll(cx);
+        self.relabel(cx);
         self.follow_mutes(cx);
         // The open place's row is the list's Tab stop, unless focus is in the list already.
         if self.rows.focused(window).is_none()

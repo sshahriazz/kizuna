@@ -23,6 +23,8 @@ pub const RAIL_VIEW: &str = "rail";
 pub const SIDEBAR_VIEW: &str = "sidebar";
 /// Each sidebar row the list lays out (counted together: how many rows a frame lays out).
 pub const SIDEBAR_ROW_VIEW: &str = "sidebar-row";
+/// Each sidebar row drawn blank (not built yet): none should be on screen.
+pub const SIDEBAR_BLANK_VIEW: &str = "sidebar-blank-row";
 pub const HEADER_VIEW: &str = "header";
 pub const MAIN_VIEW: &str = "main";
 pub const DETAILS_VIEW: &str = "details";

@@ -279,7 +279,7 @@ impl Sidebar {
             .with_uniform_item_height(theme.size.row_nav + theme.space.s0_5);
     }
 
-    /// After a layout (deferred, never in `render`): the windows follow what was drawn
+    /// After a layout (deferred): the windows follow what was drawn, a check of `render`'s
     /// ([`Sidebar::follow_scroll`]); and GPUI forgets every height and hint when the list's
     /// width changes (and on its first layout), so the rows are hinted again then, and drawn
     /// once more.
@@ -308,9 +308,10 @@ impl Sidebar {
         top..top + fit + 1
     }
 
-    /// Builds the rows around those on screen: the windows follow the scroll. After a layout,
-    /// not in `render` (a model rebuilt redraws the sidebar, once per [`STEP`]).
-    fn follow_scroll(&mut self, cx: &mut Context<Self>) {
+    /// Builds the rows around those on screen: the windows follow the scroll. In `render`,
+    /// before the list lays out (where it is scrolled to now), and after the layout as a check
+    /// (a model rebuilt redraws the sidebar, only when a window moved: once per [`STEP`]).
+    pub(super) fn follow_scroll(&mut self, cx: &mut Context<Self>) {
         let shape = self.shape();
         let seen = self.seen(cx);
         let dm_window = window_for(&seen, shape.dm_start(), shape.dms);
@@ -399,6 +400,7 @@ impl Sidebar {
 
     /// A blank of a row's height for row `row` not built yet; it keeps its focus if it has it.
     fn blank(&self, row: usize, window: &Window, cx: &App) -> AnyElement {
+        kizuna_session::rendered(crate::shell::names::SIDEBAR_BLANK_VIEW, cx);
         let handle = self.rows.handle(row);
         let blank = div().w_full().h(cx.theme().size.row_nav);
         if handle.is_focused(window) {

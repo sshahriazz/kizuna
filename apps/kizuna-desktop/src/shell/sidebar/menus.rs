@@ -18,6 +18,9 @@ use kizuna_ui_kit::overlay::{Kind, TriggerBounds};
 use kizuna_ui_kit::prelude::*;
 
 use super::Sidebar;
+
+/// Layouts a Shift+F10 menu waits for its row to come fully on screen.
+const MENU_LAYOUTS: u8 = 2;
 use crate::shell::nav::Place;
 
 impl Sidebar {
@@ -87,14 +90,15 @@ impl Sidebar {
             return;
         }
         self.reveal(row);
-        self.menu_pending = Some(row - first);
+        self.menu_pending = Some((row - first, 0));
         cx.notify();
     }
 
     /// After a layout: the menu [`Sidebar::menu_by_key`] asked for, once its row is built and
-    /// was laid out (a row still blank waits for the next layout; focus gone, it is dropped).
+    /// was laid out fully on screen (a row still blank waits for the next layout). Focus gone,
+    /// or its row still not on screen after [`MENU_LAYOUTS`] layouts, it is dropped.
     pub(super) fn open_revealed_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(index) = self.menu_pending else {
+        let Some((index, layouts)) = self.menu_pending else {
             return;
         };
         let row = super::SHORTCUTS.len() + index;
@@ -115,6 +119,10 @@ impl Sidebar {
         if built && on_screen {
             self.menu_pending = None;
             self.open_menu(index, None, window, cx);
+        } else if layouts + 1 >= MENU_LAYOUTS {
+            self.menu_pending = None;
+        } else {
+            self.menu_pending = Some((index, layouts + 1));
         }
     }
 
