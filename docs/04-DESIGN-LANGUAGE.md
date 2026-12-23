@@ -2488,7 +2488,7 @@ The **shortcut sheet** (⌘/) is a sheet: a filter field at the top, groups unde
 | Tone (optional) | Fill a status's `-bg`, edge its `-border`, and a `line-tone` left bar in its `-solid` (§4); its icon at `size-icon-md` in its `-text`. A neutral toast has no bar and no icon |
 | Message | `body`, `text-primary`; wraps |
 | Title (optional) | `label`, `text-primary`, one line, over the message, which is then `body` in `text-secondary`, two lines at most |
-| Face (optional) | `size-avatar-36` first, for a toast about a person |
+| Face (optional) | `size-avatar-32` first, for a toast about a person |
 | Action (optional) | A Small soft button ("Undo", "View"); at most two, the lesser first as a ghost button ("Mark as read", "Reply"). A toast with a title is itself pressed for what it is about |
 | Close | An `x` icon button (`size-tool`) |
 

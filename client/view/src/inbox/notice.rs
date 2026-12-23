@@ -11,6 +11,8 @@
 //!
 //! - **Topics:** those of [`super::place`] for the alert's workspace.
 
+use std::time::Duration;
+
 use kizuna_client_core::backend::{
     Alert, AlertKind, AlertSummary, ChannelId, NotificationId, PersonId, Profile, WorkspaceId,
 };
@@ -48,6 +50,14 @@ pub struct Notice {
 pub fn topics(workspace: Option<WorkspaceId>) -> Vec<Topic> {
     place_topics(workspace).collect()
 }
+
+/// How long after the last key, click, scroll or move of the pointer in the
+/// window someone is taken to be at it, so an alert shows in the app and
+/// not through the OS (G155).
+pub const IN_USE_FOR: Duration = Duration::from_secs(60);
+
+/// How long an alert waits for the name of whom it is from ([`awaits_name`]).
+pub const PATIENCE: Duration = Duration::from_secs(4);
 
 /// Whether whom `alert` is from is still being asked for: the host holds
 /// it for the answer (one request for everyone it waits on), so it is

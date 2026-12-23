@@ -9,12 +9,13 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use gpui::{
     AppContext as _, Context, Entity, FocusHandle, MouseDownEvent, MouseMoveEvent, ScrollEvent,
     Subscription, Window,
 };
+use kizuna_client_view::inbox::notice::IN_USE_FOR;
 use kizuna_feature_inbox::{Alerts, AlertsEvent, InView, ShowInbox, Watching};
 use kizuna_session::Session;
 use kizuna_ui_kit::overlay::{ToastTone, Toaster, dismiss_all, toast};
@@ -24,10 +25,6 @@ use super::Shell;
 use super::gated::composer_of;
 use super::nav::{Nav, Place};
 use super::opening::{Asked, Pending, Root};
-
-/// How long after the last key, click, scroll or move of the pointer in the window someone is
-/// taken to be at it.
-const IN_USE_FOR: Duration = Duration::from_secs(60);
 
 /// When the window was last used.
 type Used = Rc<Cell<Option<Instant>>>;

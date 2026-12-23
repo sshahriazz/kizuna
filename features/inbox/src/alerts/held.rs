@@ -4,16 +4,13 @@
 //! instead: an alert late is worse than one without a name, and it never says "Someone".
 
 use std::collections::VecDeque;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use gpui::{Context, Task};
 use kizuna_client_core::backend::Alert;
-use kizuna_client_view::inbox::notice::awaits_name;
+use kizuna_client_view::inbox::notice::{PATIENCE, awaits_name};
 
 use super::{Alerts, KEPT};
-
-/// How long an alert waits for its name.
-pub(super) const PATIENCE: Duration = Duration::from_secs(4);
 
 /// The alerts waiting, oldest first.
 #[derive(Default)]

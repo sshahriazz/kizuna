@@ -9,6 +9,8 @@
 mod support;
 mod threads_world;
 
+use std::time::Duration;
+
 use gpui::{SystemNotificationResponse, TestAppContext, VisualTestContext};
 use kizuna_client_core::backend::{
     Alert, AlertKind, Body, InboxCounts, Notification, NotificationKind, NotificationsPage,
@@ -21,7 +23,7 @@ use kizuna_session::{
     ChatMessage, Command, Event, MessageKind, MessagingCommand, Push, RenderCounts, Reply,
 };
 use support::world::{id, no_drafts, shell, shell_window};
-use support::{NOW_MS, activate, poke, snapshot};
+use support::{NOW_MS, activate, poke, snapshot, wait};
 use threads_world::{MINUTE, open_plan, people};
 
 /// The thread the right panel shows, if any.
@@ -152,6 +154,8 @@ fn an_os_notification_in_a_thread_opens_it_and_none_posts_while_it_is_open(
     let nav = shell.read_with(cx, |s, _| s.nav().clone());
     nav.update(cx, |nav, cx| nav.open(Place::Channel(id("general")), cx));
     cx.run_until_parked();
+    // In front but unused for a minute: the OS's, not a toast.
+    wait(Duration::from_secs(61), cx);
     server.say(Event::Pushed(Push::ReadState(ReadStatePush::Alert(
         Box::new(in_plan()),
     ))));
