@@ -20,7 +20,7 @@ use kizuna_feature_messaging::names::{LIST_VIEW, REPLIES_LIST_VIEW, SCREEN_VIEW}
 use kizuna_session::{
     ChatMessage, Command, Event, MessageKind, MessagingCommand, Push, RenderCounts, Reply,
 };
-use support::world::{id, shell, shell_window};
+use support::world::{id, no_drafts, shell, shell_window};
 use support::{NOW_MS, activate, poke, snapshot};
 use threads_world::{MINUTE, open_plan, people};
 
@@ -189,6 +189,7 @@ fn closing_the_thread_syncs_its_draft_at_once(cx: &mut TestAppContext) {
     open_plan(&server, &session, cx);
     let shell = shell(&view, cx);
     thread_composer(&shell, cx);
+    no_drafts(&server, &session, cx);
     cx.simulate_input("Half a tho");
     cx.run_until_parked();
     let saves = || {

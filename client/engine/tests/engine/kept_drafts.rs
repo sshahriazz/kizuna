@@ -115,6 +115,10 @@ fn a_damaged_one_is_dropped_and_the_others_come_back() {
     let mut key = ada().as_bytes().to_vec();
     key.extend_from_slice(ch("random").as_bytes());
     disk.put_in(Table::Drafts, key, b"no");
+    // One in the layout before this.
+    let mut key = ada().as_bytes().to_vec();
+    key.extend_from_slice(ch("design").as_bytes());
+    disk.put_in(Table::Drafts, key, &[1; 30]);
 
     let (mut e, _) = start(Status::Connecting, 2, account(), &disk);
     assert_eq!(e.kept_draft_channels().collect::<Vec<_>>(), [ch("general")]);

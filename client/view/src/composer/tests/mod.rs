@@ -6,6 +6,7 @@ mod draft;
 mod members;
 mod mentions;
 mod model;
+mod newest;
 mod schedule;
 mod tiles;
 mod wire;

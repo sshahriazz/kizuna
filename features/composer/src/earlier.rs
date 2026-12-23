@@ -4,10 +4,16 @@
 //! **The newest change wins, on every connection.** One waiting on this device
 //! ([`super::syncing`]) shows as its channel opens, at once and offline too; as a connection
 //! opens, the server is asked for its own before anything goes: the one changed last wins
-//! (`kizuna_client_view::composer::draft::later`), and ours goes to the server if that is it. So
+//! (`kizuna_client_view::composer::newest`), and ours goes to the server if that is it. So
 //! does the clearing a send made offline: a draft begun on another device since is never emptied.
 //! A save whose answer was lost with its connection isn't another device's change: what was
 //! typed after it is the newest.
+//!
+//! **An old draft never goes over a newer one.** What another device did while this computer
+//! slept, or the connection was gone too long, never comes as a push: as a connection opens,
+//! the open channel's draft is asked for again, typed in here or not, and every other's as its
+//! channel opens. A key typed meanwhile, over what may be an old draft, waits for the answer: if
+//! the server's is newer, it goes after it.
 //!
 //! The main composer does this for every channel that has one, a thread's too, one question at a
 //! time, so your other devices get them without the channel being opened here. One seen to
@@ -22,8 +28,9 @@ use std::future::Future;
 use gpui::Context;
 use kizuna_client_core::backend::{BackendError, Reply};
 use kizuna_client_engine::{KeptDraft, MessagingIntent};
-use kizuna_client_view::composer::draft::{self, Later};
-use kizuna_session::{ChannelId, CommandId, Intent, MessagingReply, Outcome};
+use kizuna_client_view::composer::draft;
+use kizuna_client_view::composer::newest::{self, Later, Typed};
+use kizuna_session::{ChannelId, CommandId, Intent, MessagingReply, Outcome, Status};
 
 use crate::drafts::Kept;
 use crate::names::COMPOSER;
@@ -33,8 +40,11 @@ impl Kept {
     /// A draft kept on this device by an earlier run, or by another composer of this one; `None`
     /// if it can't be read (a newer app's).
     pub(crate) fn on_this_device(kept: &KeptDraft) -> Option<Self> {
+        let draft = draft::unpack(&kept.bytes)?;
         Some(Self {
-            draft: draft::unpack(&kept.bytes)?,
+            base: draft.clone(),
+            began_ms: Some(kept.written_at_ms),
+            draft,
             edited: true,
             unchecked: true,
             borrowed: true,
@@ -64,6 +74,7 @@ impl ComposerView {
             Kept {
                 seen_seq: seq,
                 seen_empty: updates.is_empty(),
+                base: draft.clone(),
                 draft,
                 ..Kept::default()
             }
@@ -151,21 +162,38 @@ impl ComposerView {
             self.book.kept.remove(&channel);
             return;
         }
-        let ours = KeptDraft {
-            bytes: Vec::new(),
+        let typed = Typed {
             after_seq,
             after_clear,
-            written_at_ms: kept.typed_at_ms,
+            began_ms: kept.began_ms,
+            first_ms: kept.first_ms,
+            last_ms: kept.typed_at_ms,
+            unheard_ms: kept.unheard_ms.take(),
         };
         // The save whose answer was lost: what is there is this device's own.
         let own = kept.lost.take().is_some_and(|lost| lost.same(&theirs));
-        let elsewhere = !own && draft::later(&ours, head.as_ref()) == Later::Elsewhere;
-        if elsewhere || mine.same(&theirs) {
-            self.take_in(channel, seq, theirs, cx);
+        let later = if own {
+            Later::Here
         } else {
-            kept.unchecked = false;
-            self.sync(channel, cx);
+            newest::later(&typed, head.as_ref())
+        };
+        let goes_on = match later {
+            Later::Here => mine,
+            Later::Elsewhere => theirs.clone(),
+            Later::Both => newest::both(&kept.base, &mine, &theirs),
+        };
+        if goes_on.same(&theirs) {
+            self.take_in(channel, seq, theirs, cx);
+            return;
         }
+        kept.unchecked = false;
+        if later == Later::Both {
+            (kept.seen_seq, kept.seen_empty) = (seq, theirs.is_empty());
+            kept.began_from(theirs, None);
+            kept.first_ms = Some(kept.typed_at_ms);
+            self.shown_now(channel, &goes_on, cx);
+        }
+        self.sync(channel, cx);
     }
 
     /// The main composer: asks for the next channel with a draft the server may not have, so it
@@ -179,11 +207,16 @@ impl ComposerView {
         if (book.kept.values()).any(|k| k.unchecked && k.asked.is_some()) {
             return;
         }
+        // One kept here that this composer hasn't, and can read (a newer app's it can't).
+        let unread = |channel: &ChannelId| {
+            let kept = engine.kept_draft(*channel);
+            let mine = book.kept.get(channel).map(|k| k.typed_at_ms);
+            kept.filter(|k| mine.is_none_or(|at| at < k.written_at_ms))
+                .is_some_and(|k| draft::unpack(&k.bytes).is_some())
+        };
         let waits = |channel: &ChannelId| {
-            let written = engine.kept_draft(*channel).map_or(0, |k| k.written_at_ms);
-            let mine = book.kept.get(channel);
-            !book.passed.contains(channel)
-                && mine.is_none_or(|k| k.unchecked || k.typed_at_ms < written)
+            let unchecked = book.kept.get(channel).is_some_and(|k| k.unchecked);
+            !book.passed.contains(channel) && (unchecked || unread(channel))
         };
         let unkept = book.kept.iter().filter(|(_, k)| k.unchecked);
         let unkept = unkept.map(|(channel, _)| *channel);
@@ -195,8 +228,9 @@ impl ComposerView {
     }
 
     /// A connection opened: saves and questions sent before it may never be answered, so none
-    /// is on its way. What was typed meanwhile, or wasn't acknowledged, is compared with the
-    /// server's before it goes, as a draft of an earlier run is.
+    /// is on its way, and what other devices did meanwhile may never be said. The open channel's
+    /// draft is asked for at once. What was typed meanwhile, or wasn't acknowledged, is compared
+    /// with the server's before it goes, as a draft of an earlier run is.
     pub(crate) fn reconnected(&mut self, cx: &mut Context<Self>) {
         for kept in self.book.kept.values_mut() {
             if let Some(saving) = kept.saving.take() {
@@ -204,6 +238,7 @@ impl ComposerView {
             }
             kept.saving_id = None;
             kept.asked = None;
+            kept.answered = false;
         }
         self.book.passed.clear();
         if let Some(channel) = self.channel() {
@@ -213,11 +248,32 @@ impl ComposerView {
         for kept in self.book.kept.values_mut().filter(|k| k.edited) {
             kept.unchecked = true;
         }
-        if let Some(channel) = self.channel() {
-            let kept = self.book.kept.get(&channel);
-            if kept_unanswered(kept) || kept.is_some_and(|k| k.unchecked) {
-                self.ask_draft(channel, cx);
+        self.ask_again(cx);
+    }
+
+    /// The connection changed. As the computer sleeps the drafts here grow old: what is typed as
+    /// it wakes, before the connection is back, is typed without knowing. One that opens is
+    /// asked, if it couldn't be as the server greeted it ([`Self::reconnected`]).
+    pub(crate) fn connection_changed(&mut self, status: Status, cx: &mut Context<Self>) {
+        match status {
+            Status::Suspended => {
+                for kept in self.book.kept.values_mut() {
+                    kept.answered = false;
+                }
             }
+            Status::Connected { .. } => self.ask_again(cx),
+            _ => {}
+        }
+    }
+
+    /// Asks for the open channel's draft if the server has yet to say what it is, and for the
+    /// next that waits.
+    fn ask_again(&mut self, cx: &mut Context<Self>) {
+        if let Some(channel) = self.channel()
+            && !self.book.passed.contains(&channel)
+            && kept_unanswered(self.book.kept.get(&channel))
+        {
+            self.ask_draft(channel, cx);
         }
         self.catch_up(cx);
     }

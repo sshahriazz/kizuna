@@ -4,13 +4,13 @@
 use std::time::Duration;
 
 use gpui::{Entity, TestAppContext, VisualTestContext};
-use kizuna_client_core::backend::WorkspaceAbout;
+use kizuna_client_core::backend::{Draft, WorkspaceAbout};
 use kizuna_desktop::app_view::{AppView, Stage};
 use kizuna_desktop::shell::Shell;
 use kizuna_session::{
     Channel, ChannelKind, ChannelList, ChannelRef, Command, ConversationCommand, ConversationReply,
-    Event, Id, Push, Reply, Session, Status, Workspace, WorkspaceChannels, WorkspaceKind,
-    WorkspaceVisibility,
+    Event, Id, MessagingCommand, MessagingReply, Push, Reply, Session, Status, Workspace,
+    WorkspaceChannels, WorkspaceKind, WorkspaceVisibility,
 };
 
 use super::{TestServer, kit, poke, signed_in, signed_in_at, stage, window};
@@ -22,6 +22,20 @@ pub fn id<T>(name: &str) -> Id<T> {
         *byte = letter;
     }
     Id::from_bytes(bytes)
+}
+
+/// The server has none of the drafts it was asked for: until it says so, none goes to it.
+pub fn no_drafts(server: &TestServer, session: &Entity<Session>, cx: &mut VisualTestContext) {
+    let asks =
+        server.all_sent(|c| matches!(c, Command::Messaging(MessagingCommand::FetchDraft { .. })));
+    for ask in asks {
+        let none = MessagingReply::Draft(Draft {
+            head: None,
+            updates: Vec::new(),
+        });
+        server.say(Event::Reply(ask, Ok(Reply::Messaging(none))));
+    }
+    poke(session, cx);
 }
 
 pub fn workspace(name: &str) -> Workspace {

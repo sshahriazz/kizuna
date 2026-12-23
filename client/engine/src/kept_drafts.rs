@@ -66,8 +66,8 @@ pub(crate) type KeptDrafts = BTreeMap<ChannelId, KeptDraft>;
 
 /// The layout of a kept draft's value: this byte, `after_clear` (0 or 1),
 /// `after_seq` and `written_at_ms` (8 bytes each, big-endian), then the
-/// composer's bytes.
-const LAYOUT: u8 = 1;
+/// composer's bytes. 1 had no `after_clear`.
+const LAYOUT: u8 = 2;
 const HEAD: usize = 18;
 
 type Owner = [u8; 16];

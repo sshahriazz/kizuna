@@ -34,15 +34,12 @@ pub(crate) struct Looking {
     place: Option<(Option<WorkspaceId>, ChannelId)>,
     /// The workspace whose roles were asked for, and as which command while on its way.
     roles: Option<(WorkspaceId, Option<CommandId>)>,
-}
-
-/// When the next search goes.
-#[derive(Default)]
-pub(crate) struct Asking {
-    /// The pause in the typing it waits for.
+    /// The pause in the typing the next search waits for.
     pause: Debounce,
     /// The rest after one that failed.
     rest: Option<Task<()>>,
+    /// The name at the caret as it was last looked for.
+    looked_for: Option<String>,
 }
 
 /// The editor's source of people to mention.
@@ -103,7 +100,15 @@ impl MentionSource for People {
         };
         let session = session.read(cx);
         let now = session.now(cx);
-        mentions::searching(session.engine(), workspace, query, &looking.members, now)
+        let pausing = looking.pause.waiting();
+        mentions::searching(
+            session.engine(),
+            workspace,
+            query,
+            &looking.members,
+            pausing,
+            now,
+        )
     }
 }
 
@@ -120,12 +125,23 @@ impl ComposerView {
             return;
         };
         let connected = self.session.read(cx).engine().status().is_connected();
-        if !connected || self.editor.read(cx).mention_query().is_none() {
-            self.asking.pause.cancel();
+        let typed = self.editor.read(cx).mention_query();
+        let looks = connected && typed.is_some();
+        self.looking.borrow_mut().looked_for = typed;
+        if !looks {
+            self.looking.borrow_mut().pause.cancel();
             return;
         }
         self.ask_roles(workspace, cx);
-        self.asking.pause.restart(cx, Self::ask_members);
+        (self.looking.borrow_mut().pause).restart(cx, Self::ask_members);
+    }
+
+    /// The editor drew or moved: a caret moved within a name, or into one, looks for what is
+    /// before it now, as typing does.
+    pub(crate) fn look_where_the_caret_is(&mut self, cx: &mut Context<Self>) {
+        if self.editor.read(cx).mention_query() != self.looking.borrow().looked_for {
+            self.look_for_members(cx);
+        }
     }
 
     /// Asks the server for the members the mention being typed may name, unless that is known,
@@ -155,15 +171,21 @@ impl ComposerView {
     /// The last search failed: once [`REST`] has passed, what is typed then is asked, if it is
     /// something else.
     fn ask_after_a_rest(&mut self, cx: &mut Context<Self>) {
-        self.asking.rest = Some(cx.spawn(async move |view, cx| {
+        let rest = cx.spawn(async move |view, cx| {
             cx.background_executor().timer(REST).await;
             let _ = view.update(cx, |view, cx| {
-                if !view.asking.pause.waiting() {
+                if !view.pausing() {
                     view.ask_members(cx);
                     view.editor.update(cx, |e, cx| e.refresh_mentions(cx));
                 }
             });
-        }));
+        });
+        self.looking.borrow_mut().rest = Some(rest);
+    }
+
+    /// Whether a search waits for a pause in the typing.
+    fn pausing(&self) -> bool {
+        self.looking.borrow().pause.waiting()
     }
 
     fn ask_roles(&mut self, workspace: WorkspaceId, cx: &mut Context<Self>) {
@@ -209,7 +231,7 @@ impl ComposerView {
         };
         if members && result.is_err() {
             self.ask_after_a_rest(cx);
-        } else if members && !self.asking.pause.waiting() {
+        } else if members && !self.pausing() {
             // What was typed while it was on its way.
             self.ask_members(cx);
         }
@@ -224,8 +246,9 @@ impl ComposerView {
             let mut looking = self.looking.borrow_mut();
             looking.members.reconnected();
             looking.roles = None;
+            looking.pause.cancel();
+            looking.rest = None;
         }
-        self.asking = Asking::default();
         self.look_for_members(cx);
         self.editor
             .update(cx, |editor, cx| editor.refresh_mentions(cx));

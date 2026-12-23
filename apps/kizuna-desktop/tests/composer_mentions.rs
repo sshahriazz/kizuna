@@ -354,3 +354,35 @@ fn enter_waits_for_the_search_and_never_gets_stuck(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(!desk.words(cx).contains("dawn"), "it went to the outbox");
 }
+
+#[gpui::test]
+fn enter_goes_after_the_caret_moved_back_into_a_name(cx: &mut TestAppContext) {
+    let (desk, cx) = open(cx);
+    // Many match, none of them here: "noo" isn't answered by the answer to "noon".
+    cx.simulate_input("at @noon");
+    wait(PAUSE, cx);
+    found(&desk, &[], 50_000, cx);
+    cx.simulate_keystrokes("left");
+    wait(PAUSE, cx);
+    assert_eq!(
+        asked(&desk),
+        ["noon", "noo"],
+        "the caret's word is asked too"
+    );
+    cx.simulate_keystrokes("enter");
+    assert!(desk.sends().is_empty(), "on its way");
+    found(&desk, &[], 0, cx);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(desk.sends().len(), 1);
+
+    // The answer never comes: held a few seconds at most.
+    cx.simulate_input("at @moon");
+    cx.simulate_keystrokes("left enter");
+    assert_eq!(desk.sends().len(), 1);
+    wait(PAUSE, cx);
+    wait(Duration::from_secs(5), cx);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(desk.sends().len(), 2);
+}

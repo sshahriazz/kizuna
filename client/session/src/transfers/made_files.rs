@@ -133,6 +133,10 @@ impl MadeFiles {
 
     /// Those older than [`KEEP_FOR`] at `now` that no one here waits for go.
     fn sweep(&self, now: SystemTime) {
+        let folder = std::fs::symlink_metadata(&self.root);
+        if !folder.is_ok_and(|meta| meta.is_dir()) {
+            return; // None yet, or a link: what it leads to isn't the app's.
+        }
         let state = self.state();
         for entry in std::fs::read_dir(&self.root)
             .into_iter()

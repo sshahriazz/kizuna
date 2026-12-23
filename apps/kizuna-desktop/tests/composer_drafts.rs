@@ -20,10 +20,10 @@ use kizuna_rich_text::{Block, Fragment, Line, Marks};
 use kizuna_session::{
     Command, CommandId, Event, MessagingCommand, MessagingReply, Push, Reply, Session,
 };
-use support::world::{id, shell, shell_window};
+use support::world::{id, no_drafts, shell, shell_window};
 use support::{TestServer, poke, wait};
 
-/// #general open, and the composer with the field focused.
+/// #general open with no draft, and the composer with the field focused.
 fn open(
     cx: &mut TestAppContext,
 ) -> (
@@ -40,6 +40,7 @@ fn open(
     let composer = shell.read_with(cx, |s, _| s.composer().clone());
     composer.update_in(cx, |c, window, cx| c.focus(window, cx));
     cx.run_until_parked();
+    no_drafts(&server, &session, cx);
     (server, session, shell, composer, cx)
 }
 

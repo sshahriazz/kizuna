@@ -115,7 +115,10 @@ fn after_one_that_failed_the_next_waits_and_is_for_something_else() {
     search.answered(1, &Err(BackendError::NotUnderstood), Moment::ZERO);
     assert!(search.failed("mei", Moment::ZERO));
     assert!(search.typed(ws(), "mei c", Moment::ZERO).is_none(), "rest");
-    assert!(!search.searching("mei c", Moment::ZERO), "Enter sends");
+    assert!(
+        !search.searching("mei c", true, Moment::ZERO),
+        "Enter sends"
+    );
     let rested = Moment::ZERO + REST;
     assert!(search.typed(ws(), "mei", rested).is_none(), "no loop");
     assert!(search.typed(ws(), "mei c", rested).is_some());
@@ -125,13 +128,19 @@ fn after_one_that_failed_the_next_waits_and_is_for_something_else() {
 fn enter_waits_for_the_answer_but_never_for_long() {
     let mut search = MemberSearch::default();
     let at = Moment::ZERO;
-    assert!(search.searching("zo", at), "asked as the typing pauses");
+    assert!(search.searching("zo", true, at), "asked at the pause");
+    assert!(!search.searching("zo", false, at), "nothing will ask it");
     assert!(search.typed(ws(), "zo", at).is_some());
     search.sent(1, "zo", at);
-    assert!(search.searching("zo", at));
-    assert!(!search.searching("zo", at + HELD_MOST), "a slow server");
+    assert!(search.searching("zo", false, at));
+    assert!(
+        search.searching("zoe", false, at),
+        "asked as it is answered"
+    );
+    let slow = at + HELD_MOST;
+    assert!(!search.searching("zo", true, slow), "a slow server");
     search.answered(1, &Ok(page(vec![], 0)), at);
-    assert!(!search.searching("zo", at), "no one matches");
+    assert!(!search.searching("zo", true, at), "no one matches");
 }
 
 /// Two letters match how words start; from three the server looks inside

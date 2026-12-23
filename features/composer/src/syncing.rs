@@ -104,8 +104,8 @@ impl ComposerView {
     }
 
     /// Syncs `channel`'s draft now, if it was typed in since: kept on this device, then on its
-    /// way to the server. Typed with no connection, the server is asked what it has first
-    /// ([`super::earlier`]).
+    /// way to the server. Typed with no connection, or before the server said what it has, it
+    /// waits for that ([`super::earlier`]).
     pub(crate) fn sync(&mut self, channel: ChannelId, cx: &mut Context<Self>) {
         self.book.typing.take_if(|t| t.is_of(channel));
         self.give_way(channel, cx);
@@ -139,8 +139,8 @@ impl ComposerView {
         let Some(kept) = self.book.kept.get_mut(&channel) else {
             return;
         };
-        // The server may have a newer one by the time there is a connection.
-        kept.unchecked |= !connected;
+        // The server may have a newer one, or by the time there is a connection.
+        kept.unchecked |= !connected || !kept.answered;
         if kept.unchecked {
             self.ask_draft(channel, cx);
         } else {
@@ -195,6 +195,8 @@ impl ComposerView {
         kept.seen_seq = kept.seen_seq.max(seq);
         kept.seen_empty = saved.is_empty();
         kept.edited = !saved.same(&now);
+        kept.began_from(saved, None);
+        kept.first_ms = kept.edited.then_some(kept.typed_at_ms);
         if !kept.edited && now.reply_to.is_none_or(|_| !now.is_empty()) {
             self.settled(channel, cx);
         }

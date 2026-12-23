@@ -12,7 +12,7 @@ mod support;
 use std::sync::Arc;
 use std::time::Duration;
 
-use composer_world::drafts::{is_ask, kept, saved, saves, servers, welcome, written};
+use composer_world::drafts::{is_ask, kept, reconnect, saved, saves, servers, written};
 use composer_world::{Desk, ada, open};
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use kizuna_client_core::backend::DraftPushed;
@@ -66,6 +66,7 @@ fn quit(desk: &Desk, cx: &mut VisualTestContext) {
 #[gpui::test]
 fn the_message_a_draft_replies_to_is_kept_here_and_on_the_server(cx: &mut TestAppContext) {
     let (desk, cx) = open(cx);
+    desk.answer(is_ask, servers(None, 0, 0), cx);
     desk.composer
         .update_in(cx, |c, window, cx| c.reply_to(id("m1"), window, cx));
     cx.simulate_input("yes");
@@ -194,6 +195,7 @@ fn one_too_long_to_sync_stays_here_and_is_said_once(cx: &mut TestAppContext) {
         .collect();
     {
         let (desk, cx) = run(&stores, true, cx);
+        desk.answer(is_ask, servers(None, 0, 0), cx);
         let editor = desk.composer.read_with(cx, |c, _| c.editor().clone());
         editor.update(cx, |e, cx| e.update_editor(cx, |e| e.insert_text(&long)));
         cx.run_until_parked();
@@ -215,6 +217,7 @@ fn after_a_send_nothing_comes_back_at_the_next_launch(cx: &mut TestAppContext) {
     let stores = MemoryStores::default();
     {
         let (desk, cx) = run(&stores, true, cx);
+        desk.answer(is_ask, servers(None, 0, 0), cx);
         cx.simulate_input("sent it");
         wait(Duration::from_secs(2), cx);
         saved(&desk, 1, cx);
@@ -251,16 +254,15 @@ fn signing_out_leaves_no_draft_behind(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_connection_that_drops_mid_save_sends_the_draft_again(cx: &mut TestAppContext) {
     let (desk, cx) = open(cx);
+    desk.answer(is_ask, servers(None, 0, 0), cx);
     cx.simulate_input("keep me");
     wait(Duration::from_secs(2), cx);
     assert_eq!(saves(&desk).len(), 1);
-    desk.offline(cx);
-    desk.online(cx);
-    welcome(&desk, cx);
+    reconnect(&desk, cx);
     assert_eq!(saves(&desk).len(), 1, "the server is asked what it has");
     desk.answer(is_ask, servers(None, 0, 0), cx);
     assert_eq!(saves(&desk).len(), 2, "the first never reached it");
     saved(&desk, 1, cx);
-    welcome(&desk, cx);
+    reconnect(&desk, cx);
     assert_eq!(saves(&desk).len(), 2, "the server has it");
 }

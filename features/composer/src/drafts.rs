@@ -15,6 +15,8 @@ use gpui::Context;
 use kizuna_client_engine::MessagingIntent;
 use kizuna_client_view::composer::Mode;
 use kizuna_client_view::composer::draft::{self, Draft, ReplyTo};
+#[cfg(doc)]
+use kizuna_client_view::composer::newest;
 use kizuna_rich_text::Fragment;
 use kizuna_session::{ChannelId, CommandId, Intent};
 
@@ -36,6 +38,16 @@ pub(crate) struct Kept {
     /// A save not known to have reached the server (its connection dropped, or it failed): what
     /// the server has may be it.
     pub(crate) lost: Option<Draft>,
+    /// The words it began from: the server's, those an earlier run left, or none after a send.
+    /// What was typed is what it has besides ([`newest::both`]).
+    pub(crate) base: Draft,
+    /// When those were written here (`None`: they are the server's).
+    pub(crate) began_ms: Option<i64>,
+    /// When it was first typed in after that.
+    pub(crate) first_ms: Option<i64>,
+    /// Typed in while the server had yet to say what it has: when it had last been typed in
+    /// before (`i64::MIN`: it hadn't).
+    pub(crate) unheard_ms: Option<i64>,
     /// The newest draft number taken in, or that this one was written after.
     pub(crate) seen_seq: u64,
     /// The server's draft was empty at that number (emptying one leaves its number as it was).
@@ -46,14 +58,37 @@ pub(crate) struct Kept {
     pub(crate) synced: bool,
     /// The question to the server for its draft, while on its way.
     pub(crate) asked: Option<CommandId>,
-    /// The server has answered it, on this connection or one before.
+    /// The server has answered it, and since then this computer has heard of every change: false
+    /// again as it sleeps, and as a connection opens. Until then the draft here may be an old
+    /// one, so nothing of it goes.
     pub(crate) answered: bool,
-    /// Typed where the server couldn't be told (an earlier run, no connection): nothing goes
-    /// until it is compared with the server's.
+    /// Typed where the server couldn't be told, or hadn't said what it has (an earlier run, no
+    /// connection, a moment after waking): nothing goes until it is compared with the server's.
     pub(crate) unchecked: bool,
     /// Read from what this device keeps, not typed in here: another composer of this app may
     /// see to it.
     pub(crate) borrowed: bool,
+}
+
+impl Kept {
+    /// It goes on from `words`, written here at `at_ms`, or (`None`) the server's: nothing is
+    /// typed since.
+    pub(crate) fn began_from(&mut self, words: Draft, at_ms: Option<i64>) {
+        self.base = words;
+        self.began_ms = at_ms;
+        self.first_ms = None;
+        self.unheard_ms = None;
+    }
+
+    /// It is typed in now, before the server has said what it has.
+    fn unheard(&mut self) {
+        let before = if self.edited {
+            self.typed_at_ms
+        } else {
+            i64::MIN
+        };
+        self.unheard_ms.get_or_insert(before);
+    }
 }
 
 /// The channels' drafts, and the sync on its way.
@@ -154,6 +189,11 @@ impl ComposerView {
         };
         let typed_at_ms = self.typed_now(channel, cx);
         let kept = self.book.kept.entry(channel).or_default();
+        if !kept.answered {
+            kept.unheard();
+            kept.unchecked = true;
+        }
+        kept.first_ms.get_or_insert(typed_at_ms);
         kept.edited = true;
         kept.borrowed = false;
         kept.typed_at_ms = typed_at_ms;
@@ -227,6 +267,7 @@ impl ComposerView {
         kept.seen_empty = empty;
         kept.edited = false;
         kept.unchecked = false;
+        kept.began_from(draft.clone(), None);
         self.shown_now(channel, &draft, cx);
         self.settled(channel, cx);
     }
@@ -258,6 +299,15 @@ impl ComposerView {
         let elsewhere = !self.session.read(cx).drafts().updates(channel).is_empty();
         let kept = self.book.kept.entry(channel).or_default();
         kept.draft = Draft::default();
+        if kept.answered {
+            kept.began_from(Draft::default(), Some(typed_at_ms));
+        } else {
+            // It was sent without seeing the server's, which stays if it is newer.
+            kept.unheard();
+            let unheard_ms = kept.unheard_ms;
+            kept.began_from(Draft::default(), None);
+            kept.unheard_ms = unheard_ms;
+        }
         kept.typed_at_ms = typed_at_ms;
         kept.borrowed = false;
         // A save not acknowledged may be there: emptied everywhere too, acknowledged like any
@@ -288,5 +338,7 @@ impl ComposerView {
         self.book.edit_from = None;
         let draft = self.book.stash.take().unwrap_or_default();
         self.show_draft(&draft, cx);
+        // One another device changed meanwhile.
+        self.drafts_changed(cx);
     }
 }

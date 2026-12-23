@@ -1,11 +1,11 @@
 //! The draft: whole snapshots out, the newest one back.
 
 use kizuna_client_core::backend::messaging::limits::DRAFT_UPDATE_MAX;
-use kizuna_client_core::backend::{Command, DraftChange, DraftHead, DraftUpdate, MessagingCommand};
-use kizuna_client_engine::{KeptDraft, Outcome};
+use kizuna_client_core::backend::{Command, DraftChange, DraftUpdate, MessagingCommand};
+use kizuna_client_engine::Outcome;
 use kizuna_rich_text::{Block, Fragment, Line, Marks, Mention};
 
-use super::super::draft::{self, Draft, Later, NotKept, ReplyTo};
+use super::super::draft::{self, Draft, NotKept, ReplyTo};
 use super::{Desk, general, mei, mid};
 
 fn draft_of(words: Fragment) -> Draft {
@@ -111,43 +111,6 @@ fn a_reply_without_words_is_nothing_to_sync() {
     };
     assert!(change(&reply, 3).expect("cleared").clear);
     assert!(!reply.same(&Draft::default()), "but it is kept here");
-}
-
-#[test]
-fn the_draft_changed_last_wins() {
-    let kept = KeptDraft {
-        after_clear: false,
-        bytes: vec![],
-        after_seq: 4,
-        written_at_ms: 1_000,
-    };
-    let head = |last_seq, updated_at_ms| DraftHead {
-        channel: general(),
-        workspace: None,
-        last_seq,
-        cleared_seq: 0,
-        empty: false,
-        updated_at_ms,
-    };
-    assert_eq!(draft::later(&kept, None), Later::Here);
-    // The one it was written after, and one changed before it was.
-    assert_eq!(draft::later(&kept, Some(&head(4, 2_000))), Later::Here);
-    assert_eq!(draft::later(&kept, Some(&head(5, 900))), Later::Here);
-    assert_eq!(draft::later(&kept, Some(&head(5, 2_000))), Later::Elsewhere);
-    // Emptied there since: the number stays.
-    let emptied = |updated_at_ms| DraftHead {
-        cleared_seq: 4,
-        empty: true,
-        ..head(4, updated_at_ms)
-    };
-    assert_eq!(draft::later(&kept, Some(&emptied(2_000))), Later::Elsewhere);
-    assert_eq!(draft::later(&kept, Some(&emptied(900))), Later::Here);
-    // Written after it was emptied: nothing changed, whatever the clocks say.
-    let after = KeptDraft {
-        after_clear: true,
-        ..kept
-    };
-    assert_eq!(draft::later(&after, Some(&emptied(2_000))), Later::Here);
 }
 
 #[test]

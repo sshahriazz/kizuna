@@ -23,12 +23,14 @@
 //!
 //! Sending, editing and drafts are plain functions beside it: [`wire`]
 //! (the editor's text as the engine's intents, and a message back as the
-//! editor's text) and [`draft`] (the draft as the engine keeps it).
+//! editor's text), [`draft`] (the draft as the engine keeps it) and
+//! [`newest`] (this device's draft or the server's).
 
 mod build;
 pub mod draft;
 pub mod members;
 pub mod mentions;
+pub mod newest;
 pub mod schedule;
 mod tiles;
 pub mod wire;

@@ -306,15 +306,16 @@ pub fn nothing(
 }
 
 /// Whether Enter waits: the members `query` may name are being searched for
-/// at `now`, so who it would pick isn't known. Never in a DM, offline, or
-/// once the search failed.
+/// at `now`, or are as the typing pauses (`pausing`), so who it would pick
+/// isn't known. Never in a DM, offline, or once the search failed.
 #[must_use]
 pub fn searching(
     engine: &Engine,
     workspace: Option<WorkspaceId>,
     query: &str,
     members: &MemberSearch,
+    pausing: bool,
     now: Moment,
 ) -> bool {
-    workspace.is_some() && engine.status().is_connected() && members.searching(query, now)
+    workspace.is_some() && engine.status().is_connected() && members.searching(query, pausing, now)
 }

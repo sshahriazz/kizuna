@@ -16,8 +16,8 @@
 //! - **After a failure** nothing is asked for [`REST`], and the same words
 //!   not again until something else is typed.
 //! - **Enter waits** for the answer to what is typed
-//!   ([`MemberSearch::searching`]), for [`HELD_MOST`] at most once it was
-//!   asked.
+//!   ([`MemberSearch::searching`]) only while a search is about to go or on
+//!   its way, and then for [`HELD_MOST`] at most.
 
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -198,14 +198,15 @@ impl MemberSearch {
         })
     }
 
-    /// Whether the answer to `query` is still to come at `now`: it is
-    /// asked, or is as the typing pauses. Not once it has been on its way
-    /// for [`HELD_MOST`].
+    /// Whether the answer to `query` is still to come at `now`: a search is
+    /// on its way (what is typed is asked as it is answered), or goes as the
+    /// typing pauses (`pausing`: that pause is running). Not once one has
+    /// been on its way for [`HELD_MOST`].
     #[must_use]
-    pub fn searching(&self, query: &str, now: Moment) -> bool {
+    pub fn searching(&self, query: &str, pausing: bool, now: Moment) -> bool {
         let slow = |at: Moment| now.saturating_duration_since(at) >= HELD_MOST;
-        let slow = matches!(self.on_its_way, Some((_, _, at)) if slow(at));
-        !(slow || self.found(query).1 || self.answered_for(query) || self.failed(query, now))
+        let coming = (self.on_its_way.as_ref()).map_or(pausing, |(_, _, at)| !slow(*at));
+        coming && !(self.found(query).1 || self.answered_for(query) || self.failed(query, now))
     }
 
     /// The members found that may match `query`, and whether they are all

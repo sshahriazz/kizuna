@@ -140,11 +140,11 @@ pub fn emptied(seq: u64, at_ms: i64) -> MessagingReply {
     })
 }
 
-/// The connection drops and comes back.
+/// The connection drops and comes back, said in the order a connection says it.
 pub fn reconnect(desk: &Desk, cx: &mut VisualTestContext) {
     desk.offline(cx);
-    desk.online(cx);
     welcome(desk, cx);
+    desk.online(cx);
 }
 
 /// This computer's clock says `after_ms` past the tests' time.

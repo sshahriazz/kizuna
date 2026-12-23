@@ -26,7 +26,7 @@ use kizuna_session::{
     MessageKind, MessagingCommand, MessagingReply, PersonId, Profile, RenderCounts, Reply, Session,
 };
 use kizuna_ui_kit::ActiveTheme as _;
-use support::world::{id, shell, shell_window};
+use support::world::{id, no_drafts, shell, shell_window};
 use support::{NOW_MS, TestServer, baseline, find, poke, snapshot, wait};
 
 const MINUTE: i64 = 60_000;
@@ -368,7 +368,8 @@ fn an_edit_started_from_a_reply_goes_back_to_the_reply(cx: &mut TestAppContext) 
 
 #[gpui::test]
 fn each_channel_keeps_its_text_and_syncs_it_as_a_draft(cx: &mut TestAppContext) {
-    let (server, _session, shell, composer, cx) = open(cx);
+    let (server, session, shell, composer, cx) = open(cx);
+    no_drafts(&server, &session, cx);
     focus(&composer, cx);
     cx.simulate_input("for general");
     wait(Duration::from_secs(2), cx);

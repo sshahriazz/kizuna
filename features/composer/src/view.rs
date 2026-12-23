@@ -24,7 +24,7 @@ use kizuna_ui_kit::text_editor::{TextEditor, TextEditorEvent};
 use crate::drafts::Book;
 use crate::later::Going;
 use crate::names::COMPOSER;
-use crate::people::{Asking, Looking, People};
+use crate::people::{Looking, People};
 
 /// The Tab stops of the tools the composer draws itself.
 pub(crate) struct Stops {
@@ -89,8 +89,6 @@ pub struct ComposerView {
     pub(crate) pane: Rc<Cell<Pixels>>,
     /// The people the `@` picker offers, and the asking for them.
     pub(crate) looking: Rc<RefCell<Looking>>,
-    /// When it asks for them.
-    pub(crate) asking: Asking,
     /// Each channel's draft, and syncing it.
     pub(crate) book: Book,
     /// What the engine refused, said over the frame until the next change.
@@ -156,6 +154,8 @@ impl ComposerView {
         editor.update(cx, |editor, _| editor.set_pane(Rc::clone(&pane)));
         let editor_focus = editor.read(cx).focus_handle().clone();
         let subscriptions = vec![
+            // The caret alone may have moved into a name being typed, or out of one.
+            cx.observe(&editor, |view, _, cx| view.look_where_the_caret_is(cx)),
             cx.subscribe(&editor, |view, _, event, cx| match event {
                 TextEditorEvent::Changed => view.changed(cx),
                 TextEditorEvent::Submit => view.submit(cx),
@@ -170,6 +170,7 @@ impl ComposerView {
                     view.members_answered(*id, result, cx);
                     view.schedule_answered(*id, result, cx);
                 }
+                SessionEvent::Status(status) => view.connection_changed(*status, cx),
                 SessionEvent::Welcome(_) => {
                     view.reconnected(cx);
                     view.look_again(cx);
@@ -207,7 +208,6 @@ impl ComposerView {
             scheduled: None,
             pane,
             looking,
-            asking: Asking::default(),
             height: Rc::new(Cell::new(px(0.))),
             book: Book::default(),
             refused: None,

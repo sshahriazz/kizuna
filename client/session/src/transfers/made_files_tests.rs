@@ -158,6 +158,10 @@ fn the_folder_is_the_persons_alone_and_never_a_link() {
     let files = MadeFiles::new(link);
     assert!(files.making().write(MadeFor::Pasted, "png", b"a").is_err());
     assert_eq!(count(&elsewhere), 0);
+    // Nor is what it leads to swept.
+    let theirs = left_over(&elsewhere, "pasted-1-0.png", 48 * HOUR);
+    files.sweep(SystemTime::now());
+    assert!(theirs.exists());
 }
 
 #[gpui::test]

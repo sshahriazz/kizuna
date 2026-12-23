@@ -18,7 +18,7 @@
 //!   ([`TOO_BIG_TO_SYNC`](super::words::TOO_BIG_TO_SYNC), said once).
 //! - One the server couldn't be told of (typed offline, or in a run
 //!   before) is compared with the server's as a connection opens: the
-//!   later change wins ([`later`]).
+//!   later change wins ([`later`](super::newest::later)).
 //! - An empty composer clears the draft everywhere (and so does a send).
 //!
 //! [`Topic::Drafts`]: kizuna_client_engine::Topic::Drafts
@@ -26,9 +26,7 @@
 use std::time::Duration;
 
 use kizuna_client_core::backend::messaging::limits::DRAFT_UPDATE_MAX;
-use kizuna_client_core::backend::{
-    ChannelId, DraftChange, DraftHead, DraftUpdate, MessageId, PersonId,
-};
+use kizuna_client_core::backend::{ChannelId, DraftChange, DraftUpdate, MessageId, PersonId};
 use kizuna_client_engine::{Intent, KeptDraft, MessagingIntent};
 use kizuna_rich_text::{Document, Fragment};
 
@@ -137,38 +135,6 @@ pub fn change(
         replaces_seq: last_seq,
         clear: false,
     })
-}
-
-/// Which of two drafts of one conversation to go on with, as a connection
-/// opens with one here the server didn't have ([`KeptDraft`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Later {
-    /// This device's: it goes to the server.
-    Here,
-    /// The server's: changed (or sent) on another device since.
-    Elsewhere,
-}
-
-/// The one changed last: the server's only if it has a change this draft
-/// wasn't written after, made later than this one was typed. A change has
-/// a new number, except emptying the draft, which leaves the number it
-/// had. `head`: the server's draft (`None`: never drafted there).
-///
-/// Two clocks are compared: this computer's (when it was typed) and the
-/// server's (when it took the change). The connection doesn't say how far
-/// they are apart, so a computer whose clock is wrong is wrong here too
-/// (docs/04 §9.3 *Drafts*); no clock is asked where the number says that
-/// nothing changed.
-#[must_use]
-pub fn later(kept: &KeptDraft, head: Option<&DraftHead>) -> Later {
-    let changed = |head: &DraftHead| {
-        head.last_seq > kept.after_seq
-            || (head.last_seq == kept.after_seq && head.empty && !kept.after_clear)
-    };
-    match head {
-        Some(head) if changed(head) && head.updated_at_ms > kept.written_at_ms => Later::Elsewhere,
-        _ => Later::Here,
-    }
 }
 
 /// `draft` kept on this device until the server has it (`None`: it has).
