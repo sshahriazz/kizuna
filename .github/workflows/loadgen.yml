@@ -7,8 +7,10 @@ name: Loadgen
 # messages a second for a minute. Fails if delivery p99 reaches 100 ms, if
 # any message is lost or duplicated, if subscribers of a channel see its
 # messages in different orders, on any error, or if the server is
-# OOM-killed. Every credential here is made up for the run and exists only
-# on the runner. The 10k target: Actions → Loadgen → Run workflow with 10000
+# OOM-killed. On a machine whose disk stalls ("How fast this machine's disk
+# is"), being late is a warning, not a failure; everything else still fails.
+# Every credential here is made up for the run and exists only on the
+# runner. The 10k target: Actions → Loadgen → Run workflow with 10000
 # connections.
 on:
   push:
@@ -71,6 +73,13 @@ jobs:
       # (NATS, Valkey, OpenSearch, OpenObserve) aren't started.
       KIZUNA_CONFIG: config/kizuna.loadgen.toml
       LOADGEN_UNUSED: unused
+      # A disk whose own p99 for a small commit reaches this gives no verdict
+      # on speed. Measured on 12 runs of one server, 2026-12-23: 67 to 162 ms
+      # on the machines that stalled, 0.8 to 3.7 ms on all the others.
+      SLOW_COMMIT_P99_MS: 10
+      # The failures a stalling disk explains: p99, and up to 99 connections
+      # that weren't subscribed in time.
+      LATE_ONLY: '^(p99 [0-9.]+ ms is not under [0-9]+ ms|[0-9]+ errors \(refused 0, failed connections [0-9]{1,2}, dropped 0, loadgen backlog [0-9]+, unanswered 0\) over the [0-9]+ allowed)$'
     steps:
       - uses: actions/checkout@v4
       - name: Toolchain (from rust-toolchain.toml)
@@ -87,6 +96,30 @@ jobs:
           echo "::add-mask::$key"; echo "::add-mask::$root"
           echo "LOADGEN_SPICEDB_KEY=$key" >>"$GITHUB_ENV"
           echo "BAO_TOKEN=$root" >>"$GITHUB_ENV"
+      # GitHub's machines differ: on some the disk stalls for a tenth of a
+      # second and more, and every send waits for a commit. Measured before
+      # the server exists, so nothing of ours can make a disk look slow: 200
+      # small commits a second for 20 s (the load's own rate) in this
+      # Postgres. The processor is only printed and never excuses a run: a
+      # late run on a good disk is the server's to explain.
+      - name: How fast this machine's disk is
+        id: machine
+        run: |
+          pg() { docker exec -i -u postgres "${{ job.services.postgres.id }}" "$@"; }
+          pg createdb machine_probe
+          pg psql -q -d machine_probe -c "CREATE TABLE probe (id bigserial PRIMARY KEY, body text)"
+          echo "INSERT INTO probe (body) VALUES (repeat('x', 1000));" | pg sh -c 'cat >/tmp/probe.sql'
+          pg sh -c 'cd /tmp && pgbench -n -c 8 -j 2 -R 200 -T 20 -l --log-prefix=probe -f probe.sql machine_probe'
+          ms=$(pg sh -c 'cat /tmp/probe.[0-9]*' | awk '{print $3}' | sort -n |
+            awk '{v[NR]=$1} END {if (!NR) exit 1; print v[int(NR*0.5)+1]/1000, v[int(NR*0.99)+1]/1000}')
+          pg dropdb machine_probe
+          read -r p50 p99 <<<"$ms"
+          sha=$(openssl speed -seconds 3 -bytes 16384 sha256 2>/dev/null | awk '/^sha256/ {print int($2/1000)}')
+          cpu=$(lscpu | sed -n 's/^Model name: *//p')
+          echo "machine: commit p50 $p50 ms, p99 $p99 ms; sha256 $sha MB/s; $(nproc) x $cpu"
+          slow=$(awk -v p="$p99" -v max="$SLOW_COMMIT_P99_MS" 'BEGIN {print (p + 0 >= max + 0) ? "true" : "false"}')
+          echo "commit_p99=$p99" >>"$GITHUB_OUTPUT"
+          echo "slow=$slow" >>"$GITHUB_OUTPUT"
       # SpiceDB on its own Postgres, configured as deploy/dokploy/kizuna-authz.compose.yml
       # (pools, caches; not its CPU limits: the budget is kizuna's). Not the
       # in-memory datastore: it sends no Watch checkpoints while nothing
@@ -176,7 +209,17 @@ jobs:
           ./target/release/loadgen seed --database-url "$LOADGEN_DATABASE_URL" \
             --people "$CONNECTIONS" --workspace-size 50
       - name: Two clients (the human check)
-        run: ./target/release/loadgen two-clients --server http://127.0.0.1:7450 --duration 15
+        env:
+          SLOW: ${{ steps.machine.outputs.slow }}
+        run: |
+          mkdir -p target/loadgen
+          status=0
+          ./target/release/loadgen two-clients --server http://127.0.0.1:7450 --duration 15 \
+            --json target/loadgen/two-clients.json || status=$?
+          test "$status" = 0 && exit 0
+          test "$status" = 1 && test "$SLOW" = true || exit "$status"
+          jq -e --arg late "$LATE_ONLY" '(.failures | length > 0) and all(.failures[]; test($late))' target/loadgen/two-clients.json
+          echo "::warning title=Loadgen::Two clients: late on a slow disk, nothing lost."
       - name: Load (${{ env.CONNECTIONS }} sessions, ${{ env.RATE }} messages/s)
         id: load
         run: |
@@ -203,8 +246,22 @@ jobs:
           } >>"$GITHUB_STEP_SUMMARY"
           echo "OOM-killed: $oom; running: $running; memory.peak: $peak"
           test "$oom" = false && test "$running" = true
+      # On a slow disk only being late is let through (LATE_ONLY). Lost,
+      # duplicated or reordered messages, refused or unanswered sends and
+      # dropped connections fail on any machine, and so does a run that
+      # couldn't finish (status 2, no report).
       - name: Within budget
-        run: test "${{ steps.load.outputs.status }}" = 0
+        env:
+          STATUS: ${{ steps.load.outputs.status }}
+          SLOW: ${{ steps.machine.outputs.slow }}
+          COMMIT_P99: ${{ steps.machine.outputs.commit_p99 }}
+        run: |
+          test "$STATUS" = 0 && exit 0
+          test "$STATUS" = 1 && test "$SLOW" = true || exit 1
+          jq -e --arg late "$LATE_ONLY" '(.failures | length > 0) and all(.failures[]; test($late))' target/loadgen/report.json
+          why="No verdict on speed: this machine's disk is too slow (commit p99 $COMMIT_P99 ms, limit $SLOW_COMMIT_P99_MS ms). Nothing was lost, duplicated or reordered. Run it again for a verdict."
+          echo "::warning title=Loadgen::$why"
+          echo "**$why**" >>"$GITHUB_STEP_SUMMARY"
       - name: Logs and report
         if: always()
         run: |
@@ -216,5 +273,6 @@ jobs:
           name: loadgen
           path: |
             target/loadgen/report.json
+            target/loadgen/two-clients.json
             target/loadgen/summary.txt
             target/loadgen/*.log
