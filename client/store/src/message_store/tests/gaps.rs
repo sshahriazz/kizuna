@@ -32,6 +32,7 @@ fn deltas(messages: Vec<ChatMessage>, last: u64) -> Result<Reply, BackendError> 
             saved: Vec::new(),
         }],
         refused: Vec::new(),
+        saved: Vec::new(),
     })))
 }
 
@@ -143,6 +144,7 @@ fn a_channel_a_fill_doesnt_bring_isnt_asked_again_every_heartbeat() {
         Ok(Reply::Messaging(MessagingReply::Deltas(ChannelDeltas {
             channels: Vec::new(),
             refused,
+            saved: Vec::new(),
         })))
     };
     // Missing from the answer: quiet until the head moves on.
@@ -175,6 +177,7 @@ fn a_refused_channel_opened_again_counts_its_gaps_again() {
     let refused = Ok(Reply::Messaging(MessagingReply::Deltas(ChannelDeltas {
         channels: Vec::new(),
         refused: vec![ch("general")],
+        saved: Vec::new(),
     })));
     let refuse = |s: &mut Messages, id: CommandId| {
         s.asked_fill(id, &s.gap_cursors(&[ch("general")]));

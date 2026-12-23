@@ -74,6 +74,16 @@ fn resync_threads_and_link_cards() {
             messaging::ChannelDelta::default(),
         ],
         refused: vec![OTHER.to_vec()],
+        saved: vec![messaging::ChannelSaved {
+            channel_id: GENERAL.to_vec(),
+            items: vec![messaging::SavedItem {
+                channel_id: GENERAL.to_vec(),
+                message_id: MESSAGE.to_vec(),
+                done_at_ms: 1_900,
+                saved_at_ms: 1_800,
+                ..messaging::SavedItem::default()
+            }],
+        }],
     };
     let Ok(Reply::Messaging(MessagingReply::Deltas(got))) =
         result(&resync, yes(messaging::CHANNEL_DELTAS_TYPE, &deltas))
@@ -106,6 +116,19 @@ fn resync_threads_and_link_cards() {
             .collect::<Vec<_>>(),
         [(id(&MESSAGE), None)],
         "G37: you saved it, not done"
+    );
+    // Every saved item in the open channel: the done one here.
+    let [whole] = got.saved.as_slice() else {
+        panic!("one channel's saved items")
+    };
+    assert_eq!(whole.channel, id(&GENERAL));
+    assert_eq!(
+        whole
+            .items
+            .iter()
+            .map(|s| (s.message, s.done_at_ms))
+            .collect::<Vec<_>>(),
+        [(id(&MESSAGE), Some(1_900))]
     );
 
     let updated = threads::ThreadUpdated {

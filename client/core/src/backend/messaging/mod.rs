@@ -64,7 +64,9 @@ pub mod limits {
     pub use kizuna_contract_messaging::stats::NO_STATS;
     pub use kizuna_contract_messaging::threads::RECENT_AUTHORS_MAX;
     pub use kizuna_contract_messaging::typing::{TYPING_EXPIRES_MS, TYPING_THROTTLE_MS};
-    pub use kizuna_contract_messaging::{DELTAS_CURSORS_MAX, MENTIONS_MAX, TOO_MANY_MENTIONS};
+    pub use kizuna_contract_messaging::{
+        DELTAS_CURSORS_MAX, MENTIONS_MAX, SAVED_IN_CHANNEL_MAX, TOO_MANY_MENTIONS,
+    };
 }
 
 /// What a send carries besides its words (`messaging.send_message`): a
@@ -250,6 +252,18 @@ pub struct ChannelDelta {
 pub struct ChannelDeltas {
     pub channels: Vec<ChannelDelta>,
     pub refused: Vec<ChannelId>,
+    /// Every saved item of yours in each open channel asked about (G37),
+    /// moved on or not: any other message of it you hold isn't saved. A
+    /// channel with more than `SAVED_IN_CHANNEL_MAX` is left out (and an
+    /// older server sends none).
+    pub saved: Vec<ChannelSaved>,
+}
+
+/// Every saved item of yours in one channel ([`ChannelDeltas::saved`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChannelSaved {
+    pub channel: ChannelId,
+    pub items: Vec<SavedItem>,
 }
 
 #[cfg(test)]

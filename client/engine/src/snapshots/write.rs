@@ -24,7 +24,8 @@ enum Source {
     /// `None`: nobody's DMs (the record goes).
     Dms(Option<Vec<Dm>>),
     Channels(Option<WorkspaceChannels>),
-    Window(Option<History>),
+    /// The page, and whether its marks are kept (every one known).
+    Window(Option<(History, bool)>),
 }
 
 impl Engine {
@@ -46,8 +47,10 @@ impl Engine {
                 Part::Channels(w) => Source::Channels(self.channels.get(w).cloned()),
                 Part::Window(c) => match self.messages.snapshot(c) {
                     Some(mut page) => {
-                        page.saved = self.saved.marks().among(&page.messages);
-                        Source::Window(Some(page))
+                        let marks = self.saved.marks().known_among(&page.messages);
+                        let marked = marks.is_some();
+                        page.saved = marks.unwrap_or_default();
+                        Source::Window(Some((page, marked)))
                     }
                     // Scrolled back: what was kept stays.
                     None if self.messages.window(c).is_some() => continue,
@@ -82,7 +85,9 @@ fn made(owner: &Owner, sources: Vec<(Part, Source)>) -> Made {
             Source::Channels(list) => {
                 list.map(|list| record::bytes(&directory::encode_channels(&list)))
             }
-            Source::Window(page) => page.map(|page| record::bytes(&message::encode(&page))),
+            Source::Window(page) => {
+                page.map(|(page, marked)| record::bytes(&message::encode(&page, marked)))
+            }
         };
         put(&mut made, key, value);
     }

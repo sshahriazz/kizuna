@@ -35,6 +35,7 @@ fn reconnect(s: &mut Messages, c: &Channel, id: CommandId, reload: bool) {
     let deltas = ChannelDeltas {
         channels,
         refused: Vec::new(),
+        saved: Vec::new(),
     };
     s.replied(id, &Ok(Reply::Messaging(MessagingReply::Deltas(deltas))));
 }

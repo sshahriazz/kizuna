@@ -82,6 +82,7 @@ pub(crate) fn reads(e: &mut Engine, s: &Script, states: &[(&str, u64, u32, u64)]
     let heads = ChannelDeltas {
         channels,
         refused: Vec::new(),
+        saved: Vec::new(),
     };
     s.say(Event::Reply(
         s.last_id(),

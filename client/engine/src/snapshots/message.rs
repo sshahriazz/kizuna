@@ -3,8 +3,9 @@
 //! [`History`] page the messages store takes back. Every message is the
 //! page's channel's (the key names it), so it isn't written per message;
 //! nor is a send's key (the outbox matches keys only on what arrives in
-//! this run, O7). Which of its messages you saved (G37) are kept with it,
-//! so a window opened from the store shows its marks.
+//! this run, O7). Which of its messages you saved (G37) are kept with it
+//! while every one's mark is known, so a window opened from the store
+//! shows its marks and never says "not saved" of one it didn't know.
 
 use kizuna_client_core::backend::messages::HISTORY_PAGE_MAX;
 use kizuna_client_core::backend::{
@@ -30,9 +31,11 @@ pub(super) struct PageValue {
     quoted: Vec<MessageValue>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     threads: Vec<ThreadValue>,
-    /// Which of `messages` you saved, done ones too (G37).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    saved: Vec<SavedValue>,
+    /// Which of `messages` you saved, done ones too (G37), kept only when
+    /// every one of them was known: the rest aren't saved. Absent (or kept
+    /// before marks were): every mark comes back unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    marks: Option<Vec<SavedValue>>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -108,8 +111,9 @@ struct ThreadValue {
     last_message_seq: u64,
 }
 
-/// `page` (of the window's channel) as kept.
-pub(super) fn encode(page: &History) -> PageValue {
+/// `page` (of the window's channel) as kept; its `saved` as its marks if
+/// `marked` (every message's mark known), else no marks.
+pub(super) fn encode(page: &History, marked: bool) -> PageValue {
     PageValue {
         messages: page.messages.iter().map(message).collect(),
         more_before: page.more_before,
@@ -127,17 +131,18 @@ pub(super) fn encode(page: &History) -> PageValue {
                 last_message_seq: t.last_message_seq,
             })
             .collect(),
-        saved: page
-            .saved
-            .iter()
-            .map(|s| SavedValue {
-                message: id(s.message),
-                saved_ms: s.saved_at_ms,
-                remind_ms: s.remind_at_ms,
-                reminded_ms: s.reminded_at_ms,
-                done_ms: s.done_at_ms,
-            })
-            .collect(),
+        marks: marked.then(|| {
+            page.saved
+                .iter()
+                .map(|s| SavedValue {
+                    message: id(s.message),
+                    saved_ms: s.saved_at_ms,
+                    remind_ms: s.remind_at_ms,
+                    reminded_ms: s.reminded_at_ms,
+                    done_ms: s.done_at_ms,
+                })
+                .collect()
+        }),
     }
 }
 
@@ -188,15 +193,17 @@ fn message(m: &ChatMessage) -> MessageValue {
 }
 
 /// `channel`'s page kept in `value`: at most a page of messages, in
-/// order and within its run, each read back as it was.
+/// order and within its run, each read back as it was; and whether its
+/// marks were kept (`History.saved` then says which are saved, and the
+/// rest aren't; else every mark is unknown).
 ///
 /// # Errors
 /// What is wrong with it, for the log.
-pub(super) fn decode(channel: ChannelId, value: PageValue) -> Result<History, String> {
+pub(super) fn decode(channel: ChannelId, value: PageValue) -> Result<(History, bool), String> {
     if value.messages.len() > PAGE
         || value.quoted.len() > PAGE
         || value.threads.len() > PAGE
-        || value.saved.len() > PAGE
+        || value.marks.as_ref().is_some_and(|m| m.len() > PAGE)
     {
         return Err("more than a page".into());
     }
@@ -232,8 +239,10 @@ pub(super) fn decode(channel: ChannelId, value: PageValue) -> Result<History, St
             })
         })
         .collect::<Result<_, String>>()?;
+    let marked = value.marks.is_some();
     let saved = value
-        .saved
+        .marks
+        .unwrap_or_default()
         .into_iter()
         .map(|s| {
             Ok(SavedItem {
@@ -246,15 +255,18 @@ pub(super) fn decode(channel: ChannelId, value: PageValue) -> Result<History, St
             })
         })
         .collect::<Result<_, String>>()?;
-    Ok(History {
-        messages,
-        more_before: value.more_before,
-        more_after: false,
-        last_seq: value.last_seq,
-        quoted,
-        threads,
-        saved,
-    })
+    Ok((
+        History {
+            messages,
+            more_before: value.more_before,
+            more_after: false,
+            last_seq: value.last_seq,
+            quoted,
+            threads,
+            saved,
+        },
+        marked,
+    ))
 }
 
 fn chat_message(channel: ChannelId, m: MessageValue) -> Result<ChatMessage, String> {

@@ -340,3 +340,82 @@ async fn history_and_deltas_carry_the_readers_saved_messages() {
     );
     world.finish().await;
 }
+
+/// G37: a resync lists every saved item of the reader's in each open
+/// channel, moved on or not (so the app knows the mark of every message it
+/// holds there); not for a closed one, and not for a channel with more
+/// than `SAVED_IN_CHANNEL_MAX` (left out: the app keeps those unknown).
+#[tokio::test]
+async fn a_resync_lists_every_saved_item_of_each_open_channel() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let access = world.access().await;
+    let kek: Arc<dyn Kek> = Arc::new(FakeKek::new());
+    let w = service(&world, &access).with_keys(Some(Keys::new(
+        world.pool.clone(),
+        kek,
+        KeyCacheConfig::default(),
+    )));
+    let ada = Uuid::now_v7();
+    let made = w
+        .create(ada, "Studio", directory::Kind::Team)
+        .await
+        .unwrap();
+    relay_all(&access).await;
+    let general = made.default_channel.as_ref().unwrap().id.clone();
+    let open = say(&w, ada, &general, "open").await;
+    let done = say(&w, ada, &general, "done").await;
+    let last = say(&w, ada, &general, "plain").await;
+    w.set_saved(ada, &ask(&open, true, 0, false)).await.unwrap();
+    w.set_saved(ada, &ask(&done, true, 0, true)).await.unwrap();
+    let resync = |open| contract::FetchChannelDeltas {
+        cursors: vec![contract::ChannelCursor {
+            channel_id: general.clone(),
+            last_seq: last.seq,
+            open,
+        }],
+    };
+
+    let deltas = w.fetch_channel_deltas(ada, &resync(true)).await.unwrap();
+    assert!(deltas.channels.is_empty(), "nothing moved on");
+    let [whole] = deltas.saved.as_slice() else {
+        panic!("one channel's list: {:?}", deltas.saved)
+    };
+    assert_eq!(whole.channel_id, general);
+    let mut listed: Vec<(Vec<u8>, bool)> = whole
+        .items
+        .iter()
+        .map(|s| (s.message_id.clone(), s.done_at_ms > 0))
+        .collect();
+    listed.sort();
+    let mut expected = vec![(open.id.clone(), false), (done.id.clone(), true)];
+    expected.sort();
+    assert_eq!(listed, expected, "every one, done ones too");
+
+    let closed = w.fetch_channel_deltas(ada, &resync(false)).await.unwrap();
+    assert!(closed.saved.is_empty(), "only open channels");
+
+    // At the cap: listed whole; one more: left out.
+    let channel = Uuid::from_slice(&general).unwrap();
+    let fill = |n: usize| {
+        sqlx::query(
+            "INSERT INTO messaging.saved_items (principal_id, channel_id, message_id)
+             SELECT $1, $2, gen_random_uuid() FROM generate_series(1, $3)",
+        )
+        .bind(ada)
+        .bind(channel)
+        .bind(i64::try_from(n).unwrap())
+        .execute(&world.pool)
+    };
+    fill(contract::SAVED_IN_CHANNEL_MAX - 2).await.unwrap();
+    let at_cap = w.fetch_channel_deltas(ada, &resync(true)).await.unwrap();
+    assert_eq!(
+        at_cap.saved.first().map(|c| c.items.len()),
+        Some(contract::SAVED_IN_CHANNEL_MAX)
+    );
+    fill(1).await.unwrap();
+    let over = w.fetch_channel_deltas(ada, &resync(true)).await.unwrap();
+    assert!(over.saved.is_empty(), "over the cap: left out");
+    world.finish().await;
+}

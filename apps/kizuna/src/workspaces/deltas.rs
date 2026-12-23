@@ -15,6 +15,11 @@
 //!   threads' summaries (`ChannelDelta.threads`), which of them the
 //!   reader saved (7.5, `ChannelDelta.saved`; one read for every
 //!   channel), or `reload` when the event log can't cover the gap.
+//! - **Every saved item in each open channel** (G37, `ChannelDeltas.saved`),
+//!   moved on or not, read alongside the deltas on the saved items' key
+//!   prefix: the app learns the mark of every message it holds there, not
+//!   only of those past its cursor. A channel with more than
+//!   `SAVED_IN_CHANNEL_MAX` is left out.
 //! - **Bounds:** at most `DELTAS_CURSORS_MAX` cursors, of which at most
 //!   `SUBSCRIBE_MAX` open, and at most `HISTORY_PAGE_MAX` messages per
 //!   channel: one reply never holds more than an open page per open
@@ -27,6 +32,7 @@ use kizuna_module_messaging::{Cursor, Head, Since};
 use uuid::Uuid;
 
 use super::messages::{bytes, created_ms};
+use super::saved::item_of;
 use super::{Error, Workspaces, unavailable};
 
 /// `head` as the contract carries it.
@@ -84,11 +90,27 @@ impl Workspaces {
             }
         }
         let page = usize::try_from(contract::HISTORY_PAGE_MAX).unwrap_or(usize::MAX);
-        let deltas = self
-            .messaging
-            .deltas(&allowed, page)
-            .await
-            .map_err(unavailable)?;
+        // Every saved item of the reader's in each open channel (G37), with
+        // the deltas: the app learns the mark of every message it holds.
+        let open: Vec<Uuid> = allowed
+            .iter()
+            .filter(|c| c.open)
+            .map(|c| c.channel)
+            .collect();
+        let (deltas, saved_in) = tokio::try_join!(
+            async {
+                self.messaging
+                    .deltas(&allowed, page)
+                    .await
+                    .map_err(unavailable)
+            },
+            async {
+                self.messaging
+                    .saved_in(principal, &open, contract::SAVED_IN_CHANNEL_MAX)
+                    .await
+                    .map_err(unavailable)
+            },
+        )?;
         // Every channel's messages open together: one key load for all.
         // Per channel: how many new, then how many updated.
         let mut counts: Vec<(usize, usize)> = Vec::with_capacity(deltas.len());
@@ -148,6 +170,17 @@ impl Workspaces {
                 out.quoted.push(q);
             }
         }
-        Ok(contract::ChannelDeltas { channels, refused })
+        let saved = saved_in
+            .into_iter()
+            .map(|(channel, items)| contract::ChannelSaved {
+                channel_id: bytes(channel),
+                items: items.iter().map(item_of).collect(),
+            })
+            .collect();
+        Ok(contract::ChannelDeltas {
+            channels,
+            refused,
+            saved,
+        })
     }
 }

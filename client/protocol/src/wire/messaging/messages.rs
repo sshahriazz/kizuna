@@ -7,9 +7,9 @@
 
 use kizuna_client_core::backend::media::{FilePreview, FileState, MediaFile};
 use kizuna_client_core::backend::{
-    ChannelCursor, ChannelDelta, ChannelDeltas, ChannelHead, ChannelId, ChatMessage, Formatted,
-    History, HistoryAnchor, IdError, IdempotencyKey, LinkCard, LinkCards, Mentions, MessageKind,
-    MessagingReply, ReactionCount, SendOptions, ThreadStart, ThreadSummary,
+    ChannelCursor, ChannelDelta, ChannelDeltas, ChannelHead, ChannelId, ChannelSaved, ChatMessage,
+    Formatted, History, HistoryAnchor, IdError, IdempotencyKey, LinkCard, LinkCards, Mentions,
+    MessageKind, MessagingReply, ReactionCount, SendOptions, ThreadStart, ThreadSummary,
 };
 use kizuna_contract_envelope::Any;
 use kizuna_contract_messaging::{self as messaging, link_cards, threads};
@@ -110,7 +110,16 @@ pub(super) fn deltas(any: &Any) -> Result<MessagingReply, Fault> {
     Ok(MessagingReply::Deltas(ChannelDeltas {
         channels,
         refused: ids(&d.refused)?,
+        saved: all(d.saved, channel_saved)?,
     }))
+}
+
+/// Every saved item of the person's in one channel (G37).
+fn channel_saved(c: messaging::ChannelSaved) -> Result<ChannelSaved, IdError> {
+    Ok(ChannelSaved {
+        channel: id(&c.channel_id)?,
+        items: all(c.items, super::keeping::saved_item)?,
+    })
 }
 
 /// One channel's delta; `None` without its head (nothing to place it by).

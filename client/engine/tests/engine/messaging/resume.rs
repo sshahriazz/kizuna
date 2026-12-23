@@ -41,6 +41,7 @@ fn caught_up() -> (Engine, Script) {
     let nothing = ChannelDeltas {
         channels: Vec::new(),
         refused: Vec::new(),
+        saved: Vec::new(),
     };
     script.say(Event::Reply(
         resync,
@@ -362,6 +363,7 @@ fn answer_catch_up(e: &mut Engine, script: &Script, lists: Result<Reply, Backend
     let nothing = ChannelDeltas {
         channels: Vec::new(),
         refused: Vec::new(),
+        saved: Vec::new(),
     };
     script.say(Event::Reply(
         resync,

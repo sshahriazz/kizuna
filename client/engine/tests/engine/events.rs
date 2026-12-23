@@ -371,7 +371,13 @@ fn a_message_pushed_to_an_open_channel_shows_and_asks_for_its_author() {
     let update = e.poll(at(2));
     assert_eq!(
         update.topics,
-        [Topic::Outbox, Topic::People, Topic::Messages(ch("general"))]
+        [
+            Topic::Outbox,
+            Topic::People,
+            Topic::Messages(ch("general")),
+            // Known not saved (G37: a later save is pushed too).
+            Topic::Saved
+        ]
     );
     assert_eq!(
         update.notices,

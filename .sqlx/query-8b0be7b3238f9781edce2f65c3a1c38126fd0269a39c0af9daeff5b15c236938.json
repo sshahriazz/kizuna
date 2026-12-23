@@ -1,0 +1,77 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT channel_id AS \"channel_id!\", message_id AS \"message_id!\",\n                      n AS \"n!\", remind_ms, reminded_ms, done_ms, saved_ms AS \"saved_ms!\"\n               FROM (\n                 SELECT s.channel_id, s.message_id,\n                        count(*) OVER (PARTITION BY s.channel_id) AS n,\n                        row_number() OVER (PARTITION BY s.channel_id) AS rn,\n                        (extract(epoch FROM s.remind_at) * 1000)::bigint AS remind_ms,\n                        (extract(epoch FROM s.reminded_at) * 1000)::bigint AS reminded_ms,\n                        (extract(epoch FROM s.done_at) * 1000)::bigint AS done_ms,\n                        (extract(epoch FROM s.created_at) * 1000)::bigint AS saved_ms\n                 FROM messaging.saved_items s\n                 WHERE s.principal_id = $1 AND s.channel_id = ANY($2)\n               ) x\n               WHERE n <= $3 OR rn = 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "channel_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messaging.saved_items",
+            "name": "channel_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "message_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messaging.saved_items",
+            "name": "message_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "remind_ms",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "reminded_ms",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "done_ms",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "saved_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "8b0be7b3238f9781edce2f65c3a1c38126fd0269a39c0af9daeff5b15c236938"
+}

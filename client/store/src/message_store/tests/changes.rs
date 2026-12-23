@@ -328,6 +328,7 @@ fn a_resync_catches_up_with_what_changed() {
             saved: Vec::new(),
         }],
         refused: Vec::new(),
+        saved: Vec::new(),
     };
     s.asked_resync(9);
     s.replied(9, &reply(MessagingReply::Deltas(deltas(false))));
@@ -409,6 +410,7 @@ fn heads_not_known_are_asked_for() {
             saved: Vec::new(),
         }],
         refused: Vec::new(),
+        saved: Vec::new(),
     };
     s.replied(8, &reply(MessagingReply::Deltas(deltas)));
     assert_eq!(s.head(ch("a")).map(|h| h.last_message_seq), Some(4));

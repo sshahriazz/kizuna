@@ -202,8 +202,17 @@ fn a_page_reads_back_as_kept() {
         }],
     };
     assert_eq!(
-        message::decode(id(1), round(&message::encode(&page))),
-        Ok(page)
+        message::decode(id(1), round(&message::encode(&page, true))),
+        Ok((page.clone(), true))
+    );
+    // Kept while a mark wasn't known: none come back, and it says so.
+    let unmarked = History {
+        saved: Vec::new(),
+        ..page.clone()
+    };
+    assert_eq!(
+        message::decode(id(1), round(&message::encode(&page, false))),
+        Ok((unmarked, false))
     );
 }
 
@@ -214,7 +223,7 @@ fn a_page_out_of_order_or_past_its_run_is_damaged() {
         last_seq,
         ..History::default()
     };
-    let decode = |p: &History| message::decode(id(1), round(&message::encode(p)));
+    let decode = |p: &History| message::decode(id(1), round(&message::encode(p, true)));
     assert!(decode(&page(&[2, 1], 2)).is_err());
     assert!(decode(&page(&[1, 1], 2)).is_err(), "each once");
     assert!(

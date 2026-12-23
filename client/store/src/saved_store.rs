@@ -17,9 +17,11 @@
 //!   One not learnt about is unknown, not unsaved ([`Saved::mark`]).
 //! - Signing out or in forgets it.
 
+use std::collections::BTreeSet;
+
 use kizuna_client_core::backend::{
-    BackendError, CommandId, History, MessageId, MessagingReply, Push, Reply, SavedEntry,
-    SavedQuery, SavedUpdate,
+    BackendError, ChannelId, ChatMessage, CommandId, History, MessageId, MessagingReply, Push,
+    Reply, SavedEntry, SavedItem, SavedQuery, SavedUpdate,
 };
 
 use crate::saved_marks::{SavedMark, SavedMarks};
@@ -151,12 +153,31 @@ impl Saved {
         self.marks.forget_all()
     }
 
-    /// The windows kept on this device came back (O5): each page's
-    /// marks as kept; true if any changed.
+    /// The windows kept on this device came back (O5): each page kept
+    /// with every mark known gives them back as kept (pass only those;
+    /// one kept without is left unknown); true if any changed.
     pub fn restored<'a>(&mut self, pages: impl IntoIterator<Item = &'a History>) -> bool {
         pages.into_iter().fold(false, |changed, page| {
             self.marks.paged(&page.messages, &page.saved) | changed
         })
+    }
+
+    /// A resync listed every saved item in `channel` (`ChannelDeltas.saved`):
+    /// each of `held`, the messages of it this device holds, is known;
+    /// true if any mark changed.
+    pub fn whole<'a>(
+        &mut self,
+        channel: ChannelId,
+        held: impl IntoIterator<Item = &'a ChatMessage>,
+        items: &[SavedItem],
+    ) -> bool {
+        self.marks.whole(channel, held, items)
+    }
+
+    /// The channels whose marks changed since last asked (their kept
+    /// windows are written again).
+    pub fn take_changed_marks(&mut self) -> BTreeSet<ChannelId> {
+        self.marks.take_changed()
     }
 
     /// The server's answer to command `id`; true if anything changed.
@@ -215,10 +236,12 @@ impl Saved {
 
     /// Something the server pushed; true if it changed the list or a mark.
     pub fn pushed(&mut self, push: &Push) -> bool {
-        let Push::SavedUpdated(update) = push else {
-            return false;
-        };
-        self.updated(update)
+        match push {
+            Push::SavedUpdated(update) => self.updated(update),
+            // Just posted: not saved (a save of it later is pushed too).
+            Push::MessagePosted(message, _) => self.marks.posted(message),
+            _ => false,
+        }
     }
 
     /// One saved item now: its mark kept; off the list if unsaved or now

@@ -15,14 +15,14 @@ mod generated {
 
 pub use generated::{
     AddReaction, Attachment, AttachmentPreview, Block, BlockKind, Body, ChannelCursor,
-    ChannelDelta, ChannelDeltas, ChannelHeadAdvanced, DeleteMessage, Deleted, Draft, DraftHead,
-    DraftSaved, DraftUpdate, DraftUpdated, Drafts, EditMessage, Edited, FetchChannelDeltas,
-    FetchDraft, FetchDrafts, FetchHistory, FetchReactions, FetchRevisions, FetchWorkspaceStats,
-    History, Inline, Joined, Latest, MentionKind, MentionNode, Message as ChatMessage,
-    MessageDeleted, MessageEdited, MessageKind, MessagePosted, MessageSent, NewForumPost, Reacted,
-    ReactionChanged, ReactionCount, Reactors, RemoveReaction, Revision, Revisions, RichText, Run,
-    SavedItem, SendMessage, SubscribeChannels, Subscribed, SystemEvent, SystemPinned, UpdateDraft,
-    WorkspaceStats, fetch_history, inline, system_event,
+    ChannelDelta, ChannelDeltas, ChannelHeadAdvanced, ChannelSaved, DeleteMessage, Deleted, Draft,
+    DraftHead, DraftSaved, DraftUpdate, DraftUpdated, Drafts, EditMessage, Edited,
+    FetchChannelDeltas, FetchDraft, FetchDrafts, FetchHistory, FetchReactions, FetchRevisions,
+    FetchWorkspaceStats, History, Inline, Joined, Latest, MentionKind, MentionNode,
+    Message as ChatMessage, MessageDeleted, MessageEdited, MessageKind, MessagePosted, MessageSent,
+    NewForumPost, Reacted, ReactionChanged, ReactionCount, Reactors, RemoveReaction, Revision,
+    Revisions, RichText, Run, SavedItem, SendMessage, SubscribeChannels, Subscribed, SystemEvent,
+    SystemPinned, UpdateDraft, WorkspaceStats, fetch_history, inline, system_event,
 };
 pub use prost::Message;
 
@@ -66,6 +66,10 @@ pub const CHANNEL_DELTAS_TYPE: &str = "type.googleapis.com/kizuna.messaging.v1.C
 /// The most cursors one [`FetchChannelDeltas`] carries (every channel the
 /// app knows, across its workspaces).
 pub const DELTAS_CURSORS_MAX: usize = 500;
+/// The most saved items one channel's [`ChannelSaved`] lists in
+/// [`ChannelDeltas`] (at most `SUBSCRIBE_MAX` open channels, so one reply
+/// holds at most 2,400); a channel with more is left out.
+pub const SAVED_IN_CHANNEL_MAX: usize = 100;
 
 /// The most messages one [`FetchHistory`] returns (the message list's page).
 pub const HISTORY_PAGE_MAX: u32 = 120;

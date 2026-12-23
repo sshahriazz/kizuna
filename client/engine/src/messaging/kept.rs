@@ -4,7 +4,7 @@
 //! `events`'s, at settle.
 
 use kizuna_client_core::backend::{
-    BackendError, ChannelId, CommandId, Moment, Push, Reply, WorkspaceId,
+    BackendError, ChannelId, CommandId, MessagingReply, Moment, Push, Reply, WorkspaceId,
 };
 use kizuna_client_store::HeldMessages;
 
@@ -21,7 +21,17 @@ impl Engine {
         if let Some(channel) = self.pins.replied(id, result) {
             self.topics.mark(Topic::Pins(channel));
         }
-        if self.saved.replied(id, result) {
+        let mut saved = self.saved.replied(id, result);
+        // A resync's whole lists (G37): every message held of each open
+        // channel is known.
+        if let Ok(Reply::Messaging(MessagingReply::Deltas(deltas))) = result {
+            for c in &deltas.saved {
+                saved |= self
+                    .saved
+                    .whole(c.channel, self.messages.get(c.channel), &c.items);
+            }
+        }
+        if saved {
             self.topics.mark(Topic::Saved);
         }
         if self.scheduled.replied(id, result) {

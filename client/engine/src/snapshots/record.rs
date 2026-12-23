@@ -106,6 +106,8 @@ pub(super) struct Kept {
     pub(super) dms: Option<Vec<Dm>>,
     pub(super) channels: Vec<WorkspaceChannels>,
     pub(super) pages: Vec<(ChannelId, History)>,
+    /// The windows kept with their marks (every one known, G37).
+    pub(super) marked: Vec<ChannelId>,
     /// Kept for someone else (deleted unread).
     pub(super) others: usize,
     /// What couldn't be read, for the log (deleted).
@@ -157,7 +159,13 @@ fn take(kept: &mut Kept, part: Part, value: &[u8]) -> Result<(), String> {
         Part::Channels(w) => kept
             .channels
             .push(directory::decode_channels(w, json(value)?)?),
-        Part::Window(c) => kept.pages.push((c, message::decode(c, json(value)?)?)),
+        Part::Window(c) => {
+            let (page, marked) = message::decode(c, json(value)?)?;
+            if marked {
+                kept.marked.push(c);
+            }
+            kept.pages.push((c, page));
+        }
     }
     Ok(())
 }

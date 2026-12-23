@@ -229,6 +229,73 @@ impl Messaging {
             .collect())
     }
 
+    /// Every saved item of `principal`'s in each of `channels`, done ones
+    /// too, for the channels with at most `cap` (a channel with none: an
+    /// empty list); those with more are left out. What a resync carries of
+    /// the reader's (`ChannelDeltas.saved`). One query on the primary
+    /// key's (principal, channel) prefix; at most the person's whole list
+    /// (`SAVED_MAX`) is read.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn saved_in(
+        &self,
+        principal: Uuid,
+        channels: &[Uuid],
+        cap: usize,
+    ) -> Result<Vec<(Uuid, Vec<Saved>)>, Error> {
+        if channels.is_empty() {
+            return Ok(Vec::new());
+        }
+        let limit = i64::try_from(cap).unwrap_or(i64::MAX);
+        let rows = sqlx::query!(
+            r#"SELECT channel_id AS "channel_id!", message_id AS "message_id!",
+                      n AS "n!", remind_ms, reminded_ms, done_ms, saved_ms AS "saved_ms!"
+               FROM (
+                 SELECT s.channel_id, s.message_id,
+                        count(*) OVER (PARTITION BY s.channel_id) AS n,
+                        row_number() OVER (PARTITION BY s.channel_id) AS rn,
+                        (extract(epoch FROM s.remind_at) * 1000)::bigint AS remind_ms,
+                        (extract(epoch FROM s.reminded_at) * 1000)::bigint AS reminded_ms,
+                        (extract(epoch FROM s.done_at) * 1000)::bigint AS done_ms,
+                        (extract(epoch FROM s.created_at) * 1000)::bigint AS saved_ms
+                 FROM messaging.saved_items s
+                 WHERE s.principal_id = $1 AND s.channel_id = ANY($2)
+               ) x
+               WHERE n <= $3 OR rn = 1"#,
+            principal,
+            channels,
+            limit
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        let mut out: Vec<(Uuid, Vec<Saved>)> = Vec::with_capacity(channels.len());
+        for channel in channels {
+            if !out.iter().any(|(c, _)| c == channel) {
+                out.push((*channel, Vec::new()));
+            }
+        }
+        let mut over = Vec::new();
+        for r in rows {
+            if r.n > limit {
+                over.push(r.channel_id);
+                continue;
+            }
+            if let Some((_, items)) = out.iter_mut().find(|(c, _)| *c == r.channel_id) {
+                items.push(Saved {
+                    channel: r.channel_id,
+                    message: r.message_id,
+                    remind_at_ms: r.remind_ms,
+                    reminded_at_ms: r.reminded_ms,
+                    done_at_ms: r.done_ms,
+                    saved_at_ms: r.saved_ms,
+                });
+            }
+        }
+        out.retain(|(c, _)| !over.contains(c));
+        Ok(out)
+    }
+
     /// `principal`'s saved messages, done or open, newest first, older than
     /// `before` (`(saved_at_ms, message)`; none: from the newest), at most
     /// `limit`.

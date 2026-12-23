@@ -199,6 +199,7 @@ fn edits_keep_earlier_words_deletes_leave_a_tombstone_and_resync_finds_both() {
     let MessagingReply::Deltas(ChannelDeltas {
         channels,
         refused: hidden,
+        ..
     }) = r.ok(MessagingCommand::FetchChannelDeltas {
         cursors: vec![cursor(3, true), unseen, cursor(7, true)],
     })

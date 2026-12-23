@@ -10,9 +10,9 @@ use super::directory::{forbidden, invalid};
 use super::keeping::page_size;
 use crate::backend::messaging::limits;
 use crate::backend::{
-    ApiError, ChannelCursor, ChannelDelta, ChannelDeltas, ChannelId, ChatMessage, HeldId, HeldPage,
-    HeldQuery, HeldStatus, MessageHit, MessageKind, MessageMatches, MessagingReply, Push,
-    SearchQuery, WorkspaceId, WorkspaceStats, messages,
+    ApiError, ChannelCursor, ChannelDelta, ChannelDeltas, ChannelId, ChannelSaved, ChatMessage,
+    HeldId, HeldPage, HeldQuery, HeldStatus, MessageHit, MessageKind, MessageMatches,
+    MessagingReply, Push, SavedItem, SearchQuery, WorkspaceId, WorkspaceStats, messages,
 };
 use crate::mock::ME_ID;
 
@@ -244,6 +244,22 @@ impl MockBackend {
                 out.refused.push(cursor.channel);
                 continue;
             };
+            // Every saved item in an open channel, moved on or not (G37).
+            if cursor.open {
+                let items: Vec<SavedItem> = self
+                    .kept
+                    .saved
+                    .iter()
+                    .filter(|s| s.channel == cursor.channel)
+                    .cloned()
+                    .collect();
+                if items.len() <= limits::SAVED_IN_CHANNEL_MAX {
+                    out.saved.push(ChannelSaved {
+                        channel: cursor.channel,
+                        items,
+                    });
+                }
+            }
             if self.last_seq(cursor.channel) <= cursor.last_seq {
                 continue;
             }

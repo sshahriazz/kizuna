@@ -68,9 +68,9 @@ pub use self::layout::{
 pub use self::media::{AttachmentId, MediaFile};
 pub use self::message::*;
 pub use self::messaging::{
-    ChannelCursor, ChannelDelta, ChannelDeltas, Draft, DraftChange, DraftHead, DraftPushed,
-    DraftUpdate, HeldId, HeldMessage, HeldPage, HeldQuery, HeldStatus, LinkCard, LinkCards,
-    MessageGone, MessageHit, MessageMatches, MessageRevision, NewPost, Pin, PinChange,
+    ChannelCursor, ChannelDelta, ChannelDeltas, ChannelSaved, Draft, DraftChange, DraftHead,
+    DraftPushed, DraftUpdate, HeldId, HeldMessage, HeldPage, HeldQuery, HeldStatus, LinkCard,
+    LinkCards, MessageGone, MessageHit, MessageMatches, MessageRevision, NewPost, Pin, PinChange,
     ReactionChange, ReactionCount, Reactors, ReactorsQuery, Revisions, RevisionsQuery, SavedChange,
     SavedEntry, SavedItem, SavedPage, SavedQuery, SavedUpdate, ScheduledId, ScheduledMessage,
     ScheduledStatus, SearchQuery, SendOptions, ThreadStart, ThreadSummary, Typing, WorkspaceStats,

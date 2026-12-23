@@ -265,6 +265,7 @@ fn a_resync_asks_from_where_each_channel_is() {
             saved: Vec::new(),
         }],
         refused: Vec::new(),
+        saved: Vec::new(),
     };
     script.say(Event::Reply(resync, answer(MessagingReply::Deltas(deltas))));
     let topics = e.poll(at(3)).topics;

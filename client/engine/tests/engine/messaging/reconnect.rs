@@ -5,7 +5,7 @@
 //! run, as before deltas.
 
 use kizuna_client_core::backend::{
-    ApiError, ErrorCode, HistoryAnchor, Lifecycle, SavedItem, SavedUpdate,
+    ApiError, ChannelSaved, ErrorCode, HistoryAnchor, Lifecycle, SavedItem, SavedUpdate,
 };
 use kizuna_client_store::SavedMark;
 
@@ -71,6 +71,7 @@ fn a_reconnect_resyncs_and_brings_back_what_changed_meanwhile() {
             saved: Vec::new(),
         }],
         refused: Vec::new(),
+        saved: Vec::new(),
     };
     script.say(Event::Reply(resync, answer(MessagingReply::Deltas(deltas))));
     let topics = e.poll(at(3)).topics;
@@ -100,6 +101,7 @@ fn a_gap_too_big_for_deltas_catches_up_by_pages() {
             saved: Vec::new(),
         }],
         refused: Vec::new(),
+        saved: Vec::new(),
     };
     script.say(Event::Reply(resync, answer(MessagingReply::Deltas(deltas))));
     e.poll(at(3));
@@ -135,19 +137,13 @@ fn waking_from_sleep_resyncs() {
 }
 
 /// Saves made elsewhere while away weren't pushed here: after a catch-up
-/// every saved mark is unknown, never "not saved", until the resync's
-/// deltas (or pages) cover its message again (G37).
+/// every saved mark is unknown, never "not saved", until the resync
+/// covers its message again (G37). Without the channel's whole list (more
+/// saved there than `SAVED_IN_CHANNEL_MAX`, or an older server) only the
+/// delta's messages are.
 #[test]
 fn a_reconnect_leaves_saved_marks_unknown_until_covered() {
     let (mut e, script) = opened();
-    let item = |seq: u64| SavedItem {
-        channel: ch("general"),
-        message: id(&format!("general-{seq}")),
-        remind_at_ms: None,
-        reminded_at_ms: None,
-        done_at_ms: Some(4),
-        saved_at_ms: 3,
-    };
     for (seq, removed) in [(1, false), (2, true)] {
         script.say(Event::Pushed(Push::SavedUpdated(SavedUpdate {
             item: item(seq),
@@ -175,6 +171,7 @@ fn a_reconnect_leaves_saved_marks_unknown_until_covered() {
             saved: vec![item(1)],
         }],
         refused: Vec::new(),
+        saved: Vec::new(),
     };
     script.say(Event::Reply(resync, answer(MessagingReply::Deltas(deltas))));
     assert!(e.poll(at(4)).topics.contains(&Topic::Saved));
@@ -183,6 +180,49 @@ fn a_reconnect_leaves_saved_marks_unknown_until_covered() {
     assert_eq!(
         e.saved().mark(id("general-2")),
         SavedMark::Unknown,
-        "not covered"
+        "not covered: no whole list"
+    );
+}
+
+fn item(seq: u64) -> SavedItem {
+    SavedItem {
+        channel: ch("general"),
+        message: id(&format!("general-{seq}")),
+        remind_at_ms: None,
+        reminded_at_ms: None,
+        done_at_ms: Some(4),
+        saved_at_ms: 3,
+    }
+}
+
+/// The resync lists every saved item of each open channel: every message
+/// held of it is known again, the unmoved ones too; one pushed live
+/// afterwards isn't saved.
+#[test]
+fn a_reconnect_s_whole_list_makes_every_held_message_known() {
+    let (mut e, script) = opened();
+    let (resync, _) = reconnect(&mut e, &script, 2);
+    let deltas = ChannelDeltas {
+        saved: vec![ChannelSaved {
+            channel: ch("general"),
+            items: vec![item(2)],
+        }],
+        ..ChannelDeltas::default()
+    };
+    script.say(Event::Reply(resync, answer(MessagingReply::Deltas(deltas))));
+    assert!(e.poll(at(3)).topics.contains(&Topic::Saved));
+    assert_eq!(e.saved().mark(id("general-1")), SavedMark::NotSaved);
+    assert_eq!(e.saved().mark(id("general-2")), SavedMark::Saved(&item(2)));
+    assert_eq!(e.saved().mark(id("general-3")), SavedMark::NotSaved);
+
+    script.say(Event::Pushed(Push::MessagePosted(
+        Box::new(message("general", 4, id("mei"))),
+        None,
+    )));
+    assert!(e.poll(at(4)).topics.contains(&Topic::Saved));
+    assert_eq!(
+        e.saved().mark(id("general-4")),
+        SavedMark::NotSaved,
+        "posted live"
     );
 }

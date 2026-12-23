@@ -9,12 +9,13 @@
 
 use kizuna_client_core::backend::{
     ChannelCursor, ChannelDelta, ChannelDeltas, ChannelGone, ChannelKind, ChannelList, ChannelRef,
-    ConversationCommand, ConversationReply, DirectoryReply, Dm, DmPage, DmQuery, History,
-    HistoryAnchor, LastMessage, MessagingCommand, MessagingReply, Push, Reply, Workspace,
+    ChannelSaved, ConversationCommand, ConversationReply, DirectoryReply, Dm, DmPage, DmQuery,
+    History, HistoryAnchor, LastMessage, MessagingCommand, MessagingReply, Push, Reply, Workspace,
     WorkspaceAbout, WorkspaceChannels, WorkspaceKind, WorkspacePolicy, WorkspaceVisibility,
 };
 use kizuna_client_engine::local_store::Table;
 use kizuna_client_engine::{ConversationIntent, Effect, Intent, Outcome, SNAPSHOT_EVERY, Topic};
+use kizuna_client_store::SavedMark;
 
 use crate::kept_outbox::Disk;
 use crate::support::commands::{history, my_workspaces, profiles, subscribe, subscribe_presence};
@@ -195,14 +196,8 @@ fn offline_the_next_run_opens_on_the_last_state() {
     assert!(window.is_loaded() && window.at_latest());
     // Its saved marks with it, the done one too.
     let saved = done_saved();
-    assert_eq!(
-        e.saved().mark(id("general-2")),
-        kizuna_client_store::SavedMark::Saved(&saved)
-    );
-    assert_eq!(
-        e.saved().mark(id("general-1")),
-        kizuna_client_store::SavedMark::NotSaved
-    );
+    assert_eq!(e.saved().mark(id("general-2")), SavedMark::Saved(&saved));
+    assert_eq!(e.saved().mark(id("general-1")), SavedMark::NotSaved);
     let update = e.poll(at(1));
     for topic in [
         Topic::Workspaces,
@@ -220,6 +215,75 @@ fn offline_the_next_run_opens_on_the_last_state() {
             .any(|c| matches!(c, Command::Messaging(MessagingCommand::FetchHistory { .. }))),
         "the window is loaded: no page asked for: {asked:?}"
     );
+}
+
+/// The second run: connected, caught up (every mark unknown), the resync
+/// asked; its id.
+fn caught_up(disk: &Disk) -> (Engine, Script, CommandId) {
+    let (mut e, script) = run(Status::Connecting, 2, account(), disk);
+    e.poll(at(1));
+    script.take_sent();
+    script.say(Event::Status(connected()));
+    script.say(Event::Welcome(welcome(true)));
+    e.poll(at(2));
+    let resync = script
+        .take_sent()
+        .into_iter()
+        .find_map(|(id, c)| {
+            matches!(
+                c,
+                Command::Messaging(MessagingCommand::FetchChannelDeltas { .. })
+            )
+            .then_some(id)
+        })
+        .expect("a resync");
+    (e, script, resync)
+}
+
+/// G37: a catch-up leaves every mark unknown; the window kept then holds
+/// no marks, so the next run, offline, shows them unknown, never "not
+/// saved" (which would offer Save on a done one and reopen it).
+#[test]
+fn marks_unknown_when_kept_come_back_unknown() {
+    let disk = Disk::default();
+    first_run(&disk);
+    let (mut e, _script, _) = caught_up(&disk);
+    assert_eq!(e.saved().mark(id("general-2")), SavedMark::Unknown);
+    e.poll(at(2) + SNAPSHOT_EVERY);
+
+    let (e, _) = run(Status::Offline, 3, account(), &disk);
+    assert_eq!(seqs(&e, "general"), [1, 2, 3], "the window came back");
+    for m in ["general-1", "general-2", "general-3"] {
+        assert_eq!(e.saved().mark(id(m)), SavedMark::Unknown, "{m}");
+    }
+}
+
+/// The catch-up's resync lists every saved item of the open channel: the
+/// window's marks are known again, kept, and come back offline.
+#[test]
+fn a_resync_s_whole_list_makes_the_window_s_marks_known_and_kept() {
+    let disk = Disk::default();
+    first_run(&disk);
+    let (mut e, script, resync) = caught_up(&disk);
+    script.say(Event::Reply(
+        resync,
+        Ok(Reply::Messaging(MessagingReply::Deltas(ChannelDeltas {
+            saved: vec![ChannelSaved {
+                channel: ch("general"),
+                items: vec![done_saved()],
+            }],
+            ..ChannelDeltas::default()
+        }))),
+    ));
+    assert!(e.poll(at(3)).topics.contains(&Topic::Saved));
+    let done = done_saved();
+    assert_eq!(e.saved().mark(id("general-2")), SavedMark::Saved(&done));
+    assert_eq!(e.saved().mark(id("general-1")), SavedMark::NotSaved);
+    e.poll(at(3) + SNAPSHOT_EVERY);
+
+    let (e, _) = run(Status::Offline, 3, account(), &disk);
+    assert_eq!(e.saved().mark(id("general-2")), SavedMark::Saved(&done));
+    assert_eq!(e.saved().mark(id("general-3")), SavedMark::NotSaved);
 }
 
 #[test]
@@ -264,6 +328,7 @@ fn then_the_connection_catches_up_from_where_each_window_ends() {
                 saved: Vec::new(),
             }],
             refused: Vec::new(),
+            saved: Vec::new(),
         }))),
     ));
     // The server no longer lists Acme: it goes, and its channels.

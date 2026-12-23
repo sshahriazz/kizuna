@@ -363,6 +363,20 @@ message ChannelDeltas {
   // Channels not answered: malformed, unknown, or not the asker's to see
   // (one answer for all, so channels can't be probed).
   repeated bytes refused = 2;
+  // For each open channel asked about and answered (moved on or not), every
+  // saved item of the reader's there, done ones too (G37), so the app knows
+  // the mark of every message it holds of the channel: one listed is saved
+  // (a deleted message's item aside: a tombstone isn't saved), any other
+  // isn't. A channel with more than SAVED_IN_CHANNEL_MAX saved items is
+  // left out: its marks are only what ChannelDelta.saved says. An older
+  // server sends none.
+  repeated ChannelSaved saved = 3;
+}
+
+// Every saved item of the reader's in one channel (ChannelDeltas.saved).
+message ChannelSaved {
+  bytes channel_id = 1;
+  repeated SavedItem items = 2;
 }
 
 message ChannelDelta {

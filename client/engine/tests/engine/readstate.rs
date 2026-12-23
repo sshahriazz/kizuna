@@ -103,6 +103,7 @@ pub(super) fn loaded(states: Vec<ReadState>) -> (Engine, Script) {
     let none = ChannelDeltas {
         channels: Vec::new(),
         refused: Vec::new(),
+        saved: Vec::new(),
     };
     script.say(Event::Reply(
         heads,
@@ -130,6 +131,7 @@ fn heads_not_known_come_with_the_read_states() {
             saved: Vec::new(),
         }],
         refused: Vec::new(),
+        saved: Vec::new(),
     };
     script.say(Event::Reply(
         heads,

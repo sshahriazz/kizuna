@@ -3,9 +3,9 @@
 //! a message naming the send's idempotency key (O7).
 
 use kizuna_client_core::backend::{
-    ChannelCursor, ChannelDelta, ChannelDeltas, ChannelId, ChatMessage, ErrorCode, History,
-    HistoryAnchor, IdempotencyKey, MessageId, MessagingCommand, MessagingReply, Push, Reply,
-    WorkspaceKind,
+    ChannelCursor, ChannelDelta, ChannelDeltas, ChannelId, ChannelSaved, ChatMessage, ErrorCode,
+    History, HistoryAnchor, IdempotencyKey, MessageId, MessagingCommand, MessagingReply, Push,
+    Reply, WorkspaceKind,
 };
 use kizuna_contract_messaging as messaging;
 
@@ -238,10 +238,19 @@ fn summed(d: &ChannelDelta) -> (u64, Vec<&str>, Vec<&str>, bool) {
 fn fetch_channel_deltas(w: &mut dyn World) -> Result<(), Failure> {
     let general = general_of_a_team(w)?;
     let nobody: ChannelId = unknown();
+    // An open channel's saved items come whole, moved on or not (G37):
+    // nothing saved here yet.
+    let whole = |channel| ChannelDeltas {
+        saved: vec![ChannelSaved {
+            channel,
+            items: Vec::new(),
+        }],
+        ..ChannelDeltas::default()
+    };
     same!(
         deltas(w, vec![cursor(general, 0, true)])?,
-        ChannelDeltas::default(),
-        "a channel never written in: left out"
+        whole(general),
+        "a channel never written in: left out, its saved items whole"
     );
     let one = say(w, general, "one")?;
     for text in ["two", "three"] {
@@ -276,8 +285,13 @@ fn fetch_channel_deltas(w: &mut dyn World) -> Result<(), Failure> {
     );
     same!(
         deltas(w, vec![cursor(general, 4, true)])?,
-        ChannelDeltas::default(),
+        whole(general),
         "up to date: left out"
+    );
+    same!(
+        deltas(w, vec![cursor(general, 4, false)])?.saved,
+        Vec::<ChannelSaved>::new(),
+        "closed: no saved items"
     );
     let too_many = (1..=messaging::DELTAS_CURSORS_MAX + 1)
         .map(|n| cursor(numbered(n), 0, false))

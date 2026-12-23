@@ -7,8 +7,9 @@
 //!   workspaces in rail order (the rail), each workspace's channels and
 //!   categories (the sidebar), the channels opened, most recent first,
 //!   and each one's newest page with the originals it quotes, the
-//!   threads under it and which of its messages you saved (the channel
-//!   windows; a saved mark changing writes them again). Not the policy, read
+//!   threads under it and which of its messages you saved, while every
+//!   one's mark is known (the channel windows; a window whose marks
+//!   change is written again). Not the policy, read
 //!   states, names or presence: they wait for the server.
 //! - **Written** as they change, together, at most every
 //!   [`SNAPSHOT_EVERY`] (one batch, whole or nothing), and all at once
@@ -129,6 +130,7 @@ impl Engine {
     /// [`SNAPSHOT_EVERY`] has passed since the first change waiting.
     pub(crate) fn snapshot_changes(&mut self, topics: &[Topic], now: Moment) {
         let fresh = std::mem::take(&mut self.snapshots.fresh);
+        let marks = self.saved.take_changed_marks();
         if self.local_owner().is_none() {
             self.snapshots.dirty.clear();
             self.snapshots.due = None;
@@ -139,11 +141,12 @@ impl Engine {
             .copied()
             .filter(|t| fresh.get(t) != Some(&self.topics.revision(*t)))
             .collect();
-        // A saved mark is kept with its window (G37): each opened one is
-        // written again.
+        // A saved mark is kept with its window (G37): the opened windows
+        // whose marks changed are written again.
         if changed.contains(&Topic::Saved) {
             let windows = self.messages.opened_channels().iter().copied();
-            self.snapshots.dirty.extend(windows.map(Part::Window));
+            let touched = windows.filter(|c| marks.contains(c));
+            self.snapshots.dirty.extend(touched.map(Part::Window));
         }
         self.snapshots
             .dirty
@@ -250,7 +253,12 @@ impl Engine {
         {
             self.warn_snapshots(&format!("dropping what can't be read: {e}"));
         }
-        if self.saved.restored(pages.iter().map(|(_, page)| page)) {
+        // Marks only from windows kept with every one known (G37).
+        let marked = pages
+            .iter()
+            .filter(|(c, _)| kept.marked.contains(c))
+            .map(|(_, page)| page);
+        if self.saved.restored(marked) {
             self.restored(Topic::Saved);
         }
         let had_opened = !self.messages.opened_channels().is_empty();
