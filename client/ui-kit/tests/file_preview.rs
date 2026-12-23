@@ -4,6 +4,7 @@
 //! button and nothing previews.
 
 use std::cell::RefCell;
+use std::path::Path;
 use std::rc::Rc;
 
 use gpui::{
@@ -12,7 +13,9 @@ use gpui::{
     VisualTestContext, Window, div, point, px,
 };
 use kizuna_ui_kit::focus::window_keys;
-use kizuna_ui_kit::media::{FilePreview, PreviewLook, SaveAct, SaveLook, SaveWords, file_card};
+use kizuna_ui_kit::media::{
+    FilePreview, PreviewLook, PreviewOpened, PreviewTarget, SaveAct, SaveLook, SaveWords, file_card,
+};
 use kizuna_ui_kit::shortcuts::actions::PreviewFile;
 use kizuna_ui_kit::theme::{Mode, Preferences};
 
@@ -22,11 +25,14 @@ struct Bench {
     root: FocusHandle,
     previews: bool,
     done: Done,
+    /// Where the last preview asked for opens.
+    target: Rc<RefCell<Option<PreviewTarget>>>,
 }
 
 impl Render for Bench {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let (saves, looks) = (Rc::clone(&self.done), Rc::clone(&self.done));
+        let targets = Rc::clone(&self.target);
         let words = SaveWords {
             download: "Download report.pdf".into(),
             stop: "Stop".into(),
@@ -40,7 +46,10 @@ impl Render for Bench {
             label: "Preview report.pdf".into(),
             stop: "Stop getting a preview of report.pdf".into(),
             progress: "Getting a preview of report.pdf".into(),
-            on_preview: Rc::new(move |_, _, _| looks.borrow_mut().push("preview")),
+            on_preview: Rc::new(move |target, _, _| {
+                looks.borrow_mut().push("preview");
+                *targets.borrow_mut() = Some(target);
+            }),
         });
         window_keys(div().track_focus(&self.root))
             .size_full()
@@ -76,6 +85,7 @@ fn open(cx: &mut TestAppContext, previews: bool) -> (Done, &mut VisualTestContex
                 root,
                 previews,
                 done,
+                target: Rc::default(),
             }
         }
     });
@@ -108,6 +118,17 @@ fn repeats(cx: &mut VisualTestContext, key: &str) {
         });
         cx.run_until_parked();
     }
+}
+
+/// Opens a file where the last preview was asked for.
+fn opened(cx: &mut VisualTestContext) -> PreviewOpened {
+    let bench = cx
+        .update(|window, _| window.root::<Bench>().flatten())
+        .unwrap_or_else(|| panic!("the bench"));
+    let target = bench
+        .read_with(cx, |b, _| b.target.borrow().clone())
+        .unwrap_or_else(|| panic!("nothing was previewed"));
+    cx.cx.update(|cx| target.open(Path::new("/report.pdf"), cx))
 }
 
 fn taken(done: &Done) -> Vec<&'static str> {
@@ -175,4 +196,37 @@ fn the_action_alone_previews(cx: &mut TestAppContext) {
     assert_eq!(taken(&done), ["preview"]);
     key(cx, "tab");
     assert_eq!(taken(&done), Vec::<&str>::new(), "once");
+}
+
+/// While a key repeats on the card nothing opens; never for longer than it is held.
+#[gpui::test]
+fn a_held_key_is_over_when_let_go_or_when_the_card_or_window_is_left(cx: &mut TestAppContext) {
+    let (_, cx) = open(cx, true);
+    cx.update(|window, _| window.activate_window());
+    key(cx, "tab");
+    key(cx, "space");
+    assert_eq!(opened(cx), PreviewOpened::Shown);
+    repeats(cx, "space");
+    assert_eq!(opened(cx), PreviewOpened::KeyHeld);
+    let os = cx.update(|_, cx| cx.platform_info().os);
+    let space = Keystroke::parse_with_os("space", os).unwrap_or_else(|e| panic!("{e}"));
+    cx.simulate_event(KeyUpEvent { keystroke: space });
+    assert_eq!(opened(cx), PreviewOpened::Shown, "let go");
+
+    // Its key-up goes to the other app.
+    repeats(cx, "space");
+    cx.deactivate_window();
+    assert_eq!(opened(cx), PreviewOpened::Elsewhere);
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    assert_eq!(opened(cx), PreviewOpened::Shown, "back in front");
+
+    // Or to another part of the window.
+    repeats(cx, "space");
+    cx.update(|window, cx| window.focus_next(cx));
+    cx.run_until_parked();
+    assert_eq!(opened(cx), PreviewOpened::Elsewhere);
+    cx.update(|window, cx| window.focus_prev(cx));
+    cx.run_until_parked();
+    assert_eq!(opened(cx), PreviewOpened::Shown, "back on the card");
 }

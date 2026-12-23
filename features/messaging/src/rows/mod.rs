@@ -23,7 +23,8 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, IntoElement as _, Pixels, Point, SharedString, WeakEntity, Window,
+    AnyElement, App, Bounds, EntityId, IntoElement as _, Pixels, Point, SharedString, WeakEntity,
+    Window,
 };
 use kizuna_client_view::channel::RowKey;
 use kizuna_session::{ChannelId, LocalId, MessageId, PersonId};
@@ -117,6 +118,12 @@ impl Acts {
             in_thread,
             tips,
         }
+    }
+
+    /// The screen the rows are on.
+    #[must_use]
+    pub fn screen(&self) -> EntityId {
+        self.screen.entity_id()
     }
 
     /// Does `act` on the screen, if it is still there.

@@ -16,7 +16,9 @@
 //!
 //! **Previews** ([`PreviewStep`]): a file fetched for the system's previewer (Quick Look), into
 //! the app's cache rather than Downloads: while it comes, and why it didn't. Nothing is kept
-//! for one at rest or shown; asking for its Download forgets a preview's failure.
+//! for one at rest or shown. A Download comes first: asking for one, and its end, forget a
+//! preview's failure, and a preview that fails while the file downloads isn't kept as failed, so
+//! the card says how the Download ended.
 //!
 //! No byte passes through the store.
 
@@ -98,8 +100,11 @@ impl FileSaves {
         self.previews.get(&file).copied()
     }
 
-    /// `file`'s preview now stands at `step`: true if that is news.
+    /// `file`'s preview now stands at `step` (failed while its Download goes on: at rest): true
+    /// if that is news.
     pub fn set_preview(&mut self, file: AttachmentId, step: Option<PreviewStep>) -> bool {
+        let saving = self.saves.get(&file).is_some_and(FileSave::going);
+        let step = step.filter(|s| !(saving && matches!(s, PreviewStep::Failed(_))));
         match step {
             Some(step) => self.previews.insert(file, step) != Some(step),
             None => self.previews.remove(&file).is_some(),
@@ -112,9 +117,7 @@ impl FileSaves {
         if self.saves.get(&file).is_some_and(FileSave::going) {
             return false;
         }
-        if matches!(self.preview(file), Some(PreviewStep::Failed(_))) {
-            self.previews.remove(&file);
-        }
+        self.forget_failed_preview(file);
         self.saves.insert(
             file,
             FileSave {
@@ -126,6 +129,12 @@ impl FileSaves {
             },
         );
         true
+    }
+
+    fn forget_failed_preview(&mut self, file: AttachmentId) {
+        if matches!(self.preview(file), Some(PreviewStep::Failed(_))) {
+            self.previews.remove(&file);
+        }
     }
 
     /// The files waiting for a link.
@@ -191,6 +200,7 @@ impl FileSaves {
             }
             Err(why) => s.state = SaveState::Failed(why),
         }
+        self.forget_failed_preview(file);
         What::Changed
     }
 
@@ -266,6 +276,29 @@ mod tests {
         s.add(id("cat"), "cat.png".into(), 10);
         assert_eq!(s.preview(id("cat")), None, "Download starts over");
         assert!(!s.set_preview(id("cat"), None));
+    }
+
+    #[test]
+    fn a_preview_failing_while_the_file_downloads_never_hides_how_that_ends() {
+        let coming = Some(PreviewStep::Coming { got: 3 });
+        let failed = Some(PreviewStep::Failed(SaveFailure::Unreachable));
+        let ends = [Ok("/d/cat.png".to_owned()), Err(SaveFailure::Unwritable)];
+        for end in ends {
+            // The preview fails first, then the Download ends.
+            let mut s = FileSaves::default();
+            s.set_preview(id("cat"), coming);
+            s.add(id("cat"), "cat.png".into(), 10);
+            assert!(s.set_preview(id("cat"), failed), "no longer on its way");
+            assert_eq!(s.preview(id("cat")), None);
+            s.started(id("cat"));
+            assert_eq!(s.finished(id("cat"), end.clone()), What::Changed);
+            assert_eq!(s.preview(id("cat")), None);
+
+            // The Download ends first; a preview asked for since may fail and say so.
+            s.set_preview(id("cat"), coming);
+            assert!(s.set_preview(id("cat"), failed));
+            assert_eq!(s.preview(id("cat")), failed);
+        }
     }
 
     #[test]

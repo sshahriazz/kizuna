@@ -1,6 +1,6 @@
 //! The session's previews, against a server that counts: a file is fetched once and opens only
-//! where the person still is; asked again it stops, another replaces it, a card gone lets it
-//! go, at most two run. What is kept goes with the person's session.
+//! where the person still is, once no key is held there; asked again it stops, another replaces
+//! it, its screen left or its window closed lets it go, its card gone doesn't; at most two run. What is kept goes with the person's session.
 
 use gpui::{
     Entity, FocusHandle, InteractiveElement as _, IntoElement, ParentElement as _, Render,
@@ -20,6 +20,9 @@ use crate::{Host, start};
 const CAT: AttachmentId = AttachmentId::from_u128(11);
 const DOG: AttachmentId = AttachmentId::from_u128(12);
 const OWL: AttachmentId = AttachmentId::from_u128(13);
+
+/// The screen the cards are on.
+const SCREEN: u64 = 7;
 
 /// Two cards' Previews, by their focus; one gone is not drawn, and its focus not kept.
 struct Cards(Vec<FocusHandle>);
@@ -128,6 +131,7 @@ fn file(file: AttachmentId, name: &str) -> PreviewFile {
         name: name.into(),
         filename: name.into(),
         size_bytes: 5,
+        screen: SCREEN.into(),
     }
 }
 
@@ -179,6 +183,14 @@ impl World<'_> {
             std::thread::sleep(Duration::from_millis(5));
         }
         panic!("never settled");
+    }
+
+    /// Time for a fetch to be looked in on a few times.
+    fn looks(&mut self) {
+        for _ in 0..8 {
+            self.cx.executor().advance_clock(LOOK_EVERY);
+            self.cx.run_until_parked();
+        }
     }
 
     /// Every fetch's thread has ended, and was heard.
@@ -290,8 +302,9 @@ fn two_kept_files_asked_for_in_a_row_open_the_last(cx: &mut TestAppContext) {
     w.cache.clear();
 }
 
+/// Its card scrolled away: the fetch goes on, and the person hears that it is ready.
 #[gpui::test]
-fn a_fetch_whose_card_has_gone_stops(cx: &mut TestAppContext) {
+fn a_fetch_whose_card_has_gone_goes_on(cx: &mut TestAppContext) {
     let mut w = world("gone", true, cx);
     w.preview(file(CAT, "cat.png"), 1);
     w.until(|w| w.files.asked() == 1);
@@ -299,11 +312,47 @@ fn a_fetch_whose_card_has_gone_stops(cx: &mut TestAppContext) {
         c.0.pop();
         cx.notify();
     });
+    w.looks();
+    assert!(matches!(w.step(CAT), Some(PreviewStep::Coming { .. })));
+    w.files.release();
+    w.settle();
+    assert_eq!(w.step(CAT), None);
+    assert_eq!(w.opened(), None);
+    assert!(w.cache.hit(CAT, "cat.png", 5).is_some(), "kept");
+    assert_eq!(w.said().as_deref(), Some("cat.png is ready to preview."));
+    w.cache.clear();
+}
+
+#[gpui::test]
+fn a_fetch_whose_screen_is_left_stops(cx: &mut TestAppContext) {
+    let mut w = world("left", true, cx);
+    w.preview(file(CAT, "cat.png"), 0);
+    w.until(|w| w.files.asked() == 1);
+    let leave = |w: &mut World<'_>, screen: u64| {
+        w.session
+            .update(w.cx, |s, cx| s.previews_left(screen.into(), cx));
+    };
+    leave(&mut w, SCREEN + 1);
+    assert!(w.step(CAT).is_some(), "another screen's");
+    leave(&mut w, SCREEN);
+    assert_eq!(w.step(CAT), None);
+    w.settle();
+    w.files.release();
+    assert_eq!(w.cache.hit(CAT, "cat.png", 5), None);
+    assert_eq!(w.said(), None, "nobody to tell");
+    w.cache.clear();
+}
+
+#[gpui::test]
+fn a_fetch_whose_window_is_closed_stops(cx: &mut TestAppContext) {
+    let mut w = world("closed", true, cx);
+    w.preview(file(CAT, "cat.png"), 0);
+    w.until(|w| w.files.asked() == 1);
+    w.cx.update(|window, _| window.remove_window());
     w.settle();
     assert_eq!(w.step(CAT), None);
     w.files.release();
     assert_eq!(w.cache.hit(CAT, "cat.png", 5), None);
-    assert_eq!(w.said(), None, "nobody to tell");
     w.cache.clear();
 }
 
@@ -318,10 +367,7 @@ fn at_most_two_are_fetched_at_once(cx: &mut TestAppContext) {
     }
     w.until(|w| w.files.asked() == 2);
     w.preview(file(OWL, "owl.png"), 0);
-    for _ in 0..8 {
-        w.cx.executor().advance_clock(LOOK_EVERY);
-        w.cx.run_until_parked();
-    }
+    w.looks();
     assert_eq!(w.files.asked(), 2, "the third waits");
     w.files.release();
     w.until(|w| w.opened().is_some());

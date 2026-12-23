@@ -196,6 +196,13 @@ impl ChannelScreen {
         let typing = cx.new(|cx| TypingView::new(&session, channel, cx));
         let root = cx.focus_handle();
         let subscriptions = vec![
+            // Left, however that is: the file it was getting for a preview isn't waited for.
+            cx.on_release({
+                let id = cx.entity_id();
+                move |screen, cx| {
+                    screen.session.update(cx, |s, cx| s.previews_left(id, cx));
+                }
+            }),
             cx.subscribe(&list, |screen, _, event: &VirtualListEvent, cx| {
                 screen.on_list(*event, cx);
             }),

@@ -180,14 +180,15 @@ impl Cache {
     }
 
     /// Everything in it goes, now (the person's session ended): a file on its way, held before
-    /// this, is never put in place after.
+    /// this, is never put in place after. What can't be removed is passed over, and the rest
+    /// goes all the same.
     pub(crate) fn clear(&self) {
         let mut state = self.state();
         state.cleared += 1;
-        if let Err(e) = std::fs::remove_dir_all(&self.root)
-            && e.kind() != io::ErrorKind::NotFound
-        {
-            crate::log_warn(&format!("clearing the preview cache: {e}"));
+        let left = remove_all(&self.root);
+        if let Some(e) = left.first() {
+            let n = left.len();
+            crate::log_warn(&format!("clearing the preview cache: {n} left behind: {e}"));
         }
         drop(state);
     }
@@ -258,6 +259,34 @@ impl Drop for Hold {
             }
         }
     }
+}
+
+/// Removes `path` and everything in it (never through a link), going on past what can't be
+/// removed: why each of those couldn't.
+fn remove_all(path: &Path) -> Vec<io::Error> {
+    let is_dir = std::fs::symlink_metadata(path).is_ok_and(|m| m.is_dir());
+    if !is_dir {
+        return failed(std::fs::remove_file(path)).into_iter().collect();
+    }
+    let mut left: Vec<io::Error> = match std::fs::read_dir(path) {
+        Ok(entries) => entries
+            .flatten()
+            .flat_map(|e| remove_all(&e.path()))
+            .collect(),
+        Err(e) => vec![e],
+    };
+    // Something left in it: that was said already.
+    if left.is_empty() {
+        left.extend(failed(std::fs::remove_dir(path)));
+    }
+    left
+}
+
+/// Why something couldn't be removed; gone already is fine.
+fn failed(removed: io::Result<()>) -> Option<io::Error> {
+    removed
+        .err()
+        .filter(|e| e.kind() != io::ErrorKind::NotFound)
 }
 
 /// `dir`'s bytes and when it was last used (its newest file's time); none if it is empty.

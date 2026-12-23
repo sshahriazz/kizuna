@@ -37,6 +37,7 @@ mod bytes;
 mod cache;
 mod decode;
 mod gallery;
+mod held_key;
 mod limits;
 mod picture;
 mod preview;

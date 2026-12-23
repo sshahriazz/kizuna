@@ -3,6 +3,8 @@
 use std::sync::Arc;
 
 use super::*;
+use crate::file_previews::fetch_server;
+use crate::file_previews::kept_coming;
 use crate::save_file::tests::folder;
 
 /// The download endpoint, answering `times` requests with `status` and `body`.
@@ -195,4 +197,99 @@ fn a_folder_that_is_not_known_gets_nothing() {
         &Shared::default(),
     );
     assert_eq!(ended, Err(SaveFailure::Unwritable));
+}
+
+/// A Download that waits for a preview's copy, on a thread; its folder.
+fn waiting(
+    name: &str,
+    base: &str,
+    shared: &Arc<Shared>,
+) -> (PathBuf, std::thread::JoinHandle<Ended>) {
+    let dir = folder(name);
+    let (into, base, shared) = (dir.clone(), base.to_owned(), Arc::clone(shared));
+    let run = std::thread::spawn(move || {
+        save(
+            Some(&base),
+            "/f?token=t",
+            &into,
+            (CAT, "cat.png"),
+            5,
+            &shared,
+        )
+    });
+    (dir, run)
+}
+
+#[test]
+fn stopped_while_it_waits_for_a_preview_s_copy_it_asks_the_server_nothing() {
+    let files = fetch_server("200 OK", b"meow!", false);
+    let (kept, _, coming) = kept_coming(folder("stop-wait-kept"), CAT, ("cat.png", 5), 0);
+    let shared = Arc::new(Shared {
+        kept: Some(kept),
+        ..Shared::default()
+    });
+    let (dir, run) = waiting("stop-wait", &files.base, &shared);
+    std::thread::sleep(Duration::from_millis(60));
+    // Both are stopped at once: the preview's fetch was only for it.
+    shared.stop.store(true, Ordering::Relaxed);
+    coming.ended.store(true, Ordering::Release);
+    assert!(matches!(run.join(), Ok(Err(SaveFailure::Unreachable))));
+    assert_eq!(files.asked(), 0);
+    assert!(left_in(&dir).is_empty(), "nothing left behind");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn how_far_never_goes_back_as_it_takes_a_preview_s_copy() {
+    let files = fetch_server("200 OK", b"meow!", false);
+    let (kept, cache, coming) = kept_coming(folder("no-back-kept"), CAT, ("cat.png", 5), 4);
+    let shared = Arc::new(Shared {
+        kept: Some(kept),
+        ..Shared::default()
+    });
+    let (dir, run) = waiting("no-back", &files.base, &shared);
+    let mut told = vec![0];
+    let mut landed = false;
+    while !run.is_finished() {
+        let got = shared.got.load(Ordering::Relaxed);
+        told.push(got);
+        if got == 4 && !landed {
+            landed = true;
+            let path = cache.path(CAT, "cat.png");
+            std::fs::create_dir_all(path.parent().unwrap_or(&path)).unwrap_or_default();
+            std::fs::write(&path, b"meow!").unwrap_or_default();
+            coming.ended.store(true, Ordering::Release);
+        }
+    }
+    assert!(matches!(run.join(), Ok(Ok(_))));
+    told.push(shared.got.load(Ordering::Relaxed));
+    assert!(told.is_sorted(), "{:?}", told.iter().max());
+    assert_eq!(told.last(), Some(&5));
+    assert_eq!(files.asked(), 0, "the copy, not the server");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The copy never came whole: the server is asked, and the bar waits where it was.
+#[test]
+fn a_copy_that_never_came_is_asked_of_the_server_and_the_bar_stays() {
+    let files = fetch_server("200 OK", b"meow!", true);
+    let (kept, _, coming) = kept_coming(folder("no-copy-kept"), CAT, ("cat.png", 5), 4);
+    let shared = Arc::new(Shared {
+        kept: Some(kept),
+        ..Shared::default()
+    });
+    let (dir, run) = waiting("no-copy", &files.base, &shared);
+    while shared.got.load(Ordering::Relaxed) < 4 {
+        std::thread::yield_now();
+    }
+    coming.ended.store(true, Ordering::Release);
+    while files.asked() == 0 {
+        std::thread::yield_now();
+    }
+    std::thread::sleep(Duration::from_millis(20));
+    assert_eq!(shared.got.load(Ordering::Relaxed), 4, "one byte in");
+    files.release();
+    assert!(matches!(run.join(), Ok(Ok(_))));
+    assert_eq!(files.asked(), 1);
+    let _ = std::fs::remove_dir_all(&dir);
 }

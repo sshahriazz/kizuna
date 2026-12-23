@@ -14,7 +14,8 @@
 //!   that may help.
 //! - **Opened late, only where the person still is** ([`PreviewTarget`]): the file may take a
 //!   while to come, so the caller opens it through the target, which does nothing unless that
-//!   card's Preview still has focus in the window in front.
+//!   card's Preview still has focus in the window in front. A file that arrives while a key is
+//!   held there opens as it is let go ([`PreviewTarget::when_let_go`]).
 //! - **Absent** where the system has no previewer (`Window::can_preview_files`: Windows and
 //!   Linux) or the caller gives none: no button, and Space does nothing. Never a dead button.
 
@@ -28,6 +29,7 @@ use gpui::{
 };
 
 use super::attachment::{OnSave, SaveLook, part_id, tab_stop};
+use super::held_key;
 use crate::button::{IconButtonSize, icon_button};
 use crate::icon::Icon;
 use crate::shortcuts::actions::PreviewFile;
@@ -62,10 +64,13 @@ pub struct PreviewTarget {
 pub enum Opened {
     /// Handed to the system's previewer.
     Shown,
-    /// The person moved on (focus elsewhere, or another app in front): nothing opened, so it
-    /// never takes the keyboard from what they are doing.
+    /// A key is held on the card, and the system would drop the preview unheard: nothing
+    /// opened; open it again once the key is let go ([`PreviewTarget::when_let_go`]).
+    KeyHeld,
+    /// The person moved on (focus elsewhere, the card scrolled away, or another app in front):
+    /// nothing opened, so it never takes the keyboard from what they are doing.
     Elsewhere,
-    /// The card, or its window, is gone.
+    /// The card's window is closed.
     Gone,
 }
 
@@ -79,27 +84,31 @@ impl PreviewTarget {
         }
     }
 
-    /// Whether the card is still there to show it (it goes when its row leaves the screen, or
-    /// its window closes).
+    /// Whether the card's window is still open. (The card itself may be scrolled out of view:
+    /// it isn't drawn then, and its focus is gone.)
     #[must_use]
-    pub fn is_there(&self, cx: &App) -> bool {
-        self.focus.upgrade().is_some() && cx.windows().contains(&self.window)
+    pub fn window_is_open(&self, cx: &App) -> bool {
+        cx.windows().contains(&self.window)
+    }
+
+    /// Runs `then` once the key held on the card is let go, or the card loses focus.
+    pub fn when_let_go(&self, then: impl FnOnce(&mut App) + 'static, cx: &mut App) {
+        held_key::when_let_go(Box::new(then), cx);
     }
 
     /// Shows the file at `path` if the card's Preview still has focus in the window in front.
     /// Never call it while GPUI updates that window (from a task, not a handler).
     pub fn open(&self, path: &Path, cx: &mut App) -> Opened {
-        let Some(focus) = self.focus.upgrade() else {
-            return Opened::Gone;
-        };
         self.window
-            .update(cx, |_, window, _| {
-                if window.is_window_active() && focus.is_focused(window) {
+            .update(cx, |_, window, cx| match self.focus.upgrade() {
+                Some(focus) if window.is_window_active() && focus.is_focused(window) => {
+                    if held_key::repeats(&focus, cx) {
+                        return Opened::KeyHeld;
+                    }
                     window.preview_file(path, &PreviewFile);
                     Opened::Shown
-                } else {
-                    Opened::Elsewhere
                 }
+                _ => Opened::Elsewhere,
             })
             .unwrap_or(Opened::Gone)
     }
@@ -146,6 +155,7 @@ pub(super) fn previewable<E: InteractiveElement>(
         on(PreviewTarget::new(window, &focus), window, cx);
     });
     let focus = clicked.clone();
+    let held = clicked.clone();
     // An action doesn't say whether its key is held: it notes that it was asked for and lets
     // the key go on to the card, which knows. Not from a key at all, it runs once the
     // dispatch is done.
@@ -173,7 +183,14 @@ pub(super) fn previewable<E: InteractiveElement>(
                 }
             });
         })
+        .capture_key_up(|_, _, cx| held_key::let_go(cx))
+        .on_modifiers_changed(|_, _, cx| held_key::let_go(cx))
         .capture_key_down(move |event: &KeyDownEvent, window, cx| {
+            if !event.is_held {
+                held_key::let_go(cx);
+            } else if held.is_focused(window) {
+                held_key::repeated(&held, window, cx);
+            }
             if asked.take() {
                 cx.stop_propagation();
                 if !event.is_held {
@@ -219,9 +236,9 @@ fn again(id: &ElementId, on: &OnPreview, window: &mut Window, cx: &mut App) -> O
     })
 }
 
-/// What the detail line of `id` shows for `save` with `preview`: a preview's failure unless the
-/// file is being saved (it came after what became of a Download: asking for one forgets it),
-/// its Try again previewing again.
+/// What the detail line of `id` shows for `save` with `preview`: a preview's failure, its Try
+/// again previewing again, unless the file is being saved. The store keeps a failure only if it
+/// came after the Download ended (`FileSaves::set_preview`), so it never hides how one ended.
 pub(super) fn shown_look(
     id: &ElementId,
     save: &SaveLook,

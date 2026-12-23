@@ -43,20 +43,24 @@ impl Kept {
         }
     }
 
-    /// The whole copy, open (blocking while it comes, `got` telling how far, until `stop`);
-    /// `None` if there is none, and the server is to be asked.
+    /// The whole copy, open (blocking while it comes, `got` telling how far, never less than
+    /// before, until `stop`); `None` if there is none, and the server is to be asked (unless
+    /// stopped).
     pub(crate) fn open(&self, got: &AtomicU64, stop: &AtomicBool) -> Option<File> {
         if let Some(coming) = &self.coming {
             while !coming.ended.load(Ordering::Acquire) {
                 if stop.load(Ordering::Relaxed) {
                     return None;
                 }
-                got.store(coming.got.load(Ordering::Relaxed), Ordering::Relaxed);
+                got.fetch_max(coming.got.load(Ordering::Relaxed), Ordering::Relaxed);
                 std::thread::sleep(LOOK_EVERY);
             }
-            got.store(0, Ordering::Relaxed);
         }
         let path: PathBuf = self.cache.hit(self.file, &self.filename, self.size_bytes)?;
         File::open(path).ok()
     }
 }
+
+#[cfg(test)]
+#[path = "kept_tests.rs"]
+pub(crate) mod tests;

@@ -170,3 +170,26 @@ fn clearing_while_files_land_leaves_nothing() {
         );
     }
 }
+
+/// One file can't be removed (its folder is read-only): the others go all the same.
+#[cfg(unix)]
+#[test]
+fn clearing_goes_on_past_a_file_it_can_t_remove() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let c = cache("stuck", 1 << 20);
+    let owl = put(&c, OWL, "owl.png", b"hoot", Duration::ZERO);
+    let others: Vec<PathBuf> = [CAT, DOG]
+        .into_iter()
+        .chain((10..30).map(AttachmentId::from_u128))
+        .map(|file| put(&c, file, "x.png", b"meow!", Duration::ZERO))
+        .collect();
+    let dir = owl.parent().unwrap_or(&owl);
+    let mode = |mode| std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode));
+    mode(0o500).unwrap_or_default();
+    c.clear();
+    assert!(owl.exists(), "it couldn't go");
+    assert!(others.iter().all(|p| !p.exists()), "the rest did");
+    mode(0o700).unwrap_or_default();
+    c.clear();
+    assert!(!dir.exists(), "gone the next time");
+}

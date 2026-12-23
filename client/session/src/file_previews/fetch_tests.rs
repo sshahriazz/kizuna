@@ -79,6 +79,7 @@ fn cat(size_bytes: u64) -> PreviewFile {
         name: "cat.png".into(),
         filename: "cat.png".into(),
         size_bytes,
+        screen: 1.into(),
     }
 }
 

@@ -9,12 +9,14 @@
 //! - **Never fetched twice.** A Download of the file on its way is waited for, and a Download
 //!   asked for after (or while) a preview brings it takes the cache's copy ([`Kept`]).
 //! - **One wanted at a time** ([`Wanted`]): asking for another file replaces the one before,
-//!   whose fetch stops and which never opens. Asking again for the one on its way stops it. A
-//!   fetch whose card has gone stops too: nobody waits for it. At most [`FETCHES_MOST`] run at
-//!   once (one stopped may still be winding down, one may go on for a Download).
+//!   whose fetch stops and which never opens. Asking again for the one on its way stops it,
+//!   as leaving its channel or thread does ([`Session::previews_left`]) and closing its window.
+//!   Its card scrolled out of view doesn't: it goes on, and shows so when it is back. At most
+//!   [`FETCHES_MOST`] run at once (one stopped may still be winding down, one may go on for a
+//!   Download).
 //! - **It opens only where the person still is**: focus on that card's Preview, in the window
 //!   in front. Moved on, they hear that it is ready; it is kept, and opens at once when asked
-//!   for again.
+//!   for again. A key held there (GPUI drops a preview then): it opens as the key is let go.
 //! - **How it stands** (coming, failed) is the store's (`FileSaves::preview`), told under the
 //!   topic Downloads tell theirs: the channel redraws the one row.
 //! - **The person's alone, and not encrypted** (the previewer reads the file itself): kept
@@ -32,7 +34,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, TryRecvError};
 use std::time::{Duration, SystemTime};
 
-use gpui::Context;
+use gpui::{App, Context, EntityId};
 use kizuna_client_core::backend::AttachmentId;
 use kizuna_client_engine::{Intent, MediaIntent};
 use kizuna_client_store::{FileSave, PreviewStep, SaveFailure, SaveState};
@@ -60,6 +62,8 @@ pub struct PreviewFile {
     /// Its name in the message.
     pub filename: String,
     pub size_bytes: u64,
+    /// The screen it is shown on: left, its fetch stops ([`Session::previews_left`]).
+    pub screen: EntityId,
 }
 
 /// The file the person waits to see.
@@ -68,6 +72,8 @@ struct Wanted {
     target: PreviewTarget,
     /// Its Download is on its way: waited for, not fetched.
     on_save: bool,
+    /// Its Download ended with no file: fetched after all.
+    after_save: bool,
 }
 
 /// How a test reads a file.
@@ -147,10 +153,19 @@ impl Session {
             file: file.clone(),
             target,
             on_save,
+            after_save: false,
         });
         self.stands(file.file, Some(PreviewStep::Coming { got: 0 }), cx);
         if !on_save {
             self.fetch_preview(file, &cache, cx);
+        }
+    }
+
+    /// `screen` (a channel's, a thread's) is gone: the file waited for there isn't any more.
+    pub fn previews_left(&mut self, screen: EntityId, cx: &mut Context<Self>) {
+        let there = |w: &Wanted| w.file.screen == screen;
+        if self.previews.wanted.as_ref().is_some_and(there) {
+            self.let_go(cx);
         }
     }
 
@@ -245,7 +260,7 @@ impl Session {
         .detach();
     }
 
-    /// A look at `file`'s fetch, `got` bytes in if that is news: let go if its card has gone.
+    /// A look at `file`'s fetch, `got` bytes in if that is news: let go if its window has closed.
     fn look_in(&mut self, file: AttachmentId, got: Option<u64>, cx: &mut Context<Self>) {
         let Some(wanted) = self
             .previews
@@ -255,7 +270,7 @@ impl Session {
         else {
             return;
         };
-        if !wanted.target.is_there(cx) {
+        if !wanted.target.window_is_open(cx) {
             self.let_go(cx);
         } else if let Some(got) = got {
             self.stands(file, Some(PreviewStep::Coming { got }), cx);
@@ -284,7 +299,12 @@ impl Session {
                 self.open(wanted.file, wanted.target, path, cx);
             }
             Err(why) => {
-                self.stands(file, Some(PreviewStep::Failed(why)), cx);
+                // Asked for before its Download failed: the card keeps saying that, and its Try
+                // again downloads.
+                let save = self.engine.file_saves().get(file).map(|s| &s.state);
+                let saves_say = wanted.after_save && matches!(save, Some(SaveState::Failed(_)));
+                let step = (!saves_say).then_some(PreviewStep::Failed(why));
+                self.stands(file, step, cx);
                 let said =
                     words::preview_failed_spoken(&wanted.file.name, words::preview_failed(why));
                 self.announce(said, true, cx);
@@ -321,6 +341,7 @@ impl Session {
             self.open(wanted.file, wanted.target, path, cx);
         } else {
             wanted.on_save = false;
+            wanted.after_save = true;
             let file = wanted.file.clone();
             self.previews.wanted = Some(wanted);
             self.fetch_preview(file, &cache, cx);
@@ -343,10 +364,24 @@ impl Session {
             if now.ok() != Some(turn) {
                 return;
             }
-            if cx.update(|cx| target.open(&path, cx)) == PreviewOpened::Elsewhere {
-                let _ = this.update(cx, |s, cx| {
-                    s.announce(words::preview_ready(&file.name), false, cx);
-                });
+            match cx.update(|cx| target.open(&path, cx)) {
+                PreviewOpened::Shown | PreviewOpened::Gone => {}
+                PreviewOpened::Elsewhere => {
+                    let _ = this.update(cx, |s, cx| {
+                        s.announce(words::preview_ready(&file.name), false, cx);
+                    });
+                }
+                PreviewOpened::KeyHeld => {
+                    let again = target.clone();
+                    let open = move |cx: &mut App| {
+                        let _ = this.update(cx, |s, cx| {
+                            if s.previews.turn == turn {
+                                s.open(file, again, path, cx);
+                            }
+                        });
+                    };
+                    cx.update(|cx| target.when_let_go(open, cx));
+                }
             }
         })
         .detach();
@@ -435,6 +470,11 @@ fn spawn_fetch(
 fn whole(path: &Path, size_bytes: u64) -> bool {
     std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() == size_bytes)
 }
+
+#[cfg(test)]
+pub(crate) use fetch::tests::serve as fetch_server;
+#[cfg(test)]
+pub(crate) use kept::tests::coming as kept_coming;
 
 #[cfg(test)]
 mod tests;

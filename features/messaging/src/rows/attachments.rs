@@ -25,7 +25,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-use gpui::{AnyElement, App, ElementId, IntoElement as _, SharedString, Window};
+use gpui::{AnyElement, App, ElementId, EntityId, IntoElement as _, SharedString, Window};
 use kizuna_client_view::channel::attachments::words;
 use kizuna_client_view::channel::{
     AttachmentPicture, AttachmentView, PictureFrom, PreviewView, SaveView,
@@ -43,45 +43,52 @@ use super::cache::PreparedMessage;
 /// The attachments of message `m` (none: nothing drawn).
 pub fn draw(
     m: &PreparedMessage,
-    _acts: &Acts,
+    acts: &Acts,
     _window: &mut Window,
     cx: &mut App,
 ) -> Option<AnyElement> {
     block(
         ElementId::Name("attachments".into()),
         &m.row.attachments,
+        acts.screen(),
         cx,
     )
 }
 
-/// The kit's attachments block for `files`, element `id` (none: nothing drawn).
-pub fn block(id: ElementId, files: &[AttachmentView], cx: &App) -> Option<AnyElement> {
+/// The kit's attachments block for `files` on `screen`, element `id` (none: nothing drawn).
+pub fn block(
+    id: ElementId,
+    files: &[AttachmentView],
+    screen: EntityId,
+    cx: &App,
+) -> Option<AnyElement> {
     if files.is_empty() {
         return None;
     }
     let images: Vec<GridImage> = files
         .iter()
         .filter(|a| a.in_grid())
-        .filter_map(|a| grid_image(a, cx))
+        .filter_map(|a| grid_image(a, screen, cx))
         .collect();
     let cards: Vec<FileCard> = files
         .iter()
         .filter(|a| !a.in_grid())
         .enumerate()
-        .map(|(i, a)| card(i, a, cx))
+        .map(|(i, a)| card(i, a, screen, cx))
         .collect();
     Some(attachments(id, images, cards).into_any_element())
 }
 
 /// `a`'s Preview; none without a server to fetch from, or somewhere to keep it (the kit draws
 /// none either where the system has no previewer).
-fn preview(a: &AttachmentView, cx: &App) -> Option<FilePreview> {
+fn preview(a: &AttachmentView, screen: EntityId, cx: &App) -> Option<FilePreview> {
     kizuna_session::session(cx).filter(|s| s.read(cx).can_preview())?;
     let file = PreviewFile {
         file: a.file,
         name: a.name.clone(),
         filename: a.filename.clone(),
         size_bytes: a.size_bytes,
+        screen,
     };
     Some(FilePreview {
         look: match a.preview {
@@ -254,7 +261,7 @@ fn on_retry(picture: &AttachmentPicture) -> Option<OnPress> {
 }
 
 /// `a` as an image in the grid.
-fn grid_image(a: &AttachmentView, cx: &App) -> Option<GridImage> {
+fn grid_image(a: &AttachmentView, screen: EntityId, cx: &App) -> Option<GridImage> {
     let picture = a.picture.as_ref()?;
     Some(GridImage {
         source: source(picture, cx),
@@ -268,16 +275,16 @@ fn grid_image(a: &AttachmentView, cx: &App) -> Option<GridImage> {
         words: save_words(a),
         on_save: on_save(a),
         on_retry: on_retry(picture),
-        preview: preview(a, cx),
+        preview: preview(a, screen, cx),
     })
 }
 
 /// `a` as a file card, the `i`th.
-fn card(i: usize, a: &AttachmentView, cx: &App) -> FileCard {
+fn card(i: usize, a: &AttachmentView, screen: EntityId, cx: &App) -> FileCard {
     let id = ElementId::NamedInteger("file".into(), i as u64);
     let mut card = file_card(id, a.name.clone(), a.details.clone())
         .save(look(&a.save), save_words(a), on_save(a))
-        .preview(preview(a, cx))
+        .preview(preview(a, screen, cx))
         .a11y_label(a.a11y_label.clone());
     if let Some(picture) = &a.picture {
         card = card.poster(

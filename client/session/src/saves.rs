@@ -200,6 +200,7 @@ fn save(
     let mut writer = Counted {
         inner: BufWriter::new(temp.file),
         shared,
+        written: 0,
         failed: false,
     };
     let kept = shared
@@ -208,6 +209,8 @@ fn save(
         .and_then(|k| k.open(&shared.got, &shared.stop));
     let read = match kept {
         Some(copy) => copy_in(copy, &mut writer, &shared.stop).map_err(|_| None),
+        // Stopped as it waited for the copy: the server isn't asked.
+        None if shared.stop.load(Ordering::Relaxed) => Err(None),
         None => kizuna_client_host_native::media::download(
             base,
             path,
@@ -267,10 +270,12 @@ fn failure(code: Option<MediaErrorCode>, write_failed: bool) -> SaveFailure {
     }
 }
 
-/// A writer that counts what it wrote into `shared`.
+/// A writer that counts what it wrote into `shared`: never less than was told before (a
+/// preview's copy came first), so the bar never goes back.
 struct Counted<'a> {
     inner: BufWriter<File>,
     shared: &'a Shared,
+    written: u64,
     /// A write failed (the disk full).
     failed: bool,
 }
@@ -278,9 +283,8 @@ struct Counted<'a> {
 impl Write for Counted<'_> {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         let n = self.inner.write(buf).inspect_err(|_| self.failed = true)?;
-        self.shared
-            .got
-            .fetch_add(u64::try_from(n).unwrap_or(u64::MAX), Ordering::Relaxed);
+        self.written += u64::try_from(n).unwrap_or(u64::MAX);
+        self.shared.got.fetch_max(self.written, Ordering::Relaxed);
         Ok(n)
     }
 

@@ -52,6 +52,10 @@ impl FileReader {
         out: &mut impl Write,
         stop: &AtomicBool,
     ) -> Result<u64, ReadFailure> {
+        // Its link may come just as it is stopped: the server isn't asked.
+        if stop.load(Ordering::Relaxed) {
+            return Err(ReadFailure::Unreachable);
+        }
         kizuna_client_host_native::media::download(&self.base, path, out, self.max, stop).map_err(
             |f| match f.code {
                 Some(MediaErrorCode::NotFound) => ReadFailure::TurnedAway,
