@@ -104,6 +104,7 @@ impl CreateView {
                 |view: &mut Self, _, event: &TextEditorEvent, cx| match event {
                     TextEditorEvent::Changed => {
                         view.problem = None;
+                        view.show_error(cx);
                         cx.notify();
                     }
                     TextEditorEvent::Submit => cx.emit(Submitted),
@@ -168,8 +169,28 @@ impl CreateView {
         )
     }
 
+    /// What is wrong, under the open tab's name (its editor holds a text field's error).
+    fn show_error(&self, cx: &mut Context<Self>) {
+        let (name, error) = if self.tab == 1 {
+            (&self.category_name, self.problem.clone())
+        } else {
+            let typed_any = !typed(&self.name, cx).trim().is_empty();
+            let checked = || (self.tried || typed_any).then(|| self.check(cx).error)?;
+            let error = self.problem.clone();
+            (&self.name, error.or_else(|| checked().map(Into::into)))
+        };
+        let editor = name.read(cx).editor().clone();
+        editor.update(cx, |e, cx| e.set_error(error, cx));
+    }
+
     /// Create: what to make, or `None` with the problem shown.
     pub(crate) fn submit(&mut self, cx: &mut Context<Self>) -> Option<Made> {
+        let made = self.checked(cx);
+        self.show_error(cx);
+        made
+    }
+
+    fn checked(&mut self, cx: &mut Context<Self>) -> Option<Made> {
         self.tried = true;
         self.problem = None;
         self.about_people = false;
@@ -238,16 +259,12 @@ impl CreateView {
             return;
         }
         self.problem = Some(why);
+        self.show_error(cx);
         cx.notify();
     }
 
     fn channel_panel(&self, cx: &mut Context<Self>) -> AnyElement {
         let check = self.check(cx);
-        let typed_any = !typed(&self.name, cx).trim().is_empty();
-        let error = self
-            .problem
-            .clone()
-            .or_else(|| (self.tried || typed_any).then(|| check.error.clone().map(Into::into))?);
         let rule_list = check
             .rules
             .iter()
@@ -301,11 +318,7 @@ impl CreateView {
             .flex()
             .flex_col()
             .gap(s.s4)
-            .child(
-                FormField::text("create-name", &self.name)
-                    .hint(NAME_HINT)
-                    .error(error),
-            )
+            .child(FormField::text("create-name", &self.name).hint(NAME_HINT))
             .child(rule_list)
             .child(FormField::text("create-topic", &self.topic).hint(TOPIC_HINT))
             .child({
@@ -348,10 +361,8 @@ impl CreateView {
             let why = why.unwrap_or(NO_CATEGORIES);
             return callout("create-category-not-allowed", Tone::Info, why).into_any_element();
         }
-        let error = self.problem.clone();
         FormField::text("create-category-name", &self.category_name)
             .hint(CATEGORY_HINT)
-            .error(error)
             .into_any_element()
     }
 }
@@ -370,6 +381,7 @@ impl Render for CreateView {
                     v.tab = i;
                     v.problem = None;
                     v.tried = false;
+                    v.show_error(cx);
                     cx.notify();
                 })
                 .ok();

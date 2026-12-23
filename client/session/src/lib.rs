@@ -32,9 +32,8 @@
 //! server is configured, the real connection ([`init_live`], `live`, slice
 //! 2.3), restoring the session kept in the keychain before it connects.
 //!
-//! **The OS** (`os`, plan step C5.2): [`Session::follow_os`], called once
-//! by the app at launch, hands the engine the computer's sleep and wake
-//! and network changes ([`Lifecycle`]).
+//! **The OS** (`os`): [`Session::follow_os`], called once at launch, hands
+//! the engine the computer's sleep, wake and network changes ([`Lifecycle`]).
 //!
 //! **What this device keeps** (`local`, O4 and O5): the signed-in
 //! person's local database ([`LocalStores`]), opened as the session

@@ -97,8 +97,7 @@ impl RenderOnce for InlineError {
             .flex_wrap()
             .items_center()
             .gap(theme.space.s3)
-            // A long one wraps, whatever its row holds.
-            .child(live(line, Politeness::Assertive).max_w_full())
+            .child(live(line, Politeness::Assertive))
             .children(retry)
     }
 }

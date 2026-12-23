@@ -310,6 +310,15 @@ impl Dialog {
         }
     }
 
+    /// Whether action `id`'s button has focus.
+    #[must_use]
+    pub fn action_focused(&self, id: &str, window: &Window) -> bool {
+        let named = |a: &DialogAction| a.id.as_ref() == id;
+        self.actions
+            .iter()
+            .any(|(a, focus)| named(a) && focus.is_focused(window))
+    }
+
     /// Whether an action is on its way.
     #[must_use]
     pub const fn is_busy(&self) -> bool {

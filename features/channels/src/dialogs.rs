@@ -31,6 +31,9 @@ use crate::ChannelsEvent;
 use crate::add_people::Adding;
 use crate::create::{CreateView, Made, Submitted};
 
+/// Create a channel's button.
+const CREATE_ID: &str = "create-channel-create";
+
 /// What the command on its way was for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Asked {
@@ -137,7 +140,7 @@ impl ChannelDialogs {
                     .actions(
                         [
                             dialog_action("create-channel-cancel", CANCEL),
-                            dialog_action("create-channel-create", CREATE)
+                            dialog_action(CREATE_ID, CREATE)
                                 .variant(ButtonStyle::Primary)
                                 .on_press(move |_, cx| {
                                     this.update(cx, |d, cx| d.submit_create(workspace, cx))
@@ -163,7 +166,7 @@ impl ChannelDialogs {
             return Outcome::Stay;
         };
         let Some(made) = view.update(cx, |v, cx| v.submit(cx)) else {
-            self.focus_problem(cx);
+            self.focus_problem(false, cx);
             return Outcome::Stay;
         };
         let intent = match made {
@@ -189,14 +192,20 @@ impl ChannelDialogs {
     }
 
     /// Focus to what Create a channel says is wrong: a form longer than its dialog scrolls it
-    /// into sight.
-    fn focus_problem(&self, cx: &mut Context<Self>) {
+    /// into sight. A `late` one (the server's) moves focus only from Create: the person may be
+    /// typing elsewhere by then.
+    fn focus_problem(&self, late: bool, cx: &mut Context<Self>) {
         let (Some(view), Some(window)) = (self.create.clone(), self.window) else {
             return;
         };
+        let dialog = self.slot.view().cloned();
         // Its window may be drawing or running the press that asked.
         cx.defer(move |cx| {
             let _ = window.update(cx, |_, window, cx| {
+                let on_create = |d: &Entity<Dialog>| d.read(cx).action_focused(CREATE_ID, window);
+                if late && !dialog.as_ref().is_some_and(on_create) {
+                    return;
+                }
                 let at = view.read(cx).problem_focus(cx);
                 window.focus(&at, cx);
             });
@@ -217,6 +226,9 @@ impl ChannelDialogs {
             }
             Answer::Refused(refusal) => {
                 self.say(asked, refusal.message().to_owned().into(), cx);
+                if matches!(asked, Asked::Create(_)) {
+                    self.focus_problem(false, cx);
+                }
                 Outcome::Stay
             }
             _ => Outcome::Stay,
@@ -265,6 +277,9 @@ impl ChannelDialogs {
             }
             Err(error) => {
                 self.say(asked, error.message().to_owned().into(), cx);
+                if matches!(asked, Asked::Create(_)) {
+                    self.focus_problem(true, cx);
+                }
                 dialog.update(cx, |d, cx| d.finish(false, cx));
             }
         }
@@ -276,7 +291,6 @@ impl ChannelDialogs {
             Asked::Create(_) => {
                 if let Some(view) = &self.create {
                     view.update(cx, |v, cx| v.set_problem(why, cx));
-                    self.focus_problem(cx);
                 }
             }
             Asked::Field => {

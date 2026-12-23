@@ -186,7 +186,9 @@ fn live(
     let ring = press::ring_shown(Some(focus), window, cx);
     let circle = press::part(choice_box(&option.id, true, &theme), &looks, ring, &theme)
         .child(dot(&option, window, cx));
+    let selector = option.label.clone();
     let row = label_row(&option.id, &theme)
+        .debug_selector(move || format!("radio:{selector}"))
         .role(Role::RadioButton)
         .aria_label(option.label.clone())
         .aria_position_in_set(option.index + 1)

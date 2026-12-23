@@ -11,6 +11,8 @@ use gpui::{
     prelude::FluentBuilder as _,
 };
 
+use super::in_sight::moved;
+
 /// Scrolls a [`ScrollHandle`]'s scroller to the row the keyboard is on. Keep it in the view that
 /// draws the rows; [`IntoView::moved_to`] as the keyboard moves, and draw the current row through
 /// [`IntoView::row`]. The wheel is never fought: only a move scrolls.
@@ -90,6 +92,7 @@ impl IntoView {
                     let mut offset = this.scroll.offset();
                     offset.y += by;
                     this.scroll.set_offset(offset);
+                    moved(cx);
                     // Placed already this frame: it shows moved in the next.
                     window.defer(cx, |window, _| window.refresh());
                 }
