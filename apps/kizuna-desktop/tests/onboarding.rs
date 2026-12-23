@@ -90,7 +90,15 @@ fn a_new_account_chooses_its_username_then_gets_started(cx: &mut TestAppContext)
         "{}",
         snapshot(cx).root.outline()
     );
-    baseline::check("onboarding-first-run", &outline(cx));
+    // "You're @ada." is still heard here (the window's live region); the page itself is the
+    // first run's, as it opens at launch.
+    let page = outline(cx);
+    assert!(page.contains("Status \"You're @ada.\""), "{page}");
+    let without: Vec<&str> = page
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("Status "))
+        .collect();
+    baseline::check("onboarding-first-run", &without.join("\n"));
 
     tab_to("TextInput", "Workspace name", cx);
     cx.simulate_input("Tea Circle");
