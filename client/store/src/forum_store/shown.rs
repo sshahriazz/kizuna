@@ -21,6 +21,9 @@ pub(super) struct Shown {
     pub tags: Vec<ForumTag>,
     /// The server has said what its tags are (none is an answer too).
     pub tags_known: bool,
+    /// They are the server's now: a page said so, and no change since can
+    /// have been missed.
+    pub tags_current: bool,
     /// Where the next page starts; `None`: no more.
     pub next: Option<ForumCursor>,
     pub loaded: bool,
@@ -46,6 +49,7 @@ impl Shown {
             posts: Vec::new(),
             tags: Vec::new(),
             tags_known: false,
+            tags_current: false,
             next: None,
             loaded: false,
             fetching: None,
@@ -104,6 +108,7 @@ impl Shown {
         self.loaded = true;
         self.error = None;
         self.set_tags(&page.tags);
+        self.tags_current = true;
     }
 
     /// The forum's tags are `now`: one gone comes off its posts.

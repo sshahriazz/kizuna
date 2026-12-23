@@ -16,7 +16,7 @@ use super::*;
 use crate::clock::at_now;
 
 /// The `Hello` that opens `ws`.
-async fn hello(ws: &mut Server) -> Hello {
+pub(super) async fn hello(ws: &mut Server) -> Hello {
     let Body::Hello(hello) = read(ws).await else {
         panic!("hello first")
     };
@@ -25,7 +25,7 @@ async fn hello(ws: &mut Server) -> Hello {
 
 /// Ada's session welcomed, started as `start` says, with resume token
 /// `token` (32 bytes of it).
-fn signed_in(token: u8, start: SessionStart) -> Body {
+pub(super) fn signed_in(token: u8, start: SessionStart) -> Body {
     let mut body = welcome(25_000);
     if let Body::Welcome(w) = &mut body {
         w.principal_id = ADA.to_vec();

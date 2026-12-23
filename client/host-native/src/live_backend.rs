@@ -56,6 +56,7 @@ use kizuna_client_core::backend::{
     SignedOutReason, Status,
 };
 use kizuna_client_core::time::Moment;
+use kizuna_client_engine::retry::waits_for_a_connection;
 use kizuna_client_protocol::connection::idempotency_key;
 
 mod driver;
@@ -111,7 +112,8 @@ pub struct LiveBackend {
     /// Commands sent under an earlier run's key (O4; at most a kept
     /// outbox's worth a run).
     kept_keys: BTreeMap<CommandId, IdempotencyKey>,
-    /// Answers made here (the thread is gone).
+    /// Answers made here (the thread is gone, or the command came too
+    /// late).
     local: Vec<Event>,
     /// The session last set ([`Backend::set_session`]), until the server
     /// ends it: a `SignedOut` about another is stale.
@@ -203,7 +205,10 @@ impl Backend for LiveBackend {
     fn send(&mut self, command: Command, _now: Moment) -> CommandId {
         let id = self.next_id;
         self.next_id += 1;
-        if self.to_conn.send(ToConn::Send(id, command)).is_err() {
+        // The app decided on a connection that has changed since (it may
+        // be a new one by now), and this command can't wait for the next.
+        let outdated = !waits_for_a_connection(&command) && self.handover.holds_a_change();
+        if outdated || self.to_conn.send(ToConn::Send(id, command)).is_err() {
             self.local
                 .push(Event::Reply(id, Err(Refusal::NotConnected.into())));
         }
@@ -434,3 +439,7 @@ mod resume_tests;
 #[cfg(test)]
 #[path = "live_backend_panic_tests.rs"]
 mod panic_tests;
+
+#[cfg(test)]
+#[path = "live_backend_tags_tests.rs"]
+mod tags_tests;

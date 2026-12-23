@@ -4135,6 +4135,7 @@ dependencies = [
  "kizuna-client-core",
  "kizuna-client-engine",
  "kizuna-client-protocol",
+ "kizuna-contract-conversation",
  "kizuna-contract-directory",
  "kizuna-contract-envelope",
  "kizuna-contract-health",

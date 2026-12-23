@@ -240,3 +240,15 @@ fn only_commands_safe_to_repeat_go_again_after_a_drop() {
     );
     assert!(!sent_again_after_a_drop(&mute));
 }
+
+/// A forum's whole list of tags is made from what they were: it neither
+/// waits for a connection nor goes again on the next.
+#[test]
+fn a_forums_tags_never_wait_for_a_connection() {
+    use crate::requests;
+    let forum = kizuna_client_core::backend::Id::from_u128(2);
+    let set = requests::set_forum_tags(forum, Vec::new());
+    assert!(!waits_for_a_connection(&set));
+    assert!(!sent_again_after_a_drop(&set));
+    assert!(waits_for_a_connection(&requests::my_workspaces()));
+}

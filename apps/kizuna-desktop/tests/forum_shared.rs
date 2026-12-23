@@ -14,14 +14,14 @@ use forum_world::{
 use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
 use kizuna_client_core::backend::{
     ApiError, BackendError, ErrorCode, ForumPostChange, ForumPostUpdated, ForumTag, ForumTagId,
-    ForumTags, TagDraft,
+    ForumTags, PersonId, Refusal, ServerInfo, SessionStart, Status, TagDraft,
 };
 use kizuna_client_view::forum::words;
 use kizuna_desktop::shell::Shell;
 use kizuna_session::{Command, ConversationCommand, Event, Push, Session};
 use support::admin::press;
 use support::steps::down_to;
-use support::world::{id, shell, shell_window};
+use support::world::{connected, id, shell, shell_window};
 use support::{TestServer, activate, poke, snapshot, wait};
 
 fn set_tags(c: &Command) -> bool {
@@ -206,6 +206,71 @@ fn a_changed_list_is_merged_with_another_managers(cx: &mut TestAppContext) {
         !changed(cx),
         "this person's own change isn't someone else's"
     );
+}
+
+/// Saved offline, or just back, nothing goes and nothing typed is lost: the dialog says why.
+/// Once the forum's page is in, Save keeps the tag someone added meanwhile.
+#[gpui::test]
+fn tags_saved_around_a_drop_wait_in_the_dialog(cx: &mut TestAppContext) {
+    let (shell, server, session, cx) = ideas_window(cx);
+    permissions(true, &server, &session, cx);
+    to_main(&shell, cx);
+    press("Manage tags", cx);
+    press("Actions for Bug", cx);
+    down_to("Remove tag", cx);
+    activate(cx, "enter");
+    faded(cx);
+    let save = |why: &str, cx: &mut VisualTestContext| {
+        press("Save", cx);
+        faded(cx);
+        let tree = snapshot(cx);
+        assert!(tree.problems().is_empty(), "{:?}", tree.problems());
+        assert!(labelled(&tree, |l| l == why), "it says why: {why}");
+        assert!(is_open(&shell, cx), "it stays open");
+        assert!(!labelled(&tree, |l| l == "Actions for Bug"), "as it was");
+    };
+    server.say(Event::Status(Status::Offline));
+    poke(&session, cx);
+    save(words::TAGS_OFFLINE, cx);
+
+    // Back, in a new session: its page is on its way, and fails.
+    server.say(Event::Welcome(ServerInfo {
+        server_version: "test".into(),
+        protocol: 1,
+        min_client_version: "0.0.0".into(),
+        heartbeat_interval: std::time::Duration::from_secs(30),
+        session_id: "test-session".into(),
+        principal_id: Some(PersonId::parse(support::arrival::ADA).unwrap()),
+        start: SessionStart::New,
+        presence_kept: false,
+    }));
+    server.say(Event::Status(connected(12)));
+    poke(&session, cx);
+    save(words::TAGS_UNSURE, cx);
+    let no: BackendError = ApiError::new(ErrorCode::Forbidden, "No.").into();
+    let failed = fetch(&server).unwrap();
+    server.say(Event::Reply(failed, Err(no)));
+    poke(&session, cx);
+    save(words::TAGS_UNSURE, cx);
+    assert_ne!(fetch(&server), Some(failed), "Save asks for it again");
+    assert_eq!(sent_tags(&server), None, "the old list never went");
+
+    let mut fresh = page();
+    fresh.tags.push(tag("Extra"));
+    answer(&server, &session, fresh, cx);
+    press("Save", cx);
+    let sent = sent_tags(&server).expect("it went");
+    let ids: Vec<Option<ForumTagId>> = sent.iter().map(|t| t.id).collect();
+    assert!(ids.contains(&Some(tag_id("Extra"))), "theirs stays");
+    assert!(!ids.contains(&Some(tag_id("Bug"))), "Bug goes");
+
+    // The connection drops before the answer: it can't say whether it was done.
+    let asked = server.sent(set_tags).unwrap();
+    server.say(Event::Reply(asked, Err(Refusal::NotConnected.into())));
+    poke(&session, cx);
+    faded(cx);
+    assert!(is_open(&shell, cx));
+    assert!(labelled(&snapshot(cx), |l| l == words::TAGS_DROPPED));
 }
 
 #[gpui::test]

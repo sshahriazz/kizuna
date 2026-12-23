@@ -195,7 +195,7 @@ fn not_found(id: CommandId) -> Body {
 }
 
 /// Reads the client's commands up to the next of type `kind`; its id.
-async fn asked_for(ws: &mut Server, kind: &str) -> CommandId {
+pub(super) async fn asked_for(ws: &mut Server, kind: &str) -> CommandId {
     loop {
         let command = read_command(ws).await;
         if command.r#type == kind {
@@ -206,7 +206,7 @@ async fn asked_for(ws: &mut Server, kind: &str) -> CommandId {
 
 /// The types of the commands the client sends until it is quiet for
 /// `quiet`.
-async fn sent_until_quiet(ws: &mut Server, quiet: Duration) -> Vec<String> {
+pub(super) async fn sent_until_quiet(ws: &mut Server, quiet: Duration) -> Vec<String> {
     let mut kinds = Vec::new();
     while let Ok(command) = tokio::time::timeout(quiet, read_command(ws)).await {
         kinds.push(command.r#type);
@@ -216,7 +216,11 @@ async fn sent_until_quiet(ws: &mut Server, quiet: Duration) -> Vec<String> {
 
 /// Polls the engine as the app does, at each nudge, until `done`; the
 /// notices seen.
-async fn pump(engine: &mut Engine, news: &Notify, done: impl Fn(&Engine) -> bool) -> Vec<Notice> {
+pub(super) async fn pump(
+    engine: &mut Engine,
+    news: &Notify,
+    done: impl Fn(&Engine) -> bool,
+) -> Vec<Notice> {
     let mut notices = Vec::new();
     tokio::time::timeout(Duration::from_secs(10), async {
         loop {
@@ -241,15 +245,8 @@ fn names_of(server: &[directory::Workspace]) -> Vec<String> {
     server.iter().map(|w| w.name.clone()).collect()
 }
 
-/// The done-when of C11 (plan step C3.4) end to end: the engine falls
-/// behind a burst, pushes are left out, the answer it waits for still
-/// arrives, and the one resync brings its store to the server's state.
-#[tokio::test]
-async fn after_the_resync_the_engines_store_is_the_servers() {
-    let (base, mut conns) = gateway().await;
-    let backend = LiveBackend::start_with(&base, "1.2.3", Some("kzs_ada".to_owned())).unwrap();
-    let handover = backend.handover.clone();
-    let news = backend.news().unwrap();
+/// The engine on `backend`, signed in as Ada (`kzs_ada`).
+pub(super) fn adas_engine(backend: LiveBackend) -> Engine {
     let account = StoredSession {
         token: "kzs_ada".to_owned(),
         session_id: "s".to_owned(),
@@ -262,7 +259,19 @@ async fn after_the_resync_the_engines_store_is_the_servers() {
         },
     };
     let account = Some(account);
-    let mut engine = Engine::new(Box::new(backend), Mode::Live { account });
+    Engine::new(Box::new(backend), Mode::Live { account })
+}
+
+/// The done-when of C11 (plan step C3.4) end to end: the engine falls
+/// behind a burst, pushes are left out, the answer it waits for still
+/// arrives, and the one resync brings its store to the server's state.
+#[tokio::test]
+async fn after_the_resync_the_engines_store_is_the_servers() {
+    let (base, mut conns) = gateway().await;
+    let backend = LiveBackend::start_with(&base, "1.2.3", Some("kzs_ada".to_owned())).unwrap();
+    let handover = backend.handover.clone();
+    let news = backend.news().unwrap();
+    let mut engine = adas_engine(backend);
     let mut ws = accept(&mut conns).await;
     assert!(matches!(read(&mut ws).await, Body::Hello(_)));
     let mut signed_in = welcome(25_000);

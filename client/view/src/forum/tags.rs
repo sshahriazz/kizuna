@@ -9,8 +9,12 @@
 
 use kizuna_client_core::backend::conversation::check_tags;
 use kizuna_client_core::backend::conversation::limits::FORUM_TAGS_MAX;
-use kizuna_client_core::backend::{ChannelId, ForumTagId, TagDraft};
+use kizuna_client_core::backend::{
+    BackendError, ChannelId, ForumQuery, ForumTagId, Refusal, TagDraft,
+};
 use kizuna_client_engine::Engine;
+
+use super::words;
 
 /// `forum`'s tags now, as a draft to change; `None` while the server hasn't
 /// said what they are (there is nothing to change yet: a list sent then
@@ -55,17 +59,21 @@ pub fn others_changed(engine: &Engine, forum: ChannelId, opened: &[TagDraft]) ->
 /// now. `None` when this person changed nothing, or the list already says
 /// so.
 ///
+/// # Errors
+/// What the list is now isn't known for sure (offline, or just back:
+/// [`Engine::can_set_forum_tags`]): why nothing can go yet. A list made
+/// from the old one would delete what someone added meanwhile.
+///
 /// - A tag they removed goes; one someone else added stays, at the end if
 ///   they moved any, else where it is; one someone else deleted stays gone.
 /// - A name or an emoji they changed is theirs, else as it is now.
 /// - A new one named as one added meanwhile is that one.
-#[must_use]
 pub fn change(
     engine: &Engine,
     forum: ChannelId,
     opened: &[TagDraft],
     mine: &[TagDraft],
-) -> Option<Vec<TagDraft>> {
+) -> Result<Option<Vec<TagDraft>>, Refusal> {
     let mine: Vec<TagDraft> = mine
         .iter()
         .map(|t| TagDraft {
@@ -74,11 +82,33 @@ pub fn change(
         })
         .collect();
     if mine == opened {
-        return None;
+        return Ok(None);
     }
-    let now = draft(engine, forum).unwrap_or_else(|| opened.to_vec());
+    engine.can_set_forum_tags(forum)?;
+    let now = draft(engine, forum).unwrap_or_default();
     let merged = merged(opened, &mine, &now);
-    (merged != now).then_some(merged)
+    Ok((merged != now).then_some(merged))
+}
+
+/// What the dialog says when Save's answer was `error`: the server's words,
+/// or that the connection dropped.
+#[must_use]
+pub fn failed(error: &BackendError) -> &str {
+    match error {
+        BackendError::Refused(Refusal::NotConnected) => words::TAGS_DROPPED,
+        _ => error.message(),
+    }
+}
+
+/// The page to ask for when [`change`] can't tell what `forum`'s tags are
+/// now: the first, unless one is on its way (after a reconnect one is; it
+/// may have failed).
+#[must_use]
+pub fn to_ask(engine: &Engine, forum: ChannelId) -> Option<ForumQuery> {
+    let forums = engine.forums();
+    let asked = forums.tags_current(forum) || forums.fetching(forum);
+    let ask = engine.status().is_connected() && !asked;
+    ask.then(|| forums.first_page(forum)).flatten()
 }
 
 fn find(tags: &[TagDraft], id: ForumTagId) -> Option<&TagDraft> {

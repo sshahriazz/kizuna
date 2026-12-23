@@ -112,6 +112,22 @@ impl Forums {
         self.by_forum.get(&forum).is_some_and(|f| f.tags_known)
     }
 
+    /// `forum`'s tags are the server's now: a page of it said what they are
+    /// and no change since can have been missed ([`Self::tags_missed`]). A
+    /// list made from them can replace the server's.
+    #[must_use]
+    pub fn tags_current(&self, forum: ChannelId) -> bool {
+        self.by_forum.get(&forum).is_some_and(|f| f.tags_current)
+    }
+
+    /// Changes to the tags may be missed, but those of the forums among
+    /// `heard`: theirs aren't current until a page says what they are.
+    pub fn tags_missed(&mut self, heard: &[ChannelId]) {
+        for (forum, f) in &mut self.by_forum {
+            f.tags_current &= heard.contains(forum);
+        }
+    }
+
     /// The sort and filter shown for `forum`, once asked for.
     #[must_use]
     pub fn query(&self, forum: ChannelId) -> Option<&ForumQuery> {

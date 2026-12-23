@@ -90,6 +90,13 @@ impl Handover {
         })
     }
 
+    /// Whether the app has still to hear that its connection changed: it
+    /// dropped, another was welcomed, or pushes were left out.
+    pub(super) fn holds_a_change(&self) -> bool {
+        let queue = self.lock();
+        queue.resync || queue.events.iter().any(is_a_change)
+    }
+
     /// For the app: everything handed over since the last take, oldest
     /// first, and whether to resync after it.
     pub(super) fn take(&self) -> (VecDeque<FromConn>, bool) {
@@ -140,6 +147,16 @@ fn is_push(from: &FromConn) -> bool {
 
 fn is_heads(from: &FromConn) -> bool {
     event(from).is_some_and(|e| matches!(e, Event::Heads(_)))
+}
+
+/// The connection dropped, or another began.
+fn is_a_change(from: &FromConn) -> bool {
+    match event(from) {
+        Some(Event::Welcome(_)) => true,
+        Some(Event::Status(status)) => !status.is_connected(),
+        Some(_) => false,
+        None => true,
+    }
 }
 
 /// Someone typing: live-only, over in seconds.

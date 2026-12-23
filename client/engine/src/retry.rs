@@ -185,6 +185,19 @@ pub fn sent_again_after_a_drop(command: &kizuna_client_core::backend::Command) -
     crate::kinds::kind(command) != Kind::NotRetried
 }
 
+/// Whether `command`, sent while there is no connection, may wait for one
+/// (the live connection's rule, `Connection::queue_only`): not a forum's
+/// whole list of tags, which is made from what they were and would delete
+/// what someone added meanwhile (`forum_tags`).
+#[must_use]
+pub fn waits_for_a_connection(command: &kizuna_client_core::backend::Command) -> bool {
+    use kizuna_client_core::backend::{Command, ConversationCommand};
+    !matches!(
+        command,
+        Command::Conversation(ConversationCommand::SetForumTags { .. })
+    )
+}
+
 /// What the policy says about one failure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Policy {

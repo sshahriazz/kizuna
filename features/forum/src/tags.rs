@@ -7,14 +7,15 @@
 //! The tags are what they were as the dialog opened, once the server has said what they are
 //! (before that there is no dialog: a list sent then would delete them all). Another manager's
 //! change meanwhile is said under them, and Save keeps it: what goes is this person's changes made
-//! to the list as it is then.
+//! to the list as it is then. Offline, or just back and what the tags are now not known yet,
+//! nothing goes: the form keeps what was typed and says why.
 
 mod row;
 
 use std::rc::Rc;
 
 use gpui::{Context, Entity, FocusHandle, Focusable as _};
-use kizuna_client_engine::ConversationIntent;
+use kizuna_client_engine::{ConversationIntent, Intent};
 use kizuna_client_view::forum::{ChannelId, TagDraft, tags, words};
 use kizuna_session::{Observed, Session, Topic, observe_topic, rendered};
 use kizuna_ui_kit::TextEditorEvent;
@@ -403,11 +404,22 @@ impl ForumDialogs {
         }
         let engine = self.session.read(cx).engine();
         match tags::change(engine, forum, &form.read(cx).opened, &draft) {
-            Some(tags) => {
+            Ok(Some(tags)) => {
                 form.update(cx, |f, _| f.saved = true);
                 self.send(ConversationIntent::SetForumTags { forum, tags }, cx)
             }
-            None => Outcome::Close,
+            Ok(None) => Outcome::Close,
+            Err(why) => {
+                let ask = tags::to_ask(engine, forum);
+                form.update(cx, |f, cx| f.refused(why.message().to_owned().into(), cx));
+                if let Some(query) = ask {
+                    let ask = Intent::Conversation(ConversationIntent::FetchForumPosts { query });
+                    self.session.update(cx, |s, cx| {
+                        s.handle(ask, cx);
+                    });
+                }
+                Outcome::Stay
+            }
         }
     }
 

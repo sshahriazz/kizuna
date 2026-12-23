@@ -253,6 +253,12 @@ impl Engine {
         }
     }
 
+    /// A resumed session's replay isn't all in: what was missed is still
+    /// coming.
+    pub(crate) fn replaying(&self) -> bool {
+        self.sync.held.is_some()
+    }
+
     /// Forgets how the last person's connection caught up; the next
     /// welcome catches up in full, even resumed (a sign-in with the token
     /// the connection holds keeps its session).

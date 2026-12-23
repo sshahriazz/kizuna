@@ -379,3 +379,31 @@ fn a_post_opened_shows_on_top_once_it_is_pinned() {
     f.pushed(&change("old", true, &["idea"]));
     assert_eq!(titles(&f), ["b"]);
 }
+
+#[test]
+fn the_tags_are_current_from_a_page_until_changes_may_be_missed() {
+    let mut f = Forums::default();
+    f.asked(1, &ForumQuery::first(forum()));
+    f.pushed(&Push::ForumTagsUpdated(ForumTags {
+        forum: forum(),
+        tags: vec![tag("bug", 0)],
+    }));
+    assert!(!f.tags_current(forum()), "no page yet");
+    f.replied(1, &page(Vec::new(), None));
+    assert!(f.tags_current(forum()));
+    f.tags_missed(&[forum()]);
+    assert!(f.tags_current(forum()), "heard");
+    f.tags_missed(&[]);
+    assert!(!f.tags_current(forum()));
+    assert!(f.tags_known(forum()), "still offered");
+    // A page that failed says nothing of them; one that comes does.
+    f.asked(2, &ForumQuery::first(forum()));
+    f.replied(
+        2,
+        &Err(ApiError::new(ErrorCode::Unavailable, "down").into()),
+    );
+    assert!(!f.tags_current(forum()));
+    f.asked(3, &ForumQuery::first(forum()));
+    f.replied(3, &page(Vec::new(), None));
+    assert!(f.tags_current(forum()));
+}

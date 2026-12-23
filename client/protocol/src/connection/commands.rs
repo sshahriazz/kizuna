@@ -14,7 +14,8 @@ impl Connection {
     /// its first answer. Refused at once ([`Refusal::NotConnected`]) after
     /// [`Connection::stop`], or when
     /// [`MAX_UNANSWERED`](super::MAX_UNANSWERED) commands are unanswered
-    /// already.
+    /// already, or not connected if [`Connection::queue_only`]'s rule
+    /// doesn't let it wait.
     pub fn send(&mut self, id: CommandId, command: Command) {
         let full = self.outbox.len() + self.in_flight.len() >= self.max_unanswered;
         match &self.phase {
@@ -27,6 +28,8 @@ impl Connection {
                 self.in_flight.insert(id, command);
                 self.write(socket, &frame);
             }
+            // Opening, waiting to, stopped or asleep.
+            _ if !(self.waits)(&command) => self.refuse(id),
             Phase::Opening { .. } | Phase::Waiting { .. } | Phase::Stopped | Phase::Suspended => {
                 self.outbox.insert(id, command);
                 self.emit(Event::Queued(id));
@@ -81,6 +84,14 @@ impl Connection {
     /// run: the app's retry rules decide, D11). Every one goes by default.
     pub fn resend_only(&mut self, rule: fn(&Command) -> bool) {
         self.resent = rule;
+    }
+
+    /// Only commands `rule` allows wait for a connection; any other sent
+    /// while there is none is refused at once ([`Refusal::NotConnected`]):
+    /// what it says may no longer hold by the next. Every one waits by
+    /// default.
+    pub fn queue_only(&mut self, rule: fn(&Command) -> bool) {
+        self.waits = rule;
     }
 
     /// The unanswered commands that may not go again: answered as

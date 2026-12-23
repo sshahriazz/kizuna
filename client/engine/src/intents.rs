@@ -36,6 +36,7 @@ impl Engine {
         if before == after {
             return Outcome::Unchanged;
         }
+        self.tags_heard();
         // Which is open, or which are recent.
         self.topics.mark(Topic::Subscriptions);
         if !had_window {

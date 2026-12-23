@@ -3,9 +3,7 @@
 //! threads and forums. The intents, and what the backend's events do to
 //! the DMs, threads and forums stores.
 
-use kizuna_client_core::backend::conversation::{
-    browse_query, check_tags, group_people, limits, search_query,
-};
+use kizuna_client_core::backend::conversation::{browse_query, group_people, limits, search_query};
 use kizuna_client_core::backend::{
     BackendError, ChannelChange, ChannelId, CommandId, ConversationReply, DmQuery, ForumPostChange,
     ForumQuery, MessageId, MessagingReply, Moment, NewPost, PersonId, Push, Refusal, Reply,
@@ -106,7 +104,9 @@ pub enum ConversationIntent {
         forum: ChannelId,
         post: Option<NewPost>,
     },
-    /// Set `forum`'s tags, whole and in order (its managers).
+    /// Set `forum`'s tags, whole and in order (its managers). Refused,
+    /// never queued, while they aren't known as they are on the server
+    /// ([`Engine::can_set_forum_tags`]).
     SetForumTags {
         forum: ChannelId,
         tags: Vec<TagDraft>,
@@ -217,10 +217,7 @@ impl Engine {
                     .keep_unsent(forum, post.filter(|_| self.me_id().is_some()));
                 Outcome::Done
             }
-            I::SetForumTags { forum, tags } => match check_tags(&tags) {
-                Err(why) => refused(why),
-                Ok(()) => self.ask(requests::set_forum_tags(forum, tags), now),
-            },
+            I::SetForumTags { forum, tags } => self.set_forum_tags(forum, tags, now),
             I::UpdateForumPost { change } => match change.check() {
                 Err(why) => refused(why),
                 Ok(()) => self.ask(requests::update_forum_post(change), now),
@@ -343,6 +340,7 @@ impl Engine {
             self.topics.mark(Topic::Threads);
         }
         if let Some(forum) = self.forums.replied(id, result) {
+            self.tags_heard();
             self.topics.mark(Topic::Forum(forum));
         }
         match result {
@@ -389,8 +387,10 @@ impl Engine {
     }
 
     /// A signed-in connection opened: the DMs, the threads inbox and the
-    /// forums asked for start from the server's first pages again.
+    /// forums asked for start from the server's first pages again (until
+    /// then, changes to their tags may have been missed).
     pub(crate) fn conversation_welcomed(&mut self, now: Moment) {
+        self.forums.tags_missed(&[]);
         if self.dms.wanted() {
             self.fetch_dms(DmQuery::default(), now);
         }

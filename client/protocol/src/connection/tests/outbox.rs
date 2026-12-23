@@ -91,6 +91,26 @@ fn unanswered_commands_the_rule_refuses_are_answered_not_sent_again() {
     );
 }
 
+/// A command the app's rule doesn't let wait goes now or not at all: sent
+/// while there is no connection it is refused at once, and the next
+/// connection never sees it.
+#[test]
+fn a_command_that_may_not_wait_is_refused_while_not_connected() {
+    let mut rig = Rig::new();
+    let keep = |c: &Command| !matches!(c, Command::Messaging(MessagingCommand::SendMessage { .. }));
+    rig.conn.queue_only(keep);
+    let refused = |id| Event::Reply(id, Err(Refusal::NotConnected.into()));
+    assert_eq!(events(&rig.send(1, send_message())), [refused(1)]);
+    assert_eq!(ids(&rig.admit()), [] as [u64; 0], "opening: it didn't wait");
+    assert_eq!(ids(&rig.send(2, send_message())), [2], "connected: it goes");
+    rig.say(ok(2));
+    rig.lose();
+    assert_eq!(events(&rig.send(3, send_message())), [refused(3)]);
+    assert_eq!(events(&rig.send(4, Command::Ping)), [Event::Queued(4)]);
+    rig.wake();
+    assert_eq!(ids(&rig.admit()), [4], "only what may wait");
+}
+
 /// Slice 6.3: Retry sends a refused command again under its id, with the
 /// same idempotency key, so a send that did commit is answered with its
 /// first result.

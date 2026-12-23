@@ -9,7 +9,7 @@
 
 use gpui::{Context, Entity, FocusHandle, IntoElement, Render, Subscription, Window, div};
 use kizuna_client_engine::ConversationIntent;
-use kizuna_client_view::forum::{ChannelId, words};
+use kizuna_client_view::forum::{ChannelId, tags, words};
 use kizuna_session::{CommandId, Intent, Outcome as Answer, Session, SessionEvent};
 use kizuna_ui_kit::overlay::{Dialog, Outcome, Slot};
 use kizuna_ui_kit::prelude::*;
@@ -41,7 +41,11 @@ impl ForumDialogs {
     pub fn new(session: Entity<Session>, fallback: &FocusHandle, cx: &mut Context<Self>) -> Self {
         let replies = cx.subscribe(&session, |d: &mut Self, _, event: &SessionEvent, cx| {
             if let SessionEvent::Reply(id, result) = event {
-                let refused = result.as_ref().err().map(|e| e.message().to_owned());
+                let tags = d.asked == Some(*id) && matches!(d.form, Some(Form::Tags(_)));
+                let refused = result.as_ref().err().map(|e| {
+                    let why = if tags { tags::failed(e) } else { e.message() };
+                    why.to_owned()
+                });
                 d.replied(*id, refused, cx);
             }
         });

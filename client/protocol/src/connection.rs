@@ -18,7 +18,8 @@
 //!   429 `Retry-After`) is believed. [`Connection::retry_now`] skips the
 //!   wait.
 //! - **Outbox:** commands sent while not connected are `Queued` and go out
-//!   once it is; commands without an answer when the connection dropped go
+//!   once it is (but those the app's rule, [`Connection::queue_only`],
+//!   lets go now or not at all); commands without an answer when the connection dropped go
 //!   again, with the same idempotency key (the run's prefix ‖ the id; a
 //!   send kept from an earlier run keeps that run's, O4), those the app's
 //!   rule allows ([`Connection::resend_only`]: a command the server
@@ -199,6 +200,8 @@ pub struct Connection {
     /// Which unanswered commands go again on a new connection (the app's
     /// retry rules, D11); the rest are answered "the connection stopped".
     resent: fn(&Command) -> bool,
+    /// Which commands may wait in the outbox ([`Connection::queue_only`]).
+    waits: fn(&Command) -> bool,
     /// [`MAX_UNANSWERED`]; tests lift it.
     max_unanswered: usize,
     /// The session the next `Hello` asks to resume. Secret.
@@ -244,6 +247,7 @@ impl Connection {
             outbox: BTreeMap::new(),
             in_flight: BTreeMap::new(),
             resent: |_| true,
+            waits: |_| true,
             max_unanswered: MAX_UNANSWERED,
             resume: resume::Resume::default(),
             key_prefix: entropy.key_prefix,

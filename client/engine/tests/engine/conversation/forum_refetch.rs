@@ -7,11 +7,11 @@ use kizuna_client_core::backend::{
 
 use super::*;
 
-fn forum() -> ChannelId {
+pub(super) fn forum() -> ChannelId {
     ch("ideas")
 }
 
-fn post(name: &str, activity_ms: i64, tags: &[&str]) -> ForumPost {
+pub(super) fn post(name: &str, activity_ms: i64, tags: &[&str]) -> ForumPost {
     ForumPost {
         thread: Thread {
             id: ch(name),
@@ -34,7 +34,7 @@ fn post(name: &str, activity_ms: i64, tags: &[&str]) -> ForumPost {
     }
 }
 
-fn tags(names: &[&str]) -> Vec<ForumTag> {
+pub(super) fn tags(names: &[&str]) -> Vec<ForumTag> {
     names
         .iter()
         .zip(0..)
@@ -49,7 +49,7 @@ fn tags(names: &[&str]) -> Vec<ForumTag> {
 }
 
 /// The forum fetches sent since last asked.
-fn fetches(script: &Script) -> Vec<(CommandId, ForumQuery)> {
+pub(super) fn fetches(script: &Script) -> Vec<(CommandId, ForumQuery)> {
     script
         .take_sent()
         .into_iter()
@@ -61,7 +61,7 @@ fn fetches(script: &Script) -> Vec<(CommandId, ForumQuery)> {
 }
 
 /// `query`'s first page answered with `posts`, more under them.
-fn loaded(query: &ForumQuery, posts: Vec<ForumPost>) -> (Engine, Script) {
+pub(super) fn loaded(query: &ForumQuery, posts: Vec<ForumPost>) -> (Engine, Script) {
     let (mut e, script) = signed_in();
     e.handle(
         conversation(ConversationIntent::FetchForumPosts {
@@ -75,7 +75,7 @@ fn loaded(query: &ForumQuery, posts: Vec<ForumPost>) -> (Engine, Script) {
     (e, script)
 }
 
-fn say_page(script: &Script, asked: CommandId, posts: Vec<ForumPost>, names: &[&str]) {
+pub(super) fn say_page(script: &Script, asked: CommandId, posts: Vec<ForumPost>, names: &[&str]) {
     let next = posts
         .last()
         .map(|p| p.cursor(ForumQuery::first(forum()).sort));

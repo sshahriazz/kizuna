@@ -15,6 +15,7 @@ use kizuna_client_engine::{ConversationIntent, Intent, Notice, Outcome, Topic};
 use crate::support::*;
 
 mod forum_refetch;
+mod forum_tags;
 mod talk;
 mod threads;
 

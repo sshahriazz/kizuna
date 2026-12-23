@@ -26,8 +26,10 @@
 //!   over your posts still on their way.
 //! - Changing a post: [`EDIT_POST`], [`PIN`], [`UNPIN`]; the forum's tags:
 //!   [`MANAGE_TAGS`] and its dialog's words ([`TAGS_CHANGED`] "Someone
-//!   else changed the tags. Save keeps their changes too."); the grid's
-//!   end past what it loads, [`FULL`].
+//!   else changed the tags. Save keeps their changes too.",
+//!   [`TAGS_DROPPED`] when the connection dropped as they were saved; what
+//!   it says offline and just back is the engine's, [`TAGS_OFFLINE`] and
+//!   [`TAGS_UNSURE`]); the grid's end past what it loads, [`FULL`].
 //! - The new post: [`NEW_POST`] "New post" (its button, its panel's title
 //!   and landmark), [`CLOSE_NEW_POST`] "Close new post", [`TITLE`] "Title",
 //!   [`TAGS`] "Tags" and [`TAGS_HINT`] "Choose up to 5." The sample had no
@@ -36,6 +38,7 @@
 //!   6d ago", with the spoken time the threads inbox uses).
 
 use kizuna_client_core::backend::ForumSort;
+pub use kizuna_client_engine::{TAGS_OFFLINE, TAGS_UNSURE};
 
 use crate::channel::words::{count, replies};
 
@@ -130,6 +133,9 @@ pub const MANAGE_TAGS: &str = "Manage tags";
 pub const TAGS_NOTE: &str = "Removing a tag takes it off its posts.";
 /// In the dialog once someone else changed the tags while it is open.
 pub const TAGS_CHANGED: &str = "Someone else changed the tags. Save keeps their changes too.";
+/// In the dialog when the connection dropped before Save was answered: it may have been done.
+pub const TAGS_DROPPED: &str =
+    "The connection dropped, so the tags may not be saved. Your changes stay here: save again.";
 /// Adds a tag to the list.
 pub const ADD_TAG: &str = "Add tag";
 /// No tags in the dialog.

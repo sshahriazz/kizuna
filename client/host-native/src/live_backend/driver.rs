@@ -66,6 +66,8 @@ impl<'k> Driver<'k> {
         }
         // Only what the app's retry rules let go again after a drop (D11).
         connection.resend_only(kizuna_client_engine::retry::sent_again_after_a_drop);
+        // A list that would be old by the next connection never waits.
+        connection.queue_only(kizuna_client_engine::retry::waits_for_a_connection);
         // The session the one before it would have resumed (O6, D13), once
         // from each place: a restart that panicked again before moving on
         // starts a new session, so an event it can't take isn't replayed

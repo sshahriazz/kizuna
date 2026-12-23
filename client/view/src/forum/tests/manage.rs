@@ -1,9 +1,11 @@
 //! What you may do with a forum and its posts, changing a post, and the
 //! forum's tags, also while someone else changes them.
 
+use std::time::Duration;
+
 use kizuna_client_core::backend::{
     AccessReply, ChannelId, ChannelPermissions, EffectivePermissions, ForumPostChange,
-    ForumPostUpdated, ForumTag, ForumTagId, ForumTags, TagDraft,
+    ForumPostUpdated, ForumTag, ForumTagId, ForumTags, Refusal, ServerInfo, SessionStart, TagDraft,
 };
 use kizuna_client_engine::AccessIntent;
 
@@ -171,11 +173,12 @@ fn new(name: &str) -> TagDraft {
 #[test]
 fn a_forums_tags_are_changed_whole_and_checked() {
     let mut w = World::new();
+    w.handle(Intent::OpenChannel { channel: ideas() });
     w.load(ForumQuery::first(ideas()), page());
     let opened = tag_list::draft(&w.engine, ideas()).unwrap();
     let mut draft = opened.clone();
     assert_eq!(draft.len(), 6);
-    let sent = |draft: &[TagDraft]| tag_list::change(&w.engine, ideas(), &opened, draft);
+    let sent = |draft: &[TagDraft]| tag_list::change(&w.engine, ideas(), &opened, draft).unwrap();
     assert_eq!(sent(&draft), None);
     assert_eq!(tag_list::problem(&draft), None);
 
@@ -207,6 +210,7 @@ fn a_forums_tags_are_changed_whole_and_checked() {
 #[test]
 fn changes_to_the_tags_are_made_to_the_list_as_it_is_now() {
     let mut w = World::new();
+    w.handle(Intent::OpenChannel { channel: ideas() });
     w.load(ForumQuery::first(ideas()), page());
     let opened = tag_list::draft(&w.engine, ideas()).unwrap();
     assert!(!tag_list::others_changed(&w.engine, ideas(), &opened));
@@ -232,7 +236,7 @@ fn changes_to_the_tags_are_made_to_the_list_as_it_is_now() {
     }));
     assert!(tag_list::others_changed(&w.engine, ideas(), &opened));
     let names = |mine: &[TagDraft]| -> Option<Vec<String>> {
-        let went = tag_list::change(&w.engine, ideas(), &opened, mine)?;
+        let went = tag_list::change(&w.engine, ideas(), &opened, mine).unwrap()?;
         Some(went.into_iter().map(|t| t.name).collect())
     };
     let want = |names: &[&str]| Some(names.iter().map(|n| (*n).to_owned()).collect());
@@ -258,6 +262,74 @@ fn changes_to_the_tags_are_made_to_the_list_as_it_is_now() {
     let mut mine = opened.clone();
     mine.retain(|t| t.name != "Docs");
     assert_eq!(names(&mine), None);
+}
+
+/// The tags as they were are never sent again: offline, and just back, until a page says what
+/// they are, there is nothing to make this person's changes to.
+#[test]
+fn nothing_goes_while_the_tags_may_have_changed() {
+    let mut w = World::new();
+    w.handle(Intent::OpenChannel { channel: ideas() });
+    w.load(ForumQuery::first(ideas()), page());
+    let opened = tag_list::draft(&w.engine, ideas()).unwrap();
+    let mut mine = opened.clone();
+    mine.push(new("Desktop"));
+    let change = |w: &World| tag_list::change(&w.engine, ideas(), &opened, &mine);
+    let why = |w: &World| change(w).unwrap_err().message().to_owned();
+    let event = |w: &mut World, event: Event| {
+        w.script.0.borrow_mut().events.push_back(event);
+        w.poll();
+    };
+    assert_eq!(change(&w).unwrap().map(|t| t.len()), Some(7));
+    assert_eq!(tag_list::to_ask(&w.engine, ideas()), None, "known");
+
+    event(&mut w, Event::Status(Status::Offline));
+    assert_eq!(why(&w), words::TAGS_OFFLINE);
+    assert_eq!(tag_list::to_ask(&w.engine, ideas()), None, "nobody to ask");
+    let untouched = tag_list::change(&w.engine, ideas(), &opened, &opened);
+    assert_eq!(untouched, Ok(None), "it can still close");
+
+    // Back, in a new session: a page is on its way; it fails, and may be asked for.
+    let welcome = ServerInfo {
+        server_version: "test".into(),
+        protocol: 1,
+        min_client_version: "0.0.0".into(),
+        heartbeat_interval: Duration::from_secs(30),
+        session_id: "test-session".into(),
+        principal_id: Some(ada()),
+        start: SessionStart::New,
+        presence_kept: false,
+    };
+    event(&mut w, Event::Welcome(welcome));
+    let rtt = Duration::from_millis(12);
+    event(&mut w, Event::Status(Status::Connected { rtt }));
+    let (fetch, _) = w.script.fetch();
+    assert_eq!(why(&w), words::TAGS_UNSURE);
+    assert_eq!(tag_list::to_ask(&w.engine, ideas()), None, "on its way");
+    w.reply(
+        fetch,
+        Err(ApiError::new(ErrorCode::Forbidden, "No.").into()),
+    );
+    assert_eq!(why(&w), words::TAGS_UNSURE);
+    let first = tag_list::to_ask(&w.engine, ideas()).expect("it can be asked for");
+    assert_eq!(first, ForumQuery::first(ideas()));
+
+    // The page has a tag someone added: it stays.
+    let mut theirs = page();
+    theirs.tags.push(ForumTag {
+        id: id("tag-Urgent"),
+        name: "Urgent".into(),
+        ..theirs.tags[0].clone()
+    });
+    w.load(first, theirs);
+    let sent = change(&w).unwrap().expect("it goes");
+    let names: Vec<&str> = sent.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(names[6..], ["Urgent", "Desktop"]);
+
+    let dropped = BackendError::from(Refusal::NotConnected);
+    assert_eq!(tag_list::failed(&dropped), words::TAGS_DROPPED);
+    let no = BackendError::from(ApiError::new(ErrorCode::Forbidden, "No."));
+    assert_eq!(tag_list::failed(&no), "No.");
 }
 
 #[test]
