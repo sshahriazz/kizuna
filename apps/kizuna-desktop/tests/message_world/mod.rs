@@ -257,9 +257,8 @@ pub fn thread_composer(view: &Entity<AppView>, cx: &mut VisualTestContext) -> En
     let panel = shell
         .read_with(cx, |s, _| s.thread_panel().cloned())
         .expect("the thread shows");
-    panel
-        .read_with(cx, |p, _| p.composer().clone())
-        .downcast::<ComposerView>()
+    let view = panel.read_with(cx, |p, _| p.composer().clone());
+    cx.update(|_, cx| kizuna_desktop::shell::composer_of(&view, cx))
         .expect("the thread's composer")
 }
 
