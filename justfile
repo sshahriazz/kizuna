@@ -257,6 +257,17 @@ dist:
     cp target/{{server_profile}}/kizuna target/dist/
     @ls -lh target/dist
 
+# Build the desktop app as the release does and pack it for macOS:
+# `just app` (dev channel, talks to kizuna-dev), `just app prod`. Then open
+# the .dmg in target/app, or run target/release-small/kizuna-desktop.
+app channel="dev":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    KIZUNA_CHANNEL={{channel}} KIZUNA_GIT_SHA=$(git rev-parse --short=12 HEAD) \
+      cargo build --locked --profile release-small -p kizuna-desktop --no-default-features
+    CHANNEL={{channel}} deploy/desktop/package-macos.sh target/release-small/kizuna-desktop target/app
+    ls -lh target/app
+
 # Bump the version and date CHANGELOG.md's Unreleased notes (docs/RELEASING.md).
 release version:
     cargo xtask release {{version}}
