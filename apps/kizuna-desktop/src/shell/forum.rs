@@ -30,6 +30,7 @@ use super::gated::Gated;
 use super::main_pane::{MainPane, PaneEvent};
 use super::names::DETAILS;
 use super::nav::Nav;
+use super::opening::Asked;
 use super::people::RightContent;
 
 impl Shell {
@@ -52,6 +53,9 @@ impl Shell {
                 super::message_asks::ask_composer(ask, asked, screen, window, cx);
             }
             PaneEvent::Arrived => self.arrived(cx),
+            PaneEvent::OpenNotice(to) => self.open_notice(to, Asked::Inbox, window, cx),
+            PaneEvent::PreviewNotice => self.preview_notice(cx),
+            PaneEvent::JumpFailed(channel) => self.jump_failed(channel, cx),
         }
     }
 

@@ -87,6 +87,17 @@ pub const JUMP_TO_FIRST_UNREAD: &str = "Jump to first unread";
 /// Jumping to a message (a search result, a reply's original) that couldn't be loaded
 /// (S15; not in docs/04 yet: the next copy pass).
 pub const JUMP_FAILED: &str = "Couldn't open that message.";
+
+/// [`JUMP_FAILED`], and why in the server's words.
+#[must_use]
+pub fn jump_failed(why: &str) -> String {
+    let why = why.trim();
+    if why.is_empty() {
+        JUMP_FAILED.to_owned()
+    } else {
+        format!("{JUMP_FAILED} {}.", why.trim_end_matches('.'))
+    }
+}
 /// Jumping to the first unread message whose page couldn't be loaded (G48; not in docs/04 yet:
 /// the next copy pass).
 pub const FIRST_UNREAD_FAILED: &str = "Couldn't load the first unread message.";

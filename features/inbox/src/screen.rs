@@ -1,37 +1,40 @@
 //! The Inbox (docs/04 §9.11; the sample's `inbox.rs`): the toolbar (the filter chips with their
-//! unread counts, the unread line, "Mark all read" and the notification settings), then the
-//! chosen filter's rows, newest first, in a scroll area; older ones load as the list nears its
-//! end.
+//! unread counts, the unread line, "Preview a notification", "Mark all read" and the
+//! notification settings), then the chosen filter's rows, newest first ([`crate::list`]); older
+//! ones load as the list nears its end.
 //!
-//! **Keys.** Tab reaches the chips (one stop: ← → Home End between them; Space or Enter
-//! toggles one), the toolbar's buttons, then the list (one stop: ↑ ↓ Home End). Enter opens a
-//! row where it happened and marks it read; M marks it read or unread.
+//! **Keys.** ⌘⇧I opens it with focus in the list. Tab reaches the chips (one stop: ← → Home End
+//! between them; Space or Enter toggles one), the toolbar's buttons, then the list (one stop:
+//! ↑ ↓ Home End, a name's first letters). Enter opens a row where it happened and marks it
+//! read; M marks it read or unread.
 
 use gpui::{
     Context, Entity, EventEmitter, FocusHandle, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, ScrollHandle, SharedString, Styled as _, Task, Window, div,
+    ParentElement as _, Render, Styled as _, Task, Window, div,
 };
 use kizuna_client_core::backend::{NotificationId, NotificationKind, NotificationTarget};
 use kizuna_client_engine::ReadStateIntent;
 use kizuna_client_view::Window as ListWindow;
 use kizuna_client_view::inbox::invites::{self as invite_words, InvitesArgs, InvitesModel};
 use kizuna_client_view::inbox::{
-    InboxArgs, InboxModel, InboxState, KINDS, Target, kind_label, words,
+    Destination, InboxArgs, InboxModel, InboxState, KINDS, kind_label, words,
 };
 use kizuna_session::{Feed, Intent, Session, WorkspaceId, rendered};
-use kizuna_ui_kit::button::{ButtonStyle, Popup, button, icon_button};
-use kizuna_ui_kit::chip::filter_chip;
-use kizuna_ui_kit::focus::{Axis, RovingList, keyed, keyed_keys};
+use kizuna_ui_kit::button::{Popup, button};
+use kizuna_ui_kit::focus::RovingList;
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::overlay::{Dialog, Slot};
 use kizuna_ui_kit::prelude::*;
-use kizuna_ui_kit::scroll::scroll_area;
-use kizuna_ui_kit::status::callout;
-use kizuna_ui_kit::status::{SkeletonShape, empty_state, inline_error, screen_error, skeleton};
+use kizuna_ui_kit::press::{Politeness, live};
+use kizuna_ui_kit::status::{
+    SkeletonShape, callout, empty_state, inline_error, screen_error, skeleton,
+};
+use kizuna_ui_kit::text::caption;
 
 use crate::clock::Clock;
+use crate::list::InboxList;
 use crate::names::SCREEN_VIEW;
-use crate::{INBOX_LIST, ToggleRead, invites, rows, settings};
+use crate::{ToggleRead, invites, rows};
 
 /// How many rows the skeleton stands for.
 const SKELETON_ROWS: usize = 6;
@@ -40,7 +43,9 @@ const SKELETON_ROWS: usize = 6;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InboxEvent {
     /// Show where a notification happened.
-    Open(Target),
+    Open(Destination),
+    /// Show a sample notification ([`crate::Alerts::preview`]).
+    Preview,
     /// An invite was accepted: open the workspace joined (G27).
     Joined(WorkspaceId),
 }
@@ -50,33 +55,28 @@ pub struct InboxScreen {
     pub(crate) session: Entity<Session>,
     pub(crate) feed: Feed<InboxModel>,
     root: FocusHandle,
-    mark_all: FocusHandle,
-    settings: FocusHandle,
+    /// The filter chips' roving focus.
+    pub(crate) chips: Entity<RovingList>,
+    pub(crate) preview: FocusHandle,
+    pub(crate) mark_all: FocusHandle,
+    pub(crate) settings: FocusHandle,
     /// The invites row's View invites (G27).
     view_invites: FocusHandle,
     /// The invites waiting, for the row over the list.
     invites: Feed<InvitesModel>,
     retry: FocusHandle,
-    /// The rows' roving focus, labelled by their notifications' ids (so focus stays on a row
-    /// as others come and go).
-    pub(crate) list: Entity<RovingList>,
-    pub(crate) scroll: ScrollHandle,
+    pub(crate) list: InboxList,
+    /// Focus goes to the list as soon as there is one (⌘⇧I), unless it has moved on.
+    landing: bool,
     pub(crate) dialog: Slot<Dialog>,
     /// The invites' dialog (its own, so only View invites reads as expanded).
     pub(crate) invites_dialog: Slot<Dialog>,
-    /// How many rows there were when the list nearing its end asked for the next page: asked
-    /// once per page.
-    pub(crate) asked_at: Option<usize>,
-    /// The row the keyboard last moved to, scrolled into view.
-    pub(crate) shown_focus: Option<usize>,
-    /// The model build the rows were last labelled from.
-    labelled: Option<u64>,
     _minutes: Task<()>,
 }
 
 impl EventEmitter<InboxEvent> for InboxScreen {}
 
-fn feed(screen: &mut InboxScreen) -> &mut Feed<InboxModel> {
+pub(crate) fn feed(screen: &mut InboxScreen) -> &mut Feed<InboxModel> {
     &mut screen.feed
 }
 
@@ -88,7 +88,7 @@ impl InboxScreen {
     pub fn new(session: Entity<Session>, cx: &mut Context<Self>) -> Self {
         let clock = Clock::current(cx);
         let args = InboxArgs {
-            window: ListWindow::top(ListWindow::MAX_ROWS),
+            window: ListWindow::around(&(0..0), usize::MAX),
             now: clock.minute(),
             calendar: clock.calendar().clone(),
         };
@@ -96,10 +96,14 @@ impl InboxScreen {
         let now_ms = clock.now_ms();
         invites::want(&session, cx);
         let invites = Feed::new(&session, InvitesArgs { now_ms }, invites_feed, cx);
-        let list = cx.new(|cx| RovingList::new(Vec::new(), false, cx));
+        let names = KINDS.iter().map(|k| kind_label(*k).into()).collect();
+        let chips = cx.new(|cx| RovingList::new(names, false, cx));
+        let list = InboxList::new(cx);
         let root = cx.focus_handle();
         let stop = |cx: &mut Context<Self>| cx.focus_handle().tab_stop(true);
         let mut screen = Self {
+            chips,
+            preview: stop(cx),
             mark_all: stop(cx),
             settings: stop(cx),
             view_invites: stop(cx),
@@ -111,17 +115,14 @@ impl InboxScreen {
             session,
             feed,
             list,
-            scroll: ScrollHandle::new(),
-            asked_at: None,
-            shown_focus: None,
-            labelled: None,
+            landing: false,
             _minutes: Self::minutes(cx),
         };
         let wanted = screen.session.read(cx).engine().notifications().wanted();
         if !wanted {
             screen.choose(None, cx);
         }
-        screen.labels(cx);
+        screen.relist(cx);
         screen
     }
 
@@ -140,23 +141,36 @@ impl InboxScreen {
 
     /// Shows `kind`'s notifications (`None`: every kind's), from their first page.
     pub(crate) fn choose(&mut self, kind: Option<NotificationKind>, cx: &mut Context<Self>) {
-        self.asked_at = None;
+        self.list.start_again();
         self.intent(
             Intent::ReadState(ReadStateIntent::FetchNotifications { kind }),
             cx,
         );
     }
 
-    /// Opens row `index` where it happened, marking it read.
-    pub(crate) fn open(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some(row) = self.feed.model().rows.get(index).cloned() else {
+    /// Opens notification `id` where it happened, marking it read.
+    pub(crate) fn open(&mut self, id: NotificationId, cx: &mut Context<Self>) {
+        let Some((index, unread, to)) = self.held(id, cx) else {
             return;
         };
-        self.list.update(cx, |list, _| list.select(index));
-        if row.unread {
-            self.mark(row.id, true, cx);
+        self.list.rows.select(index);
+        if unread {
+            self.mark(id, true, cx);
         }
-        cx.emit(InboxEvent::Open(row.target));
+        cx.emit(InboxEvent::Open(to));
+    }
+
+    /// Notification `id` as held: its place, whether it is unread, and what it is about.
+    fn held(&self, id: NotificationId, cx: &App) -> Option<(usize, bool, Destination)> {
+        let rows = self.session.read(cx).engine().notifications().rows();
+        let index = rows.iter().position(|n| n.id == id)?;
+        let n = &rows[index];
+        let to = Destination {
+            workspace: n.workspace,
+            conversation: n.channel,
+            message: Some(n.message),
+        };
+        Some((index, !n.read, to))
     }
 
     /// Marks notification `id` read or unread.
@@ -170,153 +184,41 @@ impl InboxScreen {
 
     /// M: the focused row read, or unread again.
     fn toggle_read(&mut self, _: &ToggleRead, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(index) = self.list.read(cx).focused(window) else {
+        let Some(id) = self.list.focused(window) else {
             return;
         };
         // An unread row is marked read; a read one, unread again.
-        if let Some(row) = self.feed.model().rows.get(index) {
-            self.mark(row.id, row.unread, cx);
+        if let Some((_, unread, _)) = self.held(id, cx) {
+            self.mark(id, unread, cx);
         }
     }
 
     /// Every notification read.
-    fn mark_all_read(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn mark_all_read(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let target = NotificationTarget::All;
         self.intent(
             Intent::ReadState(ReadStateIntent::SetNotificationsRead { target, read: true }),
             cx,
         );
         // The button is disabled now: focus moves to the list.
-        let active = {
-            let list = self.list.read(cx);
-            (!list.is_empty()).then(|| list.handle(list.active()))
-        };
-        if let Some(handle) = active {
-            window.focus(&handle, cx);
+        self.focus_content(window, cx);
+    }
+
+    /// Focus to the list as soon as its first page is in (⌘⇧I).
+    pub fn land(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.root, cx);
+        self.landing = true;
+        cx.notify();
+    }
+
+    /// Focus to the list, or to the filter chips with nothing listed.
+    fn focus_content(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.list.rows.is_empty() {
+            let chips = self.chips.clone();
+            chips.update(cx, |chips, cx| chips.focus_active(window, cx));
+        } else {
+            self.list.rows.focus_active(window, cx);
         }
-    }
-
-    /// The list's roving focus follows the rows in the model (once per build).
-    pub(crate) fn labels(&mut self, cx: &mut Context<Self>) {
-        let build = self.feed.memo().builds();
-        if self.labelled == Some(build) {
-            return;
-        }
-        self.labelled = Some(build);
-        let labels: Vec<SharedString> = self
-            .feed
-            .model()
-            .rows
-            .as_slice()
-            .iter()
-            .map(|r| r.id.to_string().into())
-            .collect();
-        self.list.update(cx, |list, cx| list.set_labels(labels, cx));
-    }
-
-    /// The toolbar: the chips, the unread line, Mark all read and the settings.
-    fn toolbar(
-        &self,
-        model: &InboxModel,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let chips_id = ElementId::Name("inbox-filters".into());
-        let names: Vec<SharedString> = KINDS.iter().map(|k| kind_label(*k).into()).collect();
-        let roving = keyed(&chips_id, names, false, window, cx);
-        let screen = cx.weak_entity();
-        let chips = model.filters.iter().enumerate().map(|(i, f)| {
-            let kind = f.kind;
-            let screen = screen.clone();
-            let chip = filter_chip(("inbox-filter", i), f.label.clone())
-                .toggle_state(f.chosen)
-                .focusable(&roving.read(cx).handle(i))
-                .on_toggle(move |_, _, cx| {
-                    let _ = screen.update(cx, |s, cx| s.choose(kind, cx));
-                });
-            match rows::glyph(kind) {
-                Some(icon) => chip.icon(icon).into_any_element(),
-                None => chip.into_any_element(),
-            }
-        });
-        let theme = cx.theme();
-        let chips = keyed_keys(
-            div()
-                .id(chips_id)
-                .role(Role::Group)
-                .aria_label(SharedString::from(words::SHOW))
-                .flex()
-                .items_center()
-                .gap(theme.space.s2)
-                .children(chips),
-            Axis::Horizontal,
-            &roving,
-        );
-        let unread = div()
-            .flex_1()
-            .min_w_0()
-            .child(kizuna_ui_kit::text::caption(model.unread_label.clone()).truncate());
-        let mark_all = button("inbox-mark-all", words::MARK_ALL_READ)
-            .variant(ButtonStyle::Ghost)
-            .icon(Icon::Check)
-            // It marks every notification read, whichever filter shows: so it waits on all.
-            .disabled(model.filters.iter().all(|f| f.unread == 0))
-            .focusable(&self.mark_all)
-            .on_click(cx.listener(|s, _, window, cx| s.mark_all_read(window, cx)));
-        let open_settings = icon_button(
-            "inbox-settings",
-            Icon::Settings,
-            words::NOTIFICATION_SETTINGS,
-        )
-        .popup(Popup::Dialog)
-        .expanded(self.dialog.is_open())
-        .focusable(&self.settings)
-        .on_click(cx.listener(|s, _, window, cx| {
-            settings::open(s, |s: &mut Self| &mut s.dialog, window, cx);
-        }));
-        div()
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap(theme.space.s3)
-            .px(theme.space.s4)
-            .py(theme.space.s2)
-            .child(chips)
-            .child(unread)
-            .child(mark_all)
-            .child(open_settings)
-            .into_any_element()
-    }
-
-    /// The rows in their scroll area: the list's one Tab stop, ↑ ↓ Home End between rows.
-    fn rows(&self, model: &InboxModel, cx: &mut Context<Self>) -> AnyElement {
-        let screen = cx.weak_entity();
-        let list = self.list.read(cx);
-        let items: Vec<AnyElement> = model
-            .rows
-            .iter()
-            .filter(|(i, _)| *i < list.len())
-            .map(|(i, row)| rows::row(row, i, &list.handle(i), screen.clone()).into_any_element())
-            .collect();
-        let theme = cx.theme();
-        let area = scroll_area("inbox-scroll")
-            .track(&self.scroll)
-            .children(items);
-        let body = keyed_keys(
-            div()
-                .id("inbox-list")
-                .role(Role::List)
-                .aria_label(SharedString::from(model.a11y_label.clone()))
-                .size_full()
-                .px(theme.space.s2),
-            Axis::Vertical,
-            &self.list,
-        );
-        div()
-            .key_context(INBOX_LIST)
-            .size_full()
-            .child(body.child(area))
-            .into_any_element()
     }
 }
 
@@ -357,12 +259,15 @@ impl InboxScreen {
 impl Render for InboxScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         rendered(SCREEN_VIEW, cx);
-        self.labels(cx);
-        self.list.update(cx, |list, _| list.sync(window));
-        self.follow_focus(window, cx);
-        self.near_end(cx);
-        let model = self.feed.model();
-        let toolbar = self.toolbar(model, window, cx);
+        self.relist(cx);
+        if self.landing && self.feed.model().state != InboxState::Loading {
+            self.landing = false;
+            if self.root.is_focused(window) {
+                self.focus_content(window, cx);
+            }
+        }
+        let model = self.feed.model().clone();
+        let toolbar = self.toolbar(&model, window, cx);
         let retry = cx.listener(|s: &mut Self, _: &gpui::ClickEvent, _, cx| {
             s.choose(s.feed.model().chosen, cx);
         });
@@ -388,7 +293,7 @@ impl Render for InboxScreen {
                     .sentence(sentence)
                     .into_any_element()
             }
-            InboxState::Ready => self.rows(model, cx),
+            InboxState::Ready => self.rows(&model, window, cx),
         };
         // The next page failed: said under the list, with Try again.
         let more_failed = (model.state == InboxState::Ready && model.error.is_some()).then(|| {
@@ -396,6 +301,19 @@ impl Render for InboxScreen {
             inline_error("inbox-more-failed", words::LOAD_MORE_FAILED).on_retry(move |_, _, cx| {
                 let _ = screen.update(cx, |s, cx| s.more(cx));
             })
+        });
+        // As many as are kept: said under the last, since no more will come.
+        let full = (model.state == InboxState::Ready && model.full).then(|| {
+            let theme = cx.theme();
+            let line = div()
+                .id("inbox-full")
+                .role(Role::Status)
+                .aria_label(words::full())
+                .flex_none()
+                .px(theme.space.s4)
+                .py(theme.space.s2)
+                .child(caption(words::full()));
+            live(line, Politeness::Polite)
         });
         let overlay = self.dialog.render();
         let invites = self.invites_dialog.render();
@@ -410,6 +328,7 @@ impl Render for InboxScreen {
             .children(self.invites_row(cx))
             .child(div().flex_1().min_h_0().w_full().child(body))
             .children(more_failed)
+            .children(full)
             .children(overlay)
             .children(invites)
     }

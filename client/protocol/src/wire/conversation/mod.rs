@@ -85,6 +85,7 @@ pub(super) fn request(command: &ConversationCommand) -> Request {
             threads::follow(*thread, *following)
         }
         ConversationCommand::FetchFollowedThreads(query) => threads::fetch(query),
+        ConversationCommand::FetchThreads { threads } => threads::by_id(threads),
         ConversationCommand::FetchForumPosts(query) => forums::fetch(query),
         ConversationCommand::SetForumTags { forum, tags } => forums::set_tags(*forum, tags),
         ConversationCommand::UpdateForumPost(change) => forums::update(change),
@@ -129,6 +130,7 @@ pub(super) fn reply(command: &ConversationCommand, any: &Any) -> Result<Conversa
         ConversationCommand::CreateThread { .. } => threads::made(any)?,
         ConversationCommand::SetThreadFollowing { .. } => threads::followed(any)?,
         ConversationCommand::FetchFollowedThreads(_) => threads::inbox(any)?,
+        ConversationCommand::FetchThreads { .. } => threads::found(any)?,
         ConversationCommand::FetchForumPosts(_) => forums::page(any)?,
         ConversationCommand::SetForumTags { .. } => forums::tags(any)?,
         ConversationCommand::UpdateForumPost(_) => forums::updated(any)?,

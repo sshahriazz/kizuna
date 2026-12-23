@@ -8,9 +8,10 @@ use gpui::{
     InteractiveElement as _, IntoElement, ParentElement as _, Styled as _, Window, div,
 };
 
-use super::card::{Card, card};
+use super::card::{Card, Say, card};
 use super::{Toast, ToastTone, Toaster, toast};
 use crate::ActiveTheme as _;
+use crate::avatar::{Person, avatar};
 use crate::button::preview::row;
 use crate::button::{ButtonStyle, IconButtonSize, button, icon_button};
 use crate::icon::Icon;
@@ -38,11 +39,71 @@ const SAYS: [(ToastTone, &str, Option<&str>); 5] = [
     ),
 ];
 
+/// The toast that stands for someone's message (the in-app notification).
+fn notice() -> Toast {
+    toast(NOTICE_WORDS)
+        .title(NOTICE_TITLE)
+        .leading(|_, _| face())
+        .other_action("Mark as read", |_, _| {})
+        .action("Reply", |_, _| {})
+        .on_open(|_, _| {})
+}
+
+const NOTICE_TITLE: &str = "Mei Chen in #design";
+const NOTICE_WORDS: &str = "Can you check the new rail spacing before the review? I moved the \
+    workspace icons up by 4 px so the unread dots line up with the channel names.";
+
+/// The sender's picture.
+fn face() -> AnyElement {
+    avatar("toast-face", &Person::new("mei", "Mei Chen"))
+        .decorative()
+        .into_any_element()
+}
+
+/// [`notice`] held still.
+fn still_notice(cx: &App) -> AnyElement {
+    let theme = cx.theme();
+    let small = |id: &'static str, label: &'static str, style| {
+        button(id, label)
+            .variant(style)
+            .size(Size::Small)
+            .into_any_element()
+    };
+    let close = icon_button("toast-still-notice-close", Icon::X, "Dismiss")
+        .box_size(IconButtonSize::Tool)
+        .into_any_element();
+    let say = Say {
+        title: Some(NOTICE_TITLE.into()),
+        message: NOTICE_WORDS.into(),
+        leading: Some(face()),
+        open: None,
+    };
+    div()
+        .w(theme.layout.toast_width)
+        .child(card(
+            Card {
+                id: "toast-still-notice".into(),
+                say,
+                tone: ToastTone::Neutral,
+                other: Some(small(
+                    "toast-still-read",
+                    "Mark as read",
+                    ButtonStyle::Ghost,
+                )),
+                action: Some(small("toast-still-reply", "Reply", ButtonStyle::Soft)),
+                close,
+                live: false,
+            },
+            theme,
+        ))
+        .into_any_element()
+}
+
 /// The preview's state: the toaster and the buttons that push to it.
 struct Host {
     toaster: Entity<Toaster>,
     root: FocusHandle,
-    triggers: [FocusHandle; 3],
+    triggers: [FocusHandle; 4],
 }
 
 impl Host {
@@ -53,6 +114,7 @@ impl Host {
             toaster,
             root,
             triggers: [
+                cx.focus_handle().tab_stop(true),
                 cx.focus_handle().tab_stop(true),
                 cx.focus_handle().tab_stop(true),
                 cx.focus_handle().tab_stop(true),
@@ -90,8 +152,9 @@ fn still(which: usize, cx: &App) -> AnyElement {
         .child(card(
             Card {
                 id: ("toast-still", which).into(),
-                message: message.into(),
+                say: Say::message(message.into()),
                 tone,
+                other: None,
                 action,
                 close,
                 live: false,
@@ -108,7 +171,8 @@ impl Component for Toaster {
     const DESCRIPTION: &'static str = "Short notes about what just happened, stacked at the \
         window's bottom right, newest at the bottom: neutral or a status's colours, an \
         optional action and a ×. Each leaves after a while (not while hovered or focused; \
-        errors stay), at most three at once, and screen readers hear each as it arrives.";
+        errors stay), at most three at once; one standing for a message has a title, a picture and \
+        two buttons, and screen readers hear each as it arrives.";
 
     fn preview(window: &mut Window, cx: &mut App) -> AnyElement {
         let host: Entity<Host> =
@@ -140,7 +204,20 @@ impl Component for Toaster {
                 .into_any_element()
         })
         .collect::<Vec<_>>();
-        let stills: Vec<AnyElement> = (0..SAYS.len()).map(|i| still(i, cx)).collect();
+        let mut live = live;
+        let noticed = toaster.clone();
+        live.push(
+            button("toast-push-notice", "Mention someone")
+                .focusable(&triggers[3])
+                .on_click(move |_, _, cx| {
+                    noticed.update(cx, |t, cx| {
+                        t.push(notice(), cx);
+                    });
+                })
+                .into_any_element(),
+        );
+        let mut stills: Vec<AnyElement> = (0..SAYS.len()).map(|i| still(i, cx)).collect();
+        stills.push(still_notice(cx));
         div()
             .track_focus(&root)
             .flex()
@@ -151,7 +228,11 @@ impl Component for Toaster {
                 live,
                 &theme,
             ))
-            .child(row("Held still: each tone", stills, &theme))
+            .child(row(
+                "Held still: each tone, and someone's message",
+                stills,
+                &theme,
+            ))
             .child(Toaster::layer(&toaster))
             .into_any_element()
     }

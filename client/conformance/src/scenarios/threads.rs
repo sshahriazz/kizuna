@@ -28,6 +28,11 @@ pub(super) const SCENARIOS: &[Scenario] = &[
         covers: &[threads::FETCH_FOLLOWED_THREADS],
         run: fetch_followed_threads,
     },
+    Scenario {
+        name: "fetch_threads",
+        covers: &[threads::FETCH_THREADS],
+        run: fetch_threads,
+    },
 ];
 
 fn create(channel: ChannelId, message: MessageId) -> ConversationCommand {
@@ -154,4 +159,31 @@ fn fetch_followed_threads(w: &mut dyn World) -> Result<(), Failure> {
     w.me().conversation(follow(thread, false))?;
     ensure!(followed(w)?.is_empty(), "none once unfollowed");
     Ok(())
+}
+
+/// By its id, followed or not (G86); what is no thread is left out, a
+/// channel's own id too.
+fn fetch_threads(w: &mut dyn World) -> Result<(), Failure> {
+    let made = a_thread(w)?;
+    let ask = |threads: Vec<ChannelId>| ConversationCommand::FetchThreads { threads };
+    same!(
+        w.me()
+            .conversation(ask(vec![unknown(), made.id, made.channel]))?,
+        ConversationReply::Threads(vec![made.clone()]),
+        "the thread alone, followed"
+    );
+    w.me().conversation(follow(made.id, false))?;
+    same!(
+        w.me().conversation(ask(vec![made.id]))?,
+        ConversationReply::Threads(vec![Thread {
+            following: false,
+            ..made
+        }]),
+        "still found once unfollowed"
+    );
+    w.me().refused(
+        ask(vec![unknown(); threads::FETCH_THREADS_MAX + 1]),
+        ErrorCode::Invalid,
+        threads::TOO_MANY_THREADS,
+    )
 }

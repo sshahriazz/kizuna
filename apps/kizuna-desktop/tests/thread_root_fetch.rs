@@ -10,8 +10,8 @@ mod threads_world;
 
 use gpui::{TestAppContext, VisualTestContext};
 use kizuna_client_core::backend::{
-    ApiError, Body, ErrorCode, FollowedThreads, HistoryAnchor, InboxCounts, Notification,
-    NotificationKind, NotificationsPage, ReadStateCommand, ReadStateReply, ThreadSummary,
+    ApiError, Body, ErrorCode, HistoryAnchor, InboxCounts, Notification, NotificationKind,
+    NotificationsPage, ReadStateCommand, ReadStateReply, ThreadSummary,
 };
 use kizuna_desktop::shell::{Place, Shell};
 use kizuna_session::{
@@ -108,21 +108,14 @@ fn open_from_a_notification(
         .sent(|c| {
             matches!(
                 c,
-                Command::Conversation(ConversationCommand::FetchFollowedThreads(_))
+                Command::Conversation(ConversationCommand::FetchThreads { .. })
             )
         })
         .expect("the thread is looked up");
-    let mut found = threads_world::row("plan", "Shall we move the launch to Friday?", 2, 3, true);
-    found.root = None;
+    let found = vec![threads_world::thread("plan")];
     server.say(Event::Reply(
         lookup,
-        Ok(Reply::Conversation(ConversationReply::FollowedThreads(
-            FollowedThreads {
-                threads: vec![found],
-                more: false,
-                unread_count: 1,
-            },
-        ))),
+        Ok(Reply::Conversation(ConversationReply::Threads(found))),
     ));
     poke(&session, cx);
     for _ in 0..40 {

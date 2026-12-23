@@ -189,10 +189,10 @@ pub fn notice(invite: &PersonalInvite) -> (Alert, Notice) {
         ),
         body: NOTICE_BODY.to_owned(),
         // Opening it shows the Inbox, where the invite is.
-        target: None,
+        to: None,
         notification: None,
         read_to: None,
-        message: None,
+        from: None,
         mark_read: false,
         reply: false,
     };

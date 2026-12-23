@@ -11,6 +11,7 @@
 //! | `RATE_LIMITED` | keyed, read-only, set-state (still the newest for its state), latest-wins (still the latest) | the server's `retry_after` (else [`BACKOFF_BASE`] doubling) | [`Shown::SlowDown`] (your sends; the rest wait quietly) |
 //! | `RATE_LIMITED` `SLOWED` (a channel's slow mode) | keyed (your sends) | the server's `retry_after`, however long | the channel's countdown (`slow_mode_remaining`); no "Slow down" |
 //! | `UNAVAILABLE` | keyed, read-only, set-state (still the newest for its state), latest-wins (still the latest) | the server's `retry_after`, at least [`BACKOFF_BASE`]; else [`BACKOFF_BASE`] doubling | [`Shown::TryAgain`] |
+//! | `UNAVAILABLE`, the server doesn't have the command (`CANT_DO_YET`) | never | | [`Shown::TryAgain`] |
 //! | `INTERNAL` | keyed, read-only, set-state (still the newest for its state) | as `UNAVAILABLE` | [`Shown::TryAgain`] |
 //! | `UNAUTHENTICATED` | never | | [`Shown::SignIn`] |
 //! | `FORBIDDEN` | never | | [`Shown::NotAllowed`] |
@@ -228,6 +229,7 @@ impl Policy {
 #[must_use]
 pub fn policy(error: &BackendError) -> Policy {
     match error {
+        _ if error.is_unsupported() => Policy::once(Shown::TryAgain),
         BackendError::Api(api) => by_code(api.code),
         BackendError::Refused(refusal) => Policy::once(match refusal {
             Refusal::Invalid(_) => Shown::Invalid,

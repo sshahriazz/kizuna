@@ -351,7 +351,14 @@ impl Sidebar {
                     _ => None,
                 };
                 let selected = self.place == Some(place);
-                rows::shortcut(place, glyph, selected, count, &self.rows.handle(i), cx)
+                let tray = (place == Place::Inbox).then(|| self.dip.tray.clone());
+                rows::shortcut(
+                    (place, glyph, tray),
+                    selected,
+                    count,
+                    &self.rows.handle(i),
+                    cx,
+                )
             }
             Item::ChannelNote => {
                 match self.channels.as_ref().and_then(|f| f.model().note.clone()) {

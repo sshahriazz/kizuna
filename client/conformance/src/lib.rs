@@ -84,7 +84,7 @@ pub fn scenarios() -> Vec<Scenario> {
 
 /// Every command the client speaks to a server, by its wire name: each
 /// must be sent by some scenario.
-pub const COMMANDS: [&str; 123] = [
+pub const COMMANDS: [&str; 124] = [
     "gateway.ping",
     sessions::FETCH_SESSIONS,
     sessions::REVOKE_SESSION,
@@ -137,6 +137,7 @@ pub const COMMANDS: [&str; 123] = [
     threads::CREATE_THREAD,
     threads::SET_THREAD_FOLLOWING,
     threads::FETCH_FOLLOWED_THREADS,
+    threads::FETCH_THREADS,
     forums::FETCH_FORUM_POSTS,
     forums::SET_FORUM_TAGS,
     forums::UPDATE_FORUM_POST,
@@ -273,6 +274,7 @@ pub fn command_name(command: &Command) -> &'static str {
             ConversationCommand::CreateThread { .. } => threads::CREATE_THREAD,
             ConversationCommand::SetThreadFollowing { .. } => threads::SET_THREAD_FOLLOWING,
             ConversationCommand::FetchFollowedThreads(_) => threads::FETCH_FOLLOWED_THREADS,
+            ConversationCommand::FetchThreads { .. } => threads::FETCH_THREADS,
             ConversationCommand::FetchForumPosts(_) => forums::FETCH_FORUM_POSTS,
             ConversationCommand::SetForumTags { .. } => forums::SET_FORUM_TAGS,
             ConversationCommand::UpdateForumPost(_) => forums::UPDATE_FORUM_POST,

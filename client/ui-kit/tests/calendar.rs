@@ -267,3 +267,20 @@ fn a_twelve_hour_field_sets_its_period_by_letter(cx: &mut TestAppContext) {
         time(9, 30)
     );
 }
+
+#[gpui::test]
+fn a_time_field_that_is_off_is_passed_by_and_takes_nothing(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let start = view.read_with(cx, |b, _| b.start.clone());
+    press(cx, "tab tab tab tab");
+    start.update(cx, |field, cx| field.set_disabled(true, cx));
+    // Turned off under the keys: they change nothing.
+    press(cx, "up");
+    assert_eq!(start.read_with(cx, |f, _| f.time()), time(9, 30));
+    // And Tab goes past it.
+    assert_eq!(press(cx, "tab"), "time:End time");
+    let tree = snapshot(cx);
+    let field = node(&tree, "TimeInput", "Start time");
+    assert!(!field.focusable, "{field:?}");
+    assert_ne!(press(cx, "shift-tab"), "time:Start time");
+}

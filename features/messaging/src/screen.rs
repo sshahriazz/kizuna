@@ -57,6 +57,9 @@ pub enum ChannelEvent {
     Edit(MessageId),
     /// Back to the composer (Esc in the list).
     Compose,
+    /// A jump's page couldn't be loaded (the message is gone, the server refused): whoever shows
+    /// the list says why (its window's error).
+    JumpFailed,
 }
 
 impl gpui::EventEmitter<ChannelEvent> for ChannelScreen {}

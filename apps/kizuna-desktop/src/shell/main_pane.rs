@@ -27,7 +27,7 @@ use gpui::{
 use kizuna_feature_channels::{BrowseScreen, ChannelDialogs, ChannelsEvent, SavedScreen};
 use kizuna_feature_dms::{DmListScreen, DmsEvent};
 use kizuna_feature_forum::{ForumDialogs, ForumScreen};
-use kizuna_feature_inbox::InboxScreen;
+use kizuna_feature_inbox::{Destination, InboxScreen};
 use kizuna_feature_messaging::{ChannelEvent, ChannelScreen};
 use kizuna_feature_people::PeopleHost;
 use kizuna_feature_settings::appearance;
@@ -68,6 +68,12 @@ pub enum PaneEvent {
     Message(super::message_asks::MessageAsk),
     /// A workspace made or joined here opened: focus goes to the sidebar's head (G134).
     Arrived,
+    /// Open where an Inbox notification happened (G50).
+    OpenNotice(Destination),
+    /// Show a sample notification (G155).
+    PreviewNotice,
+    /// The open channel's list couldn't go to a message.
+    JumpFailed(ChannelId),
 }
 
 pub struct MainPane {
@@ -281,11 +287,14 @@ impl MainPane {
             cx.subscribe_in(
                 screen,
                 window,
-                move |pane: &mut Self, _, event: &ChannelEvent, window, cx| match *event {
+                move |pane: &mut Self, screen, event: &ChannelEvent, window, cx| match *event {
                     ChannelEvent::Profile { person, at } => pane.people.update(cx, |people, cx| {
                         people.open_profile(person, workspace, at, window, cx);
                     }),
                     ChannelEvent::OpenThread(thread) => cx.emit(PaneEvent::OpenThread(thread)),
+                    ChannelEvent::JumpFailed => {
+                        cx.emit(PaneEvent::JumpFailed(screen.read(cx).channel()));
+                    }
                     other => {
                         if let Some(ask) = MessageAsk::of(other) {
                             cx.emit(PaneEvent::Message(ask));

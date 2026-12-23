@@ -4,17 +4,16 @@
 //! - **Not loaded:** the page around it loads in place of the window
 //!   (`Intent::JumpToMessage`), and the list goes there once it comes (after the refresh it
 //!   brings). Jumping elsewhere, to the present, the reader moving the list or leaving the
-//!   channel calls it off; a page that couldn't be loaded is said politely ("Couldn't open
-//!   that message.") and the list stays where it was.
+//!   channel calls it off; a page that couldn't be loaded is said by whoever shows the
+//!   list ([`ChannelEvent::JumpFailed`]) and the list stays where it was.
 //! - **The highlight:** the row shows the jumped-to tint, settling (S6's motion, row 22:
 //!   `bg-highlight`; under reduce motion held for a moment), as `ChannelScreen::show`
 //!   starts it.
 
-use gpui::{Context, SharedString};
-use kizuna_client_view::channel::words;
+use gpui::Context;
 use kizuna_session::{Intent, MessageId, Page};
 
-use crate::screen::ChannelScreen;
+use crate::screen::{ChannelEvent, ChannelScreen};
 
 impl ChannelScreen {
     /// Shows `message`: where it is if it is loaded, else once the page around it comes.
@@ -60,7 +59,7 @@ impl ChannelScreen {
             .is_some_and(|(page, _)| page == Page::Around(message));
         if failed {
             self.jumping = None;
-            self.announce([SharedString::new_static(words::JUMP_FAILED)], cx);
+            cx.emit(ChannelEvent::JumpFailed);
         }
     }
 

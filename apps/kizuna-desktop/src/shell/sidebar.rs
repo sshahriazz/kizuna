@@ -44,6 +44,7 @@ use kizuna_ui_kit::scroll::list_scrollbar;
 use super::names;
 use super::nav::{Nav, Place};
 
+mod dip;
 mod dm_pages;
 mod marks;
 mod menus;
@@ -85,6 +86,8 @@ pub struct Sidebar {
     open: Option<usize>,
     /// The Inbox shortcut's count: unread notifications (S10).
     inbox: u32,
+    /// Its icon, which dips as a mention or a reply comes ([`dip`]).
+    dip: dip::Dip,
     /// The channel dialogs (S14): the row menus' actions, the workspace menu's.
     dialogs: Entity<ChannelDialogs>,
     /// A row's menu while open.
@@ -162,6 +165,7 @@ impl Sidebar {
             }),
             observe_topic(&session, Topic::Inbox, cx, |s: &mut Self, _, cx| {
                 s.count(cx);
+                s.arrived_in_inbox(cx);
             }),
         ];
         kizuna_feature_dms::want_dms(&session, cx);
@@ -218,12 +222,15 @@ impl Sidebar {
             labelled: None,
             open: None,
             inbox: 0,
+            dip: dip::Dip::new(window, cx),
             _nav: observing,
             _observed: observed,
         };
         sidebar.follow(cx);
         sidebar.names(cx);
         sidebar.count(cx);
+        // What came before this window isn't new.
+        sidebar.arrived_in_inbox(cx);
         sidebar
     }
 

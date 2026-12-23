@@ -2,6 +2,7 @@ Group "Toast"
   Button "Delete a message" · focusable
   Button "Send an invite" · focusable
   Button "Upload a file" · focusable
+  Button "Mention someone" · focusable
   Status "Message deleted."
     Button "Undo"
     Button "Dismiss"
@@ -15,3 +16,7 @@ Group "Toast"
     Button "Dismiss"
   Status "A new version is ready. It installs when you quit."
     Button "Dismiss"
+  Status "Mei Chen in #design: Can you check the new rail spacing before the review? I moved the workspace icons up by 4 px so the…"
+    Button "Dismiss"
+    Button "Mark as read"
+    Button "Reply"

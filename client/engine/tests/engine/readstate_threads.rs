@@ -1,17 +1,19 @@
-//! Notifications in threads not known yet (S10): where they happened is
-//! looked for in the followed threads of their workspace, once per
-//! workspace, like people's names; a thread found is known from then on
-//! (the inbox names its parent channel), one not found isn't asked for
-//! again until the next signed-in connection.
+//! Notifications in threads not known yet (S10, G86): the threads are asked
+//! for by their ids, together, like people's names; a thread found is known
+//! from then on (the inbox names its parent channel), one not found isn't
+//! asked for again until the next signed-in connection, or until the person
+//! opens something in it.
 
-use kizuna_client_core::backend::conversation::limits::FOLLOWED_PAGE_MAX;
 use kizuna_client_core::backend::{
-    BackendError, Channel, ChannelKind, ChannelList, ConversationCommand, ConversationReply,
-    FollowedThread, FollowedThreads, InboxCounts, MessagingReply, Notification, NotificationKind,
-    NotificationsPage, Push, ReadStatePush, ReadStateReply, Reply, SendOptions, Thread,
-    ThreadsQuery, WorkspaceChannels, WorkspaceId,
+    ApiError, BackendError, CANT_DO_YET, Channel, ChannelKind, ChannelList, ConversationCommand,
+    ConversationReply, ErrorCode, InboxCounts, MessagingReply, Notification, NotificationKind,
+    NotificationsPage, Push, ReadStatePush, ReadStateReply, Refusal, Reply, SendOptions, Thread,
+    WorkspaceChannels, WorkspaceId,
 };
-use kizuna_client_engine::{Intent, MessagingIntent, Outcome, ReadStateIntent, Topic};
+use kizuna_client_engine::{
+    ConversationIntent, Intent, MessagingIntent, Outcome, ReadStateIntent, Topic,
+};
+use kizuna_client_store::ThreadLookup;
 
 use crate::support::*;
 
@@ -75,45 +77,31 @@ fn note(name: &str, channel: &str) -> Notification {
     }
 }
 
-fn thread(name: &str) -> FollowedThread {
-    FollowedThread {
-        thread: Thread {
-            id: ch(name),
-            channel: ch("general"),
-            root: Some(id(&format!("{name}-root"))),
-            workspace: Some(team()),
-            created_by: None,
-            created_at_ms: 1,
-            following: true,
-        },
-        reply_count: 1,
-        last_reply_at_ms: 1,
-        recent_authors: Vec::new(),
-        last_message_seq: 1,
-        last_read_seq: 0,
-        unread: true,
-        activity_ms: 1,
-        root: None,
+fn thread(name: &str) -> Thread {
+    Thread {
+        id: ch(name),
+        channel: ch("general"),
+        root: Some(id(&format!("{name}-root"))),
+        workspace: Some(team()),
+        created_by: None,
+        created_at_ms: 1,
+        following: true,
     }
 }
 
-fn followed(threads: Vec<FollowedThread>) -> Result<Reply, BackendError> {
-    Ok(Reply::Conversation(ConversationReply::FollowedThreads(
-        FollowedThreads {
-            threads,
-            more: false,
-            unread_count: 0,
-        },
-    )))
+fn found(threads: Vec<Thread>) -> Result<Reply, BackendError> {
+    Ok(Reply::Conversation(ConversationReply::Threads(threads)))
 }
 
-/// The lookups sent since last asked: their ids and queries.
-fn lookups(script: &Script) -> Vec<(CommandId, ThreadsQuery)> {
+/// The lookups sent since last asked: their ids and threads.
+fn lookups(script: &Script) -> Vec<(CommandId, Vec<ChannelId>)> {
     script
         .take_sent()
         .into_iter()
         .filter_map(|(id, c)| match c {
-            Command::Conversation(ConversationCommand::FetchFollowedThreads(q)) => Some((id, q)),
+            Command::Conversation(ConversationCommand::FetchThreads { threads }) => {
+                Some((id, threads))
+            }
             _ => None,
         })
         .collect()
@@ -139,25 +127,20 @@ fn a_notification_in_an_unknown_thread_finds_its_place() {
     ));
     e.poll(at(3));
     let sent = lookups(&script);
-    let query = ThreadsQuery {
-        workspace: Some(team()),
-        before: None,
-        limit: FOLLOWED_PAGE_MAX,
+    let [(lookup, asked)] = &sent[..] else {
+        panic!("one lookup, not one per notification: {sent:?}")
     };
-    let [(lookup, q)] = &sent[..] else {
-        panic!("one lookup for the workspace, not one per notification: {sent:?}")
-    };
-    assert_eq!(*q, query);
+    assert_eq!(*asked, [ch("t1")], "each once, and no known channel");
     assert!(e.thread(ch("t1")).is_none());
 
-    script.say(Event::Reply(*lookup, followed(vec![thread("t1")])));
+    script.say(Event::Reply(*lookup, found(vec![thread("t1")])));
     let topics = e.poll(at(4)).topics;
     assert!(
         topics.contains(&Topic::Threads) && topics.contains(&Topic::Inbox),
         "{topics:?}"
     );
-    let found = e.thread(ch("t1")).expect("known now");
-    assert_eq!(found.channel, ch("general"), "its parent channel");
+    let known = e.thread(ch("t1")).expect("known now");
+    assert_eq!(known.channel, ch("general"), "its parent channel");
     assert!(
         e.threads().inbox().is_empty(),
         "the threads inbox is left alone"
@@ -175,7 +158,7 @@ fn a_notification_in_an_unknown_thread_finds_its_place() {
     let [(lookup, _)] = &sent[..] else {
         panic!("{sent:?}")
     };
-    script.say(Event::Reply(*lookup, followed(Vec::new())));
+    script.say(Event::Reply(*lookup, found(Vec::new())));
     e.poll(at(6));
     script.say(push("e", "t2"));
     e.poll(at(7));
@@ -208,9 +191,9 @@ fn posting_in_a_thread_known_only_from_a_lookup_follows_it() {
     let [(lookup, _)] = &sent[..] else {
         panic!("{sent:?}")
     };
-    let mut found = thread("t1");
-    found.thread.following = false;
-    script.say(Event::Reply(*lookup, followed(vec![found])));
+    let mut t1 = thread("t1");
+    t1.following = false;
+    script.say(Event::Reply(*lookup, found(vec![t1])));
     e.poll(at(3));
     script.take_sent();
     assert_eq!(e.threads().following(ch("t1")), None, "only the lookup");
@@ -244,4 +227,53 @@ fn posting_in_a_thread_known_only_from_a_lookup_follows_it() {
     ));
     assert!(e.poll(at(5)).topics.contains(&Topic::Threads));
     assert_eq!(e.thread(ch("t1")).map(|t| t.following), Some(true));
+}
+
+/// A server that can't look threads up, or a moment it fails: no retry
+/// loop, and the person opening something hears why, then may try again.
+#[test]
+fn a_lookup_that_fails_says_why_and_isn_t_repeated_on_its_own() {
+    let (mut e, script) = signed_in();
+    let look = || Intent::Conversation(ConversationIntent::LookUpThread { thread: ch("t1") });
+    assert_eq!(e.handle(look(), at(1)), Outcome::Done);
+    let topics = e.poll(at(1)).topics;
+    assert!(topics.contains(&Topic::Threads));
+    let sent = lookups(&script);
+    let [(lookup, asked)] = &sent[..] else {
+        panic!("{sent:?}")
+    };
+    assert_eq!(*asked, [ch("t1")]);
+    assert_eq!(e.thread_lookup(ch("t1")), ThreadLookup::Asking);
+    // Asked for again while it is on its way: still one request.
+    e.handle(look(), at(1));
+    e.poll(at(1));
+    assert!(lookups(&script).is_empty());
+
+    let why: BackendError = ApiError::new(ErrorCode::Unavailable, CANT_DO_YET).into();
+    script.say(Event::Reply(*lookup, Err(why.clone())));
+    let topics = e.poll(at(2)).topics;
+    assert!(topics.contains(&Topic::Threads), "whoever waits hears");
+    assert_eq!(e.thread_lookup(ch("t1")), ThreadLookup::Failed(&why));
+    e.poll(at(3));
+    assert!(lookups(&script).is_empty(), "not tried again on its own");
+    e.handle(look(), at(4));
+    e.poll(at(4));
+    assert_eq!(lookups(&script).len(), 1, "opened again: asked again");
+}
+
+/// With nobody signed in nothing is asked, and the caller is told.
+#[test]
+fn a_lookup_with_nobody_signed_in_is_refused() {
+    let (mut e, script) = signed_in();
+    e.handle(Intent::SignOut, at(1));
+    e.poll(at(1));
+    script.take_sent();
+    let look = Intent::Conversation(ConversationIntent::LookUpThread { thread: ch("t1") });
+    assert_eq!(
+        e.handle(look, at(2)),
+        Outcome::Refused(Refusal::NotSignedIn)
+    );
+    e.poll(at(2));
+    assert!(lookups(&script).is_empty());
+    assert_eq!(e.thread_lookup(ch("t1")), ThreadLookup::NotAsked);
 }

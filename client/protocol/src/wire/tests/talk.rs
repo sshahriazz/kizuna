@@ -259,6 +259,22 @@ fn threads_go_out_and_come_back() {
         Some(Push::ThreadFollowing(want))
     );
 
+    // By their ids (G86).
+    let by_id = conv(ConversationCommand::FetchThreads {
+        threads: vec![id(&THREAD), id(&GENERAL)],
+    });
+    let asked: threads::FetchThreads = sent(&by_id, threads::FETCH_THREADS);
+    assert_eq!(asked.thread_ids, [THREAD.to_vec(), GENERAL.to_vec()]);
+    let found = threads::Threads {
+        threads: vec![wire_thread()],
+    };
+    assert_eq!(
+        result(&by_id, yes(threads::THREADS_TYPE, &found)),
+        Ok(Reply::Conversation(ConversationReply::Threads(vec![
+            app_thread()
+        ])))
+    );
+
     let inbox = conv(ConversationCommand::FetchFollowedThreads(ThreadsQuery {
         workspace: Some(id(&SPACE)),
         before: Some((60, id(&THREAD))),

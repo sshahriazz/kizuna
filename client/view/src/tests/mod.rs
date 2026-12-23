@@ -6,9 +6,11 @@
 
 mod body;
 mod inbox;
+mod inbox_levels;
 mod invites;
 mod invites_received;
 mod onboarding;
+mod opening;
 mod people;
 mod rules;
 mod shell;
@@ -33,6 +35,7 @@ struct Seen {
     last_id: CommandId,
     events: VecDeque<Event>,
     status: Status,
+    sent: Vec<(CommandId, Command)>,
 }
 
 /// A backend that only says what the test queues (shared with the test).
@@ -45,6 +48,18 @@ impl Script {
         self.0.borrow_mut().events.push_back(event);
     }
 
+    /// What was sent since last asked.
+    pub(crate) fn take_sent(&self) -> Vec<(CommandId, Command)> {
+        std::mem::take(&mut self.0.borrow_mut().sent)
+    }
+
+    /// The connection is `status` from the next poll on.
+    pub(crate) fn connection(&self, status: Status) {
+        let mut seen = self.0.borrow_mut();
+        seen.status = status;
+        seen.events.push_back(Event::Status(status));
+    }
+
     /// The id of the last command sent.
     pub(crate) fn last_id(&self) -> CommandId {
         self.0.borrow().last_id
@@ -52,10 +67,12 @@ impl Script {
 }
 
 impl Backend for Script {
-    fn send(&mut self, _command: Command, _now: Moment) -> CommandId {
+    fn send(&mut self, command: Command, _now: Moment) -> CommandId {
         let mut seen = self.0.borrow_mut();
         seen.last_id += 1;
-        seen.last_id
+        let id = seen.last_id;
+        seen.sent.push((id, command));
+        id
     }
 
     fn resend(&mut self, _id: CommandId, _command: Command, _now: Moment) {}
@@ -103,6 +120,7 @@ pub(crate) fn engine() -> (Engine, Script) {
         status: Status::Connected {
             rtt: Duration::from_millis(10),
         },
+        sent: Vec::new(),
     })));
     let mut engine = Engine::new(Box::new(script.clone()), Mode::Sample);
     engine.poll(now());
@@ -117,6 +135,7 @@ pub(crate) fn live_engine() -> (Engine, Script) {
         status: Status::Connected {
             rtt: Duration::from_millis(10),
         },
+        sent: Vec::new(),
     })));
     let account = StoredSession {
         token: "secret".into(),

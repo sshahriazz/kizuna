@@ -65,7 +65,9 @@ pub use message_store::{
     Delivery, KEEP, LOCAL_PREFIX, LocalId, MessageChange, MessageKey, Messages, NOT_SENT, Outgoing,
     Page, RECENT, Single, Window,
 };
-pub use notification_store::{AlertContext, Changed as NotificationsChanged, Notifications};
+pub use notification_store::{
+    AlertContext, Changed as NotificationsChanged, INBOX_MAX, Notifications,
+};
 pub use people_store::People;
 pub use pin_store::Pins;
 pub use presences::Presences;
@@ -76,7 +78,7 @@ pub use saved_store::Saved;
 pub use scheduled_store::Scheduled;
 pub use sessions::{DeviceSessions, SessionsAnswer};
 pub use settings::Settings;
-pub use thread_lookup::ThreadLookups;
+pub use thread_lookup::{ThreadLookup, ThreadLookups};
 pub use thread_store::Threads;
 pub use typing_store::{TypingLine, TypingNow};
 pub use uploads::{

@@ -249,6 +249,9 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             decor("border-edge", PAGE),
             decor("border-edge", "bg-overlay"),
             decor("border-strong", "bg-overlay"),
+            // A person's toast: Mei Chen's initials on her hue, and the face's edge over it.
+            text("text-on-avatar", "avatar-11"),
+            decor("border-edge", "avatar-11"),
             // A toast in each status: the message, the icon and the × on its -bg; its soft
             // action at rest and (on_tone) hovered or pressed; the × hovered; the ring; its
             // -border edge against the page, on its fill and over its bar, and the -solid bar

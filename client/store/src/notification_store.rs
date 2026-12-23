@@ -10,6 +10,11 @@
 //!   (`readstate.set_notifications_read`'s answer,
 //!   `readstate.notification_updated`) it changes in place, with the
 //!   server's counts when it says them.
+//! - **Pages** follow the last page's last notification ([`Notifications::
+//!   next_page`]), not the last row held: rows arriving, or taken away,
+//!   while a page is on its way leave no gap and repeat nothing. At most
+//!   [`INBOX_MAX`] are held, the newest; past that no page is asked for
+//!   ([`Notifications::full`]).
 //! - **The preferences** are fetched (`readstate.fetch_notification_prefs`)
 //!   when first asked for, and again on every signed-in connection not
 //!   resumed; what was set (`readstate.set_notification_prefs`'s answer) is
@@ -20,11 +25,17 @@
 //!   notifications, the clock) from their caller.
 //! - Signing out or in forgets it all.
 
+use std::collections::HashSet;
+
 use kizuna_client_core::backend::{
     Alert, AlertKind, BackendError, ChannelId, CommandId, InboxCounts, LocalTime, Notification,
-    NotificationKind, NotificationPrefs, NotificationsQuery, NotificationsUpdated, Presence,
-    PresenceState, Push, ReadStatePush, ReadStateReply, Reply, WorkspaceId,
+    NotificationId, NotificationKind, NotificationPrefs, NotificationsQuery, NotificationsUpdated,
+    Presence, PresenceState, Push, ReadStatePush, ReadStateReply, Reply, WorkspaceId,
 };
+
+/// At most this many notifications are held, the newest: 100 pages of the
+/// server's 50.
+pub const INBOX_MAX: usize = 5_000;
 
 /// The notification store.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -35,6 +46,16 @@ pub struct Notifications {
     tab: Option<NotificationKind>,
     loaded: bool,
     more: bool,
+    /// The last notification of the last page answered: where the next page
+    /// starts.
+    cursor: Option<NotificationId>,
+    /// Moved on with every change of `rows` (so a change is known without
+    /// comparing them all).
+    revision: u64,
+    /// How many notifications arrived (pushed as they happened) since the person signed in,
+    /// and the last of them: what tells one arriving from a page loading.
+    arrivals: u64,
+    arrived: Option<Notification>,
     /// The unread counts, overall and per kind (the server's).
     unread: InboxCounts,
     /// The fetch on its way, if any, and whether it asks for the next page.
@@ -79,6 +100,12 @@ impl Notifications {
     #[must_use]
     pub fn rows(&self) -> &[Notification] {
         &self.rows
+    }
+
+    /// Moves on with every change of [`Self::rows`].
+    #[must_use]
+    pub fn revision(&self) -> u64 {
+        self.revision
     }
 
     /// Which tab shows: one kind's, or (`None`) every kind's.
@@ -143,12 +170,20 @@ impl Notifications {
     /// The tab's next page, if there is one and none is on its way.
     #[must_use]
     pub fn next_page(&self) -> Option<NotificationsQuery> {
-        let last = self.rows.last()?;
-        (self.loaded && self.more && self.fetching.is_none()).then_some(NotificationsQuery {
+        let before = self.cursor?;
+        let may = self.loaded && self.more && self.fetching.is_none() && !self.full();
+        may.then_some(NotificationsQuery {
             kind: self.tab,
-            before: Some(last.id),
+            before: Some(before),
             limit: 0,
         })
+    }
+
+    /// As many as are held at once ([`INBOX_MAX`]): older ones, if any,
+    /// aren't asked for.
+    #[must_use]
+    pub fn full(&self) -> bool {
+        self.rows.len() >= INBOX_MAX
     }
 
     /// Fetch `id` went for `query`; true if loading starts to show. Another
@@ -160,6 +195,8 @@ impl Notifications {
         if !next && self.tab != query.kind {
             self.tab = query.kind;
             self.rows.clear();
+            self.revision += 1;
+            self.cursor = None;
             self.loaded = false;
             self.more = false;
             self.error = None;
@@ -203,16 +240,27 @@ impl Notifications {
         self.prefs_wanted
     }
 
+    /// How many notifications arrived since the person signed in, and the last
+    /// of them (a page loading brings none).
+    #[must_use]
+    pub fn arrivals(&self) -> (u64, Option<&Notification>) {
+        (self.arrivals, self.arrived.as_ref())
+    }
+
     /// Forgets it all (signed out, or someone else signed in); what that
     /// changed.
     pub fn clear(&mut self) -> Changed {
-        let before = std::mem::take(self);
+        let before = self.outline();
+        *self = Self {
+            revision: self.revision + u64::from(!self.rows.is_empty()),
+            ..Self::default()
+        };
         self.changed_since(&before)
     }
 
     /// The server's answer to command `id`.
     pub fn replied(&mut self, id: CommandId, result: &Result<Reply, BackendError>) -> Changed {
-        let before = self.clone();
+        let before = self.outline();
         let fetch = self.fetching.filter(|(f, _)| *f == id);
         if fetch.is_some() {
             self.fetching = None;
@@ -226,12 +274,23 @@ impl Notifications {
                 if !next {
                     self.rows.clear();
                 }
-                for n in &page.notifications {
-                    if !self.rows.iter().any(|r| r.id == n.id) {
-                        self.rows.push(n.clone());
-                    }
+                let held: HashSet<NotificationId> = self.rows.iter().map(|r| r.id).collect();
+                self.rows.extend(
+                    page.notifications
+                        .iter()
+                        .filter(|n| !held.contains(&n.id))
+                        .take(INBOX_MAX.saturating_sub(held.len()))
+                        .cloned(),
+                );
+                self.revision += 1;
+                if let Some(last) = page.notifications.last() {
+                    self.cursor = Some(last.id);
+                } else if !next {
+                    self.cursor = None;
                 }
-                self.more = page.more;
+                // A page with nothing in it has nothing after it, whatever it says: asked
+                // for again it would be the same page.
+                self.more = page.more && !page.notifications.is_empty();
                 self.unread = page.unread;
                 self.loaded = true;
                 self.error = None;
@@ -257,7 +316,7 @@ impl Notifications {
         let Push::ReadState(push) = push else {
             return Changed::default();
         };
-        let before = self.clone();
+        let before = self.outline();
         match push {
             ReadStatePush::NotificationCreated(n) => self.created(n),
             ReadStatePush::NotificationsUpdated(u) => self.apply(u),
@@ -270,9 +329,22 @@ impl Notifications {
         self.changed_since(&before)
     }
 
+    /// Everything but the rows, which their revision stands for.
+    fn outline(&self) -> Self {
+        Self {
+            rows: Vec::new(),
+            error: self.error.clone(),
+            prefs: self.prefs.clone(),
+            prefs_error: self.prefs_error.clone(),
+            arrived: None,
+            ..*self
+        }
+    }
+
     fn changed_since(&self, before: &Self) -> Changed {
         Changed {
-            inbox: self.rows != before.rows
+            inbox: self.revision != before.revision
+                || self.arrivals != before.arrivals
                 || self.tab != before.tab
                 || self.loaded != before.loaded
                 || self.more != before.more
@@ -291,6 +363,11 @@ impl Notifications {
         if self.rows.iter().any(|r| r.id == n.id) {
             return;
         }
+        // The same one pushed again (a resumed connection) didn't arrive twice.
+        if self.arrived.as_ref().is_none_or(|last| last.id != n.id) {
+            self.arrivals += 1;
+            self.arrived = Some(n.clone());
+        }
         if !n.read {
             self.unread.count(n.kind, true);
         }
@@ -298,7 +375,14 @@ impl Notifications {
             let at = self
                 .rows
                 .partition_point(|r| r.created_at_ms > n.created_at_ms);
+            // Older than everything held, with older pages still to come:
+            // its page brings it, in its place.
+            if at == self.rows.len() && self.more {
+                return;
+            }
             self.rows.insert(at, n.clone());
+            self.rows.truncate(INBOX_MAX);
+            self.revision += 1;
         }
     }
 
@@ -306,6 +390,7 @@ impl Notifications {
     /// it says them, else counted from the rows known.
     fn apply(&mut self, u: &NotificationsUpdated) {
         let mut counts = self.unread;
+        let mut moved = false;
         for row in &mut self.rows {
             if u.removed.contains(&row.id) {
                 if !row.read {
@@ -313,10 +398,15 @@ impl Notifications {
                 }
             } else if let Some(read) = u.marks(row).filter(|read| *read != row.read) {
                 row.read = read;
+                moved = true;
                 counts.count(row.kind, !read);
             }
         }
+        let held = self.rows.len();
         self.rows.retain(|r| !u.removed.contains(&r.id));
+        if moved || self.rows.len() != held {
+            self.revision += 1;
+        }
         self.unread = u.unread.unwrap_or(counts);
     }
 

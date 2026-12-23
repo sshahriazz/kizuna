@@ -85,4 +85,49 @@ impl Conversation {
         .into_iter()
         .collect())
     }
+
+    /// Those of `threads` that are threads, live and in a live channel,
+    /// each with whether `principal` follows it: one statement by primary
+    /// key, none for no ids. Who may see them now is the caller's to check.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn threads_among(
+        &self,
+        principal: Uuid,
+        threads: &[Uuid],
+    ) -> Result<Vec<(Thread, bool)>, Error> {
+        if threads.is_empty() {
+            return Ok(Vec::new());
+        }
+        let rows = sqlx::query!(
+            r#"SELECT t.id, t.parent_id AS "parent_id!", t.root_message_id, t.workspace_id,
+                      t.created_by,
+                      (extract(epoch FROM t.created_at) * 1000)::bigint AS "created_ms!",
+                      coalesce(m.following, false) AS "following!"
+               FROM conversation.channels t
+               JOIN conversation.channels p ON p.id = t.parent_id AND p.archived_at IS NULL
+               LEFT JOIN conversation.channel_members m
+                    ON m.channel_id = t.id AND m.principal_id = $1
+               WHERE t.id = ANY($2) AND t.kind = 'thread' AND t.archived_at IS NULL"#,
+            principal,
+            threads
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| {
+                let thread = Thread {
+                    id: r.id,
+                    parent: r.parent_id,
+                    root: r.root_message_id,
+                    workspace: r.workspace_id,
+                    created_by: r.created_by,
+                    created_at_ms: r.created_ms,
+                };
+                (thread, r.following)
+            })
+            .collect())
+    }
 }

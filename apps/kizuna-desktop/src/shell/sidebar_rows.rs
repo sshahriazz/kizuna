@@ -4,12 +4,12 @@
 //! failure with Retry, empty). The head is `kizuna_feature_workspaces::SidebarHead` (S12); the
 //! account strip is `kizuna_feature_people::AccountStrip` (S11).
 
-use gpui::{Context, FocusHandle};
+use gpui::{Context, Entity, FocusHandle};
 use kizuna_client_view::Glyph;
 use kizuna_client_view::channel_list::{CategoryRow, ChannelRow, Group, Note};
 use kizuna_client_view::workspaces::menu::CREATE_CHANNEL;
 use kizuna_ui_kit::button::{ButtonStyle, button, icon_button};
-use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::icon::{Icon, IconMoment};
 use kizuna_ui_kit::list_item::{ChannelKind, RowRole, nav_item, section_header};
 use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::press::{Politeness, live};
@@ -33,10 +33,9 @@ pub const DMS: &str = kizuna_client_view::dms::REGION;
 /// A shortcut to a place that isn't a channel (Inbox, Threads, Saved, Browse channels), the
 /// tree's first items, with its count when
 /// there is one above zero (the Inbox's unread notifications, the followed threads with new
-/// replies).
+/// replies); `moment` is its icon where that moves by itself (the Inbox's tray).
 pub fn shortcut(
-    place: Place,
-    glyph: Icon,
+    (place, glyph, moment): (Place, Icon, Option<Entity<IconMoment>>),
     selected: bool,
     count: Option<u32>,
     focus: &FocusHandle,
@@ -52,8 +51,11 @@ pub fn shortcut(
         _ => item,
     };
     // A tree item at level 1, as in v1: the sidebar's rows are one virtual tree (G146).
-    item.icon(glyph)
-        .role(RowRole::TreeItem)
+    let item = match moment {
+        Some(moment) => item.moment(moment),
+        None => item.icon(glyph),
+    };
+    item.role(RowRole::TreeItem)
         .level(1)
         .selected(selected)
         .focusable(focus)

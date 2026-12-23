@@ -11,6 +11,7 @@
 // | conversation.create_thread          | CreateThread         | Thread          | post in the channel    |
 // | conversation.set_thread_following   | SetThreadFollowing   | ThreadFollowing | see the thread         |
 // | conversation.fetch_followed_threads | FetchFollowedThreads | FollowedThreads | lists the threads seen |
+// | conversation.fetch_threads          | FetchThreads         | Threads         | lists the threads seen |
 //
 // | Event.type                          | Payload         | Sent to                         |
 // |-------------------------------------|-----------------|---------------------------------|
@@ -96,4 +97,19 @@ message FollowedThreads {
   // How many of the followed threads asked for are unread, on every page
   // ("3 with new replies").
   uint32 unread_count = 3;
+}
+
+// Threads by their ids (G86), whether the caller follows them or not: a
+// notification or a search result names a thread this device may know
+// nothing of. The threads the caller may see now, in no order; an id left
+// out is no thread, one that is gone, or one the caller may not see (one
+// answer for all, so ids can't be probed). A thread whose root message was
+// deleted is still answered.
+message FetchThreads {
+  // Each once; at most FETCH_THREADS_MAX (100). None: an empty answer.
+  repeated bytes thread_ids = 1;
+}
+
+message Threads {
+  repeated Thread threads = 1;
 }

@@ -36,6 +36,10 @@ pub const MAX_FRAME_BYTES: usize = 1 << 20;
 
 /// The WebSocket path on the server's public listener.
 pub const WS_PATH: &str = "/ws";
+/// What a server says, with `ERROR_CODE_UNAVAILABLE`, to a command it
+/// doesn't have (a newer client's): asking again won't help until the
+/// server is a newer one.
+pub const CANT_DO_YET: &str = "This server can't do that yet";
 
 /// How long the server remembers a command's idempotency key (slice 6.3):
 /// a retry within this window is answered as the first time. The offline

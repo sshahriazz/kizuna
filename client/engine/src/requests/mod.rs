@@ -328,6 +328,11 @@ pub(crate) fn followed_threads(query: ThreadsQuery) -> Command {
     conversation(ConversationCommand::FetchFollowedThreads(query))
 }
 
+/// `conversation.fetch_threads`: threads by their own channels (G86).
+pub(crate) fn threads_by_id(threads: Vec<ChannelId>) -> Command {
+    conversation(ConversationCommand::FetchThreads { threads })
+}
+
 /// `conversation.fetch_forum_posts`: a page of a forum.
 pub(crate) fn forum_posts(query: ForumQuery) -> Command {
     conversation(ConversationCommand::FetchForumPosts(query))

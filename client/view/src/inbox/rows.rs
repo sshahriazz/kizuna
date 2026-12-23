@@ -4,10 +4,11 @@
 //! and what a screen reader hears ("Mei Chen mentioned you in #design: …,
 //! 4 minutes ago, unread"), the sample's.
 
-use kizuna_client_core::backend::{MessageId, Notification, NotificationId, NotificationKind};
+use kizuna_client_core::backend::{Notification, NotificationId, NotificationKind};
 use kizuna_client_engine::Engine;
 
-use super::place::{Target, place};
+use super::opening::Destination;
+use super::place::place;
 use super::{InboxArgs, words};
 use crate::channel::words::UNREADABLE;
 
@@ -27,9 +28,8 @@ pub struct InboxRow {
     pub time_full: String,
     /// What a screen reader hears for the row.
     pub a11y_label: String,
-    /// What opening it shows, and the message it is about.
-    pub target: Target,
-    pub message: MessageId,
+    /// What opening it shows.
+    pub to: Destination,
 }
 
 /// The row for `n`.
@@ -69,7 +69,10 @@ pub(super) fn row(engine: &Engine, n: &Notification, args: &InboxArgs) -> InboxR
         time,
         time_full,
         a11y_label,
-        target: at.target,
-        message: n.message,
+        to: Destination {
+            workspace: n.workspace,
+            conversation: n.channel,
+            message: Some(n.message),
+        },
     }
 }

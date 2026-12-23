@@ -6,9 +6,10 @@
 //! hears a new post made by its first message.
 
 use kizuna_contract_conversation::threads::{
-    CHANNEL_MEMBER_UPDATED, CREATE_THREAD, CreateThread, FETCH_FOLLOWED_THREADS,
-    FOLLOWED_THREADS_TYPE, FetchFollowedThreads, FollowedThreads, SET_THREAD_FOLLOWING,
-    SetThreadFollowing, THREAD_TYPE, Thread, ThreadFollowing,
+    CHANNEL_MEMBER_UPDATED, CREATE_THREAD, CreateThread, FETCH_FOLLOWED_THREADS, FETCH_THREADS,
+    FOLLOWED_THREADS_TYPE, FetchFollowedThreads, FetchThreads, FollowedThreads,
+    SET_THREAD_FOLLOWING, SetThreadFollowing, THREAD_TYPE, THREADS_TYPE, Thread, ThreadFollowing,
+    Threads,
 };
 use kizuna_contract_conversation::{self as conv, forums};
 use kizuna_contract_directory::{self as directory, Message as _};
@@ -213,8 +214,25 @@ async fn a_thread_is_told_where_it_belongs() {
     assert_eq!(type_url, FOLLOWED_THREADS_TYPE);
     let inbox = FollowedThreads::decode(value.as_slice()).unwrap();
     assert!(inbox.threads.is_empty());
-    send(&mut ws, &command(10, "gateway.ping")).await;
-    assert_eq!(next_reply(&mut ws).await.req_id, 10, "no event before it");
+    // By its id it is still found (G86), said not followed.
+    let by_id = FetchThreads {
+        thread_ids: vec![thread.id.clone()],
+    };
+    send(
+        &mut ws,
+        &identity_command(10, FETCH_THREADS, by_id.encode_to_vec()),
+    )
+    .await;
+    let (value, type_url, _) = answered(&mut ws, 0).await;
+    assert_eq!(type_url, THREADS_TYPE);
+    let found = Threads::decode(value.as_slice()).unwrap().threads;
+    assert_eq!(found.len(), 1);
+    assert_eq!(
+        (found[0].channel_id.clone(), found[0].following),
+        (general.clone(), false)
+    );
+    send(&mut ws, &command(11, "gateway.ping")).await;
+    assert_eq!(next_reply(&mut ws).await.req_id, 11, "no event before it");
     node.stop().await;
 }
 

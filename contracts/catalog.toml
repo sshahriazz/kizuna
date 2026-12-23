@@ -2247,6 +2247,14 @@ paging = "newest activity first, cursor (the mock caps at 40)"
 notes = "Built 9.4 (contracts/conversation threads.proto, docs/02 §9.33): FetchFollowedThreads {workspace_id (empty: all; else that workspace's and the DMs'), before_activity_ms + before_thread_id, limit (40 by default, at most 100)} → FollowedThreads {threads, more, unread_count}; each FollowedThread {Thread (following), reply_count, last_reply_at_ms, recent_author_ids, last_message_seq, last_read_seq, unread, activity_ms (the last reply, else when made), root (LastMessage, opened)}. Only threads the caller can see now; a thread never read is read up to when they began following it. unread_count is followed_threads_unread_count over every thread asked for, not only the page. A fixed number of reads whatever the count."
 
 [[query]]
+name = "conversation.fetch_threads"
+context = "conversation"
+slice = "9.4"
+returns = ["Channel", "ChannelMember"]
+paging = "none"
+notes = "Threads by their ids, followed or not (G86): what a notification or a search result in a thread this device doesn't follow needs to open the right place. Built 2026-12-23 (contracts/conversation threads.proto, docs/02 §9.33): FetchThreads {thread_ids (at most FETCH_THREADS_MAX, 100; more is TOO_MANY_THREADS)} → Threads {threads}, each a Thread with the caller's following. Only threads the caller may see now (their channel's see, from the decision cache); an id that is no thread, is archived (or its channel is), or isn't theirs to see is left out, with nothing to tell which. One read by primary key whatever the count."
+
+[[query]]
 name = "conversation.fetch_forum_posts"
 context = "conversation"
 slice = "9.5"

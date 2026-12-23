@@ -5,10 +5,11 @@
 //! **Not in docs/04 yet** (S10's wording, for a later copy pass):
 //! [`LOADING`], [`LOAD_FAILED`] and [`LOAD_MORE_FAILED`] (the channel's
 //! pattern), [`SUMMARY_TITLE`] (the contract's example, `readstate.alert`),
-//! [`NOTHING_NEW`], [`NOTIFICATION_SETTINGS`]
+//! [`NOTHING_NEW`], [`NEW_MESSAGE`], [`SAVE_OFFLINE`],
+//! [`save_failed`], [`NOTIFICATION_SETTINGS`]
 //! as a dialog's title (the sample's menu item), [`ZONE_UNKNOWN`],
-//! [`saved_zone_line`],
-//! [`CUSTOM_DAYS`] and [`SHOW`] (the sample's tab list's name).
+//! [`saved_zone_line`], the sentences of an opening that ends nowhere
+//! ([`OPEN_GONE`] and the next five), [`OPEN_INBOX`], and [`SHOW`] (the sample's tab list's name).
 
 /// The filters (the sample's tabs; docs/04 §9.11's filter chips).
 pub const ALL: &str = "All";
@@ -33,6 +34,14 @@ pub const LOAD_FAILED: &str = "Couldn't load your inbox";
 pub const LOAD_FAILED_SENTENCE: &str = "Check your connection and try again.";
 pub const LOADING_MORE: &str = "Loading older notifications…";
 pub const LOAD_MORE_FAILED: &str = "Couldn't load older notifications.";
+
+/// Under the last row, once as many are held as are kept ("Only the newest
+/// 5,000 notifications show here.").
+#[must_use]
+pub fn full() -> String {
+    let most = crate::channel::words::grouped(kizuna_client_store::INBOX_MAX);
+    format!("Only the newest {most} notifications show here.")
+}
 
 /// The empty filters: headline and sentence (the sample's; docs/04 §12
 /// has the first as one line).
@@ -102,6 +111,64 @@ pub const SUMMARY_TITLE: &str = "While you were away";
 /// A summary that held nothing countable.
 pub const NOTHING_NEW: &str = "Nothing new";
 
+/// Why a notification can't be opened (G50, G86). Gone, left and never
+/// seen are one answer from the server, so one sentence here.
+pub const OPEN_GONE: &str = "That message is gone, or you're not in its conversation any more.";
+pub const OPEN_NOT_IN_WORKSPACE: &str = "You're not in that workspace any more.";
+pub const OPEN_OFFLINE: &str = "You're offline. Open it again once you're connected.";
+pub const OPEN_SLOW: &str = "It's taking too long to open. Check your connection and try again.";
+
+/// A search result in a channel the person can read but hasn't joined.
+pub const OPEN_NOT_JOINED: &str =
+    "You're not in that channel. Join it in Browse channels to open the message.";
+/// A notification of an account not signed in here now.
+pub const OPEN_OTHER_ACCOUNT: &str = "That notification is for another account.";
+/// The button of an alert that has no conversation (a summary, an invite).
+pub const OPEN_INBOX: &str = "Open Inbox";
+
+/// The sample notification "Preview a notification" shows (`ui-v1`): from
+/// nobody real.
+pub const PREVIEW_TITLE: &str = "Mei Chen in #design";
+pub const PREVIEW_NAME: &str = "Mei Chen";
+/// Whom her picture is drawn for (no account's id).
+pub const PREVIEW_PERSON: &str = "mei";
+
+/// Its words, to `you` (a username; empty: not known).
+#[must_use]
+pub fn preview(you: &str) -> String {
+    let words = "Can you check the new rail spacing before the review? I moved the workspace icons up by 4 px so the unread dots line up with the channel names.";
+    if you.is_empty() {
+        words.to_owned()
+    } else {
+        format!("@{you} {}", words.replacen('C', "c", 1))
+    }
+}
+
+/// "Couldn't open it. <the server's sentence>".
+#[must_use]
+pub fn open_failed(why: &str) -> String {
+    let why = why.trim_end_matches('.');
+    if why.is_empty() {
+        "Couldn't open it. Try again.".to_owned()
+    } else {
+        format!("Couldn't open it. {why}.")
+    }
+}
+
+/// "The schedule isn't saved. <the server's sentence>".
+#[must_use]
+pub fn save_failed(why: &str) -> String {
+    let why = why.trim_end_matches('.');
+    if why.is_empty() {
+        "The schedule isn't saved. Try again.".to_owned()
+    } else {
+        format!("The schedule isn't saved. {why}.")
+    }
+}
+
+/// An alert's title when nobody can say who it is from, nor where.
+pub const NEW_MESSAGE: &str = "New message";
+
 /// Notification levels (the sample's Settings → Notifications).
 pub const LEVEL_ALL: &str = "All new messages";
 pub const LEVEL_MENTIONS: &str = "Mentions and direct messages";
@@ -117,7 +184,9 @@ pub const NOTIFICATIONS: &str = "Notifications";
 /// The settings dialog's rows (the sample's).
 pub const HOW_NOTIFIED: &str = "How you're notified";
 pub const DESKTOP: &str = "Desktop notifications";
-pub const DESKTOP_ABOUT: &str = "Shown by your system, even when Kizuna is in the background.";
+/// (Not the sample's words: while the app is in use they show in it, G155.)
+pub const DESKTOP_ABOUT: &str =
+    "Shown in Kizuna while you're using it, and by your system the rest of the time.";
 pub const SOUNDS: &str = "Sounds";
 
 /// The email digest (the sample's "Email" section).
@@ -147,14 +216,15 @@ pub const DAYS: &str = "Days";
 pub const URGENT: &str = "Let urgent mentions through";
 pub const CANCEL: &str = "Cancel";
 pub const SAVE: &str = "Save";
+/// Save with no connection: it stays open, nothing is lost.
+pub const SAVE_OFFLINE: &str =
+    "You're offline, so the schedule isn't saved. Save it again once you're connected.";
 pub const EVERY_DAY: &str = "Every day";
 pub const WEEKDAYS: &str = "Weekdays";
 pub const WEEKENDS: &str = "Weekends";
 pub const NO_DAYS: &str = "No days";
 pub const OFF: &str = "Off";
 pub const ALL_DAY: &str = ", all day";
-/// Days chosen elsewhere that no preset names ("Mon, Wed, Fri").
-pub const CUSTOM_DAYS: &str = "Custom";
 /// The time zone's line when the device can't name its zone.
 pub const ZONE_UNKNOWN: &str = "Times are in your time zone.";
 

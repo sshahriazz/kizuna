@@ -249,7 +249,7 @@ Voice channels are in §23, Calls.
 | Reply in a thread, and also send to the channel | ✓ Thread panel | Built 9.3 | ✅ | – |
 | Follow or unfollow a thread | – (slice 9.3) | Built 9.3 | ❌ | G107, b2 |
 | Threads inbox (⌘⇧A): followed threads, unread, mark all read | ✓ Threads inbox | Built 9.4 | 🟡 | 200-card cap, bar placement: G108 |
-| A notification from an unfollowed thread opens that thread | – | Approved (D4: one-thread lookup) | 🔜 | G86, b8 |
+| A notification from an unfollowed thread opens that thread | – | Built (G86) | ✅ | Needs a server with `conversation.fetch_threads` |
 
 ## 7. Awareness: presence, typing, read state
 
@@ -297,15 +297,15 @@ Voice channels are in §23, Calls.
 
 | Feature | In v1 mock? | Server | Desktop v2 | What finishes it |
 |---|---|---|---|---|
-| Inbox (⌘⇧I) of mentions, replies and reactions, with filter chips | ✓ Inbox; Inbox › mentions; Inbox › replies; Inbox › reactions | Built 13.1 | ✅ | ⌘⇧I not wired: G155 |
+| Inbox (⌘⇧I) of mentions, replies and reactions, with filter chips | ✓ Inbox; Inbox › mentions; Inbox › replies; Inbox › reactions | Built 13.1 | ✅ | – |
 | Mark an item read or unread (M); mark all read | ✓ v1 `features/notifications/src/inbox.rs` | Built 13.1 | ✅ | – |
-| Older inbox pages load | – | Built 13.1 | ❌ | Stops at 200: G63, b8 |
-| Opening a notification jumps to the message; Reply focuses a composer | ✓ v1 `apps/kizuna-desktop/src/shell/notifications.rs` | Built 13.1, 12.3 | ❌ | G50, b8 |
+| Older inbox pages load | – | Built 13.1 | ✅ | Up to 5,000 rows |
+| Opening a notification jumps to the message; Reply focuses a composer | ✓ v1 `apps/kizuna-desktop/src/shell/notifications.rs` | Built 13.1, 12.3 | ✅ | – |
 | OS notifications, with Reply and Mark as read | ✓ OS notification | Built 13.2 | ✅ | – |
-| "Preview a notification"; in-app toast | ✓ v1 `features/notifications/src/os.rs` ("Preview a notification") | n/a | ❌ | G155, b8 |
-| Notification levels (all, mentions, nothing) per workspace and channel, timed mutes | ✓ Notifications | Built 13.3 | 🟡 | G53, G64, G74 |
+| "Preview a notification"; in-app toast | ✓ v1 `features/notifications/src/os.rs` ("Preview a notification") | n/a | ✅ | – |
+| Notification levels (all, mentions, nothing) per workspace and channel, timed mutes | ✓ Notifications | Built 13.3 | 🟡 | G53, G74 |
 | Per-channel overrides on the Notifications settings page | ✓ v1 `features/settings/src/notifications.rs` ("Give a channel its own setting") | Built 13.3 | ❌ | G128 |
-| Do not disturb schedule: seven day toggles, urgent mentions through | ✓ DND schedule | Built 13.3 | 🟡 | Three presets only: G156, b8 |
+| Do not disturb schedule: seven day toggles, urgent mentions through | ✓ DND schedule | Built 13.3 | ✅ | – |
 | Alerts held through do not disturb, then a summary | – (follow-up 13.3) | Built 13.3 | 🟡 | Client side unverified |
 | Email digest: never, daily, weekly | ✓ v1 `features/settings/src/notifications.rs` ("Email digest") | Built 13.4 | ❌ | G77, b6 |
 | Notification sounds | ✓ v1 `features/settings/src/notifications.rs` ("Sounds") | n/a | ❌ | G158; D9 allows an audio crate |

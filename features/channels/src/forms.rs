@@ -23,6 +23,7 @@ use kizuna_client_view::channels::words::{
     NEW_SECTION_TITLE, REMOVE_SECTION, REMOVE_SECTION_BODY, RENAME_SECTION_TITLE, SAVE,
     SECTION_NAME, TOPIC, archive_title, leave_title, remove_section_title,
 };
+use kizuna_client_view::inbox::levels;
 use kizuna_session::channels::channel_taken;
 use kizuna_session::{ChannelId, Id, Intent, WorkspaceId};
 use kizuna_ui_kit::TextEditorEvent;
@@ -32,6 +33,7 @@ use kizuna_ui_kit::overlay::{Dialog, Kind, Outcome, dialog_action};
 use kizuna_ui_kit::prelude::{ActiveTheme as _, Tone};
 use kizuna_ui_kit::text::{muted, toned};
 
+use crate::clock::Clock;
 use crate::create::typed;
 use crate::dialogs::{Asked, ChannelDialogs};
 
@@ -171,9 +173,13 @@ impl ChannelDialogs {
     }
 
     /// Sets a channel's notification level (the row menu's Notifications): at once, as the
-    /// header's level menu does.
+    /// header's level menu does (which ends its own mute too, unless the choice is Nothing).
     pub fn set_level(&mut self, scope: PrefScope, level: Level, cx: &mut Context<Self>) {
-        let prefs = kizuna_client_view::inbox::levels::change(scope, level);
+        let now_ms = Clock::current(cx).now_ms();
+        let prefs = {
+            let engine = self.session.read(cx).engine();
+            levels::change(engine.notifications().prefs(), scope, level, now_ms)
+        };
         let intent = Intent::ReadState(ReadStateIntent::SetNotificationPrefs { prefs });
         self.session.update(cx, |s, cx| s.handle(intent, cx));
     }

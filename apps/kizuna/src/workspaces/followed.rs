@@ -15,12 +15,19 @@
 //! (`channel_head_advanced`, 9.3) and following changes their other
 //! sessions (`channel_member_updated`); "Mark all read" is
 //! `readstate.mark_read` with the threads' heads.
+//!
+//! A thread the person doesn't follow is found by its id
+//! ([`Workspaces::fetch_threads`], G86).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
+use futures_util::future::join_all;
+use kizuna_contract_authz::ChannelPermission;
 use kizuna_contract_conversation::threads::{
-    FOLLOWED_PAGE_DEFAULT, FOLLOWED_PAGE_MAX, FetchFollowedThreads, FollowedThread, FollowedThreads,
+    FETCH_THREADS_MAX, FOLLOWED_PAGE_DEFAULT, FOLLOWED_PAGE_MAX, FetchFollowedThreads,
+    FetchThreads, FollowedThread, FollowedThreads, TOO_MANY_THREADS, Threads,
 };
+use kizuna_module_access::{Resource, Source};
 use kizuna_module_conversation::Followed;
 use kizuna_module_messaging::ThreadHead;
 use kizuna_module_readstate::ReadState;
@@ -172,6 +179,58 @@ impl Workspaces {
         })
     }
 
+    /// Those of `asked`'s threads that `principal` may see now, followed
+    /// or not (G86): one read of the threads, then the decision cache about
+    /// each of their channels, once per channel. The rest are left out,
+    /// with nothing to tell a thread that isn't there from one that isn't
+    /// theirs.
+    ///
+    /// # Errors
+    /// `Invalid` for a malformed id or more than `FETCH_THREADS_MAX`;
+    /// `Unavailable` when a module fails, or when what they may see can't
+    /// be known just now (never answered as if the thread were gone).
+    pub async fn fetch_threads(
+        &self,
+        principal: Uuid,
+        asked: &FetchThreads,
+    ) -> Result<Threads, Error> {
+        if asked.thread_ids.len() > FETCH_THREADS_MAX {
+            return Err(Error::Invalid(TOO_MANY_THREADS.into()));
+        }
+        let ids = asked
+            .thread_ids
+            .iter()
+            .map(|raw| Uuid::from_slice(raw).map_err(|_| Error::Invalid(MALFORMED.into())))
+            .collect::<Result<Vec<_>, _>>()?;
+        let found = self
+            .conversation
+            .threads_among(principal, &ids)
+            .await
+            .map_err(unavailable)?;
+        let parents: HashMap<Uuid, Option<Uuid>> =
+            found.iter().map(|(t, _)| (t.parent, t.workspace)).collect();
+        let a = self.access.authorizer();
+        let decided = join_all(parents.into_iter().map(|(channel, workspace)| async move {
+            let resource = Resource::Channel { workspace, channel };
+            (channel, a.decide(principal, resource).await)
+        }))
+        .await;
+        if decided.iter().any(|(_, d)| d.source == Source::Unavailable) {
+            return Err(Error::Unavailable("who sees the threads is unknown".into()));
+        }
+        let seen: HashSet<Uuid> = decided
+            .into_iter()
+            .filter_map(|(c, d)| d.allows(ChannelPermission::View).then_some(c))
+            .collect();
+        Ok(Threads {
+            threads: found
+                .iter()
+                .filter(|(t, _)| seen.contains(&t.parent))
+                .map(|(t, following)| to_contract(t, *following))
+                .collect(),
+        })
+    }
+
     /// The roots of `rows`' threads, opened, by message id: one read and
     /// one batch of keys for all.
     async fn roots(
@@ -197,3 +256,7 @@ impl Workspaces {
 #[cfg(test)]
 #[path = "followed_tests.rs"]
 mod followed_tests;
+
+#[cfg(test)]
+#[path = "thread_lookup_tests.rs"]
+mod lookup_tests;

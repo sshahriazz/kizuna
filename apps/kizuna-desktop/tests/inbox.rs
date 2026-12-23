@@ -8,126 +8,20 @@
 
 #![allow(clippy::unwrap_used)]
 
+mod inbox_world;
 mod support;
 
-use gpui::{SystemNotificationResponse, TestAppContext, VisualTestContext};
-use kizuna_client_core::backend::{
-    Alert, AlertKind, InboxCounts, Notification, NotificationKind, NotificationTarget,
-    NotificationsPage, NotificationsQuery, ReadStateCommand, ReadStatePush, ReadStateReply,
+use gpui::{TestAppContext, VisualTestContext};
+use inbox_world::{
+    alert, alerted, answer, answer_inbox, asked_inbox, in_front, open_inbox, place, posted_alert,
 };
+use kizuna_client_core::backend::{NotificationKind, NotificationTarget, ReadStateCommand};
 use kizuna_desktop::shell::Place;
 use kizuna_feature_inbox::names::SCREEN_VIEW;
-use kizuna_session::{
-    Command, CommandId, Event, IdentityCommand, IdentityReply, Profile, Push, RenderCounts, Reply,
-    Session,
-};
+use kizuna_session::{Command, Event, RenderCounts};
 use kizuna_ui_kit::a11y::{Node, Snapshot};
-use support::world::{connected, id, shell, shell_window};
-use support::{NOW_MS, TestServer, activate, baseline, find, poke, snapshot};
-
-const MINUTE: i64 = 60_000;
-
-/// A notification of #general in "acme", `ago` minutes old.
-fn note(name: &str, kind: NotificationKind, actor: &str, text: &str, ago: i64) -> Notification {
-    Notification {
-        id: id(name),
-        kind,
-        workspace: Some(id("acme")),
-        channel: id("general"),
-        message: id(name),
-        actor: id(actor),
-        emoji: if kind == NotificationKind::Reaction {
-            "🎉".into()
-        } else {
-            String::new()
-        },
-        created_at_ms: NOW_MS - ago * MINUTE,
-        read: false,
-        text: text.into(),
-        unreadable: false,
-    }
-}
-
-/// The inbox's first page: a mention and a reply (unread), a reaction (read).
-fn page() -> NotificationsPage {
-    let mut reaction = note(
-        "n3",
-        NotificationKind::Reaction,
-        "lars",
-        "The new tokens are in.",
-        180,
-    );
-    reaction.read = true;
-    NotificationsPage {
-        notifications: vec![
-            note(
-                "n1",
-                NotificationKind::Mention,
-                "aiko",
-                "Can you look at the tokens?",
-                4,
-            ),
-            note("n2", NotificationKind::Reply, "mateo", "Done, merged.", 60),
-            reaction,
-        ],
-        more: false,
-        unread: InboxCounts {
-            all: 2,
-            mentions: 1,
-            replies: 1,
-            reactions: 0,
-        },
-    }
-}
-
-fn profiles() -> Vec<Profile> {
-    vec![
-        Profile::new(id("aiko"), "aiko", "Aiko"),
-        Profile::new(id("mateo"), "mateo", "Mateo"),
-        Profile::new(id("lars"), "lars", "Lars"),
-    ]
-}
-
-/// The last first-page request for `kind`'s notifications.
-fn asked_inbox(server: &TestServer, kind: Option<NotificationKind>) -> Option<CommandId> {
-    server.sent(|c| {
-        matches!(
-            c,
-            Command::ReadState(ReadStateCommand::FetchNotifications(NotificationsQuery {
-                kind: k,
-                before: None,
-                ..
-            })) if *k == kind
-        )
-    })
-}
-
-/// The server answers the inbox's first page (every kind) and who is in it.
-fn answer_inbox(server: &TestServer, session: &gpui::Entity<Session>, cx: &mut VisualTestContext) {
-    let asked = asked_inbox(server, None).expect("the inbox asked for its first page");
-    server.say(Event::Reply(
-        asked,
-        Ok(Reply::ReadState(ReadStateReply::Notifications(page()))),
-    ));
-    poke(session, cx);
-    if let Some(asked) =
-        server.sent(|c| matches!(c, Command::Identity(IdentityCommand::FetchProfiles { .. })))
-    {
-        server.say(Event::Reply(
-            asked,
-            Ok(Reply::Identity(IdentityReply::Profiles(profiles()))),
-        ));
-        poke(session, cx);
-    }
-}
-
-/// Opens the Inbox from the shell.
-fn open_inbox(view: &gpui::Entity<kizuna_desktop::app_view::AppView>, cx: &mut VisualTestContext) {
-    let shell = shell(view, cx);
-    let nav = shell.read_with(cx, |s, _| s.nav().clone());
-    nav.update(cx, |nav, cx| nav.open(Place::Inbox, cx));
-    cx.run_until_parked();
-}
+use support::world::{connected, id, shell_window};
+use support::{activate, baseline, find, poke, snapshot};
 
 fn focused_node(tree: &Snapshot) -> Option<&Node> {
     tree.root
@@ -229,9 +123,7 @@ fn enter_opens_a_row_where_it_happened_and_m_marks_it_unread(cx: &mut TestAppCon
         )
     });
     assert!(read.is_some(), "Enter marked the mention read");
-    let shell = shell(&view, cx);
-    let place = shell.read_with(cx, |s, cx| s.nav().read(cx).place());
-    assert_eq!(place, Some(Place::Channel(id("general"))));
+    assert_eq!(place(&view, cx), Some(Place::Channel(id("general"))));
 }
 
 #[gpui::test]
@@ -259,50 +151,19 @@ fn a_filter_asks_for_its_own_first_page(cx: &mut TestAppContext) {
     );
 }
 
-/// An alert of `kind` from `channel` in "acme", by Aiko.
-fn alert(channel: &str, notification: &str) -> Alert {
-    Alert {
-        kind: AlertKind::Mention,
-        workspace: Some(id("acme")),
-        channel: Some(id(channel)),
-        message: Some(id("m9")),
-        seq: 9,
-        actor: Some(id("aiko")),
-        emoji: String::new(),
-        text: "Can you look at the tokens?".into(),
-        unreadable: false,
-        notification: Some(id(notification)),
-        created_at_ms: NOW_MS,
-        summary: None,
-        urgent: false,
-    }
-}
-
 #[gpui::test]
 fn an_alert_posts_an_os_notification_that_marks_read(cx: &mut TestAppContext) {
     let (_view, server, session, cx) = shell_window(cx);
-    // The app sets its identity at startup (`kizuna_desktop::init`); the test platform keeps
-    // notifications only then.
-    cx.update(|_, cx| cx.set_app_identity("app.bitbound.kizuna", "Kizuna"));
-    // In front, as the app is while someone reads #general (the test platform's windows
-    // start inactive).
-    cx.update(|window, _| window.activate_window());
-    cx.run_until_parked();
-    // Aiko's name is known from the inbox's first page (asked for at sign-in).
-    answer_inbox(&server, &session, cx);
+    in_front(&server, &session, cx);
 
     // From the open channel (#general, this window active): nothing.
-    server.say(Event::Pushed(Push::ReadState(ReadStatePush::Alert(
-        Box::new(alert("general", "n8")),
-    ))));
-    poke(&session, cx);
+    alerted(alert("general", "n8"), &server, &session, cx);
     assert!(cx.shown_system_notifications().is_empty());
 
-    // From #design: posted, with its buttons.
-    server.say(Event::Pushed(Push::ReadState(ReadStatePush::Alert(
-        Box::new(alert("design", "n9")),
-    ))));
-    poke(&session, cx);
+    // From #design, nobody at the keys just now: posted, with its buttons; sent again by a
+    // connection taken up again, not posted again.
+    alerted(alert("design", "n9"), &server, &session, cx);
+    alerted(alert("design", "n9"), &server, &session, cx);
     let shown = cx.shown_system_notifications();
     let [posted] = &shown[..] else {
         panic!("one notification, got {shown:?}")
@@ -312,11 +173,7 @@ fn an_alert_posts_an_os_notification_that_marks_read(cx: &mut TestAppContext) {
     let actions: Vec<&str> = posted.actions.iter().map(|a| a.label.as_ref()).collect();
     assert_eq!(actions, ["Mark as read", "Reply"]);
 
-    cx.simulate_system_notification_response(SystemNotificationResponse {
-        tag: posted.tag.clone(),
-        action_id: Some("read".into()),
-    });
-    cx.run_until_parked();
+    answer(&posted.tag, Some("read"), cx);
     let read = server.sent(|c| {
         matches!(
             c,
@@ -333,28 +190,6 @@ fn an_alert_posts_an_os_notification_that_marks_read(cx: &mut TestAppContext) {
     );
 }
 
-/// The window in front, its OS notifications kept, the inbox's first page in: one alert from
-/// #design posted (its tag).
-fn posted_alert(
-    server: &TestServer,
-    session: &gpui::Entity<Session>,
-    cx: &mut VisualTestContext,
-) -> gpui::SharedString {
-    cx.update(|_, cx| cx.set_app_identity("app.bitbound.kizuna", "Kizuna"));
-    cx.update(|window, _| window.activate_window());
-    cx.run_until_parked();
-    answer_inbox(server, session, cx);
-    server.say(Event::Pushed(Push::ReadState(ReadStatePush::Alert(
-        Box::new(alert("design", "n9")),
-    ))));
-    poke(session, cx);
-    let shown = cx.shown_system_notifications();
-    let [posted] = &shown[..] else {
-        panic!("one notification, got {shown:?}")
-    };
-    posted.tag.clone()
-}
-
 #[gpui::test]
 fn signing_out_takes_the_notifications_away_and_ignores_their_answers(cx: &mut TestAppContext) {
     let (_view, server, session, cx) = shell_window(cx);
@@ -365,11 +200,7 @@ fn signing_out_takes_the_notifications_away_and_ignores_their_answers(cx: &mut T
         cx.dismissed_system_notifications().contains(&tag),
         "signing out took it away"
     );
-    cx.simulate_system_notification_response(SystemNotificationResponse {
-        tag,
-        action_id: Some("read".into()),
-    });
-    cx.run_until_parked();
+    answer(&tag, Some("read"), cx);
     let read = server.sent(|c| {
         matches!(
             c,
@@ -380,17 +211,11 @@ fn signing_out_takes_the_notifications_away_and_ignores_their_answers(cx: &mut T
 }
 
 #[gpui::test]
-fn a_click_on_a_notification_no_longer_kept_opens_the_inbox(cx: &mut TestAppContext) {
+fn a_click_on_a_summary_opens_the_inbox(cx: &mut TestAppContext) {
     let (view, server, session, cx) = shell_window(cx);
     let _ = posted_alert(&server, &session, cx);
-    cx.simulate_system_notification_response(SystemNotificationResponse {
-        tag: "from-before-a-restart".into(),
-        action_id: None,
-    });
-    cx.run_until_parked();
-    let shell = shell(&view, cx);
-    let place = shell.read_with(cx, |s, cx| s.nav().read(cx).place());
-    assert_eq!(place, Some(Place::Inbox));
+    answer(&"kizuna-summary-1".into(), None, cx);
+    assert_eq!(place(&view, cx), Some(Place::Inbox));
 }
 
 #[gpui::test]

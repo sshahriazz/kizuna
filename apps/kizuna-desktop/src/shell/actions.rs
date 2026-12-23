@@ -23,7 +23,6 @@ use gpui::{
 use kizuna_client_view::composer::words as composer_words;
 use kizuna_feature_composer::names::REPLY_COMPOSER;
 use kizuna_feature_composer::{ComposerView, WallClock};
-use kizuna_feature_inbox::{Alerts, AlertsEvent, Focused};
 use kizuna_feature_messaging::{ChannelScreen, Clock};
 use kizuna_feature_threads::{PanelEvent, ShowThreads, ThreadPanel, ThreadRef, ThreadViews};
 use kizuna_session::{ChannelId, Observed, Session, Topic, observe_topic};
@@ -33,12 +32,12 @@ use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::responsive::SizeClass;
 use kizuna_ui_kit::shell::{ToggleRightPanel, ToggleSidebar};
 
+use super::Shell;
 use super::gated::Gated;
 use super::names::{DETAILS, MAIN, RAIL, SIDEBAR};
-use super::nav::{Nav, Place};
+use super::nav::Place;
 use super::people::RightContent;
 use super::rail::RailEvent;
-use super::{Shell, right_panel};
 
 impl Shell {
     pub(super) fn class(window: &Window, cx: &App) -> SizeClass {
@@ -232,6 +231,7 @@ impl Shell {
             };
             self.learn_post(thread, cx);
             let panel = cx.new(|cx| ThreadPanel::new(session, thread, close, views, cx));
+            Self::watch_replies(&panel, cx);
             let closed = cx.subscribe_in(
                 &panel,
                 window,
@@ -424,50 +424,4 @@ pub(super) fn on_focus_lost(window: &mut Window, cx: &mut Context<Shell>) -> Sub
             focus_lost(shell, near, window, cx);
         });
     })
-}
-
-/// The OS notifications this window answers (S10), and where answering one goes: the window
-/// comes forward where it happened (a summary: the Inbox; a thread's: its channel, the thread
-/// in the right panel).
-pub(super) fn alerts(
-    session: &Entity<Session>,
-    nav: &Entity<Nav>,
-    window: &mut Window,
-    cx: &mut Context<Shell>,
-) -> (Entity<Alerts>, Subscription) {
-    let alerts = {
-        let (handle, nav) = (window.window_handle(), nav.downgrade());
-        let me = cx.weak_entity();
-        let focused: Focused = Rc::new(move |cx: &App| {
-            let Some(nav) = nav.upgrade().filter(|_| cx.active_window() == Some(handle)) else {
-                return Vec::new();
-            };
-            let mut open = match nav.read(cx).place() {
-                Some(Place::Channel(channel) | Place::Dm(channel)) => vec![channel],
-                _ => Vec::new(),
-            };
-            // A thread open beside it is in view too (S9).
-            open.extend(
-                me.upgrade()
-                    .and_then(|shell| shell.read(cx).open_thread_channel(cx)),
-            );
-            open
-        });
-        let session = session.clone();
-        cx.new(|cx| Alerts::new(session, focused, cx))
-    };
-    let alerted = cx.subscribe_in(&alerts, window, |shell, _, event, window, cx| {
-        let AlertsEvent::Open(target) = *event;
-        window.activate_window();
-        shell.nav.update(cx, |nav, cx| match target {
-            Some(target) => nav.open_target(target, cx),
-            None => nav.open(Place::Inbox, cx),
-        });
-        // In a thread: the thread too, in the right panel (S9).
-        let thread = target.and_then(|t| right_panel::thread_of(t, &shell.session, cx));
-        if let Some(thread) = thread {
-            shell.open_thread(thread, window, cx);
-        }
-    });
-    (alerts, alerted)
 }

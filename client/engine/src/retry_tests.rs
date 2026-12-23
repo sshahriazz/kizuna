@@ -1,6 +1,6 @@
 //! The policy's table, row by row.
 
-use kizuna_client_core::backend::{ApiError, Command, MessagingCommand};
+use kizuna_client_core::backend::{ApiError, CANT_DO_YET, Command, MessagingCommand};
 
 use super::*;
 
@@ -97,6 +97,14 @@ fn checks_made_here_and_unread_answers_are_never_retried() {
         assert_eq!(policy(&e), Policy::once(shown), "{e:?}");
         assert_eq!(wait(&e, Kind::ReadOnly, 1, Duration::ZERO), None);
     }
+}
+
+/// An older server says so to a command it doesn't have, every time.
+#[test]
+fn a_command_the_server_lacks_is_never_retried() {
+    let old = ApiError::new(ErrorCode::Unavailable, CANT_DO_YET).into();
+    assert_eq!(policy(&old), Policy::once(Shown::TryAgain));
+    assert_eq!(wait(&old, Kind::ReadOnly, 1, Duration::ZERO), None);
 }
 
 #[test]

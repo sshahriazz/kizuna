@@ -28,6 +28,7 @@ Window "Kizuna"
       Button "Mentions" · toggled false · focusable
       Button "Replies" · toggled false · focusable
       Button "Reactions" · toggled false · focusable
+    Button "Preview a notification" · focusable
     Button "Mark all read"
     Button "Notification settings" · collapsed · focusable
     Note "Mei invited you to Tea Circle"

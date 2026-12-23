@@ -1,23 +1,21 @@
 //! The inbox's models (S10): the rows of the chosen filter with their
 //! words, the counts and states, the topics that rebuild them; an OS
-//! notification's words; the level menus; the schedule's words.
+//! notification's words.
 
 use std::sync::Arc;
 
 use kizuna_client_core::backend::{
-    Alert, AlertKind, AlertSummary, ApiError, DndSchedule, ErrorCode, InboxCounts, Level,
-    LevelPref, Notification, NotificationKind, NotificationPrefs, NotificationsPage, PrefScope,
-    Profile, Push, ReadStateReply, Reply,
+    Alert, AlertKind, AlertSummary, ApiError, ErrorCode, InboxCounts, Notification,
+    NotificationKind, NotificationsPage, Profile, Push, ReadStatePush, ReadStateReply, Reply,
 };
 use kizuna_client_engine::retry::HOLD_MAX;
 use kizuna_client_engine::{ReadStateIntent, Topic};
 
 use super::*;
-use crate::channel::{Calendar, DateWords, Minute, Zone};
-use crate::inbox::levels::{self, LevelArgs, LevelsModel};
-use crate::inbox::notice::{held, notice};
-use crate::inbox::schedule::{ScheduleForm, WEEKDAYS, local_time, zone_line, zone_of, zone_said};
-use crate::inbox::{InboxArgs, InboxModel, InboxState, Target, words};
+use crate::channel::{Calendar, Minute};
+use crate::inbox::notice::{awaits_name, held, notice};
+use crate::inbox::tag::Tag;
+use crate::inbox::{Destination, InboxArgs, InboxModel, InboxState, words};
 use crate::{Memo, Refresh, ViewModel as _, Window};
 
 /// When the notifications happened: 2026-12-08 11:56 UTC.
@@ -142,10 +140,11 @@ fn the_inbox_loads_its_rows_with_their_words() {
         "Mei Chen mentioned you in #general: Can you check the rail spacing?, 4 minutes ago, unread"
     );
     assert_eq!(
-        mention.target,
-        Target::Channel {
-            workspace: ws(),
-            channel: id("general")
+        mention.to,
+        Destination {
+            workspace: Some(ws()),
+            conversation: id("general"),
+            message: Some(id("a")),
         }
     );
     assert_eq!(
@@ -258,16 +257,20 @@ fn an_os_notification_names_who_and_where() {
     let mention = notice(&engine, &alert(AlertKind::Mention, true));
     assert_eq!(mention.title, "Mei Chen in #general");
     assert_eq!(mention.body, "Ship it");
-    assert_eq!(mention.tag, format!("kizuna-{}", id::<()>("n")));
+    let tag = Tag::parse(&mention.tag).expect("read back after a restart");
+    assert_eq!(tag.notification, Some(id("n")));
+    assert_eq!(Some(tag.to), mention.to);
     assert_eq!(mention.read_to, Some((id("general"), 7)));
     assert!(mention.mark_read && mention.reply);
 
     let dm = notice(&engine, &alert(AlertKind::DirectMessage, false));
     assert_eq!(dm.title, "Mei Chen", "a DM: only who");
     assert_eq!(
-        dm.target,
-        Some(Target::Dm {
-            channel: id("dm-mei")
+        dm.to,
+        Some(Destination {
+            workspace: None,
+            conversation: id("dm-mei"),
+            message: Some(id("m")),
         })
     );
 
@@ -286,7 +289,7 @@ fn an_os_notification_names_who_and_where() {
     let summary = notice(&engine, &away);
     assert_eq!(summary.title, words::SUMMARY_TITLE);
     assert_eq!(summary.body, "3 mentions, 1 reaction and 2 direct messages");
-    assert!(summary.target.is_none() && !summary.mark_read && !summary.reply);
+    assert!(summary.to.is_none() && !summary.mark_read && !summary.reply);
     let one = AlertSummary {
         direct_messages: 1,
         ..AlertSummary::default()
@@ -294,159 +297,28 @@ fn an_os_notification_names_who_and_where() {
     assert_eq!(held(&one), "1 direct message");
 }
 
-fn prefs(engine: &mut Engine, script: &Script, prefs: NotificationPrefs) {
-    let intent = Intent::ReadState(ReadStateIntent::FetchNotificationPrefs);
-    let Outcome::Sent(asked) = engine.handle(intent, now()) else {
-        panic!("sent")
-    };
-    script.say(Event::Reply(
-        asked,
-        Ok(Reply::ReadState(ReadStateReply::NotificationPrefs(prefs))),
-    ));
+/// G157: no alert says "Someone".
+#[test]
+fn an_alert_waits_for_a_name_and_never_says_someone() {
+    let (mut engine, script) = live_engine();
+    let mention = alert(AlertKind::Mention, true);
+    script.say(Event::Pushed(Push::ReadState(ReadStatePush::Alert(
+        Box::new(mention.clone()),
+    ))));
     engine.poll(now());
-}
-
-#[test]
-fn a_channel_follows_its_workspace_until_it_sets_its_own_level() {
-    let (mut engine, script) = engine();
-    let args = levels::channel(id("general"), Some(ws()), Minute::of_unix_ms(AT_MS));
-    let mut memo = Memo::<LevelsModel>::new(&engine, args);
-    let labels: Vec<_> = memo.model().options.iter().map(|o| o.label).collect();
-    assert_eq!(
-        labels,
-        [
-            words::USE_DEFAULT,
-            words::LEVEL_ALL,
-            words::LEVEL_MENTIONS,
-            words::LEVEL_NOTHING
-        ]
+    assert!(awaits_name(&engine, &mention));
+    // The server won't say who: where it happened, or that it did.
+    let title = |engine: &Engine, alert: &Alert| notice(engine, alert).title;
+    assert_eq!(title(&engine, &mention), words::NEW_MESSAGE);
+    let dm = alert(AlertKind::DirectMessage, false);
+    assert_eq!(title(&engine, &dm), "Direct message");
+    load(
+        &mut engine,
+        &script,
+        list(Vec::new(), vec![channel("general", None, 0)]),
     );
-    assert_eq!(memo.model().chosen, Some(0));
-    assert_eq!(
-        memo.model().options.first().and_then(|o| o.detail),
-        Some(words::LEVEL_MENTIONS)
-    );
-    assert!(!memo.model().loaded && !memo.model().muted);
-
-    let level = |scope, level| LevelPref { scope, level };
-    let set = NotificationPrefs {
-        levels: vec![
-            level(PrefScope::Workspace(ws()), Level::All),
-            level(PrefScope::Channel(id("general")), Level::Nothing),
-        ],
-        ..NotificationPrefs::default()
-    };
-    prefs(&mut engine, &script, set);
-    assert_eq!(memo.refresh(&engine, &args), Refresh::Changed);
-    let model = memo.model();
-    assert_eq!(model.chosen, Some(3));
-    assert_eq!(
-        model.options.first().and_then(|o| o.detail),
-        Some(words::LEVEL_ALL)
-    );
-    assert!(model.loaded && model.muted, "nothing: bell-off");
-    assert_eq!(
-        memo.stamp().topics().collect::<Vec<_>>(),
-        [Topic::NotificationPrefs]
-    );
-
-    let global = LevelArgs {
-        scope: PrefScope::Global,
-        workspace: None,
-        now: Minute::of_unix_ms(AT_MS),
-    };
-    let model = LevelsModel::build(&engine, &global);
-    assert_eq!(model.options.len(), 3, "no default above everywhere");
-    assert_eq!(model.chosen, Some(1), "mentions when unset");
-    let change = levels::change(PrefScope::Global, Level::All);
-    assert_eq!(change.levels, [level(PrefScope::Global, Level::All)]);
-    assert!(change.schedule.is_none() && change.mutes.is_empty());
-}
-
-#[test]
-fn the_schedule_says_when_it_pauses() {
-    let dates = DateWords::english();
-    let mut form = ScheduleForm::default();
-    assert_eq!(form.summary(&dates), words::OFF);
-    form.enabled = true;
-    assert_eq!(form.summary(&dates), "Weekdays, 18:00 to 09:00");
-    assert_eq!(form.preset(), Some(1));
-    form.choose(0);
-    form.to_minute = form.from_minute;
-    assert_eq!(form.summary(&dates), "Every day, all day");
-    form.days = 0b000_0101;
-    form.to_minute = 7 * 60;
-    form.from_minute = 22 * 60;
-    assert_eq!(form.preset(), None);
-    assert_eq!(form.summary(&dates), "Mon, Wed, 22:00 to 07:00");
-    form.days = 0;
-    assert!(form.summary(&dates).starts_with(words::NO_DAYS));
-
-    let saved = ScheduleForm {
-        days: WEEKDAYS,
-        urgent: true,
-        ..form
-    }
-    .schedule("Africa/Lagos");
-    assert_eq!(saved.timezone, "Africa/Lagos");
-    assert!(saved.check().is_ok());
-    assert!(ScheduleForm::of(Some(&saved)).urgent);
-    assert_eq!(ScheduleForm::of(None), ScheduleForm::default());
-    let odd = DndSchedule {
-        days: 0xFF,
-        ..saved.clone()
-    };
-    assert_eq!(
-        ScheduleForm::of(Some(&odd)).days,
-        0b111_1111,
-        "the week only"
-    );
-
-    // 2026-12-08 is a Tuesday; 11:56 in UTC, 12:56 in Lagos.
-    let utc = local_time(&Zone::default(), AT_MS);
-    assert_eq!((utc.weekday, utc.minute), (1, 11 * 60 + 56));
-    let lagos = local_time(&Zone::fixed(3600), AT_MS);
-    assert_eq!(lagos.minute, 12 * 60 + 56);
-    assert_eq!(
-        zone_line("Africa/Lagos", 3600),
-        "Times are in your time zone, Lagos (UTC+1)."
-    );
-    assert_eq!(
-        zone_line("America/St_Johns", -12_600),
-        "Times are in your time zone, St Johns (UTC-3:30)."
-    );
-    assert_eq!(zone_line("", 0), words::ZONE_UNKNOWN);
-    assert_eq!(words::utc(0), "UTC");
-
-    // Saved on another device, in Tokyo: shown and kept in Tokyo, not this device's Lagos.
-    let tokyo = DndSchedule {
-        timezone: "Asia/Tokyo".into(),
-        ..saved.clone()
-    };
-    let zone = zone_of(Some(&tokyo), "Africa/Lagos");
-    assert_eq!(zone, "Asia/Tokyo");
-    assert_eq!(
-        zone_said(&zone, "Africa/Lagos", 3600, Some(9 * 3600)),
-        "Times are in Tokyo (UTC+9), where this schedule was set."
-    );
-    assert_eq!(
-        zone_said(&zone, "Africa/Lagos", 3600, None),
-        "Times are in Tokyo, where this schedule was set."
-    );
-    assert_eq!(
-        ScheduleForm::of(Some(&tokyo)).schedule(&zone).timezone,
-        "Asia/Tokyo"
-    );
-    // This device's, or none saved: "your time zone".
-    assert_eq!(zone_of(Some(&saved), "Asia/Tokyo"), "Africa/Lagos");
-    assert_eq!(zone_of(None, "Africa/Lagos"), "Africa/Lagos");
-    let unnamed = DndSchedule {
-        timezone: String::new(),
-        ..saved.clone()
-    };
-    assert_eq!(zone_of(Some(&unnamed), "Africa/Lagos"), "Africa/Lagos");
-    assert_eq!(
-        zone_said("Africa/Lagos", "Africa/Lagos", 3600, Some(3600)),
-        "Times are in your time zone, Lagos (UTC+1)."
-    );
+    assert_eq!(title(&engine, &mention), "#general");
+    named(&mut engine, &script);
+    assert!(!awaits_name(&engine, &mention));
+    assert_eq!(title(&engine, &mention), "Mei Chen in #general");
 }

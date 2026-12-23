@@ -147,7 +147,7 @@ pub fn shell_window_at<'a>(
 }
 
 /// `session`'s window, connected, on the shell with "acme" open at #general.
-fn on_shell(
+pub fn on_shell(
     session: Entity<Session>,
     server: TestServer,
     cx: &mut TestAppContext,

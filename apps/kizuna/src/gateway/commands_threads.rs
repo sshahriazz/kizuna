@@ -3,13 +3,13 @@
 //! `messaging.thread_started` in the channel's order; following changes go
 //! to the person's other sessions as `conversation.channel_member_updated`.
 //! Replies are sends to the thread's id (`messaging.send_message`). The
-//! threads inbox (9.4) is `conversation.fetch_followed_threads`. Split
-//! from [`super`] to keep it small.
+//! threads inbox (9.4) is `conversation.fetch_followed_threads`; threads by
+//! their ids (G86), `conversation.fetch_threads`. Split from [`super`] to keep it small.
 
 use kizuna_contract_conversation::Message as _;
 use kizuna_contract_conversation::threads::{
     CHANNEL_MEMBER_UPDATED, CreateThread, FOLLOWED_THREADS_TYPE, FetchFollowedThreads,
-    SetThreadFollowing, THREAD_FOLLOWING_TYPE, THREAD_TYPE,
+    FetchThreads, SetThreadFollowing, THREAD_FOLLOWING_TYPE, THREAD_TYPE, THREADS_TYPE,
 };
 use kizuna_contract_envelope::{Command, v1::reply};
 
@@ -90,6 +90,26 @@ pub(super) async fn fetch_followed_threads(
         .await
     {
         Ok(page) => ok(FOLLOWED_THREADS_TYPE, page.encode_to_vec()),
+        Err(err) => refused(&err),
+    }
+}
+
+/// `conversation.fetch_threads`: those of the threads named that the caller
+/// may see now (G86).
+pub(super) async fn fetch_threads(command: &Command, commands: &Commands) -> reply::Result {
+    let caller = match signed_in(commands) {
+        Ok(caller) => caller,
+        Err(refused) => return refused,
+    };
+    let Ok(asked) = FetchThreads::decode(command.payload.as_slice()) else {
+        return invalid(workspaces::MALFORMED);
+    };
+    match commands
+        .workspaces
+        .fetch_threads(caller.principal, &asked)
+        .await
+    {
+        Ok(found) => ok(THREADS_TYPE, found.encode_to_vec()),
         Err(err) => refused(&err),
     }
 }

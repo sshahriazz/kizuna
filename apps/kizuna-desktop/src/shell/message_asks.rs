@@ -35,7 +35,9 @@ impl MessageAsk {
             ChannelEvent::Reply(message) => Some(Self::Reply(message)),
             ChannelEvent::Edit(message) => Some(Self::Edit(message)),
             ChannelEvent::Compose => Some(Self::Compose),
-            ChannelEvent::Profile { .. } | ChannelEvent::OpenThread(_) => None,
+            ChannelEvent::Profile { .. }
+            | ChannelEvent::OpenThread(_)
+            | ChannelEvent::JumpFailed => None,
         }
     }
 }

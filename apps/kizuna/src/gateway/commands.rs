@@ -11,7 +11,7 @@ use std::sync::Arc;
 use kizuna_contract_conversation as conversation;
 use kizuna_contract_directory as directory;
 use kizuna_contract_envelope::v1::reply;
-use kizuna_contract_envelope::{Any, Command, Error, ErrorCode, Reply};
+use kizuna_contract_envelope::{Any, CANT_DO_YET, Command, Error, ErrorCode, Reply};
 use kizuna_contract_identity::profiles;
 use kizuna_contract_identity::sessions::{self, Message as _};
 use kizuna_contract_messaging as messaging;
@@ -232,6 +232,7 @@ fn handler_name(command_type: &str) -> &'static str {
         conversation::threads::CREATE_THREAD => "ws.conversation.create_thread",
         conversation::threads::SET_THREAD_FOLLOWING => "ws.conversation.set_thread_following",
         conversation::threads::FETCH_FOLLOWED_THREADS => "ws.conversation.fetch_followed_threads",
+        conversation::threads::FETCH_THREADS => "ws.conversation.fetch_threads",
         conversation::forums::FETCH_FORUM_POSTS => "ws.conversation.fetch_forum_posts",
         conversation::search::SEARCH_CHANNELS => "ws.conversation.search_channels",
         conversation::forums::SET_FORUM_TAGS => "ws.conversation.set_forum_tags",
@@ -448,6 +449,7 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
         conversation::threads::FETCH_FOLLOWED_THREADS => {
             threads::fetch_followed_threads(command, commands).await
         }
+        conversation::threads::FETCH_THREADS => threads::fetch_threads(command, commands).await,
         conversation::forums::FETCH_FORUM_POSTS => {
             forums::fetch_forum_posts(command, commands).await
         }
@@ -516,7 +518,7 @@ async fn dispatch(command: &Command, commands: &Commands) -> reply::Result {
             prefs::update_layout(command, commands).await
         }
         other => {
-            let e = new_error(ErrorCode::Unavailable, "This server can't do that yet", 0);
+            let e = new_error(ErrorCode::Unavailable, CANT_DO_YET, 0);
             tracing::info!(
                 command = %super::truncated_to(other, MAX_TYPE_LEN),
                 error_id = %e.error_id,

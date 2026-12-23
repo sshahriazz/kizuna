@@ -112,11 +112,8 @@ impl Engine {
     /// its id.
     fn fetch_notifications(&mut self, query: NotificationsQuery, now: Moment) -> CommandId {
         let id = self.send(requests::fetch_notifications(query), now);
-        let before = self.notifications.clone();
         self.notifications.asked(id, &query);
-        if self.notifications != before {
-            self.topics.mark(Topic::Inbox);
-        }
+        self.topics.mark(Topic::Inbox);
         id
     }
 

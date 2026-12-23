@@ -5,7 +5,7 @@ use std::sync::Arc;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, FocusHandle, Hsla, InteractiveElement as _,
-    IntoElement, ParentElement as _, RenderOnce, Role, SharedString,
+    IntoElement, ParentElement as _, Pixels, RenderOnce, Role, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 
@@ -34,6 +34,10 @@ pub struct Chip {
     /// What a picker chip is set to, and what it is while it isn't.
     value: Option<SharedString>,
     unset: Option<SharedString>,
+    /// Its name in full, when its words are short for it.
+    heard: Option<SharedString>,
+    /// As wide off as on.
+    keeps_width: bool,
     /// Why it is disabled (a server part not built yet).
     reason: Option<SharedString>,
     held: Option<Held>,
@@ -51,6 +55,8 @@ fn chip(id: ElementId, label: SharedString, kind: Kind) -> Chip {
         on_toggle: None,
         value: None,
         unset: None,
+        heard: None,
+        keeps_width: false,
         reason: None,
         held: None,
     }
@@ -137,6 +143,21 @@ impl Chip {
         self
     }
 
+    /// A filter chip whose words are short for something ("Mon") is heard as `name` ("Monday").
+    #[must_use]
+    pub fn accessible_name(mut self, name: impl Into<SharedString>) -> Self {
+        self.heard = Some(name.into());
+        self
+    }
+
+    /// A filter chip without an icon keeps the room its check takes while it is off (its words
+    /// centred), so a row of toggles (a week's days) doesn't shift as they turn on and off.
+    #[must_use]
+    pub const fn keeps_width(mut self) -> Self {
+        self.keeps_width = true;
+        self
+    }
+
     /// What a picker chip opens, and whether it is open now: heard as such.
     #[must_use]
     pub fn popup(mut self, popup: Popup, expanded: bool) -> Self {
@@ -171,6 +192,9 @@ impl Chip {
 
     /// Its accessible name: the words, or "Remove …" for a removable chip.
     fn name(&self) -> SharedString {
+        if let Some(name) = &self.heard {
+            return name.clone();
+        }
         match self.kind {
             Kind::Filter => self.text(),
             Kind::Picker => match (&self.value, &self.unset) {
@@ -266,6 +290,12 @@ impl RenderOnce for Chip {
         let layers = style::chip(self.kind, on, &theme);
         let name = self.name();
         let height = theme.size.chip;
+        // Half the check's room at each side while it is off.
+        let spare = if self.keeps_width && !on && self.icon.is_none() {
+            (IconSize::Xs.of(&theme) + theme.space.s1_5) / 2.
+        } else {
+            Pixels::ZERO
+        };
         let selector = self.id.clone();
         let el = div()
             .id(self.id.clone())
@@ -275,7 +305,7 @@ impl RenderOnce for Chip {
             .items_center()
             .gap(theme.space.s1_5)
             .h(height)
-            .px(theme.space.s3)
+            .px(theme.space.s3 + spare)
             .rounded(theme.corner.pill.radius(height))
             .border(theme.line.edge)
             .type_style(&theme.text.small)
@@ -363,6 +393,9 @@ mod tests {
             filter_chip("f", "Bug").emoji("🐛").name().as_ref(),
             "🐛 Bug"
         );
+        let monday = filter_chip("d", "Mon").accessible_name("Monday");
+        assert_eq!(monday.name().as_ref(), "Monday");
+        assert_eq!(monday.text().as_ref(), "Mon");
         let mei = Person::new("acc-mei", "Mei Chen");
         assert_eq!(
             removable_chip("r", "Mei Chen").face(&mei).name().as_ref(),

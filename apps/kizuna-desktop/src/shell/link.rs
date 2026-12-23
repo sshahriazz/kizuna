@@ -20,18 +20,7 @@ impl Shell {
     /// Create a workspace's).
     pub fn open_link(&mut self, link: LinkOpened, window: &mut Window, cx: &mut Context<Self>) {
         kizuna_ui_kit::overlay::dismiss_all(window, cx);
-        if self.panes.peek {
-            self.set_peek(false, cx);
-        }
-        if self.right.read(cx).placement().is_over() {
-            self.set_right_open(false, window, cx);
-        }
-        if self.settings.view().is_some() {
-            self.close_settings(window, cx);
-        }
-        if self.admin.is_some() {
-            self.close_admin(window, cx);
-        }
+        self.uncover(window, cx);
         let main = self.column.read(cx).main().clone();
         main.update(cx, |pane, cx| pane.open_link(link, cx));
         // The page mounts as the place changes: keys go to its join screen after that.

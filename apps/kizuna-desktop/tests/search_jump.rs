@@ -12,6 +12,7 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 use kizuna_client_core::backend::{
     Body, ChannelDetails, ChannelId, MessageHit, MessageMatches, WorkspaceChannels,
 };
+use kizuna_client_view::channel::words::JUMP_FAILED;
 use kizuna_client_view::search::SearchRow;
 use kizuna_desktop::app_view::AppView;
 use kizuna_desktop::shell::Place;
@@ -22,7 +23,7 @@ use kizuna_session::{
     MessagingReply, Profile, Push, Reply, Session,
 };
 use support::world::{channel, id, shell, shell_window, workspace};
-use support::{NOW_MS, TestServer, poke};
+use support::{NOW_MS, TestServer, poke, snapshot};
 
 const MINUTE: i64 = 60_000;
 
@@ -241,14 +242,19 @@ fn a_jump_whose_page_fails_in_a_loaded_channel_says_so(cx: &mut TestAppContext) 
     server.say(Event::Reply(around, Err(BackendError::Api(error))));
     poke(&session, cx);
     assert!(!screen.read_with(cx, |s, _| s.is_jumping()));
-    assert_eq!(
-        screen.read_with(cx, |s, _| s.announced()).as_ref(),
-        kizuna_client_view::channel::words::JUMP_FAILED
-    );
+    let toasts: Vec<String> = snapshot(cx)
+        .root
+        .walk()
+        .into_iter()
+        .filter_map(|(_, n)| n.label.clone())
+        .filter(|l| l.contains(JUMP_FAILED))
+        .collect();
+    assert_eq!(toasts.len(), 1, "one toast: {toasts:?}");
+    assert!(toasts[0].contains("That message is gone."), "and why");
     assert_eq!(
         host(&view, cx).read_with(cx, |h, _| h.said().to_string()),
         "",
-        "said once, by the list"
+        "said once"
     );
 }
 

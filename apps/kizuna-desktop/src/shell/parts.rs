@@ -6,9 +6,11 @@ use gpui::{App, Entity, Window};
 use kizuna_feature_channels::{ChannelDialogs, DetailsPanel};
 use kizuna_feature_composer::ComposerView;
 use kizuna_feature_forum::{ForumDialogs, ForumScreen};
+use kizuna_feature_inbox::LevelButton;
 use kizuna_feature_messaging::ChannelScreen;
 use kizuna_feature_people::{AccountStrip, PeopleHost};
 use kizuna_feature_search::SearchHost;
+use kizuna_ui_kit::icon::IconMoment;
 
 use super::Shell;
 use super::nav::Nav;
@@ -48,6 +50,18 @@ impl Shell {
     #[must_use]
     pub fn forum_screen(&self, cx: &App) -> Option<Entity<ForumScreen>> {
         self.column.read(cx).main().read(cx).forum_screen().cloned()
+    }
+
+    /// The Inbox shortcut's icon (tests).
+    #[must_use]
+    pub fn tray(&self, cx: &App) -> Entity<IconMoment> {
+        self.sidebar_rows.read(cx).tray().clone()
+    }
+
+    /// The channel header's Notifications button (tests).
+    #[must_use]
+    pub fn bell(&self, cx: &App) -> Entity<LevelButton> {
+        self.header.read(cx).notifications().clone()
     }
 
     /// The profile popover's and the status editor's host (tests).

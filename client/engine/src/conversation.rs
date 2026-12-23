@@ -81,6 +81,11 @@ pub enum ConversationIntent {
     OpenThread { thread: ChannelId },
     /// Follow `thread`, or stop.
     SetThreadFollowing { thread: ChannelId, following: bool },
+    /// Find `thread` by its own channel, followed or not, whatever a
+    /// lookup said before (the person is opening something in it; G86):
+    /// [`Engine::thread_lookup`] says how that goes, [`Topic::Threads`]
+    /// when it changes.
+    LookUpThread { thread: ChannelId },
     /// The threads inbox's first page, for `workspace` or every one; from
     /// then on fetched again on every signed-in connection not resumed.
     FetchFollowedThreads { workspace: Option<WorkspaceId> },
@@ -184,6 +189,7 @@ impl Engine {
             I::SetThreadFollowing { thread, following } => {
                 self.ask(requests::set_thread_following(thread, following), now)
             }
+            I::LookUpThread { thread } => self.look_up_thread(thread),
             I::FetchFollowedThreads { workspace } => {
                 let query = ThreadsQuery {
                     workspace,

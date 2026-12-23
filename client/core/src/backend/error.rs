@@ -196,6 +196,14 @@ impl BackendError {
         matches!(self, Self::Api(e) if self.is_rate_limited()
             && e.message == super::messaging::limits::SLOWED)
     }
+
+    /// Whether the server doesn't have the command (an older one than this
+    /// app): the same answer every time, so it never goes again by itself.
+    #[must_use]
+    pub fn is_unsupported(&self) -> bool {
+        matches!(self, Self::Api(e) if e.code == ErrorCode::Unavailable
+            && e.message == super::CANT_DO_YET)
+    }
 }
 
 impl From<ApiError> for BackendError {

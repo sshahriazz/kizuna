@@ -100,6 +100,9 @@ pub type CommandId = u64;
 /// Ends once commands are answered ([`Backend::answered`]).
 pub type Answered = std::pin::Pin<Box<dyn std::future::Future<Output = ()>>>;
 
+/// What an older server says to a command it doesn't have
+/// ([`BackendError::is_unsupported`]).
+pub use kizuna_contract_envelope::CANT_DO_YET;
 /// How long the server keeps a command's idempotency key (the envelope
 /// contract's): a kept send older than this may run twice if sent again.
 pub use kizuna_contract_envelope::IDEMPOTENCY_WINDOW_HOURS;

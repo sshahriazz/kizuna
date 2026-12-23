@@ -9,13 +9,13 @@ mod support;
 
 use gpui::{AppContext as _, Entity, TestAppContext, VisualTestContext, px, size};
 use kizuna_client_core::backend::{
-    Body, ChannelId, MessageHit, MessageId, MessageMatches, ThreadSummary,
+    Body, ChannelId, MessageHit, MessageId, MessageMatches, Thread, ThreadSummary,
 };
 use kizuna_desktop::shell::Shell;
 use kizuna_feature_messaging::ChannelScreen;
 use kizuna_session::{
-    ChatMessage, Command, CommandId, Event, History, HistoryAnchor, MessageKind, MessagingCommand,
-    MessagingReply, Reply, Session,
+    ChatMessage, Command, CommandId, ConversationCommand, ConversationReply, Event, History,
+    HistoryAnchor, MessageKind, MessagingCommand, MessagingReply, Reply, Session,
 };
 use support::world::{id, shell, shell_window};
 use support::{NOW_MS, TestServer, poke};
@@ -184,6 +184,48 @@ fn a_reply_shows_inside_its_thread_and_the_root_in_the_channel(cx: &mut TestAppC
     assert_eq!(anchor, HistoryAnchor::AroundId(id("r30")));
     answer(&server, &session, (asked, page("thread", "r", vec![])), cx);
     centred(&replies, id("r30"), cx);
+}
+
+#[gpui::test]
+fn a_reply_in_a_thread_unknown_here_shows_its_root_once_looked_up(cx: &mut TestAppContext) {
+    let (view, server, session, cx) = shell_window(cx);
+    cx.simulate_resize(size(px(1600.0), px(1000.0)));
+    let (asked, _) = history(&server, "general");
+    // No summary of the thread: the channel's page came before it began, say.
+    answer(&server, &session, (asked, page("general", "m", vec![])), cx);
+    let found = message("thread", "r30", 30);
+    open_result("general", found, &server, &session, cx);
+
+    let shell = shell(&view, cx);
+    let main = shell.read_with(cx, |s, cx| s.channel_screen(cx)).unwrap();
+    assert_eq!(main.read_with(cx, |s, _| s.landed()), None, "no root yet");
+    let replies = replies(&shell, cx);
+    assert!(
+        replies.read_with(cx, |s, _| s.is_jumping()),
+        "the reply waits for nothing"
+    );
+    let lookups = server.all_sent(|c| {
+        matches!(
+            c,
+            Command::Conversation(ConversationCommand::FetchThreads { .. })
+        )
+    });
+    let [lookup] = lookups[..] else {
+        panic!("looked up once: {lookups:?}")
+    };
+    let thread = Thread {
+        id: id("thread"),
+        channel: id("general"),
+        root: Some(id("m30")),
+        workspace: Some(id("acme")),
+        created_by: Some(id("mateo")),
+        created_at_ms: 1,
+        following: false,
+    };
+    let reply = ConversationReply::Threads(vec![thread]);
+    server.say(Event::Reply(lookup, Ok(Reply::Conversation(reply))));
+    poke(&session, cx);
+    centred(&main, id("m30"), cx);
 }
 
 #[gpui::test]

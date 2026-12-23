@@ -25,9 +25,9 @@
 //!   panel as they open, back as they close. Focus taken away with what had it (another
 //!   workspace opened, a panel's content replaced) lands in its pane, else the main pane.
 //! - **⌘K** opens the quick switcher, **⌘F** the search overlay ([`search`], S15).
-//! - **OS notifications** ([`kizuna_feature_inbox::Alerts`], S10) post while this window
-//!   isn't showing their conversation; answering one brings the window forward where it
-//!   happened (a summary: the Inbox; a thread's: its channel, the thread in the right panel).
+//! - **Notifications** ([`notices`], S10) show in this window while it is in use, else through
+//!   the OS, unless it shows their conversation; answering one opens where it happened, at the
+//!   message ([`opening`]). **⌘⇧I** shows the Inbox.
 //!
 //! While a screen reader has the accessibility tree on, the regions are drawn uncached
 //! ([`kizuna_ui_kit::a11y::cached`]): GPUI keeps a reused cached view's nodes out of the tree.
@@ -48,6 +48,8 @@ mod main_pane;
 mod message_asks;
 pub mod names;
 mod nav;
+mod notices;
+mod opening;
 mod panes;
 mod parts;
 mod people;
@@ -73,7 +75,6 @@ use kizuna_feature_channels::{ChannelDialogs, DetailsPanel};
 use kizuna_feature_composer::{ComposerView, WallClock};
 use kizuna_feature_dms::{DmDialogs, DmsEvent};
 use kizuna_feature_forum::ForumDialogs;
-use kizuna_feature_inbox::Alerts;
 use kizuna_feature_messaging::Clock;
 use kizuna_feature_people::{Offers, PeopleHost};
 use kizuna_feature_search::SearchHost;
@@ -144,10 +145,10 @@ pub struct Shell {
     right_splitter: FocusHandle,
     /// A workspace's settings, open in place of the sidebar and the main pane (S18).
     admin: Option<admin::Open>,
-    /// The OS notifications this window answers.
-    _alerts: Entity<Alerts>,
+    /// The toasts, the alerts, and what answering one opens.
+    notices: notices::Notices,
     _layout: Observed,
-    _subscriptions: [Subscription; 10],
+    _subscriptions: [Subscription; 9],
 }
 
 impl EventEmitter<MainEvent> for Shell {}
@@ -294,7 +295,7 @@ impl Shell {
         });
         let layout = actions::observe_layout(&session, window, cx);
         let panes = Panes::new(&session, cx);
-        let (alerts, alerted) = actions::alerts(&session, &nav, window, cx);
+        let notices = notices::Notices::new(&session, &nav, &container(MAIN), window, cx);
         let lost = actions::on_focus_lost(window, cx);
         let entry = composer.read(cx).focus_handle(cx);
         regions.set_entry(COMPOSER, &entry);
@@ -334,14 +335,13 @@ impl Shell {
             sidebar_splitter: cx.focus_handle().tab_stop(true),
             right_splitter: cx.focus_handle().tab_stop(true),
             admin: None,
-            _alerts: alerts,
+            notices,
             _layout: layout,
             _subscriptions: [
                 forward,
                 rail_asked,
                 follow,
                 dm_asked,
-                alerted,
                 people_asked,
                 place_moved,
                 threads,
@@ -393,7 +393,7 @@ impl Render for Shell {
         self.sidebar.update(cx, |p, _| p.set_placement(a.sidebar));
         self.right.update(cx, |p, _| p.set_placement(a.right));
         let settings = self.settings.view().cloned();
-        let covered = settings.is_some() || self.admin.is_some();
+        let covered = self.covered();
         self.regions
             .set_revealable(SIDEBAR, !covered && !a.sidebar.is_shown());
         // The sidebar hidden, your avatar moves to the rail's foot (§9.5).
@@ -414,6 +414,7 @@ impl Render for Shell {
             .on_action(cx.listener(Self::toggle_members))
             .on_action(cx.listener(Self::dismiss))
             .on_action(cx.listener(Self::show_threads))
+            .on_action(cx.listener(Self::show_inbox))
             .on_action(cx.listener(Self::toggle_pins))
             .on_action(cx.listener(Self::show_details))
             .on_action(cx.listener(Self::open_settings_action))
@@ -423,6 +424,7 @@ impl Render for Shell {
                 cx.listener(|shell, _: &MouseUpEvent, _, cx| shell.save(cx)),
             )
             .on_key_up(cx.listener(|shell, _: &KeyUpEvent, _, cx| shell.save(cx)));
+        let root = self.note_use(root);
         let root = kizuna_feature_dms::on_actions(root, &self.dms);
         let root = kizuna_feature_search::on_actions(root, &self.search);
         let root = focus::region_keys(root, actions::regions, actions::reveal, cx);
@@ -480,5 +482,6 @@ impl Render for Shell {
             // The profile popover and the status editor, over everything.
             .child(self.people.clone())
             .children(self.schedule.render())
+            .child(self.toasts(cx))
     }
 }

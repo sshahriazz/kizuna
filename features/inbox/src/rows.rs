@@ -23,15 +23,15 @@ pub(crate) const fn glyph(kind: Option<NotificationKind>) -> Option<Icon> {
     }
 }
 
-/// Row `index` of the list, drawn from `row`, taking focus through `focus`; pressing it (or
+/// `row` drawn, taking focus through `focus`; pressing it (or
 /// Enter on it) opens it.
 pub(crate) fn row(
     row: &InboxRow,
-    index: usize,
     focus: &FocusHandle,
     screen: WeakEntity<InboxScreen>,
 ) -> ListItem {
-    let id = ElementId::Name(format!("inbox-row-{}", row.id).into());
+    let notification = row.id;
+    let id = ElementId::Name(format!("inbox-row-{notification}").into());
     let item = list_item(id, row.label.clone())
         .kind(RowKind::Tall)
         .role(RowRole::Item)
@@ -41,7 +41,7 @@ pub(crate) fn row(
         .accessible_name(row.a11y_label.clone())
         .focusable(focus)
         .on_click(move |_, _: &mut Window, cx: &mut App| {
-            let _ = screen.update(cx, |screen, cx| screen.open(index, cx));
+            let _ = screen.update(cx, |screen, cx| screen.open(notification, cx));
         });
     match glyph(Some(row.kind)) {
         Some(icon) => item.icon(icon),

@@ -8,13 +8,14 @@
 //! - **Topics:** [`Topic::NotificationPrefs`] only.
 
 use kizuna_client_core::backend::{
-    ChannelId, Level, LevelPref, NotificationPrefs, PrefScope, WorkspaceId,
+    ChannelId, Level, LevelPref, NotificationPref, NotificationPrefs, PrefScope, WorkspaceId,
 };
 use kizuna_client_engine::{Engine, Topic};
 
 use super::words;
 use crate::ViewModel;
 use crate::channel::Minute;
+use crate::channel_list::mute_ends;
 
 /// Whose level, and when (a mute until a time ends).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -49,6 +50,9 @@ pub struct LevelsModel {
     /// A channel that alerts nothing now (muted, or its level is nothing):
     /// `bell-off`.
     pub muted: bool,
+    /// When a timed mute in force ends for a model built per minute (Unix
+    /// ms, the start of a minute): the view builds again then.
+    pub mute_ends_ms: Option<i64>,
 }
 
 /// A level's name.
@@ -118,15 +122,33 @@ impl ViewModel for LevelsModel {
             options,
             loaded: store.prefs_loaded(),
             muted,
+            mute_ends_ms: mute_ends(engine, args.now.unix_ms()),
         }
     }
 }
 
 /// The change that sets `scope`'s level to `level` (Use default: back to
-/// the next scope's).
+/// the next scope's). Choosing to be told about something ends the scope's
+/// own mute in force at `now_ms` too, timed or not: with it the choice
+/// would do nothing until the mute ended (G64).
 #[must_use]
-pub fn change(scope: PrefScope, level: Level) -> NotificationPrefs {
+pub fn change(
+    prefs: &NotificationPrefs,
+    scope: PrefScope,
+    level: Level,
+    now_ms: i64,
+) -> NotificationPrefs {
+    let muted = prefs
+        .mutes
+        .iter()
+        .any(|m| m.scope == scope && m.in_force(now_ms));
+    let unmute = NotificationPref {
+        scope,
+        muted: false,
+        muted_until_ms: 0,
+    };
     NotificationPrefs {
+        mutes: Vec::from_iter((muted && level != Level::Nothing).then_some(unmute)),
         levels: vec![LevelPref { scope, level }],
         ..NotificationPrefs::default()
     }

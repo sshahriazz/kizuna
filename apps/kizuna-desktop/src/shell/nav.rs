@@ -101,6 +101,9 @@ pub struct Nav {
     /// The open channel is a forum (S16: its grid in place of messages, and no composer), as
     /// the open workspace's list says.
     forum: bool,
+    /// The open channel that went (left, deleted, never theirs) and gave way to the workspace's
+    /// default one, until something is opened.
+    gave_way: Option<ChannelId>,
     _workspaces: Observed,
     /// The open workspace's channels.
     channels: Option<Observed>,
@@ -116,6 +119,7 @@ impl Nav {
             workspace: None,
             place: None,
             forum: false,
+            gave_way: None,
             _workspaces: workspaces,
             channels: None,
         };
@@ -140,6 +144,13 @@ impl Nav {
             Some(Place::Channel(channel)) => Some(channel),
             _ => None,
         }
+    }
+
+    /// The channel that last went and gave way to the workspace's default one, if nothing was
+    /// opened since.
+    #[must_use]
+    pub const fn gave_way(&self) -> Option<ChannelId> {
+        self.gave_way
     }
 
     /// The open channel, when it is a forum (S16).
@@ -185,6 +196,7 @@ impl Nav {
 
     /// Shows `place` in the main pane (a channel or a DM opens in the engine too).
     pub fn open(&mut self, place: Place, cx: &mut Context<Self>) {
+        self.gave_way = None;
         if let Place::Channel(channel) | Place::Dm(channel) = place {
             self.session.update(cx, |s, cx| s.open_channel(channel, cx));
         }
@@ -321,10 +333,15 @@ impl Nav {
                 .filter(|&id| has(id));
             default.or_else(|| list.channels.first().map(|c| c.id))
         };
+        let went = self.channel();
         match pick {
-            Some(channel) => self.open(Place::Channel(channel), cx),
+            Some(channel) => {
+                self.open(Place::Channel(channel), cx);
+                self.gave_way = went;
+            }
             None if self.place.is_some() => {
                 self.place = None;
+                self.gave_way = went;
                 self.follow_kind(cx);
                 cx.notify();
             }

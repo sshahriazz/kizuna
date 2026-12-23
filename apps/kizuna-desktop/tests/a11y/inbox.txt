@@ -28,6 +28,7 @@ Window "Kizuna"
       Button "Mentions (1)" · toggled false · focusable
       Button "Replies (1)" · toggled false · focusable
       Button "Reactions" · toggled false · focusable
+    Button "Preview a notification" · focusable
     Button "Mark all read" · focusable
     Button "Notification settings" · collapsed · focusable
     List "All, 2 unread"

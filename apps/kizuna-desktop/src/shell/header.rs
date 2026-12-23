@@ -256,6 +256,11 @@ impl Header {
             .on_click(|_, window, cx| window.dispatch_action(Box::new(ToggleRightPanel), cx))
             .into_any_element()
     }
+
+    /// The Notifications button (tests).
+    pub const fn notifications(&self) -> &Entity<LevelButton> {
+        &self.notifications
+    }
 }
 
 impl Render for Header {

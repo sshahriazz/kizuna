@@ -123,6 +123,7 @@ pub(crate) fn kind(command: &Command) -> Kind {
             | ConversationCommand::SearchChannels { .. }
             | ConversationCommand::FetchDms(_)
             | ConversationCommand::FetchFollowedThreads(_)
+            | ConversationCommand::FetchThreads { .. }
             | ConversationCommand::FetchForumPosts(_) => Kind::ReadOnly,
             ConversationCommand::CreateChannel { .. }
             | ConversationCommand::CreateCategory { .. }

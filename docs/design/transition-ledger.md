@@ -275,6 +275,7 @@ Defined once in the catalog; every consumer below uses that one definition.
 | `conversation.create_category` | command | 5.1 | 1 (Create channel / category modal) |
 | `conversation.create_channel` | command | 5.1 | 1 (Create channel / category modal) |
 | `conversation.fetch_followed_threads` | query | 9.4 | 1 (Threads inbox) |
+| `conversation.fetch_threads` | query | 9.4 (G86) | 1 (OS notification; Search overlay) |
 | `conversation.hide_channel` | command | 5.2 | 1 (Browse channels; join and leave a team's channels; hide a community's; default channels for newcomers) |
 | `conversation.leave_group_dm` | command | 9.2 | 1 (Group DM: name it, add people, leave) |
 | `conversation.rename_group_dm` | command | 9.2 | 1 (Group DM: name it, add people, leave) |

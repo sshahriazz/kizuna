@@ -47,6 +47,25 @@ pub(super) fn fetch(query: &ThreadsQuery) -> Request {
     )
 }
 
+pub(super) fn by_id(asked: &[ChannelId]) -> Request {
+    Request::new(
+        threads::FETCH_THREADS,
+        &threads::FetchThreads {
+            thread_ids: asked.iter().map(|t| t.to_wire()).collect(),
+        },
+    )
+}
+
+pub(super) fn found(any: &Any) -> Result<ConversationReply, Fault> {
+    let page: threads::Threads = decode(any, threads::THREADS_TYPE)?;
+    let found = page
+        .threads
+        .into_iter()
+        .map(thread)
+        .collect::<Result<_, _>>()?;
+    Ok(ConversationReply::Threads(found))
+}
+
 pub(super) fn made(any: &Any) -> Result<ConversationReply, Fault> {
     let t: threads::Thread = decode(any, threads::THREAD_TYPE)?;
     Ok(ConversationReply::Thread(thread(t)?))

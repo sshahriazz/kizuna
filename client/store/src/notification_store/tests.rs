@@ -85,6 +85,75 @@ fn the_inbox_loads_a_page_at_a_time() {
     assert_eq!(n.tab(), Some(NotificationKind::Mention));
 }
 
+/// G63: rows arriving, or the last one taken away, while pages load leave
+/// no gap and repeat nothing: the next page follows the last page's end.
+#[test]
+fn pages_follow_each_other_whatever_comes_and_goes() {
+    let mut n = loaded();
+    let push =
+        |row: Notification| Push::ReadState(ReadStatePush::NotificationCreated(Box::new(row)));
+    // The page's last one goes (its message deleted): the next page still
+    // starts after it.
+    let gone = NotificationsUpdated {
+        removed: vec![id("a")],
+        ..NotificationsUpdated::default()
+    };
+    n.pushed(&Push::ReadState(ReadStatePush::NotificationsUpdated(gone)));
+    let next = n.next_page().expect("more follow");
+    assert_eq!(next.before, Some(id("a")));
+    n.asked(2, &next);
+    // Meanwhile a new one arrives, and a late one older than all held:
+    // that one's page brings it.
+    n.pushed(&push(note("c", NotificationKind::Mention, 30, false)));
+    n.pushed(&push(note("y", NotificationKind::Mention, 7, false)));
+    assert_eq!(n.rows().len(), 2);
+    let older = vec![
+        note("z", NotificationKind::Reply, 8, true),
+        note("y", NotificationKind::Mention, 7, false),
+    ];
+    n.replied(2, &page(older, false, counts(3, 0, 0)));
+    let names: Vec<_> = n.rows().iter().map(|r| r.id).collect();
+    assert_eq!(names, [id("c"), id("b"), id("z"), id("y")]);
+}
+
+/// A page that fails is asked for again only when someone asks, from the
+/// same place.
+#[test]
+fn a_failed_page_keeps_its_place() {
+    let mut n = loaded();
+    let next = n.next_page().unwrap();
+    n.asked(2, &next);
+    let failed = Err(ApiError::new(ErrorCode::Unavailable, "Try again.").into());
+    assert!(n.replied(2, &failed).inbox);
+    assert_eq!(n.rows().len(), 2, "what was loaded stays");
+    assert_eq!(n.error(), Some("Try again."));
+    assert_eq!(n.next_page(), Some(next));
+}
+
+/// 10,000 notifications: only the newest [`INBOX_MAX`] are held, and no
+/// page past them is asked for.
+#[test]
+fn only_so_many_are_held() {
+    let mut n = Notifications::default();
+    n.asked(1, &Notifications::first_page(None));
+    let rows = (0..INBOX_MAX + 10)
+        .map(|i| {
+            let at_ms = 1_000_000 - i64::try_from(i).unwrap();
+            note(&format!("n{i:05}"), NotificationKind::Reply, at_ms, true)
+        })
+        .collect();
+    n.replied(1, &page(rows, true, counts(0, 0, 0)));
+    assert_eq!(n.rows().len(), INBOX_MAX);
+    assert!(n.full() && n.more());
+    assert_eq!(n.next_page(), None);
+    let new = note("new", NotificationKind::Reply, 2_000_000, false);
+    n.pushed(&Push::ReadState(ReadStatePush::NotificationCreated(
+        Box::new(new),
+    )));
+    assert_eq!(n.rows().len(), INBOX_MAX, "the oldest made room");
+    assert_eq!(n.rows()[0].id, id("new"));
+}
+
 #[test]
 fn the_same_tab_again_keeps_its_rows_until_answered() {
     let mut n = loaded();
@@ -285,4 +354,39 @@ fn an_alert_shows_unless_this_device_holds_it() {
         ..mention
     };
     assert!(n.should_notify(&summary, &night));
+}
+
+#[test]
+fn only_what_arrives_counts_as_arriving() {
+    let mut n = loaded();
+    assert_eq!(n.arrivals(), (0, None), "a page isn't news");
+    let created = |row: &Notification| {
+        Push::ReadState(ReadStatePush::NotificationCreated(Box::new(row.clone())))
+    };
+    let new = note("c", NotificationKind::Mention, 30, false);
+    assert!(n.pushed(&created(&new)).inbox);
+    assert_eq!(n.arrivals(), (1, Some(&new)));
+    // The connection came back and said it again.
+    n.pushed(&created(&new));
+    assert_eq!(n.arrivals().0, 1, "the same one");
+    // Of a kind the tab showing doesn't list: it arrived all the same.
+    n.asked(2, &Notifications::first_page(Some(NotificationKind::Reply)));
+    let mention = note("d", NotificationKind::Mention, 40, false);
+    assert!(n.pushed(&created(&mention)).inbox, "views hear of it");
+    assert_eq!(n.arrivals(), (2, Some(&mention)));
+    n.clear();
+    assert_eq!(n.arrivals(), (0, None), "someone else's from here");
+}
+
+#[test]
+fn an_empty_page_that_says_more_follow_is_the_end() {
+    let mut n = loaded();
+    let next = n.next_page().expect("more follow");
+    n.asked(2, &next);
+    n.replied(2, &page(Vec::new(), true, counts(1, 0, 0)));
+    assert!(
+        !n.more(),
+        "nothing to go on from: no asking for it for ever"
+    );
+    assert_eq!(n.next_page(), None);
 }

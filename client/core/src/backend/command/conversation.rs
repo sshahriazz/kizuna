@@ -104,6 +104,10 @@ pub enum ConversationCommand {
     /// A page of the threads inbox (`conversation.fetch_followed_threads`,
     /// slice 9.4).
     FetchFollowedThreads(ThreadsQuery),
+    /// Threads by their own channels, followed or not
+    /// (`conversation.fetch_threads`, G86; at most
+    /// [`crate::backend::conversation::limits::FETCH_THREADS_MAX`]).
+    FetchThreads { threads: Vec<ChannelId> },
     /// A page of a forum's posts (`conversation.fetch_forum_posts`, slice
     /// 9.5).
     FetchForumPosts(ForumQuery),
@@ -164,6 +168,9 @@ pub enum ConversationReply {
     /// A page of the threads inbox
     /// ([`ConversationCommand::FetchFollowedThreads`]).
     FollowedThreads(FollowedThreads),
+    /// Those of the threads asked for that the person may see now, in no
+    /// order ([`ConversationCommand::FetchThreads`]).
+    Threads(Vec<Thread>),
     /// A page of posts ([`ConversationCommand::FetchForumPosts`]).
     ForumPosts(ForumPage),
     /// The forum's tags now ([`ConversationCommand::SetForumTags`]).

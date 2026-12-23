@@ -1,9 +1,7 @@
 //! The do not disturb schedule as its dialog edits it (docs/04 §9.11 "DND
-//! schedule: setting rows, switch, time fields, segmented control (days)";
-//! the sample's words): on or off, from and to, which days (Every day,
-//! Weekdays, Weekends: the segmented control's three; days chosen on
-//! another device show as none of them), whether urgent mentions pass, and
-//! the summary line ("Weekdays, 18:00 to 09:00", "Off").
+//! schedule: setting rows, switch, time fields, day chips"; the sample's
+//! words): on or off, from and to, which days (seven toggles, Monday
+//! first), whether urgent mentions pass, and the summary line ("Weekdays, 18:00 to 09:00", "Off").
 //!
 //! Plain data with no engine read: the dialog starts from the saved
 //! schedule ([`ScheduleForm::of`]) and saves [`ScheduleForm::schedule`].
@@ -16,11 +14,13 @@ use crate::channel::{Date, DateWords, Zone};
 
 /// Monday to Friday (bit 0 Monday).
 pub const WEEKDAYS: u32 = 0b001_1111;
+/// The days of a week.
+const DAYS: usize = 7;
 /// Saturday and Sunday.
 pub const WEEKENDS: u32 = 0b110_0000;
 
-/// The segmented control's choices, in order, and their days.
-pub const PRESETS: [(&str, u32); 3] = [
+/// The sets of days the summary has a name for.
+const PRESETS: [(&str, u32); 3] = [
     (words::EVERY_DAY, limits::ALL_DAYS),
     (words::WEEKDAYS, WEEKDAYS),
     (words::WEEKENDS, WEEKENDS),
@@ -79,17 +79,22 @@ impl ScheduleForm {
         }
     }
 
-    /// Which of [`PRESETS`] its days are, if one.
+    /// Whether day `index` (0 Monday) is one of its days.
     #[must_use]
-    pub fn preset(&self) -> Option<usize> {
-        PRESETS.iter().position(|(_, days)| *days == self.days)
+    pub const fn has_day(&self, index: usize) -> bool {
+        index < DAYS && (self.days >> index) & 1 == 1
     }
 
-    /// Its days become preset `index`'s (an index past them changes
-    /// nothing).
-    pub fn choose(&mut self, index: usize) {
-        if let Some((_, days)) = PRESETS.get(index) {
-            self.days = *days;
+    /// Turns day `index` (0 Monday) on or off (an index past Sunday
+    /// changes nothing).
+    pub const fn set_day(&mut self, index: usize, on: bool) {
+        if index < DAYS {
+            let bit = 1 << index;
+            self.days = if on {
+                self.days | bit
+            } else {
+                self.days & !bit
+            };
         }
     }
 
@@ -100,9 +105,10 @@ impl ScheduleForm {
         if !self.enabled {
             return words::OFF.to_owned();
         }
-        let days = match (self.days, self.preset()) {
+        let named = PRESETS.iter().find(|(_, days)| *days == self.days);
+        let days = match (self.days, named) {
             (0, _) => words::NO_DAYS.to_owned(),
-            (_, Some(i)) => PRESETS.get(i).map_or("", |(name, _)| name).to_owned(),
+            (_, Some((name, _))) => (*name).to_owned(),
             (days, None) => short_days(days, dates),
         };
         if self.from_minute == self.to_minute {
@@ -117,14 +123,21 @@ impl ScheduleForm {
     }
 }
 
-/// "Mon, Wed, Fri": the days' first three letters.
+/// A day's name as its chip and the summary write it: its first three
+/// letters ("Mon").
+#[must_use]
+pub fn short_day(name: &str) -> String {
+    name.chars().take(3).collect()
+}
+
+/// "Mon, Wed, Fri".
 fn short_days(days: u32, dates: &DateWords) -> String {
     let names: Vec<String> = dates
         .weekdays
         .iter()
         .enumerate()
         .filter(|(i, _)| (days >> i) & 1 == 1)
-        .map(|(_, name)| name.chars().take(3).collect())
+        .map(|(_, name)| short_day(name))
         .collect();
     names.join(", ")
 }

@@ -5,9 +5,10 @@
 //!   text. Off: `text-secondary` on `bg-control`, edge `border-edge`. On: `accent-text` on
 //!   `accent-subtle`, edge `accent-border`, and `check` at `size-icon-xs` first, so the state
 //!   is a shape as well as a colour; on a chip with an icon the check takes the icon's place
-//!   (one leading glyph, in the icon's box, so the chip keeps its width). Used by the search
-//!   overlay's filters, forum tag filters (the tag's emoji first in its text), the inbox's
-//!   filters and the new-DM picker.
+//!   (one leading glyph, in the icon's box, so the chip keeps its width); one without an icon
+//!   can keep it too ([`Chip::keeps_width`]). Used by the search overlay's filters, forum tag
+//!   filters (the tag's emoji first in its text), the inbox's filters, the new-DM picker and
+//!   the do not disturb schedule's days.
 //! - **Picker chip** ([`picker_chip`]): a filter whose value is picked from what it opens (the
 //!   search overlay's From, In and Date): drawn as a filter chip with `chevron` at
 //!   `size-icon-xs` last, on once it has a value, which it says after its label ("From: Mei

@@ -92,7 +92,10 @@ impl SettingsForm {
 
     /// The level everywhere becomes `level`.
     fn choose(&self, level: Level, cx: &mut Context<Self>) {
-        let prefs = levels::change(PrefScope::Global, level);
+        let now_ms = Clock::current(cx).now_ms();
+        let engine = self.session.read(cx).engine();
+        let set = engine.notifications().prefs();
+        let prefs = levels::change(set, PrefScope::Global, level, now_ms);
         self.session.update(cx, |s, cx| {
             s.handle(
                 Intent::ReadState(ReadStateIntent::SetNotificationPrefs { prefs }),

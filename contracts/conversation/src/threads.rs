@@ -2,8 +2,8 @@
 //! `proto/kizuna/conversation/v1/threads.proto` (the op table is there).
 
 pub use super::generated::{
-    CreateThread, FetchFollowedThreads, FollowedThread, FollowedThreads, SetThreadFollowing,
-    Thread, ThreadFollowing,
+    CreateThread, FetchFollowedThreads, FetchThreads, FollowedThread, FollowedThreads,
+    SetThreadFollowing, Thread, ThreadFollowing, Threads,
 };
 
 /// `Command.type`: [`CreateThread`] → [`Thread`] (post in the channel).
@@ -20,6 +20,13 @@ pub const FOLLOWED_THREADS_TYPE: &str =
 pub const FOLLOWED_PAGE_DEFAULT: u32 = 40;
 /// At most this many threads per page.
 pub const FOLLOWED_PAGE_MAX: u32 = 100;
+/// `Command.type`: [`FetchThreads`] → [`Threads`]: threads by their ids,
+/// followed or not (G86).
+pub const FETCH_THREADS: &str = "conversation.fetch_threads";
+/// [`Threads`] as the reply's `Any`.
+pub const THREADS_TYPE: &str = "type.googleapis.com/kizuna.conversation.v1.Threads";
+/// At most this many threads in one [`FetchThreads`].
+pub const FETCH_THREADS_MAX: usize = 100;
 /// `Event.type`: [`ThreadFollowing`], to the person's other sessions.
 pub const CHANNEL_MEMBER_UPDATED: &str = "conversation.channel_member_updated";
 /// [`Thread`] as the reply's `Any`.
@@ -37,3 +44,5 @@ pub const NO_SUCH_ROOT: &str = "That message isn't here any more.";
 pub const NOT_THREADABLE: &str = "This message can't have a thread.";
 /// No such thread, or not the caller's to see (one answer).
 pub const NO_SUCH_THREAD: &str = "That thread isn't there any more.";
+/// More than [`FETCH_THREADS_MAX`] threads asked for at once.
+pub const TOO_MANY_THREADS: &str = "Too many threads at once.";

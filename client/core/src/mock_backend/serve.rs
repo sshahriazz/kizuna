@@ -241,6 +241,7 @@ impl MockBackend {
                 self.set_following(*thread, *following)
             }
             ConversationCommand::FetchFollowedThreads(query) => Ok(self.followed_threads(query)),
+            ConversationCommand::FetchThreads { threads } => self.threads_by_id(threads),
             ConversationCommand::FetchForumPosts(query) => self.forum_posts(query),
             ConversationCommand::SetForumTags { forum, tags } => self.set_forum_tags(*forum, tags),
             ConversationCommand::UpdateForumPost(change) => self.update_forum_post(change),

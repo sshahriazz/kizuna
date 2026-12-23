@@ -12,11 +12,13 @@
 //! - **Topics:** those of [`super::place`] for the alert's workspace.
 
 use kizuna_client_core::backend::{
-    Alert, AlertKind, AlertSummary, ChannelId, MessageId, NotificationId, WorkspaceId,
+    Alert, AlertKind, AlertSummary, ChannelId, NotificationId, PersonId, Profile, WorkspaceId,
 };
 use kizuna_client_engine::{Engine, Topic};
 
+use super::opening::Destination;
 use super::place::{Target, place, topics as place_topics};
+use super::tag::Tag;
 use super::words;
 use crate::channel::words::UNREADABLE;
 
@@ -28,13 +30,14 @@ pub struct Notice {
     pub title: String,
     pub body: String,
     /// What opening it shows (`None`: a summary, which opens the inbox).
-    pub target: Option<Target>,
+    pub to: Option<Destination>,
     /// The inbox's notification it is about (Mark as read).
     pub notification: Option<NotificationId>,
     /// The conversation and the message's seq (Mark as read reads up to
     /// it; 0 for a reaction).
     pub read_to: Option<(ChannelId, u64)>,
-    pub message: Option<MessageId>,
+    /// Whom it is from, for their picture in the app's own notification.
+    pub from: Option<PersonId>,
     /// Its buttons: Mark as read where there is something to mark, Reply
     /// where there is a conversation to answer in.
     pub mark_read: bool,
@@ -46,6 +49,17 @@ pub fn topics(workspace: Option<WorkspaceId>) -> Vec<Topic> {
     place_topics(workspace).collect()
 }
 
+/// Whether whom `alert` is from is still being asked for: the host holds
+/// it for the answer (one request for everyone it waits on), so it is
+/// titled with their name.
+#[must_use]
+pub fn awaits_name(engine: &Engine, alert: &Alert) -> bool {
+    let people = engine.people();
+    alert
+        .actor
+        .is_some_and(|a| people.get(a).is_none() && people.pending(a))
+}
+
 /// The notice for `alert`, with the names known now.
 #[must_use]
 pub fn notice(engine: &Engine, alert: &Alert) -> Notice {
@@ -53,13 +67,17 @@ pub fn notice(engine: &Engine, alert: &Alert) -> Notice {
         (AlertKind::Summary, _) | (_, None) => return summary(alert),
         (_, Some(channel)) => channel,
     };
+    // Never "Someone": with no name to be had the title says where.
     let who = alert
         .actor
-        .map_or_else(String::new, |a| engine.people().name(a));
+        .and_then(|a| engine.people().get(a))
+        .map_or_else(String::new, Profile::name);
     let at = place(engine, alert.workspace, channel);
     let title = match (at.target, at.shown.is_empty(), who.is_empty()) {
+        (_, true, true) => words::NEW_MESSAGE.to_owned(),
+        (Target::Dm { .. }, false, true) => at.shown,
         (Target::Dm { .. }, ..) | (_, true, _) => who,
-        (_, false, true) => at.shown.clone(),
+        (_, false, true) => at.shown,
         // "Aiko in a thread in #design", as it is said.
         (Target::Thread { .. }, false, false) => format!("{who} {}", at.spoken),
         (_, false, false) => format!("{who} in {}", at.shown),
@@ -73,19 +91,16 @@ pub fn notice(engine: &Engine, alert: &Alert) -> Notice {
         AlertKind::Reaction if !alert.unreadable => reacted(&alert.emoji, &text),
         _ => text,
     };
-    let tag = alert.notification.map_or_else(
-        || format!("kizuna-{channel}-{}", alert.seq),
-        |n| format!("kizuna-{n}"),
-    );
+    let tag = Tag::of(alert, channel, engine.me());
     let read_to = (alert.seq > 0).then_some((channel, alert.seq));
     Notice {
-        tag,
+        tag: tag.to_string(),
         title,
         body,
-        target: Some(at.target),
+        to: Some(tag.to),
         notification: alert.notification,
         read_to,
-        message: alert.message,
+        from: alert.actor,
         mark_read: alert.notification.is_some() || read_to.is_some(),
         reply: true,
     }
@@ -108,10 +123,10 @@ fn summary(alert: &Alert) -> Notice {
         tag: format!("kizuna-summary-{}", s.to_ms),
         title: words::SUMMARY_TITLE.to_owned(),
         body: held(&s),
-        target: None,
+        to: None,
         notification: None,
         read_to: None,
-        message: None,
+        from: None,
         mark_read: false,
         reply: false,
     }

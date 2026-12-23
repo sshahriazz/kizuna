@@ -1,24 +1,26 @@
 //! The channel header's Notifications button (docs/04 §9.5 "Channel header": `bell`, `bell-off`
 //! while muted, opening the level menu; it swings on unmute, §8.6): the open channel's level
 //! as a menu of choices (Use default with what that is now, All new messages, Mentions and
-//! direct messages, Nothing), then Notification settings. Choosing one sets it at once; the
-//! bell follows what the server applied.
+//! direct messages, Nothing), then Notification settings. Choosing one sets it at once (one
+//! that alerts ends the channel's own mute with it, G64); the bell follows what the server
+//! applied, and swings back by itself as a timed mute ends: one timer, for that time, checked
+//! again as a connection opens (timers stand still while the computer sleeps).
 
 use std::rc::Rc;
 
 use gpui::{
     App, AppContext as _, Context, Entity, FocusHandle, IntoElement, ParentElement as _, Render,
-    Styled as _, Window, div,
+    Styled as _, Subscription, Window, div,
 };
 use kizuna_client_core::backend::{ChannelId, Level, WorkspaceId};
 use kizuna_client_engine::ReadStateIntent;
 use kizuna_client_view::inbox::levels::{self, LevelsModel};
 use kizuna_client_view::inbox::words;
-use kizuna_session::{Feed, Intent, Session, rendered};
+use kizuna_session::{Feed, Intent, Session, SessionEvent, rendered};
 use kizuna_ui_kit::button::{IconButtonSize, Popup, icon_button};
 use kizuna_ui_kit::icon::{Icon, IconMoment};
 use kizuna_ui_kit::menu::{self, Menu, MenuEntry, item, separator};
-use kizuna_ui_kit::motion::MomentPlayer;
+use kizuna_ui_kit::motion::{MomentPlayer, WallWake};
 use kizuna_ui_kit::overlay::{Dialog, Kind, Slot, TriggerBounds};
 use kizuna_ui_kit::prelude::*;
 
@@ -42,6 +44,9 @@ pub struct LevelButton {
     muted: bool,
     menu: Slot<Menu>,
     pub(crate) dialog: Slot<Dialog>,
+    /// Wakes as the timed mute in force ends.
+    ends: WallWake,
+    _session: Subscription,
 }
 
 fn feed(button: &mut LevelButton) -> &mut Feed<LevelsModel> {
@@ -66,6 +71,11 @@ impl LevelButton {
     pub fn new(session: Entity<Session>, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle().tab_stop(true);
         let bell = cx.new(|_| bell(false));
+        let awake = cx.subscribe(&session, |b, _, event: &SessionEvent, cx| {
+            if matches!(event, SessionEvent::Status(_) | SessionEvent::Welcome(_)) {
+                b.catch_up(cx);
+            }
+        });
         Self {
             session,
             feed: None,
@@ -75,6 +85,28 @@ impl LevelButton {
             bounds: TriggerBounds::new(),
             bell,
             muted: false,
+            ends: WallWake::new(),
+            _session: awake,
+        }
+    }
+
+    /// A timed mute's end has come: the bell is built for this minute.
+    fn ended(&mut self, cx: &mut Context<Self>) {
+        self.ends.woke();
+        if let Some(f) = &mut self.feed {
+            let mut args = *f.memo().args();
+            args.now = Clock::current(cx).minute();
+            f.set_args(args, feed, cx);
+        }
+        cx.notify();
+    }
+
+    /// The end came while no timer ran (asleep).
+    fn catch_up(&mut self, cx: &mut Context<Self>) {
+        let now = Clock::current(cx).now_ms();
+        let ends = self.model().and_then(|m| m.mute_ends_ms);
+        if ends.is_some_and(|at| at <= now) {
+            self.ended(cx);
         }
     }
 
@@ -114,12 +146,20 @@ impl LevelButton {
         self.feed.as_ref().map(Feed::model)
     }
 
+    /// The bell it draws is `bell-off` (tests).
+    #[must_use]
+    pub const fn draws_muted(&self) -> bool {
+        self.muted
+    }
+
     /// Sets the channel's level.
     fn choose(&self, level: Level, cx: &mut Context<Self>) {
         let Some(model) = self.model() else {
             return;
         };
-        let prefs = levels::change(model.scope, level);
+        let now_ms = Clock::current(cx).now_ms();
+        let engine = self.session.read(cx).engine();
+        let prefs = levels::change(engine.notifications().prefs(), model.scope, level, now_ms);
         self.session.update(cx, |s, cx| {
             s.handle(
                 Intent::ReadState(ReadStateIntent::SetNotificationPrefs { prefs }),
@@ -175,6 +215,9 @@ impl LevelButton {
 impl Render for LevelButton {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         rendered(LEVEL_VIEW, cx);
+        let ends = self.model().and_then(|m| m.mute_ends_ms);
+        let now_ms = Clock::current(cx).now_ms();
+        self.ends.follow(ends, now_ms, Self::ended, cx);
         let muted = self.model().is_some_and(|m| m.muted);
         if muted != self.muted {
             // Muted: bell-off at once; unmuted: the bell swings back.

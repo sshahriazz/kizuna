@@ -24,6 +24,7 @@ use super::day::Time;
 use super::locale::{DateLocale, HourCycle, date_locale};
 use crate::press::Press;
 use crate::text_editor::field_layers;
+use crate::traits::Disableable as _;
 use crate::vendored::time_segments::{SegmentEditor, TimeSegment};
 use crate::{ActiveTheme as _, Theme, TypographyExt as _};
 
@@ -41,6 +42,7 @@ pub struct TimeField {
     focus: FocusHandle,
     /// Its own clock, where it isn't the locale's.
     clock: Option<HourCycle>,
+    disabled: bool,
 }
 
 impl EventEmitter<TimeFieldEvent> for TimeField {}
@@ -60,6 +62,7 @@ impl TimeField {
             editor: SegmentEditor::new(time, cycle),
             focus: cx.focus_handle().tab_stop(true),
             clock: None,
+            disabled: false,
         }
     }
 
@@ -84,6 +87,15 @@ impl TimeField {
         }
     }
 
+    /// Takes no input (what it belongs to is off): greyed, out of the Tab order, heard as
+    /// disabled.
+    pub fn set_disabled(&mut self, disabled: bool, cx: &mut Context<Self>) {
+        if self.disabled != disabled {
+            self.disabled = disabled;
+            cx.notify();
+        }
+    }
+
     #[must_use]
     pub const fn focus(&self) -> &FocusHandle {
         &self.focus
@@ -103,7 +115,7 @@ impl TimeField {
     fn on_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let keystroke = &event.keystroke;
         let m = keystroke.modifiers;
-        if m.control || m.alt || m.platform || m.function {
+        if self.disabled || m.control || m.alt || m.platform || m.function {
             return;
         }
         let before = self.editor.time();
@@ -201,6 +213,7 @@ impl TimeField {
         let selected = at.focused && ix == at.selected;
         let fill = theme.colors.text_selection;
         let pick = self.editor.segments().get(ix).copied();
+        let off = self.disabled;
         div()
             .id(("time-segment", ix))
             .role(Role::SpinButton)
@@ -212,16 +225,18 @@ impl TimeField {
             .px(theme.space.s0_5)
             .rounded(theme.radius.xs)
             .when(selected, |el| el.bg(fill).aria_active_descendant())
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                    if let Some(segment) = pick {
-                        this.editor.select_segment(segment);
-                    }
-                    window.focus(&this.focus, cx);
-                    cx.notify();
-                }),
-            )
+            .when(!off, |el| {
+                el.on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _: &MouseDownEvent, window, cx| {
+                        if let Some(segment) = pick {
+                            this.editor.select_segment(segment);
+                        }
+                        window.focus(&this.focus, cx);
+                        cx.notify();
+                    }),
+                )
+            })
             .child(part.text)
             .into_any_element()
     }
@@ -287,6 +302,7 @@ impl Render for TimeField {
             .children(children);
         Press::default()
             .focusable(&self.focus)
+            .disabled(self.disabled)
             .wire_field(el, Some(&layers), window, cx)
     }
 }

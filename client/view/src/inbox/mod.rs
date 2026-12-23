@@ -15,13 +15,16 @@
 //!
 //! Not yet: the actors' faces (avatars come with the member list, S11).
 
+pub mod arrival;
 pub mod digest;
 pub mod invites;
 pub mod levels;
 pub mod notice;
+pub mod opening;
 pub mod place;
 mod rows;
 pub mod schedule;
+pub mod tag;
 pub mod words;
 
 use std::sync::Arc;
@@ -29,6 +32,7 @@ use std::sync::Arc;
 use kizuna_client_core::backend::NotificationKind;
 use kizuna_client_engine::{Engine, Topic};
 
+pub use opening::Destination;
 pub use place::{Place, Target};
 pub use rows::InboxRow;
 
@@ -88,6 +92,8 @@ pub struct InboxModel {
     /// Older notifications follow the last row, and one is on its way.
     pub more: bool,
     pub loading_more: bool,
+    /// As many as are held at once: older ones aren't shown.
+    pub full: bool,
     /// The empty filter's headline and sentence.
     pub empty: (&'static str, &'static str),
 }
@@ -172,6 +178,7 @@ impl ViewModel for InboxModel {
             rows,
             more: next,
             loading_more: next && store.fetching(),
+            full: store.more() && store.full(),
             empty: empty(chosen),
         }
     }

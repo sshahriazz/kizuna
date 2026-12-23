@@ -185,6 +185,28 @@ impl MockBackend {
         })
     }
 
+    /// `conversation.fetch_threads` (G86): those of `asked` in a channel
+    /// the mock person can see, forum posts too.
+    pub(super) fn threads_by_id(&self, asked: &[ChannelId]) -> Result<ConversationReply, ApiError> {
+        if asked.len() > threads::FETCH_THREADS_MAX {
+            return Err(invalid(threads::TOO_MANY_THREADS));
+        }
+        let posts = self
+            .talk
+            .forums
+            .values()
+            .flat_map(|f| f.posts.iter().map(|p| &p.thread));
+        Ok(ConversationReply::Threads(
+            self.talk
+                .threads
+                .iter()
+                .chain(posts)
+                .filter(|t| asked.contains(&t.id) && self.visible(t.channel).is_some())
+                .cloned()
+                .collect(),
+        ))
+    }
+
     /// A forum the mock person can see, its workspace's admin or not.
     fn forum(&mut self, channel: ChannelId) -> Result<(bool, &mut Forum), ApiError> {
         let none = || not_found(forums::NO_SUCH_FORUM);

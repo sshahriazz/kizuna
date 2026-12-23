@@ -70,7 +70,7 @@ fn an_invite_is_posted_through_the_os_like_an_alert() {
     assert_eq!(notice.tag, "kizuna-invite-AAAAAAAAAAAA");
     assert_eq!(notice.title, "Mei Chen invited you to Tea Circle");
     assert_eq!(notice.body, NOTICE_BODY);
-    assert_eq!(notice.target, None, "opening it shows the Inbox");
+    assert_eq!(notice.to, None, "opening it shows the Inbox");
     assert!(!notice.mark_read && !notice.reply);
 }
 
