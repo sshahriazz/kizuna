@@ -14,12 +14,15 @@ pub const STATUS_BAR: &str = "status-bar";
 pub const SIDEBAR_LABEL: &str = "Sidebar";
 pub const MAIN_LABEL: &str = "Conversation";
 pub const DETAILS_LABEL: &str = "Details";
-pub const CHANNELS: &str = kizuna_client_view::channel_list::REGION;
+/// The sidebar's one tree: shortcuts, channels and DMs (v1's name).
+pub const SIDEBAR_TREE: &str = "Channels and direct messages";
 pub const SIDEBAR_WIDTH: &str = "Sidebar width";
 pub const DETAILS_WIDTH: &str = "Details width";
 
 pub const RAIL_VIEW: &str = "rail";
 pub const SIDEBAR_VIEW: &str = "sidebar";
+/// Each sidebar row the list lays out (counted together: how many rows a frame lays out).
+pub const SIDEBAR_ROW_VIEW: &str = "sidebar-row";
 pub const HEADER_VIEW: &str = "header";
 pub const MAIN_VIEW: &str = "main";
 pub const DETAILS_VIEW: &str = "details";

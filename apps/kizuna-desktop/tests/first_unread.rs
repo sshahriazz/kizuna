@@ -50,6 +50,7 @@ fn page(seqs: std::ops::RangeInclusive<u64>) -> History {
         last_seq: HEAD,
         quoted: Vec::new(),
         threads: Vec::new(),
+        saved: Vec::new(),
     }
 }
 
@@ -287,4 +288,35 @@ fn the_way_to_the_first_unread_stops_when_the_reader_moves(cx: &mut TestAppConte
         stops(&server) > asked_before,
         "each time its page was asked for"
     );
+}
+
+#[gpui::test]
+fn the_pill_calls_off_a_jump_on_its_way_when_the_first_unread_is_loaded(cx: &mut TestAppContext) {
+    let (view, server, session, cx) = unread_window(cx);
+    let screen = screen(&view, cx);
+    press_the_pill(&screen, cx);
+    let around = history_asked(&server, |a| *a == HistoryAnchor::AroundSeq(READ + 1)).unwrap();
+    answer(around, page(1..=120), &server, &session, cx);
+    assert_eq!(screen.read_with(cx, |s, _| s.landed()), Some(id("m-41")));
+
+    // A jump to a message far below is on its way when the pill is pressed again.
+    screen.update(cx, |s, cx| s.jump_to(id("m-5000"), cx));
+    cx.run_until_parked();
+    assert!(screen.read_with(cx, |s, _| s.is_jumping()));
+    let jump = history_asked(&server, |a| matches!(a, HistoryAnchor::AroundId(_)))
+        .expect("the page around the message was asked for");
+    // The pill's press (the pill itself shows once the list has moved away; the jump hasn't
+    // moved it yet).
+    screen.update(cx, |s, cx| s.first_unread(cx));
+    cx.run_until_parked();
+    assert!(!screen.read_with(cx, |s, _| s.is_jumping()), "called off");
+
+    // Its page comes late: the list stays at the first unread.
+    answer(jump, page(4_950..=5_050), &server, &session, cx);
+    let row = screen.read_with(cx, |s, _| {
+        s.model()
+            .position(kizuna_client_view::channel::RowKey::Message(id("m-41")))
+    });
+    assert!(row.is_some(), "the first unread's page stays loaded");
+    assert_eq!(screen.read_with(cx, |s, _| s.landed()), Some(id("m-41")));
 }

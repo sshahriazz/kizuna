@@ -9,7 +9,7 @@
 //! never the navigation; leaving it drops it (its fetches are asked for again next time).
 
 use gpui::{
-    AnyView, AppContext as _, Context, Entity, EventEmitter, FocusHandle, StyleRefinement,
+    AnyView, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, StyleRefinement,
     Subscription, Window,
 };
 use kizuna_session::{Observed, Session, Topic, WorkspaceId, observe_topic};
@@ -122,6 +122,30 @@ impl AdminScreen {
     #[must_use]
     pub const fn page_view(&self) -> &AnyView {
         &self.view
+    }
+
+    /// On Overview: the square picture at `path` (`size_bytes`) taken as the file picker's
+    /// choice, as Change picture takes it (tests: no picker opens). False on another page.
+    pub fn use_picture_file(
+        &self,
+        path: std::path::PathBuf,
+        size_bytes: u64,
+        cx: &mut App,
+    ) -> bool {
+        let Ok(page) = self
+            .view
+            .clone()
+            .downcast::<pages::overview::OverviewPage>()
+        else {
+            return false;
+        };
+        let square = kizuna_ui_kit::media::Square {
+            path,
+            size_bytes,
+            side: 0,
+        };
+        page.update(cx, |page, cx| page.use_picture(Ok(square), cx));
+        true
     }
 
     /// Opens `page` (the navigation follows).

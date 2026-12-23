@@ -33,9 +33,7 @@ use kizuna_client_view::dms::DmBadgeModel;
 use kizuna_client_view::shell::{RailArgs, rail};
 use kizuna_feature_messaging::Clock;
 use kizuna_feature_people::{AccountStrip, PeopleHost};
-use kizuna_session::{
-    Feed, Intent, Observed, Session, Topic, WorkspaceId, observe_topic, rendered,
-};
+use kizuna_session::{Feed, Intent, Observed, Session, WorkspaceId, rendered};
 use kizuna_ui_kit::a11y;
 use kizuna_ui_kit::avatar::{Person, TileKind, rail_separator, rail_tile};
 use kizuna_ui_kit::button::icon_button;
@@ -104,8 +102,8 @@ pub struct Rail {
     /// When the first timed mute ends, and the task that wakes then.
     mute_wake: WallWake,
     _nav: Subscription,
-    /// A picture waiting for its link draws once it comes.
-    _links: Observed,
+    /// A picture waiting for its link draws once it comes (asked again, read again).
+    _links: [Observed; 2],
 }
 
 impl EventEmitter<RailEvent> for Rail {}
@@ -171,11 +169,11 @@ impl Rail {
                 cx.notify();
             }
         });
-        let links = observe_topic(&session, Topic::Downloads, cx, |rail: &mut Self, _, cx| {
-            if rail.icons.link_came(&rail.session, cx) {
-                cx.notify();
-            }
-        });
+        let links = kizuna_feature_admin::IconSources::watch(
+            &session,
+            |rail: &mut Self| &mut rail.icons,
+            cx,
+        );
         let mut rail = Self {
             session,
             nav,

@@ -221,7 +221,7 @@ impl ViewModel for ChannelListModel {
         let now_ms = args.now.unix_ms();
         let marks = |c: &Channel| marks_of(engine, c, workspace, now_ms);
         let rows = list.map_or_else(Rows::default, |list| {
-            groups::rows_in(list, layout, args.window, open, &marks)
+            groups::rows_in(list, layout, args.window, open, &marks).0
         });
         let a11y_summary = match (&note, list) {
             (None, Some(list)) => summary(list),
@@ -241,6 +241,17 @@ impl ViewModel for ChannelListModel {
             mute_ends_ms: mute_ends(engine, now_ms),
         }
     }
+}
+
+/// `channel`'s row among all of `workspace`'s rows, built or not (the sidebar's Tab stop and
+/// F6 land on the open channel however far it is from the rows built). Asked when needed, not
+/// kept in the model: a channel opened out of view redraws no row.
+#[must_use]
+pub fn channel_row(engine: &Engine, workspace: WorkspaceId, channel: ChannelId) -> Option<usize> {
+    let list = engine.channels().get(workspace)?;
+    let layout = engine.layout().layout();
+    let none = |_: &Channel| RowMarks::default();
+    groups::rows_in(list, layout, Window::new(0, 0), Some(channel), &none).1
 }
 
 /// A channel row's marks (docs/04 §9.5 "Channel row states").

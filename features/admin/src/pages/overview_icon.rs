@@ -274,7 +274,7 @@ impl OverviewPage {
     }
 
     /// The square picture made (or why not): uploaded, to be put to use once in.
-    pub(super) fn use_picture(
+    pub(crate) fn use_picture(
         &mut self,
         made: Result<kizuna_ui_kit::media::Square, SquareError>,
         cx: &mut Context<Self>,

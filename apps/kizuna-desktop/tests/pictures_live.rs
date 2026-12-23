@@ -14,22 +14,23 @@ mod support;
 use std::time::Duration;
 
 use gpui::{Entity, TestAppContext, VisualTestContext};
-use kizuna_client_core::backend::media::{FileState, MediaFile};
+use kizuna_client_core::backend::media::{FileState, MediaFile, PictureFor, UploadTicket};
 use kizuna_client_core::backend::{
-    AccessCommand, AccessReply, Body, EffectivePermissions, MediaCommand, Roles, Subject,
-    WorkspaceGrant,
+    AccessCommand, AccessReply, Body, EffectivePermissions, MediaCommand, MediaReply, Roles,
+    Subject, WorkspaceGrant,
 };
 use kizuna_desktop::app_view::AppView;
 use kizuna_feature_admin::Page;
 use kizuna_feature_messaging::names::ROW_VIEW;
 use kizuna_session::{
-    AttachmentId, ChatMessage, Command, Event, History, MessageKind, MessagingCommand,
-    MessagingReply, Push, RenderCounts, Reply, Session,
+    AttachmentId, BackendError, ChatMessage, Command, DirectoryCommand, DirectoryReply, Event,
+    History, Intent, MediaIntent, MessageKind, MessagingCommand, MessagingReply, Push,
+    RenderCounts, Reply, Session, Status,
 };
 use kizuna_ui_kit::media;
 use support::admin::{answer, fetch_roles, outline, role, settings};
 use support::files::{Files, gif, give_links};
-use support::world::{answer_channels, connected, id, workspace};
+use support::world::{answer_channels, connected, id, shell, workspace};
 use support::{TestServer, kit, poke, stage, window};
 
 /// A signed-in window whose files come from `files`, "acme" open at #general (its picture
@@ -262,6 +263,7 @@ fn gif_history(bytes: usize) -> History {
         last_seq: 1,
         quoted: Vec::new(),
         threads: Vec::new(),
+        saved: Vec::new(),
     }
 }
 
@@ -325,4 +327,152 @@ fn a_playing_gif_redraws_its_row_alone_and_asks_nothing(cx: &mut TestAppContext)
     let drawn = counts.since(&before);
     assert!(drawn.get(ROW_VIEW).copied().unwrap_or(0) >= 10, "{drawn:?}");
     assert_eq!(support::regions(drawn), [ROW_VIEW], "its row alone");
+}
+
+#[gpui::test]
+fn a_picture_changed_here_shows_after_leaving_settings_and_on_the_rail(cx: &mut TestAppContext) {
+    // The owner's path: Overview, Change picture, a photo, saved; settings left and opened
+    // again; the rail.
+    let bytes = gif(32, 1);
+    let files = Files::serve(bytes.clone(), "image/gif");
+    let (view, server, session, cx) = files_window(&files, None, cx);
+    open_overview(&view, &server, &session, cx);
+    let folder = std::env::temp_dir().join(format!("kizuna-icon-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("square.gif");
+    std::fs::write(&path, &bytes).unwrap();
+    let size = u64::try_from(bytes.len()).unwrap();
+    let screen = shell(&view, cx)
+        .read_with(cx, |s, _| s.admin_screen())
+        .expect("settings are open");
+    let used = screen.update(cx, |s, cx| s.use_picture_file(path.clone(), size, cx));
+    assert!(used, "Overview is open");
+    cx.run_until_parked();
+
+    // Begun: where its bytes go; the host's stream is said to have ended with the file.
+    let begin = |c: &Command| matches!(c, Command::Media(MediaCommand::BeginPicture(_)));
+    let icon = id("new-icon");
+    let ticket = UploadTicket {
+        file: icon,
+        path: format!("/v1/media/uploads/{icon}"),
+        token: "t".into(),
+        expires_at_ms: support::NOW_MS + 600_000,
+    };
+    answer(
+        &server,
+        &session,
+        begin,
+        Reply::Media(MediaReply::UploadBegun(ticket)),
+        cx,
+    );
+    let upload = session
+        .read_with(cx, |s, _| {
+            s.uploads()
+                .picture(PictureFor::Icon(id("acme")))
+                .map(|u| u.id)
+        })
+        .expect("the picture is uploading");
+    let file = MediaFile {
+        id: icon,
+        channel: None,
+        state: FileState::Ready,
+        filename: "square.gif".into(),
+        content_type: "image/gif".into(),
+        size_bytes: size,
+        width: 32,
+        height: 32,
+        duration_ms: 0,
+        blurhash: String::new(),
+        preview: None,
+        preview_of: None,
+        picture: None,
+    };
+    session.update(cx, |s, cx| {
+        let result = Ok(file);
+        s.handle(
+            Intent::Media(MediaIntent::UploadFinished { upload, result }),
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    // Put to use: the workspace has it.
+    let update =
+        |c: &Command| matches!(c, Command::Directory(DirectoryCommand::UpdateWorkspace(_)));
+    let mut acme = workspace("acme");
+    acme.about.icon = Some(icon);
+    answer(
+        &server,
+        &session,
+        update,
+        Reply::Directory(DirectoryReply::WorkspaceUpdated(acme)),
+        cx,
+    );
+    let shown = outline(cx);
+    assert!(shown.contains("Picture set."), "{shown}");
+    assert!(
+        shown.contains("Workspace icon: a picture"),
+        "the photo made here:\n{shown}"
+    );
+
+    // Settings left and opened again: no picture made here now; the server's is read.
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    open_overview(&view, &server, &session, cx);
+    load(1, &server, &session, cx);
+    let shown = outline(cx);
+    assert!(
+        shown.contains("Workspace icon: a picture"),
+        "the stored picture, opened again:\n{shown}"
+    );
+    assert!(files.served() >= 1, "read from the server");
+    // The rail draws it too: its square, 1 x 1 or more, decoded with no failure.
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    load(1, &server, &session, cx);
+    let now = cache(cx);
+    assert_eq!(now.failed, 0);
+    assert!(
+        now.images.iter().any(|(_, (w, h))| w == h),
+        "the rail's square picture: {:?}",
+        now.images
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[gpui::test]
+fn an_icon_whose_link_failed_is_asked_again_once_the_connection_returns(cx: &mut TestAppContext) {
+    let files = Files::serve(gif(32, 1), "image/gif");
+    let icon = id("acme-icon");
+    let (_view, server, session, cx) = files_window(&files, Some(icon), cx);
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let asks = |server: &TestServer| {
+        server.all_sent(|c| {
+            matches!(c, Command::Media(MediaCommand::AuthorizeDownloads { files })
+                if files.contains(&icon))
+        })
+    };
+    let first = *asks(&server).last().expect("the rail asked for its link");
+    // The ask fails (the connection dropped): no link.
+    server.say(Event::Reply(first, Err(BackendError::NotUnderstood)));
+    server.say(Event::Status(Status::Offline));
+    poke(&session, cx);
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    assert_eq!(
+        asks(&server).len(),
+        1,
+        "not again while offline, nor in a loop"
+    );
+    assert_eq!(cache(cx).ready, 0, "its initials");
+
+    // Back: asked again, and drawn.
+    server.say(Event::Status(connected(10)));
+    poke(&session, cx);
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    assert_eq!(asks(&server).len(), 2, "asked again on reconnecting");
+    load(1, &server, &session, cx);
+    assert_eq!(cache(cx).failed, 0);
+    assert!(files.served() >= 1);
 }

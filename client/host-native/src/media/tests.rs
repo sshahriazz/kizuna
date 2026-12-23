@@ -207,3 +207,26 @@ fn a_stalled_download_stops_when_told() {
         let _ = end.send(());
     }
 }
+
+#[test]
+fn download_threads_are_capped_and_a_waiting_read_can_be_stopped() {
+    let slots = Slots::new(2);
+    let go = AtomicBool::new(false);
+    let a = slots.take(&go).expect("free");
+    let b = slots.take(&go).expect("free");
+    assert_eq!(slots.live(), 2);
+    // Full: a read waits, and is stopped while it waits.
+    let stop = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        let waiting = scope.spawn(|| slots.take(&stop).is_some());
+        std::thread::sleep(Duration::from_millis(250));
+        stop.store(true, Ordering::Relaxed);
+        assert!(!waiting.join().unwrap(), "stopped, it took no slot");
+    });
+    // A thread ending frees its slot.
+    drop(a);
+    assert_eq!(slots.live(), 1);
+    let c = slots.take(&go).expect("freed");
+    drop((b, c));
+    assert_eq!(slots.live(), 0);
+}

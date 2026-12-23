@@ -78,7 +78,7 @@ pub(crate) struct OverviewPage {
     pub(super) asking: Asking,
     pub(super) focus: Focus,
     _subs: Vec<Subscription>,
-    _links: kizuna_session::Observed,
+    _links: [kizuna_session::Observed; 2],
 }
 
 /// The page's choices not saved yet.
@@ -172,16 +172,7 @@ impl OverviewPage {
             }
         });
         // A picture set on another device shows once its link comes (G70).
-        let links = kizuna_session::observe_topic(
-            &session,
-            kizuna_session::Topic::Downloads,
-            cx,
-            |page: &mut Self, _, cx| {
-                if page.icons.link_came(&page.session, cx) {
-                    cx.notify();
-                }
-            },
-        );
+        let links = crate::IconSources::watch(&session, |page: &mut Self| &mut page.icons, cx);
         let mut subs = vec![replies, release];
         subs.extend(edits);
         let mut page = Self {

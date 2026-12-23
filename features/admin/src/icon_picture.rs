@@ -1,23 +1,30 @@
 //! A workspace's picture (its uploaded icon, slice 11.5) as the kit draws it, wherever the
-//! workspace shows its face: the rail's tile (G125) and Overview's preview of a picture set on
-//! another device (G70). It is read like a file through the session's reader (batch 1b's
-//! `Session::file_reader`, which stops once the picture is drawn nowhere), at most a picture's
-//! bytes, and filed under the icon's id, so a new picture is a new picture.
+//! workspace shows its face: the rail's tile (G125) and Overview's preview (G70). It is read
+//! like a file through the session's reader (batch 1b's `Session::file_reader`, which stops
+//! once the picture is drawn nowhere), at most a picture's bytes, and filed under the icon's
+//! id, so a new picture is a new picture.
 //!
 //! As a message's pictures are, it is read only once its download link is known: the first
-//! time an icon is wanted its link is asked for (`MediaIntent::ShowFiles`, once) and the face
-//! keeps its initials; the view draws again when the link comes ([`IconSources::link_came`],
-//! from `Topic::Downloads`). A link refused, no server to read from, a picture still loading
-//! or one that fails: the initials stay (the kit's fallback).
+//! time an icon is wanted its link is asked for (`MediaIntent::ShowFiles`) and the face keeps
+//! its initials; the view draws again when the link comes ([`IconSources::watch`]).
+//!
+//! - **Asked again.** An ask that ended with no link (the request failed, the connection
+//!   dropped) is made again when the connection comes back, or at the next change of the
+//!   links once [`LINK_ASK_AGAIN`] has passed: never in a loop while the server can't answer.
+//! - **Read again.** A picture that couldn't be read (the kit's cache keeps the failure) is
+//!   read again when the links change (a new link for it) or the connection comes back.
+//! - A link refused, no server to read from, a picture still loading or one that fails: the
+//!   initials stay (the kit's fallback).
 
 use std::collections::{HashMap, HashSet};
+use std::time::Instant;
 
-use gpui::{App, Entity};
+use gpui::{App, Context, Entity};
 use kizuna_client_core::backend::AttachmentId;
 use kizuna_client_core::backend::media::limits::PICTURE_SIZE_MAX;
 use kizuna_client_engine::MediaIntent;
-use kizuna_session::{Intent, Session};
-use kizuna_ui_kit::media::{Fetched, MediaSource};
+use kizuna_session::{Intent, LINK_ASK_AGAIN, Observed, Session, Status, Topic, observe_topic};
+use kizuna_ui_kit::media::{self, Fetched, MediaSource};
 
 /// Where `icon`'s bytes are; `None` without a server to read from.
 #[must_use]
@@ -39,13 +46,53 @@ pub fn icon_source(session: &Entity<Session>, icon: AttachmentId, cx: &App) -> O
 #[derive(Default)]
 pub struct IconSources {
     kept: HashMap<AttachmentId, Option<MediaSource>>,
-    /// Icons whose links were asked for.
-    asked: HashSet<AttachmentId>,
+    /// The link each kept picture was last read with (a new one: read again if it failed).
+    links: HashMap<AttachmentId, Option<String>>,
+    /// Icons waiting for their link, and when their link was last asked for.
+    asked: HashMap<AttachmentId, Instant>,
+    /// Was connected when last looked.
+    connected: bool,
 }
 
 impl IconSources {
-    /// `icon`'s source once its link is known; until then `None`, its link asked for (once,
-    /// after this frame).
+    /// Keeps `view`'s pictures (`sources`) up to date with the session: a link that came, an ask
+    /// to make again, a picture to read again; the view draws again then.
+    pub fn watch<V: 'static>(
+        session: &Entity<Session>,
+        sources: fn(&mut V) -> &mut Self,
+        cx: &mut Context<V>,
+    ) -> [Observed; 2] {
+        let links = {
+            let session = session.clone();
+            observe_topic(
+                &session.clone(),
+                Topic::Downloads,
+                cx,
+                move |view, _, cx| {
+                    if sources(view).links_changed(&session, cx) {
+                        cx.notify();
+                    }
+                },
+            )
+        };
+        let connection = {
+            let session = session.clone();
+            observe_topic(
+                &session.clone(),
+                Topic::Connection,
+                cx,
+                move |view, _, cx| {
+                    if sources(view).connection_changed(&session, cx) {
+                        cx.notify();
+                    }
+                },
+            )
+        };
+        [links, connection]
+    }
+
+    /// `icon`'s source once its link is known; until then `None`, its link asked for (after
+    /// this frame) unless an ask is on its way or was made lately.
     pub fn get(
         &mut self,
         icon: AttachmentId,
@@ -55,8 +102,16 @@ impl IconSources {
         if let Some(kept) = self.kept.get(&icon) {
             return kept.clone();
         }
-        if !session.read(cx).downloads().known(icon) {
-            if self.asked.insert(icon) {
+        let downloads = session.read(cx).downloads();
+        if !downloads.known(icon) {
+            let asking = downloads.asking(icon);
+            let now = cx.background_executor().now();
+            let due = self
+                .asked
+                .get(&icon)
+                .is_none_or(|at| now.saturating_duration_since(*at) >= LINK_ASK_AGAIN);
+            if !asking && due {
+                self.asked.insert(icon, now);
                 let session = session.clone();
                 cx.defer(move |cx| {
                     session.update(cx, |s, cx| {
@@ -64,29 +119,80 @@ impl IconSources {
                         s.handle(Intent::Media(MediaIntent::ShowFiles { files }), cx);
                     });
                 });
+            } else {
+                self.asked.entry(icon).or_insert(now);
             }
             return None;
         }
+        self.asked.remove(&icon);
+        let now = session.read(cx).now(cx);
+        let link = downloads.link(icon, now).map(str::to_owned);
+        self.links.insert(icon, link);
         let source = icon_source(session, icon, cx);
         self.kept.insert(icon, source.clone());
         source
     }
 
-    /// Whether an icon waiting for its link now has it: the view draws again (call it when the
-    /// session's downloads change).
-    #[must_use]
-    pub fn link_came(&self, session: &Entity<Session>, cx: &App) -> bool {
-        let downloads = session.read(cx).downloads();
-        self.asked
-            .iter()
-            .any(|icon| !self.kept.contains_key(icon) && downloads.known(*icon))
+    /// The links changed: whether the view draws again (a link came for an icon waiting, an
+    /// ask ended without one and may be made again). A picture that couldn't be read is read
+    /// again with its new link.
+    fn links_changed(&mut self, session: &Entity<Session>, cx: &mut App) -> bool {
+        let s = session.read(cx);
+        let now = s.now(cx);
+        let downloads = s.downloads();
+        let came = self.asked.keys().any(|icon| downloads.known(*icon));
+        let ended = self
+            .asked
+            .keys()
+            .any(|icon| !downloads.known(*icon) && !downloads.asking(*icon));
+        // Pictures whose link is new.
+        let mut renewed = Vec::new();
+        for (icon, seen) in &mut self.links {
+            let link = downloads.link(*icon, now).map(str::to_owned);
+            if link.is_some() && *seen != link {
+                *seen = link;
+                renewed.push(*icon);
+            }
+        }
+        let mut retried = false;
+        for icon in renewed {
+            if let Some(Some(source)) = self.kept.get(&icon) {
+                retried |= media::retry(source, cx);
+            }
+        }
+        came || ended || retried
+    }
+
+    /// The connection came back: asks are made again at once, and pictures that couldn't be
+    /// read are read again. Whether the view draws again.
+    fn connection_changed(&mut self, session: &Entity<Session>, cx: &mut App) -> bool {
+        let connected = matches!(session.read(cx).status(), Status::Connected { .. });
+        let came_back = connected && !self.connected;
+        self.connected = connected;
+        if !came_back {
+            return false;
+        }
+        let waiting = !self.asked.is_empty();
+        self.asked.clear();
+        let retried = self.retry_failed(cx);
+        waiting || retried
+    }
+
+    /// Forgets the kit's failures of the pictures kept, so they are read again when drawn.
+    fn retry_failed(&self, cx: &mut App) -> bool {
+        let mut any = false;
+        for source in self.kept.values().flatten() {
+            any |= media::retry(source, cx);
+        }
+        any
     }
 
     /// Forgets the pictures no longer shown (`shown`: the icons the view has now).
     pub fn keep(&mut self, shown: impl IntoIterator<Item = AttachmentId>) {
         let shown: HashSet<AttachmentId> = shown.into_iter().collect();
         self.kept.retain(|icon, _| shown.contains(icon));
-        self.asked.retain(|icon| shown.contains(icon));
+        self.links.retain(|icon, _| shown.contains(icon));
+        self.asked.retain(|icon, _| shown.contains(icon));
     }
 
     /// How many pictures are made (tests).

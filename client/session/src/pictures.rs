@@ -49,6 +49,10 @@ use crate::Session;
 
 /// The longest a reader waits for its file's link.
 pub const LINK_WAIT: Duration = Duration::from_secs(5);
+
+/// The least time between two asks for one picture's link while none comes (a view asking
+/// again: never in a loop while the server can't answer), unless the connection came back.
+pub const LINK_ASK_AGAIN: Duration = Duration::from_secs(30);
 /// How often a waiting reader looks at its stop flag.
 const STOP_LOOK: Duration = Duration::from_millis(100);
 

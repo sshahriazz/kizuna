@@ -17,14 +17,19 @@
 //!   chunks, so the caller looks at the flag every [`STOP_LOOK`] even while
 //!   the line is stalled (no byte coming, or no answer yet): stopped, it
 //!   breaks off at once, and the stalled request ends with its timeout,
-//!   its bytes going nowhere.
+//!   its bytes going nowhere. So that stopped reads on a stalled line
+//!   can't pile threads up, at most [`LIVE_MAX`] download threads live at
+//!   once (a read waits for a free one, still looking at its stop flag),
+//!   and a picture-sized read waits [`ANSWER_SMALL`] for its answer, not
+//!   [`ANSWER`]. (Where the bytes come from is the caller's `base_url` and
+//!   `path`: object storage later, unchanged here.)
 //! - **No redirects:** the token is for this server only.
 //! - What a failure means and what to do next is core's
 //!   (`TransferFailure`, `Next`); the upload's answer is decoded by
 //!   `kizuna-client-protocol`.
 
 use std::io::{self, Read, Write};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
 use std::time::Duration;
 
@@ -35,6 +40,14 @@ const CONNECT: Duration = Duration::from_secs(15);
 /// From the last byte sent to the answer's headers (the server finishes
 /// storing the file meanwhile).
 const ANSWER: Duration = Duration::from_secs(60);
+/// The answer's wait for a read of at most [`SMALL`] bytes (a picture).
+pub const ANSWER_SMALL: Duration = Duration::from_secs(20);
+/// A read this big at most is picture-sized.
+const SMALL: u64 = 16 * 1024 * 1024;
+/// Download threads alive at once, at most.
+pub const LIVE_MAX: usize = 12;
+/// The download threads alive now.
+static LIVE: Slots = Slots::new(LIVE_MAX);
 /// The slowest line a body is given time for, in bytes a second.
 const FLOOR_SPEED: u64 = 32 * 1024;
 /// The most of an answer's body read when it isn't the file (the upload's
@@ -112,10 +125,15 @@ pub fn download(
     stop: &AtomicBool,
 ) -> Result<u64, TransferFailure> {
     let url = format!("{}{path}", base_url.trim_end_matches('/'));
+    let slot = LIVE.take(stop).ok_or_else(TransferFailure::unreachable)?;
     let (chunks, came) = mpsc::sync_channel(CHUNKS_AHEAD);
     std::thread::Builder::new()
         .name("kizuna-download".into())
-        .spawn(move || fetch(&url, max, &chunks))
+        .spawn(move || {
+            fetch(&url, max, &chunks);
+            // The thread's slot frees as it ends (a stopped read's too, once its line gives).
+            drop(slot);
+        })
         .map_err(|_| TransferFailure::unreachable())?;
     let mut written: u64 = 0;
     loop {
@@ -137,6 +155,58 @@ pub fn download(
     }
 }
 
+/// A limit on threads alive at once.
+pub(crate) struct Slots {
+    live: AtomicUsize,
+    max: usize,
+}
+
+/// A thread's place among [`Slots`], given back when dropped.
+pub(crate) struct Slot<'a>(&'a Slots);
+
+impl Slots {
+    pub(crate) const fn new(max: usize) -> Self {
+        Self {
+            live: AtomicUsize::new(0),
+            max,
+        }
+    }
+
+    /// A slot once one is free (looking at `stop` every [`STOP_LOOK`]); `None` once `stop` is
+    /// set.
+    pub(crate) fn take(&self, stop: &AtomicBool) -> Option<Slot<'_>> {
+        loop {
+            if stop.load(Ordering::Relaxed) {
+                return None;
+            }
+            let live = self.live.load(Ordering::Acquire);
+            if live < self.max
+                && self
+                    .live
+                    .compare_exchange(live, live + 1, Ordering::AcqRel, Ordering::Acquire)
+                    .is_ok()
+            {
+                return Some(Slot(self));
+            }
+            if live >= self.max {
+                std::thread::sleep(STOP_LOOK);
+            }
+        }
+    }
+
+    /// The slots taken now.
+    #[cfg(test)]
+    pub(crate) fn live(&self) -> usize {
+        self.live.load(Ordering::Acquire)
+    }
+}
+
+impl Drop for Slot<'_> {
+    fn drop(&mut self) {
+        self.0.live.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
 /// What a download's thread hands over.
 enum Chunk {
     Bytes(Vec<u8>),
@@ -148,7 +218,8 @@ enum Chunk {
 /// A download's thread: asks for `url` and hands its body over in chunks,
 /// at most `max` bytes, until it ends, fails or nobody takes them.
 fn fetch(url: &str, max: u64, chunks: &SyncSender<Chunk>) {
-    let mut response = match agent(budget(max)).get(url).call() {
+    let answer = if max <= SMALL { ANSWER_SMALL } else { ANSWER };
+    let mut response = match agent_waiting(budget(max), answer).get(url).call() {
         Ok(response) => response,
         Err(_) => {
             let _ = chunks.send(Chunk::Failed(TransferFailure::unreachable()));
@@ -179,12 +250,17 @@ fn fetch(url: &str, max: u64, chunks: &SyncSender<Chunk>) {
 /// An agent for one stream whose body may take `body` at most (also
 /// the data export's, `compliance`).
 pub(crate) fn agent(body: Duration) -> ureq::Agent {
+    agent_waiting(body, ANSWER)
+}
+
+/// [`agent`], waiting `answer` for the answer's headers.
+fn agent_waiting(body: Duration, answer: Duration) -> ureq::Agent {
     ureq::Agent::config_builder()
         .http_status_as_error(false)
         .max_redirects(0)
         .timeout_connect(Some(CONNECT))
         .timeout_send_body(Some(body))
-        .timeout_recv_response(Some(ANSWER))
+        .timeout_recv_response(Some(answer))
         .timeout_recv_body(Some(body))
         .user_agent(concat!("kizuna-desktop/", env!("CARGO_PKG_VERSION")))
         .build()

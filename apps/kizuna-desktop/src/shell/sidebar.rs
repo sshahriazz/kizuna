@@ -21,8 +21,8 @@
 //! those near the screen are built, however many channels and DMs there are.
 
 use gpui::{
-    AppContext as _, Context, Entity, FocusHandle, ListAlignment, ListState, StyleRefinement,
-    Subscription, px,
+    AppContext as _, Context, Entity, FocusHandle, ListAlignment, ListState, Pixels,
+    StyleRefinement, Subscription, px,
 };
 use kizuna_client_view::ChannelListModel;
 use kizuna_client_view::dms::{DmListArgs, DmListModel};
@@ -31,6 +31,7 @@ use kizuna_feature_channels::ChannelDialogs;
 use kizuna_feature_people::{AccountStrip, PeopleHost};
 use kizuna_feature_workspaces::SidebarHead;
 use kizuna_session::{Feed, Intent, Observed, Session, Topic, observe_topic, rendered};
+use kizuna_ui_kit::OpenContextMenu;
 use kizuna_ui_kit::a11y;
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
 use kizuna_ui_kit::form::{TriggerPlace, field_trigger};
@@ -97,6 +98,15 @@ pub struct Sidebar {
     list: ListState,
     /// Each item's focus handle as the list was last told ([`tree`]).
     registered: Vec<Option<FocusHandle>>,
+    /// The list's width when its rows were last given heights ([`tree`]), and whether a check
+    /// after this layout is on its way.
+    hinted_width: Option<Pixels>,
+    hint_check: bool,
+    /// The channel row whose menu Shift+F10 asked for, opening once it is on screen
+    /// ([`Sidebar::menu_by_key`]).
+    menu_pending: Option<usize>,
+    /// The row focus was on when the sidebar last drew ([`Sidebar::render`]).
+    focus_drawn: Option<usize>,
     /// When the first timed mute ends, and the task that wakes then ([`marks`]).
     mute_wake: kizuna_ui_kit::motion::WallWake,
     _head: Subscription,
@@ -170,8 +180,7 @@ impl Sidebar {
         let asked = cx.subscribe_in(&head, window, |s: &mut Self, _, event, window, cx| {
             s.head_asked(*event, window, cx);
         });
-        let list =
-            ListState::new(0, ListAlignment::Top, cx.theme().layout.list_overdraw).measure_all();
+        let list = ListState::new(0, ListAlignment::Top, cx.theme().layout.list_overdraw);
         // The wheel near the end loads more DMs.
         let me = cx.entity().downgrade();
         list.set_scroll_handler(move |event, _, cx| {
@@ -184,6 +193,10 @@ impl Sidebar {
             row_bounds: Vec::new(),
             list,
             registered: Vec::new(),
+            hinted_width: None,
+            hint_check: false,
+            menu_pending: None,
+            focus_drawn: None,
             mute_wake: kizuna_ui_kit::motion::WallWake::new(),
             dialogs,
             _head: asked,
@@ -320,8 +333,17 @@ impl Render for Sidebar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         rendered(names::SIDEBAR_VIEW, cx);
         self.rows.sync(window);
-        self.follow_scroll(cx);
         self.relabel(cx);
+        // Focus came to a row (F6 or Tab into the sidebar lands on the open row wherever the
+        // wheel left the list; the keys move it): that row is scrolled into view. The wheel
+        // moves no focus, so it scrolls freely.
+        let focused = self.rows.focused(window);
+        if focused != self.focus_drawn {
+            self.focus_drawn = focused;
+            if let Some(row) = focused {
+                self.reveal(row);
+            }
+        }
         self.follow_mutes(cx);
         // The open place's row is the list's Tab stop, unless focus is in the list already.
         if self.rows.focused(window).is_none()
@@ -336,12 +358,13 @@ impl Render for Sidebar {
             cx.processor(|sidebar: &mut Self, place, window, cx| sidebar.item(place, window, cx)),
         )
         .size_full();
-        // One tree: the shortcuts, the channels and the DMs (with the lists' notes).
+        // One tree: the shortcuts, the channels (with their note) and the DMs; the DMs' note
+        // follows it.
         let tree = focus::roving(
             div()
                 .id("sidebar-channels")
                 .role(Role::Tree)
-                .aria_label(SharedString::new_static(names::CHANNELS))
+                .aria_label(SharedString::new_static(names::SIDEBAR_TREE))
                 .relative()
                 .flex_1()
                 .min_h_0(),
@@ -350,6 +373,9 @@ impl Render for Sidebar {
             Self::moved,
             cx,
         )
+        .on_action(cx.listener(|s, _: &OpenContextMenu, window, cx| {
+            s.menu_by_key(window, cx);
+        }))
         .child(rows)
         .child(list_scrollbar("sidebar-scrollbar", &self.list));
         div()
@@ -377,6 +403,7 @@ impl Render for Sidebar {
                 ),
             )
             .child(tree)
+            .children(self.dm_note(cx).map(|note| div().flex_none().child(note)))
             .children(self.account.is_some().then(|| {
                 // A cached view is laid out from its style alone: at the height the strip
                 // measured, drawn uncached until it has one.

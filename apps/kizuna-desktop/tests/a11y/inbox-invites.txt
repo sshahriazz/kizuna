@@ -9,11 +9,11 @@ Window "Kizuna"
     Heading "acme" · level 2
       Button "acme: workspace menu" · collapsed · focusable
     Button "Search" · keys Meta+F · focusable
-    Button "Inbox" · selected · focusable
-    Button "Threads" · focusable
-    Button "Saved" · focusable
-    Button "Browse channels" · focusable
-    Tree "Channels"
+    Tree "Channels and direct messages"
+      TreeItem "Inbox" · selected · level 1 · focusable
+      TreeItem "Threads" · level 1 · focusable
+      TreeItem "Saved" · level 1 · focusable
+      TreeItem "Browse channels" · level 1 · focusable
       TreeItem "general" · level 1 · focusable
       TreeItem "design" · level 1 · focusable
       TreeItem "Direct messages" · expanded · level 1 · focusable

@@ -17,7 +17,7 @@ mod members_keys;
 mod members_view;
 mod moderation;
 mod moderation_parts;
-mod overview;
+pub(crate) mod overview;
 mod overview_icon;
 mod overview_owner;
 mod overview_parts;

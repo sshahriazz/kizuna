@@ -74,6 +74,50 @@ impl Sidebar {
         }
     }
 
+    /// Shift+F10 in the tree: the focused channel row's menu. The row is scrolled into view
+    /// first (focus stays on a row the wheel scrolled away, and on a row not built yet), and its
+    /// menu opens after that layout, under the row where it is drawn.
+    pub(super) fn menu_by_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let shape = self.shape();
+        let Some(row) = self.rows.focused(window) else {
+            return;
+        };
+        let first = super::SHORTCUTS.len();
+        if !(first..first + shape.channels).contains(&row) {
+            return;
+        }
+        self.reveal(row);
+        self.menu_pending = Some(row - first);
+        cx.notify();
+    }
+
+    /// After a layout: the menu [`Sidebar::menu_by_key`] asked for, once its row is built and
+    /// was laid out (a row still blank waits for the next layout; focus gone, it is dropped).
+    pub(super) fn open_revealed_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(index) = self.menu_pending else {
+            return;
+        };
+        let row = super::SHORTCUTS.len() + index;
+        if self.rows.focused(window) != Some(row) {
+            self.menu_pending = None;
+            return;
+        }
+        let built = self
+            .channels
+            .as_ref()
+            .is_some_and(|f| f.model().rows.get(index).is_some());
+        // Laid out on screen this time (so its bounds are where it is drawn).
+        let view = self.list.viewport_bounds();
+        let on_screen = self
+            .list
+            .bounds_for_item(self.shape().place_of(row))
+            .is_some_and(|b| b.top() >= view.top() && b.bottom() <= view.bottom());
+        if built && on_screen {
+            self.menu_pending = None;
+            self.open_menu(index, None, window, cx);
+        }
+    }
+
     /// Row `index`'s menu (a channel's, a section's, a category's), at `at` (the pointer) or
     /// where the pointer is.
     pub(super) fn open_menu(

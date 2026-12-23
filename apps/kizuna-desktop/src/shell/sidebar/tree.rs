@@ -1,7 +1,8 @@
 //! The sidebar's rows as one virtual tree (docs/04 §9.5 "Sidebar", the gap audit's G146): the
-//! shortcuts, the channels (with their note), Direct messages and the DMs (with theirs) are
-//! the items of one GPUI `list()`, which lays out only the rows on screen and `list_overdraw`
-//! either side, however long the lists are.
+//! shortcuts, the channels (with their note), Direct messages and the DMs are the items of one
+//! GPUI `list()`, which lays out only the rows on screen and `list_overdraw` either side,
+//! however long the lists are. The DMs' note (loading, a failure) is no tree item: it follows
+//! the tree, a polite live status ([`Sidebar::dm_note`]).
 //!
 //! - **Built near the screen.** The channel and DM models carry only the rows around what is
 //!   drawn ([`MARGIN`] either side, moved in [`STEP`]s, never more than `Window::MAX_ROWS`);
@@ -24,7 +25,6 @@ use std::ops::Range;
 use gpui::{Context, FocusHandle, ListOffset, MouseButton, MouseDownEvent, Window, px};
 use kizuna_client_view::Window as RowWindow;
 use kizuna_client_view::channel_list::ChannelListRow;
-use kizuna_ui_kit::OpenContextMenu;
 use kizuna_ui_kit::overlay::TriggerBounds;
 use kizuna_ui_kit::prelude::*;
 
@@ -46,8 +46,6 @@ pub struct Shape {
     pub channels: usize,
     /// All the DMs loaded, built or not.
     pub dms: usize,
-    /// The DMs' note shows.
-    pub dm_note: bool,
 }
 
 /// One item of the list.
@@ -60,7 +58,6 @@ pub enum Item {
     DmHeader,
     /// DM `i`.
     Dm(usize),
-    DmNote,
 }
 
 impl Shape {
@@ -85,7 +82,7 @@ impl Shape {
 
     /// How many items the list has.
     pub const fn len(self) -> usize {
-        self.dm_start() + self.dms + self.dm_note as usize
+        self.dm_start() + self.dms
     }
 
     /// How many rows the roving list has (the notes are no rows).
@@ -103,17 +100,15 @@ impl Shape {
             Item::Channel(place - self.channel_start())
         } else if place == self.dm_header() {
             Item::DmHeader
-        } else if place < self.dm_start() + self.dms {
-            Item::Dm(place - self.dm_start())
         } else {
-            Item::DmNote
+            Item::Dm(place - self.dm_start())
         }
     }
 
     /// The roving row of the item at `place` (none for a note).
     pub const fn row_of(self, place: usize) -> Option<usize> {
         match self.item(place) {
-            Item::ChannelNote | Item::DmNote => None,
+            Item::ChannelNote => None,
             Item::Shortcut(i) => Some(i),
             _ => Some(place - self.note()),
         }
@@ -147,7 +142,6 @@ impl Sidebar {
             channel_note: channels.is_some_and(|m| m.note.is_some()),
             channels: channels.map_or(0, |m| m.rows.total),
             dms: self.dms.model().rows.total,
-            dm_note: self.dms.model().note.is_some(),
         }
     }
 
@@ -163,6 +157,7 @@ impl Sidebar {
         if self.labelled == Some(key) {
             return;
         }
+        let place_before = self.labelled.map(|(_, _, place)| place);
         self.labelled = Some(key);
         let shape = self.shape();
         let mut keys: Vec<SharedString> = Vec::with_capacity(shape.rows());
@@ -210,14 +205,31 @@ impl Sidebar {
                 }
             }
         }
+        // The open channel far from the rows built: the list knows its place. A DM scrolled
+        // away keeps its place. So F6 still lands on it (and scrolls it back into view).
+        let open_channel = match (open, self.place, model) {
+            (None, Some(Place::Channel(channel)), Some(m)) => {
+                let engine = self.session.read(cx).engine();
+                kizuna_client_view::channel_list::channel_row(engine, m.workspace, channel)
+                    .map(|row| SHORTCUTS.len() + row)
+            }
+            _ => None,
+        };
+        let open = open.or(open_channel).or_else(|| {
+            let kept = self.open?;
+            let unbuilt = keys
+                .get(kept)
+                .is_some_and(|k| k.starts_with("channel-row:") || k.starts_with("dm-row:"));
+            (place_before == Some(self.place) && unbuilt).then_some(kept)
+        });
         self.rows.set_keyed(keys, labels, cx);
         self.open = open;
-        self.register(shape);
+        self.register(shape, cx);
     }
 
-    /// Tells the list each item's focus handle where one changed (and to measure those items
-    /// again), keeping what is on screen where it is.
-    fn register(&mut self, shape: Shape) {
+    /// Tells the list each item's focus handle where one changed (and gives the new items a
+    /// row's height until they are drawn), keeping what is on screen where it is.
+    fn register(&mut self, shape: Shape, cx: &App) {
         let handles: Vec<Option<FocusHandle>> = (0..shape.len())
             .map(|place| shape.row_of(place).map(|row| self.rows.handle(row)))
             .collect();
@@ -242,7 +254,7 @@ impl Sidebar {
         let top = self.list.logical_scroll_top();
         self.list
             .splice_focusable(replaced.clone(), handles[new.clone()].iter().cloned());
-        self.list.remeasure_items(new.clone());
+        self.hint(cx);
         // What was on screen stays: past the change it moved with it.
         let item_ix = if top.item_ix >= replaced.end {
             top.item_ix - replaced.len() + new.len()
@@ -256,6 +268,35 @@ impl Sidebar {
         self.registered = handles;
     }
 
+    /// Rows not drawn yet count at a row's height (a row and its gap): the scrollbar is near
+    /// right, and a row far away is scrolled to, without laying out rows off screen. Rows
+    /// already measured keep their heights.
+    fn hint(&self, cx: &App) {
+        let theme = cx.theme();
+        let _hinted = self
+            .list
+            .clone()
+            .with_uniform_item_height(theme.size.row_nav + theme.space.s0_5);
+    }
+
+    /// After a layout (deferred, never in `render`): the windows follow what was drawn
+    /// ([`Sidebar::follow_scroll`]); and GPUI forgets every height and hint when the list's
+    /// width changes (and on its first layout), so the rows are hinted again then, and drawn
+    /// once more.
+    /// A menu Shift+F10 asked for on a row then off screen or not built opens now, under the
+    /// row as it was laid out ([`Sidebar::menu_by_key`]).
+    fn after_layout(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.hint_check = false;
+        self.follow_scroll(cx);
+        self.open_revealed_menu(window, cx);
+        let width = self.list.viewport_bounds().size.width;
+        if self.hinted_width != Some(width) {
+            self.hinted_width = Some(width);
+            self.hint(cx);
+            cx.notify();
+        }
+    }
+
     /// The places on screen (from the last layout).
     fn seen(&self, cx: &App) -> Range<usize> {
         let top = self.list.logical_scroll_top().item_ix;
@@ -267,8 +308,9 @@ impl Sidebar {
         top..top + fit + 1
     }
 
-    /// Builds the rows around those on screen: the windows follow the scroll.
-    pub(super) fn follow_scroll(&mut self, cx: &mut Context<Self>) {
+    /// Builds the rows around those on screen: the windows follow the scroll. After a layout,
+    /// not in `render` (a model rebuilt redraws the sidebar, once per [`STEP`]).
+    fn follow_scroll(&mut self, cx: &mut Context<Self>) {
         let shape = self.shape();
         let seen = self.seen(cx);
         let dm_window = window_for(&seen, shape.dm_start(), shape.dms);
@@ -299,6 +341,11 @@ impl Sidebar {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        kizuna_session::rendered(crate::shell::names::SIDEBAR_ROW_VIEW, cx);
+        if !self.hint_check {
+            self.hint_check = true;
+            cx.defer_in(window, Self::after_layout);
+        }
         let shape = self.shape();
         let s = cx.theme().space;
         let element = match shape.item(place) {
@@ -321,10 +368,6 @@ impl Sidebar {
             Item::Channel(i) => self.channel_row(i, window, cx),
             Item::DmHeader => rows::dm_header(&self.rows.handle(shape.rows() - shape.dms - 1)),
             Item::Dm(i) => self.dm_row(i, shape, window, cx),
-            Item::DmNote => match self.dms.model().note.clone() {
-                Some(note) => rows::note(&note, NoteOf::Dms, &self.dm_retry, cx),
-                None => div().into_any_element(),
-            },
         };
         // The gaps the column had: `space-2` above the shortcuts, `space-3` above the tree's
         // first row, `space-0-5` between rows, `space-2` under the last.
@@ -332,8 +375,6 @@ impl Sidebar {
             s.s2
         } else if place == SHORTCUTS.len() {
             s.s3
-        } else if shape.item(place) == Item::DmNote {
-            s.s2 - s.s0_5
         } else {
             px(0.)
         };
@@ -350,6 +391,12 @@ impl Sidebar {
             .into_any_element()
     }
 
+    /// The DMs' note, under the tree (not in it: only rows are the tree's).
+    pub(super) fn dm_note(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let note = self.dms.model().note.clone()?;
+        Some(rows::note(&note, NoteOf::Dms, &self.dm_retry, cx))
+    }
+
     /// A blank of a row's height for row `row` not built yet; it keeps its focus if it has it.
     fn blank(&self, row: usize, window: &Window, cx: &App) -> AnyElement {
         let handle = self.rows.handle(row);
@@ -364,17 +411,20 @@ impl Sidebar {
     /// Channel list row `i`, with its menu (right-click, Shift+F10).
     fn channel_row(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let row_index = SHORTCUTS.len() + i;
-        let Some(model) = self.channels.as_ref().map(|f| f.model().clone()) else {
-            return self.blank(row_index, window, cx);
-        };
-        let Some(row) = model.rows.get(i) else {
+        // Only this row (and one flag) is copied, never the model.
+        let built = self.channels.as_ref().and_then(|f| {
+            let model = f.model();
+            model
+                .rows
+                .get(i)
+                .map(|row| (row.clone(), model.may_create_channels))
+        });
+        let Some((row, may_create)) = built else {
             return self.blank(row_index, window, cx);
         };
         let handle = self.rows.handle(row_index);
-        let row = match row {
-            ChannelListRow::Category(c) => {
-                rows::category(c, i, model.may_create_channels, &handle, cx)
-            }
+        let row = match &row {
+            ChannelListRow::Category(c) => rows::category(c, i, may_create, &handle, cx),
             ChannelListRow::Channel(c) => {
                 let selected = self.place == Some(Place::Channel(c.id));
                 rows::channel(c, i, selected, &handle, cx)
@@ -384,6 +434,7 @@ impl Sidebar {
             self.row_bounds.resize_with(i + 1, TriggerBounds::new);
         }
         let bounds = self.row_bounds[i].track();
+        // Shift+F10 is the tree's ([`Sidebar::menu_by_key`]): a blank row has it too.
         div()
             .id(("sidebar-row-menu", i))
             .relative()
@@ -394,9 +445,6 @@ impl Sidebar {
                     cx.stop_propagation();
                 }),
             )
-            .on_action(cx.listener(move |s, _: &OpenContextMenu, window, cx| {
-                s.open_menu(i, None, window, cx);
-            }))
             .child(row)
             .child(bounds)
             .into_any_element()
@@ -423,50 +471,4 @@ impl Sidebar {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn places_rows_and_items_agree() {
-        let shape = Shape {
-            channel_note: true,
-            channels: 3,
-            dms: 2,
-            dm_note: true,
-        };
-        assert_eq!(shape.len(), 4 + 1 + 3 + 1 + 2 + 1);
-        assert_eq!(shape.rows(), 4 + 3 + 1 + 2);
-        assert_eq!(shape.item(4), Item::ChannelNote);
-        assert_eq!(shape.item(5), Item::Channel(0));
-        assert_eq!(shape.item(8), Item::DmHeader);
-        assert_eq!(shape.item(10), Item::Dm(1));
-        assert_eq!(shape.item(11), Item::DmNote);
-        for place in 0..shape.len() {
-            if let Some(row) = shape.row_of(place) {
-                assert_eq!(shape.place_of(row), place);
-            }
-        }
-        assert_eq!(shape.row_of(4), None);
-        assert_eq!(shape.row_of(11), None);
-    }
-
-    #[test]
-    fn windows_cover_the_screen_and_a_margin_in_steps() {
-        // On screen: rows 300..330 of a section starting at 10 with 1,000 rows.
-        let w = window_for(&(310..340), 10, 1_000);
-        assert!(
-            w.start() <= 300 - MARGIN && w.end() >= 330 + MARGIN,
-            "{w:?}"
-        );
-        assert_eq!(w.start() % STEP, 0);
-        assert!(w.len() <= RowWindow::MAX_ROWS);
-        // Scrolled a few rows: the same window.
-        assert_eq!(window_for(&(313..343), 10, 1_000), w);
-        // A section above the screen keeps its last rows built; one below, its first.
-        let above = window_for(&(500..530), 10, 100);
-        assert_eq!(above.end().min(100), 100);
-        let below = window_for(&(0..30), 400, 1_000);
-        assert_eq!(below.start(), 0);
-        assert!(below.len() >= MARGIN);
-    }
-}
+mod tests;

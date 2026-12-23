@@ -136,9 +136,17 @@ impl ChannelScreen {
     /// The top pill was pressed (or Enter or Space on it): the first unread message, where it
     /// is if its "New messages" divider is loaded; else once the page around it comes (G48).
     pub fn first_unread(&mut self, cx: &mut Context<Self>) {
-        // A jump to a message on its way gives way: this page replaces its.
-        self.jumping = None;
+        // A jump to a message on its way gives way: the page around the first unread replaces
+        // its page, and when the first unread is loaded already, the store drops that page, so
+        // it can't pull the list away when it comes late.
+        let was_jumping = self.jumping.take().is_some();
         if self.divider.is_some() {
+            if was_jumping {
+                let channel = self.channel;
+                self.session.update(cx, |s, cx| {
+                    s.handle(Intent::StopJumping { channel }, cx);
+                });
+            }
             self.seeking = false;
             self.land_on_first_unread(cx);
             return;

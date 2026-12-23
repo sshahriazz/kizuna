@@ -197,6 +197,20 @@ fn ten_thousand_channels_build_only_the_rows_in_view() {
 }
 
 #[test]
+fn a_channels_row_is_found_far_from_the_rows_built() {
+    let (mut e, s) = engine();
+    let channels = (0..1_000)
+        .map(|i| channel(&format!("c{i:04}"), None, i))
+        .collect();
+    load(&mut e, &s, list(Vec::new(), channels));
+    let m = model(&e, Window::top(20));
+    assert_eq!(m.rows.as_slice().len(), 20, "only the top rows built");
+    assert_eq!(channel_row(&e, ws(), id("c0999")), Some(999));
+    assert_eq!(channel_row(&e, ws(), id("c0003")), Some(3));
+    assert_eq!(channel_row(&e, ws(), id("gone")), None);
+}
+
+#[test]
 fn before_the_first_answer_there_are_no_rows_and_a_note_says_why() {
     let (mut e, s) = engine();
     let m = model(&e, Window::top(20));

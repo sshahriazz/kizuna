@@ -110,7 +110,7 @@ pub use live::{init_as_server, init_as_server_at, init_as_server_keeping};
 #[cfg(any(test, feature = "test-support"))]
 pub use local::memory::MemoryStores;
 pub use local::{LocalStores, OpenError, app_stores};
-pub use pictures::{FileReader, LINK_WAIT, ReadFailure};
+pub use pictures::{FileReader, LINK_ASK_AGAIN, LINK_WAIT, ReadFailure};
 pub use render_count::{RenderCounts, rendered};
 pub use screen_state::{ScreenState, screen_state};
 pub use watch::{Observed, Watch, observe_topic};

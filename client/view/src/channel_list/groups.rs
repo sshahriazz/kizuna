@@ -31,7 +31,7 @@ pub(super) fn rows_in(
     window: Window,
     open: Option<ChannelId>,
     marks: &dyn Fn(&Channel) -> RowMarks,
-) -> Rows<ChannelListRow> {
+) -> (Rows<ChannelListRow>, Option<usize>) {
     let ws = list.workspace_id.as_bytes();
     let sections = || {
         layout
@@ -101,9 +101,13 @@ pub(super) fn rows_in(
             .chain(grouped)
     };
     let total = sources().count();
-    Rows::collect(window, total, sources(), |index, source| {
+    // The open channel's place, built or not (its first, if it is in a section too).
+    let open_row = open
+        .and_then(|id| sources().position(|s| matches!(s, Source::Channel(c, ..) if c.id == id)));
+    let rows = Rows::collect(window, total, sources(), |index, source| {
         source.row(index == 0, open, marks)
-    })
+    });
+    (rows, open_row)
 }
 
 /// What a header heads, borrowed from the store or the layout.

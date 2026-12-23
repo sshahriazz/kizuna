@@ -390,7 +390,8 @@ impl Render for Shell {
             .rail
             .update(cx, |rail, _| rail.set_account_shown(account_on_rail));
         if let Some(entry) = self.sidebar_rows.update(cx, |s, cx| s.entry(cx)) {
-            self.regions.set_entry(SIDEBAR, &entry);
+            // A row of the sidebar's virtual list: it may be scrolled away.
+            self.regions.set_far_entry(SIDEBAR, &entry);
         }
 
         let root = div()

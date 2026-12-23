@@ -27,6 +27,9 @@ struct Region {
     entry: Option<WeakFocusHandle>,
     /// Off screen, it is still a stop: F6 lands in it and asks the view to show it.
     revealable: bool,
+    /// The entry may not be drawn (a row of a virtual list scrolled away): F6 lands on it all
+    /// the same, and the view brings it into view ([`Regions::set_far_entry`]).
+    entry_far: bool,
 }
 
 /// Where F6 landed.
@@ -49,6 +52,7 @@ impl Regions {
                     last: None,
                     entry: None,
                     revealable: false,
+                    entry_far: false,
                 })
                 .collect(),
         }
@@ -88,8 +92,21 @@ impl Regions {
     /// (the sidebar's open channel) instead of its first Tab stop. Set it as the view draws;
     /// it follows the control. A pane that can be collapsed should always have one.
     pub fn set_entry(&mut self, name: &str, handle: &FocusHandle) {
+        self.entry(name, handle, false);
+    }
+
+    /// [`Regions::set_entry`] for a control that may not be drawn now: a row of a virtual
+    /// list (the sidebar's open channel, scrolled away). Nothing else in the pane had focus
+    /// still drawn, F6 lands on it anyway; the view draws the focused row (the list is told
+    /// its handle) and scrolls it into view when focus comes in.
+    pub fn set_far_entry(&mut self, name: &str, handle: &FocusHandle) {
+        self.entry(name, handle, true);
+    }
+
+    fn entry(&mut self, name: &str, handle: &FocusHandle, far: bool) {
         if let Some(region) = self.regions.iter_mut().find(|r| r.name == name) {
             region.entry = Some(handle.downgrade());
+            region.entry_far = far;
         }
     }
 
@@ -173,7 +190,14 @@ impl Regions {
         }
         let inside =
             |h: &FocusHandle| *h != region.container && region.container.contains(h, window);
-        let found = remembered().find(inside);
+        let far = || {
+            region
+                .entry
+                .as_ref()
+                .filter(|_| region.entry_far)
+                .and_then(WeakFocusHandle::upgrade)
+        };
+        let found = remembered().find(inside).or_else(far);
         match found {
             Some(handle) => window.focus(&handle, cx),
             None => {
