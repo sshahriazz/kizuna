@@ -2,7 +2,7 @@ name: Loadgen
 
 # Slice 6.1's budget gate (docs/02 §12.1): the release server in a container
 # held to ONE CPU and 2 GB (`--cpus=1 --memory=2g`, no swap), with its own
-# Postgres, SpiceDB (in memory) and OpenBao (dev mode, Transit + AppRole),
+# Postgres, SpiceDB, OpenBao (dev mode, Transit + AppRole) and SeaweedFS,
 # then `loadgen` (apps/loadgen) with 5,000 WebSocket sessions sending 200
 # messages a second for a minute. Fails if delivery p99 reaches 100 ms, if
 # any message is lost or duplicated, if subscribers of a channel see its
@@ -65,9 +65,10 @@ jobs:
       SPICEDB_IMAGE: authzed/spicedb:v1.57.1 # as deploy/dokploy/kizuna-authz.compose.yml
       SPICEDB_POSTGRES_IMAGE: postgres:18.7-alpine # its own Postgres, as there
       OPENBAO_IMAGE: openbao/openbao:2.7.3 # as deploy/dokploy/kizuna-vault.compose.yml
+      SEAWEEDFS_IMAGE: chrislusf/seaweedfs:4.56 # as deploy/dokploy/kizuna-storage.compose.yml
       LOADGEN_DATABASE_URL: postgres://postgres@127.0.0.1:5432/kizuna_loadgen
       # config/kizuna.loadgen.toml; the services it names but doesn't use
-      # (NATS, Valkey, OpenSearch, OpenObserve, S3) aren't started.
+      # (NATS, Valkey, OpenSearch, OpenObserve) aren't started.
       KIZUNA_CONFIG: config/kizuna.loadgen.toml
       LOADGEN_UNUSED: unused
     steps:
@@ -129,6 +130,26 @@ jobs:
           echo "OPENBAO_ROLE_ID=$role" >>"$GITHUB_ENV"
           echo "OPENBAO_SECRET_ID=$secret" >>"$GITHUB_ENV"
 
+      # `kizuna migrate` replays the erasure ledger from object storage before
+      # the server may start, so the bucket has to be there. The key is
+      # config/kizuna.loadgen.toml's (LOADGEN_UNUSED), on loopback only.
+      - name: SeaweedFS with an empty bucket
+        run: |
+          docker run -d --name seaweedfs -p 127.0.0.1:8333:8333 \
+            -e AWS_ACCESS_KEY_ID="$LOADGEN_UNUSED" -e AWS_SECRET_ACCESS_KEY="$LOADGEN_UNUSED" \
+            "$SEAWEEDFS_IMAGE" server -dir=/data -s3 -volume.max=5 \
+            -master.volumeSizeLimitMB=64 -master.telemetry=false
+          list() {
+            curl -sf -o /dev/null --aws-sigv4 aws:amz:us-east-1:s3 -u "$LOADGEN_UNUSED:$LOADGEN_UNUSED" \
+              "http://127.0.0.1:8333/kizuna-loadgen?list-type=2"
+          }
+          for _ in $(seq 60); do
+            echo "s3.bucket.create -name kizuna-loadgen" | docker exec -i seaweedfs weed shell >/dev/null 2>&1 || true
+            list && break
+            sleep 1
+          done
+          list
+
       - name: A fresh database, migrated
         run: |
           ./target/release/loadgen prepare-db --database-url "$LOADGEN_DATABASE_URL"
@@ -188,7 +209,7 @@ jobs:
         if: always()
         run: |
           mkdir -p target/loadgen
-          for c in kizuna spicedb spicedb-postgres openbao; do docker logs "$c" >"target/loadgen/$c.log" 2>&1 || true; done
+          for c in kizuna spicedb spicedb-postgres openbao seaweedfs; do docker logs "$c" >"target/loadgen/$c.log" 2>&1 || true; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
