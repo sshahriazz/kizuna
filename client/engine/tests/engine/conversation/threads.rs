@@ -2,8 +2,8 @@
 //! the inbox moved by replies and read here, and posting that follows.
 
 use kizuna_client_core::backend::{
-    ChannelHead, FollowedThread, FollowedThreads, HistoryAnchor, MessagingReply, SendOptions,
-    Thread, ThreadSummary,
+    ChannelHead, FollowedThread, FollowedThreads, History, HistoryAnchor, MessagingReply,
+    SendOptions, Thread, ThreadSummary,
 };
 use kizuna_client_engine::{MessagingIntent, ReadStateIntent};
 
@@ -226,4 +226,71 @@ fn mark_all_read_reads_every_loaded_thread_with_new_replies() {
     assert_eq!(e.read_states().read_seq(ch("b")), None, "read already");
     // Nothing left to read.
     assert_eq!(e.handle(mark, at(4)), Outcome::Unchanged);
+}
+
+/// Posts a reply in thread "plan" and answers as the server does: sent, no follow push. What
+/// changed.
+fn reply_in_plan(e: &mut Engine, script: &Script) -> Vec<Topic> {
+    let Outcome::Posted(_) = e.handle(
+        Intent::Messaging(MessagingIntent::Send {
+            workspace: Some(team()),
+            channel: ch("plan"),
+            text: "on it".into(),
+            options: SendOptions::default(),
+            written_at_ms: 3,
+        }),
+        at(5),
+    ) else {
+        panic!("posted")
+    };
+    let (sent, _) = sent_one(script);
+    script.say(Event::Reply(
+        sent,
+        Ok(Reply::Messaging(MessagingReply::MessageSent {
+            id: id("plan-1"),
+            seq: 1,
+            created_at_ms: 5,
+            channel: ch("plan"),
+            next_post_at_ms: None,
+        })),
+    ));
+    e.poll(at(6)).topics.into_iter().collect()
+}
+
+#[test]
+fn posting_in_a_thread_known_only_from_a_page_follows_it() {
+    let (mut e, script) = signed_in();
+    e.poll(at(1));
+    script.take_sent();
+    e.handle(
+        Intent::FetchMessage {
+            channel: ch("general"),
+            message: id("root-plan"),
+        },
+        at(2),
+    );
+    e.poll(at(2));
+    let (asked, _) = sent_one(&script);
+    script.say(Event::Reply(
+        asked,
+        Ok(Reply::Messaging(MessagingReply::History(History {
+            threads: vec![ThreadSummary {
+                thread: ch("plan"),
+                channel: ch("general"),
+                root: id("root-plan"),
+                reply_count: 1,
+                last_reply_at_ms: 1,
+                recent_authors: Vec::new(),
+                last_message_seq: 1,
+            }],
+            ..History::default()
+        }))),
+    ));
+    e.poll(at(3));
+    script.take_sent();
+    assert!(e.thread(ch("plan")).is_none(), "only its page knows it");
+    assert_eq!(e.threads().following(ch("plan")), Some(false));
+
+    assert!(reply_in_plan(&mut e, &script).contains(&Topic::Threads));
+    assert_eq!(e.threads().following(ch("plan")), Some(true));
 }

@@ -8,8 +8,8 @@ use kizuna_client_core::backend::conversation::{
 };
 use kizuna_client_core::backend::{
     BackendError, ChannelChange, ChannelId, CommandId, ConversationReply, DmQuery, ForumPostChange,
-    ForumQuery, MessageId, Moment, PersonId, Push, Refusal, Reply, TagDraft, ThreadsQuery,
-    WorkspaceId,
+    ForumQuery, MessageId, MessagingReply, Moment, PersonId, Push, Refusal, Reply, TagDraft,
+    ThreadFollowing, ThreadsQuery, WorkspaceId,
 };
 
 use crate::{Engine, Outcome, Topic, requests};
@@ -310,6 +310,14 @@ impl Engine {
         self.thread_looked_up(id, result);
         let mut threads = self.threads.replied(id, result);
         match result {
+            // Posting follows (9.3), and the server sends no push for it: a thread looked up
+            // says so too.
+            Ok(Reply::Messaging(MessagingReply::MessageSent { channel, .. })) => {
+                threads |= self.thread_lookups.followed(ThreadFollowing {
+                    thread: *channel,
+                    following: true,
+                });
+            }
             // Whether you follow the threads a page carries (G107).
             Ok(Reply::Messaging(reply)) => threads |= self.threads.paged(reply),
             // The toggle's answer: a thread looked up says so too.

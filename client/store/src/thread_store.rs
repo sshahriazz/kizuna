@@ -241,9 +241,11 @@ impl Threads {
                 self.followed(*f);
             }
             (None, Ok(Reply::Messaging(MessagingReply::MessageSent { channel, .. })))
-                if self.by_root.values().any(|t| t.id == *channel) =>
+                if self.marks.contains_key(channel)
+                    || self.by_root.values().any(|t| t.id == *channel) =>
             {
-                // Posting follows (9.3).
+                // Posting follows (9.3), and the server sends no push for it: a thread known
+                // only from a page (its mark) counts too.
                 self.followed(ThreadFollowing {
                     thread: *channel,
                     following: true,

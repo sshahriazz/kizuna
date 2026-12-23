@@ -7,11 +7,11 @@
 use kizuna_client_core::backend::conversation::limits::FOLLOWED_PAGE_MAX;
 use kizuna_client_core::backend::{
     BackendError, Channel, ChannelKind, ChannelList, ConversationCommand, ConversationReply,
-    FollowedThread, FollowedThreads, InboxCounts, Notification, NotificationKind,
-    NotificationsPage, Push, ReadStatePush, ReadStateReply, Reply, Thread, ThreadsQuery,
-    WorkspaceChannels, WorkspaceId,
+    FollowedThread, FollowedThreads, InboxCounts, MessagingReply, Notification, NotificationKind,
+    NotificationsPage, Push, ReadStatePush, ReadStateReply, Reply, SendOptions, Thread,
+    ThreadsQuery, WorkspaceChannels, WorkspaceId,
 };
-use kizuna_client_engine::{Intent, Outcome, ReadStateIntent, Topic};
+use kizuna_client_engine::{Intent, MessagingIntent, Outcome, ReadStateIntent, Topic};
 
 use crate::support::*;
 
@@ -180,4 +180,68 @@ fn a_notification_in_an_unknown_thread_finds_its_place() {
     script.say(push("e", "t2"));
     e.poll(at(7));
     assert!(lookups(&script).is_empty(), "not found: not asked again");
+}
+
+/// Posting follows (9.3) and the server pushes nothing for it: a thread only a lookup knows says
+/// so from the send's answer.
+#[test]
+fn posting_in_a_thread_known_only_from_a_lookup_follows_it() {
+    let (mut e, script) = signed_in();
+    channels_in(&mut e, &script);
+    let fetch = ReadStateIntent::FetchNotifications { kind: None };
+    let Outcome::Sent(asked) = e.handle(Intent::ReadState(fetch), at(2)) else {
+        panic!("sent")
+    };
+    script.take_sent();
+    script.say(Event::Reply(
+        asked,
+        Ok(Reply::ReadState(ReadStateReply::Notifications(
+            NotificationsPage {
+                notifications: vec![note("a", "t1")],
+                more: false,
+                unread: InboxCounts::default(),
+            },
+        ))),
+    ));
+    e.poll(at(2));
+    let sent = lookups(&script);
+    let [(lookup, _)] = &sent[..] else {
+        panic!("{sent:?}")
+    };
+    let mut found = thread("t1");
+    found.thread.following = false;
+    script.say(Event::Reply(*lookup, followed(vec![found])));
+    e.poll(at(3));
+    script.take_sent();
+    assert_eq!(e.threads().following(ch("t1")), None, "only the lookup");
+    assert_eq!(e.thread(ch("t1")).map(|t| t.following), Some(false));
+
+    let Outcome::Posted(_) = e.handle(
+        Intent::Messaging(MessagingIntent::Send {
+            workspace: Some(team()),
+            channel: ch("t1"),
+            text: "on it".into(),
+            options: SendOptions::default(),
+            written_at_ms: 4,
+        }),
+        at(4),
+    ) else {
+        panic!("posted")
+    };
+    let sent = script.take_sent();
+    let [(asked, _)] = &sent[..] else {
+        panic!("the reply alone: {sent:?}")
+    };
+    script.say(Event::Reply(
+        *asked,
+        Ok(Reply::Messaging(MessagingReply::MessageSent {
+            id: id("t1-1"),
+            seq: 1,
+            created_at_ms: 4,
+            channel: ch("t1"),
+            next_post_at_ms: None,
+        })),
+    ));
+    assert!(e.poll(at(5)).topics.contains(&Topic::Threads));
+    assert_eq!(e.thread(ch("t1")).map(|t| t.following), Some(true));
 }

@@ -26,7 +26,9 @@ impl Engine {
             }
             Intent::StopJumping { channel } => done(self.messages.stop_around(channel)),
             Intent::FetchMessage { channel, message } => {
-                done(self.messages.want_message(channel, message))
+                // Nobody to fetch for: the ask would be dropped, and marking its channel changed
+                // would have its reader ask again, forever.
+                done(self.signed_in_live() && self.messages.want_message(channel, message))
             }
             Intent::SendMessage {
                 workspace,

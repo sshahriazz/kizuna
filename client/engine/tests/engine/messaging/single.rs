@@ -86,9 +86,18 @@ fn signed_out_nothing_is_asked() {
     let (mut e, script) = signed_out();
     e.poll(at(1));
     script.take_sent();
-    e.handle(fetch(id("general-7")), at(2));
-    e.poll(at(2));
+    assert_eq!(
+        e.handle(fetch(id("general-7")), at(2)),
+        Outcome::Unchanged,
+        "nobody to fetch for"
+    );
+    let topics = e.poll(at(2)).topics;
     assert!(script.take_sent().is_empty());
+    assert!(
+        topics.is_empty(),
+        "nothing changed: a reader still alive isn't told to ask again: {topics:?}"
+    );
+    assert_eq!(e.messages().single(id("general-7")), None);
 }
 
 /// Asks for `root` and answers with `result`.

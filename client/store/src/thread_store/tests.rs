@@ -242,6 +242,31 @@ fn summary(name: &str) -> ThreadSummary {
 /// one not listed isn't followed), a resync's deltas too, and the toggle's
 /// answer and push keep it.
 #[test]
+fn posting_in_a_thread_known_only_from_a_page_follows_it() {
+    use kizuna_client_core::backend::History;
+    let sent = |channel: &str| {
+        Ok(Reply::Messaging(MessagingReply::MessageSent {
+            id: id("reply"),
+            seq: 1,
+            created_at_ms: 3,
+            channel: id(channel),
+            next_post_at_ms: None,
+        }))
+    };
+    let mut t = Threads::default();
+    t.paged(&MessagingReply::History(History {
+        threads: vec![summary("a")],
+        ..History::default()
+    }));
+    assert_eq!(t.following(id("a")), Some(false));
+    assert!(t.replied(5, &sent("a")));
+    assert_eq!(t.following(id("a")), Some(true));
+    // A send in a channel no page names as a thread says nothing.
+    assert!(!t.replied(6, &sent("general")));
+    assert_eq!(t.following(id("general")), None);
+}
+
+#[test]
 fn pages_say_which_of_their_threads_you_follow() {
     use kizuna_client_core::backend::{ChannelDelta, ChannelDeltas, ChannelHead, History};
     let mut t = Threads::default();
