@@ -13,7 +13,7 @@
 //! playing, to rasterise them again at their next tick.
 
 use std::cmp::Reverse;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use gpui::SharedString;
@@ -176,10 +176,14 @@ impl<V, P> Cache<V, P> {
     }
 
     /// Takes the waiting load to decode next: the one drawn most recently (what is on screen
-    /// now comes first; older ones that scrolled away wait), the oldest among equals.
-    pub(crate) fn start_next(&mut self) -> Option<(SharedString, Want, &mut P)> {
+    /// now comes first; older ones that scrolled away wait), the oldest among equals. Never one
+    /// of a source in `busy` (another size of it is being read): it waits for that one.
+    pub(crate) fn start_next(
+        &mut self,
+        busy: &HashSet<SharedString>,
+    ) -> Option<(SharedString, Want, &mut P)> {
         let mut best: Option<((u64, Reverse<u64>), SharedString, Want)> = None;
-        for (key, slots) in &self.sources {
+        for (key, slots) in self.sources.iter().filter(|(key, _)| !busy.contains(*key)) {
             for s in slots {
                 if let State::Pending { queued: true, .. } = s.state {
                     let rank = (s.used, Reverse(s.seq));
@@ -380,6 +384,20 @@ impl<V, P> Cache<V, P> {
             State::Pending { load, .. } => Some(load),
             _ => None,
         }
+    }
+
+    /// Takes out everything of `pool`: its decoded pictures, and the loads that were running or
+    /// waiting.
+    pub(crate) fn take(&mut self, pool: Pool) -> (Vec<V>, Vec<P>) {
+        let (mut pictures, mut loads) = (Vec::new(), Vec::new());
+        for (_, _, key, want) in self.ranked(|s| s.pool == pool) {
+            match self.remove(&key, want) {
+                Some(State::Ready { value, .. }) => pictures.push(value),
+                Some(State::Pending { load, .. }) => loads.push(load),
+                Some(State::Failed) | None => {}
+            }
+        }
+        (pictures, loads)
     }
 
     pub(crate) fn counts(&self) -> Counts {

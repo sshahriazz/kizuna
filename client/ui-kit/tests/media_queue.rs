@@ -168,3 +168,67 @@ fn two_cached_views_with_decoding_pictures_never_redraw_each_other(cx: &mut Test
     let now = snapshot(cx);
     assert_eq!((now.ready, now.decoding), (2, 0), "both loaded");
 }
+
+/// Three sizes of a picture whose server accepts the ask and never answers hold one decode, not
+/// all three: another picture drawn after them starts at once.
+#[gpui::test]
+fn a_stalled_picture_at_many_sizes_never_holds_up_the_others(cx: &mut TestAppContext) {
+    let reads = Reads::default();
+    let [stalled, other] = <[Item; 2]>::try_from(items(2, &png(64, 64), SIDE, &reads))
+        .unwrap_or_else(|_| panic!("two"));
+    let at = |side: f32| Item {
+        size: gpui::size(px(side), px(side)),
+        ..stalled.clone()
+    };
+    let pictures = vec![at(16.), at(24.), at(40.), other];
+    init(cx);
+    let (half, cx) = cx.add_window_view(|_, _| Half {
+        pictures,
+        shown: false,
+        renders: Rc::default(),
+    });
+    // Drawn; no decode has run a step yet, as with a server that doesn't answer.
+    let now = cx.update(|window, cx| {
+        half.update(cx, |half, cx| {
+            half.shown = true;
+            cx.notify();
+        });
+        window.draw(cx).clear(cx);
+        media::snapshot(cx)
+    });
+    assert_eq!(cx.update(|_, cx| media::limits(cx).decodes), 3);
+    assert_eq!((now.decoding, now.waiting), (2, 2), "one each");
+    // Answered: every size shows, from one read.
+    cx.run_until_parked();
+    let now = snapshot(cx);
+    assert_eq!((now.ready, now.decoding, now.waiting), (4, 0, 0));
+    assert_eq!(reads.count(), 2, "one read a picture");
+}
+
+/// Signed out: no picture stays, decoded or read.
+#[gpui::test]
+fn cleared_pictures_are_gone_and_read_again(cx: &mut TestAppContext) {
+    let reads = Reads::default();
+    let pictures = items(2, &png(64, 64), SIDE, &reads);
+    init(cx);
+    let (half, cx) = cx.add_window_view(|_, _| Half {
+        pictures,
+        shown: true,
+        renders: Rc::default(),
+    });
+    cx.run_until_parked();
+    assert_eq!((snapshot(cx).ready, reads.count()), (2, 2));
+    half.update(cx, |half, cx| {
+        half.shown = false;
+        cx.notify();
+    });
+    cx.update(|_, cx| media::clear(cx));
+    cx.run_until_parked();
+    assert_eq!((snapshot(cx).ready, snapshot(cx).bytes), (0, 0));
+    half.update(cx, |half, cx| {
+        half.shown = true;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert_eq!((snapshot(cx).ready, reads.count()), (2, 4));
+}

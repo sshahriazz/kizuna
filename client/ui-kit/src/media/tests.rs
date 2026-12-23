@@ -1,6 +1,7 @@
 //! The picture cache's bookkeeping (size keys, the budget, eviction, which pictures left view,
 //! the decode queue) and the decode (plans, scaling, failures), as plain Rust.
 
+use std::collections::HashSet;
 use std::io::Cursor;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -291,6 +292,7 @@ fn a_picture_leaves_view_once_and_again_after_it_is_drawn_again() {
 
 #[test]
 fn the_most_recently_drawn_load_starts_first_and_the_oldest_waiting_are_dropped() {
+    let none = &HashSet::new();
     let mut cache: Cache<u32, u32> = Cache::new(limits(usize::MAX, 100, 100));
     for (i, name) in ["a", "b", "c", "d"].into_iter().enumerate() {
         cache.insert(key(name), COVER_10, i as u32);
@@ -298,7 +300,7 @@ fn the_most_recently_drawn_load_starts_first_and_the_oldest_waiting_are_dropped(
             cache.sweep(now(), NO_HOLD);
         }
     }
-    let started = cache.start_next().map(|(k, _, load)| (k, *load));
+    let started = cache.start_next(none).map(|(k, _, load)| (k, *load));
     assert_eq!(started, Some((key("d"), 3)), "drawn this frame");
     // `a` is drawn again: it goes before `b` and `c`.
     assert!(matches!(
@@ -314,9 +316,9 @@ fn the_most_recently_drawn_load_starts_first_and_the_oldest_waiting_are_dropped(
         (1, 1),
         "a waits, d decodes"
     );
-    let started = cache.start_next().map(|(k, _, load)| (k, *load));
+    let started = cache.start_next(none).map(|(k, _, load)| (k, *load));
     assert_eq!(started, Some((key("a"), 0)));
-    assert!(cache.start_next().is_none());
+    assert!(cache.start_next(none).is_none());
 }
 
 #[test]

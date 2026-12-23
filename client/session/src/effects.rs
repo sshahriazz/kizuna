@@ -145,6 +145,8 @@ impl Session {
                 {
                     log_warn(&format!("wiping the account's local state: {err}"));
                 }
+                // The pictures they were shown, and the bytes read for them.
+                kizuna_ui_kit::media::clear(cx);
                 // Their database too, if the engine held none (F-O4).
                 self.wipe_local(cx);
             }

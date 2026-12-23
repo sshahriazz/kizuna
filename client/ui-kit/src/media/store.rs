@@ -7,7 +7,7 @@
 //! decodes are never kept: a result is matched to its load by id when it comes back, so a load
 //! dropped meanwhile (evicted, retried, replaced) just has its result thrown away.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -20,7 +20,7 @@ use super::bytes::ReadBytes;
 use super::cache::{Cache, Counts, Lookup, Outcome};
 use super::decode::{self, Decoded};
 use super::limits::Limits;
-use super::source::{Fit, MediaSource, Origin, Want, want};
+use super::source::{Fit, MediaSource, Origin, Pool, Want, want};
 use crate::ActiveTheme as _;
 
 /// A load in progress.
@@ -71,6 +71,9 @@ pub(crate) struct Media {
     read: Arc<ReadBytes>,
     /// Decodes running on the background executor.
     running: usize,
+    /// The sources being read by them: one size of a picture at a time, so the others decode
+    /// from the bytes it reads, and a picture that never comes holds one decode, not all.
+    busy: HashSet<SharedString>,
     /// The next load's id.
     next: u64,
     /// A sweep is deferred to the end of this frame.
@@ -138,6 +141,24 @@ pub(crate) fn set_limits(limits: Limits, cx: &mut App) {
         media.cache.set_limits(limits);
         media.pump(cx);
     });
+}
+
+/// Forgets every picture but the kit's own art (emoji): decoded, read or loading (told to
+/// stop). Nothing of an account signed out stays; what still shows one loads it again.
+pub(crate) fn clear(cx: &mut App) {
+    cx.update_default_global::<Media, _>(|media, cx| {
+        // A read still running keeps its bytes in the old one.
+        media.read = Arc::default();
+        media.revivals.clear();
+        let (pictures, loads) = media.cache.take(Pool::Pictures);
+        for load in loads {
+            load.stop.store(true, Ordering::Relaxed);
+        }
+        for image in pictures {
+            cx.drop_image(image, None);
+        }
+    });
+    cx.refresh_windows();
 }
 
 /// The limits in force.
@@ -254,11 +275,12 @@ impl Media {
     /// Starts waiting loads, most recently drawn first, while fewer than the limit decode.
     fn pump(&mut self, cx: &mut App) {
         while self.running < self.cache.limits().decodes {
-            let Some((key, want, load)) = self.cache.start_next() else {
+            let Some((key, want, load)) = self.cache.start_next(&self.busy) else {
                 break;
             };
             let (id, origin, stop) = (load.id, load.origin.clone(), Arc::clone(&load.stop));
             self.running += 1;
+            self.busy.insert(key.clone());
             let read = Arc::clone(&self.read);
             let picture = key.clone();
             let decoding = cx.background_executor().spawn(async move {
@@ -270,6 +292,7 @@ impl Media {
                     kept.read(&of, &*fetch, stop)
                 }));
                 let decoded = decode::run(&once, want, &stop);
+                // A read that failed or was stopped kept nothing: only what didn't decode goes.
                 if decoded.is_err() {
                     read.forget(&picture);
                 }
@@ -298,6 +321,7 @@ impl Media {
         cx: &mut App,
     ) {
         self.running = self.running.saturating_sub(1);
+        self.busy.remove(key);
         let failed = result.is_err();
         let outcome = match result {
             Ok(decoded) => Outcome::Ready {

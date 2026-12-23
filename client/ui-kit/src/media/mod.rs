@@ -135,6 +135,12 @@ pub fn retry(source: &MediaSource, cx: &mut App) -> bool {
     store::retry(source, cx)
 }
 
+/// Forgets every picture held but the kit's own art, decoded or read: the account they were
+/// shown to signed out.
+pub fn clear(cx: &mut App) {
+    store::clear(cx);
+}
+
 /// `source`'s size at its source, in pixels, once any size of it has been decoded: what an
 /// attachment's box is fitted from ([`fit_within`]) when the host doesn't already know it.
 #[must_use]

@@ -344,10 +344,24 @@ fn a_failing_server_is_asked_once_a_window(cx: &mut TestAppContext) {
     // Due: the windows draw again and what still shows them asks again, once.
     wait(cx, 11_000);
     assert_eq!(asks.borrow().len(), 2, "asked again once due");
+    // The connection goes and comes back within the window: asked again at once, by itself;
+    // still up, a new round trip asks nothing.
+    inject.borrow_mut().push(Event::Status(Status::Offline));
+    poll(&session, cx);
+    settle(cx);
+    assert_eq!(asks.borrow().len(), 2, "not while it is away");
+    for ms in [10, 20] {
+        let rtt = Duration::from_millis(ms);
+        let back = Status::Connected { rtt };
+        inject.borrow_mut().push(Event::Status(back));
+        poll(&session, cx);
+        settle(cx);
+        assert_eq!(asks.borrow().len(), 3, "once it is back");
+    }
     // It answers next time, and every picture shows.
     failing.set(false);
     wait(cx, 31_000);
-    assert_eq!(asks.borrow().len(), 3);
+    assert_eq!(asks.borrow().len(), 4);
     assert_eq!(ready.borrow().last(), Some(&10));
 }
 
