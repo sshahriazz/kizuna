@@ -116,12 +116,16 @@ fn a_send_is_written_ahead_of_snapshots_still_queued() {
     };
     let mut writer = Writer::new(Box::new(store)).ok().unwrap();
     let (release, held) = std::sync::mpsc::channel::<()>();
+    let (begin, began) = std::sync::mpsc::channel::<()>();
     writer
         .apply_made(Box::new(move || {
+            let _ = begin.send(());
             let _ = held.recv();
             snapshot(b"snap-1")
         }))
         .unwrap();
+    // The writer's thread has taken it up: queued any sooner, the send would rightly go first.
+    began.recv().unwrap();
     writer.apply_made(Box::new(|| snapshot(b"snap-2"))).unwrap();
     writer.put(Table::Outbox, b"send", b"x").unwrap();
     release.send(()).unwrap();
