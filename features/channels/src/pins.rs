@@ -206,7 +206,7 @@ impl PinsPanel {
                     .child(
                         div()
                             .absolute()
-                            .top(s.s1)
+                            .top(s.s2)
                             .right(s.s1)
                             .block_mouse_except_scroll()
                             .child(unpin),

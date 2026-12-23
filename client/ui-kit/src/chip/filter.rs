@@ -279,7 +279,8 @@ impl RenderOnce for Chip {
             .rounded(theme.corner.pill.radius(height))
             .border(theme.line.edge)
             .type_style(&theme.text.small)
-            .whitespace_nowrap();
+            .whitespace_nowrap()
+            .max_w_full();
         let (el, looks) = match self.held {
             Some(held) => {
                 let off = self.press.is_disabled();
@@ -314,6 +315,8 @@ impl RenderOnce for Chip {
                     .when(self.kind == Kind::Picker, |el| {
                         el.max_w(theme.layout.popover_min_width).truncate()
                     })
+                    // A long name gives way: the × stays in reach.
+                    .when(self.kind == Kind::Removable, gpui::Styled::truncate)
                     .child(self.text()),
             )
             .when(self.kind == Kind::Picker, |el| {

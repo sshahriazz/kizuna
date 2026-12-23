@@ -15,11 +15,13 @@
 //! [`ScrollArea`] puts the two together: content that scrolls, with its bar, filling its
 //! container or growing up to a height (K11). [`ContainScroll`] keeps the wheel inside a
 //! scroller nested in another one. [`IntoView`] keeps the row the keyboard moves to in sight,
-//! however deep in the scroller it is. The thumb's maths ([`Track`]) is plain numbers, tested
+//! however deep in the scroller it is, and a dialog's body keeps the control with focus in
+//! sight ([`in_sight`]). The thumb's maths ([`Track`]) is plain numbers, tested
 //! without a window.
 
 mod area;
 mod bar;
+pub(crate) mod in_sight;
 mod into_view;
 mod preview;
 pub(crate) mod source;

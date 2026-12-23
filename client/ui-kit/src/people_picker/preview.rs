@@ -1,9 +1,8 @@
-//! The Gallery page of the people picker: a live one, one while a search is on its way, and one
-//! some of whose people were refused.
+//! The Gallery page of the people picker: a live one, and one while a search is on its way.
 
 use gpui::{
-    AnyElement, App, AppContext as _, Entity, IntoElement as _, ParentElement as _, SharedString,
-    Styled as _, Window, div,
+    AnyElement, App, AppContext as _, Entity, IntoElement as _, ParentElement as _, Styled as _,
+    Window, div,
 };
 
 use super::{Found, PeoplePicker, PickerAct, people_picker};
@@ -51,9 +50,6 @@ impl Component for PeoplePicker {
         let waiting = window.use_keyed_state("people-picker-waiting", cx, |_, cx| {
             TextField::filter("Add people", cx)
         });
-        let refused = window.use_keyed_state("people-picker-refused", cx, |_, cx| {
-            TextField::filter("Add people", cx)
-        });
         let (field, chosen, current) = {
             let live = state.read(cx);
             (live.field.clone(), live.chosen.clone(), live.current)
@@ -86,11 +82,6 @@ impl Component for PeoplePicker {
             .status(Some("Searching…"))
             .locked(true)
             .chosen(everyone[1..3].to_vec());
-        let refused = people_picker("picker-refused", "People to add", &refused)
-            .chosen(everyone[3..4].to_vec())
-            .problems(vec![SharedString::new_static(
-                "Kenji Sato: Only members of the workspace can be added.",
-            )]);
         let wide = theme.size.dialog_sm;
         let at = |picker: PeoplePicker| div().w(wide).child(picker).into_any_element();
         div()
@@ -99,7 +90,6 @@ impl Component for PeoplePicker {
             .gap(theme.space.s6)
             .child(row("Live: one chosen", [at(live)], &theme))
             .child(row("While adding, and searching", [at(waiting)], &theme))
-            .child(row("Someone refused", [at(refused)], &theme))
             .into_any_element()
     }
 }

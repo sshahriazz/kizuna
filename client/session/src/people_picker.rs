@@ -10,23 +10,31 @@
 //!   drops) the person at the keyboard's place and clears the field; in the empty field, with
 //!   someone chosen, it asks the dialog to go ([`PeoplePickerEvent::Submit`]).
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, IntoElement,
-    Render, SharedString, Subscription, Window,
+    AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle,
+    InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString, Styled as _,
+    Subscription, Window, div,
 };
 use kizuna_client_core::backend::{CommandId, DirectoryReply, IdentityReply, PersonId, Reply};
 use kizuna_client_engine::Outcome;
-use kizuna_client_view::people::picker::{FIND_PEOPLE, PEOPLE, SEARCHING};
+use kizuna_client_view::people::picker::{FIND_PEOPLE, PEOPLE, SEARCHING, more_refused};
 use kizuna_client_view::people::{Picked, Picker};
+use kizuna_ui_kit::ActiveTheme as _;
 use kizuna_ui_kit::TextEditorEvent;
 use kizuna_ui_kit::avatar::Person;
 use kizuna_ui_kit::form::{Debounce, TextField};
 use kizuna_ui_kit::people_picker::{Found, PickerAct, people_picker};
+use kizuna_ui_kit::status::inline_error;
+use kizuna_ui_kit::text::muted;
 
 use crate::{Session, SessionEvent, rendered};
 
 /// The picker's name in the render counts ([`rendered`]).
 pub const PEOPLE_PICKER_VIEW: &str = "people-picker";
+
+/// How many of the people refused say why in the notice.
+const PROBLEMS_SHOWN: usize = 2;
 
 /// What the picker says to its dialog.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,7 +135,8 @@ impl PeoplePicker {
         cx.notify();
     }
 
-    /// `person` couldn't be added, and why: they stay chosen, said under the chips.
+    /// `person` couldn't be added, and why: they stay chosen, and [`PeoplePicker::notice`] says
+    /// it.
     pub fn refused(&mut self, person: PersonId, why: &str, cx: &mut Context<Self>) {
         self.picker.refused(person, why);
         cx.notify();
@@ -278,6 +287,32 @@ impl PeoplePicker {
         Person::new(&picked.id.to_string(), picked.name.clone())
     }
 
+    /// Why those refused couldn't be added, for the dialog's notice (over its buttons, in sight
+    /// however far the picker scrolled): the first two, and how many more.
+    #[must_use]
+    pub fn notice(&self, cx: &App) -> Option<AnyElement> {
+        let problems = self.picker.problems();
+        let more = problems.len().saturating_sub(PROBLEMS_SHOWN);
+        (!problems.is_empty()).then(|| {
+            div()
+                .debug_selector(|| "people-refused".into())
+                .flex()
+                .flex_col()
+                .gap(cx.theme().space.s2)
+                .children(
+                    problems
+                        .into_iter()
+                        .take(PROBLEMS_SHOWN)
+                        .enumerate()
+                        .map(|(i, why)| inline_error(("people-problem", i), why)),
+                )
+                .when(more > 0, |lines| {
+                    lines.child(muted(more_refused(more)).readable("people-problems-more"))
+                })
+                .into_any_element()
+        })
+    }
+
     /// The picker as an element, for a dialog's body.
     #[must_use]
     pub fn body(view: &Entity<Self>) -> AnyElement {
@@ -300,7 +335,6 @@ impl Render for PeoplePicker {
             .collect();
         people_picker("people-picker", PEOPLE, &self.field)
             .chosen(p.chosen().iter().map(Self::face).collect())
-            .problems(p.problems().into_iter().map(SharedString::from).collect())
             .found(found, p.current())
             .status(p.status())
             .locked(self.locked)

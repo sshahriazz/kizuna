@@ -51,6 +51,11 @@ pub const NOBODY_FOUND: &str = "No one found";
 /// Everyone a search answered with is in it already, and more have the name.
 /// Not in docs/04 yet.
 pub const TYPE_MORE: &str = "Type more of the name to find them.";
+/// After the first few refused: how many more there are. Not in docs/04 yet.
+#[must_use]
+pub fn more_refused(more: usize) -> String {
+    format!("{more} more couldn't be added.")
+}
 /// What being added gives, above the field. Not in docs/04 yet.
 pub const READ_THE_PAST: &str = "They can read everything already said here.";
 /// The most people one "Add people" adds to a channel (they go one at a

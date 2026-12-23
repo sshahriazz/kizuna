@@ -22,7 +22,7 @@ pub struct IntoView {
 
 /// How far a scroller showing `top..bottom` moves (more negative: down) to show `row_top..
 /// row_bottom` whole, by the least; a row taller than it shows its top.
-fn least(top: Pixels, bottom: Pixels, row_top: Pixels, row_bottom: Pixels) -> Pixels {
+pub(super) fn least(top: Pixels, bottom: Pixels, row_top: Pixels, row_bottom: Pixels) -> Pixels {
     if row_top < top || row_bottom - row_top > bottom - top {
         top - row_top
     } else if row_bottom > bottom {

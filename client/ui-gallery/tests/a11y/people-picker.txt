@@ -15,7 +15,3 @@ Group "People picker"
   Button "Remove Aiko Tanaka"
   Button "Remove Mateo Ruiz"
   Status "Searching…"
-  TextInput "Add people" · focusable
-    TextRun ""
-  Button "Remove Kenji Sato" · focusable
-  Alert "Kenji Sato: Only members of the workspace can be added."

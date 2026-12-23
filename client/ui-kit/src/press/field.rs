@@ -6,11 +6,15 @@
 
 use std::sync::Arc;
 
-use gpui::{App, CursorStyle, Div, InteractiveElement, Refineable, Stateful, Styled, Window};
+use gpui::{
+    App, CursorStyle, Div, InteractiveElement, ParentElement as _, Refineable, Stateful, Styled,
+    Window,
+};
 
 use super::wire::{FocusRing, a11y_slot, rest_style, wire_disabled};
 use super::{Layers, Press, Status};
 use crate::ActiveTheme as _;
+use crate::scroll::in_sight::mark;
 
 impl Press {
     /// Applies a field's states to `el`: `layers` (built in `render` from `cx.theme()`; its
@@ -56,6 +60,7 @@ impl Press {
                 Some(look) => el.focus_ring(focus, look, &theme, cx),
                 None => el.track_focus(focus),
             };
+            el = el.children(mark(focus, window));
         }
         el.cursor(CursorStyle::IBeam)
     }

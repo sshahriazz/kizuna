@@ -15,8 +15,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui::{
-    AppContext as _, Context, Entity, EventEmitter, FocusHandle, IntoElement, ParentElement as _,
-    Render, SharedString, Styled as _, Subscription, Window, div,
+    AnyWindowHandle, AppContext as _, Context, Entity, EventEmitter, FocusHandle, IntoElement,
+    ParentElement as _, Render, SharedString, Styled as _, Subscription, Window, div,
 };
 use kizuna_client_view::channels::words::{CANCEL, CREATE, CREATE_TITLE};
 use kizuna_session::{
@@ -48,6 +48,8 @@ pub struct ChannelDialogs {
     pub(crate) session: Entity<Session>,
     pub(crate) slot: Slot<Dialog>,
     pub(crate) create: Option<Entity<CreateView>>,
+    /// The window Create a channel is open in.
+    window: Option<AnyWindowHandle>,
     /// The people being added to private channels ([`crate::add_people`]): by the dialog
     /// opened last, and by those closed whose people aren't all answered yet.
     pub(crate) adding: Vec<Adding>,
@@ -74,6 +76,7 @@ impl ChannelDialogs {
             session,
             slot: Slot::new(fallback),
             create: None,
+            window: None,
             adding: Vec::new(),
             fields: Vec::new(),
             problem: Rc::default(),
@@ -121,6 +124,7 @@ impl ChannelDialogs {
             let _ = d.submit_create(workspace, cx);
         });
         self.create = Some(view.clone());
+        self.window = Some(window.window_handle());
         let this = cx.weak_entity();
         self.slot.open(
             Kind::Dialog,
@@ -159,6 +163,7 @@ impl ChannelDialogs {
             return Outcome::Stay;
         };
         let Some(made) = view.update(cx, |v, cx| v.submit(cx)) else {
+            self.focus_problem(cx);
             return Outcome::Stay;
         };
         let intent = match made {
@@ -181,6 +186,21 @@ impl ChannelDialogs {
             Made::Category { name } => Intent::CreateCategory { workspace, name },
         };
         self.send(intent, Asked::Create(workspace), cx)
+    }
+
+    /// Focus to what Create a channel says is wrong: a form longer than its dialog scrolls it
+    /// into sight.
+    fn focus_problem(&self, cx: &mut Context<Self>) {
+        let (Some(view), Some(window)) = (self.create.clone(), self.window) else {
+            return;
+        };
+        // Its window may be drawing or running the press that asked.
+        cx.defer(move |cx| {
+            let _ = window.update(cx, |_, window, cx| {
+                let at = view.read(cx).problem_focus(cx);
+                window.focus(&at, cx);
+            });
+        });
     }
 
     /// Hands the engine `intent`: busy until the server answers, or the refusal said.
@@ -256,6 +276,7 @@ impl ChannelDialogs {
             Asked::Create(_) => {
                 if let Some(view) = &self.create {
                     view.update(cx, |v, cx| v.set_problem(why, cx));
+                    self.focus_problem(cx);
                 }
             }
             Asked::Field => {

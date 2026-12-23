@@ -8,6 +8,7 @@ use gpui::{
 
 use crate::overlay::Kind;
 use crate::overlay::surface::{rule, surface};
+use crate::scroll::in_sight::Sight;
 use crate::scroll::scroll_area;
 use crate::{Theme, TypographyExt as _};
 
@@ -25,7 +26,7 @@ pub(super) struct Parts {
     pub width: Pixels,
     pub max_height: Pixels,
     /// The body scrolls through this (a still's doesn't scroll).
-    pub scroll: Option<ScrollHandle>,
+    pub scroll: Option<(ScrollHandle, Sight)>,
     /// The body is taller than its room: the rules show.
     pub scrolls: bool,
 }
@@ -70,15 +71,18 @@ pub(super) fn panel(p: Parts, theme: &Theme) -> Div {
         .children(p.body);
     // The body takes what room is left (a flex item that shrinks), and scrolls in it.
     let body = match p.scroll {
-        Some(handle) => div()
+        Some((handle, sight)) => div()
             .flex()
             .flex_col()
             .min_h_0()
             .child(
-                scroll_area("dialog-body")
-                    .track(&handle)
-                    .contain()
-                    .child(content),
+                sight.around(
+                    &handle,
+                    scroll_area("dialog-body")
+                        .track(&handle)
+                        .contain()
+                        .child(content),
+                ),
             )
             .into_any_element(),
         None => content.into_any_element(),

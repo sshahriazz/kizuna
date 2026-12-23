@@ -7,6 +7,9 @@
 //! the empty field drops the last chosen. Each chip is a Tab stop that drops its person, and
 //! focus goes back to the field. Enter is the owner's (the field's `Submit`).
 //!
+//! In a dialog whose body scrolls, all of it stays in sight while the person types
+//! ([`crate::scroll`]).
+//!
 //! It holds nothing: the owner keeps who is chosen and found, and hears what was asked for
 //! ([`PickerAct`]).
 
@@ -28,7 +31,7 @@ use crate::chip::removable_chip;
 use crate::form::{FormField, TextField};
 use crate::list_item::{RowKind, RowRole, list_item};
 use crate::press::{Politeness, live};
-use crate::status::inline_error;
+use crate::scroll::in_sight::mark;
 use crate::text::muted;
 use crate::text_editor::{Backspace, MoveDown, MoveUp};
 use crate::traits::{Clickable as _, Selectable as _};
@@ -61,7 +64,6 @@ pub struct PeoplePicker {
     id: SharedString,
     field: Entity<TextField>,
     chosen: Vec<Person>,
-    problems: Vec<SharedString>,
     found: Vec<Found>,
     current: Option<usize>,
     list: SharedString,
@@ -82,7 +84,6 @@ pub fn people_picker(
         id: id.into(),
         field: field.clone(),
         chosen: Vec::new(),
-        problems: Vec::new(),
         found: Vec::new(),
         current: None,
         list: list.into(),
@@ -112,13 +113,6 @@ impl PeoplePicker {
     #[must_use]
     pub fn status(mut self, status: Option<impl Into<SharedString>>) -> Self {
         self.status = status.map(Into::into);
-        self
-    }
-
-    /// Why some of those chosen couldn't be added, a line each; said at once.
-    #[must_use]
-    pub fn problems(mut self, problems: Vec<SharedString>) -> Self {
-        self.problems = problems;
         self
     }
 
@@ -234,15 +228,13 @@ impl RenderOnce for PeoplePicker {
                 Politeness::Polite,
             )
         });
-        let problems = self
-            .problems
-            .into_iter()
-            .enumerate()
-            .map(|(i, why)| inline_error(part(&format!("problem-{i}")), why));
         let (up, down, last) = (Rc::clone(&on), Rc::clone(&on), on);
         let field = self.field.clone();
+        // While the person types, what they chose and found is seen with the field.
+        let whole = mark(field.read(cx).editor().read(cx).focus_handle(), window);
         div()
             .id(ElementId::Name(self.id.clone()))
+            .children(whole)
             .flex()
             .flex_col()
             .gap(s.s3)
@@ -260,12 +252,12 @@ impl RenderOnce for PeoplePicker {
             .when(!chips.is_empty(), |d| {
                 d.child(div().flex().flex_wrap().gap(s.s2).children(chips))
             })
-            .children(problems)
             .children(status)
             .when(size > 0, |d| {
                 d.child(
                     div()
                         .id(part("people"))
+                        .debug_selector(|| "people-found".into())
                         .role(Role::ListBox)
                         .aria_label(self.list)
                         .w_full()

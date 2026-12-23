@@ -9,7 +9,8 @@
 //!   dialogs), whose tooltip shows Esc.
 //! - **Body:** `body` in `text-secondary`, sections `space-6` apart. It scrolls between the
 //!   header and the footer, with a `line-divider` rule in `border-subtle` under the header and
-//!   over the footer only while it scrolls.
+//!   over the footer only while it scrolls. It follows focus: a control focus comes to is
+//!   scrolled into sight, with its label.
 //! - **Notice** ([`Dialog::notice`]): why an action didn't go, over the actions. It never
 //!   scrolls, so it is seen however far the body has scrolled; the body gives it the room.
 //! - **Footer:** its actions right-aligned, `space-2` apart, the primary last.
@@ -46,6 +47,7 @@ use crate::focus;
 use crate::icon::Icon;
 use crate::motion::choreography;
 use crate::responsive::{SizeClass, WindowClass};
+use crate::scroll::in_sight::Sight;
 use crate::shortcuts::actions::DISMISS;
 use crate::traits::{Clickable as _, Disableable as _};
 use parts::Parts;
@@ -166,6 +168,7 @@ pub struct Dialog {
     shown: Shown,
     container: FocusHandle,
     scroll: ScrollHandle,
+    sight: Sight,
 }
 
 impl EventEmitter<DismissEvent> for Dialog {}
@@ -221,6 +224,7 @@ impl Dialog {
             shown: Shown::new(),
             container: cx.focus_handle(),
             scroll: ScrollHandle::new(),
+            sight: Sight::default(),
         }
     }
 
@@ -418,7 +422,7 @@ impl Render for Dialog {
             buttons,
             width,
             max_height: max_height(window, &theme),
-            scroll: Some(self.scroll.clone()),
+            scroll: Some((self.scroll.clone(), self.sight.clone())),
             scrolls: self.scroll.max_offset().y > Pixels::ZERO,
         };
         let role = if self.alert {

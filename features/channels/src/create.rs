@@ -72,6 +72,8 @@ pub(crate) struct CreateView {
     tried: bool,
     /// The server's refusal, under the name.
     problem: Option<SharedString>,
+    /// The last refusal was about its first people.
+    about_people: bool,
     select: FocusHandle,
     private_focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
@@ -121,6 +123,7 @@ impl CreateView {
             people: None,
             tried: false,
             problem: None,
+            about_people: false,
             select: cx.focus_handle().tab_stop(true),
             private_focus: cx.focus_handle().tab_stop(true),
             _subscriptions: subscriptions,
@@ -135,6 +138,14 @@ impl CreateView {
             &self.category_name
         };
         field.read(cx).editor().read(cx).focus_handle().clone()
+    }
+
+    /// Where what went wrong last shows: its first people, or the open tab's name.
+    pub(crate) fn problem_focus(&self, cx: &App) -> FocusHandle {
+        match &self.people {
+            Some((picker, _)) if self.about_people => picker.read(cx).field_focus(cx),
+            _ => self.first_focus(cx),
+        }
     }
 
     /// Starts with `category` chosen (a category's +, its menu's Create channel).
@@ -161,6 +172,7 @@ impl CreateView {
     pub(crate) fn submit(&mut self, cx: &mut Context<Self>) -> Option<Made> {
         self.tried = true;
         self.problem = None;
+        self.about_people = false;
         cx.notify();
         let list = self.session.read(cx).channels().get(self.workspace);
         if self.tab == 1 {
@@ -222,6 +234,7 @@ impl CreateView {
             && let Some((picker, _)) = &self.people
         {
             picker.update(cx, |p, cx| p.set_problem(Some(why), cx));
+            self.about_people = true;
             return;
         }
         self.problem = Some(why);

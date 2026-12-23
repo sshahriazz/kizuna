@@ -1,12 +1,13 @@
 //! Putting a [`Looks`] and a [`Press`]'s handlers onto a GPUI element.
 
 use gpui::{
-    A11ySubtreeBuilder, App, CursorStyle, Div, FocusHandle, InteractiveElement, Refineable,
-    Stateful, StatefulInteractiveElement, StyleRefinement, Styled, UnderlineStyle, Window,
-    accesskit, transparent_black,
+    A11ySubtreeBuilder, App, CursorStyle, Div, FocusHandle, InteractiveElement, ParentElement as _,
+    Refineable, Stateful, StatefulInteractiveElement, StyleRefinement, Styled, UnderlineStyle,
+    Window, accesskit, transparent_black,
 };
 
 use super::{A11yChildren, Layers, Look, Press, Shadow, held};
+use crate::scroll::in_sight;
 use crate::{ActiveTheme as _, Theme};
 
 impl Press {
@@ -80,6 +81,7 @@ impl Press {
             } else {
                 el.focus_ring(focus, look, &theme, cx)
             };
+            el = el.children(in_sight::mark(focus, window));
             if !busy {
                 let down = focus.clone();
                 el = el

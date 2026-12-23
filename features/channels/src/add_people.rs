@@ -8,7 +8,8 @@
 //! - **What they get:** they read the channel and all that was said in it, and post (in an
 //!   announcement channel, read only). The dialog says so.
 //! - **One at a time:** each person is asked for on their own. Those the server took go from
-//!   the picker; those it refused stay chosen, each with why, and the dialog stays for them.
+//!   the picker; those it refused stay chosen, why is said over the buttons, and the dialog
+//!   stays for them.
 //!   All in: it closes, and says who was added.
 //! - Closed while people are on their way, it still says how that ended, also with another
 //!   Add people open since: each answer goes to the dialog that asked.
@@ -96,7 +97,7 @@ impl ChannelDialogs {
             Kind::Dialog,
             |d: &mut Self| &mut d.slot,
             move |_, cx| {
-                let body = view.clone();
+                let (body, notice) = (view.clone(), view.clone());
                 Dialog::new(title, cx)
                     .size(DialogSize::Large)
                     .body(move |_, cx| {
@@ -108,6 +109,7 @@ impl ChannelDialogs {
                             .child(PeoplePicker::body(&body))
                             .into_any_element()
                     })
+                    .notice(move |_, cx| notice.read(cx).notice(cx))
                     .actions(
                         [
                             dialog_action("add-people-cancel", CANCEL),

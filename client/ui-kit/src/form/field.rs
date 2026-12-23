@@ -29,6 +29,7 @@ use gpui::{
 use super::TextField;
 use super::lines::{error_line, hint};
 use crate::responsive::{SizeClass, WindowClass};
+use crate::scroll::in_sight::together;
 use crate::{ActiveTheme as _, Theme, TypographyExt as _};
 
 /// Where a form field's label goes.
@@ -231,8 +232,13 @@ impl RenderOnce for FormField {
             (FieldLayout::Columns, SizeClass::Medium) => Some((size.label_column_medium, s.s3)),
             _ => None,
         };
-        let el = div().id(self.id).w_full().flex();
-        match column {
+        let selector = self.id.clone();
+        let el = div()
+            .id(self.id)
+            .debug_selector(move || selector.to_string())
+            .w_full()
+            .flex();
+        let el = match column {
             Some((width, gap)) => el
                 .gap(gap)
                 .child(
@@ -247,7 +253,9 @@ impl RenderOnce for FormField {
                 )
                 .child(field.flex_1().max_w(size.field_max)),
             None => el.flex_col().gap(s.s1_5).children(label).child(field),
-        }
+        };
+        // Its label and lines are seen with the control.
+        together(el)
     }
 }
 

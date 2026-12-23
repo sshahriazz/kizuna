@@ -350,7 +350,7 @@ impl Render for FilesPanel {
             .flex()
             .flex_col()
             .child(header)
-            .child(div().px(s.s3).pb(s.s2).child(kind))
+            .child(div().px(s.s3).pt(s.s3).pb(s.s2).child(kind))
             .child(div().flex_1().min_h_0().child(body))
             .children(foot.map(|foot| div().px(s.s3).py(s.s2).child(foot)))
     }
