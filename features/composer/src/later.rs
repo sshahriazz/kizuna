@@ -23,6 +23,7 @@ use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::menu::{self, Menu, item, separator};
 use kizuna_ui_kit::overlay::{Dialog, Kind, Outcome as Pressed, dialog_action};
 use kizuna_ui_kit::prelude::*;
+use kizuna_ui_kit::responsive::{SizeClass, WindowClass};
 
 use crate::clock::calendar;
 use crate::view::ComposerView;
@@ -307,10 +308,13 @@ impl When {
 }
 
 impl Render for When {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let gap = cx.theme().space.s4;
+        // Side by side they would cut the date off in a narrow window: there, one over the other.
+        let narrow = WindowClass::of(window, cx).width == SizeClass::Compact;
         div()
             .flex()
+            .when(narrow, |fields| fields.flex_col())
             .gap(gap)
             .child(form_field("schedule-date", words::SCHEDULE_DATE).control(self.date.clone()))
             .child(form_field("schedule-time", words::SCHEDULE_TIME).control(self.time.clone()))

@@ -8,8 +8,8 @@
 mod composer_world;
 mod support;
 
-use composer_world::{Desk, open};
-use gpui::{TestAppContext, VisualTestContext};
+use composer_world::{Desk, open, place};
+use gpui::{TestAppContext, VisualTestContext, px, size};
 use kizuna_client_core::backend::body::Span;
 use kizuna_client_core::backend::{
     ApiError, ErrorCode, Refusal, ScheduledMessage, ScheduledStatus,
@@ -145,6 +145,11 @@ fn a_time_is_chosen_in_a_dialog(cx: &mut TestAppContext) {
     );
     assert!(tree.problems().is_empty(), "{:?}", tree.problems());
     baseline::check("composer-schedule", &all);
+    // In the smallest window the date still has room for all of it, over the time.
+    cx.simulate_resize(size(px(360.0), px(480.0)));
+    cx.run_until_parked();
+    let date = place("field:Date", cx);
+    assert!(date.size.width > px(360.0 * 0.6), "{date:?}");
     // Tomorrow at 09:00 to begin with.
     press(words::SCHEDULE_CONFIRM, cx);
     let day = 24 * HOUR;

@@ -60,6 +60,10 @@ pub(crate) fn error_line(
         .id(id.into())
         .role(Role::Alert)
         .aria_label(text.clone())
+        .debug_selector(|| "error-line".to_owned())
+        // In a row it may be narrower than its words: they wrap.
+        .min_w_0()
+        .max_w_full()
         .flex()
         .items_start()
         .gap(theme.space.s1_5)

@@ -7,8 +7,9 @@ mod editor_support;
 
 use editor_support::menus::{People, key, menu_items, on, options, snapshot};
 use editor_support::{MAC, debug, focused, open, open_page, plain, rich, wheel};
-use gpui::{Modifiers, MouseButton, TestAppContext, point, px};
+use gpui::{App, Modifiers, MouseButton, SharedString, TestAppContext, point, px};
 use kizuna_ui_kit::TextEditor;
+use kizuna_ui_kit::text_editor::{MentionOption, MentionSource};
 
 fn popup_open(view: &gpui::Entity<TextEditor>, cx: &mut gpui::VisualTestContext) -> bool {
     view.read_with(cx, |v, _| v.popup_open())
@@ -422,4 +423,33 @@ fn the_slash_list_holds_the_pointer_and_the_page_still(cx: &mut TestAppContext) 
     cx.update(|window, cx| window.blur(cx));
     cx.run_until_parked();
     assert!(!popup_open(&view, cx));
+}
+
+/// Finds no one, and says so at length.
+struct NoOne;
+
+impl MentionSource for NoOne {
+    fn search(&self, _: &str, _: &App) -> Vec<MentionOption> {
+        Vec::new()
+    }
+
+    fn nothing(&self, _: &str, _: &App) -> Option<SharedString> {
+        let words = "No one seen here matches. You're offline, so the rest of the workspace can't \
+                     be searched until you're back.";
+        Some(words.into())
+    }
+}
+
+#[gpui::test]
+fn what_an_empty_list_says_wraps_inside_it(cx: &mut TestAppContext) {
+    let (_view, cx) = open(cx, |cx| TextEditor::rich("Message", cx).mentions(NoOne));
+    cx.simulate_input("hi @zed");
+    cx.run_until_parked();
+    let line = cx.debug_bounds("menu-empty").expect("drawn");
+    let text = cx.debug_bounds("menu-empty-words").expect("drawn");
+    assert!(
+        text.right() <= line.right(),
+        "cut off: {text:?} in {line:?}"
+    );
+    assert!(text.size.height > px(30.0), "on several lines: {text:?}");
 }

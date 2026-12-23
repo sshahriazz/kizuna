@@ -59,6 +59,12 @@ impl IntoView {
         }
     }
 
+    /// The keyboard reached something that isn't one of a list's rows (a file in the composer's
+    /// tray): it is scrolled into sight as its [`IntoView::watch`] is next drawn.
+    pub(crate) fn reached(&self) {
+        self.asked.set(true);
+    }
+
     /// `row` as drawn, watched while it is the `current` one.
     #[must_use]
     pub fn row(&self, current: bool, row: impl IntoElement) -> Div {
@@ -71,7 +77,7 @@ impl IntoView {
     }
 
     /// Fills the current row and draws nothing: as it is placed, the scroller moves if asked.
-    fn watch(&self) -> impl IntoElement + use<> {
+    pub(crate) fn watch(&self) -> impl IntoElement + use<> {
         let this = self.clone();
         canvas(
             move |row, window, cx| {

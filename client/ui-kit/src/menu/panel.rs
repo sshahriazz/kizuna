@@ -9,8 +9,8 @@
 //! `label` `text-muted`, a row's height.
 
 use gpui::{
-    AnyElement, Div, ElementId, IntoElement, ParentElement as _, Pixels, ScrollHandle,
-    SharedString, Styled as _, div,
+    AnyElement, Div, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
+    ScrollHandle, SharedString, Styled as _, div,
 };
 
 use crate::scroll::{ScrollArea, scroll_area};
@@ -92,17 +92,25 @@ pub(crate) fn separator(theme: &Theme) -> AnyElement {
 }
 
 /// The line a list shows when nothing matches ("No matching commands"): a row's height and
-/// inset, `label` in `text-muted`. Plain text: screen readers hear it where the list is
-/// announced (the field's description, for the editor's lists).
+/// inset, `label` in `text-muted`; a long one wraps (`space-1` above and below). Plain text:
+/// screen readers hear it where the list is announced (the field's description, for the
+/// editor's lists).
 pub(crate) fn empty(text: SharedString, theme: &Theme) -> AnyElement {
     div()
         .flex()
         .items_center()
         .min_h(theme.size.row_menu)
         .px(theme.space.row_x)
+        .py(theme.space.s1)
         .type_style(&theme.text.label)
         .text_color(theme.colors.text_muted)
-        .child(text)
+        .debug_selector(|| "menu-empty".to_owned())
+        .child(
+            div()
+                .debug_selector(|| "menu-empty-words".to_owned())
+                .min_w_0()
+                .child(text),
+        )
         .into_any_element()
 }
 

@@ -18,6 +18,8 @@
 //! The tile is a group named by the caller ("design.fig, 1.2 of 4.8 MB"); its `x` and its
 //! link are Tab stops of their own.
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::prelude::FluentBuilder as _;
@@ -32,6 +34,7 @@ use crate::button::{IconButtonSize, icon_button};
 use crate::icon::{Icon, IconColor, IconSize, icon};
 use crate::link::link;
 use crate::media::{MediaSource, picture};
+use crate::scroll::IntoView;
 use crate::status::progress_bar;
 use crate::theme::Tone;
 use crate::traits::Clickable as _;
@@ -58,6 +61,8 @@ pub struct UploadTile {
     failed: Option<Failed>,
     remove: Option<(SharedString, OnClick)>,
     a11y_label: Option<SharedString>,
+    /// The tray's scroll, which keeps the tile the keyboard is on in sight.
+    tray: Option<IntoView>,
 }
 
 /// A tile for the file `name`, `detail` under it ("PDF · 2.4 MB"), with element `id`.
@@ -77,6 +82,7 @@ pub fn upload_tile(
         failed: None,
         remove: None,
         a11y_label: None,
+        tray: None,
     }
 }
 
@@ -130,6 +136,12 @@ impl UploadTile {
         self
     }
 
+    /// In a tray that scrolls as `tray` says.
+    pub(super) fn in_tray(mut self, tray: &IntoView) -> Self {
+        self.tray = Some(tray.clone());
+        self
+    }
+
     /// What screen readers hear for the tile ("design.fig, 1.2 of 4.8 MB"); its name and
     /// detail when not given.
     #[must_use]
@@ -148,6 +160,7 @@ impl RenderOnce for UploadTile {
             .a11y_label
             .unwrap_or_else(|| SharedString::from(format!("{}, {}", self.name, self.detail)));
         let failed = self.failed.is_some();
+        let mut on_it = false;
         let tile = icon_tile(if self.image { Icon::Photo } else { Icon::File })
             .tone(Tone::Info)
             .tile_size(TileSize::Small);
@@ -200,6 +213,7 @@ impl RenderOnce for UploadTile {
                  on_retry,
              }| {
                 let focus = tab_stop(&part_id(&id, "retry"), window, cx);
+                on_it |= focus.is_focused(window);
                 link(part_id(&id, "retry"), try_again)
                     .standalone(true)
                     .sunken(true)
@@ -210,10 +224,23 @@ impl RenderOnce for UploadTile {
         let detail = detail.children(retry);
         let remove = self.remove.map(|(label, f)| {
             let focus = tab_stop(&part_id(&id, "remove"), window, cx);
+            on_it |= focus.is_focused(window);
             icon_button(part_id(&id, "remove"), Icon::X, label)
                 .box_size(IconButtonSize::Tool)
                 .focusable(&focus)
                 .on_click(f)
+        });
+        let in_sight = self.tray.map(|tray| {
+            let was_on_it = window
+                .use_keyed_state(part_id(&id, "on-it"), cx, |_, _| Rc::new(Cell::new(false)))
+                .read(cx)
+                .clone();
+            // Only as the keyboard gets here: the wheel is never fought, a press never moves it.
+            if on_it && !was_on_it.get() && window.last_input_was_keyboard() {
+                tray.reached();
+            }
+            was_on_it.set(on_it);
+            on_it.then(|| tray.watch())
         });
         let body = div()
             .flex()
@@ -235,6 +262,7 @@ impl RenderOnce for UploadTile {
             .id(id)
             .role(Role::Group)
             .aria_label(label)
+            .relative()
             .flex()
             .flex_col()
             .gap(s.s2)
@@ -247,5 +275,6 @@ impl RenderOnce for UploadTile {
             .rounded(theme.radius.md)
             .child(body)
             .children(bar)
+            .children(in_sight.flatten())
     }
 }

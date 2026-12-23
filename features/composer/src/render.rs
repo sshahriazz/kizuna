@@ -176,6 +176,7 @@ impl ComposerView {
             tiles.extend(waiting.iter().map(|w| self.preparing_tile(w, cx)));
         }
         let mut frame = composer("composer-frame", &focus)
+            .pane(self.pane.get())
             .tray(tiles)
             .field(self.editor.clone())
             .tools(self.tools(model, cx));

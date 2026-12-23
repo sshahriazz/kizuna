@@ -18,7 +18,7 @@ use std::time::Duration;
 use composer_world::{Desk, is_begin, open, place};
 use gpui::{
     AppContext as _, ClipboardEntry, ClipboardItem, ExternalPaths, FileDropEvent, Image,
-    ImageFormat, InputEvent as _, Pixels, Point, TestAppContext, VisualTestContext,
+    ImageFormat, InputEvent as _, Pixels, Point, TestAppContext, VisualTestContext, px, size,
 };
 use kizuna_client_core::backend::media::limits::TOO_MANY_ATTACHMENTS;
 use kizuna_client_core::backend::{AccessReply, MediaCommand, RulesScreening};
@@ -142,6 +142,25 @@ fn of_fifty_files_the_first_ten_go_in(cx: &mut TestAppContext) {
     // Full: one more adds nothing.
     drop_on_pane(vec![folder.file("more.txt")], cx);
     assert_eq!(desk.files(cx).len(), 10);
+}
+
+/// In the smallest window, under the longest tray, there is still a field to write in.
+#[gpui::test]
+fn ten_files_in_a_small_window_leave_the_field_and_send(cx: &mut TestAppContext) {
+    let (desk, cx) = open(cx);
+    cx.simulate_resize(size(px(360.0), px(480.0)));
+    cx.run_until_parked();
+    let folder = Folder::new("small");
+    let paths = (0..10).map(|n| folder.file(&format!("{n}.txt")));
+    drop_on_pane(paths.collect(), cx);
+    assert_eq!(desk.files(cx).len(), 10);
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let (pane, tray) = (place(MAIN, cx), place("composer-tray", cx));
+    let (field, send) = (place("text-editor-frame", cx), place("composer-send", cx));
+    assert!(tray.size.height < pane.size.height * 0.25, "{tray:?}");
+    assert!(tray.bottom() <= field.top() && field.bottom() <= send.top());
+    assert!(send.bottom() <= pane.bottom(), "{send:?} in {pane:?}");
 }
 
 #[gpui::test]

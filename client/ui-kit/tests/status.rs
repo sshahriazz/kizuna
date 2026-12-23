@@ -301,3 +301,14 @@ fn a_narrow_spinner_is_its_glyph_alone_and_its_words_are_its_name(cx: &mut TestA
         "{glyph:?} in {holder:?}"
     );
 }
+
+#[gpui::test]
+fn an_inline_error_wraps_where_it_doesnt_fit(cx: &mut TestAppContext) {
+    let t = open(cx, |_| {});
+    let one = bounds(t.cx, "error-line");
+    t.cx.simulate_resize(gpui::size(gpui::px(240.0), one.bottom() * 3.0));
+    redraw(t.cx);
+    let line = bounds(t.cx, "error-line");
+    assert!(line.right() <= gpui::px(240.0), "cut off: {line:?}");
+    assert!(line.size.height > one.size.height * 1.5, "{line:?}");
+}
