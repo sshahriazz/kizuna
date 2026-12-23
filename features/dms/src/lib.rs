@@ -25,7 +25,6 @@
 mod dialogs;
 mod header;
 mod list_screen;
-mod picker_view;
 mod rows;
 mod words;
 
@@ -38,7 +37,6 @@ use kizuna_ui_kit::shortcuts::{self, ShortcutRegistry};
 pub use dialogs::{DmDialogs, DmsEvent};
 pub use header::{DmHeaderKeys, dm_header};
 pub use list_screen::{DmListScreen, WallClock};
-pub use picker_view::{PickerView, PickerViewEvent};
 pub use rows::{faces, sidebar_row};
 
 gpui::actions!(
@@ -61,8 +59,6 @@ gpui::actions!(
 pub mod names {
     /// The DM list screen.
     pub const LIST_VIEW: &str = "dm-list";
-    /// The new message picker's body.
-    pub const PICKER_VIEW: &str = "dm-picker";
     /// ⌘N.
     pub const NEW_MESSAGE: &str = "dms.new-message";
     /// ⌘⇧K.

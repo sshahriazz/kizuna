@@ -227,6 +227,7 @@ pub const COMPONENTS: &[Entry] = &[
     Entry::of::<crate::badge::IconTile>(),
     Entry::of::<crate::chip::Chip>(),
     Entry::of::<crate::chip::ReactionChip>(),
+    Entry::of::<crate::people_picker::PeoplePicker>(),
     Entry::of::<crate::emoji::AnimatedEmoji>(),
     Entry::of::<crate::emoji::Burst>(),
     Entry::of::<crate::shortcuts::KeyCap>(),

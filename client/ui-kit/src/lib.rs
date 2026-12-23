@@ -17,7 +17,7 @@
 //! and the jump pill ([`list_item`]); expandable rows ([`expandable`]); data tables and the
 //! permission matrix ([`table`]); avatars, presence, avatar stacks and buttons and the rail's
 //! tiles ([`avatar`]), tags, status words, icon tiles and monograms ([`badge`]), and filter,
-//! removable and reaction chips ([`chip`]); pictures, decoded and scaled down off the main thread
+//! removable and reaction chips ([`chip`]); the people picker ([`people_picker`]); pictures, decoded and scaled down off the main thread
 //! and freed from the atlas when they leave view ([`media`]); emoji, their art, playback and
 //! the picker ([`emoji`]); the Kizuna mark ([`mark`]). Screens read tokens only, through
 //! `cx.theme()`; nothing outside [`tokens`] knows which identity is active.
@@ -50,6 +50,7 @@ pub mod menu;
 pub mod message;
 pub mod motion;
 pub mod overlay;
+pub mod people_picker;
 pub mod prelude;
 pub mod press;
 pub mod registry;

@@ -110,6 +110,22 @@ pub enum FileKind {
     Other,
 }
 
+impl FileKind {
+    /// Whether a file sniffed as `content_type` is of this kind (as the
+    /// server filters).
+    #[must_use]
+    pub fn takes(self, content_type: &str) -> bool {
+        let is = |family: &str| content_type.starts_with(family);
+        match self {
+            Self::Any => true,
+            Self::Images => is("image/"),
+            Self::Videos => is("video/"),
+            Self::Audio => is("audio/"),
+            Self::Other => !is("image/") && !is("video/") && !is("audio/"),
+        }
+    }
+}
+
 /// Where to send a file's bytes, and the one-time token to send them with
 /// (`media.begin_upload`, `begin_preview` or `begin_picture`). Its `Debug`
 /// hides the token.

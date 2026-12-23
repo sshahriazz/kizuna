@@ -8,7 +8,7 @@ Complementary "Details" · focusable
   Label "Created by Ada on 1 January 1970"
   Button "Members" · focusable
   Button "Pinned messages" · focusable
-  Button "Files"
+  Button "Files" · focusable
   Button "Edit channel" · focusable
   Button "Leave channel" · focusable
   Button "Archive channel" · focusable

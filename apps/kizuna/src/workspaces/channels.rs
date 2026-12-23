@@ -26,10 +26,11 @@ use futures_util::future::join_all;
 use kizuna_contract_audit as audit;
 use kizuna_contract_authz::{Capability, ChannelPermission};
 use kizuna_contract_conversation::{self as conv, CREATABLE_KINDS, ChannelKind, TOPIC_MAX};
-use kizuna_module_access::{Change, Resource, Store, outbox};
+use kizuna_module_access::{Change, Resource, outbox};
 use kizuna_module_conversation::{self as conversation, Conversation, NewChannel};
 use uuid::Uuid;
 
+use super::announcements::first_access;
 use super::audit_log::{self, Logged};
 use super::invites::workspace_id;
 use super::once::{self, Key};
@@ -358,12 +359,14 @@ impl Workspaces {
         })?;
         let mut changes = vec![Change::touch(fact)];
         changes.extend(
-            match &private {
-                Some(people) => {
-                    Store::new_private_channel(&mut tx, ws, channel.id, principal, people).await
-                }
-                None => Store::new_channel(&mut tx, ws, channel.id, principal).await,
-            }
+            first_access(
+                &mut tx,
+                (ws, channel.id),
+                kind,
+                principal,
+                private.as_deref(),
+            )
+            .await
             .map_err(unavailable)?,
         );
         if joins && private.is_none() {
@@ -382,12 +385,9 @@ impl Workspaces {
             .await
             .map_err(unavailable)?;
         let id = channel.id;
-        // Its creator manages it, and the base role posts in it: the
-        // answer is the same for the creator (the reply) and for everyone
-        // else (the event).
-        // mention_everyone differs (the creator manages it; a base-role
-        // holder may not have it): false here, the real answer comes with
-        // the next channel list.
+        // One answer for the reply and the event (an announcement channel's
+        // event says who may post: `posts_in`). mention_everyone may differ:
+        // false here; the next channel list has the real answer.
         let mut value = to_contract_channel(channel, count, private.is_some(), (true, false));
         // The creator's answer; the event says false (others haven't
         // joined), and the creator's other sessions also hear they joined.

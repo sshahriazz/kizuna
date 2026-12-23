@@ -7,8 +7,8 @@
 //!   search's results instead).
 //! - [`DmBadgeModel`] (`badge`): the rail tile's count of unread DMs.
 //! - [`DmHeaderModel`] (`header`): the open DM's header.
-//! - [`Picker`] (`picker`): the new-DM picker's state (who is chosen, the
-//!   people found, the keyboard's place), plain Rust the dialog drives.
+//! - The new-DM picker's state is the shared people picker's
+//!   ([`crate::people::Picker`]).
 //!
 //! A DM is named after the person in it; a group by its name, else after
 //! the people in it ([`group_title`]). Presence shows for the person in a
@@ -21,7 +21,6 @@
 mod badge;
 mod header;
 mod list;
-mod picker;
 
 #[cfg(test)]
 mod tests;
@@ -29,13 +28,13 @@ mod tests;
 use kizuna_client_core::backend::{Dm, PersonId, PresenceState};
 use kizuna_client_engine::Engine;
 
-pub use badge::DmBadgeModel;
-pub use header::{DmHeaderArgs, DmHeaderModel, HEADER_FACES, HeaderDm};
-pub use list::{DmListArgs, DmListModel, DmListState, DmRow, GROUP_FACES};
-pub use picker::{
+pub use crate::people::picker::{
     ADD, ADD_PEOPLE, FIND_PEOPLE, GO, NOBODY_FOUND, PEOPLE, Picked, Picker, PickerMode, SEARCHING,
     TO,
 };
+pub use badge::DmBadgeModel;
+pub use header::{DmHeaderArgs, DmHeaderModel, HEADER_FACES, HeaderDm};
+pub use list::{DmListArgs, DmListModel, DmListState, DmRow, GROUP_FACES};
 
 /// The sidebar's section and the DM list's region (docs/04 §9.5).
 pub const REGION: &str = "Direct messages";
@@ -83,7 +82,7 @@ pub enum DmPresence {
 
 impl DmPresence {
     /// As the server last said; not known: offline.
-    fn of(engine: &Engine, person: PersonId) -> Self {
+    pub(crate) fn of(engine: &Engine, person: PersonId) -> Self {
         match engine.presences().get(person).map(|p| p.state) {
             Some(PresenceState::Online) => Self::Online,
             Some(PresenceState::Idle) => Self::Idle,

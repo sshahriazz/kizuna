@@ -1,0 +1,37 @@
+Complementary "Files" · focusable
+  Heading "Files" · level 2
+  Button "Close files" · focusable
+  ComboBox "Show: All files" · collapsed · focusable
+  List "Files" · focusable
+    ListItem
+      Button "Image photo-0.jpg, 4000 by 3000, from Ada, 11:00"
+      Group "Image photo-0.jpg, 4000 by 3000"
+        Button "Download photo-0.jpg" · focusable
+    ListItem
+      Button "Image photo-1.jpg, 4000 by 3000, from Ada, 11:00"
+      Group "Image photo-1.jpg, 4000 by 3000"
+        Button "Download photo-1.jpg" · focusable
+    ListItem
+      Button "Image photo-2.jpg, 4000 by 3000, from Ada, 11:00"
+      Group "Image photo-2.jpg, 4000 by 3000"
+        Button "Download photo-2.jpg" · focusable
+    ListItem
+      Button "Image photo-3.jpg, 4000 by 3000, from Ada, 11:00"
+      Group "Image photo-3.jpg, 4000 by 3000"
+        Button "Download photo-3.jpg" · focusable
+    ListItem
+      Button "Image photo-4.jpg, 4000 by 3000, from Ada, 11:00"
+      Group "Image photo-4.jpg, 4000 by 3000"
+        Button "Download photo-4.jpg" · focusable
+    ListItem
+      Button "Image photo-5.jpg, 4000 by 3000, from Ada, 11:00"
+      Group "Image photo-5.jpg, 4000 by 3000"
+        Button "Download photo-5.jpg" · focusable
+    ListItem
+      Button "Image photo-6.jpg, 4000 by 3000, from Ada, 11:00"
+      Group "Image photo-6.jpg, 4000 by 3000"
+        Button "Download photo-6.jpg" · focusable
+    ListItem
+      Button "Image photo-7.jpg, 4000 by 3000, from Ada, 11:00"
+      Group "Image photo-7.jpg, 4000 by 3000"
+        Button "Download photo-7.jpg" · focusable

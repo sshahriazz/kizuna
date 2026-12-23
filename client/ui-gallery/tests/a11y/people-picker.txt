@@ -1,0 +1,21 @@
+Group "People picker"
+  TextInput "To" · focusable
+    TextRun ""
+  Button "Remove Mei Chen" · focusable
+  ListBox "People"
+    ListBoxOption "Mei Chen" · selected
+    ListBoxOption "Aiko Tanaka"
+    ListBoxOption "Mateo Ruiz"
+    ListBoxOption "Kenji Sato"
+    ListBoxOption "Sora Kim"
+    ListBoxOption "Ren Ito"
+    ListBoxOption "Yuki Hayashi"
+  TextInput "Add people" · focusable
+    TextRun ""
+  Button "Remove Aiko Tanaka"
+  Button "Remove Mateo Ruiz"
+  Status "Searching…"
+  TextInput "Add people" · focusable
+    TextRun ""
+  Button "Remove Kenji Sato" · focusable
+  Alert "Kenji Sato: Only members of the workspace can be added."

@@ -197,6 +197,9 @@ fn access(c: &AccessCommand) -> Option<Target> {
         AccessCommand::SetChannelAccess { channel, to, .. } => {
             Some(Target::ChannelAccess(*channel, *to))
         }
+        AccessCommand::AddToChannel {
+            channel, person, ..
+        } => Some(Target::ChannelAccess(*channel, Subject::Person(*person))),
         AccessCommand::RemoveChannelAccess { channel, from } => {
             Some(Target::ChannelAccess(*channel, *from))
         }

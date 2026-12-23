@@ -13,7 +13,9 @@ use kizuna_client_core::backend::channels::{
 };
 use kizuna_client_core::backend::{CategoryId, ChannelKind, WorkspaceChannels};
 
-use super::words::{RULE_CHARACTERS, RULE_FREE, RULE_LENGTH};
+use super::words::{
+    ANNOUNCEMENT_ABOUT, FORUM_ABOUT, RULE_CHARACTERS, RULE_FREE, RULE_LENGTH, TEXT_ABOUT,
+};
 
 /// The name typed so far, against the rules.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,8 +99,9 @@ pub fn category_choices(list: Option<&WorkspaceChannels>) -> Vec<CategoryChoice>
 pub struct KindChoice {
     pub kind: ChannelKind,
     pub label: &'static str,
-    /// Why it can't be chosen yet ("Only text and forum channels can be
-    /// created for now."); `None`: it can.
+    /// What it is for ("One post per topic, shown as cards with tags.").
+    pub about: &'static str,
+    /// Why it can't be chosen yet; `None`: it can.
     pub soon: Option<&'static str>,
 }
 
@@ -114,6 +117,11 @@ pub fn kinds() -> [KindChoice; 3] {
     .map(|kind| KindChoice {
         kind,
         label: kind.label(),
+        about: match kind {
+            ChannelKind::Forum => FORUM_ABOUT,
+            ChannelKind::Announcement => ANNOUNCEMENT_ABOUT,
+            _ => TEXT_ABOUT,
+        },
         soon: (!kind.is_offered()).then_some(KIND_NOT_YET),
     })
 }

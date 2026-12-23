@@ -6,6 +6,11 @@
 //!
 //! **Keys.** Tab: Close, the field, the list (one stop); the rest is `members_keys`'s. A search
 //! waiting on the server sways the field's icon and says "Searching…" (docs/04 §9.3).
+//!
+//! **Search as you type** (docs/04 §7.2.1 `delay-search`, G60): typing waits for a pause before
+//! it asks, so a name typed is one request, and Enter asks at once. The members shown stay
+//! until the new ones come, and only the latest search's answer shows: an older one's, however
+//! late, is dropped.
 
 use std::ops::Range;
 use std::rc::Rc;
@@ -14,19 +19,21 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, AppContext as _, Bounds, Context, Entity, EventEmitter, FocusHandle,
-    InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Render, SharedString,
-    Styled as _, Subscription, Task, UniformListScrollHandle, Window, div, size, uniform_list,
+    InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Render, ScrollStrategy,
+    SharedString, Styled as _, Subscription, Task, UniformListScrollHandle, Window, div, size,
+    uniform_list,
 };
 use kizuna_client_core::backend::{PersonId, WorkspaceId};
 use kizuna_client_engine::{DirectoryIntent, IdentityIntent};
 use kizuna_client_view::Window as RowWindow;
+use kizuna_client_view::kept::Kept;
 use kizuna_client_view::people::{
     ListState, MemberListArgs, MemberListModel, MemberPages, MemberRow, words as w,
 };
 use kizuna_session::{Feed, Intent, Outcome, Session, SessionEvent, rendered};
 use kizuna_ui_kit::button::icon_button;
 use kizuna_ui_kit::focus::{ROVING, name_with};
-use kizuna_ui_kit::form::TextField;
+use kizuna_ui_kit::form::{Debounce, TextField};
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::overlay::TriggerBounds;
 use kizuna_ui_kit::prelude::*;
@@ -60,7 +67,10 @@ pub enum MembersEvent {
 pub struct MembersPanel {
     session: Entity<Session>,
     host: Entity<PeopleHost>,
-    pages: MemberPages,
+    /// The pages for what was last searched, and those shown before while they are on their way.
+    pages: Kept<MemberPages>,
+    /// The pause before a search goes.
+    pause: Debounce,
     pub(crate) feed: Feed<MemberListModel>,
     field: Entity<TextField>,
     pub(crate) list: FocusHandle,
@@ -73,8 +83,10 @@ pub struct MembersPanel {
     pub(crate) scroll: UniformListScrollHandle,
     /// Whom the list last watched.
     watched: Vec<PersonId>,
-    /// The rows the list last drew.
+    /// The rows in view, as the list last drew them.
     drawn: Option<Range<usize>>,
+    /// The rows this frame asked for last; `None` once [`MembersPanel::viewed`] has them.
+    drawing: Option<Range<usize>>,
     /// The minute moving on: statuses run out, do not disturb ends, people move.
     _minutes: Task<()>,
     _subscriptions: [Subscription; 2],
@@ -106,23 +118,30 @@ impl MembersPanel {
         let editor = field.read(cx).editor().clone();
         let typed = cx.subscribe(
             &editor,
-            |panel: &mut Self, _, event: &TextEditorEvent, cx| {
-                if matches!(event, TextEditorEvent::Changed) {
-                    panel.find(cx);
-                }
+            |panel: &mut Self, _, event: &TextEditorEvent, cx| match event {
+                TextEditorEvent::Changed => panel.pause.restart(cx, Self::find),
+                TextEditorEvent::Submit => panel.find(cx),
             },
         );
         let replies = cx.subscribe(&session, |panel: &mut Self, _, event, cx| {
+            let fresh = !panel.pages.now.loaded();
             if let SessionEvent::Reply(id, result) = event
-                && panel.pages.replied(*id, result)
+                && panel.pages.now.replied(*id, result)
             {
+                panel.pages.answered();
                 panel.field.update(cx, |f, cx| f.search_answered(cx));
+                if fresh {
+                    // Another search's members: from the top, the keyboard on nobody yet.
+                    panel.current = None;
+                    panel.drawn = None;
+                    panel.scroll.scroll_to_item(0, ScrollStrategy::Top);
+                }
                 panel.changed(cx);
-                // The rows in view now: watched, and the window moved if it must.
+                // The rows in view now: watched, the window moved if it must, and the next page
+                // asked for if they are near the end.
                 if let Some(range) = panel.drawn.clone() {
                     panel.viewed(range, cx);
                 }
-                panel.more(cx);
             }
         });
         // Named for tests ("list:Members"), like the kit's lists.
@@ -132,7 +151,8 @@ impl MembersPanel {
             feed: Feed::new(&session, args, feed, cx),
             session,
             host,
-            pages,
+            pages: Kept::new(pages),
+            pause: Debounce::default(),
             field,
             list,
             close,
@@ -142,6 +162,7 @@ impl MembersPanel {
             scroll: UniformListScrollHandle::new(),
             watched: Vec::new(),
             drawn: None,
+            drawing: None,
             _minutes: minutes(cx),
             _subscriptions: [typed, replies],
         };
@@ -158,7 +179,7 @@ impl MembersPanel {
     /// The workspace listed.
     #[must_use]
     pub fn workspace(&self) -> WorkspaceId {
-        self.pages.workspace
+        self.pages.now.workspace
     }
 
     /// Where Tab lands first: Close.
@@ -185,16 +206,16 @@ impl MembersPanel {
 
     /// The next page, unless one is on its way or all came.
     fn more(&mut self, cx: &mut Context<Self>) {
-        let Some(query) = self.pages.next() else {
+        let Some(query) = self.pages.now.next() else {
             return;
         };
         match self.intent(
             Intent::Directory(DirectoryIntent::FetchMembers { query }),
             cx,
         ) {
-            Outcome::Sent(id) => self.pages.asked(id),
+            Outcome::Sent(id) => self.pages.now.asked(id),
             // Refused before it went (a query too long): said as a failed page.
-            _ => self.pages.refused(),
+            _ => self.pages.now.refused(),
         }
         self.changed(cx);
     }
@@ -202,21 +223,21 @@ impl MembersPanel {
     /// The pages changed: the model is rebuilt from them.
     fn changed(&mut self, cx: &mut Context<Self>) {
         let mut args = self.feed.memo().args().clone();
-        args.pages = Arc::new(self.pages.clone());
+        args.pages = Arc::new(self.pages.shown().clone());
         self.feed.set_args(args, feed, cx);
     }
 
-    /// The field changed: the list starts again for what was typed.
+    /// The typing paused, or Enter: the list starts again for what is typed, unless that is
+    /// what it asked for last.
     fn find(&mut self, cx: &mut Context<Self>) {
+        self.pause.cancel();
         let typed = self.field.read(cx).editor().read(cx).editor().plain_text();
-        if typed.trim() == self.pages.query {
+        if typed.trim() == self.pages.now.query {
             return;
         }
-        self.pages = MemberPages::new(self.pages.workspace, &typed);
-        self.current = None;
-        self.drawn = None;
+        self.pages.start(MemberPages::new(self.workspace(), &typed));
         self.more(cx);
-        if self.pages.asking().is_some() {
+        if self.pages.now.asking().is_some() {
             // After delay-pending the field sways and "Searching…" is said.
             let session = self.session.downgrade();
             self.field.update(cx, |f, cx| {
@@ -232,31 +253,44 @@ impl MembersPanel {
         }
     }
 
-    /// The list drew `range`: once the frame is done, [`MembersPanel::viewed`] (it can't while
-    /// the list draws from the model).
+    /// The list asked for `range`: once the frame is done, [`MembersPanel::viewed`] (it can't
+    /// while the list draws from the model), if they aren't the rows it knows. Each frame the
+    /// list asks for its first row to measure it before the ones in view, so only the last
+    /// asked for count: following both would move the model's window to and fro for good.
     fn drew(&mut self, range: Range<usize>, cx: &mut Context<Self>) {
-        if self.drawn.as_ref() == Some(&range) {
+        if self.drawing.replace(range).is_some() {
             return;
         }
-        self.drawn = Some(range.clone());
         let me = cx.weak_entity();
         cx.defer(move |cx| {
-            let _ = me.update(cx, |panel, cx| panel.viewed(range, cx));
+            let _ = me.update(cx, |panel, cx| {
+                if let Some(range) = panel.drawing.take()
+                    && panel.drawn.as_ref() != Some(&range)
+                {
+                    panel.drawn = Some(range.clone());
+                    panel.viewed(range, cx);
+                }
+            });
         });
+    }
+
+    /// The model's window follows to `range`, if it isn't in it.
+    pub(crate) fn build_around(&mut self, range: &Range<usize>, cx: &mut Context<Self>) {
+        let rows = &self.feed.model().rows;
+        if range.start >= rows.start && range.end <= rows.start + rows.as_slice().len() {
+            return;
+        }
+        let mut args = self.feed.memo().args().clone();
+        let start = range.start.saturating_sub(RowWindow::MAX_ROWS / 4);
+        args.window = RowWindow::new(start, RowWindow::MAX_ROWS);
+        self.feed.set_args(args, feed, cx);
     }
 
     /// The rows in view moved: the model's window follows, the members in it are watched and
     /// their statuses asked for, and the next page comes as the end nears.
     fn viewed(&mut self, range: Range<usize>, cx: &mut Context<Self>) {
-        let model = self.feed.model();
-        let (start, total) = (model.rows.start, model.rows.total);
-        let inside = range.start >= start && range.end <= start + model.rows.as_slice().len();
-        if !inside {
-            let mut args = self.feed.memo().args().clone();
-            let start = range.start.saturating_sub(RowWindow::MAX_ROWS / 4);
-            args.window = RowWindow::new(start, RowWindow::MAX_ROWS);
-            self.feed.set_args(args, feed, cx);
-        }
+        self.build_around(&range, cx);
+        let total = self.feed.model().rows.total;
         let people: Vec<PersonId> = self.feed.model().people.clone();
         if people != self.watched {
             self.watched.clone_from(&people);
@@ -275,7 +309,8 @@ impl MembersPanel {
                 cx,
             );
         }
-        if range.end + LOAD_AHEAD >= total {
+        // One that failed is asked for again by Try again only.
+        if range.end + LOAD_AHEAD >= total && !self.pages.now.failed() {
             self.more(cx);
         }
     }
@@ -291,7 +326,7 @@ impl MembersPanel {
         let Some(MemberRow::Member(m)) = self.feed.model().rows.get(index) else {
             return;
         };
-        let (person, workspace) = (m.person, self.pages.workspace);
+        let (person, workspace) = (m.person, self.workspace());
         self.current = Some(person);
         self.host.update(cx, |host, cx| {
             host.open_profile(person, Some(workspace), at, window, cx);

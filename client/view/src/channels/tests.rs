@@ -181,12 +181,9 @@ fn the_create_checks_say_each_rule_and_the_name_taken() {
         [
             (ChannelKind::Text, None),
             (ChannelKind::Forum, None),
-            (
-                ChannelKind::Announcement,
-                Some("Only text and forum channels can be created for now.")
-            ),
+            (ChannelKind::Announcement, None),
         ],
-        "text and forum are offered; announcement is coming soon"
+        "every kind is offered (G152)"
     );
     let [channels, categories] = create::may_create(l);
     assert_eq!(channels, (true, None));

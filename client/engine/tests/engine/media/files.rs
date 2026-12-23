@@ -111,3 +111,38 @@ fn a_channels_files_come_a_page_at_a_time_and_again_on_reconnecting() {
         "{again:?}"
     );
 }
+
+/// Files not shown any more aren't fetched again on reconnecting, however
+/// many channels were looked at.
+#[test]
+fn a_reconnect_asks_only_for_the_files_still_shown() {
+    let (mut e, script) = signed_in();
+    let show = |channel: &str| {
+        media(MediaIntent::FetchChannelFiles {
+            channel: ch(channel),
+            kind: FileKind::Any,
+        })
+    };
+    let forget = |channel: &str| {
+        media(MediaIntent::ForgetChannelFiles {
+            channel: ch(channel),
+        })
+    };
+    e.handle(show("general"), at(1));
+    assert_eq!(e.handle(forget("general"), at(1)), Outcome::Done);
+    assert_eq!(e.handle(forget("general"), at(1)), Outcome::Unchanged);
+    e.handle(show("random"), at(1));
+    sent(&script);
+    script.say(Event::Welcome(welcome(true)));
+    e.poll(at(2));
+    let again: Vec<_> = sent(&script)
+        .into_iter()
+        .filter(|c| matches!(c, Command::Media(MediaCommand::FetchChannelFiles(_))))
+        .collect();
+    assert_eq!(
+        again,
+        [Command::Media(MediaCommand::FetchChannelFiles(
+            ChannelFilesQuery::first(ch("random"), FileKind::Any)
+        ))]
+    );
+}

@@ -17,8 +17,7 @@
 //! attaching there is refused in the server's words for it.
 
 use kizuna_client_core::backend::media::{
-    ChannelFilesQuery, FileKind, MediaFile, PictureFor, PictureSpec, PreviewDraft, TransferFailure,
-    limits,
+    FileKind, MediaFile, PictureFor, PictureSpec, PreviewDraft, TransferFailure, limits,
 };
 use kizuna_client_core::backend::{
     AttachmentId, BackendError, ChannelId, CommandId, Moment, ProfilePatch, Refusal, Reply,
@@ -118,6 +117,9 @@ pub enum MediaIntent {
     FetchChannelFiles { channel: ChannelId, kind: FileKind },
     /// `channel`'s next page of files; unchanged if there is no more.
     FetchMoreChannelFiles { channel: ChannelId },
+    /// `channel`'s files aren't shown any more: they're forgotten, and not
+    /// fetched again on reconnecting.
+    ForgetChannelFiles { channel: ChannelId },
 }
 
 /// A preview made on the device (11.2): where its bytes are, and what it
@@ -133,7 +135,7 @@ pub struct MadePreview {
 pub(crate) struct Media {
     uploads: Uploads,
     pub(crate) downloads: Downloads,
-    files: ChannelFiles,
+    pub(crate) files: ChannelFiles,
     /// The files downloaded to this device (`file_saves`).
     pub(crate) saves: FileSaves,
 }
@@ -250,16 +252,9 @@ impl Engine {
             I::SaveFinished { file, result } => self.save_finished(file, result, now),
             I::ForgetSave { file } => self.forget_save(file),
             I::PreviewStands(file, step) => self.preview_stands(file, step),
-            I::FetchChannelFiles { channel, kind } => {
-                let query = ChannelFilesQuery::first(channel, kind);
-                Outcome::Sent(self.fetch_channel_files(&query, now))
-            }
-            I::FetchMoreChannelFiles { channel } => match self.media.files.next_page(channel) {
-                Some(query) if !self.media.files.fetching(channel) => {
-                    Outcome::Sent(self.fetch_channel_files(&query, now))
-                }
-                _ => Outcome::Unchanged,
-            },
+            I::FetchChannelFiles { channel, kind } => self.show_channel_files(channel, kind, now),
+            I::FetchMoreChannelFiles { channel } => self.more_channel_files(channel, now),
+            I::ForgetChannelFiles { channel } => self.forget_channel_files(channel),
         }
     }
 
@@ -317,15 +312,6 @@ impl Engine {
             self.media.downloads.asked(id, batch, now);
         }
         Outcome::Done
-    }
-
-    /// Sends `media.fetch_channel_files` for `query`; its id.
-    fn fetch_channel_files(&mut self, query: &ChannelFilesQuery, now: Moment) -> CommandId {
-        let id = self.send(requests::channel_files(query.clone()), now);
-        if self.media.files.asked(id, query) {
-            self.topics.mark(Topic::ChannelFiles(query.channel));
-        }
-        id
     }
 
     /// The uploads list changed if `changed`; then does `steps`.
@@ -424,15 +410,6 @@ impl Engine {
         }
         if let Some(channel) = self.media.files.replied(id, result) {
             self.topics.mark(Topic::ChannelFiles(channel));
-        }
-    }
-
-    /// A signed-in connection opened: the channels' files asked for start
-    /// from their first pages again (nothing pushes a file sent while
-    /// away).
-    pub(crate) fn media_welcomed(&mut self, now: Moment) {
-        for query in self.media.files.first_pages() {
-            self.fetch_channel_files(&query, now);
         }
     }
 

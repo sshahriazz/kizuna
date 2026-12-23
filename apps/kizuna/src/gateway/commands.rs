@@ -892,21 +892,36 @@ async fn create_channel(command: &Command, commands: &Commands) -> reply::Result
             // A private channel's audience is its people: in it.
             let mut theirs = made.value.clone();
             theirs.joined = made.value.is_private && made.value.joined;
-            let payload: Arc<[u8]> = conversation::ChannelCreated {
-                channel: Some(theirs),
+            // In an announcement channel only some of them may post.
+            let posting = commands
+                .workspaces
+                .posts_in(caller.principal, &made.value, &made.audience)
+                .await;
+            let (posting, reading): (Vec<_>, Vec<_>) = made
+                .audience
+                .iter()
+                .copied()
+                .partition(|p| posting.contains(p));
+            for (people, can_post) in [(posting, true), (reading, false)] {
+                if people.is_empty() {
+                    continue;
+                }
+                theirs.can_post = can_post;
+                let payload: Arc<[u8]> = conversation::ChannelCreated {
+                    channel: Some(theirs.clone()),
+                }
+                .encode_to_vec()
+                .into();
+                commands.sessions.push_to_each(
+                    &people,
+                    caller.session,
+                    &super::registry::Push {
+                        kind: conversation::CHANNEL_CREATED,
+                        payload,
+                        at: None,
+                    },
+                );
             }
-            .encode_to_vec()
-            .into();
-
-            commands.sessions.push_to_each(
-                &made.audience,
-                caller.session,
-                &super::registry::Push {
-                    kind: conversation::CHANNEL_CREATED,
-                    payload,
-                    at: None,
-                },
-            );
             if made.value.joined && !made.value.is_private && !made.replayed {
                 commands.sessions.push_to(
                     caller.principal,

@@ -177,6 +177,38 @@ pub fn views(files: &[MediaFile], stores: Stores<'_>) -> Vec<AttachmentView> {
     files.iter().map(|f| view(f, stores)).collect()
 }
 
+/// `file` as a card in a list of files (the Files panel): as its message shows it, but its
+/// picture is only ever the small preview its sender's app made (a few hundred KB at most), or
+/// a small original sent from this device. One without either is a plain card: a list never
+/// reads the originals of the files scrolled past.
+#[must_use]
+pub fn listed(file: &MediaFile, stores: Stores<'_>) -> AttachmentView {
+    let mut shown = view(file, stores);
+    let sent_small = file.size_bytes <= WHOLE_MAX;
+    shown.picture = shown.picture.and_then(|picture| {
+        let from = match (&file.preview, &picture.from) {
+            (Some(p), _) => PictureFrom::Server {
+                file: p.id,
+                max: limits::PREVIEW_SIZE_MAX,
+            },
+            (None, PictureFrom::Local(_)) if sent_small => picture.from.clone(),
+            (None, _) => return None,
+        };
+        Some(AttachmentPicture {
+            ready: match &from {
+                PictureFrom::Local(_) => true,
+                PictureFrom::Server { file, .. } => stores.downloads.known(*file),
+            },
+            from,
+            animated: false,
+            // Moved or deleted since: the plain card, not its original from the server.
+            fallback: None,
+            ..picture
+        })
+    });
+    shown
+}
+
 /// What of `files` their row shows, hashed into its signature: each
 /// file (as sent: id, name, kind, size, preview), whether it was sent from
 /// here, whether its picture's link is known, and how its download

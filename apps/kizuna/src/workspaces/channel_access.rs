@@ -213,13 +213,25 @@ impl Workspaces {
             .on_list(w.id, &asked.principal_id, &asked.role_id)
             .await?;
         self.below(principal, &w, who).await?;
-        let level = level(asked.level);
+        let (mut level, mut until) = (level(asked.level), until);
         let label = self.who_label(who).await;
         let mut tx = self.pool.begin().await.map_err(unavailable)?;
-        let (changes, before) =
+        // Only adding (G66): someone on it keeps what they have.
+        let keeps = if asked.only_add {
+            Store::level_of_in(&mut tx, c.id, who)
+                .await
+                .map_err(unavailable)?
+        } else {
+            None
+        };
+        let (changes, before) = if let Some((theirs, end)) = keeps {
+            (level, until) = (theirs, end);
+            (Vec::new(), Some(theirs))
+        } else {
             Store::set_level_for_in(&mut tx, w.id, c.id, who, level, until, principal)
                 .await
-                .map_err(unavailable)?;
+                .map_err(unavailable)?
+        };
         let entry = (!changes.is_empty()).then(|| {
             Logged::new(w.id, principal, audit::CHANNEL_ACCESS_SET)
                 .on(audit_log::CHANNEL, c.id, c.name.clone())

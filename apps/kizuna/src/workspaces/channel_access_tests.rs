@@ -259,3 +259,51 @@ async fn a_community_starts_with_a_private_moderators_channel() {
     );
     world.finish().await;
 }
+
+/// "Add people" only adds (G66): someone on the list already keeps their
+/// level and end, so sending it twice, or from a list gone stale, never
+/// makes a manager a member; and what was said before is there for the
+/// person added.
+#[tokio::test]
+async fn adding_someone_on_the_list_keeps_their_level() {
+    let Some(world) = World::new().await else {
+        return;
+    };
+    let access = world.access().await;
+    let w = service(&world, &access);
+    let [ada, bo, cy] = [(); 3].map(|()| Uuid::now_v7());
+    let made = w.create(ada, "Studio", Kind::Team).await.unwrap();
+    join(&w, &access, &made, &[bo, cy]).await;
+    let secret = w
+        .create_channel(
+            bo,
+            &conv::CreateChannel {
+                workspace_id: made.id.clone(),
+                name: "secret".into(),
+                private: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap()
+        .value;
+    relay_all(&access).await;
+    let add = |who| contract::SetChannelAccess {
+        only_add: true,
+        ..set(&secret.id, who, AccessLevel::Post)
+    };
+    let first = w.set_channel_access(ada, &add(cy)).await.unwrap();
+    assert!(first.changed && first.appeared.is_some());
+    assert_eq!(first.change.member_count, 2);
+    // Again, and Bo (who manages it): nothing changes, nobody is told.
+    for (who, level) in [(cy, AccessLevel::Post), (bo, AccessLevel::Manage)] {
+        let again = w.set_channel_access(ada, &add(who)).await.unwrap();
+        assert!(!again.changed && again.appeared.is_none());
+        assert_eq!(again.change.level, i32::from(level));
+        assert_eq!(again.change.member_count, 2);
+    }
+    // Without it, it sets the level (the access editor).
+    let lower = set(&secret.id, bo, AccessLevel::Post);
+    assert!(w.set_channel_access(ada, &lower).await.unwrap().changed);
+    world.finish().await;
+}

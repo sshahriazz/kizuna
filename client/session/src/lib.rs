@@ -41,9 +41,10 @@
 //! starts and after each sign-in and handed to the engine, which opens on
 //! the snapshots it holds and keeps the outbox and the snapshots in it.
 //!
-//! **Render counts** ([`RenderCounts`], [`rendered`], plan step C2.4): v2's
-//! screen tests prove with them that a change redraws only what shows it.
+//! **Render counts** ([`RenderCounts`], [`rendered`]): how screen tests prove
+//! a change redraws only the views that show it.
 
+pub mod attachments;
 mod effects;
 mod exports;
 mod faces;
@@ -53,6 +54,7 @@ mod folders;
 mod live;
 mod local;
 mod os;
+mod people_picker;
 mod pictures;
 mod reads;
 mod render_count;
@@ -110,6 +112,7 @@ pub use live::{init_as_server, init_as_server_at, init_as_server_keeping};
 #[cfg(any(test, feature = "test-support"))]
 pub use local::memory::MemoryStores;
 pub use local::{LocalStores, OpenError, app_stores};
+pub use people_picker::{PEOPLE_PICKER_VIEW, PeoplePicker, PeoplePickerEvent};
 pub use pictures::{FileReader, LINK_ASK_AGAIN, LINK_WAIT, ReadFailure};
 pub use render_count::{RenderCounts, rendered};
 pub use screen_state::{ScreenState, screen_state};
@@ -219,11 +222,9 @@ pub enum SessionEvent {
     Uploads,
     /// Download links arrived or were refused: [`Session::downloads`].
     Downloads,
-    /// A file downloaded to this device went further, was saved, failed
-    /// or was forgotten: [`Session::file_saves`].
+    /// A file downloaded to this device moved on: [`Session::file_saves`].
     FileSaves,
-    /// `channel`'s files changed (a page arrived or failed, or the list
-    /// was forgotten): [`Session::channel_files`].
+    /// `channel`'s files changed: [`Session::channel_files`].
     ChannelFiles { channel: ChannelId },
     /// `workspace`'s access changed (roles, what the person may do,
     /// moderation, screening, a channel's list; loaded, failed or

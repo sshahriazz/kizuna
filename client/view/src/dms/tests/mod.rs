@@ -13,6 +13,7 @@ use kizuna_client_engine::retry::HOLD_MAX;
 use kizuna_client_engine::{ConversationIntent, Engine, Intent, Outcome, Topic};
 
 use super::*;
+use crate::people::picker;
 use crate::tests::{Script, engine, id, now, open};
 use crate::{Memo, Refresh, ViewModel, Window};
 

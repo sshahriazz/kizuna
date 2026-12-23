@@ -108,7 +108,7 @@ Voice channels are in §23, Calls.
 | Private channels show a lock and reach only their people | ✓ Sidebar › channels with unread/muted/private states | Built 5.2 | ✅ | – |
 | Create a channel (text, private, forum) | ✓ Create channel / category modal | Built 5.1, 5.2, 9.5 | ✅ | – |
 | Create a category | ✓ Create channel / category modal | Built 5.1 | ✅ | – |
-| Add people to a private channel (one shared people picker) | ✓ v1 `features/admin/src/channel_access.rs` ("Add people or roles") | Built 5.2 | ❌ | G66, b8, D8 |
+| Add people to a private channel (one shared people picker) | ✓ v1 `features/admin/src/channel_access.rs` ("Add people or roles") | Built 5.2; `only_add` 2026-12-23 | ✅ | G66, b8a, D8 |
 | Browse channels and join or leave them (Team) | – (slice 5.2) | Built 5.2 | ✅ | – |
 | Hide a channel (Community) | – (slice 5.2) | Built 5.2 | ✅ | – |
 | Rename, change the topic, archive a channel | ✓ v1 `features/overlays/src/confirm.rs` ("Archive channel") | Built 5.3 | ✅ | – |
@@ -118,7 +118,7 @@ Voice channels are in §23, Calls.
 | Channel header: three faces and the member count | ✓ Channel header › members count | Built 5.4 | 🟡 | Icon only: G54, b4 |
 | Channel header: pins and details buttons | ✓ Channel header › pins; Channel header › details | Built 5.4, 7.5 | ✅ | – |
 | Channel details panel: about, created by, members | ✓ Right panel › channel details | Built 5.4 | 🟡 | No link to Channel access: G122 |
-| Announcement channels (only some roles post) | ✓ v1 `features/overlays/src/create_channel.rs` (kind "Announcement") | Planned 10.4 ("Left" in ROADMAP; `CREATABLE_KINDS` has text and forum only) | 🔜 | G152 |
+| Announcement channels (only some roles post) | ✓ v1 `features/overlays/src/create_channel.rs` (kind "Announcement") | Built 10.4 (`CREATABLE_KINDS`; 2026-12-23) | ✅ | G152, b8a |
 | Forum: a grid of posts | ✓ Forum channel grid; Forum channel grid › posts | Built 9.5 | ✅ | – |
 | Forum: filter by tags | ✓ Forum channel grid › tags | Built 9.5 | ✅ | – |
 | Forum: sort (latest activity, newest, most replies, most votes) | ✓ Forum channel grid › sort | Built 9.5 | ✅ | – |
@@ -242,7 +242,7 @@ Voice channels are in §23, Calls.
 | Start a DM or group DM (⌘N) | ✓ New DM / group DM picker | Built 9.1, 9.2 | ✅ | – |
 | Group DMs: rename, add people, leave | ✓ v1 `features/conversations/src/new_dm.rs` | Built 9.2 | ✅ | – |
 | An empty DM shows a DM's empty state | ✓ v1 `features/messaging/src/lib.rs` | n/a | ❌ | G47, b2 |
-| DM details in the right panel | ✓ v1 `apps/kizuna-desktop/src/shell/people.rs` | Built 9.1, 3.4 | ❌ | G151, b8 |
+| DM details in the right panel | ✓ v1 `apps/kizuna-desktop/src/shell/people.rs` | Built 9.1, 3.4 | ✅ | G151, b8a |
 | Open a thread in the right panel from its summary | ✓ Right panel › thread; Thread panel | Built 9.3 | ✅ | – |
 | Start a thread from a message (Reply in thread, T) | ✓ v1 `features/messaging/src/lib.rs` `open_thread()` | Built 9.3 | ❌ | G06, b1 (owner report) |
 | The thread's root is always shown, scrolls with the replies, right reply count | ✓ v1 `features/messaging/src/threads.rs` | Built 9.3 | 🟡 | G13, G14, G15, b2 (owner report) |
@@ -383,7 +383,7 @@ Uploads, previews and attachments in messages are in §5e.
 
 | Feature | In v1 mock? | Server | Desktop v2 | What finishes it |
 |---|---|---|---|---|
-| A channel's Files panel, filtered by kind | ✓ Right panel › files | Built 11.4 | ❌ | "Coming soon" though ready: G46, b8 |
+| A channel's Files panel, filtered by kind | ✓ Right panel › files | Built 11.4 | ✅ | G46, b8a |
 | Uploads checked on the server (type from the bytes, programs refused, size) | – (slice 11.1) | Built 11.1 | ✅ | Nothing to show |
 | Files sealed at rest, served only to people who may see them | – (slice 11.1) | Built 11.1 | ✅ | Nothing to show |
 
@@ -563,7 +563,7 @@ In order. Each step names the plan rows that own it, so every task lines up with
 
 1. **Finish the gap batches, P0s first.** [The gap audit's fix plan](design/v2-gap-audit.md#fix-plan): batches 1, 3, 4, 5 and 10 together; 2 after 1; 6 after 5a; 7, 8 and 9 after the P0 batches. Plus the work the owner's decisions added: the swatch picker (D6), the shared people picker, A–Z sort and drag reorder (D8), deep links (D10), retrying set-state commands (D11), "Can't connect" (D13), notification sounds (D9), focus rings and underlined links (D7). Then the P2 rows the batches don't name, and the X items. Owner checks: G81 and `just shots-accept` (D12), the VoiceOver pass (A.3).
 2. **V5 offline: close it out.** O1–O6 are landed (CLIENT-WORKLIST.md; CLIENT-WORK.md's C5.1–C5.6 still show ⬜ and should be marked). Left: G84, G85, G113, G164, X01, X05, X07–X10.
-3. **Messaging-extras server slices (D4, D5), then their screens.** Video and audio (G103), link-card image and remove (G101), mute, block and report (G159), the member list per channel (G160), "Mentions me" (G57), scheduled "send now" (G150), the one-thread lookup (G86), Copy link, Mark unread and Forward (G116). Announcement channels (G152, ROADMAP 10.4 "Left") belong here too. None has a slice number yet; each needs one in SERVER-WORK.md.
+3. **Messaging-extras server slices (D4, D5), then their screens.** Video and audio (G103), link-card image and remove (G101), mute, block and report (G159), the member list per channel (G160), "Mentions me" (G57), scheduled "send now" (G150), the one-thread lookup (G86), Copy link, Mark unread and Forward (G116). Announcement channels (G152) were built with batch 8a. None has a slice number yet; each needs one in SERVER-WORK.md.
 4. **Production identity, phase 16:** 16.1–16.3 and the pen test. With 2.11's off-site copy, this lets real data in.
 5. **Compliance, phase 14:** 14.3–14.7 on the server, then **new client steps** for Retention, Legal holds, eDiscovery, Consents and the security dashboard (CLIENT-WORK has none; `inventory-v2.toml` lists them with no phase).
 6. **Scale and ops, phase 15:** 2.8, 15.1–15.5, and the open ops follow-ups (mail relay, OpenSearch user, search languages).

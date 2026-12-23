@@ -164,11 +164,15 @@ fn create_channel(w: &mut dyn World) -> Result<(), Failure> {
         (true, 1),
         "private: its maker's alone"
     );
-    w.me().refused(
-        channel(team.id, "news", ChannelKind::Announcement, false, ""),
-        ErrorCode::Invalid,
-        conversation::KIND_NOT_YET,
-    )?;
+    let news = want!(
+        w.me().conversation(channel(team.id, "news", ChannelKind::Announcement, false, ""))?,
+        ConversationReply::ChannelCreated(c) => c
+    );
+    same!(
+        (news.kind, news.can_post),
+        (ChannelKind::Announcement, true),
+        "an announcement channel: its maker posts"
+    );
     let ideas = want!(
         w.me().conversation(channel(team.id, "ideas", ChannelKind::Forum, false, ""))?,
         ConversationReply::ChannelCreated(c) => c

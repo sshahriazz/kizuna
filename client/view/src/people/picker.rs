@@ -1,24 +1,32 @@
-//! The new-DM picker's state (docs/04 §9.11 "new DM or group DM picker":
-//! a dialog, removable chips, a list box): who is chosen, what the field
-//! asks, the people found, and the keyboard's place among them. Plain
-//! Rust the dialog drives; it sends nothing itself.
+//! The people picker's state (docs/04 §9.11 "new DM or group DM picker";
+//! owner D8: one shared picker): who is chosen, what the field asks, the
+//! people found, and the keyboard's place among them, for a new message, a
+//! group DM's people, a private channel's, and a new private channel's
+//! first ones ([`PickerMode`]). Plain Rust the drawing drives; it sends
+//! nothing itself.
 //!
 //! - Typing asks the server for people ([`Picker::set_query`] says what
-//!   to search); only the latest query's answer shows.
+//!   to search, once the typing pauses); only the latest query's answer
+//!   shows, and the people found before stay until it comes.
 //! - ↑ ↓ move the keyboard's place in the list box; Enter chooses (or
 //!   drops) the person there ([`Picker::toggle_current`]); Backspace in the
 //!   empty field drops the last chosen ([`Picker::remove_last`]).
-//! - At most a group's people with you ([`GROUP_DM_PEOPLE_MAX`]), the
-//!   group's own counted when adding to one.
-//! - You, and those already in the group, are never offered.
+//! - At most as many as the mode takes ([`Picker::room`]).
+//! - You, and those already in it, are never offered.
+//! - Adding to a channel goes person by person: those it took are in it
+//!   ([`Picker::added`]), those it refused stay chosen, each with why
+//!   ([`Picker::refused`]).
 
-use kizuna_client_core::backend::conversation::limits::{GROUP_DM_PEOPLE_MAX, TOO_MANY_PEOPLE};
+use kizuna_client_core::backend::conversation::limits::{
+    BAD_PRIVATE_MEMBERS, GROUP_DM_PEOPLE_MAX, PRIVATE_MEMBERS_MAX, TOO_MANY_PEOPLE,
+};
 use kizuna_client_core::backend::people::people_query;
-use kizuna_client_core::backend::{ChannelId, PersonId};
+use kizuna_client_core::backend::{ChannelId, PersonId, WorkspaceId};
 
-use super::NEW_MESSAGE;
-
-/// Adding to a group's title and its button. Not in docs/04 yet.
+/// The new message picker's title.
+const NEW_MESSAGE: &str = crate::dms::NEW_MESSAGE;
+/// Adding to a group's or a channel's title and its button. Not in docs/04
+/// yet.
 pub const ADD_PEOPLE: &str = "Add people";
 /// The new message picker's button. Not in docs/04 yet.
 pub const GO: &str = "Go";
@@ -28,12 +36,18 @@ pub const ADD: &str = "Add";
 pub const TO: &str = "To";
 /// The field's placeholder. Not in docs/04 yet.
 pub const FIND_PEOPLE: &str = "Find people by name";
-/// The list box's label. Not in docs/04 yet.
+/// The list box's label, and the field's for a channel's people. Not in
+/// docs/04 yet.
 pub const PEOPLE: &str = "People";
 /// A search waited on the server (docs/04 §9.11 "Search field").
 pub const SEARCHING: &str = "Searching…";
 /// A search found nobody. Not in docs/04 yet.
 pub const NOBODY_FOUND: &str = "No one found";
+/// The most people one "Add people" adds to a channel (they go one at a
+/// time, and the server takes a burst of 20).
+pub const ADD_AT_ONCE_MAX: usize = 20;
+/// More than that chosen.
+pub const TOO_MANY_AT_ONCE: &str = "Add up to 20 people at a time.";
 
 /// What the picker makes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,6 +59,15 @@ pub enum PickerMode {
         channel: ChannelId,
         already: Vec<PersonId>,
     },
+    /// More people in private channel `channel` of `workspace`, among its
+    /// members; `already` are in it.
+    ToChannel {
+        workspace: WorkspaceId,
+        channel: ChannelId,
+        already: Vec<PersonId>,
+    },
+    /// The first people of a private channel being made in `workspace`.
+    FirstIn { workspace: WorkspaceId },
 }
 
 /// A person offered or chosen, with their name.
@@ -71,6 +94,8 @@ pub struct Picker {
     /// What to say under the field (the server's words, or the query's
     /// rule), if anything.
     problem: Option<String>,
+    /// Those chosen that couldn't be added, with why.
+    refused: Vec<(PersonId, String)>,
 }
 
 impl Picker {
@@ -86,6 +111,7 @@ impl Picker {
             current: None,
             searching: false,
             problem: None,
+            refused: Vec::new(),
         }
     }
 
@@ -111,7 +137,9 @@ impl Picker {
     pub const fn title(&self) -> &'static str {
         match self.mode {
             PickerMode::New => NEW_MESSAGE,
-            PickerMode::AddTo { .. } => ADD_PEOPLE,
+            PickerMode::AddTo { .. }
+            | PickerMode::ToChannel { .. }
+            | PickerMode::FirstIn { .. } => ADD_PEOPLE,
         }
     }
 
@@ -120,7 +148,30 @@ impl Picker {
     pub const fn submit_label(&self) -> &'static str {
         match self.mode {
             PickerMode::New => GO,
-            PickerMode::AddTo { .. } => ADD,
+            PickerMode::AddTo { .. }
+            | PickerMode::ToChannel { .. }
+            | PickerMode::FirstIn { .. } => ADD,
+        }
+    }
+
+    /// The field's label.
+    #[must_use]
+    pub const fn label(&self) -> &'static str {
+        match self.mode {
+            PickerMode::New | PickerMode::AddTo { .. } => TO,
+            PickerMode::ToChannel { .. } | PickerMode::FirstIn { .. } => PEOPLE,
+        }
+    }
+
+    /// Whose members are searched; `None`: everyone you share a workspace
+    /// with.
+    #[must_use]
+    pub const fn workspace(&self) -> Option<WorkspaceId> {
+        match self.mode {
+            PickerMode::New | PickerMode::AddTo { .. } => None,
+            PickerMode::ToChannel { workspace, .. } | PickerMode::FirstIn { workspace } => {
+                Some(workspace)
+            }
         }
     }
 
@@ -150,15 +201,25 @@ impl Picker {
     /// How many more may be chosen.
     #[must_use]
     pub fn room(&self) -> usize {
-        let already = match &self.mode {
-            PickerMode::New => 0,
-            PickerMode::AddTo { already, .. } => already.len(),
+        let most = match &self.mode {
+            // You count too.
+            PickerMode::New => GROUP_DM_PEOPLE_MAX.saturating_sub(1),
+            PickerMode::AddTo { already, .. } => GROUP_DM_PEOPLE_MAX
+                .saturating_sub(1)
+                .saturating_sub(already.len()),
+            PickerMode::ToChannel { .. } => ADD_AT_ONCE_MAX,
+            PickerMode::FirstIn { .. } => PRIVATE_MEMBERS_MAX,
         };
-        // You count too.
-        GROUP_DM_PEOPLE_MAX
-            .saturating_sub(1)
-            .saturating_sub(already)
-            .saturating_sub(self.chosen.len())
+        most.saturating_sub(self.chosen.len())
+    }
+
+    /// Why no more may be chosen.
+    const fn full(&self) -> &'static str {
+        match self.mode {
+            PickerMode::New | PickerMode::AddTo { .. } => TOO_MANY_PEOPLE,
+            PickerMode::ToChannel { .. } => TOO_MANY_AT_ONCE,
+            PickerMode::FirstIn { .. } => BAD_PRIVATE_MEMBERS,
+        }
     }
 
     /// The people found, in the server's order.
@@ -193,24 +254,27 @@ impl Picker {
             return Some(problem.clone());
         }
         if self.searching {
-            return Some(SEARCHING.to_owned());
+            // The people found before stay meanwhile: they say enough.
+            return self.found.is_empty().then(|| SEARCHING.to_owned());
         }
         (!self.query.is_empty() && self.found.is_empty()).then(|| NOBODY_FOUND.to_owned())
     }
 
     /// The field now says `text`: the query to search for, if it is one
     /// (else the results go, and the rule shows once something is typed).
+    /// The people found before stay until its answer comes, with the
+    /// keyboard's place off them: Enter never chooses from another search.
     pub fn set_query(&mut self, text: &str) -> Option<String> {
         let trimmed = text.trim();
         if trimmed == self.query {
             return None;
         }
         self.query = trimmed.to_owned();
-        self.found.clear();
         self.current = None;
         self.searching = false;
         self.problem = None;
         if trimmed.is_empty() {
+            self.found.clear();
             return None;
         }
         match people_query(trimmed) {
@@ -219,6 +283,7 @@ impl Picker {
                 Some(query.to_owned())
             }
             Err(rule) => {
+                self.found.clear();
                 self.problem = Some(rule.to_owned());
                 None
             }
@@ -243,6 +308,7 @@ impl Picker {
             return false;
         }
         self.searching = false;
+        self.found.clear();
         self.problem = Some(why.to_owned());
         true
     }
@@ -271,7 +337,7 @@ impl Picker {
     /// chosen.
     ///
     /// # Errors
-    /// No room for another ([`TOO_MANY_PEOPLE`]).
+    /// No room for another (the mode's words).
     pub fn toggle_current(&mut self) -> Result<bool, &'static str> {
         match self.current {
             Some(index) => self.toggle(index),
@@ -283,7 +349,7 @@ impl Picker {
     /// if anything changed.
     ///
     /// # Errors
-    /// No room for another ([`TOO_MANY_PEOPLE`]).
+    /// No room for another (the mode's words).
     pub fn toggle(&mut self, index: usize) -> Result<bool, &'static str> {
         let Some(person) = self.found.get(index).cloned() else {
             return Ok(false);
@@ -293,7 +359,7 @@ impl Picker {
             return Ok(true);
         }
         if self.room() == 0 {
-            return Err(TOO_MANY_PEOPLE);
+            return Err(self.full());
         }
         self.chosen.push(person);
         self.problem = None;
@@ -304,13 +370,54 @@ impl Picker {
     pub fn remove(&mut self, person: PersonId) -> bool {
         let before = self.chosen.len();
         self.chosen.retain(|p| p.id != person);
+        self.refused.retain(|(p, _)| *p != person);
         self.chosen.len() != before
     }
 
     /// Backspace in the empty field: drops the last chosen; true if one
     /// was.
     pub fn remove_last(&mut self) -> bool {
-        self.chosen.pop().is_some()
+        match self.chosen.last().map(|p| p.id) {
+            Some(last) => self.remove(last),
+            None => false,
+        }
+    }
+
+    /// `person` was added: no longer chosen, and in it from now on.
+    pub fn added(&mut self, person: PersonId) {
+        self.remove(person);
+        self.found.retain(|p| p.id != person);
+        self.current = self.current.filter(|&at| at < self.found.len());
+        if let PickerMode::AddTo { already, .. } | PickerMode::ToChannel { already, .. } =
+            &mut self.mode
+        {
+            already.push(person);
+        }
+    }
+
+    /// `person` couldn't be added, and why: they stay chosen, to drop or
+    /// try again.
+    pub fn refused(&mut self, person: PersonId, why: &str) {
+        self.refused.retain(|(p, _)| *p != person);
+        self.refused.push((person, why.to_owned()));
+    }
+
+    /// Adding goes again: what was refused before may not be now.
+    pub fn try_again(&mut self) {
+        self.refused.clear();
+    }
+
+    /// "Mei Chen: Only members of the workspace can be added.", for each
+    /// of those chosen that was refused.
+    #[must_use]
+    pub fn problems(&self) -> Vec<String> {
+        self.chosen
+            .iter()
+            .filter_map(|p| {
+                let (_, why) = self.refused.iter().find(|(id, _)| *id == p.id)?;
+                Some(format!("{}: {why}", p.name))
+            })
+            .collect()
     }
 
     /// `person` may be offered: not you, and not in the group already.
@@ -319,8 +426,10 @@ impl Picker {
             return false;
         }
         match &self.mode {
-            PickerMode::New => true,
-            PickerMode::AddTo { already, .. } => !already.contains(&person),
+            PickerMode::New | PickerMode::FirstIn { .. } => true,
+            PickerMode::AddTo { already, .. } | PickerMode::ToChannel { already, .. } => {
+                !already.contains(&person)
+            }
         }
     }
 }

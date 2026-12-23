@@ -338,6 +338,7 @@ impl Engine {
         self.conversation_pushed(&push, now);
         self.messaging_pushed(&push, now);
         self.readstate_pushed(&push);
+        self.media_pushed(&push);
         self.access_pushed(&push, now);
         self.compliance_pushed(&push);
         // Messages and heads: the store says, at settle (your reactions

@@ -354,7 +354,7 @@ fn access_name(command: &AccessCommand) -> &'static str {
         C::SetMemberRoles { .. } => roles::SET_MEMBER_ROLES,
         C::Grant(_) => roles::GRANT,
         C::Revoke { .. } => roles::REVOKE,
-        C::SetChannelAccess { .. } => access::SET_CHANNEL_ACCESS,
+        C::SetChannelAccess { .. } | C::AddToChannel { .. } => access::SET_CHANNEL_ACCESS,
         C::RemoveChannelAccess { .. } => access::REMOVE_CHANNEL_ACCESS,
         C::FetchChannelAccess { .. } => channel_access::FETCH_CHANNEL_ACCESS,
         C::MuteMember { .. } => channel_access::MUTE_MEMBER,

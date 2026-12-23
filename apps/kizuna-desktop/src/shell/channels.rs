@@ -1,17 +1,19 @@
 //! The channel feature in the shell (S14): its dialogs (kept here, answering the sidebar, the
 //! workspace menu, the browser and the details panel anywhere in the window), the details panel
-//! under the right panel's "Details" header (following the open channel), the pins panel in
-//! the right panel (the header's Pinned messages, the details' button), and where its events
-//! go (a channel made or pressed opens; a saved message opens where it is).
+//! under the right panel's "Details" header (following the open channel or DM), the pins and
+//! Files panels in the right panel (the header's Pinned messages, the details' buttons), and
+//! where its events go (a channel made or pressed opens; a saved message opens where it is; a
+//! pinned message or a file shows its message in the conversation).
 
 use gpui::{AppContext as _, Context, Entity, FocusHandle, Subscription};
 use kizuna_feature_channels::{
-    ChannelDialogs, ChannelsEvent, DetailsEvent, DetailsPanel, PinsEvent, PinsPanel, ShowDetails,
-    Target, TogglePins,
+    ChannelDialogs, ChannelsEvent, DetailsEvent, DetailsPanel, FilesEvent, FilesPanel, PinsEvent,
+    PinsPanel, ShowDetails, Target, TogglePins,
 };
-use kizuna_session::Session;
+use kizuna_session::{ChannelId, MessageId, Session, WorkspaceId};
 use kizuna_ui_kit::prelude::*;
 
+use super::names::MAIN;
 use super::nav::Place;
 use super::people::RightContent;
 use super::{Shell, right_panel};
@@ -39,24 +41,42 @@ pub(super) fn parts(
         cx.subscribe_in(&dialogs, window, |shell, _, event, window, cx| {
             shell.channels_asked(*event, window, cx);
         }),
-        cx.subscribe_in(
-            &details,
-            window,
-            |shell, _, event, window, cx| match *event {
-                DetailsEvent::Members => {
-                    if let Some(workspace) = shell.nav.read(cx).workspace() {
-                        shell.show_members(workspace, window, cx);
-                        shell.open_right(window, cx);
-                    }
-                }
-                DetailsEvent::Pins => shell.show_pins(window, cx),
-            },
-        ),
+        cx.subscribe_in(&details, window, |shell, _, event, window, cx| {
+            shell.details_asked(*event, window, cx)
+        }),
     ];
     (dialogs, details, subscriptions)
 }
 
 impl Shell {
+    /// What the details panel's buttons ask for: another panel, or a DM dialog (S8's).
+    fn details_asked(&mut self, event: DetailsEvent, window: &mut Window, cx: &mut Context<Self>) {
+        match event {
+            DetailsEvent::Members => {
+                if let Some(workspace) = self.nav.read(cx).workspace() {
+                    self.show_members(workspace, window, cx);
+                    self.open_right(window, cx);
+                }
+            }
+            DetailsEvent::Pins => self.show_pins(window, cx),
+            DetailsEvent::Files => {
+                if self.files_follow(window, cx) {
+                    self.open_right(window, cx);
+                }
+            }
+            DetailsEvent::Profile(person) => self.show_profile(person, None, window, cx),
+            DetailsEvent::AddPeople => {
+                self.dms.update(cx, |dms, cx| dms.add_people(window, cx));
+            }
+            DetailsEvent::RenameGroup => {
+                self.dms.update(cx, |dms, cx| dms.rename(window, cx));
+            }
+            DetailsEvent::LeaveGroup => {
+                self.dms.update(cx, |dms, cx| dms.leave(window, cx));
+            }
+        }
+    }
+
     /// Where a channel event goes: a channel opens, or where a saved message is.
     pub(super) fn channels_asked(
         &mut self,
@@ -67,6 +87,8 @@ impl Shell {
         let target = match event {
             ChannelsEvent::Open { workspace, channel } => Target::Channel { workspace, channel },
             ChannelsEvent::OpenTarget(target) => target,
+            // The details panel's: it asks for them again.
+            ChannelsEvent::PeopleAdded(_) => return,
         };
         self.nav.update(cx, |nav, cx| nav.open_target(target, cx));
         if let Some(thread) = right_panel::thread_of(target, &self.session, cx) {
@@ -110,27 +132,69 @@ impl Shell {
     /// Shows the open conversation's pins in the right panel (whether it is open or not);
     /// false with none open.
     pub(super) fn pins_follow(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let (workspace, place) = {
-            let nav = self.nav.read(cx);
-            (nav.workspace(), nav.place())
-        };
-        let (channel, workspace) = match place {
-            Some(Place::Channel(c)) => (c, workspace),
-            Some(Place::Dm(c)) => (c, None),
-            _ => return false,
+        let Some((channel, workspace)) = self.conversation(cx) else {
+            return false;
         };
         let (session, close) = (self.session.clone(), self.details_entry.clone());
         let panel = cx.new(|cx| PinsPanel::new(session, channel, workspace, close, cx));
-        let closed =
-            cx.subscribe_in(
-                &panel,
-                window,
-                |shell, _, event: &PinsEvent, window, cx| match event {
-                    PinsEvent::Close => shell.set_right_open(false, window, cx),
-                },
-            );
+        let closed = cx.subscribe_in(
+            &panel,
+            window,
+            move |shell, _, event: &PinsEvent, window, cx| match *event {
+                PinsEvent::Close => shell.set_right_open(false, window, cx),
+                PinsEvent::Jump(message) => shell.show_message(channel, message, window, cx),
+            },
+        );
         self.set_right_content(Some((RightContent::Pins(panel), closed)), cx);
         true
+    }
+
+    /// Shows the open conversation's files in the right panel (whether it is open or not);
+    /// false with none open. The panel shown before is left first: it may be another's files.
+    pub(super) fn files_follow(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some((channel, _)) = self.conversation(cx) else {
+            return false;
+        };
+        self.leave_right(cx);
+        let (session, close) = (self.session.clone(), self.details_entry.clone());
+        let panel = cx.new(|cx| FilesPanel::new(session, channel, close, cx));
+        let asked = cx.subscribe_in(
+            &panel,
+            window,
+            move |shell, _, event: &FilesEvent, window, cx| match *event {
+                FilesEvent::Close => shell.set_right_open(false, window, cx),
+                FilesEvent::Jump(message) => shell.show_message(channel, message, window, cx),
+            },
+        );
+        self.set_right_content(Some((RightContent::Files(panel), asked)), cx);
+        true
+    }
+
+    /// The channel or DM open now, and the channel's workspace.
+    fn conversation(&self, cx: &Context<Self>) -> Option<(ChannelId, Option<WorkspaceId>)> {
+        let nav = self.nav.read(cx);
+        match nav.place() {
+            Some(Place::Channel(c)) => nav.workspace().map(|w| (c, Some(w))),
+            Some(Place::Dm(c)) => Some((c, None)),
+            _ => None,
+        }
+    }
+
+    /// Shows `message` of `channel`, the open one, in the conversation, which takes focus; a
+    /// right panel over the conversation closes first.
+    fn show_message(
+        &mut self,
+        channel: ChannelId,
+        message: MessageId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.right.read(cx).placement().is_over() {
+            self.set_right_open(false, window, cx);
+        }
+        let main = self.column.read(cx).main().clone();
+        main.update(cx, |pane, cx| pane.jump(channel, message, cx));
+        self.regions.focus(MAIN, window, cx);
     }
 
     /// The channel details ask for what they show only while the right panel shows them.
@@ -140,29 +204,25 @@ impl Shell {
             .update(cx, |d, cx| d.set_shown(shown, cx));
     }
 
-    /// The place changed: the details follow the open channel, and the pins too (the details
-    /// show where there are none).
+    /// The place changed: the details follow the open channel, and the pins and files too (the
+    /// details show where there are none).
     pub(super) fn follow_channels(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (workspace, place) = {
-            let nav = self.nav.read(cx);
-            (nav.workspace(), nav.place())
-        };
-        let open = match place {
-            Some(Place::Channel(c)) => workspace.map(|w| (w, c)),
-            _ => None,
-        };
-        let dm = matches!(place, Some(Place::Dm(_)));
+        let now = self.conversation(cx);
+        let open = now.and_then(|(c, w)| Some((w?, c)));
+        let dm = now.filter(|(_, w)| w.is_none()).map(|(c, _)| c);
         self.channel_details
             .update(cx, |d, cx| d.show(open, dm, cx));
-        let pinned = match &self.right_content {
-            Some((RightContent::Pins(panel), _)) => Some(panel.read(cx).channel()),
-            _ => None,
+        let now = now.map(|(c, _)| c);
+        let followed = match &self.right_content {
+            Some((RightContent::Pins(panel), _)) if Some(panel.read(cx).channel()) != now => {
+                self.pins_follow(window, cx)
+            }
+            Some((RightContent::Files(panel), _)) if Some(panel.read(cx).channel()) != now => {
+                self.files_follow(window, cx)
+            }
+            _ => true,
         };
-        let now = match place {
-            Some(Place::Channel(c) | Place::Dm(c)) => Some(c),
-            _ => None,
-        };
-        if pinned.is_some() && pinned != now && !self.pins_follow(window, cx) {
+        if !followed {
             self.set_right_content(None, cx);
         }
     }

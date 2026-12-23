@@ -49,6 +49,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 mod alerts;
+mod announcements;
 pub mod audit;
 mod audit_live;
 mod audit_log;
@@ -1443,24 +1444,22 @@ mod tests {
             ),
             Err(Error::Invalid(conv::BAD_PRIVATE_MEMBERS.into()))
         );
-        // Forum is made from 9.5 (workspaces/forums_tests.rs).
-        {
-            let kind = conv::ChannelKind::Announcement;
-            assert_eq!(
-                refused(
-                    workspaces
-                        .create_channel(
-                            cy,
-                            &conv::CreateChannel {
-                                kind: kind.into(),
-                                ..create(&made.id, "ideas")
-                            }
-                        )
-                        .await
-                ),
-                Err(Error::Invalid(conv::KIND_NOT_YET.into()))
-            );
-        }
+        // Forums: workspaces/forums_tests.rs; announcements:
+        // workspaces/announcements_tests.rs. A kind from a newer app.
+        assert_eq!(
+            refused(
+                workspaces
+                    .create_channel(
+                        cy,
+                        &conv::CreateChannel {
+                            kind: 99,
+                            ..create(&made.id, "ideas")
+                        }
+                    )
+                    .await
+            ),
+            Err(Error::Invalid(conv::KIND_NOT_YET.into()))
+        );
         assert_eq!(
             refused(
                 workspaces
@@ -1521,7 +1520,7 @@ mod tests {
                     .create_channel(
                         cy,
                         &conv::CreateChannel {
-                            kind: conv::ChannelKind::Announcement.into(),
+                            kind: 99,
                             private: true,
                             ..create(&made.id, "Bad Name")
                         }

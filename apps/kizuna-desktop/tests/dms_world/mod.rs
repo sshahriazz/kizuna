@@ -1,5 +1,8 @@
 //! The DM tests' world: Ada's DMs, read states and presence as the server answers them, the
-//! window opened on them, and the keys and searches the tests drive (`tests/dms.rs`).
+//! window opened on them, and the keys and searches the tests drive (`tests/dms.rs`,
+//! `tests/dm_details.rs`, `tests/channel_pins.rs`).
+
+#![allow(dead_code)] // each test binary uses its own part of this
 
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use kizuna_client_core::backend::{
@@ -211,13 +214,16 @@ pub(crate) fn type_in(text: &str, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-/// The server finds `people` for the last people search.
+/// The typing pauses (`delay-search`), and the server finds `people` for the last people search.
 pub(crate) fn found(
     server: &TestServer,
     session: &Entity<Session>,
     people: &[&str],
     cx: &mut VisualTestContext,
 ) {
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(300));
+    cx.run_until_parked();
     // In the order asked: the server's best match first.
     let found = people
         .iter()

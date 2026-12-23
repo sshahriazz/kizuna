@@ -6,7 +6,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use kizuna_contract_authz::Rule;
+use kizuna_contract_authz::{Capability, Rule};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
@@ -75,6 +75,108 @@ impl Store {
             );
         }
         Ok(changes)
+    }
+
+    /// A new announcement channel's access (G152), in the caller's
+    /// transaction. Everyone (the base role) sees it; those trusted with
+    /// everyone's messages (`manage_messages`: Moderators and Admins, by
+    /// default) post in it; its creator manages it. `people`: a private
+    /// one's, who see it instead of everyone, and only its managers post.
+    /// Who posts is the channel's access list, so its managers change it
+    /// there like any other's. Returns the relationship changes.
+    ///
+    /// # Errors
+    /// [`Error::NotFound`] when the workspace has no base role; the
+    /// database failed.
+    pub async fn new_announcement_channel(
+        conn: &mut PgConnection,
+        workspace: Uuid,
+        channel: Uuid,
+        creator: Uuid,
+        people: Option<&[Uuid]>,
+    ) -> Result<Vec<Change>, Error> {
+        let mut entries: Vec<(Who, Level)> = Vec::new();
+        if let Some(people) = people {
+            entries.extend(people.iter().map(|p| (Who::Person(*p), Level::See)));
+        } else {
+            let base = sqlx::query_scalar!(
+                "SELECT id FROM access.roles WHERE workspace_id = $1 AND is_base",
+                workspace
+            )
+            .fetch_optional(&mut *conn)
+            .await?
+            .ok_or(Error::NotFound("base role"))?;
+            entries.push((Who::Role(base), Level::See));
+            let trusted = sqlx::query!(
+                "SELECT subject_kind, subject_id FROM access.workspace_grants
+                 WHERE workspace_id = $1 AND capability = $2 AND subject_id <> $3",
+                workspace,
+                Capability::ManageMessages.name(),
+                base
+            )
+            .fetch_all(&mut *conn)
+            .await?;
+            entries.extend(trusted.into_iter().map(|t| {
+                let who = if t.subject_kind == Who::Role(t.subject_id).kind() {
+                    Who::Role(t.subject_id)
+                } else {
+                    Who::Person(t.subject_id)
+                };
+                (who, Level::Post)
+            }));
+        }
+        entries.retain(|(who, _)| *who != Who::Person(creator));
+        entries.push((Who::Person(creator), Level::Manage));
+        let mut changes = Vec::new();
+        for (who, level) in entries {
+            changes.extend(
+                Self::set_level_for_in(conn, workspace, channel, who, level, None, creator)
+                    .await?
+                    .0,
+            );
+        }
+        Ok(changes)
+    }
+
+    /// Who of `people` may post in `channel` of `workspace` by its lists:
+    /// a poster or manager by name or through a role, or someone who
+    /// manages every channel. The owner isn't on any list (they may
+    /// always). For telling people about a channel just made, before
+    /// SpiceDB has it; the server's checks never use it.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub async fn posting_among(
+        &self,
+        workspace: Uuid,
+        channel: Uuid,
+        people: &[Uuid],
+    ) -> Result<HashSet<Uuid>, Error> {
+        Ok(sqlx::query_scalar!(
+            r#"WITH may AS (
+                 SELECT subject_kind, subject_id FROM access.channel_access
+                 WHERE channel_id = $2 AND rule IN ('poster', 'manager')
+                   AND (until IS NULL OR until > now())
+                 UNION
+                 SELECT subject_kind, subject_id FROM access.workspace_grants
+                 WHERE workspace_id = $1 AND capability = 'manage_channels'
+               )
+               SELECT subject_id AS "person!" FROM may
+               WHERE subject_kind = 1 AND subject_id = ANY($3)
+               UNION
+               SELECT m.principal_id FROM may
+               JOIN access.member_roles m
+                 ON m.role_id = may.subject_id AND m.workspace_id = $1
+               WHERE may.subject_kind = 0 AND m.principal_id = ANY($3)
+                 AND (m.until IS NULL OR m.until > now())"#,
+            workspace,
+            channel,
+            people
+        )
+        .fetch_all(&self.pool)
+        .await?
+        .into_iter()
+        .collect())
     }
 
     /// `person`'s level in `channel` by name (not through a role).

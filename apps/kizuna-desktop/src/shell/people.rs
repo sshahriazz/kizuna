@@ -9,7 +9,7 @@
 //! goes, stopping its watching (a thread's composer syncing its draft), once the panel has
 //! closed, or at once when something else takes its place; the panel opened again before it
 //! has closed shows it still. Each names the panel's landmark after itself ("Members",
-//! "Profile", "Pinned messages", "Thread", "New post"). The panels' close buttons are the
+//! "Profile", "Pinned messages", "Files", "Thread", "New post"). The panels' close buttons are the
 //! shell's `details_entry`, so focus lands on them as the panel opens, and F6 enters the panel
 //! there.
 
@@ -18,7 +18,7 @@ use kizuna_client_view::channels::words as channel_words;
 use kizuna_client_view::forum::words as forum_words;
 use kizuna_client_view::people::words;
 use kizuna_client_view::threads::words as thread_words;
-use kizuna_feature_channels::PinsPanel;
+use kizuna_feature_channels::{FilesPanel, PinsPanel};
 use kizuna_feature_forum::NewPostPanel;
 use kizuna_feature_people::{
     FullProfile, FullProfileEvent, MembersEvent, MembersPanel, PeopleEvent, ToggleMembers,
@@ -40,6 +40,8 @@ pub(super) enum RightContent {
     Thread(Entity<ThreadPanel>),
     /// The open channel's pinned messages (S14).
     Pins(Entity<PinsPanel>),
+    /// The files sent in the open channel or DM.
+    Files(Entity<FilesPanel>),
     /// A new forum post (S16).
     NewPost(Entity<NewPostPanel>),
 }
@@ -51,6 +53,7 @@ impl RightContent {
             Self::Profile(full) => full.clone().into(),
             Self::Thread(panel) => panel.clone().into(),
             Self::Pins(panel) => panel.clone().into(),
+            Self::Files(panel) => panel.clone().into(),
             Self::NewPost(panel) => panel.clone().into(),
         }
     }
@@ -60,7 +63,7 @@ impl RightContent {
         let view = match self {
             Self::Thread(panel) => panel.read(cx).composer(),
             Self::NewPost(panel) => panel.read(cx).composer(),
-            Self::Members(_) | Self::Profile(_) | Self::Pins(_) => return None,
+            Self::Members(_) | Self::Profile(_) | Self::Pins(_) | Self::Files(_) => return None,
         };
         view.clone().downcast::<Gated>().ok()
     }
@@ -71,6 +74,7 @@ impl RightContent {
             Self::Members(_) => words::MEMBERS,
             Self::Profile(_) => words::PROFILE,
             Self::Pins(_) => channel_words::PINS,
+            Self::Files(_) => channel_words::FILES,
             Self::Thread(_) => thread_words::THREAD,
             Self::NewPost(_) => forum_words::NEW_POST,
         }
@@ -83,6 +87,7 @@ impl RightContent {
             Self::Profile(_) => words::CLOSE_PROFILE,
             Self::Thread(_) => thread_words::CLOSE,
             Self::Pins(_) => channel_words::CLOSE_PINS,
+            Self::Files(_) => channel_words::CLOSE_FILES,
             Self::NewPost(_) => forum_words::CLOSE_NEW_POST,
         }
     }
@@ -95,6 +100,7 @@ impl RightContent {
             Self::Thread(panel) => panel.update(cx, |panel, cx| panel.leave(cx)),
             // Pins watch nothing; nothing to stop.
             Self::Pins(_) => {}
+            Self::Files(panel) => panel.update(cx, |panel, cx| panel.leave(cx)),
             Self::NewPost(panel) => panel.update(cx, |panel, cx| panel.leave(cx)),
         }
     }

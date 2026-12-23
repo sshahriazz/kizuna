@@ -1,0 +1,15 @@
+Complementary "Details" · focusable
+  Heading "Details" · level 2
+  Button "Close details" · keys Meta+. · focusable
+  Heading "Mei, Priya" · level 3
+  Label "3 people"
+  List "People in it"
+    ListItem
+      Button "Mei, offline" · focusable
+    ListItem
+      Button "Priya, offline" · focusable
+  Button "Pinned messages" · focusable
+  Button "Files" · focusable
+  Button "Add people" · focusable
+  Button "Rename group" · focusable
+  Button "Leave group" · focusable

@@ -23,6 +23,7 @@ pub(super) fn kind(command: &AccessCommand) -> Kind {
         | AccessCommand::Grant(_)
         | AccessCommand::Revoke { .. }
         | AccessCommand::SetChannelAccess { .. }
+        | AccessCommand::AddToChannel { .. }
         | AccessCommand::RemoveChannelAccess { .. }
         | AccessCommand::UnmuteMember { .. }
         | AccessCommand::BanMember { .. }

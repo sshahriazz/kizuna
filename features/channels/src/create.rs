@@ -2,24 +2,27 @@
 //! the tabs Channel and Category over their panels.
 //!
 //! - **Channel:** the name with its rules ticked as it is typed (lowercase letters, digits and
-//!   hyphens; 80 characters or fewer; not used by another channel), the topic, the type (text
-//!   or forum; announcement is coming soon, disabled), the category when the workspace has
-//!   any, and Private (the channel starts with you in it: adding people is coming soon).
+//!   hyphens; 80 characters or fewer; not used by another channel), the topic, the type (text,
+//!   forum or announcement, each saying what it is for), the category when the workspace has
+//!   any, and Private, with the first people besides you (the shared [`PeoplePicker`]).
 //! - **Category:** its name, for those who may make one; else why not.
 //!
 //! The dialog's Create asks [`CreateView::submit`]; a refusal shows under the field it is about.
 
 use gpui::{Context, Entity, EventEmitter, FocusHandle, SharedString, Subscription};
-use kizuna_client_core::backend::{CategoryId, ChannelKind};
+use kizuna_client_core::backend::conversation::limits::BAD_PRIVATE_MEMBERS;
+use kizuna_client_core::backend::{CategoryId, ChannelKind, PersonId};
 use kizuna_client_view::channels::create::{
     CategoryChoice, NameCheck, category_choices, check_category, check_channel, kinds, may_create,
 };
 use kizuna_client_view::channels::words::{
-    CATEGORY, CATEGORY_HINT, CATEGORY_NAME, CHANNEL_NAME, CREATE_TABS, KIND, NAME_HINT, NAME_RULES,
-    PRIVATE, PRIVATE_HINT, PUBLIC_HINT, TAB_CATEGORY, TAB_CHANNEL, TOPIC, TOPIC_HINT,
+    CATEGORY, CATEGORY_HINT, CATEGORY_NAME, CHANNEL_NAME, CREATE_TABS, FIRST_PEOPLE_HINT, KIND,
+    NAME_HINT, NAME_RULES, PRIVATE, PRIVATE_HINT, PUBLIC_HINT, TAB_CATEGORY, TAB_CHANNEL, TOPIC,
+    TOPIC_HINT,
 };
+use kizuna_client_view::people::{Picker, PickerMode};
 use kizuna_session::channels::NO_CATEGORIES;
-use kizuna_session::{Session, WorkspaceId, rendered};
+use kizuna_session::{PeoplePicker, PeoplePickerEvent, Session, WorkspaceId, rendered};
 use kizuna_ui_kit::TextEditorEvent;
 use kizuna_ui_kit::choice::{radio, radio_group, switch, tab, tabs};
 use kizuna_ui_kit::form::{FormField, TextField, rules};
@@ -39,6 +42,8 @@ pub(crate) enum Made {
         topic: String,
         category: Option<CategoryId>,
         private: bool,
+        /// A private one's first people, besides you.
+        members: Vec<PersonId>,
     },
     Category {
         name: String,
@@ -61,6 +66,8 @@ pub(crate) struct CreateView {
     /// The chosen type: an index into [`kinds`] (0: Text).
     kind: usize,
     private: bool,
+    /// Its first people, once Private was on (kept while it is off again).
+    people: Option<(Entity<PeoplePicker>, Subscription)>,
     /// Create was pressed: the name's problem shows.
     tried: bool,
     /// The server's refusal, under the name.
@@ -111,6 +118,7 @@ impl CreateView {
             category: 0,
             kind: 0,
             private: false,
+            people: None,
             tried: false,
             problem: None,
             select: cx.focus_handle().tab_stop(true),
@@ -179,11 +187,43 @@ impl CreateView {
             topic: typed(&self.topic, cx).trim().to_owned(),
             category,
             private: self.private,
+            members: self
+                .people
+                .as_ref()
+                .filter(|_| self.private)
+                .map(|(picker, _)| picker.read(cx).picker().chosen_ids())
+                .unwrap_or_default(),
         })
     }
 
-    /// The server's refusal, under the open tab's name.
+    /// Private turned on or off; on, its first people can be chosen.
+    fn set_private(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.private = on;
+        if on && self.people.is_none() {
+            let (session, workspace) = (self.session.clone(), self.workspace);
+            let me = session.read(cx).engine().me();
+            let picker = Picker::new(PickerMode::FirstIn { workspace }, me);
+            let view = cx.new(|cx| PeoplePicker::new(session, picker, window, cx));
+            let entered = cx.subscribe(&view, |_, _, event: &PeoplePickerEvent, cx| {
+                if *event == PeoplePickerEvent::Submit {
+                    cx.emit(Submitted);
+                }
+            });
+            self.people = Some((view, entered));
+        }
+        cx.notify();
+    }
+
+    /// The server's refusal, under the open tab's name, or under its first people if it is about
+    /// them.
     pub(crate) fn set_problem(&mut self, why: SharedString, cx: &mut Context<Self>) {
+        if self.private
+            && why == BAD_PRIVATE_MEMBERS
+            && let Some((picker, _)) = &self.people
+        {
+            picker.update(cx, |p, cx| p.set_problem(Some(why), cx));
+            return;
+        }
         self.problem = Some(why);
         cx.notify();
     }
@@ -240,12 +280,8 @@ impl CreateView {
         let private = switch("create-private", PRIVATE)
             .toggle_state(self.private)
             .focusable(&self.private_focus)
-            .on_toggle(move |on, _, cx| {
-                this.update(cx, |v, cx| {
-                    v.private = on;
-                    cx.notify();
-                })
-                .ok();
+            .on_toggle(move |on, window, cx| {
+                this.update(cx, |v, cx| v.set_private(on, window, cx)).ok();
             });
         let s = cx.theme().space;
         div()
@@ -261,10 +297,7 @@ impl CreateView {
             .child(FormField::text("create-topic", &self.topic).hint(TOPIC_HINT))
             .child({
                 let field = FormField::choice("create-kind-field", kind);
-                match soon {
-                    Some(why) => field.hint(why),
-                    None => field,
-                }
+                field.hint(soon.unwrap_or(kind_choices[self.kind].about))
             })
             .children(category)
             .child(
@@ -278,6 +311,19 @@ impl CreateView {
                     } else {
                         PUBLIC_HINT
                     })),
+            )
+            .children(
+                self.people
+                    .as_ref()
+                    .filter(|_| self.private)
+                    .map(|(picker, _)| {
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(s.s1)
+                            .child(PeoplePicker::body(picker))
+                            .child(muted(FIRST_PEOPLE_HINT).readable("create-people-hint"))
+                    }),
             )
             .into_any_element()
     }

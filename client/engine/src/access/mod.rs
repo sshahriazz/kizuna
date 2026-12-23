@@ -64,6 +64,13 @@ pub enum AccessIntent {
         level: AccessLevel,
         until_ms: Option<i64>,
     },
+    /// Add `person` to `channel` at `level` ("Add people"): someone on its
+    /// list already keeps their level.
+    AddToChannel {
+        channel: ChannelId,
+        person: PersonId,
+        level: AccessLevel,
+    },
     /// Take a role or a person off `channel`'s list.
     RemoveChannelAccess { channel: ChannelId, from: Subject },
     /// `channel`'s list and mutes (of `workspace`).
@@ -175,6 +182,11 @@ impl Engine {
                 level,
                 until_ms,
             } => Ok(requests::set_channel_access(channel, to, level, until_ms)),
+            I::AddToChannel {
+                channel,
+                person,
+                level,
+            } => Ok(requests::add_to_channel(channel, person, level)),
             I::RemoveChannelAccess { channel, from } => {
                 Ok(requests::remove_channel_access(channel, from))
             }

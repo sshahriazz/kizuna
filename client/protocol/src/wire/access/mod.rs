@@ -42,7 +42,12 @@ pub(super) fn request(command: &AccessCommand) -> Request {
             to,
             level,
             until_ms,
-        } => channels::set(*channel, *to, *level, *until_ms),
+        } => channels::set(*channel, *to, *level, *until_ms, false),
+        C::AddToChannel {
+            channel,
+            person,
+            level,
+        } => channels::set(*channel, Subject::Person(*person), *level, None, true),
         C::RemoveChannelAccess { channel, from } => channels::remove(*channel, *from),
         C::FetchChannelAccess { channel } => channels::fetch(*channel),
         C::MuteMember {
@@ -87,7 +92,7 @@ pub(super) fn reply(command: &AccessCommand, any: &Any) -> Result<AccessReply, F
         C::SetMemberRoles { .. } => AccessReply::MemberRoles(roles::held_by(any)?),
         C::Grant(_) => AccessReply::Granted(roles::granted(any)?),
         C::Revoke { .. } => AccessReply::Revoked(roles::granted(any)?),
-        C::SetChannelAccess { .. } | C::RemoveChannelAccess { .. } => {
+        C::SetChannelAccess { .. } | C::AddToChannel { .. } | C::RemoveChannelAccess { .. } => {
             AccessReply::ChannelAccessChanged(channels::changed(any)?)
         }
         C::FetchChannelAccess { .. } => AccessReply::ChannelAccess(channels::list(any)?),

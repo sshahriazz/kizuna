@@ -1,0 +1,27 @@
+Dialog "Create a channel" · focusable
+  Button "Close" · keys Escape · focusable
+  TabList "Create"
+    Tab "Channel" · selected · 1 of 2 · focusable
+    Tab "Category" · 2 of 2 · focusable
+  TabPanel "Channel"
+    TextInput "Channel name" · focusable
+      TextRun "plans"
+    List "Name rules"
+      ListItem "Lowercase letters, digits and hyphens: met" · 1 of 3
+      ListItem "80 characters or fewer: met" · 2 of 3
+      ListItem "Not used by another channel: met" · 3 of 3
+    TextInput "Topic" · focusable
+      TextRun ""
+    RadioGroup "Type"
+      RadioButton "Text" · toggled true · 1 of 3 · focusable
+      RadioButton "Forum" · toggled false · 2 of 3 · focusable
+      RadioButton "Announcement" · toggled false · 3 of 3 · focusable
+    Label "Messages, threads and files. The usual kind."
+    Switch "Private channel" · toggled true · focusable
+    TextInput "People" · focusable
+      TextRun ""
+    Button "Remove Mei" · focusable
+    Button "Remove Mateo" · focusable
+    Label "Optional: you can add more people later."
+  Button "Cancel" · focusable
+  Button "Create" · focusable

@@ -18,6 +18,7 @@ pub(super) fn set(
     to: Subject,
     level: AccessLevel,
     until_ms: Option<i64>,
+    only_add: bool,
 ) -> Request {
     let (role_id, principal_id) = who(to);
     Request::new(
@@ -28,6 +29,7 @@ pub(super) fn set(
             level: level.to_wire().into(),
             role_id,
             until_ms: until_ms.unwrap_or(0),
+            only_add,
         },
     )
 }

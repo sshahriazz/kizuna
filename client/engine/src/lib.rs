@@ -89,6 +89,7 @@
 
 mod access;
 mod account;
+mod channel_files;
 mod compliance;
 mod conversation;
 mod delivered;

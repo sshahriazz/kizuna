@@ -77,6 +77,15 @@ pub(crate) fn set_channel_access(
     })
 }
 
+/// `access.set_channel_access`, only adding.
+pub(crate) fn add_to_channel(channel: ChannelId, person: PersonId, level: AccessLevel) -> Command {
+    access(AccessCommand::AddToChannel {
+        channel,
+        person,
+        level,
+    })
+}
+
 /// `access.remove_channel_access`.
 pub(crate) fn remove_channel_access(channel: ChannelId, from: Subject) -> Command {
     access(AccessCommand::RemoveChannelAccess { channel, from })

@@ -51,7 +51,8 @@ impl MockBackend {
                 .iter()
                 .find(|(c, _)| c.id == channel)?;
             let admin = self.admin_of(w);
-            sees(admin, *posters).then_some((w, c, may_post(admin, *posters)))
+            let posts = may_post(admin, *posters) || c.created_by == Some(ME_ID);
+            sees(admin, *posters).then_some((w, c, posts))
         })
     }
 

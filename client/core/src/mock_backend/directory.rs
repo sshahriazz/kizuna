@@ -98,8 +98,8 @@ impl MockBackend {
         Ok(ConversationReply::Channels(list))
     }
 
-    /// A channel made as the server makes one (text or forum; private:
-    /// the mock person's and its first people's), at the end of its
+    /// A channel made as the server makes one (of any kind; private: the
+    /// mock person's and its first people's), at the end of its
     /// category. Checked in the server's order: membership, permission,
     /// kind, private, name, topic, category, taken.
     pub(super) fn create_channel(
@@ -115,7 +115,7 @@ impl MockBackend {
         if !may_create_channels(&w) {
             return Err(forbidden(conversation::NO_CHANNELS));
         }
-        // The kinds the server creates (text, and forums: 9.5).
+        // The kinds the server creates.
         if !conversation::CREATABLE_KINDS.contains(&kind.to_wire()) {
             return Err(invalid(conversation::KIND_NOT_YET));
         }
@@ -166,7 +166,8 @@ impl MockBackend {
             hidden: false,
             slowmode_seconds: 0,
         };
-        structure.channels.push((made.clone(), Posters::Everyone));
+        let posters = super::channels::first_posters(kind);
+        structure.channels.push((made.clone(), posters));
         self.access.made(made.id, ME_ID, people);
         Ok(ConversationReply::ChannelCreated(made))
     }
@@ -399,7 +400,7 @@ pub(super) fn as_seen(w: &Workspace, c: &Channel, posters: Posters) -> Channel {
         } else {
             w.member_count
         },
-        can_post: may_post(admin, posters),
+        can_post: may_post(admin, posters) || c.created_by == Some(ME_ID),
         can_mention_everyone: admin,
         // Only a list of joined channels (a team's) says joined; a
         // community's says none is (as the server's: C32).

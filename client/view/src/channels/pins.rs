@@ -19,6 +19,8 @@ use kizuna_client_engine::{Engine, Topic};
 use super::words::{PINS_EMPTY, PINS_FAILED, PINS_LOADING, pins_label};
 use crate::ViewModel;
 use crate::channel::Calendar;
+use crate::channel::attachments::words::count_spoken;
+use crate::channel::attachments::{AttachmentKind, kind_of};
 use crate::channel::words::{DELETED, UNREADABLE};
 
 /// Which channel, and the clock (times are said from now).
@@ -134,6 +136,15 @@ impl ViewModel for PinsModel {
 pub(crate) fn said(engine: &Engine, message: &ChatMessage) -> (String, String) {
     let author = engine.people().name(message.author_id);
     let text = match &message.kind {
+        // A picture or a file without words says what it is.
+        MessageKind::Text(body) if body.text().trim().is_empty() => {
+            let images = message
+                .attachments
+                .iter()
+                .filter(|f| kind_of(f) == AttachmentKind::Image)
+                .count();
+            count_spoken(images, message.attachments.len() - images)
+        }
         MessageKind::Text(body) => body.text().to_owned(),
         MessageKind::Deleted => DELETED.to_owned(),
         MessageKind::Unreadable => UNREADABLE.to_owned(),

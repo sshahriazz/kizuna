@@ -56,6 +56,14 @@ pub enum AccessCommand {
         /// Unix ms; `None`: for good.
         until_ms: Option<i64>,
     },
+    /// Add a person to a channel at a level (`access.set_channel_access`,
+    /// only adding: someone on its list already keeps their level; its
+    /// managers).
+    AddToChannel {
+        channel: ChannelId,
+        person: PersonId,
+        level: AccessLevel,
+    },
     /// Take a role or a person off a channel's list
     /// (`access.remove_channel_access`).
     RemoveChannelAccess { channel: ChannelId, from: Subject },

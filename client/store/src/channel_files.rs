@@ -4,15 +4,20 @@
 //!
 //! - Fetched (`media.fetch_channel_files`) when shown; another kind starts
 //!   over, and a fetch still on its way is superseded.
-//! - Every channel asked for is fetched again (its first page) on every
+//! - A message posted there adds its files, one deleted takes its files
+//!   away: the panel shows what the server would list.
+//! - Every channel shown is fetched again (its first page) on every
 //!   signed-in connection: nothing pushes a file sent while away.
-//! - Signing out or in forgets them.
+//! - Forgotten once nothing shows them ([`ChannelFiles::forget`]), so a
+//!   reconnect fetches one channel's, not every one ever looked at; signing
+//!   out or in forgets them all.
 
 use std::collections::BTreeMap;
 
 use kizuna_client_core::backend::media::{ChannelFile, ChannelFilesQuery, FileKind};
 use kizuna_client_core::backend::{
-    AttachmentId, BackendError, ChannelId, CommandId, MediaReply, Reply,
+    AttachmentId, BackendError, ChannelId, ChatMessage, CommandId, MediaReply, MessageId, Push,
+    Reply,
 };
 
 /// One channel's files as shown.
@@ -145,6 +150,61 @@ impl ChannelFiles {
         Some(*channel)
     }
 
+    /// Something the server pushed; the channel whose files it changed, if
+    /// any.
+    pub fn pushed(&mut self, push: &Push) -> Option<ChannelId> {
+        match push {
+            Push::MessagePosted(message, _) => self.posted(message),
+            Push::MessageDeleted(gone) => self.deleted(gone.channel, gone.message),
+            _ => None,
+        }
+    }
+
+    /// `message`'s files of the kind shown, each at its place (newest
+    /// upload first, the server's order); one older than what is loaded
+    /// comes with its page.
+    fn posted(&mut self, message: &ChatMessage) -> Option<ChannelId> {
+        let shown = self.by_channel.get_mut(&message.channel_id)?;
+        if !shown.loaded {
+            return None;
+        }
+        let mut changed = false;
+        for file in &message.attachments {
+            if !shown.kind.takes(&file.content_type)
+                || shown.files.iter().any(|f| f.file.id == file.id)
+            {
+                continue;
+            }
+            let at = shown.files.partition_point(|f| f.file.id > file.id);
+            if at == shown.files.len() && shown.next.is_some() {
+                continue;
+            }
+            let sent = ChannelFile {
+                file: file.clone(),
+                message: message.id,
+                author: message.author_id,
+                sent_at_ms: message.created_at_ms,
+            };
+            shown.files.insert(at, sent);
+            changed = true;
+        }
+        changed.then_some(message.channel_id)
+    }
+
+    /// A message's files go with it.
+    fn deleted(&mut self, channel: ChannelId, message: MessageId) -> Option<ChannelId> {
+        let shown = self.by_channel.get_mut(&channel)?;
+        let before = shown.files.len();
+        shown.files.retain(|f| f.message != message);
+        (shown.files.len() != before).then_some(channel)
+    }
+
+    /// Nothing shows `channel`'s files now: forgotten, their fetch with
+    /// them. True if any were kept.
+    pub fn forget(&mut self, channel: ChannelId) -> bool {
+        self.by_channel.remove(&channel).is_some()
+    }
+
     /// Forgets them (signed out, or someone else signed in); the channels
     /// that had any.
     pub fn clear(&mut self) -> Vec<ChannelId> {
@@ -231,5 +291,53 @@ mod tests {
         assert_eq!(f.replied(4, &page(&["x"], None)), None);
         assert_eq!(f.clear(), [general]);
         assert_eq!(f, ChannelFiles::default());
+    }
+
+    #[test]
+    fn a_message_brings_its_files_and_takes_them_with_it() {
+        use kizuna_client_core::backend::{MessageGone, MessageKind};
+        let general = id("general");
+        let mut f = ChannelFiles::default();
+        f.asked(1, &ChannelFilesQuery::first(general, FileKind::Images));
+        let with = |message: &str, files: &[(&str, &str)]| {
+            let mut m = ChatMessage::new(
+                general,
+                id(message),
+                9,
+                id("ada"),
+                MessageKind::Text(String::new().into()),
+                5,
+            );
+            m.attachments = files
+                .iter()
+                .map(|(name, kind)| MediaFile {
+                    content_type: (*kind).into(),
+                    ..sent(name).file
+                })
+                .collect();
+            Push::MessagePosted(Box::new(m), None)
+        };
+        let new = with("m2", &[("d", "image/png"), ("e", "application/pdf")]);
+        assert_eq!(f.pushed(&new), None, "not loaded: its page has them");
+        f.replied(1, &page(&["c", "b"], Some("b")));
+        assert_eq!(f.pushed(&new), Some(general));
+        assert_eq!(names(&f), ["d", "c", "b"], "of the kind shown");
+        assert_eq!(f.pushed(&new), None, "each once");
+        // Uploaded long before it was sent: at its place, or with its page.
+        assert_eq!(f.pushed(&with("m3", &[("a", "image/png")])), None);
+
+        let gone = |message: &str| {
+            Push::MessageDeleted(MessageGone {
+                channel: general,
+                message: id(message),
+            })
+        };
+        assert_eq!(f.pushed(&gone("m2")), Some(general));
+        assert_eq!(names(&f), ["c", "b"], "its message was deleted");
+        assert_eq!(f.pushed(&gone("m9")), None);
+
+        // Nothing shows them: a reconnect asks for nothing.
+        assert!(f.forget(general));
+        assert!(!f.forget(general) && f.first_pages().is_empty());
     }
 }

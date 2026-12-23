@@ -57,12 +57,16 @@ fn a_team_starts_with_general_and_random_and_makes_channels() {
             crate::backend::channels::NO_SUCH_CATEGORY
         )
     );
-    // The kinds the server creates (text and forum); not announcements
-    // yet.
+    // The kinds the server creates: an announcement channel is its maker's
+    // to post in, too.
     let news = with(team.id, "news", ChannelKind::Announcement, false, "");
+    let Ok(Reply::Conversation(ConversationReply::ChannelCreated(news))) = answer(&mut b, news)
+    else {
+        panic!("an announcement channel")
+    };
     assert_eq!(
-        answer(&mut b, news),
-        refused(ErrorCode::Invalid, conversation::KIND_NOT_YET)
+        (news.kind, news.can_post),
+        (ChannelKind::Announcement, true)
     );
     let Ok(Reply::Conversation(ConversationReply::ChannelCreated(forum))) = answer(
         &mut b,
@@ -94,7 +98,7 @@ fn a_team_starts_with_general_and_random_and_makes_channels() {
     );
     assert_eq!(
         names(&fetch(&mut b, team.id)),
-        ["general", "random", "plan-2027", "ideas", "secret"]
+        ["general", "random", "plan-2027", "news", "ideas", "secret"]
     );
 
     // Not a member: nothing.

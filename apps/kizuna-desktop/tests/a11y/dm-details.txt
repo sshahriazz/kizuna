@@ -1,0 +1,10 @@
+Complementary "Details" · focusable
+  Heading "Details" · level 2
+  Button "Close details" · keys Meta+. · focusable
+  Heading "Aiko" · level 3
+  Label "@aiko"
+  Label "Away · 🎧 Heads down"
+  Button "View full profile" · focusable
+  Button "Pinned messages" · focusable
+  Button "Files" · focusable
+  Button "Add people" · focusable

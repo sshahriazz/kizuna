@@ -152,7 +152,7 @@ fn the_switches_set_the_kits_appearance(cx: &mut TestAppContext) {
 fn the_sidebar_shows_the_page_clicked(cx: &mut TestAppContext) {
     let (gallery, vcx) = open(cx);
     // Tall enough that every page's link is on screen (the sidebar scrolls; the test clicks).
-    vcx.simulate_resize(gpui::size(gpui::px(1600.), gpui::px(4400.)));
+    vcx.simulate_resize(gpui::size(gpui::px(1600.), gpui::px(4500.)));
     vcx.run_until_parked();
     assert_eq!(
         vcx.update(|_, cx| gallery.read(cx).page()),

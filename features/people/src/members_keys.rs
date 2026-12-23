@@ -47,9 +47,7 @@ impl MembersPanel {
     /// The keyboard moves to the member `step` rows on (or to the first or last).
     pub(crate) fn step(&mut self, to: Step, cx: &mut Context<Self>) {
         let current = self.current_index();
-        let model = self.feed.model();
-        let total = model.rows.total;
-        let is_member = |i: usize| matches!(model.rows.get(i), Some(MemberRow::Member(_)));
+        let total = self.feed.model().rows.total;
         let from = current.unwrap_or(0);
         let (mut at, forward) = match to {
             Step::First => (0, true),
@@ -63,6 +61,10 @@ impl MembersPanel {
         if current.is_none() && matches!(to, Step::By(_)) {
             at = 0;
         }
+        // Further than the rows the model builds (Home and End of a long list): it builds those.
+        self.build_around(&(at..at.saturating_add(1).min(total)), cx);
+        let rows = &self.feed.model().rows;
+        let is_member = |i: usize| matches!(rows.get(i), Some(MemberRow::Member(_)));
         // Past a heading (or the loading row) to the next member that way, else back.
         let ahead = || (at..total).find(|&i| is_member(i));
         let behind = || {

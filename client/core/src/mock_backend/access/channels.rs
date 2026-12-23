@@ -66,6 +66,14 @@ impl MockBackend {
         };
         let (role, person) = (Subject::Role, Subject::Person);
         let list = match (self.access.made.get(&channel), posters) {
+            // An announcement channel: Moderators and Admins post, and its
+            // maker; a private one's people see it.
+            (Some((maker, None)), Posters::Moderators) => vec![
+                entry(role(base), AccessLevel::See),
+                entry(role(moderators), AccessLevel::Post),
+                entry(role(admins), AccessLevel::Post),
+                entry(person(*maker), AccessLevel::Manage),
+            ],
             (Some((maker, None)), _) => vec![
                 entry(role(base), AccessLevel::Post),
                 entry(person(*maker), AccessLevel::Manage),
@@ -73,10 +81,10 @@ impl MockBackend {
             (Some((maker, Some(people))), _) => people
                 .iter()
                 .map(|p| {
-                    let level = if p == maker {
-                        AccessLevel::Manage
-                    } else {
-                        AccessLevel::Post
+                    let level = match posters {
+                        _ if p == maker => AccessLevel::Manage,
+                        Posters::Moderators => AccessLevel::See,
+                        _ => AccessLevel::Post,
                     };
                     entry(person(*p), level)
                 })
@@ -251,6 +259,25 @@ impl MockBackend {
         self.as_listed(&w, c.id, change.is_private, change.member_count);
         self.affecting(w.id, who, changed);
         Ok(AccessReply::ChannelAccessChanged(change))
+    }
+
+    /// `access.set_channel_access`, only adding: someone on the list keeps
+    /// their level and end.
+    pub(super) fn add_to_channel(
+        &mut self,
+        channel: ChannelId,
+        person: PersonId,
+        level: AccessLevel,
+    ) -> Result<AccessReply, ApiError> {
+        let who = Subject::Person(person);
+        let (w, c) = self.managed(channel)?;
+        let kept = self
+            .list_of(&w, c.id)
+            .entries
+            .into_iter()
+            .find(|e| e.who == who);
+        let (level, until_ms) = kept.map_or((level, None), |e| (e.level, e.until_ms));
+        self.set_channel_access(channel, who, Some(level), until_ms)
     }
 
     /// How many people `entries` name, as the server counts them: by

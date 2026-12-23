@@ -205,6 +205,7 @@ async fn step(
                     role_id,
                     level: level.into(),
                     until_ms: until(rng),
+                    only_add: rng.usize(..4) == 0,
                 },
             )
             .await

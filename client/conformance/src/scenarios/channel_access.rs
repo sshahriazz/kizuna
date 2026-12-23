@@ -159,6 +159,20 @@ fn set_channel_access(w: &mut dyn World) -> Result<(), Failure> {
         },
         "they post there now: two people in it"
     );
+    // Only adding: whoever is on the list keeps their level.
+    for (person, level) in [(them.id, AccessLevel::Post), (me, AccessLevel::Manage)] {
+        let add = AccessCommand::AddToChannel {
+            channel: plans,
+            person,
+            level: AccessLevel::See,
+        };
+        let kept = changed(w, add)?;
+        same!(
+            (kept.level, kept.member_count),
+            (Some(level), 2),
+            "added again: as they were"
+        );
+    }
     // A role's place on a list may change what everyone may do.
     let moderators = changed(w, set(plans, Subject::Role(moderator), AccessLevel::See))?;
     same!(

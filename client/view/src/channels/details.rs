@@ -1,7 +1,8 @@
 //! The details panel (slice 5.4; the right panel's default for a channel,
 //! the sample's `shell-details`): the channel's name, kind and topic, who
-//! is in it and who made it, buttons to its members and pinned messages,
-//! and what the person may do with it (edit, archive, leave or hide).
+//! is in it and who made it, buttons to its members, pinned messages and
+//! files, and what the person may do with it (add people to a private one,
+//! edit, archive, leave or hide).
 //!
 //! - **Topics:** [`Topic::Channels`] of the workspace (the channel as the
 //!   list has it: its name and topic stay live), [`Topic::Workspaces`] (the
@@ -14,12 +15,13 @@
 use std::sync::Arc;
 
 use kizuna_client_core::backend::conversation::limits::{DEFAULT_CANT_ARCHIVE, NO_MANAGE};
-use kizuna_client_core::backend::{Channel, ChannelDetails, ChannelId, WorkspaceId};
+use kizuna_client_core::backend::{Channel, ChannelDetails, ChannelId, ChannelKind, WorkspaceId};
 use kizuna_client_engine::{Engine, Topic};
 
 use super::menu::{Choice, Membership, membership};
 use super::words::{
-    DETAILS_FAILED, DETAILS_LOADING, NO_TOPIC, PRIVATE_CHANNEL, PUBLIC_CHANNEL, members, pins_label,
+    DETAILS_FAILED, DETAILS_LOADING, NO_TOPIC, PRIVATE_ANNOUNCEMENTS, PRIVATE_CHANNEL,
+    PUBLIC_ANNOUNCEMENTS, PUBLIC_CHANNEL, members, pins_label,
 };
 use crate::channel::{Calendar, Date};
 use crate::channel_list::glyph;
@@ -42,8 +44,9 @@ pub struct DetailsModel {
     /// `None`: the channel isn't in the list (archived, left).
     pub name: Option<String>,
     pub glyph: Glyph,
+    pub kind: ChannelKind,
     pub private: bool,
-    /// "Private channel", "Public channel".
+    /// "Private channel", "Public channel", or an announcement channel's.
     pub kind_line: &'static str,
     /// Its topic, or "No topic yet.".
     pub topic: String,
@@ -57,6 +60,9 @@ pub struct DetailsModel {
     pub failed: bool,
     /// "Pinned messages, 4".
     pub pins_label: String,
+    /// Adding people (a private channel's: everyone may join a public
+    /// one), for those who manage it.
+    pub add_people: Option<Choice>,
     pub edit: Choice,
     pub archive: Choice,
     pub membership: Option<Membership>,
@@ -110,8 +116,13 @@ impl ViewModel for DetailsModel {
             channel: args.channel,
             name: channel.map(|c| c.name.clone()),
             glyph: channel.map_or(Glyph::TextChannel, glyph),
+            kind: channel.map_or(ChannelKind::Text, |c| c.kind),
             private: channel.is_some_and(|c| c.is_private),
             kind_line: match channel {
+                Some(c) if c.kind == ChannelKind::Announcement && c.is_private => {
+                    PRIVATE_ANNOUNCEMENTS
+                }
+                Some(c) if c.kind == ChannelKind::Announcement => PUBLIC_ANNOUNCEMENTS,
                 Some(c) if c.is_private => PRIVATE_CHANNEL,
                 _ => PUBLIC_CHANNEL,
             },
@@ -121,7 +132,14 @@ impl ViewModel for DetailsModel {
             } else {
                 topic
             },
-            members: members(channel.map_or(0, |c| c.member_count)),
+            // Adding someone to a private channel is told to them alone: its count is the
+            // details', asked for again after.
+            members: members(
+                got.filter(|d| d.channel.is_private)
+                    .map(|d| &d.channel)
+                    .or(channel)
+                    .map_or(0, |c| c.member_count),
+            ),
             created: created.flatten(),
             note: match args.details {
                 Answer::Waiting => Some(DETAILS_LOADING),
@@ -130,6 +148,7 @@ impl ViewModel for DetailsModel {
             },
             failed: matches!(args.details, Answer::Failed),
             pins_label: pins_label(engine.messages().pin_count(args.channel)),
+            add_people: channel.is_some_and(|c| c.is_private).then(|| manage(None)),
             edit: manage(None),
             archive: manage(is_default.then_some(DEFAULT_CANT_ARCHIVE)),
             membership: list.zip(kept).map(|(l, c)| membership(l, c, default)),

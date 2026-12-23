@@ -405,3 +405,45 @@ fn a_preview_s_step_moves_the_row_s_signature() {
     saves.set_preview(pdf[0].id, None);
     assert_eq!(sig(&saves), rest);
 }
+
+#[test]
+fn a_file_listed_shows_its_small_preview_and_never_its_original() {
+    let (none, saves) = (Uploads::default(), FileSaves::default());
+    let downloads = Downloads::default();
+    let listed_with = |f: &MediaFile, uploads: &Uploads| {
+        let stores = Stores {
+            uploads,
+            downloads: &downloads,
+            saves: &saves,
+        };
+        listed(f, stores)
+    };
+    let plain = file(2, "a.png", "image/png", 900_000);
+    let shown = listed_with(&plain, &none);
+    assert!(one(&plain, &none, &saves).in_grid(), "its message shows it");
+    assert_eq!(
+        shown.picture, None,
+        "no preview: a plain card, not the original"
+    );
+    assert_eq!(shown.a11y_label, "Image a.png, 1 by 1");
+    // A small GIF plays in its message; listed, its still preview.
+    let gif = previewed(file(2, "party.gif", "image/gif", 900_000), (64, 64));
+    let picture = listed_with(&gif, &none).picture.expect("its preview");
+    assert!(!picture.animated);
+    let preview = PictureFrom::Server {
+        file: id(99),
+        max: limits::PREVIEW_SIZE_MAX,
+    };
+    assert_eq!(picture.from, preview);
+    // Sent from here: read from this device if small, with no original to fall back to.
+    let local = listed_with(&plain, &sent_from(&plain, "/a.png"))
+        .picture
+        .expect("local");
+    assert_eq!(local.from, PictureFrom::Local("/a.png".into()));
+    assert_eq!(local.fallback, None);
+    let big = file(2, "big.png", "image/png", WHOLE_MAX + 1);
+    assert_eq!(
+        listed_with(&big, &sent_from(&big, "/big.png")).picture,
+        None
+    );
+}

@@ -243,6 +243,11 @@ impl MockBackend {
                 level,
                 until_ms,
             } => self.set_channel_access(*channel, *to, Some(*level), *until_ms),
+            C::AddToChannel {
+                channel,
+                person,
+                level,
+            } => self.add_to_channel(*channel, *person, *level),
             C::RemoveChannelAccess { channel, from } => {
                 self.set_channel_access(*channel, *from, None, None)
             }

@@ -77,8 +77,64 @@ const LIST_BOX: [Pair; 13] = [
     decor("border-subtle", PAGE),
 ];
 
+/// The people picker: its search field ([`super::text_entry`]'s), those chosen as removable
+/// chips (at rest, hovered, pressed, focused, and disabled while they are being added), the
+/// line about the search and the refusals, and the people found, as a list box's options (the
+/// chosen one's check, the current one on `bg-hover`), with faces on every hue; the Gallery's
+/// frame.
+const PEOPLE_PICKER: [Pair; 46] = [
+    text("text-primary", PAGE),
+    text("text-muted", PAGE),
+    text("text-primary", "bg-sunken"),
+    text("text-muted", "bg-sunken"),
+    ui("text-muted", "bg-sunken"),
+    ui("text-secondary", "bg-sunken"),
+    ui("border-control", PAGE),
+    ui("border-control", "bg-sunken"),
+    ui("focus-ring", PAGE),
+    text("text-primary", "bg-control@bg-app"),
+    text("text-primary", "bg-pressed@bg-app"),
+    text("text-primary", "bg-hover@bg-pressed@bg-app"),
+    text("text-disabled", "bg-control@bg-app"),
+    decor("border-edge", PAGE),
+    decor("border-edge", "bg-control@bg-app"),
+    decor("border-strong", PAGE),
+    decor("border-strong", "bg-pressed@bg-app"),
+    decor("border-strong", "bg-hover@bg-pressed@bg-app"),
+    ring_edge("bg-control@bg-app"),
+    decor("border-subtle", PAGE),
+    decor("border-subtle", "bg-control@bg-app"),
+    text("danger-text", PAGE),
+    ui("danger-text", PAGE),
+    // Someone found who is chosen, and the current one.
+    text("text-primary", "bg-selected"),
+    text("text-primary", "bg-hover@bg-app"),
+    text("text-muted", "bg-hover@bg-app"),
+    ui("text-muted", "bg-app"),
+    ui("text-primary", "bg-hover@bg-app"),
+    text("text-on-avatar", "avatar-self"),
+    text("text-primary", "bg-overlay"),
+    text("text-on-avatar", "avatar-1"),
+    text("text-on-avatar", "avatar-2"),
+    text("text-on-avatar", "avatar-3"),
+    text("text-on-avatar", "avatar-4"),
+    text("text-on-avatar", "avatar-5"),
+    text("text-on-avatar", "avatar-6"),
+    text("text-on-avatar", "avatar-7"),
+    text("text-on-avatar", "avatar-8"),
+    text("text-on-avatar", "avatar-9"),
+    text("text-on-avatar", "avatar-10"),
+    text("text-on-avatar", "avatar-11"),
+    text("text-on-avatar", "avatar-12"),
+    text("text-on-avatar", "avatar-13"),
+    text("text-on-avatar", "avatar-14"),
+    text("text-on-avatar", "avatar-15"),
+    text("text-on-avatar", "avatar-16"),
+];
+
 pub const PAIRS: &[(&str, &[Pair])] = &[
     ("Select", &SELECT),
     ("Menu", &MENU),
     ("List box", &LIST_BOX),
+    ("People picker", &PEOPLE_PICKER),
 ];

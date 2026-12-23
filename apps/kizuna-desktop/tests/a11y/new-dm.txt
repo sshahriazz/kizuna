@@ -52,6 +52,5 @@ Window "Kizuna"
       TextRun ""
     Button "Remove Mei" · focusable
     Button "Remove Priya" · focusable
-    ListBox "People"
     Button "Cancel" · focusable
     Button "Go" · focusable

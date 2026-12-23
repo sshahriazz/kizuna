@@ -21,10 +21,14 @@ pub const NAME_HINT: &str = "People will see it in the sidebar with a #.";
 pub const TOPIC: &str = "Topic";
 pub const TOPIC_HINT: &str = "Optional: what the channel is for.";
 pub const KIND: &str = "Type";
+/// What each type is for (the sample's words).
+pub const TEXT_ABOUT: &str = "Messages, threads and files. The usual kind.";
+pub const FORUM_ABOUT: &str = "One post per topic, shown as cards with tags.";
+pub const ANNOUNCEMENT_ABOUT: &str = "Only admins and moderators post; everyone reads and reacts.";
 pub const CATEGORY: &str = "Category";
 pub const NO_CATEGORY: &str = "No category";
 pub const PRIVATE: &str = "Private channel";
-pub const PRIVATE_HINT: &str = "Only people in it can see it. It starts with you in it.";
+pub const PRIVATE_HINT: &str = "Only you and the people you add can see it.";
 pub const PUBLIC_HINT: &str = "Everyone in the workspace can find and join it.";
 pub const CATEGORY_NAME: &str = "Category name";
 pub const CATEGORY_HINT: &str = "Categories group channels for everyone in the workspace.";
@@ -61,11 +65,12 @@ pub const DETAILS: &str = "Channel details";
 pub const CLOSE_DETAILS: &str = "Close details";
 pub const PRIVATE_CHANNEL: &str = "Private channel";
 pub const PUBLIC_CHANNEL: &str = "Public channel";
+pub const PRIVATE_ANNOUNCEMENTS: &str = "Private announcement channel";
+pub const PUBLIC_ANNOUNCEMENTS: &str = "Public announcement channel";
 pub const NO_TOPIC: &str = "No topic yet.";
 pub const MEMBERS: &str = "Members";
 pub const PINNED: &str = "Pinned messages";
 pub const FILES: &str = "Files";
-pub const FILES_SOON: &str = "A channel's files are coming soon.";
 pub const EDIT: &str = "Edit channel";
 pub const EDIT_TITLE: &str = "Edit channel";
 pub const ARCHIVE: &str = "Archive channel";
@@ -80,9 +85,13 @@ pub const DEFAULT_SHOWN: &str = "The default channel stays in everyone's sidebar
 pub const DETAILS_LOADING: &str = "Loading details…";
 pub const DETAILS_FAILED: &str = "Couldn't load the channel's details";
 pub const NO_CHANNEL: &str = "Open a channel to see its details.";
-pub const DM_DETAILS_SOON: &str = "Details for direct messages are coming soon.";
 pub const ADD_PEOPLE: &str = "Add people";
-pub const ADD_PEOPLE_SOON: &str = "Adding people to a private channel is coming soon.";
+/// A DM's details: its links and a group's actions.
+pub const VIEW_PROFILE: &str = "View full profile";
+pub const RENAME_GROUP: &str = "Rename group";
+pub const LEAVE_GROUP: &str = "Leave group";
+/// A group's people, in its details.
+pub const PEOPLE_IN_IT: &str = "People in it";
 pub const NOTIFICATIONS: &str = "Notifications";
 
 // ── Pins ────────────────────────────────────────────────────────────────
@@ -91,9 +100,37 @@ pub const PINS: &str = "Pinned messages";
 pub const CLOSE_PINS: &str = "Close pinned messages";
 pub const PINS_LOADING: &str = "Loading pinned messages…";
 pub const PINS_FAILED: &str = "Couldn't load pinned messages";
-pub const PINS_EMPTY: &str = "Nothing is pinned here yet.";
-pub const PINS_HOW_SOON: &str = "Pinning from a message's actions is coming soon.";
+pub const PINS_EMPTY: &str = "No pinned messages";
+pub const PINS_HOW: &str = "Pin a message (P, or its menu) to keep it here for everyone.";
 pub const UNPIN: &str = "Unpin";
+
+// ── Files ───────────────────────────────────────────────────────────────
+
+pub const CLOSE_FILES: &str = "Close files";
+pub const FILES_LOADING: &str = "Loading files…";
+pub const FILES_LOADING_MORE: &str = "Loading more files…";
+pub const FILES_FAILED: &str = "Couldn't load files";
+pub const FILES_MORE_FAILED: &str = "Couldn't load more files.";
+pub const FILES_EMPTY: &str = "No files yet";
+pub const FILES_HOW: &str = "Images and files shared in this conversation show here.";
+/// With a kind chosen, and none of it.
+pub const FILES_NONE_OF_KIND: &str = "Nothing of this kind";
+pub const FILES_NONE_OF_KIND_HOW: &str = "Choose another kind to see the other files.";
+/// The choice of kind, and its choices.
+pub const FILES_SHOW: &str = "Show";
+pub const FILES_ALL: &str = "All files";
+pub const FILES_IMAGES: &str = "Images";
+pub const FILES_VIDEOS: &str = "Videos";
+pub const FILES_AUDIO: &str = "Audio";
+pub const FILES_OTHER: &str = "Documents and other files";
+
+// ── Add people ──────────────────────────────────────────────────────────
+
+/// Under the picker for a private channel: what being added gives.
+pub const ADD_PEOPLE_READ: &str =
+    "They can read everything already said here. Only people in this workspace can be added.";
+/// Creating a private channel: its first people.
+pub const FIRST_PEOPLE_HINT: &str = "Optional: you can add more people later.";
 
 // ── Saved ───────────────────────────────────────────────────────────────
 
@@ -162,6 +199,25 @@ pub fn archive_title(name: &str) -> String {
 #[must_use]
 pub fn remove_section_title(name: &str) -> String {
     format!("Remove {name}?")
+}
+
+/// "Files", or "Files, 12" once all of them are loaded.
+#[must_use]
+pub fn files_label(all: Option<usize>) -> String {
+    match all {
+        Some(n) if n > 0 => format!("{FILES}, {n}"),
+        _ => FILES.to_owned(),
+    }
+}
+
+/// "Added Mei Chen.", "Added Mei Chen and Aiko Tanaka.", "Added 3 people.".
+#[must_use]
+pub fn added(names: &[String]) -> String {
+    match names {
+        [one] => format!("Added {one}."),
+        [one, two] => format!("Added {one} and {two}."),
+        many => format!("Added {} people.", many.len()),
+    }
 }
 
 /// "Pinned messages, 4".

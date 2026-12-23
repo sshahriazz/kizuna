@@ -49,7 +49,8 @@ pub mod limits {
         NOT_THREADABLE,
     };
     pub use kizuna_contract_conversation::{
-        CANT_DM, DM_QUERY_MAX, DM_QUERY_TOO_LONG, DMS_PAGE_DEFAULT, DMS_PAGE_MAX, ONE_PERSON,
+        BAD_PRIVATE_MEMBERS, CANT_DM, DM_QUERY_MAX, DM_QUERY_TOO_LONG, DMS_PAGE_DEFAULT,
+        DMS_PAGE_MAX, ONE_PERSON, PRIVATE_MEMBERS_MAX,
     };
 }
 

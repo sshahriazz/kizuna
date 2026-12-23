@@ -2,9 +2,10 @@
 
 use super::{CategoryId, ChannelId, ChannelUpdate, PersonId, WorkspaceId, WorkspaceKind};
 
-/// What a channel is for. Only [`ChannelKind::is_offered`] kinds can be
-/// created now (text, and forum since S16); the others show as "Coming
-/// soon" (announcement 10.4).
+/// What a channel is for. In an announcement channel everyone reads and
+/// reacts, and its access list says who posts. Only
+/// [`ChannelKind::is_offered`] kinds can be created; others would show as
+/// "Coming soon".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub enum ChannelKind {
     #[default]

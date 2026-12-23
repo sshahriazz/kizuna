@@ -58,6 +58,12 @@ message SetChannelAccess {
   bytes role_id = 4;
   // 0: for good; else until then (at most a year away; 10.2).
   int64 until_ms = 5;
+  // Only add (G66): someone on the list already keeps their level and end,
+  // whatever `level` says; nothing changes, and the answer has the level
+  // they keep. "Add people" sends it, so adding someone twice, or from a
+  // list gone stale, never demotes a manager. A server from before it
+  // sets the level.
+  bool only_add = 6;
 }
 
 // Takes a person or a role off a channel (a person keeps access through a

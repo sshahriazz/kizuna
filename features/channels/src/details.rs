@@ -1,23 +1,24 @@
 //! The details panel's body (slice 5.4; the sample's `shell-details`, under the right panel's
 //! "Details" header, the host's): the open channel's name, kind and topic, how many are in it
-//! and who made it; Members and Pinned messages (the host shows them in the panel); Files
-//! (coming soon); Edit channel and Archive channel (its managers: why not, otherwise); Leave
-//! or Hide; Add people to a private channel (coming soon). A DM's details are coming soon.
+//! and who made it; Members, Pinned messages and Files (the host shows them in the panel); Add
+//! people to a private channel, Edit channel and Archive channel (its managers: why not,
+//! otherwise); Leave or Hide. A DM's or group's details are [`crate::dm_details`]'s.
 //!
-//! The details are asked for as a channel opens (reply-only), and again on Retry.
+//! The details are asked for as a channel opens (reply-only), again on Retry, and once people
+//! were added.
 
 use gpui::{Context, Entity, EventEmitter, FocusHandle, Subscription};
-use kizuna_client_core::backend::ChannelDetails;
+use kizuna_client_core::backend::{ChannelDetails, ChannelKind};
 use kizuna_client_engine::ConversationIntent;
 use kizuna_client_view::channels::words::{
-    ADD_PEOPLE, ADD_PEOPLE_SOON, ARCHIVE, DM_DETAILS_SOON, EDIT, FILES, FILES_SOON, HIDE_CHANNEL,
-    LEAVE_CHANNEL, MEMBERS, NO_CHANNEL, SHOW_CHANNEL,
+    ADD_PEOPLE, ARCHIVE, EDIT, FILES, HIDE_CHANNEL, LEAVE_CHANNEL, MEMBERS, NO_CHANNEL,
+    SHOW_CHANNEL,
 };
-use kizuna_client_view::channels::{Choice, DetailsArgs, DetailsModel};
+use kizuna_client_view::channels::{Choice, DetailsArgs, DetailsModel, DmDetailsModel};
 use kizuna_client_view::people::Answer;
 use kizuna_session::{
-    ChannelId, CommandId, ConversationReply, Feed, Intent, Outcome, Reply, Session, SessionEvent,
-    WorkspaceId, rendered,
+    ChannelId, CommandId, ConversationReply, Feed, Intent, Outcome, PersonId, Reply, Session,
+    SessionEvent, WorkspaceId, rendered,
 };
 use kizuna_ui_kit::button::{Button, ButtonStyle, button};
 use kizuna_ui_kit::heading::section_heading;
@@ -26,9 +27,10 @@ use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::status::inline_error;
 use kizuna_ui_kit::text::{muted, secondary};
 
-use crate::ChannelDialogs;
 use crate::clock::Clock;
+use crate::dm_details::DmDetails;
 use crate::names::DETAILS_VIEW;
+use crate::{ChannelDialogs, ChannelsEvent};
 
 /// What the panel asks of its host.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,6 +39,16 @@ pub enum DetailsEvent {
     Members,
     /// Show its pinned messages in the right panel.
     Pins,
+    /// Show its files in the right panel.
+    Files,
+    /// Show someone's full profile in the right panel (a DM's).
+    Profile(PersonId),
+    /// Add people to the open DM or group.
+    AddPeople,
+    /// Rename the open group.
+    RenameGroup,
+    /// Leave the open group (asked first).
+    LeaveGroup,
 }
 
 /// Its buttons: Members, Pinned messages, Files, Edit, Add people, Hide or Show, Leave, Archive.
@@ -54,7 +66,7 @@ const ARCHIVE_STOP: usize = 7;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum About {
     Nothing,
-    Dm,
+    Dm(ChannelId),
     Channel(WorkspaceId, ChannelId),
 }
 
@@ -64,6 +76,8 @@ pub struct DetailsPanel {
     dialogs: Entity<ChannelDialogs>,
     about: About,
     feed: Option<Feed<DetailsModel>>,
+    /// The open DM's.
+    dm: Option<(Entity<DmDetails>, Subscription)>,
     asked: Option<CommandId>,
     /// The right panel shows it: only then are the details asked for.
     shown: bool,
@@ -72,7 +86,7 @@ pub struct DetailsPanel {
     retry: FocusHandle,
     /// Its buttons' Tab stops, in order (`STOPS`).
     stops: [FocusHandle; STOPS],
-    _replies: Subscription,
+    _subscriptions: [Subscription; 2],
 }
 
 impl EventEmitter<DetailsEvent> for DetailsPanel {}
@@ -93,17 +107,26 @@ impl DetailsPanel {
         let replies = cx.subscribe(&session, |p: &mut Self, _, event: &SessionEvent, cx| {
             p.replied(event, cx);
         });
+        let added = cx.subscribe(&dialogs, |p: &mut Self, _, event: &ChannelsEvent, cx| {
+            if let (ChannelsEvent::PeopleAdded(to), About::Channel(_, open)) = (event, p.about)
+                && *to == open
+            {
+                p.stale = true;
+                p.fetch_if_shown(cx);
+            }
+        });
         Self {
             session,
             dialogs,
             about: About::Nothing,
             feed: None,
+            dm: None,
             asked: None,
             shown: false,
             stale: false,
             retry: cx.focus_handle().tab_stop(true),
             stops: std::array::from_fn(|_| cx.focus_handle().tab_stop(true)),
-            _replies: replies,
+            _subscriptions: [replies, added],
         }
     }
 
@@ -111,19 +134,29 @@ impl DetailsPanel {
     pub fn show(
         &mut self,
         channel: Option<(WorkspaceId, ChannelId)>,
-        dm: bool,
+        dm: Option<ChannelId>,
         cx: &mut Context<Self>,
     ) {
         let about = match (channel, dm) {
             (Some((w, c)), _) => About::Channel(w, c),
-            (None, true) => About::Dm,
-            (None, false) => About::Nothing,
+            (None, Some(dm)) => About::Dm(dm),
+            (None, None) => About::Nothing,
         };
         if about == self.about {
             return;
         }
         self.about = about;
         self.asked = None;
+        if let Some((left, _)) = self.dm.take() {
+            left.update(cx, |d, cx| d.set_shown(false, cx));
+        }
+        if let About::Dm(channel) = about {
+            let (session, shown) = (self.session.clone(), self.shown);
+            let view = cx.new(|cx| DmDetails::new(session, channel, cx));
+            view.update(cx, |d, cx| d.set_shown(shown, cx));
+            let asks = cx.subscribe(&view, |_, _, event: &DetailsEvent, cx| cx.emit(*event));
+            self.dm = Some((view, asks));
+        }
         let About::Channel(workspace, channel) = about else {
             self.feed = None;
             cx.notify();
@@ -151,6 +184,9 @@ impl DetailsPanel {
             return;
         }
         self.shown = shown;
+        if let Some((dm, _)) = &self.dm {
+            dm.update(cx, |d, cx| d.set_shown(shown, cx));
+        }
         self.stale |= shown;
         self.fetch_if_shown(cx);
     }
@@ -168,6 +204,13 @@ impl DetailsPanel {
         self.feed.as_ref().map(Feed::model)
     }
 
+    /// The open DM's model as last built (tests).
+    #[must_use]
+    pub fn dm_model(&self, cx: &App) -> Option<DmDetailsModel> {
+        let (dm, _) = self.dm.as_ref()?;
+        Some(dm.read(cx).model().clone())
+    }
+
     fn fetch(&mut self, cx: &mut Context<Self>) {
         let About::Channel(_, channel) = self.about else {
             return;
@@ -176,7 +219,13 @@ impl DetailsPanel {
         if let Outcome::Sent(id) = self.session.update(cx, |s, cx| s.handle(intent, cx)) {
             self.asked = Some(id);
         }
-        self.answer(Answer::Waiting, cx);
+        // Asked again, what is known stays until the answer.
+        let known = self.feed.as_ref().is_some_and(
+            |f| matches!(&f.memo().args().details, Answer::Got(d) if d.channel.id == channel),
+        );
+        if !known {
+            self.answer(Answer::Waiting, cx);
+        }
     }
 
     fn answer(&mut self, details: Answer<ChannelDetails>, cx: &mut Context<Self>) {
@@ -202,6 +251,14 @@ impl DetailsPanel {
         self.answer(answer, cx);
     }
 
+    /// Who is in the channel, as its details last said.
+    fn members(&self) -> Vec<PersonId> {
+        match self.feed.as_ref().map(|f| &f.memo().args().details) {
+            Some(Answer::Got(d)) => d.members.clone(),
+            _ => Vec::new(),
+        }
+    }
+
     /// The managers' and members' actions.
     fn actions(&self, m: &DetailsModel, w: WorkspaceId) -> Vec<Button> {
         let c = m.channel;
@@ -223,15 +280,21 @@ impl DetailsPanel {
                 .on_click(move |_, window, cx| d.update(cx, |d, cx| d.edit(w, c, window, cx))),
             m.edit,
         ));
-        if m.private {
-            out.push(
+        if let Some(add) = m.add_people {
+            let d = dialogs.clone();
+            let already = self.members();
+            let reads = m.kind == ChannelKind::Announcement;
+            out.push(choice(
                 button("details-add-people", ADD_PEOPLE)
                     .variant(ButtonStyle::Secondary)
                     .focusable(&self.stops[ADD_STOP])
                     .icon(Icon::UserPlus)
-                    .disabled(true)
-                    .reason(ADD_PEOPLE_SOON),
-            );
+                    .on_click(move |_, window, cx| {
+                        let already = already.clone();
+                        d.update(cx, |d, cx| d.add_people((w, c), already, reads, window, cx));
+                    }),
+                add,
+            ));
         }
         if let Some(ship) = m.membership {
             if let Some(hidden) = ship.hidden {
@@ -288,12 +351,10 @@ impl Render for DetailsPanel {
         let s = cx.theme().space;
         let body = div().flex().flex_col().gap(s.s4).p(s.s4);
         let About::Channel(workspace, _) = self.about else {
-            let note = if self.about == About::Dm {
-                DM_DETAILS_SOON
-            } else {
-                NO_CHANNEL
+            return match &self.dm {
+                Some((dm, _)) => div().child(dm.clone()),
+                None => body.child(muted(NO_CHANNEL).readable("details-note")),
             };
-            return body.child(muted(note).readable("details-note"));
         };
         let Some(m) = self.model().cloned() else {
             return body;
@@ -333,13 +394,16 @@ impl Render for DetailsPanel {
                     .icon(Icon::Pin)
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(DetailsEvent::Pins))),
             )
-            .child(
-                button("details-files-button", FILES)
-                    .variant(ButtonStyle::Secondary)
-                    .focusable(&self.stops[FILES_STOP])
-                    .disabled(true)
-                    .reason(FILES_SOON),
-            );
+            // A forum's files are in its posts.
+            .when(m.kind != ChannelKind::Forum, |d| {
+                d.child(
+                    button("details-files-button", FILES)
+                        .variant(ButtonStyle::Secondary)
+                        .focusable(&self.stops[FILES_STOP])
+                        .icon(Icon::File)
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(DetailsEvent::Files))),
+                )
+            });
         let actions = self.actions(&m, workspace);
         body.child(section_heading("details-name", format!("# {name}")).level(3))
             .children(facts)

@@ -1,7 +1,7 @@
 //! The DM dialogs, in one slot (docs/04 §9.9 *Dialog and alert dialog*, §9.11 "new DM or group
 //! DM picker"):
 //!
-//! - **New message** (⌘N, the list's and the sidebar's +): the picker ([`PickerView`]); Go
+//! - **New message** (⌘N, the list's and the sidebar's +): the picker ([`PeoplePicker`]); Go
 //!   opens the DM (or group) with exactly those chosen, at once if the list has it, else once
 //!   the server made it (the dialog busy meanwhile).
 //! - **Add people** (the header's): a group's picker adds the people chosen; a DM's starts a
@@ -25,8 +25,8 @@ use kizuna_client_core::backend::Dm;
 use kizuna_client_engine::ConversationIntent;
 use kizuna_client_view::dms::{Picked, Picker, PickerMode, title};
 use kizuna_session::{
-    ChannelId, CommandId, ConversationReply, Intent, Outcome as Answer, PersonId, Reply, Session,
-    SessionEvent,
+    ChannelId, CommandId, ConversationReply, Intent, Outcome as Answer, PeoplePicker,
+    PeoplePickerEvent, PersonId, Reply, Session, SessionEvent,
 };
 use kizuna_ui_kit::TextEditorEvent;
 use kizuna_ui_kit::button::ButtonStyle;
@@ -35,7 +35,6 @@ use kizuna_ui_kit::overlay::{Dialog, DialogSize, Kind, Outcome, Slot, dialog_act
 use kizuna_ui_kit::prelude::{ActiveTheme as _, Tone};
 use kizuna_ui_kit::text::{muted, toned};
 
-use crate::picker_view::{PickerView, PickerViewEvent};
 use crate::words::{
     CANCEL, CHOOSE_SOMEONE, GROUP_NAME, GROUP_NAME_HINT, LEAVE, LEAVE_BODY, RENAME, SAVE,
     leave_title,
@@ -63,7 +62,7 @@ enum Asked {
 pub struct DmDialogs {
     session: Entity<Session>,
     slot: Slot<Dialog>,
-    picker: Option<Entity<PickerView>>,
+    picker: Option<Entity<PeoplePicker>>,
     /// The rename dialog's field.
     name: Option<Entity<TextField>>,
     /// The leave dialog's failure, drawn in its body.
@@ -274,16 +273,20 @@ impl DmDialogs {
         self.asked = None;
         let (title, submit) = (picker.title(), picker.submit_label());
         let session = self.session.clone();
-        let view = cx.new(|cx| PickerView::new(session, picker, window, cx));
+        let view = cx.new(|cx| PeoplePicker::new(session, picker, window, cx));
         let first = view.read(cx).field_focus(cx);
-        let submitted = cx.subscribe(&view, |dialogs: &mut Self, _, _: &PickerViewEvent, cx| {
-            // Enter in the field: as Go, but the dialog's button didn't run it.
-            if dialogs.submit(cx) == Outcome::Close
-                && let Some(dialog) = dialogs.slot.view().cloned()
-            {
-                dialog.update(cx, |d, cx| d.finish(true, cx));
-            }
-        });
+        let submitted = cx.subscribe(
+            &view,
+            |dialogs: &mut Self, _, event: &PeoplePickerEvent, cx| {
+                // Enter in the field: as Go, but the dialog's button didn't run it.
+                if *event == PeoplePickerEvent::Submit
+                    && dialogs.submit(cx) == Outcome::Close
+                    && let Some(dialog) = dialogs.slot.view().cloned()
+                {
+                    dialog.update(cx, |d, cx| d.finish(true, cx));
+                }
+            },
+        );
         self.picker = Some(view.clone());
         let this = cx.weak_entity();
         self.slot.open(
@@ -340,6 +343,8 @@ impl DmDialogs {
                 }
                 (ConversationIntent::OpenDm { people }, Asked::Open)
             }
+            // The channel's own dialog adds to channels.
+            PickerMode::ToChannel { .. } | PickerMode::FirstIn { .. } => return Outcome::Stay,
             PickerMode::AddTo { channel, .. } => (
                 ConversationIntent::AddToGroupDm {
                     channel: *channel,

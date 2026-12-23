@@ -1,10 +1,10 @@
 //! ⌘. after the right panel closed fully (owner decision 16, 2026-12-21; as the v1 sample did):
-//! it reopens what it last showed (the thread, the member list, a profile, the pins or a new
-//! post half way), made afresh; the details open only when nothing else was open before.
-//! Closing it remembers what it showed, in the workspace it was in: leaving that workspace
-//! forgets it. The header's Details button is ⌘.'s, so it does the same, and so does the panel
-//! opened from another device (focus staying where it is); Channel details (a row's menu)
-//! always shows the details.
+//! it reopens what it last showed (the thread, the member list, a profile, the pins, the files
+//! or a new post half way), made afresh; the details open only when nothing else was open
+//! before. Closing it remembers what it showed, in the workspace it was in: leaving that
+//! workspace forgets it. The header's Details button is ⌘.'s, so it does the same, and so does
+//! the panel opened from another device (focus staying where it is); Channel details (a row's
+//! menu) always shows the details.
 
 use gpui::{App, Context, Window};
 use kizuna_client_view::forum::PostState;
@@ -21,6 +21,7 @@ pub(super) enum LastContent {
     Profile(PersonId, Option<WorkspaceId>),
     Thread(ThreadRef),
     Pins,
+    Files,
     /// A new post half way: its form comes back with what was written.
     NewPost(ChannelId, Option<WorkspaceId>),
 }
@@ -36,6 +37,7 @@ impl LastContent {
             }
             RightContent::Thread(panel) => Some(Self::Thread(panel.read(cx).thread())),
             RightContent::Pins(_) => Some(Self::Pins),
+            RightContent::Files(_) => Some(Self::Files),
             RightContent::NewPost(panel) => {
                 let panel = panel.read(cx);
                 (*panel.state() != PostState::Posted)
@@ -68,6 +70,9 @@ impl Shell {
             LastContent::Thread(thread) => self.thread_content(thread, window, cx),
             LastContent::Pins => {
                 self.pins_follow(window, cx);
+            }
+            LastContent::Files => {
+                self.files_follow(window, cx);
             }
             LastContent::NewPost(forum, workspace) => {
                 self.new_post_content(forum, workspace, window, cx);

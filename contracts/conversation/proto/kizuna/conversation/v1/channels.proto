@@ -23,8 +23,9 @@ syntax = "proto3";
 
 package kizuna.conversation.v1;
 
-// What a channel is for. Text (5.1) and forum (9.5) are made; announcement
-// is refused until its slice (10.4).
+// What a channel is for. In an announcement channel (G152) everyone who
+// sees it reads and reacts; its access list says who posts: to start with,
+// the roles with manage_messages (Moderators, Admins) and its creator.
 enum ChannelKind {
   CHANNEL_KIND_UNSPECIFIED = 0;
   CHANNEL_KIND_TEXT = 1;
@@ -73,8 +74,8 @@ message Channel {
   int64 created_at_ms = 11;
   // Whether the caller may post in it (#rules: Admins; #announcements:
   // Moderators and Admins). In a ChannelCreated event it is the answer for
-  // someone holding only the base role (the event is encoded once for
-  // everyone); a fetch gives the caller's own.
+  // someone holding only the base role, but in an announcement channel the
+  // person's own; a fetch gives the caller's own.
   bool can_post = 12;
   // Whether the caller may mention @here, @channel and any role in it
   // (mention_everyone: managers, or posters with the capability; 7.4), so

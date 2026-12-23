@@ -2,7 +2,8 @@
 //! channel changes that need none (join, hide, star, move between sections, collapse):
 //!
 //! - **Create a channel** ([`ChannelDialogs::create`]): the sample's dialog
-//!   ([`crate::create`]); the channel (text or forum) opens once the server made it.
+//!   ([`crate::create`]); the channel opens once the server made it.
+//! - **Add people** to a private channel ([`crate::add_people`]).
 //! - **Edit channel**, **Archive channel**, **Leave** a private channel, and the sections'
 //!   **New section**, **Rename section** and **Remove section** ([`crate::forms`]).
 //!
@@ -27,6 +28,7 @@ use kizuna_ui_kit::form::TextField;
 use kizuna_ui_kit::overlay::{Dialog, DialogSize, Kind, Outcome, Slot, dialog_action};
 
 use crate::ChannelsEvent;
+use crate::add_people::Adding;
 use crate::create::{CreateView, Made, Submitted};
 
 /// What the command on its way was for.
@@ -46,6 +48,8 @@ pub struct ChannelDialogs {
     pub(crate) session: Entity<Session>,
     pub(crate) slot: Slot<Dialog>,
     pub(crate) create: Option<Entity<CreateView>>,
+    /// The people being added to a private channel ([`crate::add_people`]).
+    pub(crate) adding: Option<Adding>,
     /// A dialog's fields: Edit channel's name and topic, a section's name.
     pub(crate) fields: Vec<Entity<TextField>>,
     /// An alert's failure, drawn in its body.
@@ -69,6 +73,7 @@ impl ChannelDialogs {
             session,
             slot: Slot::new(fallback),
             create: None,
+            adding: None,
             fields: Vec::new(),
             problem: Rc::default(),
             asked: None,
@@ -162,6 +167,7 @@ impl ChannelDialogs {
                 topic,
                 category,
                 private,
+                members,
             } => Intent::CreateChannel {
                 workspace,
                 name,
@@ -169,7 +175,7 @@ impl ChannelDialogs {
                 category,
                 topic,
                 private,
-                members: Vec::new(),
+                members,
             },
             Made::Category { name } => Intent::CreateCategory { workspace, name },
         };
@@ -202,6 +208,9 @@ impl ChannelDialogs {
         let SessionEvent::Reply(id, result) = event else {
             return;
         };
+        if self.person_answered(*id, result, cx) {
+            return;
+        }
         if let Some(at) = self.quiet.iter().position(|q| q == id) {
             self.quiet.swap_remove(at);
             if let Err(error) = result {

@@ -1,0 +1,9 @@
+Dialog "Add people" · focusable
+  Button "Close" · keys Escape · focusable
+  Label "They can read everything already said here. Only people in this workspace can be added."
+  TextInput "People" · focusable
+    TextRun ""
+  Button "Remove Mei" · focusable
+  Button "Remove Mateo" · focusable
+  Button "Cancel" · focusable
+  Button "Add" · focusable

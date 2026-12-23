@@ -5,14 +5,14 @@
 //! elsewhere; nobody hears their own change (the server pushes to their
 //! other sessions, which the mock has none of).
 
-use kizuna_contract_conversation::{self as conversation, joining, search, settings};
+use kizuna_contract_conversation::{self as conversation, Posters, joining, search, settings};
 
 use super::directory::{as_seen, forbidden, invalid, is_admin, sees, structure_of};
 use super::{MockBackend, Structure};
 use crate::backend::{
-    ApiError, Channel, ChannelChange, ChannelDetails, ChannelGone, ChannelId, ChannelList,
-    ChannelUpdate, ConversationReply, ErrorCode, MessageKind, PersonId, PlacedChannel, Workspace,
-    WorkspaceId,
+    ApiError, Channel, ChannelChange, ChannelDetails, ChannelGone, ChannelId, ChannelKind,
+    ChannelList, ChannelUpdate, ConversationReply, ErrorCode, MessageKind, PersonId, PlacedChannel,
+    Workspace, WorkspaceId,
 };
 use crate::mock::{ME, ME_ID, name_of};
 
@@ -20,6 +20,15 @@ use crate::mock::{ME, ME_ID, name_of};
 /// seen: one answer).
 fn no_channel() -> ApiError {
     ApiError::new(ErrorCode::NotFound, joining::NO_SUCH_CHANNEL)
+}
+
+/// Who posts in a new channel of `kind` besides its maker: in an
+/// announcement channel, Moderators and Admins.
+pub(super) fn first_posters(kind: ChannelKind) -> Posters {
+    match kind {
+        ChannelKind::Announcement => Posters::Moderators,
+        _ => Posters::Everyone,
+    }
 }
 
 impl MockBackend {

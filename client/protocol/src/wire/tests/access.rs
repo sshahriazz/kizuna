@@ -160,6 +160,17 @@ fn channel_access_goes_out_and_comes_back() {
     );
     assert_eq!(set.level(), access::AccessLevel::See);
     assert_eq!(set.role_id, ROLE.to_vec());
+    assert!(!set.only_add);
+    let add: access::SetChannelAccess = sent(
+        &c(AccessCommand::AddToChannel {
+            channel: id(&CHANNEL),
+            person: id(&PERSON),
+            level: AccessLevel::Post,
+        }),
+        access::SET_CHANNEL_ACCESS,
+    );
+    assert!(add.only_add && add.role_id.is_empty());
+    assert_eq!(add.principal_id, PERSON.to_vec());
     let mute: channel_access::MuteMember = sent(
         &c(AccessCommand::MuteMember {
             channel: id(&CHANNEL),

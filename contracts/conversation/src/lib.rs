@@ -93,8 +93,8 @@ pub const PRIVATE_MEMBERS_MAX: usize = 50;
 /// A private channel's first people who aren't all members of the
 /// workspace, or too many.
 pub const BAD_PRIVATE_MEMBERS: &str = "Add up to 50 members of the workspace.";
-/// Asked for a kind the server doesn't offer yet.
-pub const KIND_NOT_YET: &str = "Only text and forum channels can be created for now.";
+/// Asked for a kind the server doesn't make.
+pub const KIND_NOT_YET: &str = "This kind of channel can't be created yet.";
 /// The answer to someone who isn't a member.
 pub const NOT_A_MEMBER: &str = "You're not a member of this workspace.";
 /// A category that isn't (or is no longer) in the workspace.
@@ -102,14 +102,18 @@ pub const NO_SUCH_CATEGORY: &str = "That category doesn't exist any more.";
 /// A topic over [`TOPIC_MAX`] characters.
 pub const TOPIC_TOO_LONG: &str = "Keep the topic to 1024 characters or fewer.";
 
-/// The kinds the apps offer when creating a channel (5.1: text; forum
-/// since its screens are live, S16). The apps show the rest as "Coming
-/// soon".
-pub const OFFERED_KINDS: [ChannelKind; 2] = [ChannelKind::Text, ChannelKind::Forum];
+/// The kinds the apps offer when creating a channel. The apps show the
+/// rest as "Coming soon". A server from before announcement channels
+/// refuses one in its own words.
+pub const OFFERED_KINDS: [ChannelKind; 3] = [
+    ChannelKind::Text,
+    ChannelKind::Announcement,
+    ChannelKind::Forum,
+];
 
-/// The kinds the server creates (text, and forum: 9.5); the apps offer
-/// the same ([`OFFERED_KINDS`]). Announcement waits for 10.4.
-pub const CREATABLE_KINDS: [ChannelKind; 2] = [ChannelKind::Text, ChannelKind::Forum];
+/// The kinds the server creates: text, forum (9.5) and announcement
+/// (G152); the apps offer the same ([`OFFERED_KINDS`]).
+pub const CREATABLE_KINDS: [ChannelKind; 3] = OFFERED_KINDS;
 
 /// Who may post in a template channel, besides managers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
