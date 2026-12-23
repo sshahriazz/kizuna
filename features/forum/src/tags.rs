@@ -1,11 +1,13 @@
 //! Manage tags (docs/04 §9.10; the server's rules, slice 9.5): a forum's tags in their order,
 //! for who manages the forum. Each row is the tag's emoji (a button opening the picker), its
 //! name, and its menu: Move up, Move down, Remove emoji, Remove tag. Add tag puts a new one at
-//! the end, ready to be named. Save sends the whole list; the first tag that breaks a rule is
-//! marked and focused, and nothing goes.
+//! the end, ready to be named. Save sends the whole list, or nothing if nothing was changed; the
+//! first tag that breaks a rule is marked and focused, and nothing goes.
 //!
-//! The tags are what they were as the dialog opened: another manager's change meanwhile is
-//! replaced by this one, as the server takes the list whole.
+//! The tags are what they were as the dialog opened, once the server has said what they are
+//! (before that there is no dialog: a list sent then would delete them all). Another manager's
+//! change meanwhile is said under them, and Save keeps it: what goes is this person's changes made
+//! to the list as it is then.
 
 mod row;
 
@@ -14,7 +16,7 @@ use std::rc::Rc;
 use gpui::{Context, Entity, FocusHandle, Focusable as _};
 use kizuna_client_engine::ConversationIntent;
 use kizuna_client_view::forum::{ChannelId, TagDraft, tags, words};
-use kizuna_session::{Session, rendered};
+use kizuna_session::{Observed, Session, Topic, observe_topic, rendered};
 use kizuna_ui_kit::TextEditorEvent;
 use kizuna_ui_kit::button::{ButtonStyle, button};
 use kizuna_ui_kit::emoji::EmojiPicker;
@@ -25,6 +27,7 @@ use kizuna_ui_kit::overlay::{
     Dialog, DialogSize, Kind, Outcome, Slot, TriggerBounds, dialog_action,
 };
 use kizuna_ui_kit::prelude::*;
+use kizuna_ui_kit::press::{Politeness, live};
 use kizuna_ui_kit::scroll::IntoView;
 use kizuna_ui_kit::text::{muted, toned};
 
@@ -39,6 +42,11 @@ type Submit = Rc<dyn Fn(&mut Window, &mut App)>;
 /// The dialog's form.
 pub struct TagsForm {
     session: Entity<Session>,
+    forum: ChannelId,
+    /// The tags as the dialog opened.
+    opened: Vec<TagDraft>,
+    /// Save went, and wasn't refused: the forum's tags change to what it said.
+    saved: bool,
     rows: Vec<Row>,
     next_key: usize,
     add: FocusHandle,
@@ -51,19 +59,25 @@ pub struct TagsForm {
     seen: Option<usize>,
     /// Enter in a name: Save.
     submit: Submit,
+    /// Someone else's change is said as it comes.
+    _tags: Observed,
 }
 
 impl TagsForm {
     fn new(
         session: Entity<Session>,
-        tags: Vec<TagDraft>,
+        (forum, tags): (ChannelId, Vec<TagDraft>),
         submit: Submit,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let add = cx.focus_handle().tab_stop(true);
+        let watched = observe_topic(&session, Topic::Forum(forum), cx, |_, _, cx| cx.notify());
         let mut form = Self {
             session,
+            forum,
+            opened: tags.clone(),
+            saved: false,
             rows: Vec::new(),
             next_key: 0,
             picker: Slot::new(&add),
@@ -73,6 +87,7 @@ impl TagsForm {
             into_view: IntoView::default(),
             seen: None,
             submit,
+            _tags: watched,
         };
         for tag in tags {
             form.push(tag, window, cx);
@@ -160,7 +175,14 @@ impl TagsForm {
     /// The server refused the list: why, under it.
     pub(crate) fn refused(&mut self, why: SharedString, cx: &mut Context<Self>) {
         self.refused = Some(why);
+        self.saved = false;
         cx.notify();
+    }
+
+    /// Someone else changed the forum's tags since the dialog opened.
+    fn others_changed(&self, cx: &App) -> bool {
+        let engine = self.session.read(cx).engine();
+        !self.saved && tags::others_changed(engine, self.forum, &self.opened)
     }
 
     /// Add tag: a new one at the end, its name taking focus.
@@ -287,14 +309,24 @@ impl Render for TagsForm {
             .children(none)
             .child(div().flex().child(add))
             .child(muted(note).readable("tags-note"))
+            .children(self.others_changed(cx).then(|| {
+                live(
+                    div()
+                        .id("tags-changed")
+                        .role(Role::Status)
+                        .aria_label(SharedString::new_static(words::TAGS_CHANGED))
+                        .child(toned(Tone::Info, words::TAGS_CHANGED)),
+                    Politeness::Polite,
+                )
+            }))
             .children(self.refused.clone().map(|why| {
-                kizuna_ui_kit::press::live(
+                live(
                     div()
                         .id("tags-refused")
                         .role(Role::Alert)
                         .aria_label(why.clone())
                         .child(toned(Tone::Danger, why)),
-                    kizuna_ui_kit::press::Politeness::Assertive,
+                    Politeness::Assertive,
                 )
             }))
             .children(self.picker.render())
@@ -303,10 +335,12 @@ impl Render for TagsForm {
 }
 
 impl ForumDialogs {
-    /// "Manage tags": the tags of `forum`, as they are now.
+    /// "Manage tags": the tags of `forum`, as they are now; nothing until they are known.
     pub fn manage_tags(&mut self, forum: ChannelId, window: &mut Window, cx: &mut Context<Self>) {
         let session = self.session.clone();
-        let draft = tags::draft(session.read(cx).engine(), forum);
+        let Some(draft) = tags::draft(session.read(cx).engine(), forum) else {
+            return;
+        };
         let me = cx.weak_entity();
         let submit: Submit = Rc::new(move |window, cx| {
             let _ = me.update(cx, |d, cx| {
@@ -314,7 +348,7 @@ impl ForumDialogs {
                 d.entered(outcome, cx);
             });
         });
-        let form = cx.new(|cx| TagsForm::new(session, draft, submit, window, cx));
+        let form = cx.new(|cx| TagsForm::new(session, (forum, draft), submit, window, cx));
         let first = {
             let f = form.read(cx);
             let name = f.rows.first().map(|row| row.name.focus_handle(cx));
@@ -368,8 +402,11 @@ impl ForumDialogs {
             return Outcome::Stay;
         }
         let engine = self.session.read(cx).engine();
-        match tags::change(engine, forum, &draft) {
-            Some(tags) => self.send(ConversationIntent::SetForumTags { forum, tags }, cx),
+        match tags::change(engine, forum, &form.read(cx).opened, &draft) {
+            Some(tags) => {
+                form.update(cx, |f, _| f.saved = true);
+                self.send(ConversationIntent::SetForumTags { forum, tags }, cx)
+            }
             None => Outcome::Close,
         }
     }

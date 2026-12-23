@@ -144,9 +144,13 @@ fn typing_is_one_search_a_pause_and_only_the_latest_answer_shows(cx: &mut TestAp
     pause(o.cx);
     assert_eq!(o.words(), ["rail"], "one for the word");
     let first = o.asked()[0].0;
-    // More words before its answer: the older answer is dropped.
+    // More words and Enter before its answer: the older answer is dropped (typing alone waits
+    // for it: `tests/search_pace.rs`).
     o.cx.simulate_input(" spacing");
     pause(o.cx);
+    assert_eq!(o.words(), ["rail"]);
+    o.cx.simulate_keystrokes("enter");
+    o.cx.run_until_parked();
     assert_eq!(o.words(), ["rail", "rail spacing"]);
     o.answer(first, 3);
     assert_eq!(o.hits(), 0, "an older answer never shows");

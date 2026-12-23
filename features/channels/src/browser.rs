@@ -170,8 +170,8 @@ impl BrowseScreen {
         query.ok()
     }
 
-    /// The field changed: once the typing pauses its words are searched, unless their answer
-    /// shows or is on its way.
+    /// The field changed: once the typing pauses its words are searched, unless their answer is
+    /// here (it shows, a failure since gone) or on its way.
     fn typed(&mut self, cx: &mut Context<Self>) {
         self.typing.cancel();
         let Some(query) = self.query(cx) else {
@@ -183,6 +183,9 @@ impl BrowseScreen {
         };
         if !same {
             self.typing.restart(cx, Self::search);
+        } else if self.asked.is_none() && self.args.failed.take().is_some() {
+            // Another search failed since: what this one found shows again.
+            self.set_args(cx);
         }
     }
 

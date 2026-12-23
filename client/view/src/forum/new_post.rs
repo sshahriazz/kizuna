@@ -101,7 +101,7 @@ impl ViewModel for NewPostModel {
 /// `forum`'s tags to choose from for a post: `chosen` on; the rest disabled
 /// once a post's [`POST_TAGS_MAX`] are.
 pub(super) fn choices(engine: &Engine, forum: ChannelId, chosen: &[ForumTagId]) -> Vec<TagChip> {
-    let full = chosen.len() >= POST_TAGS_MAX;
+    let full = there(engine, forum, chosen).len() >= POST_TAGS_MAX;
     engine
         .forums()
         .tags(forum)
@@ -119,10 +119,23 @@ pub(super) fn choices(engine: &Engine, forum: ChannelId, chosen: &[ForumTagId]) 
         .collect()
 }
 
-/// `chosen` with `tag` chosen too, or not any more; unchanged if it would be
-/// one past [`POST_TAGS_MAX`].
-pub(super) fn chosen_with(chosen: &[ForumTagId], tag: ForumTagId) -> Vec<ForumTagId> {
-    let mut chosen = chosen.to_vec();
+/// Those `chosen` that `forum` still has: a tag deleted since it was chosen
+/// takes no room.
+fn there(engine: &Engine, forum: ChannelId, chosen: &[ForumTagId]) -> Vec<ForumTagId> {
+    let tags = engine.forums().tags(forum);
+    let there = |t: &ForumTagId| tags.iter().any(|tag| tag.id == *t);
+    chosen.iter().copied().filter(there).collect()
+}
+
+/// `chosen` (those `forum` still has) with `tag` chosen too, or not any
+/// more; without it if it would be one past [`POST_TAGS_MAX`].
+pub(super) fn chosen_with(
+    engine: &Engine,
+    forum: ChannelId,
+    chosen: &[ForumTagId],
+    tag: ForumTagId,
+) -> Vec<ForumTagId> {
+    let mut chosen = there(engine, forum, chosen);
     if let Some(at) = chosen.iter().position(|t| *t == tag) {
         chosen.remove(at);
     } else if chosen.len() < POST_TAGS_MAX {
@@ -146,8 +159,8 @@ impl NewPostArgs {
     /// The tags chosen with `tag` chosen too, or not any more; unchanged if
     /// it would be one past [`POST_TAGS_MAX`].
     #[must_use]
-    pub fn toggled(&self, tag: ForumTagId) -> Vec<ForumTagId> {
-        chosen_with(&self.chosen, tag)
+    pub fn toggled(&self, engine: &Engine, tag: ForumTagId) -> Vec<ForumTagId> {
+        chosen_with(engine, self.forum, &self.chosen, tag)
     }
 
     /// As [`Self::new`], or the post being written there when its panel

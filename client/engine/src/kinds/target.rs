@@ -43,6 +43,9 @@ pub(crate) enum Target {
     Saved(MessageId),
     /// Your draft in a channel.
     Draft(ChannelId),
+    /// What the search overlay shows: a search sets nothing on the server,
+    /// but an older one's answer is no use once a newer was asked.
+    MessageSearch,
     /// These notifications of yours read or not (sorted); all of them, or a
     /// conversation's (a sweep, superseding any held for some); your
     /// notification preferences.
@@ -88,7 +91,8 @@ impl Target {
     }
 }
 
-/// The state `command` sets, if it sets one a newer command could undo.
+/// The state `command` sets, if it sets one a newer command could undo (or
+/// what it shows, if a newer one replaces it: a message search).
 pub(crate) fn target(command: &Command) -> Option<Target> {
     match command {
         Command::Identity(c) => identity(c),
@@ -167,6 +171,7 @@ fn messaging(c: &MessagingCommand) -> Option<Target> {
         | MessagingCommand::UnpinMessage { message, .. } => Some(Target::Pin(*message)),
         MessagingCommand::SetSaved(change) => Some(Target::Saved(change.message)),
         MessagingCommand::UpdateDraft(change) => Some(Target::Draft(change.channel)),
+        MessagingCommand::SearchMessages(_) => Some(Target::MessageSearch),
         _ => None,
     }
 }

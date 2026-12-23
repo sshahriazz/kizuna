@@ -25,8 +25,9 @@
 //!   ([`CANT_EDIT`], [`FORM_IN_USE`]), and [`WAITING`] "Not posted yet"
 //!   over your posts still on their way.
 //! - Changing a post: [`EDIT_POST`], [`PIN`], [`UNPIN`]; the forum's tags:
-//!   [`MANAGE_TAGS`] and its dialog's words; the grid's end past what it
-//!   loads, [`FULL`].
+//!   [`MANAGE_TAGS`] and its dialog's words ([`TAGS_CHANGED`] "Someone
+//!   else changed the tags. Save keeps their changes too."); the grid's
+//!   end past what it loads, [`FULL`].
 //! - The new post: [`NEW_POST`] "New post" (its button, its panel's title
 //!   and landmark), [`CLOSE_NEW_POST`] "Close new post", [`TITLE`] "Title",
 //!   [`TAGS`] "Tags" and [`TAGS_HINT`] "Choose up to 5." The sample had no
@@ -127,6 +128,8 @@ pub const CANCEL: &str = "Cancel";
 pub const MANAGE_TAGS: &str = "Manage tags";
 /// Under the tags in their dialog.
 pub const TAGS_NOTE: &str = "Removing a tag takes it off its posts.";
+/// In the dialog once someone else changed the tags while it is open.
+pub const TAGS_CHANGED: &str = "Someone else changed the tags. Save keeps their changes too.";
 /// Adds a tag to the list.
 pub const ADD_TAG: &str = "Add tag";
 /// No tags in the dialog.

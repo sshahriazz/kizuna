@@ -109,7 +109,7 @@ Voice channels are in §23, Calls.
 | Create a channel (text, private, forum) | ✓ Create channel / category modal | Built 5.1, 5.2, 9.5 | ✅ | – |
 | Create a category | ✓ Create channel / category modal | Built 5.1 | ✅ | – |
 | Add people to a private channel (one shared people picker) | ✓ v1 `features/admin/src/channel_access.rs` ("Add people or roles") | Built 5.2 | ❌ | G66, b8, D8 |
-| Browse channels and join or leave them (Team) | – (slice 5.2) | Built 5.2 | 🟡 | Search asks the server on every key: G149 |
+| Browse channels and join or leave them (Team) | – (slice 5.2) | Built 5.2 | ✅ | – |
 | Hide a channel (Community) | – (slice 5.2) | Built 5.2 | ✅ | – |
 | Rename, change the topic, archive a channel | ✓ v1 `features/overlays/src/confirm.rs` ("Archive channel") | Built 5.3 | ✅ | – |
 | Reorder channels and categories by drag or keys; an A–Z sort option | – (ROADMAP 5.3, D8) | Built 5.3 | ❌ | G147, D8 |
@@ -122,10 +122,10 @@ Voice channels are in §23, Calls.
 | Forum: a grid of posts | ✓ Forum channel grid; Forum channel grid › posts | Built 9.5 | ✅ | – |
 | Forum: filter by tags | ✓ Forum channel grid › tags | Built 9.5 | ✅ | – |
 | Forum: sort (latest activity, newest, most replies, most votes) | ✓ Forum channel grid › sort | Built 9.5 | ✅ | – |
-| Forum: new post (title, tags) in the right panel | ✓ v1 `features/conversations/src/forum.rs` | Built 9.5 | 🟡 | Loose ends G154; D14 keeps it in the right panel |
-| Forum: edit a post, pin a post | ✓ v1 `features/conversations/src/forum.rs` ("Pinned") | Built 9.5 | ❌ | G61, b9 |
-| Forum: manage tags | – (slice 9.5) | Built 9.5 | ❌ | G153, b9 |
-| Forum: votes update live; more than 200 posts; arrows move by row | ✓ v1 `features/conversations/src/forum.rs` ("Most votes") | Built 9.5 | 🟡 | X18, G153, G62, b9 |
+| Forum: new post (title, tags) in the right panel | ✓ v1 `features/conversations/src/forum.rs` | Built 9.5 | ✅ | D14 keeps it in the right panel |
+| Forum: edit a post, pin a post | ✓ v1 `features/conversations/src/forum.rs` ("Pinned") | Built 9.5 | ✅ | – |
+| Forum: manage tags | – (slice 9.5) | Built 9.5 | ✅ | – |
+| Forum: votes update live; more than 200 posts; arrows move by row | ✓ v1 `features/conversations/src/forum.rs` ("Most votes") | Built 9.5 | 🟡 | Votes live: X18 |
 
 ## 5. Messaging
 
@@ -283,15 +283,15 @@ Voice channels are in §23, Calls.
 
 | Feature | In v1 mock? | Server | Desktop v2 | What finishes it |
 |---|---|---|---|---|
-| Quick switcher (⌘K): channels, people, DMs, recent | ✓ Quick switcher; Quick switcher › ⌘K | Built 12.1 | ✅ | ↑↓ don't scroll: G59, b9 |
-| Switcher recents kept across runs | – (F-S15) | n/a | ❌ | G58, b9 |
+| Quick switcher (⌘K): channels, people, DMs, recent | ✓ Quick switcher; Quick switcher › ⌘K | Built 12.1 | ✅ | – |
+| Switcher recents kept across runs | – (F-S15) | n/a | ✅ | – |
 | Search messages (⌘F), DMs included, highlighted words | ✓ Search overlay with filters and results in context | Built 12.2 | ✅ | – |
 | Search trigger in the sidebar | ✓ Sidebar › search trigger | n/a | ✅ | – |
 | Search trigger in a title-bar band | – (docs/04 §5.1) | n/a | ❌ | G145 |
-| Filters: from, in, date pickers; has link, has image | ✓ v1 `features/overlays/src/search.rs` | Built 12.2 | 🟡 | Chips only insert words: G57, b9 |
+| Filters: from, in, date pickers; has link, has image | ✓ v1 `features/overlays/src/search.rs` | Built 12.2 | ✅ | – |
 | Filter: mentions me | – | Approved (D4) | 🔜 | G57 |
-| Recent searches | ✓ v1 `features/overlays/src/search.rs` ("Recent searches") | n/a | ❌ | G58, b9 |
-| Open a result in context: centred, a thread reply shown in its thread | ✓ Search overlay with filters and results in context | Built 12.3 | 🟡 | G109 |
+| Recent searches | ✓ v1 `features/overlays/src/search.rs` ("Recent searches") | n/a | ✅ | – |
+| Open a result in context: centred, a thread reply shown in its thread | ✓ Search overlay with filters and results in context | Built 12.3 | 🟡 | A reply whose root isn't loaded: the one-thread lookup, G86 |
 
 ## 10. Notifications and inbox
 

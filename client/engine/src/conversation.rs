@@ -449,13 +449,17 @@ impl Engine {
     }
 
     /// A list missing something new is fetched again (its first page),
-    /// once the fetch on its way (if any) is answered.
+    /// once the fetch on its way (if any) is answered; a forum whose filter
+    /// lost a tag, at once.
     fn refetch_stale(&mut self, now: Moment) {
         if !self.dms.fetching() && self.dms.take_stale() {
             self.fetch_dms(DmQuery::default(), now);
         }
         if !self.threads.fetching() && self.threads.take_stale() {
             self.fetch_threads(self.threads.first_page(), now);
+        }
+        for query in self.forums.wanted() {
+            self.fetch_forum(query, now);
         }
     }
 

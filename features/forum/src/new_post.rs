@@ -219,7 +219,7 @@ impl NewPostPanel {
     pub fn toggle_tag(&mut self, tag: ForumTagId, cx: &mut Context<Self>) {
         let args = self.feed.memo().args();
         let args = NewPostArgs {
-            chosen: args.toggled(tag),
+            chosen: args.toggled(self.session.read(cx).engine(), tag),
             ..args.clone()
         };
         self.set_args(args, cx);

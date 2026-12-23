@@ -1,6 +1,7 @@
 //! Edit post (docs/04 §9.10; the server's rules, slice 9.5): a post's title and tags, for its
-//! author or who manages the forum. Save sends what changed; nothing changed, it closes. A
-//! title that breaks the rule is marked, and nothing goes.
+//! author or who manages the forum. Save sends what this person changed (what someone else
+//! changed meanwhile stays); nothing changed, it closes. A title that breaks the rule is marked,
+//! and nothing goes.
 
 use gpui::{Context, Entity, Focusable as _, Subscription};
 use kizuna_client_engine::ConversationIntent;
@@ -19,6 +20,7 @@ use crate::names::EDIT_POST_VIEW;
 
 /// The dialog's form.
 pub struct PostForm {
+    session: Entity<Session>,
     feed: Feed<EditPostModel>,
     title: Entity<TextField>,
     stops: TagStops,
@@ -33,13 +35,12 @@ impl PostForm {
     fn new(
         session: &Entity<Session>,
         args: EditPostArgs,
-        title: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let field = cx.new(|cx| TextField::single_line(words::TITLE, cx));
         let editor = field.read(cx).editor().clone();
-        editor.update(cx, |e, cx| e.type_text(title, window, cx));
+        editor.update(cx, |e, cx| e.type_text(&args.title, window, cx));
         // Typing fixes the title: its error goes.
         let typed = cx.subscribe(&editor, |_, editor, event: &TextEditorEvent, cx| {
             if *event == TextEditorEvent::Changed {
@@ -47,6 +48,7 @@ impl PostForm {
             }
         });
         Self {
+            session: session.clone(),
             feed: Feed::new(session, args, feed, cx),
             title: field,
             stops: TagStops::default(),
@@ -64,7 +66,7 @@ impl PostForm {
     pub fn toggle_tag(&mut self, tag: ForumTagId, cx: &mut Context<Self>) {
         let args = self.feed.memo().args();
         let args = EditPostArgs {
-            chosen: args.toggled(tag),
+            chosen: args.toggled(self.session.read(cx).engine(), tag),
             ..args.clone()
         };
         self.feed.set_args(args, feed, cx);
@@ -114,11 +116,11 @@ impl ForumDialogs {
         cx: &mut Context<Self>,
     ) {
         let known = EditPostArgs::of(self.session.read(cx).engine(), forum, post);
-        let Some((args, title)) = known else {
+        let Some(args) = known else {
             return;
         };
         let session = self.session.clone();
-        let form = cx.new(|cx| PostForm::new(&session, args, &title, window, cx));
+        let form = cx.new(|cx| PostForm::new(&session, args, window, cx));
         let field = form.read(cx).title.clone();
         let (editor, first) = (field.read(cx).editor().clone(), field.focus_handle(cx));
         let entered = cx.subscribe(&editor, |d, _, event: &TextEditorEvent, cx| {

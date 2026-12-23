@@ -51,7 +51,9 @@ pub const CLASSES: [(&str, Class); 39] = [
     // fan-out, so this also bounds what one session costs the database.
     // Message search (slice 12.2): each is a SpiceDB lookup (cached), an
     // OpenSearch query and a page read and decrypted, so fewer than the
-    // switcher; the apps search when the person presses Enter.
+    // switcher. The apps search as the person types, one search at a time
+    // and at most one a second, so typing stays under this however slow it
+    // is; Enter, a filter and the next page don't wait and take the burst.
     (
         "messaging.search_messages",
         Class {

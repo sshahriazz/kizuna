@@ -19,9 +19,12 @@
 //!   Your posts still on their way from before ([`WaitingPost`]) show
 //!   there too, so a refused one is never out of reach.
 //! - **Changing a post** ([`EditPostModel`], [`pin`]) and **the forum's
-//!   tags** ([`tags`]), by who may ([`PostRights`], [`manages`]).
+//!   tags** ([`tags`]), by who may ([`PostRights`], [`manages`]). What goes
+//!   is what this person changed, so what someone else did meanwhile stays.
+//! - **What is on screen stays** as the cards change: [`anchor`].
 //! - **Words**: `words`, one place each.
 
+mod anchor;
 mod card;
 mod edit;
 mod new_post;
@@ -43,6 +46,7 @@ pub use kizuna_client_core::backend::{
 };
 use kizuna_client_engine::{Engine, Topic};
 
+pub use anchor::anchor;
 pub use card::{CardTag, PostCard};
 pub use edit::{EditPostArgs, EditPostModel, pin};
 /// A message of yours until the server has it: a new post once sent.
@@ -111,8 +115,9 @@ pub struct ForumModel {
     pub filtered: bool,
     /// The cards in the window (`total`: every loaded one).
     pub cards: Rows<PostCard>,
-    /// You manage the forum: its tags are yours to set (Manage tags).
-    pub manages: bool,
+    /// You manage the forum and its tags are known: they are yours to set
+    /// (Manage tags).
+    pub set_tags: bool,
     /// More past the last loaded one (the view asks as the end nears); none
     /// once [`POSTS_MAX`] are loaded.
     pub more: bool,
@@ -181,7 +186,7 @@ impl ViewModel for ForumModel {
             query,
             tags,
             cards,
-            manages,
+            set_tags: manages && forums.tags_known(forum),
             more: next && posts.len() < POSTS_MAX,
             full: next && posts.len() >= POSTS_MAX,
             loading_more: ready && forums.fetching_next(forum),

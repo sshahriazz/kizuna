@@ -5,10 +5,10 @@
 //! behind an earlier one that failed there.
 
 use kizuna_client_core::backend::{
-    ApiError, BackendError, ErrorCode, MessagingReply, Reply, WorkspaceId,
+    ApiError, BackendError, ErrorCode, MessagingReply, Reply, SearchQuery, WorkspaceId,
 };
 use kizuna_client_engine::retry::{self, HOLD_MAX, Shown};
-use kizuna_client_engine::{Effect, Intent, Notice, Outcome, Topic};
+use kizuna_client_engine::{Effect, Intent, MessagingIntent, Notice, Outcome, Topic};
 use kizuna_client_store::{Delivery, LocalId};
 
 use super::retry::api;
@@ -325,4 +325,37 @@ fn fetches_refused_after_a_reconnect_neither_delay_a_send_nor_say_slow_down() {
     e.poll(at(2_010));
     let again: Vec<CommandId> = script.take_sent().into_iter().map(|(id, _)| id).collect();
     assert_eq!(again, fetches[..1]);
+}
+
+/// A message search replaced by a newer one leaves the queue: refused for
+/// going too fast, it isn't sent again, whenever the refusal came.
+#[test]
+fn a_replaced_search_does_not_go_again() {
+    let (mut e, script) = signed_in();
+    let search = |e: &mut Engine, words: &str, ms: u64| {
+        let query = SearchQuery {
+            query: words.into(),
+            ..SearchQuery::default()
+        };
+        let intent = Intent::Messaging(MessagingIntent::Search { query });
+        let Outcome::Sent(id) = e.handle(intent, at(ms)) else {
+            panic!("sent")
+        };
+        e.poll(at(ms));
+        id
+    };
+    // Refused, then replaced while it waits.
+    let first = search(&mut e, "r", 0);
+    script.say(Event::Reply(first, Err(limited(1_000))));
+    e.poll(at(1));
+    let second = search(&mut e, "ra", 2);
+    // Replaced while on its way, then refused.
+    let third = search(&mut e, "rail", 3);
+    script.say(Event::Reply(second, Err(limited(1_000))));
+    script.say(Event::Reply(third, Err(limited(1_000))));
+    e.poll(at(4));
+    script.take_sent();
+    e.poll(at(1_100));
+    let again: Vec<CommandId> = script.take_sent().into_iter().map(|(id, _)| id).collect();
+    assert_eq!(again, [third], "only the newest goes again");
 }

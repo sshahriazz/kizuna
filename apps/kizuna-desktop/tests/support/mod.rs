@@ -82,6 +82,8 @@ struct Wire {
     status: Option<Status>,
     events: Vec<Event>,
     sent: Vec<(CommandId, Command)>,
+    /// The ids of the commands sent again.
+    resent: Vec<CommandId>,
     /// Waiting for answers ([`Backend::answered`]): woken as the server says something.
     waiting: Vec<Waker>,
 }
@@ -124,6 +126,11 @@ impl TestServer {
             .collect()
     }
 
+    /// Whether command `id` was sent again (refused for going too fast, say).
+    pub fn sent_again(&self, id: CommandId) -> bool {
+        self.0.borrow().resent.contains(&id)
+    }
+
     /// Command `id` as it was sent.
     pub fn command(&self, id: CommandId) -> Option<Command> {
         let wire = self.0.borrow();
@@ -142,7 +149,9 @@ impl Backend for TestServer {
         id
     }
 
-    fn resend(&mut self, _: CommandId, _: Command, _: Moment) {}
+    fn resend(&mut self, id: CommandId, _: Command, _: Moment) {
+        self.0.borrow_mut().resent.push(id);
+    }
 
     fn poll(&mut self, _: Moment) -> Vec<Event> {
         std::mem::take(&mut self.0.borrow_mut().events)

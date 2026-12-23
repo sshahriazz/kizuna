@@ -22,11 +22,19 @@ fn a_new_post_takes_at_most_five_tags_in_the_forums_order() {
     );
     assert!(model.tags.iter().filter(|t| t.on).all(|t| !t.disabled));
     assert_eq!(
-        five.toggled(id("tag-Performance")),
+        five.toggled(&w.engine, id("tag-Performance")),
         five.chosen,
         "unchanged"
     );
-    assert_eq!(five.toggled(id("tag-Web")).len(), 4, "one off");
+    assert_eq!(five.toggled(&w.engine, id("tag-Web")).len(), 4, "one off");
+
+    // One chosen was deleted since (a post kept from before): it takes no room.
+    let gone = new_post_args(&["Gone", "Web", "Design", "Bug", "Docs"]);
+    let model = NewPostModel::build(&w.engine, &gone);
+    assert!(model.tags.iter().all(|t| !t.disabled), "four are there");
+    let chosen = gone.toggled(&w.engine, id("tag-Mobile"));
+    let want = ["Web", "Design", "Bug", "Docs", "Mobile"].map(|n| id(&format!("tag-{n}")));
+    assert_eq!(chosen, want);
 
     let post = five.post(&w.engine, "  Dark mode ").unwrap();
     assert_eq!(post.title, "Dark mode", "trimmed");

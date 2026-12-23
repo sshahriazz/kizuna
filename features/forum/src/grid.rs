@@ -8,8 +8,9 @@
 //!   column, ← → a card, Home End to the ends, typing to a title. The card the keyboard lands on
 //!   is scrolled into view, and is drawn even when the wheel took it off screen; without focus,
 //!   Tab enters at the first card on screen.
-//! - **Pages** go on the end near it: what is on screen stays where it is. A post made or moved
-//!   above does not move it either; at the very top the grid stays at the top.
+//! - **Pages** go on the end near it: what is on screen stays where it is. A post made, moved or
+//!   gone does not move it either, whichever card that is; at the very top the grid stays at the
+//!   top.
 //! - **A card's menu** (right-click, Shift+F10): Open post, Edit post… and Pin post, by what you
 //!   may do.
 
@@ -19,7 +20,7 @@ use std::sync::Arc;
 use gpui::{Context, FocusHandle, ListAlignment, ListOffset, ListState, MouseButton};
 use gpui::{MouseDownEvent, Pixels, Point, list};
 use kizuna_client_view::Window as ListWindow;
-use kizuna_client_view::forum::{ChannelId, ForumArgs, ForumState, words};
+use kizuna_client_view::forum::{ChannelId, ForumArgs, ForumState, anchor, words};
 use kizuna_session::rendered;
 use kizuna_ui_kit::OpenContextMenu;
 use kizuna_ui_kit::focus::{self, RovingList};
@@ -104,7 +105,9 @@ impl Grid {
             same / columns
         };
         let (top, old_rows) = (self.list.logical_scroll_top(), self.rows());
-        let first = self.placed.get(top.item_ix * self.columns).copied();
+        let old_columns = self.columns;
+        let on_screen = top.item_ix * old_columns..self.end().max(top.item_ix + 1) * old_columns;
+        let stays = anchor(&self.placed, &posts, &on_screen);
         self.placed = posts;
         self.columns = columns;
         self.list
@@ -114,18 +117,19 @@ impl Grid {
         if head > top.item_ix {
             return;
         }
-        // The first card on screen moved with the change: it stays the first one on screen. At
-        // the very top, or with that card gone, the grid starts from its top.
-        let at_top = top.item_ix == 0 && top.offset_in_item <= Pixels::ZERO;
-        let moved = first
-            .filter(|_| !at_top)
-            .and_then(|post| self.placed.iter().position(|p| *p == post));
-        self.list.scroll_to(match moved {
-            Some(at) => ListOffset {
-                item_ix: at / columns,
-                offset_in_item: top.offset_in_item,
-            },
-            None => ListOffset::default(),
+        // At the very top the grid stays there.
+        if self.placed.is_empty() || (top.item_ix == 0 && top.offset_in_item <= Pixels::ZERO) {
+            self.list.scroll_to(ListOffset::default());
+            return;
+        }
+        // Else the first card on screen that didn't move stays where it is on screen, as many
+        // rows down as it was; with none of them left, the same row does.
+        let row = stays.map_or(top.item_ix, |(old, now)| {
+            (now / columns).saturating_sub(old / old_columns - top.item_ix)
+        });
+        self.list.scroll_to(ListOffset {
+            item_ix: row.min(self.rows() - 1),
+            offset_in_item: top.offset_in_item,
         });
     }
 

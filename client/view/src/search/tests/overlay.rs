@@ -1,6 +1,8 @@
 //! The search overlay: its state, its filters' pickers and chips, and its results.
 
-use kizuna_client_core::backend::PersonFound;
+use std::time::Duration;
+
+use kizuna_client_core::backend::{Moment, PersonFound};
 
 use super::*;
 
@@ -84,36 +86,79 @@ fn words_that_break_the_syntax_are_said_and_nothing_goes() {
     assert!(!search.failed(&asked, "again"), "not on its way any more");
 }
 
+/// What the typing asks for at `ms`.
+fn typed(search: &mut Search, ms: u64) -> Option<SearchQuery> {
+    let now = Moment::from_millis(ms);
+    match search.typed(now) {
+        Typed::Ask(query) => {
+            search.went(now);
+            Some(query)
+        }
+        Typed::Wait(_) | Typed::Nothing => None,
+    }
+}
+
 #[test]
 fn typing_searches_only_what_is_a_search_and_not_answered() {
     let mut search = Search::default();
-    assert_eq!(search.typed(), None, "an empty field");
+    assert_eq!(typed(&mut search, 0), None, "an empty field");
     for unfinished in ["from:", "rail has:", "has:vid", "after:2026-1"] {
         search.set_text(unfinished);
-        assert_eq!(search.typed(), None, "{unfinished}");
+        assert_eq!(typed(&mut search, 0), None, "{unfinished}");
+        assert_eq!(search.at_once(), None, "{unfinished}");
         assert_eq!(search.problem(), None, "nothing is said while typing");
     }
     search.set_text("rail");
-    let first = search.typed().expect("a search");
-    assert_eq!(search.typed(), None, "on its way already");
+    let first = typed(&mut search, 0).expect("a search");
+    assert_eq!(typed(&mut search, 5_000), None, "on its way already");
+    // A filter picked doesn't wait for it, and takes its place.
     search.set_text("rail spacing");
-    let second = search.typed().expect("other words");
+    let second = search.at_once().expect("other words");
+    assert_eq!(search.at_once(), None, "on its way already");
     assert!(!search.answered(&first, &[hit("m1", "design", "mei", "rail")], None));
     let page = [hit("m2", "design", "mei", "rail spacing")];
     assert!(search.answered(&second, &page, None));
     assert!(search.is_answered());
     // A space at the end is the same search.
     search.set_text("rail spacing ");
-    assert_eq!(search.typed(), None);
+    assert_eq!(typed(&mut search, 6_000), None);
     // The next words' answer is on its way: what shows stays.
     search.set_text("rail space");
-    let third = search.typed().expect("other words");
+    let third = typed(&mut search, 6_000).expect("other words");
     assert_eq!(search.hits().len(), 1);
     // An emptied field lets go of the results, and of that search.
     search.set_text("");
     assert!(search.hits().is_empty() && !search.waiting());
     assert!(!search.answered(&third, &page, None));
     assert_eq!(search.searched(), None);
+}
+
+#[test]
+fn typing_asks_one_at_a_time_and_at_most_one_a_second() {
+    let mut search = Search::default();
+    let at = Moment::from_millis;
+    search.set_text("r");
+    let first = typed(&mut search, 100).expect("the first goes at once");
+    search.set_text("rai");
+    assert_eq!(search.typed(at(400)), Typed::Nothing, "one on its way");
+    // Answered, though the field moved on: it shows, and the field as it is now is next.
+    let page = [hit("m1", "design", "mei", "rail")];
+    assert!(search.answered(&first, &page, None));
+    assert_eq!(search.hits().len(), 1);
+    let rest = Duration::from_millis(600);
+    assert_eq!(search.typed(at(500)), Typed::Wait(rest), "too soon");
+    search.set_text("rail");
+    assert_eq!(typed(&mut search, 1_100), Some(query("rail", "")));
+
+    // It fails: said once, and the typing doesn't ask for the same words over and over.
+    assert!(search.failed(&query("rail", ""), "Search is down for now."));
+    assert_eq!(search.typed(at(9_000)), Typed::Nothing);
+    assert_eq!(search.problem(), Some("Search is down for now."));
+    assert!(search.submit().is_ok(), "Enter does");
+    // Other words don't wait for a failure either.
+    assert!(search.failed(&query("rail", ""), "Search is down for now."));
+    search.set_text("rails");
+    assert_eq!(typed(&mut search, 9_000), Some(query("rails", "")));
 }
 
 #[test]
@@ -139,7 +184,7 @@ fn only_so_many_results_are_kept() {
 fn filters_alone_that_match_nothing_say_so() {
     let mut search = Search::default();
     search.set_text("has:pin");
-    let asked = search.typed().expect("a filter is a search");
+    let asked = search.at_once().expect("a filter is a search");
     assert!(search.answered(&asked, &[], None));
     assert_eq!(
         search.empty_line().as_deref(),

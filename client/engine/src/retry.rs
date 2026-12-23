@@ -32,7 +32,8 @@
 //!   ([`Kind::LatestWins`]). Both of the last two go again only while
 //!   nothing newer was asked for the same state: an older one going again
 //!   would undo the newer one, so a superseded one is answered with its
-//!   failure instead (`kinds::target`). A mutation the server doesn't
+//!   failure instead (`kinds::target`); so is a message search another took
+//!   the place of (its answer would show no more). A mutation the server doesn't
 //!   dedupe and that does more than set a state is never sent again by
 //!   itself ([`Kind::NotRetried`]).
 //! - **Which codes.** `RATE_LIMITED` and `UNAVAILABLE` say the server did

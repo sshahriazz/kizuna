@@ -19,7 +19,7 @@ use crate::screen::{ForumEvent, ForumScreen};
 
 impl ForumScreen {
     /// The bar over the grid: the forum's tags as filter chips (a group, when it has tags),
-    /// then Manage tags (who manages it), the sort and New post at
+    /// then Manage tags (who manages it, once they are known), the sort and New post at
     /// its end.
     pub(crate) fn bar(&self, cx: &mut Context<Self>) -> Div {
         let theme = Arc::clone(cx.theme());
@@ -69,8 +69,8 @@ impl ForumScreen {
                 let _ = me.update(cx, |screen, cx| screen.set_sort(sort, cx));
             }
         });
-        // Who manages the forum sets its tags (a dialog follows).
-        let manage = model.manages.then(|| {
+        // Who manages the forum sets its tags (a dialog follows), once they are known.
+        let manage = model.set_tags.then(|| {
             icon_button("forum-manage-tags", Icon::Tag, words::MANAGE_TAGS)
                 .popup(Popup::Dialog)
                 .focusable(&self.manage_tags)

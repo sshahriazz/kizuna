@@ -1,8 +1,8 @@
 //! A long forum's grid (G61, G62), headless: ↑ ↓ move a row and stay in their column, and in a
 //! compact window, one card to a row, a card; the card the keyboard goes to is on screen; only
 //! the cards near the screen are drawn, however many are loaded; pages past 200 posts load near
-//! the end, by the wheel or the keys, and neither they nor a post made meanwhile move what is on
-//! screen; a page that failed is asked for again only by Try again; a first page that doesn't
+//! the end, by the wheel or the keys, and neither they, a post made meanwhile, nor the first card
+//! on screen being pinned or filtered out move the rest; a page that failed is asked for again only by Try again; a first page that doesn't
 //! fill the screen asks for the next by itself.
 
 #![allow(clippy::unwrap_used)]
@@ -13,10 +13,11 @@ mod support;
 use std::collections::HashSet;
 
 use forum_world::{
-    answer, fetch, fetches, focused, ideas_window_on, labelled, numbered, page_of, tab_to, to_main,
+    answer, fetch, fetches, focused, ideas_window_on, labelled, numbered, page_of, tab_to, tag_id,
+    to_main,
 };
 use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
-use kizuna_client_core::backend::{ApiError, BackendError, ErrorCode};
+use kizuna_client_core::backend::{ApiError, BackendError, ErrorCode, ForumPostUpdated};
 use kizuna_desktop::shell::Shell;
 use kizuna_feature_forum::ForumScreen;
 use kizuna_feature_forum::names::{BLANK_VIEW, CARD_VIEW};
@@ -217,4 +218,98 @@ fn a_page_that_leaves_room_asks_for_the_next_by_itself(cx: &mut TestAppContext) 
     assert_eq!(fetches(&server).len(), 2, "a full screen waits");
     let grid = screen(&shell, cx);
     assert_eq!(grid.read_with(cx, |s, _| s.model().cards.total), 60);
+}
+
+/// Scrolled to the middle of 50 posts tagged Bug: the grid, its first card on screen (its
+/// place), and where the next one is drawn.
+fn scrolled(
+    shell: &Entity<Shell>,
+    cx: &mut VisualTestContext,
+) -> (Entity<ForumScreen>, usize, gpui::Bounds<gpui::Pixels>) {
+    let grid = screen(shell, cx);
+    for _ in 0..8 {
+        wheel(120.0, cx);
+    }
+    let (first, _) = grid.read_with(cx, |s, _| s.first_on_screen()).unwrap();
+    let at = (0..50)
+        .position(|n| numbered(n).thread.id == first)
+        .unwrap();
+    assert!(at > 2, "scrolled down: {at}");
+    (grid, at, card_bounds(at + 1, cx))
+}
+
+fn card_bounds(at: usize, cx: &mut VisualTestContext) -> gpui::Bounds<gpui::Pixels> {
+    let name: &'static str = Box::leak(format!("forum-card-{at}").into_boxed_str());
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    cx.debug_bounds(name).expect("drawn")
+}
+
+/// Post `at` changed: pinned, or without its tag.
+fn changed(at: usize, pinned: bool) -> Event {
+    let post = numbered(i64::try_from(at).unwrap());
+    Event::Pushed(Push::ForumPostUpdated(ForumPostUpdated {
+        forum: post.thread.channel,
+        post: post.thread.id,
+        title: post.title,
+        tags: if pinned {
+            vec![tag_id("Bug")]
+        } else {
+            Vec::new()
+        },
+        pinned_at_ms: pinned.then_some(1),
+    }))
+}
+
+fn tagged() -> kizuna_client_core::backend::ForumPage {
+    let mut page = page_of(0..50, false);
+    for post in &mut page.posts {
+        post.tags = vec![tag_id("Bug")];
+    }
+    page
+}
+
+#[gpui::test]
+fn pinning_the_first_card_on_screen_moves_no_other(cx: &mut TestAppContext) {
+    let (shell, server, session, cx) = ideas_window_on(tagged(), cx);
+    let (_grid, at, next) = scrolled(&shell, cx);
+    server.say(changed(at, true));
+    poke(&session, cx);
+    // It went to the top: the card after it is in the same place still, on screen too.
+    assert_eq!(card_bounds(at + 1, cx), next);
+}
+
+#[gpui::test]
+fn filtering_out_the_first_card_on_screen_keeps_the_rest_there(cx: &mut TestAppContext) {
+    let (shell, server, session, cx) = ideas_window_on(tagged(), cx);
+    let grid = screen(&shell, cx);
+    grid.update(cx, |s, cx| s.toggle_tag(tag_id("Bug"), cx));
+    answer(&server, &session, tagged(), cx);
+    let (grid, at, next) = scrolled(&shell, cx);
+    server.say(changed(at, false));
+    poke(&session, cx);
+    // The next card takes its place, in the same row.
+    let (first, _) = grid.read_with(cx, |s, _| s.first_on_screen()).unwrap();
+    assert_eq!(
+        first,
+        numbered(i64::try_from(at).unwrap() + 1).thread.id,
+        "the card after it"
+    );
+    assert_eq!(card_bounds(at, cx).top(), next.top());
+}
+
+#[gpui::test]
+fn with_every_card_on_screen_gone_the_grid_keeps_its_row(cx: &mut TestAppContext) {
+    let (shell, server, session, cx) = ideas_window_on(tagged(), cx);
+    let grid = screen(&shell, cx);
+    grid.update(cx, |s, cx| s.toggle_tag(tag_id("Bug"), cx));
+    answer(&server, &session, tagged(), cx);
+    let (grid, at, _) = scrolled(&shell, cx);
+    for gone in at..at + 20 {
+        server.say(changed(gone, false));
+    }
+    poke(&session, cx);
+    let (first, _) = grid.read_with(cx, |s, _| s.first_on_screen()).unwrap();
+    let after = numbered(i64::try_from(at).unwrap() + 20).thread.id;
+    assert_eq!(first, after, "what comes after them, not the top");
 }

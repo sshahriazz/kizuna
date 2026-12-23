@@ -4,19 +4,27 @@
 //! itself.
 //!
 //! - **Searches as you type** ([`Search::typed`], once the typing pauses:
-//!   the host's debounce) and at Enter ([`Search::submit`]). Words that
-//!   aren't a search yet (`from:`, half a date) ask nothing while typing;
-//!   at Enter the contract's rule they break, the server's own, is said
-//!   under the field and nothing goes.
-//! - **Only the latest answer shows:** an answer to an older search (or an
-//!   older page) is dropped. What shows stays while the next is on its way.
+//!   the host's debounce), one at a time and at most one each [`PACE`]: the
+//!   next is asked for once the one on its way is answered, for the words
+//!   as they are then. At Enter ([`Search::submit`]) and with a filter
+//!   picked ([`Search::at_once`]) neither waits. Words that aren't a search
+//!   yet (`from:`, half a date) ask nothing while typing; at Enter the
+//!   contract's rule they break, the server's own, is said under the field
+//!   and nothing goes.
+//! - **Only the latest search's answer shows:** an answer to one another
+//!   took the place of (or an older page) is dropped. What shows stays
+//!   while the next is on its way.
 //! - **Pages:** [`Search::more`] asks for the next page while the server
 //!   has one ([`Search::has_more`]); its results are added after.
 //! - **An empty field** shows no results: the recent searches instead.
 //! - **Filters** are words in the field ([`filters`]), so a chip and the
 //!   field never disagree.
 
-use kizuna_client_core::backend::{ChannelId, MessageHit, MessageId, PersonId, SearchQuery};
+use std::time::Duration;
+
+use kizuna_client_core::backend::{
+    ChannelId, MessageHit, MessageId, Moment, PersonId, SearchQuery,
+};
 
 use super::filters::{self, Filter};
 use super::words;
@@ -24,6 +32,23 @@ use super::words;
 /// The most results kept: past them, more words find better ones than more
 /// pages do.
 pub const RESULTS_MAX: usize = 200;
+
+/// The least time between searches sent for the typing: the server takes one
+/// a second from a connection (five at once), so slow typing never passes it,
+/// and Enter, a filter and the next page have the rest.
+pub const PACE: Duration = Duration::from_secs(1);
+
+/// What the typing asks for now ([`Search::typed`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Typed {
+    /// This search.
+    Ask(SearchQuery),
+    /// Nothing yet: it is too soon after the last one; again after this long.
+    Wait(Duration),
+    /// Nothing: the words are asked for or answered, or aren't a search; or
+    /// another search is on its way (again once it is answered).
+    Nothing,
+}
 
 /// A result, as the overlay keeps it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -72,6 +97,11 @@ pub struct Search {
     next: Option<String>,
     /// Why the last search failed, or the rule its words broke.
     problem: Option<String>,
+    /// The words of the search that failed last, while the field says them:
+    /// typing doesn't ask for them again by itself.
+    failed: Option<String>,
+    /// When the last search went.
+    went: Option<Moment>,
 }
 
 impl Search {
@@ -90,6 +120,7 @@ impl Search {
         }
         text.clone_into(&mut self.text);
         self.problem = None;
+        self.failed = None;
         if self.is_empty() {
             self.asked = None;
             self.searched = None;
@@ -105,17 +136,44 @@ impl Search {
         self.text.trim().is_empty()
     }
 
-    /// The typing paused: the search to send, unless the words are asked for
-    /// or answered already, or aren't a search yet (nothing is said: the
-    /// person is still typing; Enter says it).
-    pub fn typed(&mut self) -> Option<SearchQuery> {
-        if self.is_empty() || self.is_asked() || self.is_answered() {
-            return None;
+    /// The typing paused, or the search on its way was answered, at `now`:
+    /// what to ask for the field's words.
+    pub fn typed(&mut self, now: Moment) -> Typed {
+        if self.asked.is_some() || !self.wanted() {
+            return Typed::Nothing;
         }
-        if filters::unfinished(&self.text) || self.query().check().is_err() {
+        let since = self.went.map(|went| now - went);
+        if let Some(rest) = since.and_then(|since| PACE.checked_sub(since))
+            && !rest.is_zero()
+        {
+            return Typed::Wait(rest);
+        }
+        self.submit().map_or(Typed::Nothing, Typed::Ask)
+    }
+
+    /// The field was written by a filter or a recent search: the search to
+    /// send now, whatever is on its way (it takes its place).
+    pub fn at_once(&mut self) -> Option<SearchQuery> {
+        if self.is_asked() || !self.wanted() {
             return None;
         }
         self.submit().ok()
+    }
+
+    /// The field's words are a search not answered yet (nothing is said of
+    /// words that aren't one: the person is still typing; Enter says it).
+    fn wanted(&self) -> bool {
+        let failed = self.failed.as_deref() == Some(self.text.trim());
+        !self.is_empty()
+            && !failed
+            && !self.is_answered()
+            && !filters::unfinished(&self.text)
+            && self.query().check().is_ok()
+    }
+
+    /// A search (or a page) went to the server at `now`.
+    pub const fn went(&mut self, now: Moment) {
+        self.went = Some(now);
     }
 
     /// The search for the field's words, its first page.
@@ -153,6 +211,7 @@ impl Search {
             return Err(rule.to_owned());
         }
         self.problem = None;
+        self.failed = None;
         self.asked = Some(query.clone());
         Ok(query)
     }
@@ -204,6 +263,7 @@ impl Search {
         }
         self.asked = None;
         self.problem = Some(why.to_owned());
+        self.failed = Some(asked.query.clone());
         true
     }
 

@@ -31,7 +31,7 @@ pub use filter_picker::{
     ChipState, ChipsArgs, ChipsModel, PICK_MAX, PickOption, PickerArgs, PickerModel,
 };
 pub use filters::Filter;
-pub use query::{Hit, RESULTS_MAX, Search};
+pub use query::{Hit, PACE, RESULTS_MAX, Search, Typed};
 pub use results::{
     Jump, Place, ResultHeading, ResultRow, SearchArgs, SearchModel, SearchRow, byte_ranges,
 };

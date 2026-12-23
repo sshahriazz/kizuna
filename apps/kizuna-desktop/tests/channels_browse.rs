@@ -150,6 +150,25 @@ fn words_too_long_are_said_and_never_sent(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn going_back_to_an_answered_search_takes_the_error_away(cx: &mut TestAppContext) {
+    let mut b = browser(&names(3), cx);
+    b.focus_field();
+    b.cx.simulate_input("x");
+    pause(b.cx);
+    let error = BackendError::Api(ApiError::new(ErrorCode::Forbidden, "Not here."));
+    let asked = b.asked()[1].0;
+    b.server.say(Event::Reply(asked, Err(error)));
+    poke(&b.session, b.cx);
+    assert!(outline(b.cx).contains("Not here."));
+    // The field says what the list answered before: it shows again, with nothing asked.
+    b.cx.simulate_keystrokes("backspace");
+    pause(b.cx);
+    assert!(!outline(b.cx).contains("Not here."), "{}", outline(b.cx));
+    assert!(b.has("team-2"));
+    assert_eq!(b.asked().len(), 2);
+}
+
+#[gpui::test]
 fn the_keyboards_row_scrolls_into_view_and_the_rest_is_said(cx: &mut TestAppContext) {
     let mut b = browser(&names(240), cx);
     assert!(outline(b.cx).contains(&words::browse_rest(200, 240)));

@@ -299,3 +299,83 @@ fn a_new_posts_title_and_tags_are_kept_until_it_goes() {
     f.clear();
     assert_eq!(f.unsent(id("f2")), None, "signed out");
 }
+
+/// Post `name`, pinned.
+fn pinned(name: &str, activity_ms: i64) -> ForumPost {
+    ForumPost {
+        pinned_at_ms: Some(1),
+        ..post(name, activity_ms, &[])
+    }
+}
+
+/// `name` changed: pinned or not, with `tags`.
+fn change(name: &str, pinned: bool, tags: &[&str]) -> Push {
+    Push::ForumPostUpdated(ForumPostUpdated {
+        forum: forum(),
+        post: id(name),
+        title: name.into(),
+        tags: tags.iter().map(|t| id(t)).collect(),
+        pinned_at_ms: pinned.then_some(9),
+    })
+}
+
+#[test]
+fn a_quiet_pin_does_not_hide_the_posts_missing_under_it() {
+    let mut f = Forums::default();
+    let pin = pinned("pin", 1);
+    let (b, d) = (post("b", 30, &[]), post("d", 10, &[]));
+    f.asked(1, &ForumQuery::first(forum()));
+    let first = vec![pin.clone(), post("a", 40, &[]), b.clone()];
+    f.replied(1, &page(first, Some(&b)));
+    f.asked(2, &f.next_page(forum()).unwrap());
+    f.replied(2, &page(vec![post("c", 20, &[]), d.clone()], Some(&d)));
+
+    // More than a page was made while away: the pin alone is where it was, and the page under
+    // this one is not known here.
+    let y = post("y", 80, &[]);
+    f.asked(3, &f.first_page(forum()).unwrap());
+    f.replied(
+        3,
+        &page(vec![pin.clone(), post("z", 90, &[]), y.clone()], Some(&y)),
+    );
+    assert_eq!(titles(&f), ["pin", "z", "y"], "over again");
+    let next = f.next_page(forum()).and_then(|q| q.after);
+    assert_eq!(next.map(|c| c.post), Some(id("y")), "on from this page");
+    f.asked(4, &f.next_page(forum()).unwrap());
+    f.replied(4, &page(vec![post("x", 70, &[]), post("a", 40, &[])], None));
+    assert_eq!(titles(&f), ["pin", "z", "y", "x", "a"], "none is missing");
+
+    // With a post under the pin where it was, the rest stays.
+    f.asked(5, &f.first_page(forum()).unwrap());
+    f.replied(
+        5,
+        &page(vec![pin, post("new", 95, &[]), y.clone()], Some(&y)),
+    );
+    assert_eq!(titles(&f), ["pin", "new", "y", "x", "a"]);
+}
+
+#[test]
+fn a_post_opened_shows_on_top_once_it_is_pinned() {
+    let mut f = Forums::default();
+    let bugs = ForumQuery {
+        tags: vec![id("bug")],
+        ..ForumQuery::first(forum())
+    };
+    f.asked(1, &bugs);
+    f.replied(1, &page(vec![post("old", 5, &["bug"])], None));
+    f.opened(id("old"));
+    // Among the forum's posts it is far under the first page.
+    let b = post("b", 20, &["bug"]);
+    f.asked(2, &ForumQuery::first(forum()));
+    f.replied(2, &page(vec![post("a", 30, &["bug"]), b.clone()], Some(&b)));
+    assert_eq!(titles(&f), ["a", "b"]);
+    assert_eq!(f.pushed(&change("old", true, &["bug"])), Some(forum()));
+    assert_eq!(titles(&f), ["old", "a", "b"]);
+    // Unpinned it goes back under what is loaded: its page brings it.
+    f.pushed(&change("old", false, &["bug"]));
+    // Not one the filter hides.
+    f.asked(3, &bugs);
+    f.replied(3, &page(vec![b], None));
+    f.pushed(&change("old", true, &["idea"]));
+    assert_eq!(titles(&f), ["b"]);
+}
