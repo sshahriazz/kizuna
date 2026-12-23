@@ -192,8 +192,7 @@ impl Shell {
         if self.right.read(cx).placement().is_over() {
             self.set_right_open(false, window, cx);
         }
-        let main = self.column.read(cx).main().clone();
-        main.update(cx, |pane, cx| pane.jump(channel, message, cx));
+        self.show_in_list(channel, message, cx);
         self.regions.focus(MAIN, window, cx);
     }
 

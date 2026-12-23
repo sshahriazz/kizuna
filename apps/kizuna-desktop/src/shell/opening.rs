@@ -220,7 +220,12 @@ impl Shell {
     }
 
     /// Shows `message` of `channel` in the main pane's list once that is up.
-    fn show_in_list(&self, channel: ChannelId, message: MessageId, cx: &mut Context<Self>) {
+    pub(super) fn show_in_list(
+        &self,
+        channel: ChannelId,
+        message: MessageId,
+        cx: &mut Context<Self>,
+    ) {
         let main = self.column.read(cx).main().clone();
         main.update(cx, |pane, cx| pane.jump(channel, message, cx));
     }
