@@ -7,7 +7,8 @@
 //! cache folder (the kit's [`make_square`]), then uploaded and put to use (the engine's
 //! `SetPicture`): the avatar shows the file made here while it goes, a bar says how far, and
 //! "Picture saved." is said once your profile has it. Otherwise the avatar is the server's
-//! copy, read like any file (`Session::file_reader`). A file that can't be a picture, an upload
+//! copy, read like any file (`Session::file_reader`) once its link is known, and read again
+//! after a failure once a new link comes or the connection is back. A file that can't be a picture, an upload
 //! given up on, or one your profile wouldn't take, says why under the buttons; the last two
 //! with Try again. Busy buttons keep focus and ignore presses (the kit's loading state).
 
@@ -45,6 +46,9 @@ pub(crate) struct Picture {
     removing: Option<CommandId>,
     /// A new picture is on its way to your profile, which had this one before.
     awaiting: Option<Option<AttachmentId>>,
+    /// The file this device's upload made, as it is put on your profile: "Picture saved." is
+    /// said for it alone (not for a picture another device set meanwhile).
+    expected: Option<AttachmentId>,
     /// The server's picture last asked to be shown (its link is asked for once).
     shown: Option<AttachmentId>,
     upload: FocusHandle,
@@ -61,6 +65,7 @@ impl Picture {
             error: None,
             removing: None,
             awaiting: None,
+            expected: None,
             shown: None,
             upload: cx.focus_handle().tab_stop(true),
             remove: cx.focus_handle().tab_stop(true),
@@ -166,11 +171,19 @@ impl ProfilePage {
             return;
         }
         self.picture.error = None;
-        if let Some(PictureUpload::Failed { upload, .. }) = self.model().upload.clone() {
-            self.tell(Intent::Media(MediaIntent::RemoveUpload { upload }), cx);
+        match self.model().upload.clone() {
+            Some(PictureUpload::Failed { upload, .. }) => {
+                self.tell(Intent::Media(MediaIntent::RemoveUpload { upload }), cx);
+            }
+            Some(PictureUpload::NotUsed { .. }) => {
+                let of = PictureFor::Avatar;
+                self.tell(Intent::Media(MediaIntent::ForgetUnusedPicture { of }), cx);
+            }
+            _ => {}
         }
         self.picture.made = None;
         self.picture.awaiting = None;
+        self.picture.expected = None;
         if self.model().avatar.is_some() {
             let intent = IdentityIntent::UpdateProfile {
                 patch: ProfilePatch::picture(None),
@@ -227,16 +240,26 @@ impl ProfilePage {
     /// Says "Picture saved." once your profile has the new picture (not when the upload ends),
     /// and asks for the server's picture's link whenever it changes.
     pub(super) fn follow_picture(&mut self, model: &ProfileModel, cx: &mut Context<Self>) {
+        if self.picture.awaiting.is_some()
+            && let Some(file) = model.putting
+        {
+            self.picture.expected = Some(file);
+        }
         if let Some(before) = self.picture.awaiting
             && model.avatar.is_some()
             && model.avatar != before
+            && model.avatar == self.picture.expected
         {
             self.picture.awaiting = None;
-            self.picture.made = None;
+            self.picture.expected = None;
             let session = self.session.clone();
             cx.defer(move |cx| {
                 session.update(cx, |s, cx| s.announce(words::PICTURE_SAVED, false, cx));
             });
+        }
+        // The server's copy can be read now: the one made here has done its part.
+        if self.picture.awaiting.is_none() && model.avatar_ready {
+            self.picture.made = None;
         }
         if model.avatar != self.picture.shown {
             self.picture.shown = model.avatar;
@@ -257,37 +280,35 @@ impl ProfilePage {
     /// Where the avatar's picture is: the file made here until your profile has it, else the
     /// server's copy.
     fn picture_source(&self, model: &ProfileModel, cx: &App) -> Option<MediaSource> {
+        // The file made here while it goes, and until the server's copy can be read.
         if let Some(made) = self
             .picture
             .made
             .as_ref()
-            .filter(|_| self.picture.awaiting.is_some())
+            .filter(|_| self.picture.awaiting.is_some() || !model.avatar_ready)
         {
             return Some(MediaSource::file(Arc::<Path>::from(made.as_path())));
         }
-        let file = model.avatar?;
+        // Read once its link is known (never waiting for one); failed, again once a new link
+        // comes or the connection is back.
+        let file = model.avatar.filter(|_| model.avatar_ready)?;
         let reader = self
             .session
             .read(cx)
-            .file_reader(file, limits::PICTURE_SIZE_MAX);
-        Some(MediaSource::fetch_stoppable(
-            format!("avatar:{file}"),
-            move |stop| {
-                let reader = reader
-                    .as_ref()
-                    .ok_or("no server to read the picture from")?;
-                reader
-                    .read(stop)
-                    .map(Fetched::Encoded)
-                    .map_err(|why| why.to_string())
-            },
-        ))
+            .file_reader(file, limits::PICTURE_SIZE_MAX)?;
+        let revival = reader.revival();
+        let source = MediaSource::fetch_stoppable(format!("avatar:{file}"), move |stop| {
+            reader
+                .read(stop)
+                .map(Fetched::Encoded)
+                .map_err(|why| why.to_string())
+        });
+        Some(source.retry_when(revival))
     }
 
-    /// The cache key of the picture the avatar draws now, if it draws one (tests).
-    pub(crate) fn picture_key(&self, cx: &App) -> Option<SharedString> {
+    /// The picture the avatar draws now, if it draws one (tests).
+    pub(crate) fn picture_now(&self, cx: &App) -> Option<MediaSource> {
         self.picture_source(self.model(), cx)
-            .map(|source| source.key().clone())
     }
 
     /// You, as the avatar shows you now: the name typed, the colour chosen, the picture.
@@ -314,13 +335,24 @@ impl ProfilePage {
                 .filter_map(Hue::person_colour)
                 .map(|h| option(h.colour_name(&theme))),
         );
-        let at = self.colour_now().map_or(0, |c| c as usize + 1);
+        // A colour set on another device beyond today's hues (G39 widens them) shows as
+        // Custom, and choosing it keeps it.
+        let now = self.colour_now();
+        let custom = now.filter(|c| *c >= Hue::PERSON_COLOURS);
+        if custom.is_some() {
+            options.push(option(words::CUSTOM_COLOUR));
+        }
+        let hues = Hue::PERSON_COLOURS as usize;
+        let at = now.map_or(0, |c| (c as usize).min(hues) + 1);
         let me = cx.weak_entity();
         let choose = select("profile-colour", words::COLOUR, options)
             .value(Some(at))
             .focusable(&self.picture.colour)
             .on_change(move |i, _, cx| {
-                let colour = i.checked_sub(1).and_then(|c| u32::try_from(c).ok());
+                let colour = match i.checked_sub(1) {
+                    Some(c) if c >= hues => custom,
+                    c => c.and_then(|c| u32::try_from(c).ok()),
+                };
                 let _ = me.update(cx, |page, cx| page.choose_colour(colour, cx));
             });
         form_field("profile-colour-field", words::COLOUR)
@@ -402,6 +434,8 @@ impl ProfilePage {
         });
         let now: SharedString = if has {
             words::PICTURE_SET.into()
+        } else if self.colour_now().is_some_and(|c| c >= Hue::PERSON_COLOURS) {
+            words::initials_on(words::A_CUSTOM_COLOUR).into()
         } else {
             words::initials_on(face.hue().colour_name(cx.theme())).into()
         };

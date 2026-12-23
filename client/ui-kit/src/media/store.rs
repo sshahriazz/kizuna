@@ -7,8 +7,9 @@
 //! decodes are never kept: a result is matched to its load by id when it comes back, so a load
 //! dropped meanwhile (evicted, retried, replaced) just has its result thrown away.
 
+use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use gpui::{
@@ -40,6 +41,9 @@ pub(crate) struct Load {
     nudged: Option<Instant>,
     /// Drawn since its views were last told to draw again.
     seen: bool,
+    /// Its source's revival count and where it stood as this load began
+    /// ([`MediaSource::retry_when`]).
+    revived: Option<(Arc<AtomicU64>, u64)>,
 }
 
 /// How long a decoding load may go undrawn after its views were told to draw again before it
@@ -73,6 +77,8 @@ pub(crate) struct Media {
     /// The views of loads dropped from a full queue, told to draw again once it is down to
     /// half its limit (see [`Media::sweep`]).
     parked: Vec<EntityId>,
+    /// Failed pictures that load again once their count moves on from where it stood.
+    revivals: HashMap<SharedString, (Arc<AtomicU64>, u64)>,
 }
 
 impl Global for Media {}
@@ -113,7 +119,10 @@ pub(crate) fn request_want(
 /// Forgets `source`'s failures, so it loads again the next time it is drawn. Whether it had
 /// any.
 pub(crate) fn retry(source: &MediaSource, cx: &mut App) -> bool {
-    cx.update_default_global::<Media, _>(|media, _| media.cache.forget_failed(source.key()) > 0)
+    cx.update_default_global::<Media, _>(|media, _| {
+        media.revivals.remove(source.key());
+        media.cache.forget_failed(source.key()) > 0
+    })
 }
 
 /// New limits; the cache comes within them after the next frame.
@@ -171,6 +180,7 @@ impl Media {
         cx: &mut App,
     ) -> Shown {
         let key = source.key();
+        self.revive(key);
         let shown = match self.cache.lookup(key, want) {
             Lookup::Ready(image) => Shown::Ready(image),
             Lookup::Failed => Shown::Failed,
@@ -193,6 +203,10 @@ impl Media {
                     stop: Arc::default(),
                     nudged: None,
                     seen: false,
+                    revived: source
+                        .revived
+                        .as_ref()
+                        .map(|count| (Arc::clone(count), count.load(Ordering::Relaxed))),
                 };
                 self.cache.insert_in(key.clone(), want, source.pool, load);
                 if !delay.is_zero() {
@@ -204,6 +218,22 @@ impl Media {
         };
         self.schedule_sweep(cx);
         shown
+    }
+
+    /// `key` failed and its revival count has moved on since: its failures are forgotten, so
+    /// it loads again now.
+    fn revive(&mut self, key: &SharedString) {
+        if self.revivals.is_empty() {
+            return;
+        }
+        let moved = self
+            .revivals
+            .get(key)
+            .is_some_and(|(count, at)| count.load(Ordering::Relaxed) != *at);
+        if moved {
+            self.revivals.remove(key);
+            self.cache.forget_failed(key);
+        }
     }
 
     /// What shows while `key` at `want` loads: another decoded size of it, else nothing yet
@@ -248,6 +278,7 @@ impl Media {
         cx: &mut App,
     ) {
         self.running = self.running.saturating_sub(1);
+        let failed = result.is_err();
         let outcome = match result {
             Ok(decoded) => Outcome::Ready {
                 value: decoded.image,
@@ -262,6 +293,9 @@ impl Media {
         // `None`: the load was dropped meanwhile, and the picture (never drawn, so never on
         // the atlas) goes with the outcome.
         if let Some(load) = self.cache.resolve(key, want, |load| load.id == id, outcome) {
+            if failed && let Some(revived) = load.revived {
+                self.revivals.insert(key.clone(), revived);
+            }
             for view in load.waiting {
                 cx.notify(view);
             }

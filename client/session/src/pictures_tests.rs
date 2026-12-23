@@ -1,5 +1,6 @@
 //! The link book: readers wait for links, run-out links count as missing, a turned-away
-//! link is asked for anew, and a stopped reader stops waiting.
+//! link is asked for anew, a stopped reader stops waiting, and a failed read is revived by a
+//! new link or the connection back.
 
 use super::*;
 
@@ -93,4 +94,44 @@ fn a_stopped_reader_stops_waiting() {
         began.elapsed() < Duration::from_secs(2),
         "it didn't wait it out"
     );
+}
+
+#[test]
+fn a_failed_read_is_revived_by_a_new_link_or_the_connection_back() {
+    let book = LinkBook::default();
+    let (cat, dog) = (AttachmentId::from_u128(1), AttachmentId::from_u128(2));
+    let (cats, dogs) = (book.revival(cat), book.revival(dog));
+    let go = AtomicBool::new(false);
+    book.failed(cat);
+    book.failed(dog);
+    let links = |entries: &[(AttachmentId, &str)]| {
+        entries
+            .iter()
+            .map(|(file, path)| (*file, link(path, Duration::from_secs(60))))
+            .collect::<BTreeMap<_, _>>()
+    };
+
+    // A link for the cat: it alone is revived, once.
+    assert!(book.replace(links(&[(cat, CAT)])));
+    assert_eq!(cats.load(Ordering::Relaxed), 1);
+    assert_eq!(dogs.load(Ordering::Relaxed), 0);
+    assert!(
+        !book.replace(links(&[(cat, CAT)])),
+        "the same link again revives nothing"
+    );
+    assert_eq!(
+        book.wait(cat, None, Instant::now(), &go),
+        Ok(CAT.to_owned())
+    );
+
+    // The connection back: the dog, still failed, is revived; nothing is left to revive.
+    assert!(book.revive_all());
+    assert_eq!(dogs.load(Ordering::Relaxed), 1);
+    assert!(!book.revive_all());
+
+    // A count no picture holds goes, and its failure with it.
+    drop(dogs);
+    book.failed(dog);
+    assert!(!book.replace(links(&[(cat, CAT), (dog, "/v1/media/files/dog?token=t")])));
+    assert!(!book.revive_all());
 }

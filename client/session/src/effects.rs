@@ -34,7 +34,10 @@ impl Session {
         }
         for topic in topics {
             let event = match topic {
-                Topic::Connection => SessionEvent::Status(self.engine.status()),
+                Topic::Connection => {
+                    self.revive_reads(cx);
+                    SessionEvent::Status(self.engine.status())
+                }
                 Topic::SlowDown => {
                     self.tick_slow_down(cx);
                     SessionEvent::SlowDown
@@ -69,7 +72,7 @@ impl Session {
                 Topic::NotificationPrefs => SessionEvent::NotificationPrefs,
                 Topic::Uploads => SessionEvent::Uploads,
                 Topic::Downloads => {
-                    self.refresh_links(self.now(cx));
+                    self.refresh_links(self.now(cx), cx);
                     SessionEvent::Downloads
                 }
                 Topic::FileSaves => SessionEvent::FileSaves,

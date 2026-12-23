@@ -1,123 +1,37 @@
 //! Settings → Profile → Picture (G25), headless: a chosen picture is made on this device and
-//! uploaded (a bar says how far); "Picture saved." is heard only once your profile has it, and
-//! from then on the avatar is the server's copy, also after Settings is closed and opened again.
-//! An upload given up on, or a picture your profile wouldn't take, says why with Try again;
-//! Remove drops an upload given up on, and removes the picture your profile has (heard).
+//! uploaded (a bar says how far); "Picture saved." is heard only once your profile has this
+//! device's picture, and from then on the avatar is the server's copy, read once its download
+//! link is known and drawn, also after Settings is closed and opened again; a read that failed
+//! is read again once the connection is back. An upload given up on, or a picture your profile
+//! wouldn't take, says why with Try again; Remove drops either, and removes the picture your
+//! profile has (heard).
 
 #![allow(clippy::unwrap_used)]
 
 mod settings_support;
 mod support;
 
-use gpui::{Entity, TestAppContext, VisualTestContext};
-use kizuna_client_core::backend::media::{
-    FileState, MediaFile, PictureFor, PictureKind, UploadTicket, upload_path,
-};
-use kizuna_client_core::backend::{AttachmentId, MediaCommand, MediaReply, ProfilePatch};
+use gpui::{TestAppContext, VisualTestContext};
+use kizuna_client_core::backend::ProfilePatch;
+use kizuna_client_core::backend::media::PictureFor;
 use kizuna_client_view::settings::words;
-use kizuna_feature_settings::SettingsScreen;
-use kizuna_session::{
-    ApiError, BackendError, Command, ErrorCode, Event, IdentityReply, Intent, MediaIntent, Reply,
-    Session,
+use kizuna_session::{ApiError, BackendError, ErrorCode, Event, IdentityReply, Push, Status};
+use settings_support::picture::{
+    begin, choose_picture, decoded, drawn, give_link, heard, test_picture_bytes, upload_ends,
 };
 use settings_support::profile::{ada, open_profile, patch_sent, update};
 use settings_support::{answer, labelled, press, screen};
-use support::world::{id, shell, shell_window};
-use support::{TestServer, find, snapshot};
+use support::files::Files;
+use support::world::{connected, id, shell, shell_window, shell_window_at};
+use support::{find, snapshot};
 
-fn begin(c: &Command) -> bool {
-    matches!(c, Command::Media(MediaCommand::BeginPicture(_)))
-}
-
-/// Upload picture, and the system's open panel answered with a real picture.
-fn choose_picture(server: &TestServer, cx: &mut VisualTestContext) {
-    let chosen = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../deploy/desktop/icons/dev/linux-128.png");
-    assert!(
-        chosen.exists(),
-        "the test picture is at {}",
-        chosen.display()
-    );
-    let before = server.all_sent(begin).len();
-    press(words::UPLOAD_PICTURE, cx);
-    cx.simulate_path_prompt_response(|_| Some(vec![chosen.clone()]));
-    cx.run_until_parked();
-    assert_eq!(
-        server.all_sent(begin).len(),
-        before + 1,
-        "the picture's upload began"
-    );
-}
-
-/// The key of the picture the avatar draws (`avatar:<file>` for the server's copy).
-fn drawn(screen: &Entity<SettingsScreen>, cx: &mut VisualTestContext) -> Option<String> {
-    screen.read_with(cx, |s, cx| s.profile_picture(cx).map(|k| k.to_string()))
-}
-
-/// The server lets the upload begin, the bytes go (as the session's sender reports it), and
-/// the engine puts the file to use on your profile: the file.
-fn upload_ends(
-    server: &TestServer,
-    session: &Entity<Session>,
-    cx: &mut VisualTestContext,
-) -> AttachmentId {
-    let file: AttachmentId = id("avatar");
-    let ticket = UploadTicket {
-        file,
-        path: upload_path(file),
-        token: "secret".into(),
-        expires_at_ms: i64::MAX,
-    };
-    answer(
-        server,
-        session,
-        begin,
-        Reply::Media(MediaReply::UploadBegun(ticket)),
-        cx,
-    );
-    let upload = session
-        .read_with(cx, |s, _| {
-            s.uploads().picture(PictureFor::Avatar).map(|u| u.id)
-        })
-        .expect("the upload is going");
-    let done = MediaFile {
-        id: file,
-        channel: None,
-        state: FileState::Ready,
-        filename: "linux-128.png".into(),
-        content_type: "image/png".into(),
-        size_bytes: 10,
-        width: 128,
-        height: 128,
-        duration_ms: 0,
-        blurhash: String::new(),
-        preview: None,
-        preview_of: None,
-        picture: Some(PictureKind::Avatar),
-    };
-    let finished = MediaIntent::UploadFinished {
-        upload,
-        result: Ok(done),
-    };
-    session.update(cx, |s, cx| {
-        s.handle(Intent::Media(finished), cx);
-    });
-    cx.run_until_parked();
-    assert_eq!(
-        patch_sent(server),
-        Some(ProfilePatch::picture(Some(file))),
-        "the uploaded file is put on your profile"
-    );
-    file
-}
-
-fn heard(words: &str, cx: &mut VisualTestContext) -> bool {
-    find(&snapshot(cx), "Status", |l| l == words).is_some()
-}
+/// The test picture's size: drawn once it is this.
+const SQUARE: Option<(u32, u32)> = Some((128, 128));
 
 #[gpui::test]
 fn an_uploaded_picture_is_drawn_from_the_server_after_reopening(cx: &mut TestAppContext) {
-    let (view, server, session, cx) = shell_window(cx);
+    let files = Files::start(test_picture_bytes());
+    let (view, server, session, cx) = shell_window_at(cx, &files.base);
     let open = open_profile(&view, &server, &session, ada(), cx);
 
     choose_picture(&server, cx);
@@ -153,8 +67,12 @@ fn an_uploaded_picture_is_drawn_from_the_server_after_reopening(cx: &mut TestApp
         "{}",
         snapshot(cx).root.outline()
     );
+    // The server's copy, read once its link is known, and drawn.
+    give_link(&server, &session, file, cx);
     let server_copy = format!("avatar:{file}");
     assert_eq!(drawn(&open, cx), Some(server_copy.clone()));
+    assert_eq!(decoded(&open, cx), SQUARE, "the server's copy is drawn");
+    assert_eq!(files.served(), 1, "read once");
 
     // Closed and opened again: the server's copy, not the initials.
     cx.simulate_keystrokes("escape");
@@ -162,7 +80,44 @@ fn an_uploaded_picture_is_drawn_from_the_server_after_reopening(cx: &mut TestApp
     assert!(screen(&shell(&view, cx), cx).is_none(), "Settings closed");
     let reopened = open_profile(&view, &server, &session, with, cx);
     assert_eq!(drawn(&reopened, cx), Some(server_copy));
+    assert_eq!(decoded(&reopened, cx), SQUARE);
     assert!(labelled(&snapshot(cx), |l| l == words::PICTURE_SET));
+}
+
+#[gpui::test]
+fn a_read_that_failed_is_drawn_once_the_connection_is_back(cx: &mut TestAppContext) {
+    let files = Files::start(test_picture_bytes());
+    let (view, server, session, cx) = shell_window_at(cx, &files.base);
+    let file = id("avatar");
+    let mut with = ada();
+    with.avatar = Some(file);
+    let open = open_profile(&view, &server, &session, with, cx);
+    assert_eq!(
+        drawn(&open, cx),
+        None,
+        "never read before its link is known"
+    );
+
+    // Its link comes, but the read fails: the initials stay.
+    files.fail_next(1);
+    give_link(&server, &session, file, cx);
+    assert_eq!(decoded(&open, cx), None);
+    assert_eq!(
+        cx.update(|_, cx| kizuna_ui_kit::media::snapshot(cx).failed),
+        1
+    );
+
+    // Offline, then back: it is read again, and drawn (no restart, no Try again).
+    server.say(Event::Status(Status::Offline));
+    support::poke(&session, cx);
+    server.say(Event::Status(connected(20)));
+    support::poke(&session, cx);
+    assert_eq!(
+        decoded(&open, cx),
+        SQUARE,
+        "drawn once the connection is back"
+    );
+    assert_eq!(files.served(), 1);
 }
 
 #[gpui::test]
@@ -171,6 +126,13 @@ fn a_picture_your_profile_refuses_says_why_and_try_again_uses_it(cx: &mut TestAp
     open_profile(&view, &server, &session, ada(), cx);
     choose_picture(&server, cx);
     let file = upload_ends(&server, &session, cx);
+
+    // Another device sets a picture meanwhile: not this device's, so nothing is said.
+    let mut elsewhere = ada();
+    elsewhere.avatar = Some(id("elsewhere"));
+    server.say(Event::Pushed(Push::ProfileUpdated(elsewhere)));
+    support::poke(&session, cx);
+    assert!(!heard(words::PICTURE_SAVED, cx), "another device's picture");
 
     let used = server.sent(update).unwrap();
     let error = ApiError::new(ErrorCode::Invalid, "That picture can't be used.");
@@ -201,6 +163,41 @@ fn a_picture_your_profile_refuses_says_why_and_try_again_uses_it(cx: &mut TestAp
     let tree = snapshot(cx);
     assert!(heard(words::PICTURE_SAVED, cx), "{}", tree.root.outline());
     assert!(!labelled(&tree, |l| l.starts_with(words::PICTURE_NOT_USED)));
+}
+
+#[gpui::test]
+fn remove_drops_a_picture_your_profile_refused(cx: &mut TestAppContext) {
+    let (view, server, session, cx) = shell_window(cx);
+    open_profile(&view, &server, &session, ada(), cx);
+    choose_picture(&server, cx);
+    upload_ends(&server, &session, cx);
+    let used = server.sent(update).unwrap();
+    let error = ApiError::new(ErrorCode::Invalid, "That picture can't be used.");
+    server.say(Event::Reply(used, Err(BackendError::Api(error))));
+    support::poke(&session, cx);
+    assert!(labelled(&snapshot(cx), |l| l.starts_with(words::PICTURE_NOT_USED)));
+
+    // Remove: the refused picture is dropped, so Try again can't bring it back.
+    press(words::REMOVE_PICTURE, cx);
+    let tree = snapshot(cx);
+    let outline = tree.root.outline();
+    assert!(
+        !labelled(&tree, |l| l.starts_with(words::PICTURE_NOT_USED)),
+        "{outline}"
+    );
+    assert!(
+        find(&tree, "Button", |l| l == "Try again").is_none(),
+        "{outline}"
+    );
+    assert!(
+        session.read_with(cx, |s, _| s.uploads().unused(PictureFor::Avatar).is_none()),
+        "dropped"
+    );
+    assert_eq!(
+        server.all_sent(update).len(),
+        1,
+        "your profile had no picture to take off"
+    );
 }
 
 #[gpui::test]
@@ -251,12 +248,14 @@ fn a_failed_upload_tries_again_and_remove_drops_it(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn remove_picture_clears_it_and_is_heard(cx: &mut TestAppContext) {
-    let (view, server, session, cx) = shell_window(cx);
+    let files = Files::start(test_picture_bytes());
+    let (view, server, session, cx) = shell_window_at(cx, &files.base);
     let mut with = ada();
     with.avatar = Some(id("avatar"));
     let open = open_profile(&view, &server, &session, with, cx);
+    give_link(&server, &session, id("avatar"), cx);
     assert!(labelled(&snapshot(cx), |l| l == words::PICTURE_SET));
-    assert!(drawn(&open, cx).is_some_and(|k| k.starts_with("avatar:")));
+    assert_eq!(decoded(&open, cx), SQUARE);
 
     press(words::REMOVE_PICTURE, cx);
     assert_eq!(patch_sent(&server), Some(ProfilePatch::picture(None)));

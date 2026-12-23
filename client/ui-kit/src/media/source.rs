@@ -10,7 +10,7 @@
 use std::fmt;
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 
 use gpui::{Pixels, SharedString, Size, px, size};
 
@@ -49,6 +49,8 @@ pub struct MediaSource {
     pub(crate) pool: Pool,
     /// Every frame of an animated GIF or WebP is decoded (else its first).
     pub(crate) animate: bool,
+    /// Failed, it loads again once this count has moved on ([`MediaSource::retry_when`]).
+    pub(crate) revived: Option<Arc<AtomicU64>>,
 }
 
 /// Which share of the cache's budget a picture counts against ([`super::Limits`]).
@@ -71,6 +73,7 @@ impl MediaSource {
             origin: Origin::Bytes(bytes.into()),
             pool: Pool::Pictures,
             animate: false,
+            revived: None,
         }
     }
 
@@ -83,6 +86,7 @@ impl MediaSource {
             origin: Origin::File(path),
             pool: Pool::Pictures,
             animate: false,
+            revived: None,
         }
     }
 
@@ -110,6 +114,7 @@ impl MediaSource {
             origin: Origin::Fetch(Arc::new(fetch)),
             pool: Pool::Pictures,
             animate: false,
+            revived: None,
         }
     }
 
@@ -120,6 +125,15 @@ impl MediaSource {
     #[must_use]
     pub const fn animated(mut self) -> Self {
         self.animate = true;
+        self
+    }
+
+    /// The same source, loading again after it failed once `revived` has moved on: the host's
+    /// count of "what failed may work now" (a download link arrived, the connection came back),
+    /// moved before it draws its windows again. Without it a failure stands until [`super::retry`].
+    #[must_use]
+    pub fn retry_when(mut self, revived: Arc<AtomicU64>) -> Self {
+        self.revived = Some(revived);
         self
     }
 

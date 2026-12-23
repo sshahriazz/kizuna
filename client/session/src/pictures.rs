@@ -25,15 +25,22 @@
 //!   which asks for it once more) and the reader waits for the new link
 //!   and reads again, once. Turned away again, it fails as such
 //!   ([`ReadFailure::TurnedAway`]), and the view offers "Try again".
+//! - **A failure isn't for ever.** A read that failed is noted in the
+//!   book. When a new link for that file arrives, or the connection comes
+//!   back, the file's revival count ([`FileReader::revival`]) moves on and
+//!   every window draws again: a picture drawn with the kit's
+//!   `MediaSource::retry_when` loads again then (an attachment, your
+//!   avatar, a workspace icon), so a picture opened offline or on a slow
+//!   reconnect shows once it can, without a restart.
 
-use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use gpui::Context;
 use kizuna_client_core::backend::media::MediaErrorCode;
-use kizuna_client_core::backend::{AttachmentId, Notify};
+use kizuna_client_core::backend::{AttachmentId, Notify, Status};
 use kizuna_client_core::time::Moment;
 use kizuna_client_engine::{Intent, MediaIntent};
 use kizuna_client_store::Downloads;
@@ -68,6 +75,11 @@ pub(crate) enum Need {
 struct Pages {
     links: BTreeMap<AttachmentId, Entry>,
     needs: BTreeMap<AttachmentId, Need>,
+    /// Files whose last read failed: revived when a new link comes, or the
+    /// connection comes back.
+    failed: BTreeSet<AttachmentId>,
+    /// Each file's revival count, while a picture is drawn with it.
+    revivals: BTreeMap<AttachmentId, Arc<AtomicU64>>,
 }
 
 /// The download links, shared with the readers off the UI thread.
@@ -89,8 +101,8 @@ impl std::fmt::Debug for LinkBook {
 impl LinkBook {
     /// The book as `downloads` stands at `now` (the session's clock; the
     /// links' ends turned into this computer's `Instant`s); waiting
-    /// readers look again.
-    pub(crate) fn refresh(&self, downloads: &Downloads, now: Moment) {
+    /// readers look again. Whether a file whose read failed was revived.
+    pub(crate) fn refresh(&self, downloads: &Downloads, now: Moment) -> bool {
         let here = Instant::now();
         let mut next: BTreeMap<AttachmentId, Entry> = downloads
             .good_until(now)
@@ -106,10 +118,73 @@ impl LinkBook {
             })
             .collect();
         next.extend(downloads.refused_files().map(|f| (f, Entry::Refused)));
-        if let Ok(mut pages) = self.pages.lock() {
-            pages.links = next;
-        }
+        self.replace(next)
+    }
+
+    /// The book holds `next`; waiting readers look again. A file whose read
+    /// failed and that has a new link now is revived: whether any was.
+    fn replace(&self, next: BTreeMap<AttachmentId, Entry>) -> bool {
+        let revived = self.pages.lock().is_ok_and(|mut pages| {
+            let Pages {
+                links,
+                failed,
+                revivals,
+                ..
+            } = &mut *pages;
+            // A count no picture holds any more goes, and the failure with it.
+            revivals.retain(|_, count| Arc::strong_count(count) > 1);
+            failed.retain(|file| revivals.contains_key(file));
+            let fresh: Vec<AttachmentId> = failed
+                .iter()
+                .copied()
+                .filter(|file| {
+                    matches!(next.get(file), Some(Entry::Link { .. }))
+                        && next.get(file) != links.get(file)
+                })
+                .collect();
+            *links = next;
+            for file in &fresh {
+                failed.remove(file);
+                if let Some(count) = revivals.get(file) {
+                    count.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+            !fresh.is_empty()
+        });
         self.changed.notify_all();
+        revived
+    }
+
+    /// The connection came back: every file whose read failed is revived.
+    /// Whether any was.
+    fn revive_all(&self) -> bool {
+        self.pages.lock().is_ok_and(|mut pages| {
+            let Pages {
+                failed, revivals, ..
+            } = &mut *pages;
+            let mut any = false;
+            for count in failed.iter().filter_map(|file| revivals.get(file)) {
+                count.fetch_add(1, Ordering::Relaxed);
+                any = true;
+            }
+            failed.clear();
+            any
+        })
+    }
+
+    /// `file`'s revival count (made on first ask).
+    fn revival(&self, file: AttachmentId) -> Arc<AtomicU64> {
+        self.pages.lock().map_or_else(
+            |_| Arc::default(),
+            |mut pages| Arc::clone(pages.revivals.entry(file).or_default()),
+        )
+    }
+
+    /// A read of `file` failed.
+    fn failed(&self, file: AttachmentId) {
+        if let Ok(mut pages) = self.pages.lock() {
+            pages.failed.insert(file);
+        }
     }
 
     /// What readers need asked for, taken.
@@ -229,6 +304,23 @@ impl FileReader {
     /// # Errors
     /// Why not ([`ReadFailure`]).
     pub fn read(&self, stop: &AtomicBool) -> Result<Vec<u8>, ReadFailure> {
+        let read = self.try_read(stop);
+        // Stopped, it left view: nothing to revive.
+        if read.is_err() && !stop.load(Ordering::Relaxed) {
+            self.book.failed(self.file);
+        }
+        read
+    }
+
+    /// The count that moves on when a failed read of this file may work
+    /// now (a new link, the connection back): give it to the kit's
+    /// `MediaSource::retry_when`, and the picture loads again then.
+    #[must_use]
+    pub fn revival(&self) -> Arc<AtomicU64> {
+        self.book.revival(self.file)
+    }
+
+    fn try_read(&self, stop: &AtomicBool) -> Result<Vec<u8>, ReadFailure> {
         let path = self
             .book
             .wait(self.file, None, Instant::now() + LINK_WAIT, stop)?;
@@ -271,9 +363,20 @@ impl Session {
         })
     }
 
-    /// The link book mirrors the download links store at `now`.
-    pub(crate) fn refresh_links(&self, now: Moment) {
-        self.links.refresh(self.engine.downloads(), now);
+    /// The link book mirrors the download links store at `now`; a failed
+    /// read with a new link is revived, and every window draws again.
+    pub(crate) fn refresh_links(&self, now: Moment, cx: &mut Context<Self>) {
+        if self.links.refresh(self.engine.downloads(), now) {
+            cx.refresh_windows();
+        }
+    }
+
+    /// The connection changed: back, every failed read is revived, and
+    /// every window draws again.
+    pub(crate) fn revive_reads(&self, cx: &mut Context<Self>) {
+        if matches!(self.engine.status(), Status::Connected { .. }) && self.links.revive_all() {
+            cx.refresh_windows();
+        }
     }
 
     /// Asks for what the readers need whenever one wakes the session: a

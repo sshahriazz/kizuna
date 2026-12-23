@@ -73,6 +73,9 @@ pub enum MediaIntent {
     /// Put `of`'s picture the server wouldn't use to use again (the
     /// uploads' `unused`); unchanged if there is none.
     UsePictureAgain { of: PictureFor },
+    /// Forget `of`'s picture the server wouldn't use (Remove picture), so
+    /// it can't be put to use again; unchanged if there is none.
+    ForgetUnusedPicture { of: PictureFor },
     /// These files show: links are asked for those without a good one.
     /// Send it whenever they show; nothing goes unless something is
     /// needed.
@@ -201,6 +204,13 @@ impl Engine {
                 }
                 None => Outcome::Unchanged,
             },
+            I::ForgetUnusedPicture { of } => {
+                let changed = self.media.uploads.forget_unused(of);
+                if changed {
+                    self.topics.mark(Topic::Uploads);
+                }
+                crate::done(changed)
+            }
             I::ShowFiles { files } => self.show_files(&files, now),
             I::DownloadFailed { file } => {
                 let changed = self.media.downloads.failed(file);

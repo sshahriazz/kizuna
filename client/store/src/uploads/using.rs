@@ -3,8 +3,8 @@
 //! workspace ([`super::UploadStep::Use`]) and says which command did
 //! ([`Uploads::using`]). If the server refuses that, the picture is kept
 //! here with the server's words ([`Uploads::unused`]), so the screen that
-//! chose it can say so and try again ([`Uploads::use_again`]); a new
-//! picture for the same replaces it.
+//! chose it can say so and try again ([`Uploads::use_again`]), or drop it
+//! ([`Uploads::forget_unused`]); a new picture for the same replaces it.
 
 use kizuna_client_core::backend::media::PictureFor;
 use kizuna_client_core::backend::{AttachmentId, BackendError, CommandId, Reply};
@@ -48,6 +48,23 @@ impl Uploads {
     #[must_use]
     pub fn unused(&self, of: PictureFor) -> Option<&Unused> {
         self.unused.iter().find(|u| u.of == of)
+    }
+
+    /// The picture being put to use for `of` now, if any.
+    #[must_use]
+    pub fn putting(&self, of: PictureFor) -> Option<AttachmentId> {
+        self.using
+            .iter()
+            .rev()
+            .find(|(_, o, _)| *o == of)
+            .map(|(.., file)| *file)
+    }
+
+    /// Forgets `of`'s unused picture (Remove picture): whether there was one.
+    pub fn forget_unused(&mut self, of: PictureFor) -> bool {
+        let before = self.unused.len();
+        self.unused.retain(|u| u.of != of);
+        self.unused.len() != before
     }
 
     /// Takes `of`'s unused picture, to put it to use again.

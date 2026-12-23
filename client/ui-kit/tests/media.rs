@@ -172,6 +172,35 @@ fn a_failure_is_kept_until_it_is_retried(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_failure_loads_again_once_its_revival_count_moves_on(cx: &mut TestAppContext) {
+    let reads = Reads::default();
+    let broken: std::sync::Arc<[u8]> = b"not a picture".as_slice().into();
+    let revived = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let source =
+        counted("revived".into(), &broken, &reads).retry_when(std::sync::Arc::clone(&revived));
+    let item = Item {
+        source,
+        size: size(px(240.), px(160.)),
+        fit: Fit::Cover,
+    };
+    let (_, cx) = open(cx, vec![item], 1);
+    assert_eq!((reads.count(), snapshot(cx).failed), (1, 1));
+    redraw(cx);
+    assert_eq!(reads.count(), 1, "the count unmoved: not tried again");
+
+    // The host moves it on (a link arrived, the connection came back) and draws again.
+    revived.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    redraw(cx);
+    assert_eq!(reads.count(), 2, "tried again once");
+    redraw(cx);
+    assert_eq!(
+        reads.count(),
+        2,
+        "and not again until it moves on once more"
+    );
+}
+
+#[gpui::test]
 fn a_picture_that_leaves_view_leaves_the_atlas_but_stays_decoded(cx: &mut TestAppContext) {
     let reads = Reads::default();
     let pictures = items(2, &png(64, 64), SIDE, &reads);

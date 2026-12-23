@@ -88,23 +88,33 @@ fn reader(from: Option<&PictureFrom>, cx: &App) -> Option<FileReader> {
 
 /// Where `picture`'s bytes are, as the kit's picture cache reads them.
 fn source(picture: &AttachmentPicture, cx: &App) -> MediaSource {
-    let source = match &picture.from {
+    let (source, revival) = match &picture.from {
         PictureFrom::Local(path) => {
             let path = Arc::<Path>::from(Path::new(path));
             // Moved or deleted since it was sent: the server's copy.
             let server = reader(picture.fallback.as_ref(), cx);
+            let revival = server.as_ref().map(FileReader::revival);
             let key = format!("file:{}", path.to_string_lossy());
-            MediaSource::fetch_stoppable(key, move |stop| match read_capped(&path) {
+            let source = MediaSource::fetch_stoppable(key, move |stop| match read_capped(&path) {
                 Ok(bytes) => Ok(Fetched::Encoded(bytes)),
                 Err(gone) => read(server.as_ref(), stop).map_err(|_| gone),
-            })
+            });
+            (source, revival)
         }
         PictureFrom::Server { file, max } => {
             let server = reader(Some(&picture.from), cx);
-            MediaSource::fetch_stoppable(format!("attachment:{file}:{max}"), move |stop| {
-                read(server.as_ref(), stop)
-            })
+            let revival = server.as_ref().map(FileReader::revival);
+            let source =
+                MediaSource::fetch_stoppable(format!("attachment:{file}:{max}"), move |stop| {
+                    read(server.as_ref(), stop)
+                });
+            (source, revival)
         }
+    };
+    // Failed, it loads again once a new link comes or the connection is back.
+    let source = match revival {
+        Some(revival) => source.retry_when(revival),
+        None => source,
     };
     if picture.animated {
         source.animated()

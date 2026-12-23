@@ -304,3 +304,23 @@ fn a_newer_profile_fills_only_the_fields_not_edited(cx: &mut TestAppContext) {
         "the title took the newer one; only the pronouns typed differ"
     );
 }
+
+#[gpui::test]
+fn a_colour_set_beyond_todays_hues_shows_as_custom(cx: &mut TestAppContext) {
+    let (view, server, session, cx) = shell_window(cx);
+    let mut elsewhere = ada();
+    elsewhere.picture_colour = Some(9);
+    open_profile(&view, &server, &session, elsewhere, cx);
+    assert_eq!(
+        select_named(words::COLOUR, cx),
+        format!("{}: {}", words::COLOUR, words::CUSTOM_COLOUR)
+    );
+    let line = words::initials_on(words::A_CUSTOM_COLOUR);
+    assert!(labelled(&snapshot(cx), |l| l == line));
+
+    // Choosing Custom keeps it: nothing to save.
+    choose(words::COLOUR, "end", cx);
+    press(words::SAVE, cx);
+    assert!(server.sent(update).is_none());
+    assert!(labelled(&snapshot(cx), |l| l == words::SAVED));
+}

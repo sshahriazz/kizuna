@@ -13,7 +13,7 @@ use kizuna_session::{
     WorkspaceVisibility,
 };
 
-use super::{TestServer, kit, poke, signed_in, stage, window};
+use super::{TestServer, kit, poke, signed_in, signed_in_at, stage, window};
 
 /// An id made from `name` (at most 16 bytes), the same each time.
 pub fn id<T>(name: &str) -> Id<T> {
@@ -114,6 +114,35 @@ pub fn shell_window(
 ) {
     kit(cx);
     let (session, server) = signed_in(cx);
+    on_shell(session, server, cx)
+}
+
+/// [`shell_window`], with HTTP calls (file downloads) going to `base`.
+pub fn shell_window_at<'a>(
+    cx: &'a mut TestAppContext,
+    base: &str,
+) -> (
+    Entity<AppView>,
+    TestServer,
+    Entity<Session>,
+    &'a mut VisualTestContext,
+) {
+    kit(cx);
+    let (session, server) = signed_in_at(cx, base);
+    on_shell(session, server, cx)
+}
+
+/// `session`'s window, connected, on the shell with "acme" open at #general.
+fn on_shell(
+    session: Entity<Session>,
+    server: TestServer,
+    cx: &mut TestAppContext,
+) -> (
+    Entity<AppView>,
+    TestServer,
+    Entity<Session>,
+    &mut VisualTestContext,
+) {
     let (view, cx) = window(&session, cx);
     // The app's window is titled (`lib.rs`); a test window isn't until told.
     cx.update(|window, _| window.set_window_title("Kizuna"));

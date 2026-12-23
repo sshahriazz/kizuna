@@ -9,6 +9,7 @@ pub mod admin;
 pub mod api;
 pub mod arrival;
 pub mod baseline;
+pub mod files;
 pub mod motion;
 pub mod oidc;
 pub mod steps;
@@ -178,6 +179,14 @@ pub fn signed_in(cx: &mut TestAppContext) -> (Entity<Session>, TestServer) {
     let server = TestServer::default();
     let backend = Box::new(server.clone());
     let session = cx.update(|cx| kizuna_session::init_as_server(backend, cx));
+    (session, server)
+}
+
+/// [`signed_in`], with HTTP calls (file downloads) going to `base`.
+pub fn signed_in_at(cx: &mut TestAppContext, base: &str) -> (Entity<Session>, TestServer) {
+    let server = TestServer::default();
+    let backend = Box::new(server.clone());
+    let session = cx.update(|cx| kizuna_session::init_as_server_at(backend, base, cx));
     (session, server)
 }
 

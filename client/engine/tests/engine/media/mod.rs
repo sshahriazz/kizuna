@@ -422,12 +422,17 @@ fn a_picture_the_server_wont_use_is_said_and_tried_again() {
         at(2),
     );
     let (used, _) = sent_one(&script);
+    assert_eq!(
+        e.uploads().putting(icon),
+        Some(id("icon")),
+        "being put to use"
+    );
     e.poll(at(2));
     let refused = kizuna_client_core::backend::ApiError::new(
         kizuna_client_core::backend::ErrorCode::Forbidden,
         "Only people who can manage the workspace can change it.",
     );
-    script.say(Event::Reply(used, Err(refused.into())));
+    script.say(Event::Reply(used, Err(refused.clone().into())));
     assert!(e.poll(at(3)).topics.contains(&Topic::Uploads));
     assert_eq!(
         e.uploads().unused(icon).map(|u| u.why.as_str()),
@@ -435,7 +440,7 @@ fn a_picture_the_server_wont_use_is_said_and_tried_again() {
     );
     let again = media(MediaIntent::UsePictureAgain { of: icon });
     assert_eq!(e.handle(again.clone(), at(4)), Outcome::Done);
-    let (_, command) = sent_one(&script);
+    let (used, command) = sent_one(&script);
     assert_eq!(
         command,
         Command::Directory(
@@ -445,5 +450,16 @@ fn a_picture_the_server_wont_use_is_said_and_tried_again() {
         )
     );
     assert_eq!(e.uploads().unused(icon), None);
-    assert_eq!(e.handle(again, at(5)), Outcome::Unchanged);
+    assert_eq!(e.handle(again.clone(), at(5)), Outcome::Unchanged);
+
+    // Refused again, then dropped (Remove picture): it can't come back.
+    script.say(Event::Reply(used, Err(refused.into())));
+    e.poll(at(6));
+    assert_eq!(e.uploads().putting(icon), None, "answered");
+    assert!(e.uploads().unused(icon).is_some());
+    let forget = media(MediaIntent::ForgetUnusedPicture { of: icon });
+    assert_eq!(e.handle(forget.clone(), at(7)), Outcome::Done);
+    assert_eq!(e.uploads().unused(icon), None);
+    assert_eq!(e.handle(again, at(8)), Outcome::Unchanged);
+    assert_eq!(e.handle(forget, at(9)), Outcome::Unchanged);
 }

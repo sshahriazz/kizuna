@@ -4,7 +4,7 @@
 //! colour; Save keeps the changed fields at once ("Saved" until the next edit).
 //!
 //! - **Topics:** [`Topic::People`] (your profile), [`Topic::Uploads`] (a new picture on its
-//!   way), [`Topic::Connection`] (who you are).
+//!   way), [`Topic::Connection`] (who you are), [`Topic::Downloads`] (your picture's link).
 //! - Each field is checked as the contract checks it, beside the field, before anything goes
 //!   ([`check`]); Save sends only the fields changed ([`changes`]).
 
@@ -46,17 +46,27 @@ pub struct ProfileModel {
     pub timezone: String,
     /// Your uploaded picture, read like a file (else your initials show).
     pub avatar: Option<AttachmentId>,
+    /// Its download link is known (or refused): the picture is read from now on, never
+    /// waiting for a link.
+    pub avatar_ready: bool,
     /// Your initials' colour, `0..`[`PICTURE_COLOURS`](kizuna_client_core::backend::profiles::PICTURE_COLOURS);
     /// `None`: the app's.
     pub picture_colour: Option<u32>,
     pub upload: Option<PictureUpload>,
+    /// The picture this device's upload is putting on your profile now, if any.
+    pub putting: Option<AttachmentId>,
 }
 
 impl ViewModel for ProfileModel {
     type Args = ();
 
     fn topics(_engine: &Engine, (): &Self::Args) -> Vec<Topic> {
-        vec![Topic::People, Topic::Uploads, Topic::Connection]
+        vec![
+            Topic::People,
+            Topic::Uploads,
+            Topic::Connection,
+            Topic::Downloads,
+        ]
     }
 
     fn build(engine: &Engine, (): &Self::Args) -> Self {
@@ -81,10 +91,12 @@ impl ViewModel for ProfileModel {
                     .unused(PictureFor::Avatar)
                     .map(|u| PictureUpload::NotUsed { why: u.why.clone() })
             });
+        let putting = engine.uploads().putting(PictureFor::Avatar);
         let Some(p) = me.and_then(|me| engine.people().get(me)) else {
             return Self {
                 me,
                 upload,
+                putting,
                 ..Self::default()
             };
         };
@@ -97,8 +109,10 @@ impl ViewModel for ProfileModel {
             title: p.title.clone(),
             timezone: p.timezone.clone(),
             avatar: p.avatar,
+            avatar_ready: p.avatar.is_some_and(|file| engine.downloads().known(file)),
             picture_colour: p.picture_colour,
             upload,
+            putting,
         }
     }
 }

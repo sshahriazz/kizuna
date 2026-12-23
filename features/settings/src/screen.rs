@@ -14,6 +14,7 @@ use gpui::{
 };
 use kizuna_session::{Session, rendered};
 use kizuna_ui_kit::Dismiss;
+use kizuna_ui_kit::media::MediaSource;
 use kizuna_ui_kit::prelude::*;
 
 use crate::Page;
@@ -107,12 +108,12 @@ impl SettingsScreen {
         &self.view
     }
 
-    /// The cache key of the picture Profile's avatar draws, if Profile is open and draws one
-    /// (tests: the server's copy is `avatar:<file>`).
+    /// The picture Profile's avatar draws, if Profile is open and draws one (tests: the server's
+    /// copy is filed as `avatar:<file>`).
     #[must_use]
-    pub fn profile_picture(&self, cx: &App) -> Option<SharedString> {
+    pub fn profile_picture(&self, cx: &App) -> Option<MediaSource> {
         let page = self.view.clone().downcast::<ProfilePage>().ok()?;
-        page.read(cx).picture_key(cx)
+        page.read(cx).picture_now(cx)
     }
 
     /// Opens `page` (the navigation follows).
