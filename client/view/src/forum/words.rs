@@ -100,7 +100,7 @@ pub const DISCARD: &str = "Discard";
 /// Takes a refused post back to the form: its title, tags and words.
 pub const EDIT_AGAIN: &str = "Edit";
 /// Why a refused post can't go back to the form.
-pub const CANT_EDIT: &str = "Its files or group mentions would be lost. Discard it to start over.";
+pub const CANT_EDIT: &str = "Its files would be lost. Discard it to start over.";
 /// Edit pressed while another post is being written.
 pub const FORM_IN_USE: &str = "Send or clear the post you're writing first.";
 /// Your posts still on their way, over the form.

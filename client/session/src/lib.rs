@@ -41,9 +41,8 @@
 //! starts and after each sign-in and handed to the engine, which opens on
 //! the snapshots it holds and keeps the outbox and the snapshots in it.
 //!
-//! **Render counts** ([`RenderCounts`], [`rendered`], plan step C2.4): the
-//! harness v2's screen tests use to prove a change redraws only the views
-//! that show it.
+//! **Render counts** ([`RenderCounts`], [`rendered`], plan step C2.4): v2's
+//! screen tests prove with them that a change redraws only what shows it.
 
 mod effects;
 mod exports;

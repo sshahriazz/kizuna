@@ -1,12 +1,12 @@
 //! Your posts the server doesn't have yet: where each is on its way, and
 //! taking a refused one back to write it again.
 
-use kizuna_client_core::backend::{ChannelId, PersonId, WorkspaceId};
+use kizuna_client_core::backend::{ChannelId, PersonId, RoleId, WorkspaceId};
 use kizuna_client_engine::Engine;
 use kizuna_client_store::{Delivery, LocalId, Outgoing};
 
 use super::{PostState, words};
-use crate::composer::wire::{self, Names};
+use crate::composer::wire::Names;
 
 /// How many posts on their way show at once, oldest first (the rest as
 /// those go).
@@ -37,7 +37,6 @@ pub(super) fn state(outgoing: &Outgoing) -> PostState {
 /// follows).
 pub(super) fn waiting(
     engine: &Engine,
-    workspace: Option<WorkspaceId>,
     forum: ChannelId,
     sent: Option<LocalId>,
 ) -> Vec<WaitingPost> {
@@ -50,24 +49,18 @@ pub(super) fn waiting(
                 local: o.local_id,
                 title: o.options.new_post.as_ref()?.title.clone(),
                 state: state(o),
-                cant_edit: cant_edit(engine, workspace, o),
+                cant_edit: cant_edit(o),
             })
         })
         .take(WAITING_MAX)
         .collect()
 }
 
-/// Why `outgoing`'s words can't go back to the form as they are: it has
-/// files, or mentions the editor can't hold (a role, @here, a channel not
-/// known here).
-pub(super) fn cant_edit(
-    engine: &Engine,
-    workspace: Option<WorkspaceId>,
-    outgoing: &Outgoing,
-) -> Option<&'static str> {
-    let names = Known { engine, workspace };
-    let whole = outgoing.options.files.is_empty() && wire::editable(outgoing.body.form(), &names);
-    (!whole).then_some(words::CANT_EDIT)
+/// Why `outgoing` can't go back to the form as it is: it has files. Its
+/// words go back whole, mentions too ([`crate::composer::wire::fragment`]).
+pub(super) fn cant_edit(outgoing: &Outgoing) -> Option<&'static str> {
+    let files = !outgoing.options.files.is_empty();
+    files.then_some(words::CANT_EDIT)
 }
 
 /// The names a post's mentions show, as the engine knows them.
@@ -84,5 +77,10 @@ impl Names for Known<'_> {
     fn channel(&self, id: ChannelId) -> Option<String> {
         let list = self.engine.channels().get(self.workspace?)?;
         list.channel(id).map(|c| c.name.clone())
+    }
+
+    fn role(&self, id: RoleId) -> Option<String> {
+        let roles = self.engine.access().roles(self.workspace?)?;
+        roles.get(id).map(|r| r.name.clone())
     }
 }

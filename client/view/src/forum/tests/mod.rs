@@ -296,9 +296,14 @@ impl World {
     /// You post in the forum (its first message, "Works offline."): the
     /// local id and the command carrying it.
     fn post(&mut self, post: NewPost) -> (LocalId, CommandId) {
+        self.post_with(post, SendOptions::default())
+    }
+
+    /// [`Self::post`], its first message with `options` too.
+    fn post_with(&mut self, post: NewPost, options: SendOptions) -> (LocalId, CommandId) {
         let options = SendOptions {
             new_post: Some(post),
-            ..SendOptions::default()
+            ..options
         };
         let send = MessagingIntent::Send {
             workspace: Some(ws()),

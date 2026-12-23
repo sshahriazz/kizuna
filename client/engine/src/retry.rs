@@ -189,13 +189,16 @@ pub fn sent_again_after_a_drop(command: &kizuna_client_core::backend::Command) -
 /// Whether `command`, sent while there is no connection, may wait for one
 /// (the live connection's rule, `Connection::queue_only`): not a forum's
 /// whole list of tags, which is made from what they were and would delete
-/// what someone added meanwhile (`forum_tags`).
+/// what someone added meanwhile (`forum_tags`), nor a draft's change, which
+/// would go over what another device wrote meanwhile (the composer keeps
+/// it, and asks what is there first: G97).
 #[must_use]
 pub fn waits_for_a_connection(command: &kizuna_client_core::backend::Command) -> bool {
-    use kizuna_client_core::backend::{Command, ConversationCommand};
+    use kizuna_client_core::backend::{Command, ConversationCommand, MessagingCommand};
     !matches!(
         command,
         Command::Conversation(ConversationCommand::SetForumTags { .. })
+            | Command::Messaging(MessagingCommand::UpdateDraft(_))
     )
 }
 

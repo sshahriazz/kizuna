@@ -1,6 +1,12 @@
 //! A new post's choices, a post opened as its thread, and the composer in a forum.
 
+use kizuna_client_core::backend::body::{Mention as FormMention, Span};
+use kizuna_client_core::backend::{Formatted, FormattedLine};
+
 use super::*;
+use crate::composer::wire;
+use crate::forum::Known;
+use crate::forum::waiting::cant_edit;
 
 #[test]
 fn a_new_post_takes_at_most_five_tags_in_the_forums_order() {
@@ -362,6 +368,41 @@ fn posts_sent_before_wait_beside_the_form() {
             .waiting
             .is_empty()
     );
+}
+
+#[test]
+fn a_refused_post_goes_back_to_the_form_with_its_mentions_but_not_with_files() {
+    let mut w = World::new();
+    w.load(ForumQuery::first(ideas()), page());
+    let new = new_post_args(&[]).post(&w.engine, "Offline mode").unwrap();
+    let group = [
+        Span::Mention(FormMention::Role(id("designers"))),
+        Span::Mention(FormMention::Here),
+    ];
+    let formatted = Formatted {
+        lines: vec![FormattedLine::paragraph(group.to_vec())],
+    };
+    let mentions = SendOptions {
+        formatted: Some(formatted.clone()),
+        ..SendOptions::default()
+    };
+    let (local, _) = w.post_with(new, mentions);
+
+    let waiting = NewPostModel::build(&w.engine, &new_post_args(&[])).waiting;
+    let why: Vec<_> = waiting.iter().map(|p| (p.local, p.cant_edit)).collect();
+    assert_eq!(why, [(local, None)]);
+    // Its words come back as they were written.
+    let names = Known {
+        engine: &w.engine,
+        workspace: Some(ws()),
+    };
+    let post = w.engine.messages().outgoing_message(local).unwrap();
+    let back = wire::fragment(post.body.form(), &names);
+    assert_eq!(wire::formatted(&back), formatted);
+    // Files don't.
+    let mut with_files = post.clone();
+    with_files.options.files.push(id("photo"));
+    assert_eq!(cant_edit(&with_files), Some(words::CANT_EDIT));
 }
 
 #[test]

@@ -239,17 +239,6 @@ fn only_commands_safe_to_repeat_go_again_after_a_drop() {
         String::new(),
     );
     assert!(!sent_again_after_a_drop(&mute));
-    // Emptying a draft would take words written on another device
-    // meanwhile: the composer asks what is there first.
-    let clear = kizuna_client_core::backend::DraftChange {
-        channel: general,
-        update: Vec::new(),
-        replaces_seq: 0,
-        clear: true,
-    };
-    let clear = Command::Messaging(MessagingCommand::UpdateDraft(clear));
-    assert!(!sent_again_after_a_drop(&clear));
-    assert_eq!(crate::kinds::kind(&clear), Kind::SetState);
 }
 
 /// A forum's whole list of tags is made from what they were: it neither
@@ -262,4 +251,22 @@ fn a_forums_tags_never_wait_for_a_connection() {
     assert!(!waits_for_a_connection(&set));
     assert!(!sent_again_after_a_drop(&set));
     assert!(waits_for_a_connection(&requests::my_workspaces()));
+}
+
+/// A draft's change, an emptying too, would go over words written on
+/// another device meanwhile: the composer asks what is there first.
+#[test]
+fn a_drafts_change_goes_only_on_the_connection_it_was_made_on() {
+    for clear in [true, false] {
+        let change = kizuna_client_core::backend::DraftChange {
+            channel: kizuna_client_core::backend::Id::from_u128(2),
+            update: Vec::new(),
+            replaces_seq: 0,
+            clear,
+        };
+        let change = Command::Messaging(MessagingCommand::UpdateDraft(change));
+        assert!(!waits_for_a_connection(&change));
+        assert!(!sent_again_after_a_drop(&change));
+        assert_eq!(crate::kinds::kind(&change) == Kind::SetState, clear);
+    }
 }

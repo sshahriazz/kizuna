@@ -92,8 +92,8 @@ impl ViewModel for NewPostModel {
             place,
             tags: choices(engine, args.forum, &args.chosen),
             state,
-            cant_edit: sent.and_then(|o| waiting::cant_edit(engine, args.workspace, o)),
-            waiting: waiting::waiting(engine, args.workspace, args.forum, args.sent),
+            cant_edit: sent.and_then(waiting::cant_edit),
+            waiting: waiting::waiting(engine, args.forum, args.sent),
         }
     }
 }
