@@ -6,13 +6,16 @@
 //! `line-avatar` outline in `border-strong` inside the size where the identity has one (from 24
 //! px up; never in a stack). It shows the person's picture, or their initials (one below 28 px,
 //! otherwise the first and last words') in the identity's initials face, `text-on-avatar`, on
-//! their person hue ([`Hue`]: `avatar-1` … `avatar-6` by a stable hash of the account ID, or
-//! `avatar-self` for you). While a picture loads, the pulsing `bg-control` block in the
+//! their person hue ([`Hue`]: the colour they chose, else `avatar-1` … `avatar-16` by a stable
+//! hash of the account ID, or `avatar-self` for you). While a picture loads, the pulsing `bg-control` block in the
 //! avatar's shape, from the first frame; if it fails, the initials.
 //!
 //! **Cheap in long lists.** A [`Person`] is worked out once, when the caller learns of them
 //! (initials, hue); an avatar clones its shared parts and allocates no text, except the
-//! accessible name of a named avatar with a presence. Pictures go through the app's picture
+//! accessible name of a named avatar with a presence. **Everywhere the same face** (G39): what
+//! the app's people book knows of the person (the colour they chose, their uploaded picture)
+//! is added as the avatar draws ([`set_people_book`], [`dressed`]), so a screen needs only the
+//! id and name it has. Pictures go through the app's picture
 //! cache ([`crate::media`]): each avatar size decodes its own, off the main thread, at its side
 //! in device pixels; the kit never fetches a URL.
 //!
@@ -23,8 +26,10 @@
 //! ([`avatar_stack`]), the avatar button ([`avatar_button`]) and the rail's tiles
 //! ([`rail_tile`]) and separator ([`rail_separator`]), each in its own file.
 
+mod book;
 mod button;
 mod ground;
+mod hue;
 mod person;
 mod presence;
 pub(crate) mod preview;
@@ -41,9 +46,11 @@ use gpui::{
     div,
 };
 
+pub use book::{Known, PeopleBook, dressed, set_people_book};
 pub use button::{AvatarButton, avatar_button};
 pub use ground::Ground;
-pub use person::{Hue, Person, initials};
+pub use hue::Hue;
+pub use person::{Person, initials};
 pub use presence::{Presence, PresenceMark, presence_mark};
 pub use separator::rail_separator;
 pub use size::{AvatarSize, presence_for, presence_hang};
@@ -153,7 +160,8 @@ fn face(
             .whitespace_nowrap()
             .child(text.clone())
     };
-    let Some(source) = person.picture_source() else {
+    // A picture that can't be read yet (its link isn't known) is the initials until it can.
+    let Some(source) = person.picture_source().filter(|s| s.ready()) else {
         // One box: GPUI paints a box's border over its children, so the outline is its own.
         return initials()
             .when_some(edge, |d, w| d.border(w).border_color(strong))
@@ -191,6 +199,10 @@ fn shape(side: Pixels, radius: Pixels) -> Div {
 
 impl RenderOnce for Avatar {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        // What the app's people book knows of them (their colour, their picture) is added here,
+        // so every screen's avatar shows it (G39).
+        let dressed = book::dressed(&self.person, cx);
+        let person = dressed.as_ref().unwrap_or(&self.person);
         let theme = cx.theme();
         let side = self.size.of(theme);
         let el = div()
@@ -198,7 +210,7 @@ impl RenderOnce for Avatar {
             .relative()
             .flex_none()
             .size(side)
-            .child(face(&self.person, self.size, side, !self.stacked, theme));
+            .child(face(person, self.size, side, !self.stacked, theme));
         let el = match self.presence {
             Some(presence) => {
                 let mark = self.size.presence(theme);

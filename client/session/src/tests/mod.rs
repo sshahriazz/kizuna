@@ -20,6 +20,7 @@ use super::*;
 mod connection;
 mod countdown;
 mod events;
+mod faces;
 mod guards;
 mod local;
 mod os;

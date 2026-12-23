@@ -43,10 +43,11 @@ SCALE_NOTES = {
     "info": "Sky blue",
 }
 
-# People: six hues for everyone else, picked by a stable hash of the account ID.
+# People: sixteen hues for everyone else (G39: the first six as before, ten more between them),
+# picked by a stable hash of the account ID, or the one a person chose.
 # The accent hue (352) is yours alone; no other person gets a hue within 50 degrees of it.
 # D0 had 22, 75, 150, 205, 262 and 310; 22 and 310 sat 30° and 42° from the accent.
-PEOPLE_HUES = [42, 80, 150, 205, 258, 298]
+PEOPLE_HUES = [42, 80, 150, 205, 258, 298, 61, 97, 115, 132, 168, 187, 222, 240, 271, 285]
 SELF_HUE = 352
 PEOPLE = {  # (avatar fill [L, C], name text [L, C]) per theme: pastel avatars with dark initials
     "light": ((0.870, 0.090), (0.480, 0.150)),
@@ -54,7 +55,8 @@ PEOPLE = {  # (avatar fill [L, C], name text [L, C]) per theme: pastel avatars w
     "high-contrast-light": ((0.900, 0.070), (0.370, 0.120)),
     "high-contrast-dark": ((0.850, 0.090), (0.880, 0.090)),
 }
-PEOPLE_NAMES = ["Tangerine", "Amber", "Mint", "Lagoon", "Periwinkle", "Grape", "Fuchsia (the accent)"]
+PEOPLE_NAMES = ["Tangerine", "Amber", "Mint", "Lagoon", "Periwinkle", "Grape", "Apricot", "Lemon", "Lime", "Clover", "Jade",
+                "Aqua", "Azure", "Cornflower", "Iris", "Lavender", "Fuchsia (the accent)"]
 
 INK_L, INK_D = (0.300, 0.100, 312), (0.970, 0.012, 312)  # state-layer inks: plum, and a plum-white
 VALUES = {

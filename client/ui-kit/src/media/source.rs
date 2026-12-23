@@ -32,6 +32,19 @@ pub enum Fetched {
 /// streams may stop early ([`MediaSource::fetch_stoppable`]).
 pub type Fetch = dyn Fn(&AtomicBool) -> Result<Fetched, String> + Send + Sync;
 
+/// Whether a picture's bytes can be read yet, and how to ask for them: the host's, given to a
+/// source with [`MediaSource::once_ready`] (a download whose link isn't known yet). Shared by
+/// every source of the same picture; cheap to ask (it is asked each time the picture is drawn).
+pub trait Readiness: Send + Sync {
+    /// The bytes can be read now (the host knows where they are). Once it says so it should
+    /// keep saying so, so a picture shown doesn't go back to its stand-in.
+    fn ready(&self) -> bool;
+    /// Not ready: the host should make it so (ask for its link). Said each time the picture is
+    /// drawn before then, so the host asks once, and for all such pictures together, however
+    /// often it is said; it draws its windows again once one is ready.
+    fn want(&self);
+}
+
 /// Where a source's bytes are.
 #[derive(Clone)]
 pub(crate) enum Origin {
@@ -51,6 +64,8 @@ pub struct MediaSource {
     pub(crate) animate: bool,
     /// Failed, it loads again once this count has moved on ([`MediaSource::retry_when`]).
     pub(crate) revived: Option<Arc<AtomicU64>>,
+    /// Read only once this says it can be ([`MediaSource::once_ready`]).
+    gate: Option<Arc<dyn Readiness>>,
 }
 
 /// Which share of the cache's budget a picture counts against ([`super::Limits`]).
@@ -74,6 +89,7 @@ impl MediaSource {
             pool: Pool::Pictures,
             animate: false,
             revived: None,
+            gate: None,
         }
     }
 
@@ -87,6 +103,7 @@ impl MediaSource {
             pool: Pool::Pictures,
             animate: false,
             revived: None,
+            gate: None,
         }
     }
 
@@ -115,6 +132,7 @@ impl MediaSource {
             pool: Pool::Pictures,
             animate: false,
             revived: None,
+            gate: None,
         }
     }
 
@@ -135,6 +153,28 @@ impl MediaSource {
     pub fn retry_when(mut self, revived: Arc<AtomicU64>) -> Self {
         self.revived = Some(revived);
         self
+    }
+
+    /// The same source, read only once `gate` says it can be: until then it isn't loaded (no
+    /// load is filed, no block shows; an avatar shows the initials) and the gate is told it is
+    /// wanted, each time it is drawn. The host draws its windows again once it is ready.
+    #[must_use]
+    pub fn once_ready(mut self, gate: Arc<dyn Readiness>) -> Self {
+        self.gate = Some(gate);
+        self
+    }
+
+    /// Whether it can be read now: always, unless its gate ([`MediaSource::once_ready`]) says
+    /// not yet, and is then told it is wanted.
+    #[must_use]
+    pub fn ready(&self) -> bool {
+        match &self.gate {
+            Some(gate) if !gate.ready() => {
+                gate.want();
+                false
+            }
+            _ => true,
+        }
     }
 
     /// The same source counted in the emoji's share of the budget (the kit's emoji art).

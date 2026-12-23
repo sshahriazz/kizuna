@@ -1,7 +1,8 @@
 //! Settings → Profile (G25), headless: the page asks for your profile again on open, fills its
 //! fields, matches its snapshot, and Save sends only what changed; "Saved" shows once the server
 //! keeps it. An empty name is refused beside the field before anything goes; a change the server
-//! refuses says why beside Save. The time zone and the initials' colour are chosen from selects.
+//! refuses says why beside Save. The time zone and the initials' colour (all sixteen hues, G39) are
+//! chosen from selects.
 //! Edits made while a Save is on its way, or while a newer profile arrives, are kept. The
 //! picture's tests are in `settings_profile_picture`.
 
@@ -306,21 +307,30 @@ fn a_newer_profile_fills_only_the_fields_not_edited(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_colour_set_beyond_todays_hues_shows_as_custom(cx: &mut TestAppContext) {
+fn every_one_of_the_sixteen_colours_is_offered_by_name(cx: &mut TestAppContext) {
     let (view, server, session, cx) = shell_window(cx);
+    // Slot 9 (one G39 added), set on another device: Matsuri's Clover, by name.
     let mut elsewhere = ada();
     elsewhere.picture_colour = Some(9);
     open_profile(&view, &server, &session, elsewhere, cx);
     assert_eq!(
         select_named(words::COLOUR, cx),
-        format!("{}: {}", words::COLOUR, words::CUSTOM_COLOUR)
+        format!("{}: Clover", words::COLOUR)
     );
-    let line = words::initials_on(words::A_CUSTOM_COLOUR);
+    let line = words::initials_on("Clover");
     assert!(labelled(&snapshot(cx), |l| l == line));
 
-    // Choosing Custom keeps it: nothing to save.
-    choose(words::COLOUR, "end", cx);
+    // Choosing it again keeps it: nothing to save.
+    choose(words::COLOUR, "", cx);
     press(words::SAVE, cx);
     assert!(server.sent(update).is_none());
     assert!(labelled(&snapshot(cx), |l| l == words::SAVED));
+    // The first in hue order after the app's own is Tangerine, slot 0.
+    choose(words::COLOUR, "home down", cx);
+    press(words::SAVE, cx);
+    let patch = patch_sent(&server).expect("the colour went");
+    assert_eq!(
+        (patch.0.picture_colour, patch.0.clear_picture_colour),
+        (Some(0), false)
+    );
 }

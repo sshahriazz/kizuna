@@ -9,7 +9,7 @@ use super::{PAGE, Pair, decor, text, ui};
 /// page; the surface's edge (`border-strong` in high contrast); the options, their usernames,
 /// keys and group headings; the commands' icons (in the label's colour); the highlighted option
 /// (`bg-hover`) with its icon and its second line or keys; the people's avatars on every hue.
-const PICKERS: [Pair; 19] = [
+const PICKERS: [Pair; 29] = [
     text("text-muted", PAGE),
     decor("border-subtle", PAGE),
     decor("border-edge", PAGE),
@@ -28,6 +28,16 @@ const PICKERS: [Pair; 19] = [
     text("text-on-avatar", "avatar-4"),
     text("text-on-avatar", "avatar-5"),
     text("text-on-avatar", "avatar-6"),
+    text("text-on-avatar", "avatar-7"),
+    text("text-on-avatar", "avatar-8"),
+    text("text-on-avatar", "avatar-9"),
+    text("text-on-avatar", "avatar-10"),
+    text("text-on-avatar", "avatar-11"),
+    text("text-on-avatar", "avatar-12"),
+    text("text-on-avatar", "avatar-13"),
+    text("text-on-avatar", "avatar-14"),
+    text("text-on-avatar", "avatar-15"),
+    text("text-on-avatar", "avatar-16"),
     text("text-on-avatar", "avatar-self"),
 ];
 

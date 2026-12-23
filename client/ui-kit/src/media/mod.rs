@@ -55,7 +55,7 @@ pub use gallery::{
 };
 pub use limits::Limits;
 pub use picture::{Picture, picture};
-pub use source::{Fetch, Fetched, Fit, MediaSource, fit_within};
+pub use source::{Fetch, Fetched, Fit, MediaSource, Readiness, fit_within};
 pub use square::{
     SIDE_MAX as PICTURE_SIDE_MAX, SIDE_MIN as PICTURE_SIDE_MIN, SIZE_MAX as PICTURE_SIZE_MAX,
     Square, SquareError, make_square, pictures_folder, square_png,

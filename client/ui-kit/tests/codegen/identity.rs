@@ -120,13 +120,21 @@ pub fn data_file(json: &Value, id: &str) -> String {
         super::variants::value(json, id)
     ));
     let icons = &ident["icons"];
-    // The people hues' names, the six slots then yours ("Fuchsia (the accent)" is "Fuchsia").
-    let hues: Vec<String> = arr(&ident["color"]["people"]["names"])
+    // The people hues' names, the sixteen slots then yours ("Fuchsia (the accent)" is "Fuchsia").
+    let people = &ident["color"]["people"];
+    let hues: Vec<String> = arr(&people["names"])
         .iter()
         .map(|n| string(str_of(n).split(" (").next().unwrap_or_default()))
         .collect();
-    assert_eq!(hues.len(), 7, "{id}: six people hues and yours");
+    assert_eq!(hues.len(), 17, "{id}: sixteen people hues and yours");
     out.push_str(&format!("hue_names: [{}],\n", hues.join(", ")));
+    // The slots in hue order, as a colour choice lists them (G39).
+    let order: Vec<String> = arr(&people["order"])
+        .iter()
+        .map(|n| n.as_u64().expect("a slot").to_string())
+        .collect();
+    assert_eq!(order.len(), 16, "{id}: the sixteen slots in hue order");
+    out.push_str(&format!("people_order: [{}],\n", order.join(", ")));
     out.push_str(&format!(
         "icons: IconStyle {{ weight: {}, mark_weight: {}, active_weight: {} }},\n",
         weight(&icons["weight"]),

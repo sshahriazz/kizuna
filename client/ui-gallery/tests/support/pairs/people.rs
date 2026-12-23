@@ -8,36 +8,66 @@ use super::{PAGE, Pair, decor, ring_edge, text, ui};
 
 /// Initials on every person hue (a preview's people are spread over the hues, and a person's
 /// hue comes from a hash of their ID).
-pub(super) const HUES: [Pair; 7] = [
+pub(super) const HUES: [Pair; 17] = [
     text("text-on-avatar", "avatar-1"),
     text("text-on-avatar", "avatar-2"),
     text("text-on-avatar", "avatar-3"),
     text("text-on-avatar", "avatar-4"),
     text("text-on-avatar", "avatar-5"),
     text("text-on-avatar", "avatar-6"),
+    text("text-on-avatar", "avatar-7"),
+    text("text-on-avatar", "avatar-8"),
+    text("text-on-avatar", "avatar-9"),
+    text("text-on-avatar", "avatar-10"),
+    text("text-on-avatar", "avatar-11"),
+    text("text-on-avatar", "avatar-12"),
+    text("text-on-avatar", "avatar-13"),
+    text("text-on-avatar", "avatar-14"),
+    text("text-on-avatar", "avatar-15"),
+    text("text-on-avatar", "avatar-16"),
     text("text-on-avatar", "avatar-self"),
 ];
 
 /// The outline (`border-strong`, `line-avatar` where the identity draws one) seen from inside
 /// a face or a workspace tile, on every hue: GPUI paints it over the fill.
-pub(super) const OUTLINES: [Pair; 7] = [
+pub(super) const OUTLINES: [Pair; 17] = [
     decor("border-strong", "avatar-1"),
     decor("border-strong", "avatar-2"),
     decor("border-strong", "avatar-3"),
     decor("border-strong", "avatar-4"),
     decor("border-strong", "avatar-5"),
     decor("border-strong", "avatar-6"),
+    decor("border-strong", "avatar-7"),
+    decor("border-strong", "avatar-8"),
+    decor("border-strong", "avatar-9"),
+    decor("border-strong", "avatar-10"),
+    decor("border-strong", "avatar-11"),
+    decor("border-strong", "avatar-12"),
+    decor("border-strong", "avatar-13"),
+    decor("border-strong", "avatar-14"),
+    decor("border-strong", "avatar-15"),
+    decor("border-strong", "avatar-16"),
     decor("border-strong", "avatar-self"),
 ];
 
 /// A workspace tile's edge with keyboard focus, on every hue.
-const RINGED: [Pair; 7] = [
+const RINGED: [Pair; 17] = [
     ring_edge("avatar-1"),
     ring_edge("avatar-2"),
     ring_edge("avatar-3"),
     ring_edge("avatar-4"),
     ring_edge("avatar-5"),
     ring_edge("avatar-6"),
+    ring_edge("avatar-7"),
+    ring_edge("avatar-8"),
+    ring_edge("avatar-9"),
+    ring_edge("avatar-10"),
+    ring_edge("avatar-11"),
+    ring_edge("avatar-12"),
+    ring_edge("avatar-13"),
+    ring_edge("avatar-14"),
+    ring_edge("avatar-15"),
+    ring_edge("avatar-16"),
     ring_edge("avatar-self"),
 ];
 
@@ -60,8 +90,8 @@ const FRAME: Pair = decor("border-subtle", PAGE);
 /// The avatar: the captions, the faces' initials on every hue, the outline (on the page and on
 /// every hue), the block that stands for a picture while it loads, and each presence on the
 /// page.
-const AVATAR: [Pair; 22] = concat(
-    &concat::<14>(&HUES, &OUTLINES),
+const AVATAR: [Pair; 42] = concat(
+    &concat::<34>(&HUES, &OUTLINES),
     &concat::<8>(
         &presence_on!(PAGE),
         &[
@@ -86,7 +116,7 @@ const PRESENCE: [Pair; 22] = concat(
 );
 
 /// The avatar stack: faces on their hues in rings of the page or a card, and the "+N" count.
-const STACK: [Pair; 11] = concat(
+const STACK: [Pair; 21] = concat(
     &HUES,
     &[
         text("text-muted", PAGE),
@@ -98,8 +128,8 @@ const STACK: [Pair; 11] = concat(
 
 /// The avatar button: faces and their outline (on the page and on every hue), the gutter's
 /// hover and pressed layers on the page, its presence marks, and the focus ring.
-const AVATAR_BUTTON: [Pair; 23] = concat(
-    &concat::<14>(&HUES, &OUTLINES),
+const AVATAR_BUTTON: [Pair; 43] = concat(
+    &concat::<34>(&HUES, &OUTLINES),
     &concat::<9>(
         &presence_on!(PAGE),
         &[
@@ -119,8 +149,8 @@ const AVATAR_BUTTON: [Pair; 23] = concat(
 /// is a child of the tile, so GPUI paints the tile's edge over it where it covers the corner
 /// (F-K25: the edge should pass under the badge). A workspace in its chosen grey: its initials
 /// in `text-secondary` on `bg-control` over the rail, and its outline there.
-const RAIL_TILE: [Pair; 38] = concat(
-    &concat::<21>(&HUES, &concat::<14>(&OUTLINES, &RINGED)),
+const RAIL_TILE: [Pair; 68] = concat(
+    &concat::<51>(&HUES, &concat::<34>(&OUTLINES, &RINGED)),
     &[
         text("text-muted", PAGE),
         text("text-on-accent", "accent-solid"),
@@ -145,7 +175,7 @@ const RAIL_TILE: [Pair; 38] = concat(
 /// The channel header's Members button: faces on their hues in rings of the page or of its
 /// `bg-selected` fill while on, the count (and `users` before the faces are known) in
 /// `text-secondary` at rest and `accent-text` while on, and the captions.
-const MEMBERS_BUTTON: [Pair; 12] = concat(
+const MEMBERS_BUTTON: [Pair; 22] = concat(
     &HUES,
     &[
         text("text-muted", PAGE),

@@ -287,6 +287,11 @@ impl Engine {
         self.messages.reconnected();
         self.resync(now);
         self.people.forget_unknown();
+        // Your own profile, once a signed-in connection: your sign-in says only your names, so
+        // your picture and the colour you chose come with it (G39: your avatar everywhere).
+        if let Some(me) = self.people.me().map(|p| p.id) {
+            self.people.refresh(me);
+        }
         self.thread_lookups.forget_unknown();
         let authors: Vec<PersonId> = self
             .messages

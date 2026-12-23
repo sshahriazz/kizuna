@@ -8,7 +8,7 @@
 
 Matsuri is a festival: lanterns, colour and people together. It is for communities first (lots of people, lots of reactions, lots of joy), loud where people are (names, avatars, reactions) and calm where you read.
 
-- **Celebrate people.** Everyone gets one of six colours. Names and avatars carry it, so a busy channel reads as faces, not text (§2, People).
+- **Celebrate people.** Everyone gets one of sixteen colours. Names and avatars carry it, so a busy channel reads as faces, not text (§2, People).
 - **Chunky and pressable.** 2-px lines, big radii and hard shadows with no blur make controls look like stickers; pressing one flattens its shadow (§4, §5).
 - **Bounce with meaning.** Springs overshoot only for delight, and in the shared rules that is only the reaction you add (docs/04 §7). Navigation never bounces.
 - **Loud accent, small doses.** Fuchsia is you and your actions. The canvas stays a soft plum-white, so the colour has somewhere to land.
@@ -114,13 +114,25 @@ Every scale uses the D0 page's lightness ladder per base theme, so step *n* has 
 
 The page's people hues were 22, 75, 150, 205, 262 and 310. 22 sat 30° from the accent and 310 sat 42°, so they moved to 42 and 298: 42 sits exactly on the 50° line (the check fails only nearer than 50°, so it passes with no room), and 298 sits 54° away. 75 and 262 moved 5° and 4° (to 80 and 258) to keep the spread between neighbours. Slot 1 is now a tangerine rather than the page's coral-red, because no red stays 50° from a fuchsia.
 
+**Sixteen hues (G39, owner decision 15, 2026-12-18).** Slots 1 to 6 keep the hues above; ten more sit between them, two in each gap but one in the narrow Tangerine–Amber gap and three in the wide Amber–Mint one: Apricot 61, Lemon 97, Lime 115, Clover 132, Jade 168, Aqua 187, Azure 222, Cornflower 240, Iris 271 and Lavender 285. Neighbours sit 13° (Periwinkle, Iris, Lavender, Grape, in the violets, where the eye parts hues most easily) to 19° apart. They take the same lightness and chroma as the six, so every pair below passes as before; the table lists them in hue order, as Settings → Profile's colour choice does.
+
 | Slot | Hue | Colour | Avatar fill | Name |
 |---|---|---|---|---|
 | 1 | 42 | Tangerine | `avatar-1` | `name-1` |
+| 7 | 61 | Apricot | `avatar-7` | `name-7` |
 | 2 | 80 | Amber | `avatar-2` | `name-2` |
+| 8 | 97 | Lemon | `avatar-8` | `name-8` |
+| 9 | 115 | Lime | `avatar-9` | `name-9` |
+| 10 | 132 | Clover | `avatar-10` | `name-10` |
 | 3 | 150 | Mint | `avatar-3` | `name-3` |
+| 11 | 168 | Jade | `avatar-11` | `name-11` |
+| 12 | 187 | Aqua | `avatar-12` | `name-12` |
 | 4 | 205 | Lagoon | `avatar-4` | `name-4` |
+| 13 | 222 | Azure | `avatar-13` | `name-13` |
+| 14 | 240 | Cornflower | `avatar-14` | `name-14` |
 | 5 | 258 | Periwinkle | `avatar-5` | `name-5` |
+| 15 | 271 | Iris | `avatar-15` | `name-15` |
+| 16 | 285 | Lavender | `avatar-16` | `name-16` |
 | 6 | 298 | Grape | `avatar-6` | `name-6` |
 | you | 352 | Fuchsia (the accent) | `avatar-self` | `name-self` |
 
@@ -209,6 +221,16 @@ State layers are plum ink in the light themes and plum-white in the dark ones. `
 | `avatar-4` | `#88e6f0` | `#47c5d2` | `#a6ecf4` | `#82dfea` |
 | `avatar-5` | `#bbd6ff` | `#85b3f7` | `#cae0ff` | `#b0d0ff` |
 | `avatar-6` | `#dacbff` | `#b9a2ee` | `#e2d7ff` | `#d4c2ff` |
+| `avatar-7` | `#ffc899` | `#e4a066` | `#ffd5b2` | `#f9c191` |
+| `avatar-8` | `#e5d590` | `#c5b15a` | `#ebdfaa` | `#dece89` |
+| `avatar-9` | `#d2dc97` | `#afb965` | `#dce4af` | `#cbd591` |
+| `avatar-10` | `#bee1a4` | `#97c076` | `#cde8b9` | `#b8db9d` |
+| `avatar-11` | `#98e8c9` | `#61c8a4` | `#b1eed5` | `#91e1c3` |
+| `avatar-12` | `#8be8de` | `#4cc8bd` | `#a8eee6` | `#85e1d7` |
+| `avatar-13` | `#8fe2ff` | `#54c1e3` | `#ace9ff` | `#88dbf8` |
+| `avatar-14` | `#aadbff` | `#6bbaf0` | `#bee4ff` | `#9cd6ff` |
+| `avatar-15` | `#c5d3ff` | `#97adf7` | `#d2ddff` | `#bcccff` |
+| `avatar-16` | `#cfcfff` | `#aaa7f4` | `#dadaff` | `#c8c7ff` |
 | `avatar-self` | `#ffbfda` | `#e793b8` | `#ffcee2` | `#fdb6d4` |
 | `name-1` | `#9d3900` | `#ffad8d` | `#6e2500` | `#ffcab5` |
 | `name-2` | `#7b5600` | `#eabc6e` | `#553a00` | `#f7d293` |
@@ -216,6 +238,16 @@ State layers are plum ink in the light themes and plum-white in the dark ones. `
 | `name-4` | `#006b74` | `#5ed9e6` | `#004950` | `#8ce9f4` |
 | `name-5` | `#1d5ab0` | `#a0c6ff` | `#0e3d7d` | `#c0d9ff` |
 | `name-6` | `#6a45a6` | `#ccb6ff` | `#492d76` | `#dccfff` |
+| `name-7` | `#894c00` | `#f8b378` | `#5f3300` | `#ffcca2` |
+| `name-8` | `#6e5d00` | `#d8c56e` | `#4b3f00` | `#e8d893` |
+| `name-9` | `#5c6400` | `#c2cd77` | `#3f4400` | `#d5df9a` |
+| `name-10` | `#406c00` | `#aad388` | `#2a4a00` | `#c2e5a7` |
+| `name-11` | `#006f53` | `#75dbb6` | `#004c38` | `#9bebcc` |
+| `name-12` | `#006d65` | `#62dbd0` | `#004a45` | `#8eebe1` |
+| `name-13` | `#006881` | `#69d4f7` | `#004759` | `#99e4ff` |
+| `name-14` | `#006495` | `#85cdff` | `#004468` | `#b1deff` |
+| `name-15` | `#4053b1` | `#aec1ff` | `#2a387e` | `#c9d6ff` |
+| `name-16` | `#584cad` | `#bdbcff` | `#3c327b` | `#d3d3ff` |
 | `name-self` | `#982f66` | `#fca6cc` | `#6c1c46` | `#ffc4dd` |
 
 `border-edge` is `border-strong`: cards, files, chips, reactions, menus and dialogs wear the page's dark sticker outline, while dividers stay `border-subtle` (the extension P4). So the shared hover edge (`border-strong`, docs/04 §9.6, §10) changes nothing in Matsuri: others' reaction chips, filter chips and clickable cards show hover by their `bg-hover` layer (a card also lifts to `shadow-2`), as on the page, which drew no edge hover.

@@ -49,12 +49,14 @@
 
 mod effects;
 mod exports;
+mod faces;
 mod feed;
 mod folders;
 mod live;
 mod local;
 mod os;
 mod pictures;
+mod read_failure;
 mod reads;
 mod render_count;
 mod save_file;
@@ -370,6 +372,8 @@ fn start(backend: Box<dyn Backend>, mode: Mode, host: Host, cx: &mut App) -> Ent
         s
     });
     cx.set_global(Current(session.clone()));
+    // Every avatar draws a person's chosen colour and picture from the session (G39).
+    faces::lend_book(&session, cx);
     session
 }
 

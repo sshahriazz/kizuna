@@ -154,8 +154,8 @@ fn a_superseded_preferences_change_is_not_sent_again() {
     );
     assert_eq!(
         e.unanswered(),
-        1,
-        "only the workspaces fetch, never answered here"
+        2,
+        "only the workspaces and your profile fetches, never answered here"
     );
 }
 
@@ -183,8 +183,8 @@ fn a_superseded_change_fails_as_the_newer_one_does() {
     assert!(script.take_sent().is_empty());
     assert_eq!(
         e.unanswered(),
-        1,
-        "only the workspaces fetch, never answered here"
+        2,
+        "only the workspaces and your profile fetches, never answered here"
     );
 }
 

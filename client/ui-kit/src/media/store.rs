@@ -109,6 +109,10 @@ pub(crate) fn request_want(
     window: &mut Window,
     cx: &mut App,
 ) -> Shown {
+    // Not readable yet (its link isn't known): nothing is filed; the host draws again once it is.
+    if !source.ready() {
+        return Shown::Loading { block: false };
+    }
     let view = window.current_view();
     let now = cx.background_executor().now();
     cx.update_default_global::<Media, _>(|media, cx| {

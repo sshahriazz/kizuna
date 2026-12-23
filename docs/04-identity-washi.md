@@ -88,14 +88,26 @@ Every scale uses the same lightness ladder per base theme, so step *n* has the s
 
 Washi's people hues were 30, 75, 140, 200, 255 and 320; 200 sat 8° from the accent, so it became 350, and 320 moved to 305 to keep the spacing even.
 
+**Sixteen hues (G39, owner decision 15, 2026-12-18).** Slots 1 to 6 keep the hues above; ten more sit between them, named for the dyes and flowers of the paper's world: Bellflower 272, Wisteria 288, Mulberry 320, Peony 335, Camellia 10, Persimmon 45, Chestnut 60, Mustard 91, Willow 107 and Bamboo 124 (one in the narrow Rose–Terracotta gap, three in the wide Ochre–Moss one). Neighbours sit 15° to 20° apart. They take the same lightness and chroma as the six, so every pair below passes as before; the table lists them in hue order, going round from the accent, as Settings → Profile's colour choice does.
+
 | Slot | Hue | Colour | Avatar fill | Name |
 |---|---|---|---|---|
-| 1 | 30 | Terracotta | `avatar-1` | `name-1` |
-| 2 | 75 | Ochre | `avatar-2` | `name-2` |
-| 3 | 140 | Moss | `avatar-3` | `name-3` |
 | 4 | 255 | Blue | `avatar-4` | `name-4` |
+| 7 | 272 | Bellflower | `avatar-7` | `name-7` |
+| 8 | 288 | Wisteria | `avatar-8` | `name-8` |
 | 5 | 305 | Plum | `avatar-5` | `name-5` |
+| 9 | 320 | Mulberry | `avatar-9` | `name-9` |
+| 10 | 335 | Peony | `avatar-10` | `name-10` |
 | 6 | 350 | Rose | `avatar-6` | `name-6` |
+| 11 | 10 | Camellia | `avatar-11` | `name-11` |
+| 1 | 30 | Terracotta | `avatar-1` | `name-1` |
+| 12 | 45 | Persimmon | `avatar-12` | `name-12` |
+| 13 | 60 | Chestnut | `avatar-13` | `name-13` |
+| 2 | 75 | Ochre | `avatar-2` | `name-2` |
+| 14 | 91 | Mustard | `avatar-14` | `name-14` |
+| 15 | 107 | Willow | `avatar-15` | `name-15` |
+| 16 | 124 | Bamboo | `avatar-16` | `name-16` |
+| 3 | 140 | Moss | `avatar-3` | `name-3` |
 | you | 192 | Tea-green (the accent) | `avatar-self` | `name-self` |
 
 Each theme uses one lightness and chroma for all avatar fills and one for all names, so every person is equally readable: avatars L 0.52 / C 0.10 (light), 0.50 / 0.09 (dark), 0.38 / 0.09 (both high-contrast themes); names L 0.46 / C 0.11 (light), 0.80 / 0.09 (dark), 0.36 / 0.10 (high-contrast light), 0.88 / 0.07 (high-contrast dark).
@@ -183,6 +195,16 @@ State layers are warm ink in the light themes and warm white in the dark ones. `
 | `avatar-4` | `#3f6aa1` | `#3e6596` | `#1d4371` | `#1d4371` |
 | `avatar-5` | `#765997` | `#6f558c` | `#4e3468` | `#4e3468` |
 | `avatar-6` | `#934f71` | `#894d6a` | `#642c49` | `#642c49` |
+| `avatar-7` | `#5564a2` | `#515f97` | `#323e72` | `#323e72` |
+| `avatar-8` | `#665f9f` | `#615a94` | `#41396f` | `#41396f` |
+| `avatar-9` | `#82558d` | `#7a5283` | `#573160` | `#573160` |
+| `avatar-10` | `#8c5180` | `#834f78` | `#5f2e55` | `#5f2e55` |
+| `avatar-11` | `#994f5c` | `#8e4c57` | `#692b37` | `#692b37` |
+| `avatar-12` | `#985535` | `#8d5136` | `#683014` | `#683014` |
+| `avatar-13` | `#925a25` | `#885629` | `#643500` | `#643500` |
+| `avatar-14` | `#7e6612` | `#76611b` | `#524000` | `#524000` |
+| `avatar-15` | `#706c1b` | `#696621` | `#484500` | `#484500` |
+| `avatar-16` | `#5d722c` | `#596c2e` | `#384a06` | `#384a06` |
 | `avatar-self` | `#007976` | `#007270` | `#004d4b` | `#004d4b` |
 | `name-1` | `#8b3c31` | `#f2a89b` | `#68231b` | `#ffc9bf` |
 | `name-2` | `#774f00` | `#e0b67b` | `#543600` | `#f3d2a4` |
@@ -190,6 +212,16 @@ State layers are warm ink in the light themes and warm white in the dark ones. `
 | `name-4` | `#285994` | `#97c1f7` | `#113d70` | `#bedaff` |
 | `name-5` | `#674689` | `#cbafed` | `#4a2d66` | `#e2ccfd` |
 | `name-6` | `#843b61` | `#eba6c6` | `#622344` | `#fcc5de` |
+| `name-7` | `#435295` | `#a9bbf8` | `#2c3771` | `#cad6ff` |
+| `name-8` | `#564c91` | `#bab5f5` | `#3c326e` | `#d5d2ff` |
+| `name-9` | `#73417e` | `#d8abe2` | `#53295d` | `#edc9f5` |
+| `name-10` | `#7c3d70` | `#e3a8d5` | `#5b2552` | `#f6c7ea` |
+| `name-11` | `#8a3a4a` | `#f1a6b0` | `#672131` | `#ffc6ce` |
+| `name-12` | `#89401c` | `#efac8d` | `#662703` | `#ffcab3` |
+| `name-13` | `#824700` | `#e9b082` | `#5c3000` | `#fbcdaa` |
+| `name-14` | `#6c5500` | `#d3bc79` | `#4c3b00` | `#e9d6a3` |
+| `name-15` | `#5f5b00` | `#c4c27d` | `#423f00` | `#dcdba6` |
+| `name-16` | `#4b6209` | `#b1c887` | `#334400` | `#cee0ad` |
 | `name-self` | `#006663` | `#72d0cd` | `#004745` | `#a1e7e3` |
 
 ### Steps

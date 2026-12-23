@@ -90,7 +90,28 @@ pub(crate) fn broken() -> MediaSource {
     MediaSource::bytes("gallery:broken-face", b"not a picture".as_slice())
 }
 
-/// Seven made-up people, one in each person hue, then you.
+/// Made-up names for the every-hue row: one for each of the sixteen slots, then yours.
+const FACES: [&str; 17] = [
+    "Mei Chen",
+    "Aiko Tanaka",
+    "Mateo Ruiz",
+    "Kenji Sato",
+    "Sora Kim",
+    "Ren Ito",
+    "Lena Park",
+    "Omar Haddad",
+    "Priya Nair",
+    "Noah Berg",
+    "Hana Mori",
+    "Iris Vale",
+    "Diego Luna",
+    "Yara Silva",
+    "Tomas Novak",
+    "Ada Quinn",
+    "Yuki Hayashi",
+];
+
+/// Seven made-up people, one in each of the first six person hues, then you.
 pub(crate) fn people() -> [Person; 7] {
     let names = [
         "Mei Chen",
@@ -150,10 +171,14 @@ impl Component for Avatar {
             )
             .avatar_size(*size)
         });
-        let hues = people
-            .iter()
+        // All sixteen in the identity's hue order (as a colour choice lists them), then yours.
+        let hues = Hue::people_in_order(t)
+            .chain([Hue::You])
             .enumerate()
-            .map(|(i, person)| avatar(("avatar-hue", i), person));
+            .map(|(i, hue)| {
+                let name = FACES[i % FACES.len()];
+                avatar(("avatar-hue", i), &Person::new(name, name).in_hue(hue))
+            });
         let pictured = Person::new("pictured", "Lena Park").picture(portrait());
         let failed = Person::new("failed", "Omar Haddad").picture(broken());
         let pictures = [

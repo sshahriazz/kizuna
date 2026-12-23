@@ -42,9 +42,10 @@ SCALE_NOTES = {
     "info": "Ink blue",
 }
 
-# People: six hues for everyone else, picked by a stable hash of the account ID.
+# People: sixteen hues for everyone else (G39: the first six as before, ten more between them),
+# picked by a stable hash of the account ID, or the one a person chose.
 # The accent hue (192) is yours alone; no other person gets a hue within 50 degrees of it.
-PEOPLE_HUES = [30, 75, 140, 255, 305, 350]
+PEOPLE_HUES = [30, 75, 140, 255, 305, 350, 272, 288, 320, 335, 10, 45, 60, 91, 107, 124]
 SELF_HUE = 192
 PEOPLE = {  # (avatar fill [L, C], name text [L, C]) per theme
     "light": ((0.520, 0.100), (0.460, 0.110)),
@@ -52,7 +53,8 @@ PEOPLE = {  # (avatar fill [L, C], name text [L, C]) per theme
     "high-contrast-light": ((0.380, 0.090), (0.360, 0.100)),
     "high-contrast-dark": ((0.380, 0.090), (0.880, 0.070)),
 }
-PEOPLE_NAMES = ["Terracotta", "Ochre", "Moss", "Blue", "Plum", "Rose", "Tea-green (the accent)"]
+PEOPLE_NAMES = ["Terracotta", "Ochre", "Moss", "Blue", "Plum", "Rose", "Bellflower", "Wisteria", "Mulberry", "Peony",
+                "Camellia", "Persimmon", "Chestnut", "Mustard", "Willow", "Bamboo", "Tea-green (the accent)"]
 
 INK_L, INK_D = (0.300, 0.030, 72), (0.970, 0.010, 72)  # state-layer inks
 VALUES = {

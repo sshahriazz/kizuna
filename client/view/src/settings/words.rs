@@ -52,10 +52,6 @@ pub fn initials_on(colour: &str) -> String {
 pub const PICTURE_SET: &str = "Your picture.";
 /// The initials' colour (a select).
 pub const COLOUR: &str = "Colour";
-/// A colour set on another device that this app doesn't offer yet (G39's palette).
-pub const CUSTOM_COLOUR: &str = "Custom";
-/// What the initials line calls that colour: "Your initials on a custom colour."
-pub const A_CUSTOM_COLOUR: &str = "a custom colour";
 /// The colour the app picks ("Default (tea-green)").
 #[must_use]
 pub fn default_colour(colour: &str) -> String {

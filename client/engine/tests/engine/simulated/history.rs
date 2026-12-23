@@ -44,14 +44,14 @@ fn subscriptions_follow_what_is_opened_and_come_back_on_welcome() {
     assert_eq!(again.len(), before + 1, "subscribed again");
     // The made-up channels the server refused were let go (O5).
     assert_eq!(again.last(), Some(&vec![general]));
-    let stranger = vec![person("stranger")];
+    let stranger = person("stranger");
     assert_eq!(
         profiles_asked(&wire)
             .iter()
-            .filter(|ids| **ids == stranger)
+            .filter(|ids| ids.contains(&stranger))
             .count(),
         2,
-        "asked for again"
+        "asked for again (with your own profile, on the welcome)"
     );
 }
 

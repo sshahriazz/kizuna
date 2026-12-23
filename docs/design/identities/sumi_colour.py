@@ -44,10 +44,11 @@ SCALE_NOTES = {
     "info": "Steel blue",
 }
 
-# People: six hues for everyone else, picked by a stable hash of the account ID.
+# People: sixteen hues for everyone else (G39: the first six as before, ten more between them),
+# picked by a stable hash of the account ID, or the one a person chose.
 # The accent hue (47) is yours alone; no other person gets a hue within 50 degrees of it.
 # D0's 25 and 85 sat 22° and 38° from the accent; they moved to 355 and 100 (52° and 53°).
-PEOPLE_HUES = [355, 100, 150, 200, 255, 310]
+PEOPLE_HUES = [355, 100, 150, 200, 255, 310, 117, 133, 167, 183, 218, 237, 273, 292, 325, 340]
 SELF_HUE = 47
 PEOPLE = {  # (avatar fill [L, C], name text [L, C]) per theme (D0, unchanged)
     "light": ((0.500, 0.060), (0.460, 0.080)),
@@ -55,7 +56,8 @@ PEOPLE = {  # (avatar fill [L, C], name text [L, C]) per theme (D0, unchanged)
     "high-contrast-light": ((0.380, 0.060), (0.360, 0.080)),
     "high-contrast-dark": ((0.380, 0.060), (0.880, 0.060)),
 }
-PEOPLE_NAMES = ["Rose", "Olive", "Green", "Teal", "Blue", "Violet", "Signal orange (the accent)"]
+PEOPLE_NAMES = ["Rose", "Olive", "Green", "Teal", "Blue", "Violet", "Moss", "Sage", "Jade", "Aqua", "Steel", "Cobalt",
+                "Indigo", "Purple", "Plum", "Berry", "Signal orange (the accent)"]
 
 # State-layer inks: graphite in light, chalk in dark (D0's hover and pressed were opaque steps).
 INK_L, INK_D = (0.200, 0.004, 240), (0.980, 0.002, 240)

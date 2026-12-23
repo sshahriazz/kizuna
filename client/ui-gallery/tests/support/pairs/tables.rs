@@ -79,8 +79,8 @@ const DATE_PICKER: [Pair; 36] = concat(&DATE_FIELD, &CALENDAR);
 /// The data table: its header, its rows' cells in every row state, the actions buttons, the
 /// people's faces (and their outline on every hue), the ring, the rules, the resize line and
 /// the scrollbar.
-const DATA_TABLE: [Pair; 34] = concat(
-    &concat::<14>(&HUES, &OUTLINES),
+const DATA_TABLE: [Pair; 54] = concat(
+    &concat::<34>(&HUES, &OUTLINES),
     &[
         // The header's names and the sort icons at rest; the sorted column's icon.
         text("text-muted", PAGE),

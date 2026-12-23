@@ -241,6 +241,7 @@ fn a_signed_in_welcome_fetches_the_workspaces_and_preferences_again() {
         [
             Topic::Connection,
             Topic::Outbox,
+            Topic::People,
             Topic::Workspaces,
             Topic::Preferences
         ]
@@ -248,7 +249,12 @@ fn a_signed_in_welcome_fetches_the_workspaces_and_preferences_again() {
     assert_eq!(update.notices, [Notice::Welcomed(welcome(true))]);
     assert_eq!(
         script.take_sent(),
-        [(1, commands::my_workspaces()), (2, commands::preferences())]
+        [
+            (1, commands::my_workspaces()),
+            (2, commands::preferences()),
+            // Your own profile (your picture and colour; G39).
+            (3, commands::profiles(vec![ada()])),
+        ]
     );
     assert_eq!(e.server(), Some(&welcome(true)));
 

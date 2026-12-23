@@ -452,37 +452,87 @@
     {
      "name": "text-on-avatar",
      "group": "people",
-     "usage": "Initials on avatar-1 to avatar-6 and avatar-self."
+     "usage": "Initials on avatar-1 to avatar-16 and avatar-self."
     },
     {
      "name": "avatar-1",
      "group": "people",
-     "usage": "Avatar fallback fill, people slot 1; picked by account ID."
+     "usage": "Avatar fallback fill, people slot 1: the colour chosen, or picked by account ID."
     },
     {
      "name": "avatar-2",
      "group": "people",
-     "usage": "Avatar fallback fill, people slot 2; picked by account ID."
+     "usage": "Avatar fallback fill, people slot 2: the colour chosen, or picked by account ID."
     },
     {
      "name": "avatar-3",
      "group": "people",
-     "usage": "Avatar fallback fill, people slot 3; picked by account ID."
+     "usage": "Avatar fallback fill, people slot 3: the colour chosen, or picked by account ID."
     },
     {
      "name": "avatar-4",
      "group": "people",
-     "usage": "Avatar fallback fill, people slot 4; picked by account ID."
+     "usage": "Avatar fallback fill, people slot 4: the colour chosen, or picked by account ID."
     },
     {
      "name": "avatar-5",
      "group": "people",
-     "usage": "Avatar fallback fill, people slot 5; picked by account ID."
+     "usage": "Avatar fallback fill, people slot 5: the colour chosen, or picked by account ID."
     },
     {
      "name": "avatar-6",
      "group": "people",
-     "usage": "Avatar fallback fill, people slot 6; picked by account ID."
+     "usage": "Avatar fallback fill, people slot 6: the colour chosen, or picked by account ID."
+    },
+    {
+     "name": "avatar-7",
+     "group": "people",
+     "usage": "Avatar fallback fill, people slot 7: the colour chosen, or picked by account ID."
+    },
+    {
+     "name": "avatar-8",
+     "group": "people",
+     "usage": "Avatar fallback fill, people slot 8: the colour chosen, or picked by account ID."
+    },
+    {
+     "name": "avatar-9",
+     "group": "people",
+     "usage": "Avatar fallback fill, people slot 9: the colour chosen, or picked by account ID."
+    },
+    {
+     "name": "avatar-10",
+     "group": "people",
+     "usage": "Avatar fallback fill, people slot 10: the colour chosen, or picked by account ID."
+    },
+    {
+     "name": "avatar-11",
+     "group": "people",
+     "usage": "Avatar fallback fill, people slot 11: the colour chosen, or picked by account ID."
+    },
+    {
+     "name": "avatar-12",
+     "group": "people",
+     "usage": "Avatar fallback fill, people slot 12: the colour chosen, or picked by account ID."
+    },
+    {
+     "name": "avatar-13",
+     "group": "people",
+     "usage": "Avatar fallback fill, people slot 13: the colour chosen, or picked by account ID."
+    },
+    {
+     "name": "avatar-14",
+     "group": "people",
+     "usage": "Avatar fallback fill, people slot 14: the colour chosen, or picked by account ID."
+    },
+    {
+     "name": "avatar-15",
+     "group": "people",
+     "usage": "Avatar fallback fill, people slot 15: the colour chosen, or picked by account ID."
+    },
+    {
+     "name": "avatar-16",
+     "group": "people",
+     "usage": "Avatar fallback fill, people slot 16: the colour chosen, or picked by account ID."
     },
     {
      "name": "avatar-self",
@@ -520,6 +570,56 @@
      "usage": "Name colour, people slot 6, when names are coloured by person."
     },
     {
+     "name": "name-7",
+     "group": "people",
+     "usage": "Name colour, people slot 7, when names are coloured by person."
+    },
+    {
+     "name": "name-8",
+     "group": "people",
+     "usage": "Name colour, people slot 8, when names are coloured by person."
+    },
+    {
+     "name": "name-9",
+     "group": "people",
+     "usage": "Name colour, people slot 9, when names are coloured by person."
+    },
+    {
+     "name": "name-10",
+     "group": "people",
+     "usage": "Name colour, people slot 10, when names are coloured by person."
+    },
+    {
+     "name": "name-11",
+     "group": "people",
+     "usage": "Name colour, people slot 11, when names are coloured by person."
+    },
+    {
+     "name": "name-12",
+     "group": "people",
+     "usage": "Name colour, people slot 12, when names are coloured by person."
+    },
+    {
+     "name": "name-13",
+     "group": "people",
+     "usage": "Name colour, people slot 13, when names are coloured by person."
+    },
+    {
+     "name": "name-14",
+     "group": "people",
+     "usage": "Name colour, people slot 14, when names are coloured by person."
+    },
+    {
+     "name": "name-15",
+     "group": "people",
+     "usage": "Name colour, people slot 15, when names are coloured by person."
+    },
+    {
+     "name": "name-16",
+     "group": "people",
+     "usage": "Name colour, people slot 16, when names are coloured by person."
+    },
+    {
      "name": "name-self",
      "group": "people",
      "usage": "Your own name when names are coloured by person: the accent hue."
@@ -540,16 +640,16 @@
     "High-contrast text"
    ],
    "people": {
-    "slots": 6,
+    "slots": 16,
     "min_distance_from_accent": 50,
-    "assign": "stable hash of the account ID mod 6; your own account always gets -self",
+    "assign": "the colour the person chose (0 to 15, a slot), else a stable hash of the account ID mod 16; your own account gets -self unless you chose one; a choice lists the slots in hue order (each identity's people.order)",
     "coloured_names": {
      "setting": "Colour names by person",
      "default": false
     }
    },
    "contrast": {
-    "pairs_per_theme": 406,
+    "pairs_per_theme": 536,
     "minimums": {
      "text": 4.5,
      "ui": 3.0,
@@ -3806,6 +3906,16 @@
    "avatar-4",
    "avatar-5",
    "avatar-6",
+   "avatar-7",
+   "avatar-8",
+   "avatar-9",
+   "avatar-10",
+   "avatar-11",
+   "avatar-12",
+   "avatar-13",
+   "avatar-14",
+   "avatar-15",
+   "avatar-16",
    "avatar-self",
    "name-1",
    "name-2",
@@ -3813,6 +3923,16 @@
    "name-4",
    "name-5",
    "name-6",
+   "name-7",
+   "name-8",
+   "name-9",
+   "name-10",
+   "name-11",
+   "name-12",
+   "name-13",
+   "name-14",
+   "name-15",
+   "name-16",
    "name-self"
   ],
   "type": [
@@ -5119,6 +5239,156 @@
       }
      },
      {
+      "name": "avatar-7",
+      "value": {
+       "light": "#ffc899",
+       "dark": "#e4a066",
+       "high-contrast-light": "#ffd5b2",
+       "high-contrast-dark": "#f9c191"
+      },
+      "oklch": {
+       "light": "oklch(0.870 0.087 61)",
+       "dark": "oklch(0.760 0.110 61)",
+       "high-contrast-light": "oklch(0.900 0.066 61)",
+       "high-contrast-dark": "oklch(0.850 0.090 61)"
+      }
+     },
+     {
+      "name": "avatar-8",
+      "value": {
+       "light": "#e5d590",
+       "dark": "#c5b15a",
+       "high-contrast-light": "#ebdfaa",
+       "high-contrast-dark": "#dece89"
+      },
+      "oklch": {
+       "light": "oklch(0.870 0.090 97)",
+       "dark": "oklch(0.760 0.110 97)",
+       "high-contrast-light": "oklch(0.900 0.070 97)",
+       "high-contrast-dark": "oklch(0.850 0.090 97)"
+      }
+     },
+     {
+      "name": "avatar-9",
+      "value": {
+       "light": "#d2dc97",
+       "dark": "#afb965",
+       "high-contrast-light": "#dce4af",
+       "high-contrast-dark": "#cbd591"
+      },
+      "oklch": {
+       "light": "oklch(0.870 0.090 115)",
+       "dark": "oklch(0.760 0.110 115)",
+       "high-contrast-light": "oklch(0.900 0.070 115)",
+       "high-contrast-dark": "oklch(0.850 0.090 115)"
+      }
+     },
+     {
+      "name": "avatar-10",
+      "value": {
+       "light": "#bee1a4",
+       "dark": "#97c076",
+       "high-contrast-light": "#cde8b9",
+       "high-contrast-dark": "#b8db9d"
+      },
+      "oklch": {
+       "light": "oklch(0.870 0.090 132)",
+       "dark": "oklch(0.760 0.110 132)",
+       "high-contrast-light": "oklch(0.900 0.070 132)",
+       "high-contrast-dark": "oklch(0.850 0.090 132)"
+      }
+     },
+     {
+      "name": "avatar-11",
+      "value": {
+       "light": "#98e8c9",
+       "dark": "#61c8a4",
+       "high-contrast-light": "#b1eed5",
+       "high-contrast-dark": "#91e1c3"
+      },
+      "oklch": {
+       "light": "oklch(0.870 0.090 168)",
+       "dark": "oklch(0.760 0.110 168)",
+       "high-contrast-light": "oklch(0.900 0.070 168)",
+       "high-contrast-dark": "oklch(0.850 0.090 168)"
+      }
+     },
+     {
+      "name": "avatar-12",
+      "value": {
+       "light": "#8be8de",
+       "dark": "#4cc8bd",
+       "high-contrast-light": "#a8eee6",
+       "high-contrast-dark": "#85e1d7"
+      },
+      "oklch": {
+       "light": "oklch(0.870 0.090 187)",
+       "dark": "oklch(0.760 0.110 187)",
+       "high-contrast-light": "oklch(0.900 0.070 187)",
+       "high-contrast-dark": "oklch(0.850 0.090 187)"
+      }
+     },
+     {
+      "name": "avatar-13",
+      "value": {
+       "light": "#8fe2ff",
+       "dark": "#54c1e3",
+       "high-contrast-light": "#ace9ff",
+       "high-contrast-dark": "#88dbf8"
+      },
+      "oklch": {
+       "light": "oklch(0.870 0.090 222)",
+       "dark": "oklch(0.760 0.110 222)",
+       "high-contrast-light": "oklch(0.900 0.069 222)",
+       "high-contrast-dark": "oklch(0.850 0.090 222)"
+      }
+     },
+     {
+      "name": "avatar-14",
+      "value": {
+       "light": "#aadbff",
+       "dark": "#6bbaf0",
+       "high-contrast-light": "#bee4ff",
+       "high-contrast-dark": "#9cd6ff"
+      },
+      "oklch": {
+       "light": "oklch(0.870 0.071 240)",
+       "dark": "oklch(0.760 0.110 240)",
+       "high-contrast-light": "oklch(0.900 0.054 240)",
+       "high-contrast-dark": "oklch(0.850 0.083 240)"
+      }
+     },
+     {
+      "name": "avatar-15",
+      "value": {
+       "light": "#c5d3ff",
+       "dark": "#97adf7",
+       "high-contrast-light": "#d2ddff",
+       "high-contrast-dark": "#bcccff"
+      },
+      "oklch": {
+       "light": "oklch(0.870 0.063 271)",
+       "dark": "oklch(0.760 0.110 271)",
+       "high-contrast-light": "oklch(0.900 0.048 271)",
+       "high-contrast-dark": "oklch(0.850 0.074 271)"
+      }
+     },
+     {
+      "name": "avatar-16",
+      "value": {
+       "light": "#cfcfff",
+       "dark": "#aaa7f4",
+       "high-contrast-light": "#dadaff",
+       "high-contrast-dark": "#c8c7ff"
+      },
+      "oklch": {
+       "light": "oklch(0.870 0.066 285)",
+       "dark": "oklch(0.760 0.110 285)",
+       "high-contrast-light": "oklch(0.900 0.050 285)",
+       "high-contrast-dark": "oklch(0.850 0.077 285)"
+      }
+     },
+     {
       "name": "avatar-self",
       "value": {
        "light": "#ffbfda",
@@ -5221,6 +5491,156 @@
        "dark": "oklch(0.820 0.104 298)",
        "high-contrast-light": "oklch(0.370 0.120 298)",
        "high-contrast-dark": "oklch(0.880 0.067 298)"
+      }
+     },
+     {
+      "name": "name-7",
+      "value": {
+       "light": "#894c00",
+       "dark": "#f8b378",
+       "high-contrast-light": "#5f3300",
+       "high-contrast-dark": "#ffcca2"
+      },
+      "oklch": {
+       "light": "oklch(0.480 0.111 61)",
+       "dark": "oklch(0.820 0.110 61)",
+       "high-contrast-light": "oklch(0.370 0.086 61)",
+       "high-contrast-dark": "oklch(0.880 0.080 61)"
+      }
+     },
+     {
+      "name": "name-8",
+      "value": {
+       "light": "#6e5d00",
+       "dark": "#d8c56e",
+       "high-contrast-light": "#4b3f00",
+       "high-contrast-dark": "#e8d893"
+      },
+      "oklch": {
+       "light": "oklch(0.480 0.099 97)",
+       "dark": "oklch(0.820 0.110 97)",
+       "high-contrast-light": "oklch(0.370 0.076 97)",
+       "high-contrast-dark": "oklch(0.880 0.090 97)"
+      }
+     },
+     {
+      "name": "name-9",
+      "value": {
+       "light": "#5c6400",
+       "dark": "#c2cd77",
+       "high-contrast-light": "#3f4400",
+       "high-contrast-dark": "#d5df9a"
+      },
+      "oklch": {
+       "light": "oklch(0.480 0.109 115)",
+       "dark": "oklch(0.820 0.110 115)",
+       "high-contrast-light": "oklch(0.370 0.084 115)",
+       "high-contrast-dark": "oklch(0.880 0.090 115)"
+      }
+     },
+     {
+      "name": "name-10",
+      "value": {
+       "light": "#406c00",
+       "dark": "#aad388",
+       "high-contrast-light": "#2a4a00",
+       "high-contrast-dark": "#c2e5a7"
+      },
+      "oklch": {
+       "light": "oklch(0.480 0.133 132)",
+       "dark": "oklch(0.820 0.110 132)",
+       "high-contrast-light": "oklch(0.370 0.103 132)",
+       "high-contrast-dark": "oklch(0.880 0.090 132)"
+      }
+     },
+     {
+      "name": "name-11",
+      "value": {
+       "light": "#006f53",
+       "dark": "#75dbb6",
+       "high-contrast-light": "#004c38",
+       "high-contrast-dark": "#9bebcc"
+      },
+      "oklch": {
+       "light": "oklch(0.480 0.097 168)",
+       "dark": "oklch(0.820 0.110 168)",
+       "high-contrast-light": "oklch(0.370 0.075 168)",
+       "high-contrast-dark": "oklch(0.880 0.090 168)"
+      }
+     },
+     {
+      "name": "name-12",
+      "value": {
+       "light": "#006d65",
+       "dark": "#62dbd0",
+       "high-contrast-light": "#004a45",
+       "high-contrast-dark": "#8eebe1"
+      },
+      "oklch": {
+       "light": "oklch(0.480 0.084 187)",
+       "dark": "oklch(0.820 0.110 187)",
+       "high-contrast-light": "oklch(0.370 0.065 187)",
+       "high-contrast-dark": "oklch(0.880 0.090 187)"
+      }
+     },
+     {
+      "name": "name-13",
+      "value": {
+       "light": "#006881",
+       "dark": "#69d4f7",
+       "high-contrast-light": "#004759",
+       "high-contrast-dark": "#99e4ff"
+      },
+      "oklch": {
+       "light": "oklch(0.480 0.089 222)",
+       "dark": "oklch(0.820 0.110 222)",
+       "high-contrast-light": "oklch(0.370 0.068 222)",
+       "high-contrast-dark": "oklch(0.880 0.083 222)"
+      }
+     },
+     {
+      "name": "name-14",
+      "value": {
+       "light": "#006495",
+       "dark": "#85cdff",
+       "high-contrast-light": "#004468",
+       "high-contrast-dark": "#b1deff"
+      },
+      "oklch": {
+       "light": "oklch(0.480 0.110 240)",
+       "dark": "oklch(0.820 0.101 240)",
+       "high-contrast-light": "oklch(0.370 0.085 240)",
+       "high-contrast-dark": "oklch(0.880 0.066 240)"
+      }
+     },
+     {
+      "name": "name-15",
+      "value": {
+       "light": "#4053b1",
+       "dark": "#aec1ff",
+       "high-contrast-light": "#2a387e",
+       "high-contrast-dark": "#c9d6ff"
+      },
+      "oklch": {
+       "light": "oklch(0.480 0.150 271)",
+       "dark": "oklch(0.820 0.090 271)",
+       "high-contrast-light": "oklch(0.370 0.120 271)",
+       "high-contrast-dark": "oklch(0.880 0.058 271)"
+      }
+     },
+     {
+      "name": "name-16",
+      "value": {
+       "light": "#584cad",
+       "dark": "#bdbcff",
+       "high-contrast-light": "#3c327b",
+       "high-contrast-dark": "#d3d3ff"
+      },
+      "oklch": {
+       "light": "oklch(0.480 0.150 285)",
+       "dark": "oklch(0.820 0.094 285)",
+       "high-contrast-light": "oklch(0.370 0.120 285)",
+       "high-contrast-dark": "oklch(0.880 0.061 285)"
       }
      },
      {
@@ -5872,7 +6292,17 @@
       150,
       205,
       258,
-      298
+      298,
+      61,
+      97,
+      115,
+      132,
+      168,
+      187,
+      222,
+      240,
+      271,
+      285
      ],
      "self_hue": 352,
      "names": [
@@ -5882,7 +6312,35 @@
       "Lagoon",
       "Periwinkle",
       "Grape",
+      "Apricot",
+      "Lemon",
+      "Lime",
+      "Clover",
+      "Jade",
+      "Aqua",
+      "Azure",
+      "Cornflower",
+      "Iris",
+      "Lavender",
       "Fuchsia (the accent)"
+     ],
+     "order": [
+      0,
+      6,
+      1,
+      7,
+      8,
+      9,
+      2,
+      10,
+      11,
+      3,
+      12,
+      13,
+      4,
+      14,
+      15,
+      5
      ],
      "lightness_chroma": {
       "light": {
@@ -5928,7 +6386,7 @@
      }
     },
     "contrast": {
-     "pairs": 1624,
+     "pairs": 2144,
      "failures": 0
     }
    },
@@ -8588,6 +9046,156 @@
       }
      },
      {
+      "name": "avatar-7",
+      "value": {
+       "light": "#5564a2",
+       "dark": "#515f97",
+       "high-contrast-light": "#323e72",
+       "high-contrast-dark": "#323e72"
+      },
+      "oklch": {
+       "light": "oklch(0.520 0.100 272)",
+       "dark": "oklch(0.500 0.090 272)",
+       "high-contrast-light": "oklch(0.380 0.090 272)",
+       "high-contrast-dark": "oklch(0.380 0.090 272)"
+      }
+     },
+     {
+      "name": "avatar-8",
+      "value": {
+       "light": "#665f9f",
+       "dark": "#615a94",
+       "high-contrast-light": "#41396f",
+       "high-contrast-dark": "#41396f"
+      },
+      "oklch": {
+       "light": "oklch(0.520 0.100 288)",
+       "dark": "oklch(0.500 0.090 288)",
+       "high-contrast-light": "oklch(0.380 0.090 288)",
+       "high-contrast-dark": "oklch(0.380 0.090 288)"
+      }
+     },
+     {
+      "name": "avatar-9",
+      "value": {
+       "light": "#82558d",
+       "dark": "#7a5283",
+       "high-contrast-light": "#573160",
+       "high-contrast-dark": "#573160"
+      },
+      "oklch": {
+       "light": "oklch(0.520 0.100 320)",
+       "dark": "oklch(0.500 0.090 320)",
+       "high-contrast-light": "oklch(0.380 0.090 320)",
+       "high-contrast-dark": "oklch(0.380 0.090 320)"
+      }
+     },
+     {
+      "name": "avatar-10",
+      "value": {
+       "light": "#8c5180",
+       "dark": "#834f78",
+       "high-contrast-light": "#5f2e55",
+       "high-contrast-dark": "#5f2e55"
+      },
+      "oklch": {
+       "light": "oklch(0.520 0.100 335)",
+       "dark": "oklch(0.500 0.090 335)",
+       "high-contrast-light": "oklch(0.380 0.090 335)",
+       "high-contrast-dark": "oklch(0.380 0.090 335)"
+      }
+     },
+     {
+      "name": "avatar-11",
+      "value": {
+       "light": "#994f5c",
+       "dark": "#8e4c57",
+       "high-contrast-light": "#692b37",
+       "high-contrast-dark": "#692b37"
+      },
+      "oklch": {
+       "light": "oklch(0.520 0.100 10)",
+       "dark": "oklch(0.500 0.090 10)",
+       "high-contrast-light": "oklch(0.380 0.090 10)",
+       "high-contrast-dark": "oklch(0.380 0.090 10)"
+      }
+     },
+     {
+      "name": "avatar-12",
+      "value": {
+       "light": "#985535",
+       "dark": "#8d5136",
+       "high-contrast-light": "#683014",
+       "high-contrast-dark": "#683014"
+      },
+      "oklch": {
+       "light": "oklch(0.520 0.100 45)",
+       "dark": "oklch(0.500 0.090 45)",
+       "high-contrast-light": "oklch(0.380 0.090 45)",
+       "high-contrast-dark": "oklch(0.380 0.090 45)"
+      }
+     },
+     {
+      "name": "avatar-13",
+      "value": {
+       "light": "#925a25",
+       "dark": "#885629",
+       "high-contrast-light": "#643500",
+       "high-contrast-dark": "#643500"
+      },
+      "oklch": {
+       "light": "oklch(0.520 0.100 60)",
+       "dark": "oklch(0.500 0.090 60)",
+       "high-contrast-light": "oklch(0.380 0.089 60)",
+       "high-contrast-dark": "oklch(0.380 0.089 60)"
+      }
+     },
+     {
+      "name": "avatar-14",
+      "value": {
+       "light": "#7e6612",
+       "dark": "#76611b",
+       "high-contrast-light": "#524000",
+       "high-contrast-dark": "#524000"
+      },
+      "oklch": {
+       "light": "oklch(0.520 0.100 91)",
+       "dark": "oklch(0.500 0.090 91)",
+       "high-contrast-light": "oklch(0.380 0.078 91)",
+       "high-contrast-dark": "oklch(0.380 0.078 91)"
+      }
+     },
+     {
+      "name": "avatar-15",
+      "value": {
+       "light": "#706c1b",
+       "dark": "#696621",
+       "high-contrast-light": "#484500",
+       "high-contrast-dark": "#484500"
+      },
+      "oklch": {
+       "light": "oklch(0.520 0.100 107)",
+       "dark": "oklch(0.500 0.090 107)",
+       "high-contrast-light": "oklch(0.380 0.081 107)",
+       "high-contrast-dark": "oklch(0.380 0.081 107)"
+      }
+     },
+     {
+      "name": "avatar-16",
+      "value": {
+       "light": "#5d722c",
+       "dark": "#596c2e",
+       "high-contrast-light": "#384a06",
+       "high-contrast-dark": "#384a06"
+      },
+      "oklch": {
+       "light": "oklch(0.520 0.100 124)",
+       "dark": "oklch(0.500 0.090 124)",
+       "high-contrast-light": "oklch(0.380 0.090 124)",
+       "high-contrast-dark": "oklch(0.380 0.090 124)"
+      }
+     },
+     {
       "name": "avatar-self",
       "value": {
        "light": "#007976",
@@ -8690,6 +9298,156 @@
        "dark": "oklch(0.800 0.090 350)",
        "high-contrast-light": "oklch(0.360 0.100 350)",
        "high-contrast-dark": "oklch(0.880 0.070 350)"
+      }
+     },
+     {
+      "name": "name-7",
+      "value": {
+       "light": "#435295",
+       "dark": "#a9bbf8",
+       "high-contrast-light": "#2c3771",
+       "high-contrast-dark": "#cad6ff"
+      },
+      "oklch": {
+       "light": "oklch(0.460 0.110 272)",
+       "dark": "oklch(0.800 0.090 272)",
+       "high-contrast-light": "oklch(0.360 0.100 272)",
+       "high-contrast-dark": "oklch(0.880 0.058 272)"
+      }
+     },
+     {
+      "name": "name-8",
+      "value": {
+       "light": "#564c91",
+       "dark": "#bab5f5",
+       "high-contrast-light": "#3c326e",
+       "high-contrast-dark": "#d5d2ff"
+      },
+      "oklch": {
+       "light": "oklch(0.460 0.110 288)",
+       "dark": "oklch(0.800 0.090 288)",
+       "high-contrast-light": "oklch(0.360 0.100 288)",
+       "high-contrast-dark": "oklch(0.880 0.062 288)"
+      }
+     },
+     {
+      "name": "name-9",
+      "value": {
+       "light": "#73417e",
+       "dark": "#d8abe2",
+       "high-contrast-light": "#53295d",
+       "high-contrast-dark": "#edc9f5"
+      },
+      "oklch": {
+       "light": "oklch(0.460 0.110 320)",
+       "dark": "oklch(0.800 0.090 320)",
+       "high-contrast-light": "oklch(0.360 0.100 320)",
+       "high-contrast-dark": "oklch(0.880 0.070 320)"
+      }
+     },
+     {
+      "name": "name-10",
+      "value": {
+       "light": "#7c3d70",
+       "dark": "#e3a8d5",
+       "high-contrast-light": "#5b2552",
+       "high-contrast-dark": "#f6c7ea"
+      },
+      "oklch": {
+       "light": "oklch(0.460 0.110 335)",
+       "dark": "oklch(0.800 0.090 335)",
+       "high-contrast-light": "oklch(0.360 0.100 335)",
+       "high-contrast-dark": "oklch(0.880 0.070 335)"
+      }
+     },
+     {
+      "name": "name-11",
+      "value": {
+       "light": "#8a3a4a",
+       "dark": "#f1a6b0",
+       "high-contrast-light": "#672131",
+       "high-contrast-dark": "#ffc6ce"
+      },
+      "oklch": {
+       "light": "oklch(0.460 0.110 10)",
+       "dark": "oklch(0.800 0.090 10)",
+       "high-contrast-light": "oklch(0.360 0.100 10)",
+       "high-contrast-dark": "oklch(0.880 0.065 10)"
+      }
+     },
+     {
+      "name": "name-12",
+      "value": {
+       "light": "#89401c",
+       "dark": "#efac8d",
+       "high-contrast-light": "#662703",
+       "high-contrast-dark": "#ffcab3"
+      },
+      "oklch": {
+       "light": "oklch(0.460 0.110 45)",
+       "dark": "oklch(0.800 0.090 45)",
+       "high-contrast-light": "oklch(0.360 0.100 45)",
+       "high-contrast-dark": "oklch(0.880 0.068 45)"
+      }
+     },
+     {
+      "name": "name-13",
+      "value": {
+       "light": "#824700",
+       "dark": "#e9b082",
+       "high-contrast-light": "#5c3000",
+       "high-contrast-dark": "#fbcdaa"
+      },
+      "oklch": {
+       "light": "oklch(0.460 0.108 60)",
+       "dark": "oklch(0.800 0.090 60)",
+       "high-contrast-light": "oklch(0.360 0.084 60)",
+       "high-contrast-dark": "oklch(0.880 0.070 60)"
+      }
+     },
+     {
+      "name": "name-14",
+      "value": {
+       "light": "#6c5500",
+       "dark": "#d3bc79",
+       "high-contrast-light": "#4c3b00",
+       "high-contrast-dark": "#e9d6a3"
+      },
+      "oklch": {
+       "light": "oklch(0.460 0.094 91)",
+       "dark": "oklch(0.800 0.090 91)",
+       "high-contrast-light": "oklch(0.360 0.074 91)",
+       "high-contrast-dark": "oklch(0.880 0.070 91)"
+      }
+     },
+     {
+      "name": "name-15",
+      "value": {
+       "light": "#5f5b00",
+       "dark": "#c4c27d",
+       "high-contrast-light": "#423f00",
+       "high-contrast-dark": "#dcdba6"
+      },
+      "oklch": {
+       "light": "oklch(0.460 0.099 107)",
+       "dark": "oklch(0.800 0.090 107)",
+       "high-contrast-light": "oklch(0.360 0.077 107)",
+       "high-contrast-dark": "oklch(0.880 0.070 107)"
+      }
+     },
+     {
+      "name": "name-16",
+      "value": {
+       "light": "#4b6209",
+       "dark": "#b1c887",
+       "high-contrast-light": "#334400",
+       "high-contrast-dark": "#cee0ad"
+      },
+      "oklch": {
+       "light": "oklch(0.460 0.110 124)",
+       "dark": "oklch(0.800 0.090 124)",
+       "high-contrast-light": "oklch(0.360 0.089 124)",
+       "high-contrast-dark": "oklch(0.880 0.070 124)"
       }
      },
      {
@@ -9341,7 +10099,17 @@
       140,
       255,
       305,
-      350
+      350,
+      272,
+      288,
+      320,
+      335,
+      10,
+      45,
+      60,
+      91,
+      107,
+      124
      ],
      "self_hue": 192,
      "names": [
@@ -9351,7 +10119,35 @@
       "Blue",
       "Plum",
       "Rose",
+      "Bellflower",
+      "Wisteria",
+      "Mulberry",
+      "Peony",
+      "Camellia",
+      "Persimmon",
+      "Chestnut",
+      "Mustard",
+      "Willow",
+      "Bamboo",
       "Tea-green (the accent)"
+     ],
+     "order": [
+      3,
+      6,
+      7,
+      4,
+      8,
+      9,
+      5,
+      10,
+      0,
+      11,
+      12,
+      1,
+      13,
+      14,
+      15,
+      2
      ],
      "lightness_chroma": {
       "light": {
@@ -9397,7 +10193,7 @@
      }
     },
     "contrast": {
-     "pairs": 1624,
+     "pairs": 2144,
      "failures": 0
     }
    },
@@ -12101,6 +12897,156 @@
       }
      },
      {
+      "name": "avatar-7",
+      "value": {
+       "light": "#616840",
+       "dark": "#5b623a",
+       "high-contrast-light": "#40461f",
+       "high-contrast-dark": "#40461f"
+      },
+      "oklch": {
+       "light": "oklch(0.500 0.060 117)",
+       "dark": "oklch(0.480 0.060 117)",
+       "high-contrast-light": "oklch(0.380 0.060 117)",
+       "high-contrast-dark": "oklch(0.380 0.060 117)"
+      }
+     },
+     {
+      "name": "avatar-8",
+      "value": {
+       "light": "#566b47",
+       "dark": "#506542",
+       "high-contrast-light": "#364927",
+       "high-contrast-dark": "#364927"
+      },
+      "oklch": {
+       "light": "oklch(0.500 0.060 133)",
+       "dark": "oklch(0.480 0.060 133)",
+       "high-contrast-light": "oklch(0.380 0.060 133)",
+       "high-contrast-dark": "oklch(0.380 0.060 133)"
+      }
+     },
+     {
+      "name": "avatar-9",
+      "value": {
+       "light": "#3f6e5c",
+       "dark": "#3a6956",
+       "high-contrast-light": "#1d4d3c",
+       "high-contrast-dark": "#1d4d3c"
+      },
+      "oklch": {
+       "light": "oklch(0.500 0.060 167)",
+       "dark": "oklch(0.480 0.060 167)",
+       "high-contrast-light": "oklch(0.380 0.060 167)",
+       "high-contrast-dark": "oklch(0.380 0.060 167)"
+      }
+     },
+     {
+      "name": "avatar-10",
+      "value": {
+       "light": "#386f66",
+       "dark": "#326961",
+       "high-contrast-light": "#124d45",
+       "high-contrast-dark": "#124d45"
+      },
+      "oklch": {
+       "light": "oklch(0.500 0.060 183)",
+       "dark": "oklch(0.480 0.060 183)",
+       "high-contrast-light": "oklch(0.380 0.060 183)",
+       "high-contrast-dark": "oklch(0.380 0.060 183)"
+      }
+     },
+     {
+      "name": "avatar-11",
+      "value": {
+       "light": "#386c7a",
+       "dark": "#326674",
+       "high-contrast-light": "#124a58",
+       "high-contrast-dark": "#124a58"
+      },
+      "oklch": {
+       "light": "oklch(0.500 0.060 218)",
+       "dark": "oklch(0.480 0.060 218)",
+       "high-contrast-light": "oklch(0.380 0.060 218)",
+       "high-contrast-dark": "oklch(0.380 0.060 218)"
+      }
+     },
+     {
+      "name": "avatar-12",
+      "value": {
+       "light": "#416981",
+       "dark": "#3b637b",
+       "high-contrast-light": "#1f475e",
+       "high-contrast-dark": "#1f475e"
+      },
+      "oklch": {
+       "light": "oklch(0.500 0.060 237)",
+       "dark": "oklch(0.480 0.060 237)",
+       "high-contrast-light": "oklch(0.380 0.060 237)",
+       "high-contrast-dark": "oklch(0.380 0.060 237)"
+      }
+     },
+     {
+      "name": "avatar-13",
+      "value": {
+       "light": "#586186",
+       "dark": "#525b80",
+       "high-contrast-light": "#384062",
+       "high-contrast-dark": "#384062"
+      },
+      "oklch": {
+       "light": "oklch(0.500 0.060 273)",
+       "dark": "oklch(0.480 0.060 273)",
+       "high-contrast-light": "oklch(0.380 0.060 273)",
+       "high-contrast-dark": "oklch(0.380 0.060 273)"
+      }
+     },
+     {
+      "name": "avatar-14",
+      "value": {
+       "light": "#645d83",
+       "dark": "#5e577d",
+       "high-contrast-light": "#433c60",
+       "high-contrast-dark": "#433c60"
+      },
+      "oklch": {
+       "light": "oklch(0.500 0.060 292)",
+       "dark": "oklch(0.480 0.060 292)",
+       "high-contrast-light": "oklch(0.380 0.060 292)",
+       "high-contrast-dark": "oklch(0.380 0.060 292)"
+      }
+     },
+     {
+      "name": "avatar-15",
+      "value": {
+       "light": "#755776",
+       "dark": "#6f5270",
+       "high-contrast-light": "#533754",
+       "high-contrast-dark": "#533754"
+      },
+      "oklch": {
+       "light": "oklch(0.500 0.060 325)",
+       "dark": "oklch(0.480 0.060 325)",
+       "high-contrast-light": "oklch(0.380 0.060 325)",
+       "high-contrast-dark": "oklch(0.380 0.060 325)"
+      }
+     },
+     {
+      "name": "avatar-16",
+      "value": {
+       "light": "#7b566e",
+       "dark": "#755068",
+       "high-contrast-light": "#58354c",
+       "high-contrast-dark": "#58354c"
+      },
+      "oklch": {
+       "light": "oklch(0.500 0.060 340)",
+       "dark": "oklch(0.480 0.060 340)",
+       "high-contrast-light": "oklch(0.380 0.060 340)",
+       "high-contrast-dark": "oklch(0.380 0.060 340)"
+      }
+     },
+     {
       "name": "avatar-self",
       "value": {
        "light": "#805945",
@@ -12203,6 +13149,156 @@
        "dark": "oklch(0.800 0.070 310)",
        "high-contrast-light": "oklch(0.360 0.080 310)",
        "high-contrast-dark": "oklch(0.880 0.060 310)"
+      }
+     },
+     {
+      "name": "name-7",
+      "value": {
+       "light": "#555e25",
+       "dark": "#bac491",
+       "high-contrast-light": "#3a4204",
+       "high-contrast-dark": "#d4ddb1"
+      },
+      "oklch": {
+       "light": "oklch(0.460 0.080 117)",
+       "dark": "oklch(0.800 0.070 117)",
+       "high-contrast-light": "oklch(0.360 0.080 117)",
+       "high-contrast-dark": "oklch(0.880 0.060 117)"
+      }
+     },
+     {
+      "name": "name-8",
+      "value": {
+       "light": "#466231",
+       "dark": "#acc89a",
+       "high-contrast-light": "#2c4616",
+       "high-contrast-dark": "#c8e1b8"
+      },
+      "oklch": {
+       "light": "oklch(0.460 0.080 133)",
+       "dark": "oklch(0.800 0.070 133)",
+       "high-contrast-light": "oklch(0.360 0.080 133)",
+       "high-contrast-dark": "oklch(0.880 0.060 133)"
+      }
+     },
+     {
+      "name": "name-9",
+      "value": {
+       "light": "#1f664e",
+       "dark": "#92cdb4",
+       "high-contrast-light": "#004935",
+       "high-contrast-dark": "#b2e5cf"
+      },
+      "oklch": {
+       "light": "oklch(0.460 0.080 167)",
+       "dark": "oklch(0.800 0.070 167)",
+       "high-contrast-light": "oklch(0.360 0.074 167)",
+       "high-contrast-dark": "oklch(0.880 0.060 167)"
+      }
+     },
+     {
+      "name": "name-10",
+      "value": {
+       "light": "#07665c",
+       "dark": "#8acdc2",
+       "high-contrast-light": "#004840",
+       "high-contrast-dark": "#ace5db"
+      },
+      "oklch": {
+       "light": "oklch(0.460 0.080 183)",
+       "dark": "oklch(0.800 0.070 183)",
+       "high-contrast-light": "oklch(0.360 0.064 183)",
+       "high-contrast-dark": "oklch(0.880 0.060 183)"
+      }
+     },
+     {
+      "name": "name-11",
+      "value": {
+       "light": "#096276",
+       "dark": "#89c9dc",
+       "high-contrast-light": "#004554",
+       "high-contrast-dark": "#abe2f2"
+      },
+      "oklch": {
+       "light": "oklch(0.460 0.080 218)",
+       "dark": "oklch(0.800 0.070 218)",
+       "high-contrast-light": "oklch(0.360 0.065 218)",
+       "high-contrast-dark": "oklch(0.880 0.060 218)"
+      }
+     },
+     {
+      "name": "name-12",
+      "value": {
+       "light": "#245e7f",
+       "dark": "#93c5e6",
+       "high-contrast-light": "#004261",
+       "high-contrast-dark": "#b3defb"
+      },
+      "oklch": {
+       "light": "oklch(0.460 0.080 237)",
+       "dark": "oklch(0.800 0.070 237)",
+       "high-contrast-light": "oklch(0.360 0.079 237)",
+       "high-contrast-dark": "oklch(0.880 0.060 237)"
+      }
+     },
+     {
+      "name": "name-13",
+      "value": {
+       "light": "#495485",
+       "dark": "#aebbec",
+       "high-contrast-light": "#303967",
+       "high-contrast-dark": "#cad6ff"
+      },
+      "oklch": {
+       "light": "oklch(0.460 0.080 273)",
+       "dark": "oklch(0.800 0.070 273)",
+       "high-contrast-light": "oklch(0.360 0.080 273)",
+       "high-contrast-dark": "oklch(0.880 0.058 273)"
+      }
+     },
+     {
+      "name": "name-14",
+      "value": {
+       "light": "#594f81",
+       "dark": "#beb6e8",
+       "high-contrast-light": "#3e3463",
+       "high-contrast-dark": "#d8d1fd"
+      },
+      "oklch": {
+       "light": "oklch(0.460 0.080 292)",
+       "dark": "oklch(0.800 0.070 292)",
+       "high-contrast-light": "oklch(0.360 0.080 292)",
+       "high-contrast-dark": "oklch(0.880 0.060 292)"
+      }
+     },
+     {
+      "name": "name-15",
+      "value": {
+       "light": "#6f4871",
+       "dark": "#d5afd7",
+       "high-contrast-light": "#522d54",
+       "high-contrast-dark": "#eccbee"
+      },
+      "oklch": {
+       "light": "oklch(0.460 0.080 325)",
+       "dark": "oklch(0.800 0.070 325)",
+       "high-contrast-light": "oklch(0.360 0.080 325)",
+       "high-contrast-dark": "oklch(0.880 0.060 325)"
+      }
+     },
+     {
+      "name": "name-16",
+      "value": {
+       "light": "#764666",
+       "dark": "#ddadcc",
+       "high-contrast-light": "#582b4a",
+       "high-contrast-dark": "#f4c9e4"
+      },
+      "oklch": {
+       "light": "oklch(0.460 0.080 340)",
+       "dark": "oklch(0.800 0.070 340)",
+       "high-contrast-light": "oklch(0.360 0.080 340)",
+       "high-contrast-dark": "oklch(0.880 0.060 340)"
       }
      },
      {
@@ -12854,7 +13950,17 @@
       150,
       200,
       255,
-      310
+      310,
+      117,
+      133,
+      167,
+      183,
+      218,
+      237,
+      273,
+      292,
+      325,
+      340
      ],
      "self_hue": 47,
      "names": [
@@ -12864,7 +13970,35 @@
       "Teal",
       "Blue",
       "Violet",
+      "Moss",
+      "Sage",
+      "Jade",
+      "Aqua",
+      "Steel",
+      "Cobalt",
+      "Indigo",
+      "Purple",
+      "Plum",
+      "Berry",
       "Signal orange (the accent)"
+     ],
+     "order": [
+      1,
+      6,
+      7,
+      2,
+      8,
+      9,
+      3,
+      10,
+      11,
+      4,
+      12,
+      13,
+      5,
+      14,
+      15,
+      0
      ],
      "lightness_chroma": {
       "light": {
@@ -12910,7 +14044,7 @@
      }
     },
     "contrast": {
-     "pairs": 1624,
+     "pairs": 2144,
      "failures": 0
     }
    },

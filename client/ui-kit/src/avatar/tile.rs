@@ -425,10 +425,13 @@ impl RenderOnce for RailTile {
             }
         };
         let (face, over_picture): (AnyElement, bool) = match &self.kind {
-            TileKind::Workspace(workspace) => match workspace.picture_source() {
-                Some(source) => (picture_face(workspace, source, side, radius, &theme), true),
-                None => (monogram(workspace, side, &theme).into_any_element(), false),
-            },
+            // A picture that can't be read yet is the monogram until it can.
+            TileKind::Workspace(workspace) => {
+                match workspace.picture_source().filter(|s| s.ready()) {
+                    Some(source) => (picture_face(workspace, source, side, radius, &theme), true),
+                    None => (monogram(workspace, side, &theme).into_any_element(), false),
+                }
+            }
             kind => {
                 let icon = kind.glyph().unwrap_or(Icon::Plus);
                 let size = IconSize::Lg.of(&theme);

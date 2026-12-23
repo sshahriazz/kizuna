@@ -17,6 +17,8 @@ kizuna-client-store.workspace = true
 kizuna-client-view.workspace = true
 # The live connection, HTTP calls and the keychain (C1).
 kizuna-client-host-native.workspace = true
+# People's faces as the kit draws them (`faces`: a person's colour and gated picture, G39).
+kizuna-ui-kit.workspace = true
 
 [features]
 # `init_as_server`: a backend standing in for a signed-in server (tests).

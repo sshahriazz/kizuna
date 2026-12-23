@@ -9,7 +9,7 @@
 use super::{PAGE, Pair, decor, faded, text, ui};
 
 /// Every row kind of the message list, as the preview stacks them.
-const ROW: [Pair; 63] = [
+const ROW: [Pair; 83] = [
     // Names, bodies, times, captions and links on the list.
     text("text-primary", PAGE),
     text("text-secondary", PAGE),
@@ -40,6 +40,16 @@ const ROW: [Pair; 63] = [
     text("text-on-avatar", "avatar-4"),
     text("text-on-avatar", "avatar-5"),
     text("text-on-avatar", "avatar-6"),
+    text("text-on-avatar", "avatar-7"),
+    text("text-on-avatar", "avatar-8"),
+    text("text-on-avatar", "avatar-9"),
+    text("text-on-avatar", "avatar-10"),
+    text("text-on-avatar", "avatar-11"),
+    text("text-on-avatar", "avatar-12"),
+    text("text-on-avatar", "avatar-13"),
+    text("text-on-avatar", "avatar-14"),
+    text("text-on-avatar", "avatar-15"),
+    text("text-on-avatar", "avatar-16"),
     text("text-on-avatar", "avatar-self"),
     // Their rims, on every hue.
     decor("border-edge", "avatar-1"),
@@ -48,6 +58,16 @@ const ROW: [Pair; 63] = [
     decor("border-edge", "avatar-4"),
     decor("border-edge", "avatar-5"),
     decor("border-edge", "avatar-6"),
+    decor("border-edge", "avatar-7"),
+    decor("border-edge", "avatar-8"),
+    decor("border-edge", "avatar-9"),
+    decor("border-edge", "avatar-10"),
+    decor("border-edge", "avatar-11"),
+    decor("border-edge", "avatar-12"),
+    decor("border-edge", "avatar-13"),
+    decor("border-edge", "avatar-14"),
+    decor("border-edge", "avatar-15"),
+    decor("border-edge", "avatar-16"),
     decor("border-edge", "avatar-self"),
     // A code block: its text and language (and the copy icon at rest), its edge and its leading
     // edge; the copy icon hovered and pressed.

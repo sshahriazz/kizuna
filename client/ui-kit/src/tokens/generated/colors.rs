@@ -141,20 +141,40 @@ pub struct ColorSet<T> {
     pub presence_dnd: T,
     /// Offline: hollow ring.
     pub presence_offline: T,
-    /// Initials on avatar-1 to avatar-6 and avatar-self.
+    /// Initials on avatar-1 to avatar-16 and avatar-self.
     pub text_on_avatar: T,
-    /// Avatar fallback fill, people slot 1; picked by account ID.
+    /// Avatar fallback fill, people slot 1: the colour chosen, or picked by account ID.
     pub avatar_1: T,
-    /// Avatar fallback fill, people slot 2; picked by account ID.
+    /// Avatar fallback fill, people slot 2: the colour chosen, or picked by account ID.
     pub avatar_2: T,
-    /// Avatar fallback fill, people slot 3; picked by account ID.
+    /// Avatar fallback fill, people slot 3: the colour chosen, or picked by account ID.
     pub avatar_3: T,
-    /// Avatar fallback fill, people slot 4; picked by account ID.
+    /// Avatar fallback fill, people slot 4: the colour chosen, or picked by account ID.
     pub avatar_4: T,
-    /// Avatar fallback fill, people slot 5; picked by account ID.
+    /// Avatar fallback fill, people slot 5: the colour chosen, or picked by account ID.
     pub avatar_5: T,
-    /// Avatar fallback fill, people slot 6; picked by account ID.
+    /// Avatar fallback fill, people slot 6: the colour chosen, or picked by account ID.
     pub avatar_6: T,
+    /// Avatar fallback fill, people slot 7: the colour chosen, or picked by account ID.
+    pub avatar_7: T,
+    /// Avatar fallback fill, people slot 8: the colour chosen, or picked by account ID.
+    pub avatar_8: T,
+    /// Avatar fallback fill, people slot 9: the colour chosen, or picked by account ID.
+    pub avatar_9: T,
+    /// Avatar fallback fill, people slot 10: the colour chosen, or picked by account ID.
+    pub avatar_10: T,
+    /// Avatar fallback fill, people slot 11: the colour chosen, or picked by account ID.
+    pub avatar_11: T,
+    /// Avatar fallback fill, people slot 12: the colour chosen, or picked by account ID.
+    pub avatar_12: T,
+    /// Avatar fallback fill, people slot 13: the colour chosen, or picked by account ID.
+    pub avatar_13: T,
+    /// Avatar fallback fill, people slot 14: the colour chosen, or picked by account ID.
+    pub avatar_14: T,
+    /// Avatar fallback fill, people slot 15: the colour chosen, or picked by account ID.
+    pub avatar_15: T,
+    /// Avatar fallback fill, people slot 16: the colour chosen, or picked by account ID.
+    pub avatar_16: T,
     /// Your own avatar fallback: the accent hue, reserved for you.
     pub avatar_self: T,
     /// Name colour, people slot 1, when names are coloured by person.
@@ -169,13 +189,33 @@ pub struct ColorSet<T> {
     pub name_5: T,
     /// Name colour, people slot 6, when names are coloured by person.
     pub name_6: T,
+    /// Name colour, people slot 7, when names are coloured by person.
+    pub name_7: T,
+    /// Name colour, people slot 8, when names are coloured by person.
+    pub name_8: T,
+    /// Name colour, people slot 9, when names are coloured by person.
+    pub name_9: T,
+    /// Name colour, people slot 10, when names are coloured by person.
+    pub name_10: T,
+    /// Name colour, people slot 11, when names are coloured by person.
+    pub name_11: T,
+    /// Name colour, people slot 12, when names are coloured by person.
+    pub name_12: T,
+    /// Name colour, people slot 13, when names are coloured by person.
+    pub name_13: T,
+    /// Name colour, people slot 14, when names are coloured by person.
+    pub name_14: T,
+    /// Name colour, people slot 15, when names are coloured by person.
+    pub name_15: T,
+    /// Name colour, people slot 16, when names are coloured by person.
+    pub name_16: T,
     /// Your own name when names are coloured by person: the accent hue.
     pub name_self: T,
 }
 
 impl<T> ColorSet<T> {
     /// The tokens' names, in field order.
-    pub const NAMES: [&'static str; 83] = [
+    pub const NAMES: [&'static str; 103] = [
         "bg-rail",
         "bg-sunken",
         "bg-sidebar",
@@ -251,6 +291,16 @@ impl<T> ColorSet<T> {
         "avatar-4",
         "avatar-5",
         "avatar-6",
+        "avatar-7",
+        "avatar-8",
+        "avatar-9",
+        "avatar-10",
+        "avatar-11",
+        "avatar-12",
+        "avatar-13",
+        "avatar-14",
+        "avatar-15",
+        "avatar-16",
         "avatar-self",
         "name-1",
         "name-2",
@@ -258,12 +308,22 @@ impl<T> ColorSet<T> {
         "name-4",
         "name-5",
         "name-6",
+        "name-7",
+        "name-8",
+        "name-9",
+        "name-10",
+        "name-11",
+        "name-12",
+        "name-13",
+        "name-14",
+        "name-15",
+        "name-16",
         "name-self",
     ];
 
     /// The fields, in [`Self::NAMES`]'s order.
     #[must_use]
-    pub const fn fields(&self) -> [&T; 83] {
+    pub const fn fields(&self) -> [&T; 103] {
         [
             &self.bg_rail,
             &self.bg_sunken,
@@ -340,6 +400,16 @@ impl<T> ColorSet<T> {
             &self.avatar_4,
             &self.avatar_5,
             &self.avatar_6,
+            &self.avatar_7,
+            &self.avatar_8,
+            &self.avatar_9,
+            &self.avatar_10,
+            &self.avatar_11,
+            &self.avatar_12,
+            &self.avatar_13,
+            &self.avatar_14,
+            &self.avatar_15,
+            &self.avatar_16,
             &self.avatar_self,
             &self.name_1,
             &self.name_2,
@@ -347,6 +417,16 @@ impl<T> ColorSet<T> {
             &self.name_4,
             &self.name_5,
             &self.name_6,
+            &self.name_7,
+            &self.name_8,
+            &self.name_9,
+            &self.name_10,
+            &self.name_11,
+            &self.name_12,
+            &self.name_13,
+            &self.name_14,
+            &self.name_15,
+            &self.name_16,
             &self.name_self,
         ]
     }
@@ -437,6 +517,16 @@ impl<T> ColorSet<T> {
             avatar_4: f(&self.avatar_4),
             avatar_5: f(&self.avatar_5),
             avatar_6: f(&self.avatar_6),
+            avatar_7: f(&self.avatar_7),
+            avatar_8: f(&self.avatar_8),
+            avatar_9: f(&self.avatar_9),
+            avatar_10: f(&self.avatar_10),
+            avatar_11: f(&self.avatar_11),
+            avatar_12: f(&self.avatar_12),
+            avatar_13: f(&self.avatar_13),
+            avatar_14: f(&self.avatar_14),
+            avatar_15: f(&self.avatar_15),
+            avatar_16: f(&self.avatar_16),
             avatar_self: f(&self.avatar_self),
             name_1: f(&self.name_1),
             name_2: f(&self.name_2),
@@ -444,6 +534,16 @@ impl<T> ColorSet<T> {
             name_4: f(&self.name_4),
             name_5: f(&self.name_5),
             name_6: f(&self.name_6),
+            name_7: f(&self.name_7),
+            name_8: f(&self.name_8),
+            name_9: f(&self.name_9),
+            name_10: f(&self.name_10),
+            name_11: f(&self.name_11),
+            name_12: f(&self.name_12),
+            name_13: f(&self.name_13),
+            name_14: f(&self.name_14),
+            name_15: f(&self.name_15),
+            name_16: f(&self.name_16),
             name_self: f(&self.name_self),
         }
     }

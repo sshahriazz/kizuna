@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use gpui::{AppContext as _, Context, FocusHandle, PathPromptOptions, SharedString, Task};
-use kizuna_client_core::backend::media::{PictureFor, limits};
+use kizuna_client_core::backend::media::PictureFor;
 use kizuna_client_core::backend::{AttachmentId, ProfilePatch};
 use kizuna_client_engine::{IdentityIntent, MediaIntent};
 use kizuna_client_view::settings::profile::{PictureUpload, ProfileModel};
@@ -26,7 +26,7 @@ use kizuna_ui_kit::avatar::{AvatarSize, Hue, Person, avatar};
 use kizuna_ui_kit::button::{ButtonStyle, button};
 use kizuna_ui_kit::form::form_field;
 use kizuna_ui_kit::heading::section;
-use kizuna_ui_kit::media::{Fetched, MediaSource, SquareError, make_square, pictures_folder};
+use kizuna_ui_kit::media::{MediaSource, SquareError, make_square, pictures_folder};
 use kizuna_ui_kit::menu::{option, select};
 use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::status::{inline_error, live_line, progress_bar};
@@ -289,21 +289,10 @@ impl ProfilePage {
         {
             return Some(MediaSource::file(Arc::<Path>::from(made.as_path())));
         }
-        // Read once its link is known (never waiting for one); failed, again once a new link
-        // comes or the connection is back.
+        // The same source every avatar of you draws (G39): read once its link is known (never
+        // waiting for one); failed, again once a new link comes or the connection is back.
         let file = model.avatar.filter(|_| model.avatar_ready)?;
-        let reader = self
-            .session
-            .read(cx)
-            .file_reader(file, limits::PICTURE_SIZE_MAX)?;
-        let revival = reader.revival();
-        let source = MediaSource::fetch_stoppable(format!("avatar:{file}"), move |stop| {
-            reader
-                .read(stop)
-                .map(Fetched::Encoded)
-                .map_err(|why| why.to_string())
-        });
-        Some(source.retry_when(revival))
+        self.session.read(cx).avatar_picture(file)
     }
 
     /// The picture the avatar draws now, if it draws one (tests).
@@ -319,40 +308,37 @@ impl ProfilePage {
             name => name.to_owned(),
         };
         let me = model.me.map(|p| p.to_string()).unwrap_or_default();
-        let person = Person::new(&me, name).you().coloured(self.colour_now());
+        // As edited (the colour chosen may not be saved yet): the people book adds nothing.
+        let person = Person::new(&me, name)
+            .you()
+            .coloured(self.colour_now())
+            .as_is();
         match self.picture_source(model, cx) {
             Some(source) => person.picture(source),
             None => person,
         }
     }
 
-    /// The colour select: the app's own, then today's people hues.
+    /// The colour select: the app's own, then all sixteen people hues in the identity's hue
+    /// order (G39); each stored as its slot.
     fn colour_select(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
+        let hues: Vec<Hue> = Hue::people_in_order(&theme).collect();
         let mut options = vec![option(words::default_colour(Hue::You.colour_name(&theme)))];
-        options.extend(
-            (0..Hue::PERSON_COLOURS)
-                .filter_map(Hue::person_colour)
-                .map(|h| option(h.colour_name(&theme))),
-        );
-        // A colour set on another device beyond today's hues (G39 widens them) shows as
-        // Custom, and choosing it keeps it.
-        let now = self.colour_now();
-        let custom = now.filter(|c| *c >= Hue::PERSON_COLOURS);
-        if custom.is_some() {
-            options.push(option(words::CUSTOM_COLOUR));
-        }
-        let hues = Hue::PERSON_COLOURS as usize;
-        let at = now.map_or(0, |c| (c as usize).min(hues) + 1);
+        options.extend(hues.iter().map(|h| option(h.colour_name(&theme))));
+        let now = self.colour_now().and_then(Hue::person_colour);
+        let at = now
+            .and_then(|hue| hues.iter().position(|h| *h == hue))
+            .map_or(0, |i| i + 1);
         let me = cx.weak_entity();
         let choose = select("profile-colour", words::COLOUR, options)
             .value(Some(at))
             .focusable(&self.picture.colour)
             .on_change(move |i, _, cx| {
-                let colour = match i.checked_sub(1) {
-                    Some(c) if c >= hues => custom,
-                    c => c.and_then(|c| u32::try_from(c).ok()),
-                };
+                let colour = i
+                    .checked_sub(1)
+                    .and_then(|i| hues.get(i))
+                    .and_then(|h| h.person_colour_value());
                 let _ = me.update(cx, |page, cx| page.choose_colour(colour, cx));
             });
         form_field("profile-colour-field", words::COLOUR)
@@ -434,8 +420,6 @@ impl ProfilePage {
         });
         let now: SharedString = if has {
             words::PICTURE_SET.into()
-        } else if self.colour_now().is_some_and(|c| c >= Hue::PERSON_COLOURS) {
-            words::initials_on(words::A_CUSTOM_COLOUR).into()
         } else {
             words::initials_on(face.hue().colour_name(cx.theme())).into()
         };

@@ -108,14 +108,26 @@ The ladders, hues, chroma and step overrides are the D0 page's (`identity/sumi.j
 
 Sumi's people hues were 25, 85, 150, 200, 255 and 310 on the D0 page; 25 and 85 sat 22° and 38° from the accent, so they became 355 and 100. The other four stay. Two hues sit near status hues: Rose (355) is 25° from danger and Olive (100) 5° from warning, and Olive's name colour is close to `warning-text`. Washi carries the same compromise (Ochre beside its warning). It is safe because a person's colour is always beside their name or initials and never stands alone (docs/04 §2.3).
 
+**Sixteen hues (G39, owner decision 15, 2026-12-18).** Slots 1 to 6 keep the hues above; ten more sit between them, two in each gap, in Sumi's plain colour words: Moss 117, Sage 133, Jade 167, Aqua 183, Steel 218, Cobalt 237, Indigo 273, Purple 292, Plum 325 and Berry 340. Neighbours sit 15° to 19° apart. They take the same low lightness and chroma as the six, so every pair below passes as before; the table lists them in hue order, going round from the accent, as Settings → Profile's colour choice does.
+
 | Slot | Hue | Colour | Avatar fill | Name |
 |---|---|---|---|---|
-| 1 | 355 | Rose | `avatar-1` | `name-1` |
 | 2 | 100 | Olive | `avatar-2` | `name-2` |
+| 7 | 117 | Moss | `avatar-7` | `name-7` |
+| 8 | 133 | Sage | `avatar-8` | `name-8` |
 | 3 | 150 | Green | `avatar-3` | `name-3` |
+| 9 | 167 | Jade | `avatar-9` | `name-9` |
+| 10 | 183 | Aqua | `avatar-10` | `name-10` |
 | 4 | 200 | Teal | `avatar-4` | `name-4` |
+| 11 | 218 | Steel | `avatar-11` | `name-11` |
+| 12 | 237 | Cobalt | `avatar-12` | `name-12` |
 | 5 | 255 | Blue | `avatar-5` | `name-5` |
+| 13 | 273 | Indigo | `avatar-13` | `name-13` |
+| 14 | 292 | Purple | `avatar-14` | `name-14` |
 | 6 | 310 | Violet | `avatar-6` | `name-6` |
+| 15 | 325 | Plum | `avatar-15` | `name-15` |
+| 16 | 340 | Berry | `avatar-16` | `name-16` |
+| 1 | 355 | Rose | `avatar-1` | `name-1` |
 | you | 47 | Signal orange (the accent) | `avatar-self` | `name-self` |
 
 Each theme uses one lightness and chroma for all avatar fills and one for all names, so every person is equally readable; the values are D0's: avatars L 0.50 / C 0.06 (light), 0.48 / 0.06 (dark), 0.38 / 0.06 (both high-contrast themes); names L 0.46 / C 0.08 (light), 0.80 / 0.07 (dark), 0.36 / 0.08 (high-contrast light), 0.88 / 0.06 (high-contrast dark). Low chroma keeps people quieter than the accent.
@@ -211,6 +223,16 @@ The D0 names map to the shared ones: `bg.mention` is `mention-bg`, `mention.bg` 
 | `avatar-4` | `#356e71` | `#2e686b` | `#0c4c4f` | `#0c4c4f` |
 | `avatar-5` | `#4c6585` | `#465f7f` | `#2c4462` | `#2c4462` |
 | `avatar-6` | `#6e5a7d` | `#685477` | `#4c395a` | `#4c395a` |
+| `avatar-7` | `#616840` | `#5b623a` | `#40461f` | `#40461f` |
+| `avatar-8` | `#566b47` | `#506542` | `#364927` | `#364927` |
+| `avatar-9` | `#3f6e5c` | `#3a6956` | `#1d4d3c` | `#1d4d3c` |
+| `avatar-10` | `#386f66` | `#326961` | `#124d45` | `#124d45` |
+| `avatar-11` | `#386c7a` | `#326674` | `#124a58` | `#124a58` |
+| `avatar-12` | `#416981` | `#3b637b` | `#1f475e` | `#1f475e` |
+| `avatar-13` | `#586186` | `#525b80` | `#384062` | `#384062` |
+| `avatar-14` | `#645d83` | `#5e577d` | `#433c60` | `#433c60` |
+| `avatar-15` | `#755776` | `#6f5270` | `#533754` | `#533754` |
+| `avatar-16` | `#7b566e` | `#755068` | `#58354c` | `#58354c` |
 | `avatar-self` | `#805945` | `#7a5340` | `#5d3826` | `#5d3826` |
 | `name-1` | `#7b445a` | `#e3acc0` | `#5d293f` | `#f9c8d9` |
 | `name-2` | `#63591d` | `#c8bf8b` | `#463d00` | `#e0d9ac` |
@@ -218,6 +240,16 @@ The D0 names map to the shared ones: `bg.mention` is `mention-bg`, `mention.bg` 
 | `name-4` | `#006569` | `#86cccf` | `#00474a` | `#a9e4e7` |
 | `name-5` | `#385984` | `#a0c0eb` | `#1d3e66` | `#bedaff` |
 | `name-6` | `#664b79` | `#ccb2e0` | `#4a305c` | `#e4cdf6` |
+| `name-7` | `#555e25` | `#bac491` | `#3a4204` | `#d4ddb1` |
+| `name-8` | `#466231` | `#acc89a` | `#2c4616` | `#c8e1b8` |
+| `name-9` | `#1f664e` | `#92cdb4` | `#004935` | `#b2e5cf` |
+| `name-10` | `#07665c` | `#8acdc2` | `#004840` | `#ace5db` |
+| `name-11` | `#096276` | `#89c9dc` | `#004554` | `#abe2f2` |
+| `name-12` | `#245e7f` | `#93c5e6` | `#004261` | `#b3defb` |
+| `name-13` | `#495485` | `#aebbec` | `#303967` | `#cad6ff` |
+| `name-14` | `#594f81` | `#beb6e8` | `#3e3463` | `#d8d1fd` |
+| `name-15` | `#6f4871` | `#d5afd7` | `#522d54` | `#eccbee` |
+| `name-16` | `#764666` | `#ddadcc` | `#582b4a` | `#f4c9e4` |
 | `name-self` | `#7c492f` | `#e4b198` | `#5e2e14` | `#faccb6` |
 
 ### Steps

@@ -4843,6 +4843,7 @@ dependencies = [
  "kizuna-client-host-native",
  "kizuna-client-store",
  "kizuna-client-view",
+ "kizuna-ui-kit",
 ]
 
 [[package]]

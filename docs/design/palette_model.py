@@ -15,7 +15,8 @@ STEP_ROLES = ["App background", "Subtle background", "UI element background",
               "Hovered UI element", "Selected / active element", "Subtle border, separator",
               "UI element border", "Strong border, hovered border", "Solid fill",
               "Hovered solid fill", "Low-contrast text", "High-contrast text"]
-PEOPLE_SLOTS = 6
+PEOPLE_SLOTS = 16
+PEOPLE_MIN_SPACING = 12  # no two people hues nearer than this many degrees (G39, owner decision 15)
 PEOPLE_MIN_DISTANCE = 50  # no other person's hue within this many degrees of the accent (yours)
 
 # (name, use). Uses name no identity's values; each identity's values are in its part (§2).
@@ -84,9 +85,9 @@ TOKENS += [
     ("presence-idle", "Idle: crescent."),
     ("presence-dnd", "Do not disturb: circle with a bar."),
     ("presence-offline", "Offline: hollow ring."),
-    ("text-on-avatar", "Initials on avatar-1 to avatar-6 and avatar-self."),
+    ("text-on-avatar", "Initials on avatar-1 to avatar-16 and avatar-self."),
 ]
-PEOPLE_TOKENS = ([(f"avatar-{i}", f"Avatar fallback fill, people slot {i}; picked by account ID.")
+PEOPLE_TOKENS = ([(f"avatar-{i}", f"Avatar fallback fill, people slot {i}: the colour chosen, or picked by account ID.")
                   for i in range(1, PEOPLE_SLOTS + 1)]
                  + [("avatar-self", "Your own avatar fallback: the accent hue, reserved for you.")]
                  + [(f"name-{i}", f"Name colour, people slot {i}, when names are coloured by person.")
@@ -364,7 +365,20 @@ def run_checks(col, full=False):
     if near:
         failures.append(f"  FAIL people hues {near} are within {PEOPLE_MIN_DISTANCE}° of the accent "
                         f"({col['SELF_HUE']})")
+    hues = [col["PEOPLE_HUES"][i] for i in people_order(col)]
+    close = [(a, b) for a, b in zip(hues, hues[1:]) if hue_distance(a, b) < PEOPLE_MIN_SPACING]
+    if close:
+        failures.append(f"  FAIL people hues {close} are nearer than {PEOPLE_MIN_SPACING}° to each other")
     return total, failures, lines
+
+
+def people_order(col):
+    """The people slots (0-based) in hue order, going round from the accent: how a colour choice
+    lists them (G39). Slots keep their number (a chosen colour is stored by it); only the order
+    shown is by hue."""
+    def along(i):
+        return (col["PEOPLE_HUES"][i] - col["SELF_HUE"]) % 360
+    return sorted(range(len(col["PEOPLE_HUES"])), key=along)
 
 
 def key_problems(col, ident):
@@ -376,6 +390,10 @@ def key_problems(col, ident):
                    f"extra {sorted(got - want)}")
     if len(col["PEOPLE_HUES"]) != PEOPLE_SLOTS:
         out.append(f"{ident}_colour: {len(col['PEOPLE_HUES'])} people hues, not {PEOPLE_SLOTS}")
+    if len(col["PEOPLE_NAMES"]) != PEOPLE_SLOTS + 1:
+        out.append(f"{ident}_colour: {len(col['PEOPLE_NAMES'])} people names, not {PEOPLE_SLOTS + 1} (yours last)")
+    if len(set(col["PEOPLE_HUES"])) != len(col["PEOPLE_HUES"]) or len(set(col["PEOPLE_NAMES"])) != len(col["PEOPLE_NAMES"]):
+        out.append(f"{ident}_colour: two people hues share a hue or a name")
     for theme, over in col["HC"].items():
         extra = set(over) - set(VALUE_NAMES)
         if extra:

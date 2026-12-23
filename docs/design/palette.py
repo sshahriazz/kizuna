@@ -50,6 +50,7 @@ def identity_json(ident, col, result):
     total, failures, _ = result
     return {"status": "complete", "scales": scales,
             "people": {"hues": col["PEOPLE_HUES"], "self_hue": col["SELF_HUE"], "names": col["PEOPLE_NAMES"],
+                       "order": M.people_order(col),
                        "lightness_chroma": {t: {"avatar": list(a), "name": list(nm)} for t, (a, nm) in col["PEOPLE"].items()}},
             "tokens": tokens, "contrast": {"pairs": total, "failures": len(failures)}}
 
@@ -77,7 +78,9 @@ def build():
         "shared": {
             "tokens": [{"name": n, "group": M.group(n), "usage": M.USAGE[n]} for n in M.NAMES],
             "people": {"slots": M.PEOPLE_SLOTS, "min_distance_from_accent": M.PEOPLE_MIN_DISTANCE,
-                       "assign": "stable hash of the account ID mod 6; your own account always gets -self",
+                       "assign": "the colour the person chose (0 to 15, a slot), else a stable hash of the account ID mod 16; "
+                                 "your own account gets -self unless you chose one; a choice lists the slots in "
+                                 "hue order (each identity's people.order)",
                        "coloured_names": {"setting": "Colour names by person", "default": False}},
             "contrast": {"pairs_per_theme": len(M.checks()),
                          "minimums": {"text": 4.5, "ui": 3.0, "high_contrast_text": 7.0, "high_contrast_ui": 4.5},
@@ -106,10 +109,11 @@ def markdown(ident=None):
         for base in ("light", "dark"):
             out.append(f"| `{name}` | {base} | " + " | ".join(f"`{s['hex']}`" for s in sc[base]) + " |")
     out += ["", "| Slot | Hue | Colour | Avatar fill | Name |", "|---|---|---|---|---|"]
-    hues = col["PEOPLE_HUES"] + [col["SELF_HUE"]]
-    for i, (hue, nm) in enumerate(zip(hues, col["PEOPLE_NAMES"]), 1):
-        key = "self" if i > len(col["PEOPLE_HUES"]) else str(i)
-        out.append(f"| {'you' if key == 'self' else key} | {hue} | {nm} | `avatar-{key}` | `name-{key}` |")
+    # In hue order (as a colour choice lists them), each slot by its number; yours last.
+    for i in M.people_order(col):
+        hue, nm, key = col["PEOPLE_HUES"][i], col["PEOPLE_NAMES"][i], str(i + 1)
+        out.append(f"| {key} | {hue} | {nm} | `avatar-{key}` | `name-{key}` |")
+    out.append(f"| you | {col['SELF_HUE']} | {col['PEOPLE_NAMES'][-1]} | `avatar-self` | `name-self` |")
     out += ["", "| Token | Light | Dark | HC light | HC dark |", "|---|---|---|---|---|"]
     for t in data["tokens"]:
         out.append(f"| `{t['name']}` | " + " | ".join(f"`{t['value'][th]}`" for th, *_ in M.THEMES) + " |")

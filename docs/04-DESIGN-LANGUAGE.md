@@ -18,7 +18,7 @@ Kizuna has three identities. Each is a whole look: a person picks one, and it ch
 
 Matsuri is the default identity. The app and the generators use the **effective default**: the default identity when its part is filled, otherwise the first filled identity in this order. Today they are the same (Matsuri). A slot is listed, never built or checked; `tokens.py --strict` fails while any identity is a slot, and Q2 and K1 need it to pass.
 
-**What an identity gives** (its part): colour values (scales, the six people hues, every token in four themes); its faces and every role's size, line height, weight and the tracking it wishes; radii, the corners of avatars, tiles and pills, and line widths; shadow layers, the rim and the high-contrast outline; both values of every **D** token; durations, curves, springs, the burst and the icon motion values; the icon weight and the mark weight (§8.2); the owner approved every identity's two weights on 2026-12-09 after seeing the icon weights page; and its choice of each structure variant (§9.0), where its D0 page draws a component in a different structure:
+**What an identity gives** (its part): colour values (scales, the sixteen people hues, every token in four themes); its faces and every role's size, line height, weight and the tracking it wishes; radii, the corners of avatars, tiles and pills, and line widths; shadow layers, the rim and the high-contrast outline; both values of every **D** token; durations, curves, springs, the burst and the icon motion values; the icon weight and the mark weight (§8.2); the owner approved every identity's two weights on 2026-12-09 after seeing the icon weights page; and its choice of each structure variant (§9.0), where its D0 page draws a component in a different structure:
 
 | Part | `message-time` | `day-divider` | `presence-shape` | `workspace-hint` | `typing-dots` | `bell` |
 |---|---|---|---|---|---|---|
@@ -76,7 +76,7 @@ Six scales of 12 steps (`neutral`, `accent`, `success`, `warning`, `danger`, `in
 
 Steps 9 and 10 are saturated; they cover small areas only (buttons, pills, dots, a bar).
 
-**People.** Six slots for everyone else and one reserved for you. Each other person gets a slot from a stable hash of their account ID (mod 6), so they keep their colour on every device; your own account always gets `-self`, the accent hue, and no other slot's hue comes within 50° of it (the checker fails if one does). Each theme uses one lightness and chroma for all avatar fills and one for all names, so every person is equally readable. Each part's §2 gives the six hues, their names and the lightness and chroma per theme.
+**People.** Sixteen slots for everyone else and one reserved for you (G39, owner decision 15, 2026-12-18). A person may choose their colour (Settings → Profile, the catalog's `picture_colour`, 0 to 15: a slot); with none chosen they get a slot from a stable hash of their account ID (FNV-1a, mod 16), so they keep their colour on every device and in every place their avatar or name shows. Your own account gets `-self`, the accent hue, unless you chose a colour; no slot's hue comes within 50° of the accent, and no two slots' hues come within 12° of each other (the checker fails if one does). Slots 1 to 6 are the six hues each identity had before G39 (a colour already chosen, and a workspace's icon colour, keep their look); slots 7 to 16 sit between them. A colour choice lists the slots in hue order, going round from the accent (each identity's `people.order` in the tokens). Each theme uses one lightness and chroma for all avatar fills and one for all names, so every person is equally readable, and the initials are checked on every fill in every theme. Each part's §2 gives the sixteen hues, their names and the lightness and chroma per theme.
 
 ### 2.2 Semantic tokens
 
@@ -158,13 +158,23 @@ UI code uses **only** these names; switching theme or identity swaps the values.
 | `presence-idle` | Idle: crescent. |
 | `presence-dnd` | Do not disturb: circle with a bar. |
 | `presence-offline` | Offline: hollow ring. |
-| `text-on-avatar` | Initials on avatar-1 to avatar-6 and avatar-self. |
-| `avatar-1` | Avatar fallback fill, people slot 1; picked by account ID. |
-| `avatar-2` | Avatar fallback fill, people slot 2; picked by account ID. |
-| `avatar-3` | Avatar fallback fill, people slot 3; picked by account ID. |
-| `avatar-4` | Avatar fallback fill, people slot 4; picked by account ID. |
-| `avatar-5` | Avatar fallback fill, people slot 5; picked by account ID. |
-| `avatar-6` | Avatar fallback fill, people slot 6; picked by account ID. |
+| `text-on-avatar` | Initials on avatar-1 to avatar-16 and avatar-self. |
+| `avatar-1` | Avatar fallback fill, people slot 1: the colour chosen, or picked by account ID. |
+| `avatar-2` | Avatar fallback fill, people slot 2: the colour chosen, or picked by account ID. |
+| `avatar-3` | Avatar fallback fill, people slot 3: the colour chosen, or picked by account ID. |
+| `avatar-4` | Avatar fallback fill, people slot 4: the colour chosen, or picked by account ID. |
+| `avatar-5` | Avatar fallback fill, people slot 5: the colour chosen, or picked by account ID. |
+| `avatar-6` | Avatar fallback fill, people slot 6: the colour chosen, or picked by account ID. |
+| `avatar-7` | Avatar fallback fill, people slot 7: the colour chosen, or picked by account ID. |
+| `avatar-8` | Avatar fallback fill, people slot 8: the colour chosen, or picked by account ID. |
+| `avatar-9` | Avatar fallback fill, people slot 9: the colour chosen, or picked by account ID. |
+| `avatar-10` | Avatar fallback fill, people slot 10: the colour chosen, or picked by account ID. |
+| `avatar-11` | Avatar fallback fill, people slot 11: the colour chosen, or picked by account ID. |
+| `avatar-12` | Avatar fallback fill, people slot 12: the colour chosen, or picked by account ID. |
+| `avatar-13` | Avatar fallback fill, people slot 13: the colour chosen, or picked by account ID. |
+| `avatar-14` | Avatar fallback fill, people slot 14: the colour chosen, or picked by account ID. |
+| `avatar-15` | Avatar fallback fill, people slot 15: the colour chosen, or picked by account ID. |
+| `avatar-16` | Avatar fallback fill, people slot 16: the colour chosen, or picked by account ID. |
 | `avatar-self` | Your own avatar fallback: the accent hue, reserved for you. |
 | `name-1` | Name colour, people slot 1, when names are coloured by person. |
 | `name-2` | Name colour, people slot 2, when names are coloured by person. |
@@ -172,6 +182,16 @@ UI code uses **only** these names; switching theme or identity swaps the values.
 | `name-4` | Name colour, people slot 4, when names are coloured by person. |
 | `name-5` | Name colour, people slot 5, when names are coloured by person. |
 | `name-6` | Name colour, people slot 6, when names are coloured by person. |
+| `name-7` | Name colour, people slot 7, when names are coloured by person. |
+| `name-8` | Name colour, people slot 8, when names are coloured by person. |
+| `name-9` | Name colour, people slot 9, when names are coloured by person. |
+| `name-10` | Name colour, people slot 10, when names are coloured by person. |
+| `name-11` | Name colour, people slot 11, when names are coloured by person. |
+| `name-12` | Name colour, people slot 12, when names are coloured by person. |
+| `name-13` | Name colour, people slot 13, when names are coloured by person. |
+| `name-14` | Name colour, people slot 14, when names are coloured by person. |
+| `name-15` | Name colour, people slot 15, when names are coloured by person. |
+| `name-16` | Name colour, people slot 16, when names are coloured by person. |
 | `name-self` | Your own name when names are coloured by person: the accent hue. |
 
 **Renamed from v1** (everything else keeps its v1 name and meaning):
@@ -181,7 +201,7 @@ UI code uses **only** these names; switching theme or identity swaps the values.
 | `success`, `warning` | `success-solid`, `warning-solid` | Status sets are now triplets plus a solid; icons use `-text` |
 | `danger` | `danger-solid` (fills, dots) or `danger-text` (icons) | v1 had both `danger` and `danger-solid` with the same light value |
 | `mention-text` | `mention-pill-text` | The @name now sits on its own pill (`mention-pill-bg`), not on the row |
-| `avatar-1` … `avatar-8` | `avatar-1` … `avatar-6`, `avatar-self` | Six hues for others, the accent reserved for you; v1's seven and eight are gone |
+| `avatar-1` … `avatar-8` | `avatar-1` … `avatar-16`, `avatar-self` | Sixteen hues for others (G39), the accent reserved for you |
 | theme `high-contrast` | `high-contrast-light`, `high-contrast-dark` | High contrast exists in both appearances, as macOS's "Increase contrast" does |
 | scales `neutral-50` … `-950`, `indigo-*`, `green-*`, `amber-*`, `red-*`, `ink-0` … `-7` | `neutral`, `accent`, `success`, `warning`, `danger`, `info`, steps 1–12 | 12 steps with one role each; dark surfaces come from the dark ladder instead of a separate ink run |
 
@@ -189,7 +209,7 @@ New in v2: `bg-highlight`, `text-selection`, `accent-border`, `accent-edge`, `me
 
 ### 2.3 Rules
 
-- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 406 pairs per theme in each identity (1,624 an identity) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
+- **Contrast (WCAG 2.2).** Text is at least 4.5:1, and UI parts (control outlines, the focus ring, solid fills, presence shapes, status dots) at least 3:1. The high-contrast themes ask for 7:1 and 4.5:1. Translucent tokens are checked laid over each surface they are drawn on. `palette.py` checks 536 pairs per theme in each identity (2,144 an identity) and exits 1 if any fails; `text-disabled` and the decorative status borders are exempt.
 - **Every surface a message sits on** is checked for `text-primary`, `text-secondary`, `text-muted`, `accent-text` and every `name-*`: `bg-app`, `bg-raised`, `bg-highlight`, `mention-bg`, `accent-subtle` and `danger-bg`, each plain and hovered (`bg-hover` over it). That covers the plain message, the hovered one, the one you jumped to, the one that mentions you, the thread pane on either `bg-app` or `bg-raised`, your message while it is pending or queued and a message that has just arrived (the fresh tint, `accent-subtle`), and your message that failed (`danger-bg`, where `danger-text` is checked on the hovered tint too).
 - **Tags** (`text-secondary` and `text-muted` on a `bg-control` fill, §9.7) are checked on `bg-sidebar`, `bg-overlay` and every message surface. On a hovered, pressed or selected row (sidebar, menu or list) and on a hovered tinted message (mention, highlight, fresh or failed) a tag drops its fill and keeps its text, so those pairs are the row's or the message's own.
 - **Presence marks** (§9.7) are checked on every ground a mark's ring is cut into: `bg-app`, `bg-sidebar`, `bg-raised`, `bg-overlay` and `bg-selected`, each plain, hovered and pressed (`bg-hover` or `bg-pressed` over it), because the ring follows the row's state layer.
@@ -1669,7 +1689,7 @@ No v2 screen needs a slider yet: text size is a segmented control. The first is 
 
 #### Swatch and colour picker
 
-A swatch is a 20-px colour disc (`size-icon-lg`) centred in a round 28-px target (`size-tool`). The chosen one has a `line-swatch` ring in `text-primary` outside the disc and a `check` at `size-icon-xs` in `text-on-avatar` on it. A row of swatches is a radio group; each is named by its colour ("Moss"). The colours offered are the six person hues, `avatar-1` to `avatar-6` (role colours, slice 10.1). A full colour picker (gpui-base's, copied) replaces the row only if a later slice needs custom colours; **Wrapper sets:** the same six colours as its presets, our popover surface (9.9) and `ring-focus`. Motion: row 43. Icons: `check`.
+A swatch is a 20-px colour disc (`size-icon-lg`) centred in a round 28-px target (`size-tool`). The chosen one has a `line-swatch` ring in `text-primary` outside the disc and a `check` at `size-icon-xs` in `text-on-avatar` on it. A row of swatches is a radio group; each is named by its colour ("Moss"). The colours offered for roles are the first six person hues, `avatar-1` to `avatar-6` (role colours, slice 10.1); a person's own colour (Settings → Profile) is a select of all sixteen, in hue order (G39). A full colour picker (gpui-base's, copied) replaces the row only if a later slice needs custom colours; **Wrapper sets:** the same six colours as its presets, our popover surface (9.9) and `ring-focus`. Motion: row 43. Icons: `check`.
 
 ### 9.3 Text entry (K14; editor K8a and K8b; date picker K21)
 
@@ -2178,8 +2198,8 @@ A line `layout-typing-line` tall (§5) between the list and the composer, in the
 | Part | Tokens |
 |---|---|
 | Shape | `corner-avatar` at every size, `size-avatar-16` to `size-avatar-96`; a `line-avatar` outline in `border-strong`, inside the size, where the identity has one, from `size-avatar-24` up, never in a stack (there `line-stack` is the ring) |
-| Picture | Decoded and scaled off the main thread (K22). While it loads: a `bg-control` block in the avatar's shape (`corner-avatar`); if it fails: initials |
-| Initials | One initial below 28 px, otherwise the first and last words' initials. the avatar initials of the part's §3 (face, weight and size factor), `text-on-avatar`, on `avatar-1` to `avatar-6` (a stable hash of the account ID) or `avatar-self` for you |
+| Picture | Wherever a person's avatar is drawn (messages, threads and replies, member lists, the profile card and full profile, the account strip and the rail, DM rows and the DM header, the people and mention pickers, search, admin tables, header faces; G39): the kit's avatar asks the app's people book, by account ID as it draws, for the person's picture, colour and whether it is you, so a screen builds a face from an ID and a name alone. Decoded and scaled off the main thread at the avatar's own side in device pixels (K22), one cache entry per picture and size. Its download link is asked for in one batch for all the avatars drawn (`media.authorize_downloads`, up to 100 at a time), never one per row or per frame, and the picture is read only once its link is known: until then, the initials. While it reads: a `bg-control` block in the avatar's shape (`corner-avatar`); if it fails: initials, and it is read again once a new link comes or the connection is back |
+| Initials | One initial below 28 px, otherwise the first and last words' initials. the avatar initials of the part's §3 (face, weight and size factor), `text-on-avatar`, on the colour they chose, else `avatar-1` to `avatar-16` by a stable hash of the account ID, or `avatar-self` for you |
 
 | Size | Where |
 |---|---|
