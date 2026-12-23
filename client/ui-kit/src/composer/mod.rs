@@ -15,6 +15,7 @@
 //! - [`composer_status`]: the status text (slow mode's countdown, offline).
 //! - [`save_button`]: edit mode's Small primary "Save" with `check`.
 //! - [`read_only_strip`]: what stands in for the frame when you may read but not post.
+//! - [`file_drop`]: a pane that takes files dropped on it, and says so while they are over it.
 //!
 //! **Accessibility.** The frame is no node of its own and no Tab stop (the host names the region
 //! around it): its field, tools and buttons are.
@@ -25,6 +26,7 @@
 //! `Toolbar` is the floating one with its own frame).
 
 mod context_bar;
+mod drop;
 mod frame;
 mod preview;
 mod read_only;
@@ -33,6 +35,7 @@ mod tile;
 mod tools;
 
 pub use context_bar::{ContextBar, ContextKind, context_bar};
+pub use drop::{Dropping, file_drop};
 pub use frame::{Composer, composer};
 pub use read_only::{ReadOnlyStrip, read_only_strip};
 pub use status::{ComposerStatus, StatusKind, composer_status};

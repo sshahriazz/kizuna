@@ -3,6 +3,7 @@
 use kizuna_client_core::backend::body::{Marks as FormMarks, Mention as FormMention, Span};
 use kizuna_client_core::backend::{
     Body, ChannelId, Command, Formatted, FormattedLine, LineKind, MessagingCommand, PersonId,
+    RoleId,
 };
 use kizuna_client_engine::{Intent, MessagingIntent, Outcome};
 use kizuna_rich_text::{Block, Fragment, Inline, Line, ListKind, Marks, Mention};
@@ -24,6 +25,10 @@ impl Names for Known {
 
     fn channel(&self, id: ChannelId) -> Option<String> {
         (id == general()).then(|| "general".into())
+    }
+
+    fn role(&self, role: RoleId) -> Option<String> {
+        (role == id("designers")).then(|| "Designers".into())
     }
 }
 
@@ -170,33 +175,6 @@ fn a_message_comes_back_as_the_editors_text() {
 }
 
 #[test]
-fn what_has_no_chip_yet_comes_back_as_words() {
-    let lines = vec![FormattedLine::paragraph(vec![
-        Span::Mention(FormMention::Here),
-        Span::Text {
-            text: " see ".into(),
-            marks: FormMarks::default(),
-        },
-        Span::Mention(FormMention::Channel(general())),
-        Span::Text {
-            text: " and ".into(),
-            marks: FormMarks::default(),
-        },
-        Span::Mention(FormMention::Channel(id("elsewhere"))),
-    ])];
-    let body = Formatted { lines }.body();
-    let back = wire::fragment(body.form(), &Known);
-    let text: Vec<String> = back.lines.iter().map(Line::plain_text).collect();
-    assert_eq!(
-        text,
-        [format!(
-            "@here see #general and <#{}>",
-            id::<()>("elsewhere")
-        )]
-    );
-}
-
-#[test]
 fn files_alone_come_back_as_an_empty_line() {
     let back = wire::fragment(Body::plain("").form(), &Known);
     assert_eq!(back.lines.len(), 1);
@@ -204,28 +182,31 @@ fn files_alone_come_back_as_an_empty_line() {
 }
 
 #[test]
-fn only_words_the_editor_keeps_can_be_edited() {
-    let line = |span: Span| {
-        Formatted {
-            lines: vec![FormattedLine::paragraph(vec![span])],
-        }
-        .body()
+fn an_edit_sends_back_every_mention_it_was_given() {
+    let mentions = [
+        (FormMention::Person(mei()), "@Mei Chen"),
+        (FormMention::Channel(general()), "#general"),
+        (FormMention::Channel(id("elsewhere")), "#unknown"),
+        (FormMention::Role(id("designers")), "@Designers"),
+        (FormMention::Role(id("gone")), "@unknown role"),
+        (FormMention::Here, "@here"),
+        (FormMention::Everyone, "@channel"),
+    ];
+    let spans = mentions.iter().map(|(m, _)| Span::Mention(*m)).collect();
+    let sent = Formatted {
+        lines: vec![FormattedLine::paragraph(spans)],
     };
-    let mentions = |mention| line(Span::Mention(mention));
-    assert!(wire::editable(
-        wire::formatted(&written()).body().form(),
-        &Known
-    ));
-    assert!(wire::editable(
-        mentions(FormMention::Channel(general())).form(),
-        &Known
-    ));
-    for kept_out in [
-        mentions(FormMention::Role(id("admins"))),
-        mentions(FormMention::Here),
-        mentions(FormMention::Everyone),
-        mentions(FormMention::Channel(id("elsewhere"))),
-    ] {
-        assert!(!wire::editable(kept_out.form(), &Known), "{kept_out:?}");
-    }
+    let back = wire::fragment(sent.body().form(), &Known);
+    let chips: Vec<String> = back
+        .lines
+        .iter()
+        .flat_map(|line| &line.inlines)
+        .filter_map(|inline| match inline {
+            Inline::Mention(m) => Some(m.display()),
+            Inline::Text { .. } => None,
+        })
+        .collect();
+    let shown: Vec<&str> = mentions.iter().map(|(_, shown)| *shown).collect();
+    assert_eq!(chips, shown);
+    assert_eq!(wire::formatted(&back), sent);
 }

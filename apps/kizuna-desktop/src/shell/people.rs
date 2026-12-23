@@ -28,6 +28,7 @@ use kizuna_session::{PersonId, WorkspaceId};
 use kizuna_ui_kit::focus;
 use kizuna_ui_kit::prelude::*;
 
+use super::gated::Gated;
 use super::{Shell, names, right_panel};
 use crate::main_view::MainEvent;
 
@@ -52,6 +53,16 @@ impl RightContent {
             Self::Pins(panel) => panel.clone().into(),
             Self::NewPost(panel) => panel.clone().into(),
         }
+    }
+
+    /// The composer in it, if it has one: a thread's, a new post's.
+    fn composer(&self, cx: &App) -> Option<Entity<Gated>> {
+        let view = match self {
+            Self::Thread(panel) => panel.read(cx).composer(),
+            Self::NewPost(panel) => panel.read(cx).composer(),
+            Self::Members(_) | Self::Profile(_) | Self::Pins(_) => return None,
+        };
+        view.clone().downcast::<Gated>().ok()
     }
 
     /// The right panel's landmark name while it shows this: its own title.
@@ -291,11 +302,12 @@ impl Shell {
             .map_or(right_panel::CLOSE, |(c, _)| c.close_name());
         focus::name_with(&self.details_entry, || format!("button:{close}"), cx);
         let view = content.as_ref().map(|(c, _)| c.view());
+        let composer = content.as_ref().and_then(|(c, _)| c.composer(cx));
         let label = content
             .as_ref()
             .map_or(names::DETAILS_LABEL, |(c, _)| c.landmark());
         self.details
-            .update(cx, |panel, cx| panel.show(view, label, cx));
+            .update(cx, |panel, cx| panel.show(view, composer, label, cx));
         // A thread's replies move row by row: at rest the panel draws it thin, so a reply's
         // motion redraws that row alone (docs/04 §7.3 "Row"); anything else stays cached.
         let thin = matches!(content, Some((RightContent::Thread(_), _)));

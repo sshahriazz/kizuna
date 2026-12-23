@@ -284,7 +284,7 @@ fn c22_rows(
         (requests::pin(general, m, false), Kind::SetState),
         (requests::set_saved(saved), Kind::SetState),
         (
-            requests::schedule(general, "hi".into(), 1),
+            requests::schedule(general, "hi".into(), None, 1),
             Kind::NotRetried,
         ),
         (requests::reschedule(later, 1), Kind::NotRetried),

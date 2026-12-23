@@ -4,12 +4,13 @@
 use std::time::Duration;
 
 use kizuna_client_core::backend::{
-    Command, MessageGone, MessageKind, MessagingCommand, MessagingReply, Push, Reply, Status,
+    ApiError, Command, ErrorCode, MessageGone, MessageKind, MessagingCommand, MessagingReply, Push,
+    Reply, Status,
 };
 use kizuna_client_engine::{Intent, MessagingIntent, Topic};
 use kizuna_rich_text::Fragment;
 
-use super::super::{ContextBar, Mode, StatusKind, wire};
+use super::super::{ContextBar, Mode, StatusKind, wire, words};
 use super::{Desk, NOW_MS, ada, general, mei, mid, msg};
 use crate::tests::ws;
 use crate::{Refresh, ViewModel};
@@ -57,6 +58,30 @@ fn reply_mode_names_the_author() {
     assert_eq!(bar, Some(("Replying to Mei Chen", "Cancel reply")));
     assert!(!model.mode_gone);
     assert_eq!(model.send_label, "Send");
+}
+
+#[test]
+fn a_drafts_reply_names_its_author_before_the_message_is_loaded() {
+    let mut desk = Desk::new(vec![]);
+    desk.args.mode = Mode::Reply(mid(1));
+    assert!(desk.model().mode_gone, "nobody known to name");
+    desk.args.reply_author = Some(mei());
+    let model = desk.model();
+    assert!(!model.mode_gone);
+    assert_eq!(
+        model.context.as_ref().map(ContextBar::label),
+        Some("Replying to Mei Chen")
+    );
+
+    // Loaded, and deleted: there is nothing to reply to.
+    let mut desk = Desk::new(vec![msg(1, mei(), "hello")]);
+    desk.args.mode = Mode::Reply(mid(1));
+    desk.args.reply_author = Some(mei());
+    desk.say(Push::MessageDeleted(MessageGone {
+        channel: general(),
+        message: mid(1),
+    }));
+    assert!(desk.model().mode_gone);
 }
 
 #[test]
@@ -125,6 +150,63 @@ fn up_edits_your_newest_message_with_words() {
 
     let none = Desk::new(vec![msg(1, mei(), "hers")]);
     assert_eq!(none.model().last_mine, None);
+}
+
+#[test]
+fn up_waits_for_a_message_still_in_the_outbox() {
+    let mut desk = Desk::new(vec![msg(1, ada(), "first")]);
+    let hello = Fragment::from_plain("hello");
+    let send = |at| wire::send(Some(ws()), general(), &hello, Vec::new(), None, at);
+    desk.handle(send(NOW_MS));
+    let model = desk.model();
+    assert_eq!(
+        (model.last_mine, model.last_waits),
+        (None, Some(words::STILL_SENDING)),
+        "never the older one"
+    );
+
+    // Refused: it still is your newest.
+    let sent = |desk: &Desk| {
+        let sends =
+            |c: &Command| matches!(c, Command::Messaging(MessagingCommand::SendMessage { .. }));
+        desk.script.last(sends).expect("the message went").0
+    };
+    let refused = ApiError::new(ErrorCode::Forbidden, "No.");
+    desk.reply(sent(&desk), Err(refused.into()));
+    assert_eq!(desk.model().last_waits, Some(words::NOT_SENT));
+
+    // One sent after it, and in: ↑ edits that one.
+    desk.handle(send(NOW_MS + 1_000));
+    let ok = MessagingReply::MessageSent {
+        id: mid(2),
+        seq: 2,
+        created_at_ms: NOW_MS + 1_000,
+        channel: general(),
+        next_post_at_ms: None,
+    };
+    desk.reply(sent(&desk), Ok(Reply::Messaging(ok)));
+    let model = desk.model();
+    assert_eq!((model.last_mine, model.last_waits), (Some(mid(2)), None));
+}
+
+#[test]
+fn only_words_of_a_new_message_can_be_scheduled() {
+    let desk = Desk::new(vec![]);
+    let model = desk.model();
+    let why = |mode, empty| model.cannot_schedule(mode, empty);
+    assert_eq!(why(Mode::Write, false), None);
+    assert_eq!(why(Mode::Write, true), Some(words::SCHEDULE_EMPTY));
+    assert_eq!(why(Mode::Reply(mid(1)), false), Some(words::SCHEDULE_REPLY));
+    assert_eq!(
+        why(Mode::Edit(mid(1)), false),
+        Some(words::SCHEDULE_EDITING)
+    );
+    let mut post = model.clone();
+    post.new_post = true;
+    assert_eq!(
+        post.cannot_schedule(Mode::Write, false),
+        Some(words::SCHEDULE_POST)
+    );
 }
 
 #[test]

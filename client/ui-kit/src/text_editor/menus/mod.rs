@@ -25,8 +25,10 @@
 //! overlay is (`overlay::attach`): while one is open the page behind it holds still.
 
 mod context;
+mod emoji;
 mod handle;
 mod list;
+mod mentions;
 mod popup;
 mod preview;
 mod reorder;
@@ -42,8 +44,8 @@ use gpui::{
 };
 
 pub(crate) use list::Suggestions;
+pub use mentions::{MentionOption, MentionSource};
 pub(super) use popup::listed_children;
-pub use popup::{MentionOption, MentionSource};
 pub(super) use preview::SamplePeople;
 pub(crate) use toolbar::SelectionToolbar;
 
@@ -56,7 +58,7 @@ use crate::shortcuts::actions::{Dismiss, OpenContextMenu};
 
 /// What the editor's menus, lists, toolbar and handle hold between frames.
 pub(super) struct Menus {
-    /// The open `/` or `@` list.
+    /// The open `/`, `@` or `:` list.
     pub popup: Option<popup::Popup>,
     /// The list's view: drawn while it is open, and while it fades out after.
     pub list: Option<Entity<Suggestions>>,
@@ -66,6 +68,8 @@ pub(super) struct Menus {
     pub dismissed: Option<usize>,
     /// Who the `@` picker offers. Without a source `@` is just a character.
     pub people: Option<Rc<dyn MentionSource>>,
+    /// `:` opens the emoji list, and a closed shortcode becomes its emoji.
+    pub emoji: bool,
     /// The context menu or the block menu.
     pub menu: Slot<Menu>,
     /// The link dialog.
@@ -95,6 +99,7 @@ impl Menus {
             list_z: 0,
             dismissed: None,
             people: None,
+            emoji: false,
             menu: Slot::new(focus),
             link: Slot::new(focus),
             link_form: None,

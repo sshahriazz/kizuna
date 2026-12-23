@@ -1,10 +1,12 @@
-//! Typed triggers for menus (slice 1.5): `/` opens the command menu and `@`
-//! the mention picker. Both work the same way: the sigil, then a query typed
-//! right after it, with the caret at the end.
+//! Typed triggers for menus (slice 1.5): `/` opens the command menu, `@` the
+//! mention picker and `:` the emoji menu. All work the same way: the sigil,
+//! then a query typed right after it, with the caret at the end.
 //!
 //! A sigil counts only at the start of a line or after whitespace (so
 //! `and/or` and `name@example.com` never open a menu), only in rich fields,
-//! never in code, and never while the IME is composing.
+//! never in code, and never while the IME is composing. `:` also counts after
+//! opening punctuation, and only once [`EMOJI_MIN`] characters follow it, the
+//! first not a digit, so `10:30` and `http://` never open it (docs/04 §8.8.4).
 
 use std::ops::Range;
 
@@ -14,6 +16,9 @@ use crate::schema::{Mark, Marks, Mention, OBJECT};
 /// Longest query a menu follows; past it the menu closes.
 pub const MAX_QUERY: usize = 40;
 
+/// The fewest characters after `:` that open the emoji menu.
+pub const EMOJI_MIN: usize = 2;
+
 /// Which menu a sigil opens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TriggerKind {
@@ -21,6 +26,8 @@ pub enum TriggerKind {
     Slash,
     /// `@`: people and channels.
     Mention,
+    /// `:`: emoji by shortcode or name.
+    Emoji,
 }
 
 impl TriggerKind {
@@ -29,6 +36,7 @@ impl TriggerKind {
         match self {
             Self::Slash => '/',
             Self::Mention => '@',
+            Self::Emoji => ':',
         }
     }
 }
@@ -41,6 +49,25 @@ pub struct Trigger {
     pub range: Range<usize>,
     /// What was typed after the sigil.
     pub query: String,
+}
+
+/// Whether `:` counts after `before` (the character before it).
+fn starts_emoji(before: Option<char>) -> bool {
+    before.is_none_or(|c| {
+        c.is_whitespace() || c == OBJECT || matches!(c, '(' | '[' | '{' | '"' | '\'' | '“' | '‘')
+    })
+}
+
+/// Whether `c` can be in a shortcode or an emoji's name.
+fn in_shortcode(c: char) -> bool {
+    c.is_alphanumeric() || matches!(c, '-' | '_' | '+')
+}
+
+/// Whether `query` (what follows `:`) opens the emoji menu.
+fn is_emoji_query(query: &str) -> bool {
+    query.chars().count() >= EMOJI_MIN
+        && query.chars().all(in_shortcode)
+        && !query.starts_with(|c: char| c.is_ascii_digit())
 }
 
 impl Editor {
@@ -56,17 +83,20 @@ impl Editor {
             return None;
         }
         let text = self.doc.slice(line.range.start..caret);
-        let (at, sigil) = text
-            .char_indices()
-            .rev()
-            .find(|&(_, c)| c == '/' || c == '@' || c.is_whitespace() || c == OBJECT)?;
+        let (at, sigil) = text.char_indices().rev().find(|&(at, c)| {
+            let before = || text.get(..at).unwrap_or_default().chars().next_back();
+            matches!(c, '/' | '@' | OBJECT)
+                || c.is_whitespace()
+                || (c == ':' && starts_emoji(before()))
+        })?;
         let kind = match sigil {
             '/' => TriggerKind::Slash,
             '@' => TriggerKind::Mention,
+            ':' => TriggerKind::Emoji,
             _ => return None,
         };
         let before = text.get(..at).unwrap_or_default().chars().next_back();
-        if before.is_some_and(|c| !c.is_whitespace()) {
+        if kind != TriggerKind::Emoji && before.is_some_and(|c| !c.is_whitespace()) {
             return None;
         }
         let start = line.range.start + at;
@@ -74,7 +104,9 @@ impl Editor {
             return None;
         }
         let query = text.get(at + 1..).unwrap_or_default();
-        if query.chars().count() > MAX_QUERY {
+        if query.chars().count() > MAX_QUERY
+            || (kind == TriggerKind::Emoji && !is_emoji_query(query))
+        {
             return None;
         }
         Some(Trigger {
@@ -82,6 +114,44 @@ impl Editor {
             range: start..caret,
             query: query.to_owned(),
         })
+    }
+
+    /// `:party-popper:` just before the caret, its closing `:` typed: the whole of it (as an
+    /// emoji trigger, its query without the colons). Not whether such an emoji exists.
+    #[must_use]
+    pub fn closed_shortcode(&self) -> Option<Trigger> {
+        if !self.config.rich || !self.sel.is_empty() || self.preedit.is_some() {
+            return None;
+        }
+        let caret = self.sel.head;
+        let line = self.doc.line_of(caret);
+        if line.block.is_code() {
+            return None;
+        }
+        let text = self.doc.slice(line.range.start..caret);
+        let inner = text.strip_suffix(':')?;
+        let at = inner.rfind(':')?;
+        let code = inner.get(at + 1..)?;
+        let before = inner.get(..at)?.chars().next_back();
+        let start = line.range.start + at;
+        // `:+1:` and `:100:` count too, closed: what's typed is exact.
+        let fits = !code.is_empty() && code.chars().all(in_shortcode) && starts_emoji(before);
+        (fits && !self.doc.marks_at(start + 1).has(Mark::Code)).then(|| Trigger {
+            kind: TriggerKind::Emoji,
+            range: start..caret,
+            query: code.to_owned(),
+        })
+    }
+
+    /// Replaces the trigger's text with `text` (the emoji chosen), as one undo step.
+    pub fn complete_text(&mut self, trigger: &Trigger, text: &str) {
+        let range = trigger.range.clone();
+        self.edit(|e| {
+            let marks = e.doc.marks_at(range.start);
+            e.doc.delete(range.clone());
+            e.doc.insert_text(range.start, text, &marks);
+            e.sel = Selection::caret(range.start + text.len());
+        });
     }
 
     /// Removes the trigger's text (before running the chosen command).
@@ -161,6 +231,61 @@ mod tests {
         e.move_to(2, false);
         e.set_preedit("y", None);
         assert_eq!(query(&e), None, "composing");
+    }
+
+    #[test]
+    fn a_colon_opens_the_emoji_menu_only_with_two_characters_at_a_word_start() {
+        let emoji = |q: &str| Some((TriggerKind::Emoji, q.to_owned()));
+        for (text, found) in [
+            (":", None),
+            (":s", None),
+            (":sm", emoji("sm")),
+            ("hi :party-po", emoji("party-po")),
+            ("(:sm", emoji("sm")),
+            (":+1", emoji("+1")),
+            // Times, addresses and words never open it.
+            ("10:30", None),
+            (":30", None),
+            ("at 10:am", None),
+            ("http://ab", None),
+            ("note:ab", None),
+            (":a b", None),
+            (":)ok", None),
+        ] {
+            let mut e = rich("");
+            typed(&mut e, text);
+            assert_eq!(query(&e), found, "{text:?}");
+        }
+        // A mention's name may hold a colon, as before.
+        let mut e = rich("");
+        typed(&mut e, "@a:bc");
+        assert_eq!(query(&e), Some((TriggerKind::Mention, "a:bc".into())));
+        // Not in code, not while composing.
+        let mut e = rich("");
+        e.toggle_block(&Block::code());
+        typed(&mut e, ":sm");
+        assert_eq!(query(&e), None, "code block");
+        let mut e = rich(":s");
+        e.set_preedit("m", None);
+        assert_eq!(query(&e), None, "composing");
+    }
+
+    #[test]
+    fn a_closed_shortcode_is_found_and_replaced_as_one_undo_step() {
+        let mut e = rich("");
+        typed(&mut e, "hi :+1:");
+        let t = e.closed_shortcode().expect("closed");
+        assert_eq!((t.query.as_str(), t.range.clone()), ("+1", 3..7));
+        e.complete_text(&t, "👍");
+        assert_eq!(e.text(), "hi 👍");
+        assert_eq!(e.selection().head, "hi 👍".len());
+        assert!(e.undo());
+        assert_eq!(e.text(), "hi :+1:");
+        for text in ["a:b:", "::", "10:30:", ":a b:"] {
+            let mut e = rich("");
+            typed(&mut e, text);
+            assert_eq!(e.closed_shortcode(), None, "{text:?}");
+        }
     }
 
     #[test]

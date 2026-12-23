@@ -1,36 +1,184 @@
-//! Who the `@` picker offers: the people known here, found by the composer's view model
-//! (`kizuna_client_view::composer::mentions`), as the editor's chips.
+//! Who the `@` picker offers (G42), found by the composer's view model
+//! (`kizuna_client_view::composer::mentions`) and handed to the editor as its chips: the people
+//! writing here, the workspace's members, the roles you may mention, @here and @channel; in a
+//! DM its people.
+//!
+//! The members are the server's to find ([`MemberSearch`]): what is typed after `@` asks for a
+//! page of them, one request at a time and none for what is known already, so fast typing in a
+//! workspace of 50,000 people makes two or three. The list shows whoever is known here at once
+//! and takes the answer in as it comes. Offline nothing is asked, and the list says so if no
+//! one matches. The workspace's roles are asked for once.
 
-use gpui::{App, Entity, SharedString, WeakEntity};
-use kizuna_client_view::composer::mentions;
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use gpui::{App, Context, Entity, SharedString, WeakEntity};
+use kizuna_client_core::backend::{BackendError, Reply};
+use kizuna_client_engine::{AccessIntent, DirectoryIntent};
+use kizuna_client_view::composer::members::MemberSearch;
+use kizuna_client_view::composer::mentions::{self, Who};
 use kizuna_rich_text::Mention;
-use kizuna_session::Session;
+use kizuna_session::{ChannelId, CommandId, Intent, Outcome, Session, WorkspaceId};
 use kizuna_ui_kit::text_editor::{MentionOption, MentionSource};
+
+use crate::view::ComposerView;
+
+/// What the picker knows, shared by the composer (which asks) and the editor's source (which
+/// answers).
+#[derive(Default)]
+pub(crate) struct Looking {
+    members: MemberSearch,
+    /// The conversation written in.
+    place: Option<(Option<WorkspaceId>, ChannelId)>,
+    /// The workspace whose roles were asked for, and as which command while on its way.
+    roles: Option<(WorkspaceId, Option<CommandId>)>,
+}
 
 /// The editor's source of people to mention.
 pub(crate) struct People {
     session: WeakEntity<Session>,
+    looking: Rc<RefCell<Looking>>,
 }
 
 impl People {
-    pub(crate) fn new(session: &Entity<Session>) -> Self {
+    pub(crate) fn new(session: &Entity<Session>, looking: &Rc<RefCell<Looking>>) -> Self {
         Self {
             session: session.downgrade(),
+            looking: Rc::clone(looking),
         }
     }
 }
 
 impl MentionSource for People {
     fn search(&self, query: &str, cx: &App) -> Vec<MentionOption> {
-        let Some(session) = self.session.upgrade() else {
+        let looking = self.looking.borrow();
+        let (Some(session), Some((workspace, channel))) = (self.session.upgrade(), looking.place)
+        else {
             return Vec::new();
         };
-        mentions::find(session.read(cx).engine(), query)
+        let engine = session.read(cx).engine();
+        mentions::find(engine, workspace, channel, query, &looking.members)
             .into_iter()
             .map(|found| MentionOption {
-                mention: Mention::user(found.id.to_string(), found.name),
-                detail: (!found.username.is_empty()).then(|| SharedString::from(found.username)),
+                mention: match found.who {
+                    Who::Person(id) => Mention::user(id.to_string(), found.name),
+                    Who::Role(id) => Mention::role(id.to_string(), found.name),
+                    Who::Here => Mention::here(),
+                    Who::Everyone => Mention::everyone(),
+                },
+                detail: (!found.detail.is_empty()).then(|| SharedString::from(found.detail)),
             })
             .collect()
+    }
+
+    fn nothing(&self, query: &str, cx: &App) -> Option<SharedString> {
+        let looking = self.looking.borrow();
+        let (workspace, _) = looking.place?;
+        let session = self.session.upgrade()?;
+        mentions::nothing(
+            session.read(cx).engine(),
+            workspace,
+            query,
+            &looking.members,
+        )
+        .map(SharedString::new_static)
+    }
+}
+
+impl ComposerView {
+    /// It writes in `place` now.
+    pub(crate) fn look_in(&self, place: Option<(Option<WorkspaceId>, ChannelId)>) {
+        self.looking.borrow_mut().place = place;
+    }
+
+    /// The text changed: while a mention is being typed, asks the server for the members it may
+    /// name (unless that is known or on its way) and, once, for the workspace's roles.
+    pub(crate) fn look_for_members(&mut self, cx: &mut Context<Self>) {
+        let Some(workspace) = self.args().and_then(|a| a.workspace) else {
+            return;
+        };
+        let Some(query) = self.editor.read(cx).mention_query() else {
+            return;
+        };
+        if !self.session.read(cx).engine().status().is_connected() {
+            return;
+        }
+        self.ask_roles(workspace, cx);
+        self.ask_members(workspace, &query, cx);
+    }
+
+    fn ask_members(&mut self, workspace: WorkspaceId, typed: &str, cx: &mut Context<Self>) {
+        let now = self.session.read(cx).now(cx);
+        let ask = (self.looking.borrow_mut().members).typed(workspace, typed, now);
+        let Some(query) = ask else {
+            return;
+        };
+        let fetch = Intent::Directory(DirectoryIntent::FetchMembers { query });
+        if let Outcome::Sent(id) = self.intent(fetch, cx) {
+            self.looking.borrow_mut().members.sent(id, typed);
+        }
+    }
+
+    fn ask_roles(&mut self, workspace: WorkspaceId, cx: &mut Context<Self>) {
+        let known = self
+            .session
+            .read(cx)
+            .engine()
+            .access()
+            .roles(workspace)
+            .is_some();
+        let asked = self.looking.borrow().roles.map(|(ws, _)| ws) == Some(workspace);
+        if known || asked {
+            return;
+        }
+        let fetch = Intent::Access(AccessIntent::FetchRoles { workspace });
+        let id = match self.intent(fetch, cx) {
+            Outcome::Sent(id) => Some(id),
+            _ => None,
+        };
+        self.looking.borrow_mut().roles = Some((workspace, id));
+    }
+
+    /// The server answered command `id`: if it was one of these, an open `@` list takes it in,
+    /// and what was typed meanwhile is asked.
+    pub(crate) fn members_answered(
+        &mut self,
+        id: CommandId,
+        result: &Result<Reply, BackendError>,
+        cx: &mut Context<Self>,
+    ) {
+        let now = self.session.read(cx).now(cx);
+        let next = {
+            let mut looking = self.looking.borrow_mut();
+            let roles = matches!(looking.roles, Some((_, Some(asked))) if asked == id);
+            if roles {
+                looking.roles = looking.roles.map(|(ws, _)| (ws, None));
+            }
+            if !looking.members.answered(id, result, now) && !roles {
+                return;
+            }
+            looking.members.take_next()
+        };
+        let workspace = self.args().and_then(|a| a.workspace);
+        // Not for a mention left since (a space ends it, Esc closes the list).
+        let typing = self.editor.read(cx).mention_query();
+        if let (Some(next), Some(workspace), Some(_)) = (next, workspace, typing) {
+            self.ask_members(workspace, &next, cx);
+        }
+        self.editor
+            .update(cx, |editor, cx| editor.refresh_mentions(cx));
+    }
+
+    /// A connection opened: nothing asked on the one before will be answered, and a mention
+    /// being typed is asked for again.
+    pub(crate) fn look_again(&mut self, cx: &mut Context<Self>) {
+        {
+            let mut looking = self.looking.borrow_mut();
+            looking.members.reconnected();
+            looking.roles = None;
+        }
+        self.look_for_members(cx);
+        self.editor
+            .update(cx, |editor, cx| editor.refresh_mentions(cx));
     }
 }

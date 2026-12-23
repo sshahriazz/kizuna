@@ -100,6 +100,7 @@ mod forum_tags;
 mod identity;
 mod intent;
 mod intents;
+mod kept_drafts;
 mod kept_outbox;
 mod kinds;
 mod lifecycle;
@@ -142,6 +143,7 @@ pub use directory::DirectoryIntent;
 pub use forum_tags::{TAGS_OFFLINE, TAGS_UNSURE};
 pub use identity::IdentityIntent;
 pub use intent::{Intent, Outcome};
+pub use kept_drafts::KeptDraft;
 pub use kept_outbox::{OUTBOX_BYTES_MAX, OUTBOX_FULL, OUTBOX_MAX};
 pub use media::{MadePreview, MediaIntent};
 pub use messaging::MessagingIntent;
@@ -202,6 +204,8 @@ pub struct Engine {
     retrying: Retrying,
     /// Your sends kept across quitting (O4).
     kept: kept_outbox::KeptOutbox,
+    /// Drafts the server doesn't have yet (G97).
+    kept_drafts: kept_drafts::KeptDrafts,
     /// The stores' snapshots kept beside them (O5).
     snapshots: snapshots::Snapshots,
     /// Who is signed in (live).
@@ -269,6 +273,7 @@ impl Engine {
             suspended: false,
             retrying: Retrying::default(),
             kept: kept_outbox::KeptOutbox::default(),
+            kept_drafts: kept_drafts::KeptDrafts::new(),
             snapshots: snapshots::Snapshots::default(),
             account,
             signed_out: None,

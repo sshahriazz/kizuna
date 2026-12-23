@@ -13,12 +13,14 @@ use kizuna_contract_messaging::{drafts as draft_rules, scheduled as scheduled_ru
 use super::MockBackend;
 use super::directory::{forbidden, invalid};
 use super::messaging::new_id;
+use super::sending::kept_body;
 use crate::backend::messaging::limits;
 use crate::backend::{
     ApiError, ChannelId, ChatMessage, Draft, DraftChange, DraftHead, DraftUpdate, ErrorCode,
-    HeldMessage, IdempotencyKey, MessageId, MessageKind, MessageRevision, MessagingReply, PersonId,
-    SavedChange, SavedEntry, SavedItem, SavedPage, SavedQuery, SavedUpdate, ScheduledId,
-    ScheduledMessage, ScheduledStatus, ThreadSummary, check_send_at, messages,
+    Formatted, HeldMessage, IdempotencyKey, MessageId, MessageKind, MessageRevision,
+    MessagingReply, PersonId, SavedChange, SavedEntry, SavedItem, SavedPage, SavedQuery,
+    SavedUpdate, ScheduledId, ScheduledMessage, ScheduledStatus, ThreadSummary, check_send_at,
+    messages,
 };
 
 /// What the mock keeps besides each channel's log (C22).
@@ -178,9 +180,11 @@ impl MockBackend {
         &mut self,
         channel: ChannelId,
         text: &str,
+        formatted: Option<&Formatted>,
         send_at_ms: i64,
     ) -> Result<MessagingReply, ApiError> {
-        let text = check_send_at(text, send_at_ms, self.now_ms).map_err(invalid)?;
+        let body = kept_body(text, formatted, false)?;
+        let text = check_send_at(body.text(), send_at_ms, self.now_ms).map_err(invalid)?;
         let place = match self.place(channel) {
             Some(p) if p.may_post => p,
             _ => return Err(forbidden(limits::CANNOT_SCHEDULE)),

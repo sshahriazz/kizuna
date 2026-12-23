@@ -1,8 +1,13 @@
-//! The `/` command list and the `@` mention picker (docs/04 §9.3 *Pickers*; ported from v1).
+//! The `/` command list, the `@` mention picker (docs/04 §9.3 *Pickers*; ported from v1) and the
+//! `:` emoji list (§8.8.4). Their options are [`super::mentions`]' and [`super::emoji`]'s.
 //! Menus (§9.9) anchored at the trigger's sigil, opening above it (below when there is no room
 //! above), that follow what is typed while focus stays in the editor: ↑ ↓ move the highlight and
 //! wrap, Enter or Tab pick it, Esc closes the list until the caret leaves that trigger, and the
-//! model ends a trigger at a space. With nothing matching, Enter and Tab do what they always do.
+//! model ends a trigger at a space. With nothing matching, Enter and Tab do what they always do
+//! (the emoji list closes then: `:` is a character people type).
+//!
+//! While an input method composes a word (Japanese, Chinese) there is no trigger, so the list
+//! closes and every key is the input method's; a list Esc closed stays closed after it.
 //!
 //! The list's view is [`super::list`].
 //!
@@ -11,40 +16,29 @@
 //! expanded. GPUI announces an active descendant only under the focused node, and the list is
 //! drawn deferred, outside it, so the drawn rows stay out of the tree.
 
-use std::rc::Rc;
-
 use gpui::{
     A11ySubtreeBuilder, AnyElement, App, AppContext as _, Context, Role, SharedString, Window,
     accesskit,
 };
-use kizuna_rich_text::{Mention, MentionKind, Trigger, TriggerKind};
+use kizuna_rich_text::{Mention, Trigger, TriggerKind};
 
 use super::list::{ListRows, Suggestions};
-use super::stacked;
+use super::mentions::{mention_choice, mention_key};
 use super::suggest::{Choice, Suggest};
+use super::{emoji, stacked};
 use crate::focus::Step;
 use crate::overlay::{Kind, next_z};
 use crate::text_editor::TextEditor;
 use crate::text_editor::commands::{self, Place as Where};
 
-/// Who can be mentioned: the app answers a query with people (or channels).
-pub trait MentionSource {
-    fn search(&self, query: &str, cx: &App) -> Vec<MentionOption>;
-}
-
-/// One answer: the chip it inserts and the line under the name (a username, a title).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct MentionOption {
-    pub mention: Mention,
-    pub detail: Option<SharedString>,
-}
-
-/// The open `/` or `@` list.
+/// The open `/`, `@` or `:` list.
 pub(in crate::text_editor) struct Popup {
     pub trigger: Trigger,
     pub list: Suggest,
     /// The mentions behind the `@` list's options (an option's id is [`mention_key`]).
     pub people: Vec<Mention>,
+    /// What it says when nothing matches.
+    pub empty: SharedString,
 }
 
 /// What screen readers get of an open list.
@@ -52,18 +46,39 @@ pub(in crate::text_editor) struct Listed {
     /// Each option's id, name and second line.
     options: Vec<(SharedString, SharedString, Option<SharedString>)>,
     active: usize,
-    empty: &'static str,
+    empty: SharedString,
 }
 
 impl TextEditor {
-    /// People (and channels) for the `@` picker. Without a source `@` is just a character.
+    /// `:` and two characters open the emoji list, and `:thumbs-up:` becomes its emoji as its
+    /// closing `:` is typed (the composer).
     #[must_use]
-    pub fn mentions(mut self, source: impl MentionSource + 'static) -> Self {
-        self.menus.people = Some(Rc::new(source));
+    pub const fn emoji_shortcodes(mut self) -> Self {
+        self.menus.emoji = true;
         self
     }
 
-    /// Whether the `/` or `@` list is open.
+    /// The `:` just typed closed a shortcode the kit knows: it becomes its emoji.
+    pub(in crate::text_editor) fn close_shortcode(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.menus.emoji {
+            return;
+        }
+        let Some(closed) = self.editor.closed_shortcode() else {
+            return;
+        };
+        if let Some(found) = emoji::exact(&closed.query, cx) {
+            self.apply(window, cx, false, |t| {
+                t.editor.complete_text(&closed, &found);
+            });
+            emoji::count(&found, cx);
+        }
+    }
+
+    /// Whether the `/`, `@` or `:` list is open.
     #[must_use]
     pub fn popup_open(&self) -> bool {
         self.menus.popup.is_some()
@@ -91,7 +106,9 @@ impl TextEditor {
         } else {
             None
         };
-        if trigger.as_ref().map(|t| t.range.start) != self.menus.dismissed {
+        // Composing, there is no trigger, but the caret hasn't left it either.
+        let composing = self.editor.preedit().is_some();
+        if !composing && trigger.as_ref().map(|t| t.range.start) != self.menus.dismissed {
             self.menus.dismissed = None;
         }
         let Some(trigger) = trigger.filter(|_| self.menus.dismissed.is_none()) else {
@@ -113,6 +130,7 @@ impl TextEditor {
                         trigger,
                         list,
                         people: Vec::new(),
+                        empty: empty_text(TriggerKind::Slash).into(),
                     });
                 }
             },
@@ -124,32 +142,59 @@ impl TextEditor {
                 let found = source.search(&trigger.query, cx);
                 let choices: Vec<Choice> = found.iter().map(mention_choice).collect();
                 let people = found.into_iter().map(|o| o.mention).collect();
-                // The source has filtered already. A new query highlights its best match, as
-                // the `/` list does (v1's `set_query`), even after ↑ ↓ or hover moved the
-                // highlight; a fresh answer to the same query keeps it on the same person
-                // as the answers change order.
-                match self.menus.popup.as_mut().filter(|_| same) {
-                    Some(p) if p.trigger.query != trigger.query => {
-                        p.list = Suggest::new(choices, "");
-                        p.people = people;
-                        p.trigger = trigger;
-                    }
-                    Some(p) => {
-                        p.list.set_items(choices, "");
-                        p.people = people;
-                        p.trigger = trigger;
-                    }
-                    None => {
-                        self.menus.popup = Some(Popup {
-                            trigger,
-                            list: Suggest::new(choices, ""),
-                            people,
-                        });
-                    }
+                let empty = source
+                    .nothing(&trigger.query, cx)
+                    .unwrap_or_else(|| empty_text(TriggerKind::Mention).into());
+                self.relist(same, trigger, choices, people, empty);
+            }
+            TriggerKind::Emoji => {
+                let choices = if self.menus.emoji {
+                    emoji::choices(&trigger.query, cx)
+                } else {
+                    Vec::new()
+                };
+                if choices.is_empty() {
+                    self.close_popup(cx);
+                    return;
                 }
+                self.relist(same, trigger, choices, Vec::new(), SharedString::default());
             }
         }
         self.show_list(cx);
+    }
+
+    /// `trigger`'s list, filtered already, now holds `choices`. A new query highlights its
+    /// best match, as the `/` list does (v1's `set_query`), even after ↑ ↓ or hover moved the
+    /// highlight; a fresh answer to the same query keeps it on the same option as the answers
+    /// change order. `same`: the list open is this trigger's.
+    fn relist(
+        &mut self,
+        same: bool,
+        trigger: Trigger,
+        choices: Vec<Choice>,
+        people: Vec<Mention>,
+        empty: SharedString,
+    ) {
+        match self.menus.popup.as_mut().filter(|_| same) {
+            Some(p) => {
+                if p.trigger.query == trigger.query {
+                    p.list.set_items(choices, "");
+                } else {
+                    p.list = Suggest::new(choices, "");
+                }
+                p.people = people;
+                p.trigger = trigger;
+                p.empty = empty;
+            }
+            None => {
+                self.menus.popup = Some(Popup {
+                    trigger,
+                    list: Suggest::new(choices, ""),
+                    people,
+                    empty,
+                });
+            }
+        }
     }
 
     /// Hands the open list's options to its view (making one if none is open). Its place is
@@ -261,6 +306,12 @@ impl TextEditor {
                     });
                 }
             }
+            TriggerKind::Emoji => {
+                self.apply(window, cx, false, |t| {
+                    t.editor.complete_text(&trigger, &choice.id);
+                });
+                emoji::count(&choice.id, cx);
+            }
         }
         true
     }
@@ -285,7 +336,7 @@ impl TextEditor {
                 .map(|c| (c.id.clone(), c.label.clone(), c.detail.clone()))
                 .collect(),
             active: p.list.active_pos(),
-            empty: empty_text(p.trigger.kind),
+            empty: p.empty.clone(),
         })
     }
 
@@ -347,28 +398,12 @@ pub(super) fn command_choices(commands: Vec<commands::Command>) -> Vec<Choice> {
         .collect()
 }
 
-/// An `@` option: its id names the person (or channel), so the highlight follows them.
-pub(super) fn mention_choice(o: &MentionOption) -> Choice {
-    Choice {
-        detail: o.detail.clone(),
-        ..Choice::new(mention_key(&o.mention), o.mention.label.clone())
-    }
-}
-
-/// A mention's id in the `@` list: its kind and id.
-pub(super) fn mention_key(m: &Mention) -> SharedString {
-    let kind = match m.kind {
-        MentionKind::User => "user",
-        MentionKind::Channel => "channel",
-    };
-    format!("{kind}:{}", m.id).into()
-}
-
 /// What the list says when nothing matches.
 pub(super) const fn empty_text(kind: TriggerKind) -> &'static str {
     match kind {
         TriggerKind::Slash => "No matching commands",
         TriggerKind::Mention => "No one matches",
+        TriggerKind::Emoji => "No emoji match",
     }
 }
 
@@ -398,8 +433,14 @@ pub(in crate::text_editor) fn listed_children(builder: &mut A11ySubtreeBuilder, 
     field.set_expanded(true);
     match active {
         Some(active) => field.set_active_descendant(active),
-        None if count == 0 && field.description().is_none() => {
-            field.set_description(listed.empty);
+        // Heard before the field's own description (slow mode, offline): it is what the keys
+        // just did.
+        None if count == 0 => {
+            let said = match field.description() {
+                Some(described) => format!("{} {described}", listed.empty),
+                None => listed.empty.to_string(),
+            };
+            field.set_description(said);
         }
         None => {}
     }

@@ -96,7 +96,7 @@ pub fn make_preview(source: &Path, folder: &Path) -> Result<Made, String> {
     let blurhash = hash_of(rgba).unwrap_or_default();
     private_folder(folder)?;
     sweep(folder);
-    let path = folder.join(name(if png { "png" } else { "jpg" }));
+    let path = folder.join(unique("preview", if png { "png" } else { "jpg" }));
     write_new(&path, &encoded).map_err(|e| e.to_string())?;
     Ok(Made {
         path,
@@ -105,6 +105,20 @@ pub fn make_preview(source: &Path, folder: &Path) -> Result<Made, String> {
         height,
         blurhash,
     })
+}
+
+/// Keeps a picture pasted from the clipboard as a file, so it can be sent as any file is:
+/// `bytes` in a new file ending in `extension` in `folder` (the app's own, as
+/// [`make_preview`]'s), swept as the previews are. Blocking.
+///
+/// # Errors
+/// The folder isn't the app's own, or the file can't be written; the text is for the log.
+pub fn keep_pasted(bytes: &[u8], extension: &str, folder: &Path) -> Result<PathBuf, String> {
+    private_folder(folder)?;
+    sweep(folder);
+    let path = folder.join(unique("pasted", extension));
+    write_new(&path, bytes).map_err(|e| e.to_string())?;
+    Ok(path)
 }
 
 /// `rgba` scaled to at most `side` on its longer side, its shape kept.
@@ -215,17 +229,17 @@ fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     options.open(path)?.write_all(bytes)
 }
 
-/// A new preview's file name: unique for the run and the moment.
-fn name(extension: &str) -> String {
+/// A new file's name (`kind`: "preview", "pasted"): unique for the run and the moment.
+fn unique(kind: &str, extension: &str) -> String {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
     let at = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
-    format!("preview-{at}-{n}.{extension}")
+    format!("{kind}-{at}-{n}.{extension}")
 }
 
-/// Removes the previews in `folder` older than [`KEEP_FOR`] (their uploads are long done).
+/// Removes the previews and pasted pictures in `folder` older than [`KEEP_FOR`] (their uploads are long done).
 fn sweep(folder: &Path) {
     let Ok(entries) = std::fs::read_dir(folder) else {
         return;
@@ -238,7 +252,9 @@ fn sweep(folder: &Path) {
             .ok()
             .and_then(|at| now.duration_since(at).ok())
             .is_some_and(|age| age > KEEP_FOR);
-        let ours = entry.file_name().to_string_lossy().starts_with("preview-");
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        let ours = name.starts_with("preview-") || name.starts_with("pasted-");
         if old && ours {
             let _ = std::fs::remove_file(entry.path());
         }
@@ -306,6 +322,23 @@ mod tests {
         assert!(!can_preview(&source));
         assert!(make_preview(&source, &dir).is_err());
         assert!(!can_preview(&dir.join("missing.png")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_pasted_picture_is_kept_as_a_file_of_its_own_each_time() {
+        let dir = folder("pasted");
+        let kept = dir.join("previews");
+        let one = keep_pasted(b"one", "png", &kept).unwrap_or_default();
+        let two = keep_pasted(b"two", "png", &kept).unwrap_or_default();
+        assert_ne!(one, two);
+        assert_eq!(std::fs::read(&one).ok().as_deref(), Some(&b"one"[..]));
+        // A day later it goes, as the previews do.
+        let old = SystemTime::now() - KEEP_FOR - Duration::from_secs(60);
+        let file = std::fs::File::options().write(true).open(&one);
+        assert!(file.and_then(|f| f.set_modified(old)).is_ok());
+        assert!(keep_pasted(b"three", "png", &kept).is_ok());
+        assert!(!one.exists() && two.exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

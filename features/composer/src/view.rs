@@ -1,29 +1,35 @@
 //! The composer view: its parts, the channel it writes to, and opening another.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui::{
-    App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Pixels, SharedString,
-    Subscription, Task, px,
+    App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, IntoElement, Pixels,
+    SharedString, Styled as _, Subscription, Task, canvas, px,
 };
+use kizuna_client_view::composer::draft::ReplyTo;
 use kizuna_client_view::composer::{COUNTDOWN_TICK, ComposerArgs, ComposerModel, Mode, words};
 use kizuna_client_view::forum::{LocalId, NewPost};
 use kizuna_session::{
-    ChannelId, Feed, Moment, Observed, Session, SessionEvent, Topic, WorkspaceId, observe_topic,
+    ChannelId, Feed, MessageId, Moment, Observed, PersonId, Session, SessionEvent, Topic,
+    WorkspaceId, observe_topic,
 };
 use kizuna_ui_kit::emoji::EmojiPicker;
 use kizuna_ui_kit::icon::{Icon, IconMoment, IconSize};
+use kizuna_ui_kit::menu::Menu;
 use kizuna_ui_kit::motion::MomentPlayer;
-use kizuna_ui_kit::overlay::{Slot, TriggerBounds};
+use kizuna_ui_kit::overlay::{Dialog, Slot, TriggerBounds};
 use kizuna_ui_kit::text_editor::{TextEditor, TextEditorEvent};
 
 use crate::drafts::Book;
+use crate::later::Going;
 use crate::names::COMPOSER;
-use crate::people::People;
+use crate::people::{Looking, People};
 
 /// The Tab stops of the tools the composer draws itself.
 pub(crate) struct Stops {
+    pub add: FocusHandle,
     pub mention: FocusHandle,
     pub emoji: FocusHandle,
     pub attach: FocusHandle,
@@ -67,11 +73,26 @@ pub struct ComposerView {
     pub(crate) stops: Stops,
     /// The emoji picker, opened from `smile`.
     pub(crate) slot: Slot<EmojiPicker>,
-    /// Where the frame was drawn: the picker opens over it.
-    pub(crate) frame: TriggerBounds,
+    /// Where `smile` was drawn: the picker opens over it.
+    pub(crate) smile: TriggerBounds,
+    /// The "Add" menu, opened from `plus`, and where that was drawn.
+    pub(crate) menu: Slot<Menu>,
+    pub(crate) plus: TriggerBounds,
+    /// The dialog a message's time is chosen in.
+    pub(crate) dialog: Slot<Dialog>,
+    /// The message being scheduled, until the server answers.
+    pub(crate) scheduling: Option<Going>,
+    /// When the message just scheduled goes, said over the frame until the next change.
+    pub(crate) scheduled: Option<SharedString>,
     /// The height of what it drew last, measured as it draws.
     pub(crate) height: Rc<Cell<Pixels>>,
-    /// Each channel's text, and syncing it as a draft.
+    /// The height of the pane it is in, as the host measured it ([`Self::measure_pane`]).
+    pub(crate) pane: Rc<Cell<Pixels>>,
+    /// The people the `@` picker offers, and the asking for them.
+    pub(crate) looking: Rc<RefCell<Looking>>,
+    /// Where previews are made and pasted pictures kept (the app's own cache folder).
+    pub(crate) previews: Option<PathBuf>,
+    /// Each channel's draft, and syncing it.
     pub(crate) book: Book,
     /// What the engine refused, said over the frame until the next change.
     pub(crate) refused: Option<SharedString>,
@@ -115,7 +136,10 @@ impl ComposerView {
         wall: WallClock,
         cx: &mut Context<Self>,
     ) -> Self {
-        let people = People::new(&session);
+        let looking = Rc::default();
+        let pane = Rc::new(Cell::new(px(0.)));
+        let people = People::new(&session, &looking);
+        let me = cx.weak_entity();
         let editor = cx.new(|cx| {
             TextEditor::rich(words::MESSAGE, cx)
                 // One line at rest, growing as it fills (docs/04 §5: "one text line + its tool
@@ -125,18 +149,32 @@ impl ComposerView {
                 .frameless()
                 .submit_on_enter(true)
                 .mentions(people)
+                .emoji_shortcodes()
+                .on_paste_files(move |pasted, cx| {
+                    let _ = me.update(cx, |view, cx| view.paste(pasted, cx));
+                })
         });
+        editor.update(cx, |editor, _| editor.set_pane(Rc::clone(&pane)));
         let editor_focus = editor.read(cx).focus_handle().clone();
         let subscriptions = vec![
             cx.subscribe(&editor, |view, _, event, cx| match event {
                 TextEditorEvent::Changed => view.changed(cx),
                 TextEditorEvent::Submit => view.submit(cx),
             }),
+            // What it knows of the channel changed: the field says so.
+            cx.observe_self(Self::name_field),
             // Drafts not synced yet go as the app quits, and it waits for their answers.
             cx.on_app_quit(Self::at_quit),
-            cx.subscribe(&session, |view, _, event: &SessionEvent, _| match event {
-                SessionEvent::Reply(id, Err(_)) => view.save_failed(*id),
-                SessionEvent::Welcome(_) => view.reconnected(),
+            cx.subscribe(&session, |view, _, event: &SessionEvent, cx| match event {
+                SessionEvent::Reply(id, result) => {
+                    view.draft_answered(*id, result, cx);
+                    view.members_answered(*id, result, cx);
+                    view.schedule_answered(*id, result, cx);
+                }
+                SessionEvent::Welcome(_) => {
+                    view.reconnected(cx);
+                    view.look_again(cx);
+                }
                 _ => {}
             }),
         ];
@@ -145,6 +183,7 @@ impl ComposerView {
         });
         let stop = |cx: &mut Context<Self>| cx.focus_handle().tab_stop(true);
         let stops = Stops {
+            add: stop(cx),
             mention: stop(cx),
             emoji: stop(cx),
             attach: stop(cx),
@@ -161,7 +200,15 @@ impl ComposerView {
             container,
             stops,
             slot: Slot::new(&editor_focus),
-            frame: TriggerBounds::new(),
+            smile: TriggerBounds::new(),
+            menu: Slot::new(&editor_focus),
+            plus: TriggerBounds::new(),
+            dialog: Slot::new(&editor_focus),
+            scheduling: None,
+            scheduled: None,
+            pane,
+            looking,
+            previews: kizuna_session::previews_folder(),
             height: Rc::new(Cell::new(px(0.))),
             book: Book::default(),
             refused: None,
@@ -253,8 +300,10 @@ impl ComposerView {
             self.leave(was.channel, cx);
         }
         self.refused = None;
+        self.scheduled = None;
         self.slow_said = None;
         self.ticking = None;
+        self.look_in(open);
         let Some((workspace, channel)) = open else {
             self.model = None;
             self.height.set(px(0.));
@@ -267,6 +316,7 @@ impl ComposerView {
             channel,
             mode: Mode::Write,
             edit_in: None,
+            reply_author: None,
             now,
         };
         match self.model.as_mut() {
@@ -278,42 +328,101 @@ impl ComposerView {
         cx.notify();
     }
 
-    /// The field's name and placeholder: "Message #design".
+    /// The field's name and placeholder ("Message #design"), and its description: that slow
+    /// mode is on and how long is left, or that what is sent waits for the connection (G98).
     pub(crate) fn name_field(&mut self, cx: &mut Context<Self>) {
-        let Some(name) = self
-            .model()
-            .map(|m| SharedString::from(m.placeholder.clone()))
-        else {
+        let Some(model) = self.model() else {
             return;
         };
+        let name = SharedString::from(model.placeholder.clone());
+        let status = model.status.as_ref();
+        let status = status.map(|s| SharedString::from(s.spoken.clone()));
+        let editor = self.editor.read(cx);
+        let (named, described) = (
+            *editor.label() == name,
+            editor.hint_text() == status.as_ref(),
+        );
+        if named && described {
+            return;
+        }
         self.editor.update(cx, |editor, cx| {
-            editor.set_placeholder(name.clone(), cx);
-            editor.set_label(name, cx);
+            if !named {
+                editor.set_placeholder(name.clone(), cx);
+                editor.set_label(name, cx);
+            }
+            editor.set_hint(status, cx);
         });
     }
 
-    /// Changes what it is doing (the model's mode), rebuilt at once.
-    pub(crate) fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
-        self.set_mode_in(mode, None, cx);
+    /// Measures the pane it is in (the host puts this in the pane, which is `relative`): the
+    /// field grows to a share of the pane's height (docs/04 §9.3), and is laid out again as
+    /// that changes.
+    #[must_use]
+    pub fn measure_pane(&self) -> impl IntoElement + use<> {
+        let pane = Rc::clone(&self.pane);
+        let editor = self.editor.downgrade();
+        canvas(
+            move |bounds, window, _| {
+                if pane.replace(bounds.size.height) != bounds.size.height {
+                    window.on_next_frame(move |_, cx| {
+                        let _ = editor.update(cx, |_, cx| cx.notify());
+                    });
+                }
+            },
+            |_, (), _, _| {},
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
     }
 
-    /// Changes what it is doing; an edit of a message in channel `edit_in`, not this one (a
-    /// thread's root).
-    pub(crate) fn set_mode_in(
+    /// Its region's id: "composer", or a panel's beside it.
+    #[must_use]
+    pub const fn region_id(&self) -> &'static str {
+        self.landmark.1
+    }
+
+    /// Makes previews and keeps pasted pictures in `folder`, not the app's own (tests).
+    pub fn set_previews_folder(&mut self, folder: PathBuf) {
+        self.previews = Some(folder);
+    }
+
+    /// It writes a reply to `to`, or a new message (the model's mode), rebuilt at once.
+    pub(crate) fn set_reply(&mut self, to: Option<ReplyTo>, cx: &mut Context<Self>) {
+        let mode = to.map_or(Mode::Write, |to| Mode::Reply(to.message));
+        self.set_mode(mode, None, to.map(|to| to.author), cx);
+    }
+
+    /// It edits `message`, in channel `edit_in` if that isn't this one (a thread's root).
+    pub(crate) fn set_edit(
         &mut self,
-        mode: Mode,
+        message: MessageId,
         edit_in: Option<ChannelId>,
         cx: &mut Context<Self>,
     ) {
-        let Some(mut args) = self.args() else {
+        self.set_mode(Mode::Edit(message), edit_in, None, cx);
+    }
+
+    fn set_mode(
+        &mut self,
+        mode: Mode,
+        edit_in: Option<ChannelId>,
+        reply_author: Option<PersonId>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(was) = self.args() else {
             return;
         };
-        let edit_in = edit_in.filter(|_| matches!(mode, Mode::Edit(_)));
-        if args.mode == mode && args.edit_in == edit_in {
+        let args = ComposerArgs {
+            mode,
+            edit_in,
+            reply_author,
+            ..was
+        };
+        if args == was {
             return;
         }
-        args.mode = mode;
-        args.edit_in = edit_in;
         if let Some(model) = self.model.as_mut() {
             model.set_args(args, feed, cx);
         }

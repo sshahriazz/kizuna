@@ -8,6 +8,8 @@ publish.workspace = true
 
 [dependencies]
 gpui.workspace = true
+# The server's answers and limits (members found, the files of a message).
+kizuna-client-core.workspace = true
 # The intents it sends (send, edit, typing, drafts, files).
 kizuna-client-engine.workspace = true
 # The upload ids a tile hands back.

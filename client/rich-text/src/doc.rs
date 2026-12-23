@@ -56,6 +56,9 @@ impl Default for Document {
 /// merge into one document instead of two empty lines.
 const GENESIS_PEER: u64 = 0;
 
+/// The document's root map of notes ([`Document::set_note`]).
+const NOTES: &str = "notes";
+
 impl Document {
     /// An empty document (one empty paragraph).
     #[must_use]
@@ -119,6 +122,28 @@ impl Document {
     pub fn export(&self) -> Result<Vec<u8>, loro::LoroEncodeError> {
         self.doc.commit();
         self.doc.export(ExportMode::Snapshot)
+    }
+
+    /// Keeps `value` beside the text under `name` (what a draft replies to), or takes it away.
+    /// It is no part of the text: an app that doesn't know the name reads the same words.
+    ///
+    /// # Errors
+    /// If Loro cannot write it.
+    pub fn set_note(&self, name: &str, value: Option<&str>) -> Result<(), loro::LoroError> {
+        let notes = self.doc.get_map(NOTES);
+        match value {
+            Some(value) => notes.insert(name, value)?,
+            None => notes.delete(name)?,
+        }
+        self.doc.commit();
+        Ok(())
+    }
+
+    /// What is kept beside the text under `name` ([`Self::set_note`]).
+    #[must_use]
+    pub fn note(&self, name: &str) -> Option<String> {
+        let value = self.doc.get_map(NOTES).get(name)?.into_value().ok()?;
+        value.into_string().ok().map(|s| s.to_string())
     }
 
     /// Merges edits made elsewhere (another device's copy of this draft).
@@ -664,6 +689,21 @@ mod tests {
         assert!(d.is_empty());
         assert_eq!(d.lines().len(), 1);
         assert_eq!(d.lines()[0].range, 0..0);
+    }
+
+    #[test]
+    fn notes_go_with_the_document_and_are_no_part_of_its_text() {
+        let mut d = Document::new();
+        d.insert_text(0, "hello", &Marks::default());
+        assert_eq!(d.note("reply_to"), None);
+        d.set_note("reply_to", Some("m1")).unwrap();
+        d.set_note("gone", Some("x")).unwrap();
+        d.set_note("gone", None).unwrap();
+        let read = Document::import(&d.export().unwrap()).unwrap();
+        assert_eq!(read.note("reply_to").as_deref(), Some("m1"));
+        assert_eq!(read.note("gone"), None);
+        assert_eq!(read.text(), "hello\n");
+        assert_eq!(read.to_fragment(), d.to_fragment());
     }
 
     #[test]

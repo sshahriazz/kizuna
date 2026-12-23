@@ -303,6 +303,7 @@ fn schedule(channel: ChannelId, text: &str, send_at_ms: i64) -> MessagingCommand
     MessagingCommand::ScheduleMessage {
         channel,
         text: text.into(),
+        formatted: None,
         send_at_ms,
     }
 }

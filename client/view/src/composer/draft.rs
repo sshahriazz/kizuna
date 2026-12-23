@@ -9,9 +9,15 @@
 //! histories, and their text would come out twice). The last change to
 //! reach the server wins, as the plan's drafts do.
 //!
-//! - A draft over the contract's `DRAFT_UPDATE_MAX` isn't kept
-//!   ([`TOO_BIG_TO_SAVE`](super::words::TOO_BIG_TO_SAVE)); the host keeps
-//!   it in memory and says so once.
+//! - The message it replies to is part of it ([`ReplyTo`]), kept beside
+//!   the words in the same document: the contract carries a draft's bytes
+//!   without reading them, so nothing changes there.
+//! - Until the server has it, a draft is kept on this device too
+//!   ([`keep`], [`KeptDraft`]), so quitting offline loses none. One over the
+//!   contract's `DRAFT_UPDATE_MAX` stays only there
+//!   ([`TOO_BIG_TO_SYNC`](super::words::TOO_BIG_TO_SYNC), said once).
+//! - Opened again with one the server didn't have, the later change wins
+//!   ([`later`]).
 //! - An empty composer clears the draft everywhere (and so does a send).
 //!
 //! [`Topic::Drafts`]: kizuna_client_engine::Topic::Drafts
@@ -19,8 +25,10 @@
 use std::time::Duration;
 
 use kizuna_client_core::backend::messaging::limits::DRAFT_UPDATE_MAX;
-use kizuna_client_core::backend::{ChannelId, DraftChange, DraftUpdate};
-use kizuna_client_engine::{Intent, MessagingIntent};
+use kizuna_client_core::backend::{
+    ChannelId, DraftChange, DraftHead, DraftUpdate, MessageId, PersonId,
+};
+use kizuna_client_engine::{Intent, KeptDraft, MessagingIntent};
 use kizuna_rich_text::{Document, Fragment};
 
 /// Why a draft wasn't kept.
@@ -35,31 +43,124 @@ pub enum NotKept {
 /// How long after the last change a draft syncs: a pause in typing, not each key.
 pub const SYNC_AFTER: Duration = Duration::from_secs(1);
 
-/// The change that makes `channel`'s draft `fragment` (an empty one
-/// clears it), replacing every update up to `last_seq`.
+/// The message a draft replies to, and who wrote it (its bar names them
+/// before the message is loaded here).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ReplyTo {
+    pub message: MessageId,
+    pub author: PersonId,
+}
+
+/// One conversation's draft: its words, and the message they reply to.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Draft {
+    pub words: Fragment,
+    pub reply_to: Option<ReplyTo>,
+}
+
+impl Draft {
+    /// No words: nothing to keep across devices (choosing Reply alone isn't
+    /// a draft; this app still remembers it).
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.words.is_empty()
+    }
+
+    /// The same words, whatever spaces end them, replying to the same
+    /// message.
+    #[must_use]
+    pub fn same(&self, other: &Self) -> bool {
+        self.reply_to.map(|r| r.message) == other.reply_to.map(|r| r.message)
+            && self.words.clone().trimmed() == other.words.clone().trimmed()
+    }
+}
+
+/// The names a draft's document keeps its reply under
+/// ([`Document::set_note`]): an app that doesn't know them reads the words.
+const REPLY_TO: &str = "reply_to";
+const REPLY_AUTHOR: &str = "reply_author";
+
+/// `draft` as bytes: what syncs, and what this device keeps.
 ///
 /// # Errors
-/// [`NotKept`]: the draft is too big to keep, or couldn't be written.
+/// [`NotKept::Unwritable`].
+pub fn pack(draft: &Draft) -> Result<Vec<u8>, NotKept> {
+    let doc = Document::from_fragment(&draft.words);
+    if let Some(to) = draft.reply_to {
+        doc.set_note(REPLY_TO, Some(&to.message.to_string()))
+            .and_then(|()| doc.set_note(REPLY_AUTHOR, Some(&to.author.to_string())))
+            .map_err(|_| NotKept::Unwritable)?;
+    }
+    doc.export().map_err(|_| NotKept::Unwritable)
+}
+
+/// The draft [`pack`] wrote; `None` if it can't be read (from a newer app,
+/// say).
+#[must_use]
+pub fn unpack(bytes: &[u8]) -> Option<Draft> {
+    let doc = Document::import(bytes).ok()?;
+    let message = doc.note(REPLY_TO).and_then(|id| id.parse().ok());
+    let author = doc.note(REPLY_AUTHOR).and_then(|id| id.parse().ok());
+    Some(Draft {
+        words: doc.to_fragment(),
+        reply_to: message
+            .zip(author)
+            .map(|(message, author)| ReplyTo { message, author }),
+    })
+}
+
+/// The change that makes `channel`'s draft `draft`, packed as `bytes` (an
+/// empty one clears it), replacing every update up to `last_seq`.
+///
+/// # Errors
+/// [`NotKept::TooBig`]: over what the server keeps.
 pub fn change(
     channel: ChannelId,
-    fragment: &Fragment,
+    draft: &Draft,
+    bytes: &[u8],
     last_seq: u64,
 ) -> Result<DraftChange, NotKept> {
-    if fragment.is_empty() {
+    if draft.is_empty() {
         return Ok(cleared(channel));
     }
-    let update = Document::from_fragment(fragment)
-        .export()
-        .map_err(|_| NotKept::Unwritable)?;
-    if update.len() > DRAFT_UPDATE_MAX {
+    if bytes.len() > DRAFT_UPDATE_MAX {
         return Err(NotKept::TooBig);
     }
     Ok(DraftChange {
         channel,
-        update,
+        update: bytes.to_vec(),
         replaces_seq: last_seq,
         clear: false,
     })
+}
+
+/// Which of two drafts of one conversation to go on with, as the app opens
+/// again with one the server didn't have ([`KeptDraft`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Later {
+    /// This device's: it goes to the server.
+    Here,
+    /// The server's: changed (or sent) on another device since.
+    Elsewhere,
+}
+
+/// The one changed last: the server's only if it has a change this draft
+/// wasn't written after, made later than this one was typed. `head`: the
+/// server's draft (`None`: never drafted there).
+#[must_use]
+pub fn later(kept: &KeptDraft, head: Option<&DraftHead>) -> Later {
+    match head {
+        Some(head) if head.last_seq > kept.after_seq && head.updated_at_ms > kept.written_at_ms => {
+            Later::Elsewhere
+        }
+        _ => Later::Here,
+    }
+}
+
+/// `draft` kept on this device until the server has it (`None`: it has).
+#[must_use]
+pub fn keep(channel: ChannelId, draft: Option<KeptDraft>) -> Intent {
+    Intent::Messaging(MessagingIntent::KeepDraft { channel, draft })
 }
 
 /// The change that empties `channel`'s draft everywhere (sent, or the
@@ -84,8 +185,7 @@ pub fn intent(change: DraftChange) -> Intent {
 /// the module's docs). `None`: no draft, an empty one, or one that can't
 /// be read (from a newer app, say).
 #[must_use]
-pub fn restored(updates: &[DraftUpdate]) -> Option<Fragment> {
+pub fn restored(updates: &[DraftUpdate]) -> Option<Draft> {
     let newest = updates.iter().max_by_key(|u| u.seq)?;
-    let fragment = Document::import(&newest.update).ok()?.to_fragment();
-    (!fragment.is_empty()).then_some(fragment)
+    unpack(&newest.update).filter(|draft| !draft.is_empty())
 }

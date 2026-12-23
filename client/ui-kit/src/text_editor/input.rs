@@ -168,6 +168,10 @@ impl EntityInputHandler for TextEditor {
             }
             this.editor.insert_text(text);
         });
+        // The closing `:` of a shortcode, typed: a step of its own, so undo gives the words back.
+        if text == ":" {
+            self.close_shortcode(window, cx);
+        }
     }
 
     fn replace_and_mark_text_in_range(

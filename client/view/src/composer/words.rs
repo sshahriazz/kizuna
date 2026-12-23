@@ -5,6 +5,9 @@
 //!
 //! **Not in docs/04 yet** (written here for the copy pass to settle):
 //!
+//! - The Add menu's reasons for not scheduling, beyond the one docs/04
+//!   gives, and [`not_there_yet`]'s reasons beyond "still sending".
+//! - [`NO_FOLDERS`], [`unreadable`] and [`PASTE_FAILED`], files left out.
 //! - [`MESSAGE`] "Message", the placeholder where the conversation has no
 //!   name yet (a DM before its people are known); a DM's names them
 //!   ("Message Aiko", [`placeholder_dm`]); a thread's is [`REPLY`]
@@ -17,8 +20,6 @@
 //!   region that; no screen shows the word).
 //! - [`read_only`] without a channel name: "You can read this
 //!   conversation but not post."
-//! - [`ADD_LATER`] "More ways to add are coming soon.", the "Add" tool's
-//!   reason while it is disabled (docs/04 doesn't say what it opens).
 //! - [`CANCEL_REPLY`] "Cancel reply" and [`CANCEL_EDIT`] "Cancel editing",
 //!   the context bar's `x`.
 //! - [`remove`] "Remove design.fig", an upload tile's `x`.
@@ -26,11 +27,10 @@
 //!   only MB).
 //! - [`slow_spoken`] keeps §12.2's "Slow mode is on. You can send again in
 //!   12 s." for screen readers; the line shows "12 s" (§9.3).
-//! - [`TOO_BIG_TO_SAVE`] is the contract's words for a draft over its
-//!   limit, said once when a draft stops being kept.
+//! - [`TOO_BIG_TO_SYNC`], said once when a draft stops syncing.
 
-use kizuna_client_core::backend::media::limits::NOT_READY;
-use kizuna_client_core::backend::messaging::limits::DRAFT_FULL;
+use kizuna_client_core::backend::media::limits::{NOT_READY, TOO_MANY_ATTACHMENTS};
+use kizuna_client_store::Delivery;
 
 /// The placeholder without a name (a DM before its people are known).
 pub const MESSAGE: &str = "Message";
@@ -58,8 +58,28 @@ pub const ADD: &str = "Add";
 pub const MENTION: &str = "Mention";
 pub const EMOJI: &str = "Emoji";
 pub const ATTACH: &str = "Attach";
-/// Why "Add" is disabled.
-pub const ADD_LATER: &str = "More ways to add are coming soon.";
+/// "Add"'s menu: files, and sending what is written later.
+pub const ATTACH_FILES: &str = "Attach files…";
+pub const SCHEDULE: &str = "Schedule message";
+pub const SCHEDULE_AT: &str = "Choose a time…";
+/// The dialog that picks a scheduled message's day and time.
+pub const SCHEDULE_TITLE: &str = "Schedule message";
+pub const SCHEDULE_IN_AN_HOUR: &str = "In an hour";
+pub const SCHEDULE_DATE: &str = "Date";
+pub const SCHEDULE_TIME: &str = "Time";
+pub const SCHEDULE_NO_DATE: &str = "Choose a date.";
+pub const CANCEL: &str = "Cancel";
+pub const SCHEDULE_CONFIRM: &str = "Schedule";
+/// Why what is written can't be scheduled.
+pub const SCHEDULE_EMPTY: &str = "Write a message first.";
+pub const SCHEDULE_FILES: &str = "A message with files can't be scheduled.";
+pub const SCHEDULE_REPLY: &str = "A reply can't be scheduled.";
+pub const SCHEDULE_POST: &str = "A new post can't be scheduled.";
+pub const SCHEDULE_EDITING: &str = "Finish editing first.";
+/// The server keeps it until then, so it is asked now.
+pub const SCHEDULE_OFFLINE: &str = "You're offline. Schedule it when you're back online.";
+/// It is on its way to the server.
+pub const SCHEDULING: &str = "Scheduling…";
 /// The context bar's `x`.
 pub const CANCEL_REPLY: &str = "Cancel reply";
 pub const CANCEL_EDIT: &str = "Cancel editing";
@@ -72,10 +92,84 @@ pub const UPLOAD_FAILED: &str = "Couldn't upload.";
 pub const PREPARING: &str = "Preparing…";
 /// The failed upload's link.
 pub const TRY_AGAIN: &str = "Try again";
-/// A draft too big to keep across devices (the contract's words).
-pub const TOO_BIG_TO_SAVE: &str = DRAFT_FULL;
+/// A draft too big to keep across devices: it is kept on this one.
+pub const TOO_BIG_TO_SYNC: &str = "This draft is too long to sync. It's saved on this device only.";
+/// ↑ while your newest message is still in the outbox ([`not_there_yet`]).
+pub const STILL_SENDING: &str = "Your last message is still sending. Edit it once it's sent.";
+pub const STILL_QUEUED: &str = "Your last message sends when you're back online. Edit it then.";
+pub const NOT_SENT: &str = "Your last message wasn't sent. Retry or delete it from its actions.";
+pub const IN_REVIEW: &str = "Your last message is waiting for a moderator's review.";
+pub const NOT_APPROVED: &str = "Your last message wasn't approved, so it can't be edited.";
+/// Replying to a message that just went.
+pub const CANNOT_REPLY: &str = "This message can't be replied to any more.";
+/// Editing a message that is gone, or has no words of yours to change.
+pub const CANNOT_EDIT: &str = "This message can't be edited.";
+/// Files dropped while the workspace's rules still wait to be agreed to.
+pub const RULES_FIRST: &str = "Agree to the rules before you add files.";
+/// Files dropped or pasted that don't go in, said over the frame.
+pub const NO_FOLDERS: &str = "Folders can't be attached. Attach the files inside.";
+pub const PASTE_FAILED: &str = "Couldn't paste this picture.";
+/// What a pasted picture is called: "Pasted picture.png".
+#[must_use]
+pub fn pasted(extension: &str) -> String {
+    format!("Pasted picture.{extension}")
+}
+/// A dropped file that would go nowhere: no more fit in one message (the
+/// contract's words).
+pub const NO_MORE_FILES: &str = TOO_MANY_ATTACHMENTS;
 /// Enter while a file is still on its way (the server's words, F-C24).
 pub const FILES_NOT_READY: &str = NOT_READY;
+
+/// @here's and @channel's second line in the `@` picker.
+pub const HERE_DETAIL: &str = "Everyone online in this channel";
+pub const EVERYONE_DETAIL: &str = "Everyone in this channel";
+/// The `@` picker with nothing to list: the members are being searched, can't
+/// be, or weren't.
+pub const MEMBERS_SEARCHING: &str = "Searching members…";
+pub const MEMBERS_OFFLINE: &str = "No one seen here matches. You're offline.";
+pub const MEMBERS_FAILED: &str = "Couldn't search members.";
+
+/// A role's second line in the `@` picker: "12 members".
+#[must_use]
+pub fn members(count: u32) -> String {
+    if count == 1 {
+        "1 member".to_owned()
+    } else {
+        format!("{count} members")
+    }
+}
+
+/// Why ↑ can't edit your newest message, while it is in the outbox.
+#[must_use]
+pub const fn not_there_yet(delivery: &Delivery) -> &'static str {
+    match delivery {
+        Delivery::Sending => STILL_SENDING,
+        Delivery::Queued => STILL_QUEUED,
+        Delivery::Failed(_) => NOT_SENT,
+        Delivery::Held(_) => IN_REVIEW,
+        Delivery::Rejected(_) => NOT_APPROVED,
+    }
+}
+
+/// Files that can't be read any more, or never could: "Couldn't read
+/// design.fig." or "Couldn't read 3 files."
+#[must_use]
+pub fn unreadable(names: &[String]) -> String {
+    match names {
+        [one] => format!("Couldn't read {one}."),
+        many => format!("Couldn't read {} files.", many.len()),
+    }
+}
+
+/// What a drop does here, over the pane while files are dragged on it:
+/// "Drop to attach to #design", "Drop to attach".
+#[must_use]
+pub fn drop_to_attach(placeholder: &str) -> String {
+    match placeholder.strip_prefix(MESSAGE).map(str::trim) {
+        Some(to) if !to.is_empty() => format!("Drop to attach to {to}"),
+        _ => "Drop to attach".to_owned(),
+    }
+}
 
 /// The placeholder and the field's accessible name: "Message #design".
 #[must_use]

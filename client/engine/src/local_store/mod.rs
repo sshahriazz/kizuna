@@ -9,7 +9,8 @@
 //! - **Who uses it:** the outbox kept across quitting (O4, [`Table::Outbox`])
 //!   and the stores' snapshots the app opens with before the server
 //!   answers, with how far each channel is synced (O5,
-//!   [`Table::Snapshots`]). What goes in the values (and its format) is
+//!   [`Table::Snapshots`]), and the drafts the server doesn't have yet
+//!   (G97, [`Table::Drafts`]). What goes in the values (and its format) is
 //!   theirs; the store never looks inside.
 //! - **Writes go together:** a [`Batch`] is applied whole or not at all
 //!   ([`LocalStore::apply`]), so a snapshot and its sync position, or an
@@ -42,11 +43,13 @@ pub enum Table {
     /// Commands not yet answered by the server, kept across quitting (O4),
     /// in the order of their keys.
     Outbox,
+    /// Drafts the server doesn't have yet, one per conversation (G97).
+    Drafts,
 }
 
 impl Table {
     /// Every table.
-    pub const ALL: [Self; 2] = [Self::Snapshots, Self::Outbox];
+    pub const ALL: [Self; 3] = [Self::Snapshots, Self::Outbox, Self::Drafts];
 }
 
 /// What can go wrong reading or writing. The text is for the log: it names

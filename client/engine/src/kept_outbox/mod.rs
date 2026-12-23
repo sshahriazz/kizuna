@@ -135,6 +135,11 @@ impl Engine {
         for (seq, send) in found {
             self.restore(seq, send, author, wall_ms, now);
         }
+        // The drafts the server doesn't have yet are kept beside it (G97).
+        if let Err(e) = self.restore_drafts(store.as_ref(), &owner, &mut batch) {
+            self.store_failed(store, &e);
+            return false;
+        }
         if !batch.is_empty()
             && let Err(e) = store.apply(&batch)
         {
@@ -290,9 +295,22 @@ impl Engine {
         }
     }
 
+    /// Applies `batch` to the store held, if one is; one that fails is let
+    /// go, as the outbox's own writes do.
+    pub(crate) fn apply_local(&mut self, batch: &Batch) {
+        let Some(store) = self.kept.store.as_mut() else {
+            return;
+        };
+        if let Err(e) = store.apply(batch)
+            && let Some(store) = self.kept.store.take()
+        {
+            self.store_failed(store, &e);
+        }
+    }
+
     /// Waits until everything given to the store held is written (the app
     /// quits; the computer sleeps); one that fails is let go.
-    pub(crate) fn flush_local(&mut self) {
+    pub fn flush_local(&mut self) {
         let Some(store) = self.kept.store.as_mut() else {
             return;
         };
@@ -308,6 +326,7 @@ impl Engine {
     /// the host hands over the next person's.
     pub(crate) fn forget_kept_outbox(&mut self) {
         let kept = std::mem::take(&mut self.kept);
+        self.kept_drafts.clear();
         if let Some(store) = kept.store
             && let Err(e) = store.wipe()
         {

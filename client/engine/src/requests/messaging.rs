@@ -125,10 +125,16 @@ pub(crate) fn saved(query: SavedQuery) -> Command {
 }
 
 /// `messaging.schedule_message`: `text` (checked) at `send_at_ms`.
-pub(crate) fn schedule(channel: ChannelId, text: String, send_at_ms: i64) -> Command {
+pub(crate) fn schedule(
+    channel: ChannelId,
+    text: String,
+    formatted: Option<Formatted>,
+    send_at_ms: i64,
+) -> Command {
     messaging(MessagingCommand::ScheduleMessage {
         channel,
         text,
+        formatted,
         send_at_ms,
     })
 }

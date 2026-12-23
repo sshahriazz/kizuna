@@ -1,8 +1,10 @@
 //! Sending and the modes: Enter sends the text and the tray's files (as a reply in reply
 //! mode), or saves an edit; the message shows at once from the engine's outbox. Reply and edit
-//! modes, ↑ to edit your last message, Esc to leave a mode.
+//! modes, ↑ to edit your last message (or hear why it can't be yet), Esc to leave a mode.
 
 use gpui::{Context, SharedString, Window};
+use kizuna_client_core::backend::RoleId;
+use kizuna_client_view::composer::draft::ReplyTo;
 use kizuna_client_view::composer::wire::{self, Names};
 use kizuna_client_view::composer::{ComposerModel, Mode, StatusKind, words};
 use kizuna_session::{
@@ -37,6 +39,11 @@ impl Names for Known<'_> {
             None => channels.workspaces().find_map(named),
         }
     }
+
+    fn role(&self, id: RoleId) -> Option<String> {
+        let roles = self.engine.access().roles(self.workspace?)?;
+        roles.get(id).map(|r| r.name.clone())
+    }
 }
 
 /// What Enter finds in the composer.
@@ -50,13 +57,14 @@ pub(crate) enum Holds {
     Ready,
 }
 
-/// What Enter finds: `empty` text, the engine's uploads (`has_files`, `settled`), and files
+/// What Enter finds: `empty` text, the engine's uploads (`has_files`: some are in; `settled`:
+/// none is on its way), and files
 /// picked whose previews are still being made (`preparing`, the composer's own).
 pub(crate) const fn holds(empty: bool, has_files: bool, settled: bool, preparing: bool) -> Holds {
-    if empty && !has_files && !preparing {
-        Holds::Nothing
-    } else if !settled || preparing {
+    if !settled || preparing {
         Holds::NotReady
+    } else if empty && !has_files {
+        Holds::Nothing
     } else {
         Holds::Ready
     }
@@ -69,7 +77,8 @@ impl ComposerView {
     }
 
     /// Says what the engine refused, over the frame.
-    fn refuse(&mut self, why: impl Into<SharedString>, cx: &mut Context<Self>) {
+    pub(crate) fn refuse(&mut self, why: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.scheduled = None;
         self.refused = Some(why.into());
         cx.notify();
     }
@@ -94,11 +103,20 @@ impl ComposerView {
                 self.stop_editing(cx);
                 return;
             }
+            // Only a message with files may lose all its words (Save is disabled then too).
+            if text.is_empty() && !model.edit_has_files {
+                return;
+            }
             let intent = wire::edit(args.edit_in.unwrap_or(args.channel), message, &text);
             match self.intent(intent, cx) {
                 Outcome::Refused(why) => self.refuse(why.message().to_owned(), cx),
                 _ => self.stop_editing(cx),
             }
+            return;
+        }
+        // It is being scheduled: Enter doesn't send it now too.
+        if self.scheduling_here() {
+            self.refuse(words::SCHEDULING, cx);
             return;
         }
         // Files still being prepared (their previews) are files, not ready yet.
@@ -151,8 +169,8 @@ impl ComposerView {
                 self.refused = None;
                 // The composer took it: the plane nudges along its heading (§8.6).
                 self.send_icon.update(cx, |icon, cx| icon.sent(cx));
+                self.scheduled = None;
                 self.sent(args.channel, cx);
-                self.set_mode(Mode::Write, cx);
                 cx.emit(ComposerEvent::Sent(local));
             }
         }
@@ -160,16 +178,31 @@ impl ComposerView {
 
     /// Writes a reply to `message`: the reply bar shows, and the field takes focus.
     pub fn reply_to(&mut self, message: MessageId, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(channel) = self.channel() else {
+            return;
+        };
+        let author = {
+            let messages = self.session.read(cx).engine().messages();
+            let shown = messages.get(channel).iter().find(|m| m.id == message);
+            shown.map(|m| m.author_id)
+        };
+        let Some(author) = author else {
+            // It went as Reply was chosen.
+            self.refuse(words::CANNOT_REPLY, cx);
+            return;
+        };
         if matches!(self.mode(), Mode::Edit(_)) {
             self.stop_editing(cx);
         }
-        self.set_mode(Mode::Reply(message), cx);
+        self.set_reply(Some(ReplyTo { message, author }), cx);
+        self.draft_changed(cx);
         self.focus(window, cx);
     }
 
     /// Edits `message` (yours): its words in the field, the draft set aside, "Save" for Send.
-    /// False if it can't be edited here: not a text message, or its words mention a role,
-    /// @here or @channel, or a channel not known here (saving would turn them into plain words).
+    /// False, and said over the frame, if it can't be edited: it is gone, or has no words.
+    /// Whatever it mentions (a role, @here, a channel not known here) stays a chip, so saving
+    /// keeps it.
     pub fn edit(
         &mut self,
         message: MessageId,
@@ -207,30 +240,28 @@ impl ComposerView {
                 engine,
                 workspace: args.workspace,
             };
-            body.filter(|body| wire::editable(body.form(), &names))
-                .map(|body| wire::fragment(body.form(), &names))
+            body.map(|body| wire::fragment(body.form(), &names))
         };
         let Some(text) = text else {
+            self.refuse(words::CANNOT_EDIT, cx);
             return false;
         };
         if matches!(args.mode, Mode::Edit(_)) {
             self.set_text(&text, cx);
         } else {
-            self.book.before_edit = Some(args.mode);
             self.set_aside(&text, cx);
         }
         self.book.edit_from = Some(text);
-        self.set_mode_in(Mode::Edit(message), edit_in, cx);
+        self.set_edit(message, edit_in, cx);
         self.focus(window, cx);
         true
     }
 
-    /// Edit mode ends (saved, or Esc): the draft set aside comes back, and the mode it started
-    /// from (a reply goes on being one).
+    /// Edit mode ends (saved, or Esc): the draft set aside comes back, a reply if it was one.
     fn stop_editing(&mut self, cx: &mut Context<Self>) {
-        let back = self.book.before_edit.take().unwrap_or_default();
-        self.set_mode(back, cx);
+        self.refused = None;
         self.give_back(cx);
+        cx.notify();
     }
 
     /// Leaves reply or edit mode (Esc, the bar's `x`); false if writing already.
@@ -238,7 +269,8 @@ impl ComposerView {
         match self.mode() {
             Mode::Write => false,
             Mode::Reply(_) => {
-                self.set_mode(Mode::Write, cx);
+                self.set_reply(None, cx);
+                self.draft_changed(cx);
                 true
             }
             Mode::Edit(_) => {
@@ -248,12 +280,25 @@ impl ComposerView {
         }
     }
 
-    /// ↑ in an empty field (writing or replying): edits your last message; false if it can't.
+    /// ↑ in an empty field (writing or replying): edits your last message, or says why it
+    /// can't yet (it is still in the outbox); false if there is none, or a word is being
+    /// composed (the input method's key).
     pub(crate) fn edit_last(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if matches!(self.mode(), Mode::Edit(_)) || !self.editor.read(cx).editor().is_empty() {
+        let editor = self.editor.read(cx);
+        if matches!(self.mode(), Mode::Edit(_))
+            || editor.is_composing()
+            || !editor.editor().is_empty()
+        {
             return false;
         }
-        let Some(last) = self.model().and_then(|m| m.last_mine) else {
+        let Some(model) = self.model() else {
+            return false;
+        };
+        if let Some(why) = model.last_waits {
+            self.refuse(why, cx);
+            return true;
+        }
+        let Some(last) = model.last_mine else {
             return false;
         };
         self.edit(last, window, cx)
@@ -292,5 +337,7 @@ mod tests {
         assert_eq!(holds(false, false, true, false), Holds::Ready);
         assert_eq!(holds(true, true, true, false), Holds::Ready);
         assert_eq!(holds(true, true, false, false), Holds::NotReady);
+        // A file alone, none in yet: said too.
+        assert_eq!(holds(true, false, false, false), Holds::NotReady);
     }
 }

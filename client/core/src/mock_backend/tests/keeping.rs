@@ -102,6 +102,7 @@ fn scheduled_messages_wait_move_and_are_cancelled() {
     let schedule = |at| MessagingCommand::ScheduleMessage {
         channel: general,
         text: "Standup in 5".into(),
+        formatted: None,
         send_at_ms: at,
     };
     let now = r.b.now_ms;

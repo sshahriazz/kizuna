@@ -16,9 +16,9 @@ Complementary "Thread" · focusable
   Form "Reply in thread" · focusable
     MultilineTextInput "Reply…" · focusable
       TextRun ""
-    Button "Add"
+    Button "Add" · collapsed · focusable
     Button "Mention" · focusable
-    Button "Emoji" · focusable
+    Button "Emoji" · collapsed · focusable
     Button "Attach" · focusable
     Button "Send"
   CheckBox "Also send to #general" · toggled false · focusable

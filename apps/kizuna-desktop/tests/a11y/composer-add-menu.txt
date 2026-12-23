@@ -1,0 +1,58 @@
+Window "Kizuna"
+  Navigation "Workspaces" · focusable
+    Button "Direct messages" · focusable
+    ListBox "Workspaces"
+      ListBoxOption "acme" · selected · 1 of 1 · focusable
+    Button "Create a workspace" · focusable
+    Button "Discover communities" · focusable
+  Navigation "Sidebar" · focusable
+    Heading "acme" · level 2
+      Button "acme: workspace menu" · collapsed · focusable
+    Button "Search" · keys Meta+F · focusable
+    Tree "Channels and direct messages"
+      TreeItem "Inbox" · level 1 · focusable
+      TreeItem "Threads" · level 1 · focusable
+      TreeItem "Saved" · level 1 · focusable
+      TreeItem "Browse channels" · level 1 · focusable
+      TreeItem "general" · selected · level 1 · focusable
+      TreeItem "design" · level 1 · focusable
+      TreeItem "Direct messages" · expanded · level 1 · focusable
+        Button "New message" · keys Meta+N
+    Status "Loading direct messages…"
+    Button "You: Ada, offline" · collapsed · focusable
+  Splitter "Sidebar width" · focusable
+  Main "Conversation" · focusable
+    Heading "general" · level 1
+    Label "All about general"
+    Button "Members, 3" · toggled false · focusable
+    Button "Pinned messages" · toggled false · focusable
+    Button "Notifications" · collapsed · focusable
+    Button "Call"
+    Button "Details" · toggled false · keys Meta+. · focusable
+    List "Messages in #general" · focusable
+      ListItem "This is the start of #general." · 1 of 4
+      ListItem "Today" · 2 of 4
+        Label "Today"
+      ListItem "Aiko Tanaka, 11:51, Is the build green?" · 3 of 4
+        Link "Aiko Tanaka"
+      ListItem "Ada, 11:52, First words" · 4 of 4
+        Link "Ada"
+  Form "Composer" · focusable
+    MultilineTextInput "Message #general" · focusable
+      TextRun "stand up"
+    Button "Add" · expanded · focusable
+    Button "Mention" · focusable
+    Button "Emoji" · collapsed · focusable
+    Button "Attach" · focusable
+    Button "Send" · focusable
+  Status "Connected"
+    Label "Connected"
+    Label "10 ms"
+    Label "Syncing…"
+  Menu "Add" · focusable
+    MenuItem "Attach files…" · focusable
+    MenuItem "Schedule message" · expanded · focusable
+  Menu "Schedule message" · focusable
+    MenuItem "In an hour" · focusable
+    MenuItem "Tomorrow at 09:00" · focusable
+    MenuItem "Choose a time…" · focusable

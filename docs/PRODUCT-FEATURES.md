@@ -200,7 +200,7 @@ Voice channels are in §23, Calls.
 | Jump from a pin to its message | ✓ v1 `features/messaging/src/panels.rs` | Built 7.5 | ❌ | G45, b8 |
 | Save a message for later, from the message | ✓ v1 `features/messaging/src/lib.rs` ("Save") | Built 7.5 | ❌ | G37, b1 |
 | Saved list: reminders (in an hour, tomorrow, none), done and open | ✓ Sidebar › threads/inbox/saved shortcuts | Built 7.5 | ✅ | "Remind" can send a stale item: G148 |
-| Schedule a message from the composer (+) | – (ROADMAP 7.5) | Built 7.5 | ❌ | G87, b7 |
+| Schedule a message from the composer (+) | – (ROADMAP 7.5) | Built 7.5 | ✅ | Batch 7 (G87) |
 | Scheduled list: reschedule, cancel | – (ROADMAP 7.5) | Built 7.5 | ✅ | – |
 | Scheduled message: send now | – | Approved (D4) | 🔜 | G150 |
 

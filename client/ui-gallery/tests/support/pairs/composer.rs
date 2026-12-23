@@ -1,6 +1,6 @@
 //! The colour pairs of the composer (S5, docs/04 §9.3 "Composer" and "Upload tile"): the
 //! raised frame and its field, the reply and edit bars, the tool row with send and Save, the
-//! status text, the attachment tray's tiles, and the read-only strip. Kept apart so `pairs.rs`
+//! status text, the attachment tray's tiles, the card over dropped files, and the read-only strip. Kept apart so `pairs.rs`
 //! stays short.
 //!
 //! On the sunken tile the uploading bar fills with `accent-text` and the "Try again" link keeps
@@ -55,6 +55,11 @@ const COMPOSER: &[Pair] = &[
     text("text-primary", "bg-hover@bg-sunken"),
     text("text-primary", "bg-pressed@bg-sunken"),
     ui("focus-ring", "bg-sunken"),
+    // The card over the pane while files are dragged on it: its fill, edge, icon and words
+    // (where files can't go, the sunken fill's above).
+    decor("accent-subtle", PAGE),
+    ui("accent-text", "accent-subtle"),
+    text("text-primary", "accent-subtle"),
     // The uploading bar: its track, and its fill (accent-text on the sunken ground).
     decor("bg-control", "bg-sunken"),
     ui("accent-text", "bg-control@bg-sunken"),

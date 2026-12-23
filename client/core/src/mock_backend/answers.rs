@@ -86,8 +86,9 @@ impl MockBackend {
             C::ScheduleMessage {
                 channel,
                 text,
+                formatted,
                 send_at_ms,
-            } => self.schedule(*channel, text, *send_at_ms),
+            } => self.schedule(*channel, text, formatted.as_ref(), *send_at_ms),
             C::RescheduleMessage { id, send_at_ms } => self.reschedule(*id, Some(*send_at_ms)),
             C::CancelScheduledMessage { id } => self.reschedule(*id, None),
             C::FetchScheduled => Ok(self.fetch_scheduled()),

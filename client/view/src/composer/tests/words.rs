@@ -1,8 +1,8 @@
 //! The composer's words.
 
 use super::super::words::{
-    kind, placeholder, progress, read_only, ready, remove, replying_to, size, slow, slow_spoken,
-    tile_spoken, uploading,
+    drop_to_attach, kind, members, pasted, placeholder, placeholder_dm, progress, read_only, ready,
+    remove, replying_to, size, slow, slow_spoken, tile_spoken, unreadable, uploading,
 };
 
 #[test]
@@ -71,4 +71,34 @@ fn a_tile_names_its_file() {
         tile_spoken("design.fig", "1.2 of 4.8 MB"),
         "design.fig, 1.2 of 4.8 MB"
     );
+}
+
+#[test]
+fn a_drop_says_where_the_files_go() {
+    let to = |placeholder: &str| drop_to_attach(placeholder);
+    assert_eq!(
+        to(&placeholder(Some("design"))),
+        "Drop to attach to #design"
+    );
+    assert_eq!(
+        to(&placeholder_dm("Aiko Tanaka")),
+        "Drop to attach to Aiko Tanaka"
+    );
+    // Not known yet, or not a message's words (a thread's, a new post's).
+    assert_eq!(to(&placeholder(None)), "Drop to attach");
+    assert_eq!(to("Reply in thread"), "Drop to attach");
+}
+
+#[test]
+fn files_left_out_are_named_or_counted() {
+    let names = ["design.fig".to_owned(), "plan.pdf".to_owned()];
+    assert_eq!(unreadable(&names[..1]), "Couldn't read design.fig.");
+    assert_eq!(unreadable(&names), "Couldn't read 2 files.");
+    assert_eq!(pasted("png"), "Pasted picture.png");
+}
+
+#[test]
+fn a_role_says_how_many_it_is() {
+    assert_eq!(members(1), "1 member");
+    assert_eq!(members(12), "12 members");
 }

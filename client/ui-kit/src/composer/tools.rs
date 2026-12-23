@@ -18,14 +18,15 @@ use crate::ActiveTheme as _;
 use crate::button::{Button, ButtonStyle, IconButton, IconButtonSize, button};
 use crate::icon::Icon;
 use crate::layout::divider;
+use crate::overlay::TriggerBounds;
 use crate::traits::{Sizable as _, Size};
 
 /// The tool row. Build it with [`composer_tools`].
 #[derive(IntoElement)]
 pub struct ComposerTools {
     id: ElementId,
-    leading: Vec<IconButton>,
-    tools: Vec<IconButton>,
+    leading: Vec<AnyElement>,
+    tools: Vec<AnyElement>,
     status: Option<ComposerStatus>,
     send: Option<AnyElement>,
 }
@@ -46,14 +47,30 @@ impl ComposerTools {
     /// A tool before the divider (`plus`), at the composer's tool size.
     #[must_use]
     pub fn leading(mut self, button: IconButton) -> Self {
-        self.leading.push(button.box_size(IconButtonSize::Small));
+        self.leading
+            .push(button.box_size(IconButtonSize::Small).into_any_element());
+        self
+    }
+
+    /// [`Self::leading`], its place kept in `bounds`: a menu or a popover opens from it.
+    #[must_use]
+    pub fn leading_at(mut self, button: IconButton, bounds: &TriggerBounds) -> Self {
+        self.leading.push(placed(button, bounds));
         self
     }
 
     /// A tool after the divider (`at`, `smile`, `paperclip`), at the composer's tool size.
     #[must_use]
     pub fn tool(mut self, button: IconButton) -> Self {
-        self.tools.push(button.box_size(IconButtonSize::Small));
+        self.tools
+            .push(button.box_size(IconButtonSize::Small).into_any_element());
+        self
+    }
+
+    /// [`Self::tool`], its place kept in `bounds`: a menu or a popover opens from it.
+    #[must_use]
+    pub fn tool_at(mut self, button: IconButton, bounds: &TriggerBounds) -> Self {
+        self.tools.push(placed(button, bounds));
         self
     }
 
@@ -70,6 +87,16 @@ impl ComposerTools {
         self.send = Some(send.into_any_element());
         self
     }
+}
+
+/// `button` at the composer's tool size, `bounds` following where it is drawn.
+fn placed(button: IconButton, bounds: &TriggerBounds) -> AnyElement {
+    div()
+        .relative()
+        .flex_none()
+        .child(button.box_size(IconButtonSize::Small))
+        .child(bounds.track())
+        .into_any_element()
 }
 
 /// Edit mode's send: a Small primary button reading `label` ("Save") with `check`, with

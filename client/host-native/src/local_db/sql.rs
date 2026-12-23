@@ -45,6 +45,7 @@ fn table_name(table: Table) -> &'static str {
     match table {
         Table::Snapshots => "snapshots",
         Table::Outbox => "outbox",
+        Table::Drafts => "drafts",
     }
 }
 

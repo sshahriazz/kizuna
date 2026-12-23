@@ -18,6 +18,8 @@ use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::scroll::scroll_area;
 use kizuna_ui_kit::shell::{TitleKind, ToggleRightPanel, pane_header};
 
+use super::composer_pane::composer_pane;
+use super::gated::Gated;
 use super::names;
 
 /// Its close button's name.
@@ -29,6 +31,9 @@ pub struct RightPanel {
     /// What it shows in place of the details, if anything (S11's member list or profile, S9's
     /// thread).
     content: Option<AnyView>,
+    /// The composer in that content, if it has one (a thread's, a new post's): files dropped
+    /// on the panel go to it.
+    composer: Option<Entity<Gated>>,
     /// The landmark's name: "Details", or the content's ("Members", "Thread").
     label: &'static str,
     /// The open channel's details, under the "Details" header.
@@ -47,6 +52,7 @@ impl RightPanel {
             container,
             close,
             content: None,
+            composer: None,
             label: names::DETAILS_LABEL,
             details,
         }
@@ -60,8 +66,16 @@ impl RightPanel {
 
     /// Shows `content` (its own header and close button, focused through `close`) in place of
     /// the details, or the details again; the landmark is named `label` ("Details", "Members").
-    pub fn show(&mut self, content: Option<AnyView>, label: &'static str, cx: &mut Context<Self>) {
+    /// `composer`: the one in it, if it has one.
+    pub fn show(
+        &mut self,
+        content: Option<AnyView>,
+        composer: Option<Entity<Gated>>,
+        label: &'static str,
+        cx: &mut Context<Self>,
+    ) {
         self.content = content;
+        self.composer = composer;
         self.label = label;
         cx.notify();
     }
@@ -79,7 +93,14 @@ impl Render for RightPanel {
             .flex()
             .flex_col();
         if let Some(content) = &self.content {
-            return panel.child(content.clone());
+            let panel = panel.child(content.clone());
+            return match &self.composer {
+                Some(gated) => {
+                    let gated = gated.read(cx);
+                    composer_pane(panel, gated.composer(), gated.rules_shown(cx), cx)
+                }
+                None => panel,
+            };
         }
         let close = icon_button("details-close", Icon::X, CLOSE)
             .shortcut(names::TOGGLE_RIGHT_PANEL)

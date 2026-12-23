@@ -3,8 +3,10 @@
 //! says only what a test queues ([`Desk`]); #general in workspace `team`.
 
 mod draft;
+mod members;
 mod mentions;
 mod model;
+mod schedule;
 mod tiles;
 mod wire;
 mod words;
@@ -158,6 +160,7 @@ impl Desk {
                 channel: general(),
                 mode: Mode::Write,
                 edit_in: None,
+                reply_author: None,
                 now: Moment::ZERO,
             },
             tick: 0,

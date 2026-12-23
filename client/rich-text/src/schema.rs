@@ -211,6 +211,46 @@ impl Block {
 pub enum MentionKind {
     User,
     Channel,
+    /// Everyone holding a role.
+    Role,
+    /// `@here`: whoever is online (no id).
+    Here,
+    /// `@channel`: everyone in the channel (no id).
+    Everyone,
+}
+
+impl MentionKind {
+    /// Its name where a mention is kept (the document, copied HTML).
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::User => "user",
+            Self::Channel => "channel",
+            Self::Role => "role",
+            Self::Here => "here",
+            Self::Everyone => "everyone",
+        }
+    }
+
+    /// The kind [`Self::key`] names; `None` for one this app doesn't know.
+    #[must_use]
+    pub fn of_key(key: &str) -> Option<Self> {
+        [
+            Self::User,
+            Self::Channel,
+            Self::Role,
+            Self::Here,
+            Self::Everyone,
+        ]
+        .into_iter()
+        .find(|kind| kind.key() == key)
+    }
+
+    /// Whether it names someone or something by id (`@here` and `@channel` don't).
+    #[must_use]
+    pub const fn has_id(self) -> bool {
+        !matches!(self, Self::Here | Self::Everyone)
+    }
 }
 
 /// An inline mention chip ("@Mei Chen", "#design").
@@ -241,32 +281,55 @@ impl Mention {
         }
     }
 
+    /// Everyone holding role `id`.
+    #[must_use]
+    pub fn role(id: impl Into<String>, label: impl Into<String>) -> Self {
+        Self {
+            kind: MentionKind::Role,
+            id: id.into(),
+            label: label.into(),
+        }
+    }
+
+    /// `@here`.
+    #[must_use]
+    pub fn here() -> Self {
+        Self {
+            kind: MentionKind::Here,
+            id: String::new(),
+            label: "here".into(),
+        }
+    }
+
+    /// `@channel`.
+    #[must_use]
+    pub fn everyone() -> Self {
+        Self {
+            kind: MentionKind::Everyone,
+            id: String::new(),
+            label: "channel".into(),
+        }
+    }
+
     /// "@Mei Chen" or "#design".
     #[must_use]
     pub fn display(&self) -> String {
         let sigil = match self.kind {
-            MentionKind::User => '@',
             MentionKind::Channel => '#',
+            _ => '@',
         };
         format!("{sigil}{}", self.label)
     }
 
     /// The stored mark value: `user\u{1f}id\u{1f}label`.
     pub(crate) fn encode(&self) -> String {
-        let kind = match self.kind {
-            MentionKind::User => "user",
-            MentionKind::Channel => "channel",
-        };
+        let kind = self.kind.key();
         format!("{kind}\u{1f}{}\u{1f}{}", self.id, self.label)
     }
 
     pub(crate) fn decode(value: &str) -> Option<Self> {
         let mut parts = value.splitn(3, '\u{1f}');
-        let kind = match parts.next()? {
-            "user" => MentionKind::User,
-            "channel" => MentionKind::Channel,
-            _ => return None,
-        };
+        let kind = MentionKind::of_key(parts.next()?)?;
         Some(Self {
             kind,
             id: parts.next()?.to_owned(),
@@ -297,6 +360,15 @@ mod tests {
         assert_eq!(Mention::decode(&m.encode()), Some(m.clone()));
         assert_eq!(m.display(), "@Mei Chen");
         assert_eq!(Mention::decode("nonsense"), None);
+        for (m, shown) in [
+            (Mention::channel("c1", "design"), "#design"),
+            (Mention::role("r1", "Design team"), "@Design team"),
+            (Mention::here(), "@here"),
+            (Mention::everyone(), "@channel"),
+        ] {
+            assert_eq!(Mention::decode(&m.encode()), Some(m.clone()));
+            assert_eq!(m.display(), shown);
+        }
     }
 
     #[test]

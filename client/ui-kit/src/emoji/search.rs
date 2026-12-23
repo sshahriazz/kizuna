@@ -86,6 +86,18 @@ impl SearchIndex {
         Self { entries }
     }
 
+    /// The base emoji (its picker position) whose shortcode is exactly `code`, with or without
+    /// its colons: what typing `:thumbs-up:` stands for.
+    #[must_use]
+    pub fn exact(&self, code: &str) -> Option<u32> {
+        let code = bare_code(code);
+        let found = |e: &Option<Entry>| e.as_ref().is_some_and(|e| e.codes.contains(&code));
+        (!code.is_empty())
+            .then(|| self.entries.iter().position(found))
+            .flatten()
+            .map(|i| i as u32)
+    }
+
     /// The base emoji (picker positions) `query` finds, best first; `uses` gives an emoji's
     /// count in Frequently used (0 if it isn't there). Empty for an empty query.
     #[must_use]

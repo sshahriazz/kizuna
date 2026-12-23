@@ -16,11 +16,11 @@ mod kept;
 use kizuna_client_core::backend::{
     Body, ChannelId, CommandId, DraftChange, Formatted, HeldId, HeldQuery, MessageId, Moment,
     ReactorsQuery, Refusal, RevisionsQuery, SavedChange, SavedQuery, ScheduledId, SearchQuery,
-    SendOptions, WorkspaceId, check_emoji, check_reschedule_at, check_send_at, words_to_send,
+    SendOptions, WorkspaceId, check_emoji, check_reschedule_at, words_to_send,
 };
 use kizuna_client_store::{HeldMessages, MessageChange};
 
-use crate::{Engine, Outcome, Topic, requests};
+use crate::{Engine, KeptDraft, Outcome, Topic, requests};
 
 /// What the person (or the app) wants of messaging (C22).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -82,10 +82,12 @@ pub enum MessagingIntent {
     FetchSaved { done: bool },
     /// The saved list's next page; unchanged if there is no more.
     FetchMoreSaved,
-    /// Send `text` to `channel` at `send_at_ms`, checked at `now_ms`.
+    /// Send `text` (`formatted`: with its formatting, as a send's) to
+    /// `channel` at `send_at_ms`, checked at `now_ms`.
     Schedule {
         channel: ChannelId,
         text: String,
+        formatted: Option<Formatted>,
         send_at_ms: i64,
         now_ms: i64,
     },
@@ -119,6 +121,13 @@ pub enum MessagingIntent {
     /// A change to your draft (the composer's update, snapshot or
     /// clearing), checked as the server checks it.
     UpdateDraft { change: DraftChange },
+    /// Keep `channel`'s draft on this device until the server has it, in
+    /// place of the one kept before; `None`: it has it, or there is none
+    /// ([`crate::Engine::kept_draft`]). Nothing goes to the server.
+    KeepDraft {
+        channel: ChannelId,
+        draft: Option<KeptDraft>,
+    },
     /// Where each of your drafts is; from then on fetched again on every
     /// signed-in connection.
     FetchDrafts,
@@ -140,6 +149,15 @@ fn refused(why: &str) -> Outcome {
 }
 
 impl Engine {
+    /// Whether message `message` of `channel` has files, so an edit may
+    /// leave it no words (the server's rule).
+    fn has_files(&self, channel: ChannelId, message: MessageId) -> bool {
+        self.messages
+            .get(channel)
+            .iter()
+            .any(|m| m.id == message && !m.attachments.is_empty())
+    }
+
     /// [`crate::Intent::Messaging`].
     pub(crate) fn messaging(&mut self, intent: MessagingIntent, now: Moment) -> Outcome {
         use MessagingIntent as I;
@@ -156,7 +174,7 @@ impl Engine {
                 message,
                 text,
                 formatted,
-            } => match words_to_send(&text, formatted, false) {
+            } => match words_to_send(&text, formatted, self.has_files(channel, message)) {
                 Err(why) => refused(why),
                 Ok((text, formatted)) => {
                     let shown = formatted
@@ -217,12 +235,20 @@ impl Engine {
             I::Schedule {
                 channel,
                 text,
+                formatted,
                 send_at_ms,
                 now_ms,
-            } => match check_send_at(&text, send_at_ms, now_ms) {
-                Err(why) => refused(why),
-                Ok(text) => self.ask(requests::schedule(channel, text, send_at_ms), now),
-            },
+            } => {
+                let words = words_to_send(&text, formatted, false)
+                    .and_then(|w| check_reschedule_at(send_at_ms, now_ms).map(|_| w));
+                match words {
+                    Err(why) => refused(why),
+                    Ok((text, formatted)) => {
+                        let command = requests::schedule(channel, text, formatted, send_at_ms);
+                        self.ask(command, now)
+                    }
+                }
+            }
             I::Reschedule {
                 id,
                 send_at_ms,
@@ -263,6 +289,7 @@ impl Engine {
                     Outcome::Sent(id)
                 }
             },
+            I::KeepDraft { channel, draft } => self.keep_draft(channel, draft),
             I::FetchDrafts => Outcome::Sent(self.fetch_drafts(now)),
             I::FetchDraft { channel } => Outcome::Sent(self.fetch_draft(channel, now)),
             I::FetchWorkspaceStats { workspace } => {

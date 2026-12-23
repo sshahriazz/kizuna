@@ -49,7 +49,7 @@ fn a_new_database_starts_at_the_newest_schema() {
     let (dbs, _keys) = temp.dbs();
     let db = dbs.open(SERVER, PERSON).unwrap();
     assert_eq!(version(&db), known());
-    assert_eq!(tables(&db), ["meta", "outbox", "snapshots"]);
+    assert_eq!(tables(&db), ["drafts", "meta", "outbox", "snapshots"]);
     assert_eq!(
         db.format(),
         Ok(0),

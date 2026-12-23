@@ -6,9 +6,11 @@
 //! formatting copied in a browser or document is lost. The desktop app installs a backend that
 //! reads and writes the platform's HTML flavour too ([`install`]).
 
+use std::path::PathBuf;
 use std::rc::Rc;
 
-use gpui::{App, ClipboardItem, Global};
+pub use gpui::ImageFormat;
+use gpui::{App, ClipboardEntry, ClipboardItem, Global};
 pub use kizuna_rich_text::Clip;
 
 /// Reads and writes the clipboard.
@@ -34,6 +36,40 @@ fn backend(cx: &App) -> Rc<dyn Backend> {
 /// What the clipboard holds now.
 pub fn read(cx: &mut App) -> Clip {
     backend(cx).read(cx)
+}
+
+/// Files or a picture on the clipboard, for a field that takes them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PastedFiles {
+    /// Files copied in the system's file manager: where they are, not yet read.
+    Paths(Vec<PathBuf>),
+    /// A picture with no file of its own (a screenshot, "Copy image"): its bytes, in `format`.
+    Picture { format: ImageFormat, bytes: Vec<u8> },
+}
+
+/// The files on the clipboard, or its picture when it holds no words (words copied with a
+/// picture of them, from a spreadsheet or a document, paste as words). `None`: neither.
+pub fn files(cx: &mut App) -> Option<PastedFiles> {
+    let item = cx.read_from_clipboard()?;
+    let entries = item.into_entries();
+    let mut picture = None;
+    let mut words = false;
+    for entry in entries {
+        match entry {
+            ClipboardEntry::ExternalPaths(paths) if !paths.paths().is_empty() => {
+                return Some(PastedFiles::Paths(paths.paths().to_vec()));
+            }
+            ClipboardEntry::ExternalPaths(_) => {}
+            ClipboardEntry::String(text) => words |= !text.text().trim().is_empty(),
+            ClipboardEntry::Image(image) => picture = Some(image),
+        }
+    }
+    picture
+        .filter(|image| !words && !image.bytes.is_empty())
+        .map(|image| PastedFiles::Picture {
+            format: image.format,
+            bytes: image.bytes,
+        })
 }
 
 /// Puts `clip` on the clipboard.

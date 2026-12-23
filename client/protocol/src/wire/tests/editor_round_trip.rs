@@ -4,7 +4,7 @@
 //! ids; the row names them).
 
 use kizuna_client_core::backend::body::{Block, BodyForm, Marker, Marks, Mention, Span};
-use kizuna_client_core::backend::{ChannelId, PersonId};
+use kizuna_client_core::backend::{ChannelId, PersonId, RoleId};
 use kizuna_contract_messaging::inline::Node;
 use kizuna_contract_messaging::{
     self as messaging, BlockKind, Inline, MentionKind, MentionNode, RichText, formatting,
@@ -15,6 +15,7 @@ use super::rich_bodies::read;
 
 const ADA: &str = "01934f2a-7c10-7d3e-9abc-001122334455";
 const LAUNCH: &str = "0193bbbb-0000-7000-8000-000000000002";
+const DESIGN: &str = "0193cccc-0000-7000-8000-000000000003";
 
 /// What the composer sends: the editor's lines as the wire's blocks.
 fn to_wire(fragment: &Fragment) -> RichText {
@@ -62,6 +63,11 @@ fn inline(inline: &editor::Inline) -> Inline {
                     MentionKind::Channel,
                     ChannelId::parse(&m.id).map(ChannelId::to_wire),
                 ),
+                editor::MentionKind::Role => {
+                    (MentionKind::Role, RoleId::parse(&m.id).map(RoleId::to_wire))
+                }
+                editor::MentionKind::Here => (MentionKind::Here, Ok(Vec::new())),
+                editor::MentionKind::Everyone => (MentionKind::Everyone, Ok(Vec::new())),
             };
             Inline {
                 node: Some(Node::Mention(MentionNode {
@@ -119,7 +125,11 @@ fn line(block: editor::Block, spans: &[Span]) -> editor::Line {
             Span::Mention(Mention::Channel(id)) => {
                 out.push_mention(editor::Mention::channel(id.to_string(), ""));
             }
-            Span::Mention(other) => panic!("the editor writes no {other:?}"),
+            Span::Mention(Mention::Role(id)) => {
+                out.push_mention(editor::Mention::role(id.to_string(), ""));
+            }
+            Span::Mention(Mention::Here) => out.push_mention(editor::Mention::here()),
+            Span::Mention(Mention::Everyone) => out.push_mention(editor::Mention::everyone()),
         }
     }
     out
@@ -212,6 +222,10 @@ fn what_the_editor_formats_every_reader_sees() {
     }
     let mut quoted = written(editor::Block::Quote, &[("quoted in ", &plain)]);
     quoted.push_mention(editor::Mention::channel(LAUNCH, "launch"));
+    let mut asked = written(editor::Block::Paragraph, &[("done ", &plain)]);
+    asked.push_mention(editor::Mention::role(DESIGN, "Design"));
+    asked.push_mention(editor::Mention::here());
+    asked.push_mention(editor::Mention::everyone());
     let fragment = Fragment {
         lines: vec![
             first,
@@ -230,12 +244,12 @@ fn what_the_editor_formats_every_reader_sees() {
             editor::Line::new(rust()),
             written(rust(), &[("\tprintln!(\"hi\");", &plain)]),
             written(rust(), &[("}", &plain)]),
-            written(editor::Block::Paragraph, &[("done", &plain)]),
+            asked,
         ],
     };
 
     let (edited, form) = read_back(&fragment);
-    assert_eq!(to_editor(&form), unnamed(edited));
+    assert_eq!(unnamed(to_editor(&form)), unnamed(edited));
     let numbers: Vec<_> = form
         .blocks()
         .iter()
@@ -253,6 +267,9 @@ fn what_the_editor_formats_every_reader_sees() {
         [
             Mention::Person(PersonId::parse(ADA).unwrap()),
             Mention::Channel(ChannelId::parse(LAUNCH).unwrap()),
+            Mention::Role(RoleId::parse(DESIGN).unwrap()),
+            Mention::Here,
+            Mention::Everyone,
         ]
     );
 }

@@ -2657,6 +2657,11 @@ store = "MessageStore"
 purpose = "commands made while offline or unanswered, with their idempotency keys, and each pending message's delivery state (sending, queued, failed); replayed on its own only within IDEMPOTENCY_WINDOW_HOURS (24, envelope contract), older ones shown as not sent (Retry or Discard)"
 
 [[local]]
+name = "KeptDrafts"
+store = "MessageStore"
+purpose = "each conversation's draft (words and the message it replies to) not yet on the server, or too long for it: kept in the encrypted database until messaging.update_draft takes it, compared with the server's by time at the next launch, wiped on sign-out"
+
+[[local]]
 name = "UploadQueue"
 store = "MessageStore"
 purpose = "files attached in the composer: name, size, progress, cancel / remove, until the message is sent"

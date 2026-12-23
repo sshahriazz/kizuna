@@ -42,11 +42,13 @@ mod preview;
 mod render;
 mod sources;
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{App, Context, EventEmitter, FocusHandle, Focusable, Pixels, SharedString, px};
 use kizuna_rich_text::{Config, Editor};
 
+pub use crate::clipboard::{ImageFormat, PastedFiles};
 pub use actions::*;
 pub use link::normalize as normalize_link;
 pub use menus::{MentionOption, MentionSource};
@@ -68,10 +70,13 @@ pub enum TextEditorEvent {
     Submit,
 }
 
+/// What a field does with files pasted into it.
+type PasteFiles = Rc<dyn Fn(PastedFiles, &mut App)>;
+
 /// How tall a multi-line field may grow before it scrolls inside.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum MaxHeight {
-    /// The composer's share of the window (`composer max fraction`, less in short windows).
+    /// The composer's share of its pane (`composer max fraction`, less in short windows).
     Composer,
     /// A share of the window's height.
     Share(f32),
@@ -87,6 +92,10 @@ pub struct TextEditor {
     submit_on_enter: bool,
     min_lines: f32,
     max_height: Option<MaxHeight>,
+    /// The height of the pane around it, as the pane was last drawn; the window's until then.
+    pane: Option<Rc<Cell<Pixels>>>,
+    /// Takes files and pictures pasted into it (the composer attaches them).
+    paste_files: Option<PasteFiles>,
     /// The text as last laid out and drawn.
     layout: Option<Rc<Laid>>,
     /// Horizontal position kept while moving up and down.
@@ -157,6 +166,8 @@ impl TextEditor {
             submit_on_enter: false,
             min_lines: 1.0,
             max_height: None,
+            pane: None,
+            paste_files: None,
             layout: None,
             goal_x: None,
             drag: None,
@@ -205,6 +216,29 @@ impl TextEditor {
         let mut editor = Self::new(Config::RICH, label, cx).min_lines(3.0);
         editor.max_height = Some(MaxHeight::Composer);
         editor
+    }
+
+    /// The pane the field is in (its measured height): the composer's share is of it, not of
+    /// the window (docs/04 §5). Until the pane has been drawn it is the window's.
+    pub fn set_pane(&mut self, height: Rc<Cell<Pixels>>) {
+        self.pane = Some(height);
+    }
+
+    /// The height a field's share is of: its pane's, else the window's.
+    pub(crate) fn height_around(&self, window: Pixels) -> Pixels {
+        self.pane
+            .as_ref()
+            .map(|pane| pane.get())
+            .filter(|h| *h > px(0.0))
+            .unwrap_or(window)
+    }
+
+    /// Files, or a picture, pasted here go to `take` instead of the text (the composer
+    /// attaches them). Without it they paste nothing. Paste as plain text never takes them.
+    #[must_use]
+    pub fn on_paste_files(mut self, take: impl Fn(PastedFiles, &mut App) + 'static) -> Self {
+        self.paste_files = Some(Rc::new(take));
+        self
     }
 
     /// Tallest the field grows, as a share of the window's height; past it the text scrolls
@@ -315,6 +349,13 @@ impl TextEditor {
     #[must_use]
     pub const fn editor(&self) -> &Editor {
         &self.editor
+    }
+
+    /// Whether an input method is composing a word (Japanese, Chinese, an accent): its keys
+    /// are the input method's.
+    #[must_use]
+    pub fn is_composing(&self) -> bool {
+        self.editor.preedit().is_some()
     }
 
     #[must_use]

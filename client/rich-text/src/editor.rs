@@ -20,7 +20,7 @@ use crate::schema::{Block, ListKind, MAX_INDENT, Mark, Marks, Mention, OBJECT};
 mod blocks;
 mod triggers;
 
-pub use triggers::{MAX_QUERY, Trigger, TriggerKind};
+pub use triggers::{EMOJI_MIN, MAX_QUERY, Trigger, TriggerKind};
 
 /// What a field allows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

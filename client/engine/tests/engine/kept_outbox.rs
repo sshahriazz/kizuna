@@ -33,6 +33,11 @@ impl Disk {
         self.0.lock().unwrap().0.scan(Table::Outbox, &[]).unwrap()
     }
 
+    /// The drafts' rows (G97).
+    pub(crate) fn drafts(&self) -> Vec<Entry> {
+        self.0.lock().unwrap().0.scan(Table::Drafts, &[]).unwrap()
+    }
+
     /// The snapshots' rows (O5).
     pub(crate) fn snapshots(&self) -> Vec<Entry> {
         self.0
@@ -82,7 +87,7 @@ impl LocalStore for Disk {
 }
 
 /// A store that can't be written (a locked file, a full disk).
-struct Locked;
+pub(crate) struct Locked;
 
 impl LocalStore for Locked {
     fn format(&self) -> Result<u32, StoreError> {
@@ -117,7 +122,7 @@ pub(crate) fn start(status: Status, run: u8, who: StoredSession, disk: &Disk) ->
 }
 
 /// Bob, signed in on the same device.
-fn bob() -> StoredSession {
+pub(crate) fn bob() -> StoredSession {
     let mut bob = account();
     let who: PersonId = id("bob");
     bob.principal.id = who.to_string();
@@ -175,7 +180,7 @@ fn forbidden() -> BackendError {
 }
 
 /// What the log got in the next poll.
-fn warnings(e: &mut Engine) -> Vec<String> {
+pub(crate) fn warnings(e: &mut Engine) -> Vec<String> {
     e.poll(at(1))
         .effects
         .into_iter()

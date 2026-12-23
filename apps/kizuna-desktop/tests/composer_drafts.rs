@@ -81,8 +81,11 @@ fn saved(
 fn draft_of(words: &str) -> Vec<u8> {
     let mut line = Line::new(Block::Paragraph);
     line.push_text(words, &Marks::default());
-    let fragment = Fragment { lines: vec![line] };
-    draft::change(id("general"), &fragment, 0).unwrap().update
+    let draft = draft::Draft {
+        words: Fragment { lines: vec![line] },
+        reply_to: None,
+    };
+    draft::pack(&draft).unwrap()
 }
 
 #[gpui::test]

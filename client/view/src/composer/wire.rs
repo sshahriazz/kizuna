@@ -7,25 +7,20 @@
 //!   ([`words_to_send`](kizuna_client_core::backend::words_to_send)), so
 //!   nothing is checked twice here.
 //! - **Back:** a message to edit becomes a [`Fragment`] for the editor
-//!   from its render form. What the editor has no chip for (a role,
-//!   @here, @channel) comes back as its words, so the edit sends it as
-//!   words: F-S5.
+//!   from its render form, every mention a chip with its id, so saving
+//!   sends back exactly what it mentioned (a role or a channel not known
+//!   here too).
 
+use crate::channel::words as pills;
 use kizuna_client_core::backend::body::{
     Block as FormBlock, BodyForm, Marker, Marks as FormMarks, Mention as FormMention, Span,
 };
 use kizuna_client_core::backend::{
-    AttachmentId, ChannelId, Formatted, FormattedLine, LineKind, MessageId, PersonId, SendOptions,
-    WorkspaceId,
+    AttachmentId, ChannelId, Formatted, FormattedLine, LineKind, MessageId, PersonId, RoleId,
+    SendOptions, WorkspaceId,
 };
 use kizuna_client_engine::{Intent, MessagingIntent};
 use kizuna_rich_text::{Block, Fragment, Inline, Line, ListKind, Marks, Mention, MentionKind};
-
-/// The words "@here" and "@channel" stand for in an edit (no chip yet).
-const HERE: &str = "@here";
-const EVERYONE: &str = "@channel";
-/// A role mention in an edit (no chip yet; its name comes with S11).
-const ROLE: &str = "@role";
 
 fn marks_out(marks: &Marks) -> FormMarks {
     FormMarks {
@@ -59,6 +54,9 @@ fn mention_out(mention: &Mention) -> Span {
             .parse::<ChannelId>()
             .ok()
             .map(FormMention::Channel),
+        MentionKind::Role => mention.id.parse::<RoleId>().ok().map(FormMention::Role),
+        MentionKind::Here => Some(FormMention::Here),
+        MentionKind::Everyone => Some(FormMention::Everyone),
     };
     by_id.map_or_else(
         || Span::Text {
@@ -149,11 +147,18 @@ pub fn edit(channel: ChannelId, message: MessageId, fragment: &Fragment) -> Inte
     })
 }
 
-/// Names for the chips of a message read back: a person's and a channel's
-/// (`None`: not known here; the chip shows its id's words).
+/// Names for the chips of a message read back: a person's, a channel's and
+/// a role's (`None`: not known here; the chip says so, as the message does).
 pub trait Names {
     fn person(&self, id: PersonId) -> String;
     fn channel(&self, id: ChannelId) -> Option<String>;
+    fn role(&self, id: RoleId) -> Option<String>;
+}
+
+/// An unknown channel's or role's pill words (the message list's), as a
+/// chip's label: without the sigil the chip adds.
+fn unknown(pill: &str) -> String {
+    pill.trim_start_matches(['#', '@']).to_owned()
 }
 
 fn spans_in(line: &mut Line, spans: &[Span], names: &impl Names) {
@@ -163,36 +168,20 @@ fn spans_in(line: &mut Line, spans: &[Span], names: &impl Names) {
             Span::Mention(FormMention::Person(id)) => {
                 line.push_mention(Mention::user(id.to_string(), names.person(*id)));
             }
-            Span::Mention(FormMention::Channel(id)) => match names.channel(*id) {
-                Some(name) => line.push_mention(Mention::channel(id.to_string(), name)),
-                None => line.push_text(&format!("<#{id}>"), &Marks::default()),
-            },
-            Span::Mention(FormMention::Role(_)) => line.push_text(ROLE, &Marks::default()),
-            Span::Mention(FormMention::Here) => line.push_text(HERE, &Marks::default()),
-            Span::Mention(FormMention::Everyone) => line.push_text(EVERYONE, &Marks::default()),
+            Span::Mention(FormMention::Channel(id)) => {
+                let name = names.channel(*id);
+                let name = name.unwrap_or_else(|| unknown(pills::UNKNOWN_CHANNEL));
+                line.push_mention(Mention::channel(id.to_string(), name));
+            }
+            Span::Mention(FormMention::Role(id)) => {
+                let name = names.role(*id);
+                let name = name.unwrap_or_else(|| unknown(pills::UNKNOWN_ROLE));
+                line.push_mention(Mention::role(id.to_string(), name));
+            }
+            Span::Mention(FormMention::Here) => line.push_mention(Mention::here()),
+            Span::Mention(FormMention::Everyone) => line.push_mention(Mention::everyone()),
         }
     }
-}
-
-/// Whether the editor can hold a message's words as they are, so saving an edit keeps them:
-/// not while they mention a role, @here or @channel, or a channel not known here (the editor
-/// would turn those into plain words, and the edit would lose them).
-#[must_use]
-pub fn editable(form: &BodyForm, names: &impl Names) -> bool {
-    let keeps = |spans: &[Span]| {
-        spans.iter().all(|span| match span {
-            Span::Text { .. } | Span::Mention(FormMention::Person(_)) => true,
-            Span::Mention(FormMention::Channel(id)) => names.channel(*id).is_some(),
-            Span::Mention(FormMention::Role(_) | FormMention::Here | FormMention::Everyone) => {
-                false
-            }
-        })
-    };
-    form.blocks().iter().all(|block| match block {
-        FormBlock::Paragraph(spans) | FormBlock::Item { spans, .. } => keeps(spans),
-        FormBlock::Quote(quoted) => quoted.iter().all(|spans| keeps(spans)),
-        FormBlock::Code { .. } => true,
-    })
 }
 
 /// A message's words as the editor's text, to edit them.

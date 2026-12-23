@@ -13,7 +13,7 @@ use kizuna_client_view::composer::{
 };
 use kizuna_session::rendered;
 use kizuna_ui_kit::a11y;
-use kizuna_ui_kit::button::{IconButton, IconButtonSize, icon_button};
+use kizuna_ui_kit::button::{IconButton, IconButtonSize, Popup, icon_button};
 use kizuna_ui_kit::composer::{
     self as kit, ContextKind, UploadTile, composer, composer_status, composer_tools, context_bar,
     read_only_strip, save_button, upload_tile,
@@ -21,12 +21,12 @@ use kizuna_ui_kit::composer::{
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::layout::ReadingColumn as _;
 use kizuna_ui_kit::media::MediaSource;
-use kizuna_ui_kit::prelude::ActiveTheme as _;
+use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::press::{Politeness, live};
 use kizuna_ui_kit::shortcuts::actions::Dismiss;
 use kizuna_ui_kit::status::inline_error;
+use kizuna_ui_kit::text::secondary;
 use kizuna_ui_kit::text_editor::MoveUp;
-use kizuna_ui_kit::traits::{Clickable as _, Disableable as _};
 
 use crate::names::COMPOSER_VIEW;
 use crate::view::ComposerView;
@@ -100,18 +100,19 @@ impl ComposerView {
         icon_button(id, glyph, label).box_size(IconButtonSize::Small)
     }
 
-    /// The tool row: `plus` (not yet), `at`, `smile`, `paperclip`, the status, Send or Save.
+    /// The tool row: `plus`, `at`, `smile`, `paperclip`, the status, Send or Save.
     fn tools(&self, model: &ComposerModel, cx: &mut Context<Self>) -> kit::ComposerTools {
         let editing = matches!(self.mode(), Mode::Edit(_));
         let has_text = !self.editor.read(cx).editor().is_empty();
         let may_send = if editing {
-            has_text
+            has_text || model.edit_has_files
         } else {
             model.may_send() && (has_text || model.has_files)
         };
         let submit = cx.listener(|view, _, _, cx| view.submit(cx));
         let send = if editing {
             save_button("composer-save", model.send_label)
+                .focusable(&self.stops.send)
                 .disabled(!may_send)
                 .on_click(submit)
                 .into_any_element()
@@ -124,25 +125,26 @@ impl ComposerView {
                 .into_any_element()
         };
         let mut tools = composer_tools("composer-tools")
-            .leading(
+            .leading_at(
                 Self::tool("composer-add", Icon::Plus, words::ADD)
-                    .disabled(true)
-                    .reason(words::ADD_LATER),
+                    .focusable(&self.stops.add)
+                    .popup(Popup::Menu)
+                    .expanded(self.menu.is_open())
+                    .on_click(cx.listener(|view, _, window, cx| view.open_add(window, cx))),
+                &self.plus,
             )
             .tool(
                 Self::tool("composer-mention", Icon::At, words::MENTION)
                     .focusable(&self.stops.mention)
-                    .on_click(cx.listener(|view, _, window, cx| {
-                        view.editor.update(cx, |editor, cx| {
-                            editor.update_editor(cx, |e| e.insert_text("@"));
-                        });
-                        view.focus(window, cx);
-                    })),
+                    .on_click(cx.listener(|view, _, window, cx| view.mention(window, cx))),
             )
-            .tool(
+            .tool_at(
                 Self::tool("composer-emoji", Icon::Smile, words::EMOJI)
                     .focusable(&self.stops.emoji)
+                    .popup(Popup::Dialog)
+                    .expanded(self.slot.is_open())
                     .on_click(cx.listener(|view, _, window, cx| view.pick_emoji(window, cx))),
+                &self.smile,
             )
             .tool(
                 Self::tool("composer-attach", Icon::Paperclip, words::ATTACH)
@@ -163,7 +165,9 @@ impl ComposerView {
     /// The frame, or the read-only strip.
     fn body(&self, model: &ComposerModel, cx: &mut Context<Self>) -> AnyElement {
         if let Some(words) = &model.read_only {
-            return read_only_strip("composer-read-only", words.clone()).into_any_element();
+            return read_only_strip("composer-read-only", words.clone())
+                .region(&self.container)
+                .into_any_element();
         }
         let focus = self.editor.read(cx).focus_handle().clone();
         let mut tiles: Vec<UploadTile> = model.tiles.iter().map(|t| self.tile(t, cx)).collect();
@@ -202,6 +206,14 @@ impl Render for ComposerView {
                 .pb(theme.space.s2)
                 .child(inline_error("composer-refused", why))
         });
+        let scheduled = self.scheduled.clone().map(|when| {
+            div()
+                .id("composer-scheduled")
+                .role(Role::Label)
+                .aria_label(when.clone())
+                .pb(theme.space.s2)
+                .child(secondary(when))
+        });
         // Slow mode, said once as it starts (the countdown itself isn't read out each second).
         let slow = self.slow_said.clone().map(|said| {
             live(
@@ -224,16 +236,11 @@ impl Render for ComposerView {
             .flex()
             .flex_col()
             .children(refused)
-            .child(
-                div()
-                    .relative()
-                    .w_full()
-                    .child(self.body(&model, cx))
-                    .child(self.frame.track()),
-            )
+            .children(scheduled)
+            .child(self.body(&model, cx))
             .children(slow)
             .child(measure);
-        let overlay = self.slot.render();
+        let overlays = [self.slot.render(), self.menu.render(), self.dialog.render()];
         let (landmark, id) = self.landmark;
         div()
             .id(id)
@@ -243,6 +250,10 @@ impl Render for ComposerView {
             // landmark beside the conversation's main one.
             .role(Role::Form)
             .aria_label(landmark)
+            // F6 lands on it where you may only read: what it says, with its name.
+            .when_some(model.read_only.clone(), |region, words| {
+                region.aria_description(SharedString::from(words))
+            })
             .size_full()
             .flex()
             .flex_col()
@@ -253,12 +264,13 @@ impl Render for ComposerView {
                 }
             }))
             .on_action(cx.listener(|view, _: &Dismiss, _, cx| {
-                if !view.cancel_mode(cx) {
+                // Composing, Esc is the input method's: the mode stays.
+                if !view.editor.read(cx).is_composing() && !view.cancel_mode(cx) {
                     cx.propagate();
                 }
             }))
             .child(content)
-            .children(overlay)
+            .children(overlays.into_iter().flatten())
             .into_any_element()
     }
 }

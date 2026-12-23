@@ -7,11 +7,12 @@
 use kizuna_client_core::backend::body::{Marks, Mention, Span};
 use kizuna_client_core::backend::{
     ApiError, Body, ErrorCode, Formatted, FormattedLine, LineKind, MessagingCommand,
-    MessagingReply, Refusal, SendOptions, messages,
+    MessagingReply, Push, Refusal, SendOptions, messages,
 };
 use kizuna_client_engine::{Intent, MessagingIntent, Outcome};
 
 use super::{answer, messaging, opened, sent_one};
+use crate::media::file;
 use crate::support::*;
 
 fn text(text: &str, marks: Marks) -> Span {
@@ -198,4 +199,65 @@ fn a_formatted_edit_is_checked_sent_and_shown_when_answered() {
     e.poll(at(3));
     let m = &e.messages().get(general)[1];
     assert_eq!((m.body(), m.edited_at_ms), (Some(&f.body()), Some(9)));
+}
+
+#[test]
+fn an_edit_may_empty_the_words_only_of_a_message_with_files() {
+    let (mut e, script) = opened();
+    let mut with_files = message("general", 4, ada());
+    with_files.attachments = vec![file("plan")];
+    script.say(Event::Pushed(Push::MessagePosted(
+        Box::new(with_files),
+        None,
+    )));
+    e.poll(at(2));
+    script.take_sent();
+    let empty = |message: &str| {
+        messaging(MessagingIntent::Edit {
+            channel: ch("general"),
+            message: id(message),
+            text: String::new(),
+            formatted: Some(Formatted { lines: Vec::new() }),
+        })
+    };
+    let refused = e.handle(empty("general-3"), at(2));
+    assert!(matches!(refused, Outcome::Refused(_)), "{refused:?}");
+    assert!(script.take_sent().is_empty(), "nothing went");
+
+    let sent = e.handle(empty("general-4"), at(2));
+    assert!(matches!(sent, Outcome::Sent(_)), "{sent:?}");
+    let Command::Messaging(MessagingCommand::EditMessage { text, .. }) = sent_one(&script).1 else {
+        panic!("the edit")
+    };
+    assert_eq!(text, "");
+}
+
+#[test]
+fn a_message_scheduled_keeps_its_formatting() {
+    const NOW: i64 = 1_800_000_000_000;
+    let (mut e, script) = opened();
+    let schedule = |f: Formatted| {
+        messaging(MessagingIntent::Schedule {
+            channel: ch("general"),
+            text: "what the composer shows".into(),
+            formatted: Some(f),
+            send_at_ms: NOW + 3_600_000,
+            now_ms: NOW,
+        })
+    };
+    let empty = e.handle(schedule(Formatted { lines: Vec::new() }), at(2));
+    assert!(matches!(empty, Outcome::Refused(_)), "{empty:?}");
+    assert!(script.take_sent().is_empty(), "nothing went");
+
+    let f = formatted("Ship");
+    e.handle(schedule(f.clone()), at(2));
+    assert_eq!(
+        sent_one(&script).1,
+        Command::Messaging(MessagingCommand::ScheduleMessage {
+            channel: ch("general"),
+            text: f.text(),
+            formatted: Some(f.trimmed()),
+            send_at_ms: NOW + 3_600_000,
+        })
+    );
 }

@@ -2,8 +2,8 @@
 //! over their list (a list box: one Tab stop, ↑ ↓; Enter opens where the message is). A row's
 //! actions show on hover and in its menu (right-click, Shift+F10): mark done or move back,
 //! remind me (in an hour, tomorrow at 09:00, none), remove; a scheduled message's reschedule
-//! and don't send. Saving and scheduling are a message's and the composer's (coming soon,
-//! said under an empty list).
+//! and don't send. Scheduling is the composer's (its Add menu) and saving a message's (coming
+//! soon); an empty list says so.
 
 use gpui::{ClickEvent, Context, Entity, EventEmitter, FocusHandle, MouseButton, MouseDownEvent};
 use kizuna_client_engine::MessagingIntent;

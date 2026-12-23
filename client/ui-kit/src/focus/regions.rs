@@ -203,6 +203,11 @@ impl Regions {
             None => {
                 window.focus(&region.container, cx);
                 window.focus_next(cx);
+                // Nothing to focus in it (the composer where you may only read): the pane
+                // itself keeps focus, so its name and words are read and F6 goes on from it.
+                if !region.container.contains_focused(window, cx) {
+                    window.focus(&region.container, cx);
+                }
             }
         }
         Some(Landed {

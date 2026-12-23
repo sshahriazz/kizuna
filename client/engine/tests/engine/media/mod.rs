@@ -38,7 +38,8 @@ fn ticket(file: &str) -> UploadTicket {
     }
 }
 
-fn file(name: &str) -> MediaFile {
+/// A picture's file, uploaded.
+pub(crate) fn file(name: &str) -> MediaFile {
     MediaFile {
         id: id(name),
         channel: Some(ch("general")),

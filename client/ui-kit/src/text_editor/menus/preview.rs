@@ -1,4 +1,4 @@
-//! The registry entries of the editor's own overlays: the `/` and `@` lists and the selection
+//! The registry entries of the editor's own overlays: the `/`, `@` and `:` lists and the selection
 //! toolbar, held still for the Gallery. They open live in the text editor's preview (type `/`
 //! or select text in its rich field).
 
@@ -8,7 +8,7 @@ use gpui::{AnyElement, App, IntoElement as _, ParentElement as _, Styled as _, W
 use kizuna_rich_text::Mention;
 
 use super::list;
-use super::popup::{MentionOption, MentionSource};
+use super::mentions::{MentionOption, MentionSource};
 use super::toolbar;
 use super::{SelectionToolbar, Suggestions};
 use crate::ActiveTheme as _;
@@ -52,23 +52,34 @@ impl Component for Suggestions {
     const SCOPE: Scope = Scope::TextEntry;
     const STATUS: Status = Status::Draft;
     const DESCRIPTION: &'static str = "The rich editor's `/` command list and `@` mention \
-        picker (docs/04 §9.3): menus at the caret that filter as you type while focus stays \
+        picker (docs/04 §9.3) and its `:` emoji list (§8.8.4): menus at the caret that filter as you type while focus stays \
         in the editor, the highlighted option read as the field's active descendant. Each \
-        command shows its icon and says what it does; each person their username.";
+        command shows its icon and says what it does; each person their username; each emoji \
+        its shortcode and name.";
 
     fn preview(window: &mut Window, cx: &mut App) -> AnyElement {
         let theme = Arc::clone(cx.theme());
         let t = &theme;
         let commands = list::still(None, t, window, cx);
-        let people = people();
+        let mut people = people().to_vec();
+        people.push(MentionOption {
+            mention: Mention::role("r1", "Design"),
+            detail: Some("12 members".into()),
+        });
+        people.push(MentionOption {
+            mention: Mention::here(),
+            detail: Some("Everyone online in this channel".into()),
+        });
         let mentions = list::still(Some(&people), t, window, cx);
+        let emoji = list::still_emoji("part", t, window, cx);
         div()
             .flex()
             .flex_wrap()
             .items_start()
             .gap(t.space.s6)
             .child(row("Commands, after /", [commands], t))
-            .child(row("People, after @", [mentions], t))
+            .child(row("People, roles and @here, after @", [mentions], t))
+            .child(row("Emoji, after : and two characters", [emoji], t))
             .into_any_element()
     }
 }

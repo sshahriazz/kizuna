@@ -36,6 +36,7 @@ mod actions;
 mod admin;
 mod banner;
 mod channels;
+mod composer_pane;
 mod forum;
 mod gated;
 mod header;

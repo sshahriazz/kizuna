@@ -2,6 +2,7 @@
 
 use kizuna_client_core::backend::{Channel, ChannelKind, ChatMessage, MessageId, MessageKind};
 use kizuna_client_engine::Engine;
+use kizuna_client_store::Delivery;
 
 use super::{ComposerArgs, ComposerModel, ContextBar, Mode, StatusKind, StatusLine, tiles, words};
 use crate::dms;
@@ -70,6 +71,11 @@ pub(super) fn build(engine: &Engine, args: &ComposerArgs) -> ComposerModel {
     let uploads = engine.uploads();
     let tiles = tiles::tiles(uploads, args.channel);
     let has_files = !uploads.ready_files(args.channel).is_empty();
+    let edit_has_files = match args.mode {
+        Mode::Edit(id) => message(engine, args, id).is_some_and(|m| !m.attachments.is_empty()),
+        _ => false,
+    };
+    let (last_mine, last_waits) = last_mine(engine, args);
 
     ComposerModel {
         placeholder: placeholder(engine, args, channel),
@@ -85,32 +91,41 @@ pub(super) fn build(engine: &Engine, args: &ComposerArgs) -> ComposerModel {
         has_files,
         settled: uploads.settled(args.channel),
         status: status(engine, args),
-        last_mine: last_mine(engine, args),
+        last_mine,
+        last_waits,
+        edit_has_files,
+        new_post: channel.is_some_and(|c| c.kind == ChannelKind::Forum),
     }
 }
 
 /// The reply or edit bar, and whether the message it names is gone.
 fn context(engine: &Engine, args: &ComposerArgs) -> (Option<ContextBar>, bool) {
-    let target = match args.mode {
-        Mode::Write => return (None, false),
-        Mode::Reply(id) | Mode::Edit(id) => message(engine, args, id).filter(|m| has_words(m)),
-    };
-    let Some(target) = target else {
-        return (None, true);
-    };
     let bar = match args.mode {
-        Mode::Edit(_) => ContextBar::Edit {
-            label: words::EDITING.to_owned(),
-        },
-        _ => {
-            let name = engine.people().name(target.author_id);
-            ContextBar::Reply {
-                label: words::replying_to(&name),
-                name,
-            }
+        Mode::Write => return (None, false),
+        Mode::Edit(id) => {
+            message(engine, args, id)
+                .filter(|m| has_words(m))
+                .map(|_| ContextBar::Edit {
+                    label: words::EDITING.to_owned(),
+                })
+        }
+        Mode::Reply(id) => {
+            // Not loaded: a draft's reply still says who it is to.
+            let author = match message(engine, args, id) {
+                Some(target) => has_words(target).then_some(target.author_id),
+                None => args.reply_author,
+            };
+            author.map(|author| {
+                let name = engine.people().name(author);
+                ContextBar::Reply {
+                    label: words::replying_to(&name),
+                    name,
+                }
+            })
         }
     };
-    (Some(bar), false)
+    let gone = bar.is_none();
+    (bar, gone)
 }
 
 /// Slow mode's countdown, else offline, else nothing.
@@ -138,14 +153,25 @@ fn status(engine: &Engine, args: &ComposerArgs) -> Option<StatusLine> {
     })
 }
 
-/// Your newest message in the window with words (↑ edits it).
-fn last_mine(engine: &Engine, args: &ComposerArgs) -> Option<MessageId> {
-    let me = engine.me()?;
-    engine
-        .messages()
+/// Your newest message in the window with words (↑ edits it); or, while
+/// your newest is still in the outbox, why ↑ can't edit that one.
+fn last_mine(engine: &Engine, args: &ComposerArgs) -> (Option<MessageId>, Option<&'static str>) {
+    let Some(me) = engine.me() else {
+        return (None, None);
+    };
+    let messages = engine.messages();
+    let last = messages
         .get(args.channel)
         .iter()
         .rev()
-        .find(|m| m.author_id == me && has_words(m))
-        .map(|m| m.id)
+        .find(|m| m.author_id == me && has_words(m));
+    // One that failed and was left behind doesn't hide those sent after it.
+    let waits = messages.outgoing(args.channel).last().filter(|o| {
+        matches!(o.delivery, Delivery::Sending | Delivery::Queued)
+            || last.is_none_or(|m| o.written_at_ms >= m.created_at_ms)
+    });
+    match waits {
+        Some(waits) => (None, Some(words::not_there_yet(&waits.delivery))),
+        None => (last.map(|m| m.id), None),
+    }
 }

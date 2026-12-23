@@ -289,6 +289,7 @@ fn keeping_is_checked_by_the_contract_s_rules() {
             MessagingIntent::Schedule {
                 channel: general,
                 text: "later".into(),
+                formatted: None,
                 send_at_ms: NOW,
                 now_ms: NOW,
             },

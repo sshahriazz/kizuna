@@ -9,6 +9,7 @@ use gpui::{
     div,
 };
 
+use super::drop::{Dropping, still_card};
 use super::{
     Composer, ComposerTools, ContextKind, StatusKind, composer, composer_status, composer_tools,
     context_bar, read_only_strip, save_button, upload_tile,
@@ -175,6 +176,22 @@ fn states(window: &mut Window, cx: &mut App) -> Vec<(&'static str, AnyElement)> 
             read_only_strip("composer-read-only", "You can read #deploys but not post.")
                 .into_any_element(),
         ),
+        (
+            "Files dragged over the pane",
+            still_card(
+                &Dropping::Takes("Drop to attach to #design".into()),
+                cx.theme().size.avatar_96,
+                cx,
+            ),
+        ),
+        (
+            "Files dragged where you may not post",
+            still_card(
+                &Dropping::Refuses("You can read #deploys but not post.".into()),
+                cx.theme().size.avatar_96,
+                cx,
+            ),
+        ),
     ]
 }
 
@@ -184,8 +201,9 @@ impl Component for Composer {
     const STATUS: Status = Status::Draft;
     const DESCRIPTION: &'static str = "Where a message is written (docs/04 §9.3): the raised \
         frame around the rich editor, with the reply or edit bar, the attachment tray's upload \
-        tiles, the tool row with its status text and send, and the read-only strip in its \
-        place when you may only read.";
+        tiles, the tool row with its status text and send, the read-only strip in its \
+        place when you may only read, and the card over the pane while files are dragged \
+        over it.";
 
     fn preview(window: &mut Window, cx: &mut App) -> AnyElement {
         let theme = Arc::clone(cx.theme());

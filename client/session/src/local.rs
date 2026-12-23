@@ -227,6 +227,12 @@ impl Session {
         self.engine.keep_snapshots_now();
     }
 
+    /// Waits until everything given to the person's local database is written: what a view
+    /// kept as the app quits, after the session's own.
+    pub fn write_local_now(&mut self) {
+        self.engine.flush_local();
+    }
+
     /// As the app quits: what the engine keeps is written, unless the
     /// person's session couldn't be kept in the vault (the next launch
     /// starts signed out, so nothing of theirs may stay): then their

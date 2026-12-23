@@ -2,9 +2,9 @@
 //! scheduled messages (slice 7.5), and drafts (6.4).
 
 use kizuna_client_core::backend::{
-    ChannelId, Draft, DraftChange, DraftHead, DraftPushed, DraftUpdate, IdError, MessagingReply,
-    Push, SavedChange, SavedEntry, SavedItem, SavedPage, SavedQuery, SavedUpdate, ScheduledId,
-    ScheduledMessage, ScheduledStatus,
+    ChannelId, Draft, DraftChange, DraftHead, DraftPushed, DraftUpdate, Formatted, IdError,
+    MessagingReply, Push, SavedChange, SavedEntry, SavedItem, SavedPage, SavedQuery, SavedUpdate,
+    ScheduledId, ScheduledMessage, ScheduledStatus,
 };
 use kizuna_contract_envelope::{Any, Message as _};
 use kizuna_contract_messaging::{self as messaging, drafts, saved, scheduled};
@@ -42,12 +42,17 @@ pub(super) fn saved_asked(query: &SavedQuery) -> Request {
     )
 }
 
-pub(super) fn schedule(channel: ChannelId, text: &str, send_at_ms: i64) -> Request {
+pub(super) fn schedule(
+    channel: ChannelId,
+    text: &str,
+    formatted: Option<&Formatted>,
+    send_at_ms: i64,
+) -> Request {
     Request::new(
         scheduled::SCHEDULE_MESSAGE,
         &scheduled::ScheduleMessage {
             channel_id: channel.to_wire(),
-            body: Some(body(text, None)),
+            body: Some(body(text, formatted)),
             send_at_ms,
         },
     )

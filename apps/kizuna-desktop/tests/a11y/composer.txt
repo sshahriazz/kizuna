@@ -45,9 +45,9 @@ Window "Kizuna"
       ProgressIndicator "Uploading design.fig"
     MultilineTextInput "Message #general" · focusable
       TextRun ""
-    Button "Add"
+    Button "Add" · collapsed · focusable
     Button "Mention" · focusable
-    Button "Emoji" · focusable
+    Button "Emoji" · collapsed · focusable
     Button "Attach" · focusable
     Button "Send"
   Status "Connected"

@@ -3,11 +3,12 @@
 
 use std::time::Duration;
 
+use kizuna_client_core::backend::body::{Marks, Span};
 use kizuna_client_core::backend::{
-    Draft, DraftChange, DraftHead, DraftPushed, DraftUpdate, HeldMessage, HeldPage, HeldQuery,
-    HeldStatus, MessageHit, MessageMatches, MessagingCommand, MessagingReply, SavedChange,
-    SavedEntry, SavedItem, SavedPage, SavedQuery, SavedUpdate, ScheduledMessage, ScheduledStatus,
-    SearchQuery, Typing, WorkspaceStats,
+    Draft, DraftChange, DraftHead, DraftPushed, DraftUpdate, Formatted, FormattedLine, HeldMessage,
+    HeldPage, HeldQuery, HeldStatus, MessageHit, MessageMatches, MessagingCommand, MessagingReply,
+    SavedChange, SavedEntry, SavedItem, SavedPage, SavedQuery, SavedUpdate, ScheduledMessage,
+    ScheduledStatus, SearchQuery, Typing, WorkspaceStats,
 };
 use kizuna_contract_envelope::Message as _;
 use kizuna_contract_messaging::{self as messaging, drafts, held, saved, scheduled, search};
@@ -94,10 +95,22 @@ fn scheduled_messages() {
     let schedule = cmd(MessagingCommand::ScheduleMessage {
         channel: id(&GENERAL),
         text: "later".into(),
+        formatted: Some(Formatted {
+            lines: vec![FormattedLine::paragraph(vec![Span::Text {
+                text: "later".into(),
+                marks: Marks {
+                    bold: true,
+                    ..Marks::default()
+                },
+            }])],
+        }),
         send_at_ms: 9_000,
     });
     let asked: scheduled::ScheduleMessage = sent(&schedule, scheduled::SCHEDULE_MESSAGE);
     assert_eq!(asked.send_at_ms, 9_000);
+    let body = asked.body.expect("its words");
+    assert_eq!(body.text, "later");
+    assert!(body.rich.is_some(), "with their formatting");
     let _: scheduled::RescheduleMessage = sent(
         &cmd(MessagingCommand::RescheduleMessage {
             id: id(&OTHER),

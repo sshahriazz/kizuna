@@ -74,8 +74,9 @@ pub(super) fn request(command: &MessagingCommand) -> Request {
         C::ScheduleMessage {
             channel,
             text,
+            formatted,
             send_at_ms,
-        } => keeping::schedule(*channel, text, *send_at_ms),
+        } => keeping::schedule(*channel, text, formatted.as_ref(), *send_at_ms),
         C::RescheduleMessage { id, send_at_ms } => keeping::reschedule(*id, *send_at_ms),
         C::CancelScheduledMessage { id } => keeping::cancel(*id),
         C::FetchScheduled => keeping::scheduled_asked(),

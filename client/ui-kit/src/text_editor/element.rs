@@ -91,7 +91,7 @@ impl Element for EditorElement {
                 MaxHeight::Composer => theme.composer_max_fraction(WindowClass::of(window, cx)),
                 MaxHeight::Share(share) => share,
             };
-            (viewport.height * share).max(min_height)
+            (view.height_around(viewport.height) * share).max(min_height)
         });
         // Its own width, when nothing gives it one (a box sized to its content asks for it):
         // the widest a form field gets (`size-field-max`), never the window's width, so a field

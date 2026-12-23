@@ -248,6 +248,7 @@ fn the_composer_asks_for_a_post_in_a_forum_and_a_reply_in_one() {
         channel: ideas(),
         mode: composer::Mode::Write,
         edit_in: None,
+        reply_author: None,
         now: Moment::ZERO,
     };
     assert_eq!(

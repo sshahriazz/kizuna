@@ -99,6 +99,8 @@ pub enum MessagingCommand {
     ScheduleMessage {
         channel: ChannelId,
         text: String,
+        /// Its formatted body, as a send's ([`SendOptions::formatted`]).
+        formatted: Option<Formatted>,
         send_at_ms: i64,
     },
     /// Send it at another time (`messaging.reschedule_message`).

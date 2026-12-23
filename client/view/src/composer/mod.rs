@@ -10,8 +10,9 @@
 //!   "Editing message"), and whether the message it names is still here;
 //! - the attachment tray: each upload's tile, its progress and failure;
 //! - the status text: slow mode's countdown, or offline;
-//! - whether a message may go now ([`ComposerModel::may_send`]), and your
-//!   last message, for ↑ in an empty composer (§11.2).
+//! - whether a message may go now ([`ComposerModel::may_send`]) or be
+//!   scheduled ([`ComposerModel::cannot_schedule`]), and your last message,
+//!   for ↑ in an empty composer (§11.2).
 //!
 //! - **Topics:** [`Topic::Messages`] of the channel (its window, slow
 //!   mode), [`Topic::Channels`] of its workspace (its name, whether you
@@ -26,7 +27,9 @@
 
 mod build;
 pub mod draft;
+pub mod members;
 pub mod mentions;
+pub mod schedule;
 mod tiles;
 pub mod wire;
 pub mod words;
@@ -36,7 +39,7 @@ mod tests;
 
 use std::time::Duration;
 
-use kizuna_client_core::backend::{ChannelId, MessageId, Moment, WorkspaceId};
+use kizuna_client_core::backend::{ChannelId, MessageId, Moment, PersonId, WorkspaceId};
 use kizuna_client_engine::{Engine, Topic};
 use kizuna_client_store::UploadId;
 
@@ -69,6 +72,9 @@ pub struct ComposerArgs {
     /// In edit mode, the channel of the message edited when it isn't this one: a thread's root,
     /// edited in the thread's composer, is in the thread's channel.
     pub edit_in: Option<ChannelId>,
+    /// In reply mode, who wrote the message replied to, when that is known: the bar names them
+    /// while the message isn't loaded here (a draft's reply, brought back).
+    pub reply_author: Option<PersonId>,
     /// The moment slow mode counts down from.
     pub now: Moment,
 }
@@ -172,8 +178,9 @@ pub struct ComposerModel {
     /// The reply or edit bar (`None` while writing, or when the message it
     /// would name is gone: see [`ComposerModel::mode_gone`]).
     pub context: Option<ContextBar>,
-    /// The message the mode names isn't in the channel any more (deleted,
-    /// or out of the window): the host goes back to writing.
+    /// The message the mode names isn't in the channel any more (deleted;
+    /// or out of the window, unless a reply's author is known): the host
+    /// goes back to writing.
     pub mode_gone: bool,
     /// The send button's name: "Send", or "Save" in edit mode.
     pub send_label: &'static str,
@@ -188,6 +195,13 @@ pub struct ComposerModel {
     /// Your newest message in the window that you can edit: ↑ in an empty
     /// composer edits it.
     pub last_mine: Option<MessageId>,
+    /// Your newest message isn't in the channel yet (still in the outbox):
+    /// why ↑ can't edit it, said instead of editing an older one.
+    pub last_waits: Option<&'static str>,
+    /// In edit mode, the message has files: it may be saved without words.
+    pub edit_has_files: bool,
+    /// It writes a new forum post (a forum takes nothing else).
+    pub new_post: bool,
 }
 
 impl ComposerModel {
@@ -201,6 +215,20 @@ impl ComposerModel {
                 .status
                 .as_ref()
                 .is_some_and(|s| s.kind == StatusKind::Slow)
+    }
+
+    /// Why what is written can't be scheduled (`empty`: no words), if it
+    /// can't: a scheduled message is words alone, sent as a new message.
+    #[must_use]
+    pub fn cannot_schedule(&self, mode: Mode, empty: bool) -> Option<&'static str> {
+        match mode {
+            Mode::Edit(_) => Some(words::SCHEDULE_EDITING),
+            Mode::Reply(_) => Some(words::SCHEDULE_REPLY),
+            Mode::Write if self.new_post => Some(words::SCHEDULE_POST),
+            Mode::Write if !self.tiles.is_empty() => Some(words::SCHEDULE_FILES),
+            Mode::Write if empty => Some(words::SCHEDULE_EMPTY),
+            Mode::Write => None,
+        }
     }
 
     /// Slow mode's seconds left (0: not counting down).

@@ -13,7 +13,7 @@ use super::DbError;
 use super::open::sql;
 
 /// Every step, oldest first.
-pub(super) const MIGRATIONS: &[&str] = &[V1];
+pub(super) const MIGRATIONS: &[&str] = &[V1, V2];
 
 /// 1 (O3): the engine's layout version (`meta`'s `format`), the stores'
 /// snapshots and the outbox. STRICT: a key or value that isn't bytes is
@@ -22,6 +22,11 @@ const V1: &str = "
 CREATE TABLE meta (name TEXT PRIMARY KEY NOT NULL, value INTEGER NOT NULL) STRICT;
 CREATE TABLE snapshots (key BLOB PRIMARY KEY NOT NULL, value BLOB NOT NULL) STRICT;
 CREATE TABLE outbox (key BLOB PRIMARY KEY NOT NULL, value BLOB NOT NULL) STRICT;
+";
+
+/// 2 (G97): the drafts the server doesn't have yet.
+const V2: &str = "
+CREATE TABLE drafts (key BLOB PRIMARY KEY NOT NULL, value BLOB NOT NULL) STRICT;
 ";
 
 /// Runs the steps `conn` hasn't had yet.

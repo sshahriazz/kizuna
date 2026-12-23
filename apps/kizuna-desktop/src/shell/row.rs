@@ -19,6 +19,7 @@ use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::shell::{Arrangement, Edge, Placement, splitter};
 
 use super::Shell;
+use super::composer_pane::composer_pane;
 use super::names::{self, MAIN};
 
 impl Shell {
@@ -86,20 +87,20 @@ impl Shell {
                     .into_any_element()
             }
         });
-        row = row.child(
-            div()
-                .id(MAIN)
-                .debug_selector(|| MAIN.into())
-                .flex_1()
-                .min_w_0()
-                .h_full()
-                .flex()
-                .flex_col()
-                // Thin: drawn each frame, its regions reused (see the module's note).
-                .child(div().flex_1().min_h_0().w_full().child(self.column.clone()))
-                .children(rules)
-                .children(composer),
-        );
+        let step = rules.is_some();
+        let main = div()
+            .id(MAIN)
+            .debug_selector(|| MAIN.into())
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            // Thin: drawn each frame, its regions reused (see the module's note).
+            .child(div().flex_1().min_h_0().w_full().child(self.column.clone()))
+            .children(rules)
+            .children(composer);
+        row = row.child(composer_pane(main, &self.composer, step, cx));
         if let Placement::Docked(w) = a.right {
             row = row.child(
                 splitter(

@@ -321,14 +321,10 @@ fn inline_marks(tag: &str, style: Option<&str>, m: &mut Marks) {
 
 fn mention_from(value: &str, handle: &Handle) -> Option<Mention> {
     let (kind, id) = value.split_once(':')?;
-    let kind = match kind {
-        "user" => MentionKind::User,
-        "channel" => MentionKind::Channel,
-        _ => return None,
-    };
+    let kind = MentionKind::of_key(kind)?;
     let text = text_content(handle);
     let label = text.trim().trim_start_matches(['@', '#']).to_owned();
-    (!id.is_empty() && !label.is_empty()).then(|| Mention {
+    (id.is_empty() != kind.has_id() && !label.is_empty()).then(|| Mention {
         kind,
         id: id.to_owned(),
         label,
@@ -459,10 +455,7 @@ fn inline_html(line: &Line, out: &mut String) {
                 }
             }
             Inline::Mention(m) => {
-                let kind = match m.kind {
-                    MentionKind::User => "user",
-                    MentionKind::Channel => "channel",
-                };
+                let kind = m.kind.key();
                 out.push_str("<span data-kizuna-mention=\"");
                 escape(&format!("{kind}:{}", m.id), out);
                 out.push_str("\">");

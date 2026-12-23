@@ -6,8 +6,7 @@ use kizuna_client_core::backend::SavedChange;
 use kizuna_client_engine::MessagingIntent;
 use kizuna_client_view::channels::words::{
     COMPLETED_EMPTY, DONT_SEND, IN_AN_HOUR, MARK_DONE, MARK_OPEN, NO_REMINDER, REMIND, REMOVE,
-    RESCHEDULE, SAVED_HOW_SOON, SAVED_LOADING, SCHEDULE_HOW_SOON, SEND_NOW, SEND_NOW_SOON,
-    TOMORROW,
+    RESCHEDULE, SAVED_HOW_SOON, SAVED_LOADING, SCHEDULE_HOW, SEND_NOW, SEND_NOW_SOON, TOMORROW,
 };
 use kizuna_client_view::channels::{Item, SavedRow, SavedTab};
 use kizuna_client_view::people::times::tomorrow;
@@ -56,7 +55,7 @@ pub(crate) const fn how(tab: SavedTab) -> &'static str {
     match tab {
         SavedTab::Saved => SAVED_HOW_SOON,
         SavedTab::Completed => COMPLETED_EMPTY,
-        SavedTab::Scheduled => SCHEDULE_HOW_SOON,
+        SavedTab::Scheduled => SCHEDULE_HOW,
     }
 }
 

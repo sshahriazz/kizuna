@@ -4401,6 +4401,7 @@ name = "kizuna-feature-composer"
 version = "0.1.0"
 dependencies = [
  "gpui-pre",
+ "kizuna-client-core",
  "kizuna-client-engine",
  "kizuna-client-store",
  "kizuna-client-view",

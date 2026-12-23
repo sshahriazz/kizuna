@@ -4,7 +4,9 @@
 //! The rows are K15's menu rows ([`Row`]: the same look, hover and pressed state): command rows
 //! show the command's icon (in `text-primary`, in the `size-icon-md` column), its name in
 //! `label`, what it does in `small` `text-muted` and its keys at the end; mention rows a
-//! `size-avatar-20` avatar, the name in `label` and the username in `small` `text-muted`; group
+//! `size-avatar-20` avatar, the name in `label` and the username in `small` `text-muted` (a role,
+//! @here and @channel an `@` in the avatar's place); emoji rows the emoji at `size-emoji-menu`,
+//! still, its shortcode in `label` and its name in `small` `text-muted`; group
 //! headings are `caption` `text-muted`. The surface is a list's (§9.9: `menu-list-width`). The
 //! list fades in moving away from the caret and fades out where it is; choosing an option
 //! closes it at once (§7.3 row 10). While it is open nothing behind it scrolls and the pointer
@@ -21,9 +23,8 @@ use gpui::{
 };
 use kizuna_rich_text::{Mention, MentionKind, TriggerKind};
 
-use super::popup::{
-    MentionOption, Popup, command_choices, empty_text, mention_choice, mention_key,
-};
+use super::mentions::{MentionOption, mention_choice, mention_key};
+use super::popup::{Popup, command_choices};
 use super::suggest::Choice;
 use crate::menu::panel::{self, Width};
 use crate::menu::row::{Lead, Row};
@@ -49,6 +50,8 @@ pub(super) struct ListRows {
     active: usize,
     /// The highlighted option's row, headings counted.
     active_row: usize,
+    /// What it says when nothing matches.
+    empty: SharedString,
 }
 
 impl ListRows {
@@ -60,6 +63,7 @@ impl ListRows {
             people: p.people.clone(),
             active,
             active_row: p.list.row_of(active),
+            empty: p.empty.clone(),
         }
     }
 }
@@ -181,7 +185,7 @@ fn rows(
     cx: &mut App,
 ) -> Vec<AnyElement> {
     if shown.rows.is_empty() {
-        return vec![panel::empty(empty_text(shown.kind).into(), theme)];
+        return vec![panel::empty(shown.empty.clone(), theme)];
     }
     let mut out = Vec::with_capacity(shown.rows.len() + 4);
     let mut group: Option<&SharedString> = None;
@@ -267,7 +271,11 @@ fn lead(shown: &ListRows, choice: &Choice) -> Option<Lead> {
                 name: person.label.clone().into(),
             },
             MentionKind::Channel => Lead::Text("#".into()),
+            MentionKind::Role | MentionKind::Here | MentionKind::Everyone => Lead::Text("@".into()),
         });
+    }
+    if shown.kind == TriggerKind::Emoji {
+        return Some(Lead::Emoji(choice.id.clone()));
     }
     choice
         .icon
@@ -291,6 +299,7 @@ pub(super) fn still(
             people: Vec::new(),
             active: 0,
             active_row: 1,
+            empty: SharedString::default(),
         },
         Some(people) => ListRows {
             kind: TriggerKind::Mention,
@@ -298,13 +307,37 @@ pub(super) fn still(
             people: people.iter().map(|o| o.mention.clone()).collect(),
             active: 1,
             active_row: 1,
+            empty: SharedString::default(),
         },
     };
+    held(&shown, theme, window, cx)
+}
+
+/// The `:` list of `query` held still for the Gallery, its first option highlighted.
+pub(super) fn still_emoji(
+    query: &str,
+    theme: &Theme,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let shown = ListRows {
+        kind: TriggerKind::Emoji,
+        rows: super::emoji::choices(query, cx),
+        people: Vec::new(),
+        active: 0,
+        active_row: 0,
+        empty: SharedString::default(),
+    };
+    held(&shown, theme, window, cx)
+}
+
+fn held(shown: &ListRows, theme: &Theme, window: &mut Window, cx: &mut App) -> AnyElement {
     let id = match shown.kind {
         TriggerKind::Slash => "still-commands",
         TriggerKind::Mention => "still-people",
+        TriggerKind::Emoji => "still-emoji",
     };
-    let rows = rows(&shown, None, theme, window, cx);
+    let rows = rows(shown, None, theme, window, cx);
     panel::surface(div().flex().flex_col().children(rows), LIST, theme)
         .id(id)
         .into_any_element()

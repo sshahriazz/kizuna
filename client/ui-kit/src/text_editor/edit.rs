@@ -77,6 +77,10 @@ impl TextEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // The input method's own list (its candidates) takes ↑ ↓ while a word is composed.
+        if self.is_composing() {
+            return;
+        }
         let step = if down { Step::Next } else { Step::Prev };
         if !extend && self.popup_step(step, cx) {
             return;
@@ -137,7 +141,13 @@ impl TextEditor {
     /// Enter (or Shift-Enter, `soft`): a new line, or Submit in a single-line field and in a
     /// field that sends on Enter (except in lists and code blocks). Enter in an open `/` or `@`
     /// list picks its highlighted option first.
+    ///
+    /// While an input method composes a word, Enter takes the word as it is and nothing else:
+    /// it never sends half a word, whatever the platform passes on.
     pub(super) fn enter(&mut self, soft: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.commit_composition(window, cx) {
+            return;
+        }
         if !soft && self.popup_pick(None, window, cx) {
             return;
         }
@@ -159,12 +169,24 @@ impl TextEditor {
     /// a keyboard trap, never a way out of one, never a typed tab. Tab in an open `/` or `@`
     /// list picks its highlighted option first.
     pub(super) fn indent(&mut self, deeper: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.commit_composition(window, cx) {
+            return;
+        }
         if deeper && self.popup_pick(None, window, cx) {
             return;
         }
         if !self.apply(window, cx, false, |this| this.editor.indent(deeper)) {
             cx.propagate();
         }
+    }
+
+    /// Takes the word being composed as it is; `false` when none is.
+    fn commit_composition(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(word) = self.editor.preedit().map(|p| p.text.clone()) else {
+            return false;
+        };
+        self.apply(window, cx, false, |t| t.editor.commit_preedit(&word));
+        true
     }
 
     pub(super) fn copy(&mut self, cx: &mut Context<Self>) {
@@ -186,6 +208,13 @@ impl TextEditor {
     }
 
     pub(super) fn paste(&mut self, plain: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if !plain && let Some(take) = self.paste_files.clone().filter(|_| self.editable()) {
+            // Read once: files copied, or a picture with no words beside it, are the owner's.
+            if let Some(files) = clipboard::files(cx) {
+                take(files, cx);
+                return;
+            }
+        }
         let clip = clipboard::read(cx);
         self.paste_clip(&clip, plain, window, cx);
     }

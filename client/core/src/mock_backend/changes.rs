@@ -59,7 +59,8 @@ impl MockBackend {
         let Some(before) = was.text().filter(|_| was.author_id == ME_ID) else {
             return Err(forbidden(limits::CANNOT_EDIT));
         };
-        let body = kept_body(text, formatted, false)?;
+        // With files, the words may be left out, as on the server.
+        let body = kept_body(text, formatted, !was.attachments.is_empty())?;
         if was.body() == Some(&body) {
             // As the server: unchanged is all it says.
             return Ok(MessagingReply::Edited {
