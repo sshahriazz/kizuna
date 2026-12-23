@@ -6,7 +6,8 @@
 //!   composer's own: `kizuna-client-view`'s `composer::draft`), with the
 //!   server's number it was written after and when, so the composer can tell
 //!   which came later ([`KeptDraft`]). One per conversation, replaced as it
-//!   changes, gone once the server has it
+//!   changes (never by one written before it: two composers may write in
+//!   one conversation), gone once the server has it
 //!   ([`MessagingIntent::KeepDraft`](crate::MessagingIntent::KeepDraft)).
 //! - **Where:** in memory, and in [`Table::Drafts`] of the store the host
 //!   handed over ([`Engine::open_local`]), beside the outbox: each key is
@@ -41,6 +42,9 @@ pub struct KeptDraft {
     pub bytes: Vec<u8>,
     /// The server's number it was written after (0: none).
     pub after_seq: u64,
+    /// The server's draft was empty then (emptying one leaves its number
+    /// as it was).
+    pub after_clear: bool,
     /// When it was last typed in (ms since the epoch, this computer's clock).
     pub written_at_ms: i64,
 }
@@ -51,6 +55,7 @@ impl std::fmt::Debug for KeptDraft {
         f.debug_struct("KeptDraft")
             .field("bytes", &self.bytes.len())
             .field("after_seq", &self.after_seq)
+            .field("after_clear", &self.after_clear)
             .field("written_at_ms", &self.written_at_ms)
             .finish()
     }
@@ -59,10 +64,11 @@ impl std::fmt::Debug for KeptDraft {
 /// The drafts kept, by conversation.
 pub(crate) type KeptDrafts = BTreeMap<ChannelId, KeptDraft>;
 
-/// The layout of a kept draft's value: this byte, `after_seq` and
-/// `written_at_ms` (8 bytes each, big-endian), then the composer's bytes.
+/// The layout of a kept draft's value: this byte, `after_clear` (0 or 1),
+/// `after_seq` and `written_at_ms` (8 bytes each, big-endian), then the
+/// composer's bytes.
 const LAYOUT: u8 = 1;
-const HEAD: usize = 17;
+const HEAD: usize = 18;
 
 type Owner = [u8; 16];
 
@@ -74,7 +80,7 @@ fn key(owner: &Owner, channel: ChannelId) -> Vec<u8> {
 
 fn encode(draft: &KeptDraft) -> Vec<u8> {
     let mut value = Vec::with_capacity(HEAD + draft.bytes.len());
-    value.push(LAYOUT);
+    value.extend([LAYOUT, u8::from(draft.after_clear)]);
     value.extend_from_slice(&draft.after_seq.to_be_bytes());
     value.extend_from_slice(&draft.written_at_ms.to_be_bytes());
     value.extend_from_slice(&draft.bytes);
@@ -84,10 +90,12 @@ fn encode(draft: &KeptDraft) -> Vec<u8> {
 fn decode(value: &[u8]) -> Option<KeptDraft> {
     let (head, bytes) = value.split_at_checked(HEAD)?;
     let (layout, head) = head.split_first()?;
+    let (clear, head) = head.split_first()?;
     let (seq, at) = head.split_at_checked(8)?;
     (*layout == LAYOUT && bytes.len() <= DRAFT_BYTES_MAX).then_some(KeptDraft {
         bytes: bytes.to_vec(),
         after_seq: u64::from_be_bytes(seq.try_into().ok()?),
+        after_clear: *clear != 0,
         written_at_ms: i64::from_be_bytes(at.try_into().ok()?),
     })
 }
@@ -110,8 +118,9 @@ impl Engine {
         self.kept_drafts.keys().copied()
     }
 
-    /// Keeps `draft` for `channel` in place of the one before, or (`None`)
-    /// keeps none: the server has it, or there is nothing left of it.
+    /// Keeps `draft` for `channel` in place of the one before (unless that
+    /// was written later), or (`None`) keeps none: the server has it, or
+    /// there is nothing left of it.
     pub(crate) fn keep_draft(&mut self, channel: ChannelId, draft: Option<KeptDraft>) -> Outcome {
         let mut batch = Batch::new();
         match draft {
@@ -122,7 +131,8 @@ impl Engine {
                 batch.delete(Table::Drafts, key(&self.drafts_owner(), channel));
             }
             Some(draft) => {
-                if self.kept_drafts.get(&channel) == Some(&draft) {
+                let later = |k: &KeptDraft| k.written_at_ms > draft.written_at_ms;
+                if (self.kept_drafts.get(&channel)).is_some_and(|k| *k == draft || later(k)) {
                     return Outcome::Unchanged;
                 }
                 if !self.has_room_for(channel, &draft) {

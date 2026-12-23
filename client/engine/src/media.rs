@@ -18,7 +18,7 @@
 
 use kizuna_client_core::backend::media::{
     ChannelFilesQuery, FileKind, MediaFile, PictureFor, PictureSpec, PreviewDraft, TransferFailure,
-    limits, upload_name,
+    limits,
 };
 use kizuna_client_core::backend::{
     AttachmentId, BackendError, ChannelId, CommandId, Moment, ProfilePatch, Refusal, Reply,
@@ -30,6 +30,10 @@ use kizuna_client_store::{
 };
 
 use crate::{Effect, Engine, Outcome, Topic, requests};
+
+mod attaching;
+
+use attaching::Attaching;
 
 /// What the person (or the host) wants of media (C24).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,6 +49,10 @@ pub enum MediaIntent {
         filename: String,
         size_bytes: u64,
         preview: Option<MadePreview>,
+        /// The host made the file for this upload alone (a picture pasted):
+        /// it is deleted once sent or removed ([`Effect::DiscardFile`]), as
+        /// every preview is.
+        made_here: bool,
     },
     /// The host's stream of `upload` has sent `sent` bytes. Said every so
     /// often (a few times a second at most): each one redraws the list.
@@ -171,7 +179,17 @@ impl Engine {
                 filename,
                 size_bytes,
                 preview,
-            } => self.attach(channel, source, &filename, size_bytes, preview, now),
+                made_here,
+            } => {
+                let file = Attaching {
+                    source,
+                    filename,
+                    size_bytes,
+                    preview,
+                    made_here,
+                };
+                self.attach(channel, file, now)
+            }
             I::UploadProgress { upload, sent } => {
                 let changed = self.media.uploads.progress(upload, sent);
                 self.uploads_changed(changed, Vec::new(), now)
@@ -256,43 +274,6 @@ impl Engine {
         Ok(())
     }
 
-    /// [`MediaIntent::AttachFile`].
-    fn attach(
-        &mut self,
-        channel: ChannelId,
-        source: String,
-        filename: &str,
-        size_bytes: u64,
-        preview: Option<MadePreview>,
-        now: Moment,
-    ) -> Outcome {
-        if let Err(no) = self.may_upload() {
-            return no;
-        }
-        let filename = match upload_name(filename, size_bytes) {
-            Ok(name) => name,
-            Err(why) => return refused(why),
-        };
-        if self.media.uploads.in_channel(channel).count() >= limits::ATTACHMENTS_MAX {
-            return refused(limits::TOO_MANY_ATTACHMENTS);
-        }
-        let uploads = &mut self.media.uploads;
-        let upload = uploads.add(UploadFor::File(channel), source, filename, size_bytes);
-        // A preview that breaks the contract's rules is left out: the
-        // file goes without one.
-        if let Some(p) = preview.filter(|p| p.draft.check().is_ok()) {
-            let size = p.draft.size_bytes;
-            let of = UploadFor::Preview {
-                of: upload,
-                draft: p.draft,
-            };
-            uploads.show_as(upload, p.source.clone());
-            uploads.add(of, p.source, "preview".into(), size);
-        }
-        self.uploads_changed(true, vec![UploadStep::Begin(upload)], now);
-        Outcome::Attached(upload)
-    }
-
     /// [`MediaIntent::SetPicture`].
     fn set_picture(
         &mut self,
@@ -347,29 +328,6 @@ impl Engine {
         id
     }
 
-    /// Each of `files` is ready in `channel`'s uploads (in its composer,
-    /// uploaded, not sent yet): a send may carry them (F-C24). True for
-    /// none.
-    pub(crate) fn files_ready(&self, channel: ChannelId, files: &[AttachmentId]) -> bool {
-        if files.is_empty() {
-            return true;
-        }
-        let ready = self.media.uploads.ready_files(channel);
-        files.iter().all(|f| ready.contains(f))
-    }
-
-    /// A send carries `files` now: they leave the uploads list, and their
-    /// previews still going stop (a file goes without one).
-    pub(crate) fn files_sent(&mut self, files: &[AttachmentId], now: Moment) {
-        if files.is_empty() {
-            return;
-        }
-        let before = self.media.uploads.clone();
-        let steps = self.media.uploads.sent(files);
-        let changed = self.media.uploads != before;
-        self.uploads_changed(changed, steps, now);
-    }
-
     /// The uploads list changed if `changed`; then does `steps`.
     fn uploads_changed(&mut self, changed: bool, steps: Vec<UploadStep>, now: Moment) -> Outcome {
         if changed {
@@ -418,6 +376,7 @@ impl Engine {
                 });
             }
             UploadStep::Stop(upload) => self.effects.push(Effect::StopUpload { upload }),
+            UploadStep::Discard(source) => self.effects.push(Effect::DiscardFile { source }),
             UploadStep::Cancel(file) => {
                 self.send(requests::cancel_upload(file), now);
             }

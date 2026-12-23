@@ -7,7 +7,10 @@
 //! once, how it ended ([`MediaIntent::UploadFinished`]). What happens next
 //! (again, begun again, given up) is the engine's.
 //! [`Effect::StopUpload`](kizuna_client_engine::Effect::StopUpload) sets
-//! its stop flag: the stream breaks off and its end goes unheard.
+//! its stop flag: the stream breaks off and its end goes unheard. The
+//! files the app itself makes to send are [`made_files`]'s.
+
+mod made_files;
 
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -21,6 +24,8 @@ use kizuna_client_core::backend::media::{MediaFile, TransferFailure, UploadTicke
 use kizuna_client_engine::{Intent, MediaIntent};
 use kizuna_client_store::UploadId;
 
+pub use made_files::{MadeFile, MadeFiles, MadeFor, Making};
+
 use crate::{Session, log_warn};
 
 /// How often a running upload is looked in on (how far it got, whether it
@@ -31,6 +36,8 @@ const LOOK_EVERY: Duration = Duration::from_millis(250);
 #[derive(Default)]
 pub(crate) struct Transfers {
     running: BTreeMap<UploadId, Arc<Shared>>,
+    /// Where the files the app makes to send go, if anywhere.
+    made: Option<MadeFiles>,
 }
 
 /// What a stream's thread and the session share.

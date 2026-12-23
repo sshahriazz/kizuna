@@ -12,65 +12,15 @@ mod support;
 use std::sync::Arc;
 use std::time::Duration;
 
+use composer_world::drafts::{is_ask, kept, saved, saves, servers, welcome, written};
 use composer_world::{Desk, ada, open};
 use gpui::{Entity, TestAppContext, VisualTestContext};
-use kizuna_client_core::backend::{Draft as ServerDraft, DraftHead, DraftPushed, DraftUpdate};
-use kizuna_client_view::composer::draft::{self, Draft, ReplyTo};
+use kizuna_client_core::backend::DraftPushed;
+use kizuna_client_view::composer::draft::{self, ReplyTo};
 use kizuna_client_view::composer::{Mode, words};
-use kizuna_rich_text::Fragment;
-use kizuna_session::{
-    Command, CommandId, MemoryStores, MessagingCommand, MessagingReply, Push, Session,
-    init_as_server_keeping,
-};
+use kizuna_session::{CommandId, MemoryStores, Push, Session, init_as_server_keeping};
 use support::world::{answer_channels, id, shell, workspace};
 use support::{NOW_MS, TestServer, kit, poke, wait, window};
-
-fn is_save(c: &Command) -> bool {
-    matches!(c, Command::Messaging(MessagingCommand::UpdateDraft(_)))
-}
-
-fn is_ask(c: &Command) -> bool {
-    matches!(c, Command::Messaging(MessagingCommand::FetchDraft { .. }))
-}
-
-/// The drafts saved to the server, as they read.
-fn saves(desk: &Desk) -> Vec<Draft> {
-    let draft = |c| match c {
-        Command::Messaging(MessagingCommand::UpdateDraft(d)) => draft::unpack(&d.update),
-        _ => None,
-    };
-    desk.commands(is_save)
-        .into_iter()
-        .filter_map(draft)
-        .collect()
-}
-
-fn written(words: &str, reply_to: Option<ReplyTo>) -> Draft {
-    Draft {
-        words: Fragment::from_plain(words),
-        reply_to,
-    }
-}
-
-/// The server's draft of #general, `seq`, changed at `at_ms`.
-fn servers(draft: Option<&Draft>, seq: u64, at_ms: i64) -> MessagingReply {
-    let head = DraftHead {
-        channel: id("general"),
-        workspace: Some(id("acme")),
-        last_seq: seq,
-        cleared_seq: 0,
-        updated_at_ms: at_ms,
-        empty: draft.is_none(),
-    };
-    let updates = draft.map(|draft| DraftUpdate {
-        seq,
-        update: draft::pack(draft).unwrap(),
-    });
-    MessagingReply::Draft(ServerDraft {
-        head: (seq > 0).then_some(head),
-        updates: updates.into_iter().collect(),
-    })
-}
 
 /// A run of the app keeping what it must in `stores`, with "acme" open at #general; `online`
 /// or not.
@@ -177,20 +127,7 @@ fn a_draft_typed_offline_is_there_after_quitting_and_goes_when_online(cx: &mut T
     assert!(sent[0].same(&written("half a thought", None)));
     // Taken: this device no longer keeps it.
     saved(&desk, 1, cx);
-    let kept = |cx: &mut VisualTestContext| {
-        desk.session
-            .read_with(cx, |s, _| s.engine().kept_draft(id("general")).is_some())
-    };
-    assert!(!kept(cx));
-}
-
-/// The server has the last save, as number `seq`.
-fn saved(desk: &Desk, seq: u64, cx: &mut VisualTestContext) {
-    let done = MessagingReply::DraftSaved {
-        seq,
-        compact: false,
-    };
-    desk.answer(is_save, done, cx);
+    assert_eq!(kept(&desk, "general", cx), None);
 }
 
 #[gpui::test]
@@ -280,8 +217,12 @@ fn after_a_send_nothing_comes_back_at_the_next_launch(cx: &mut TestAppContext) {
         let (desk, cx) = run(&stores, true, cx);
         cx.simulate_input("sent it");
         wait(Duration::from_secs(2), cx);
+        saved(&desk, 1, cx);
         cx.simulate_keystrokes("enter");
         cx.run_until_parked();
+        // The clearing, answered with the number the draft had.
+        saved(&desk, 1, cx);
+        assert_eq!(kept(&desk, "general", cx), None, "nothing left to keep");
         quit(&desk, cx);
     }
     let (desk, cx) = run(&stores, false, cx);
@@ -316,24 +257,10 @@ fn a_connection_that_drops_mid_save_sends_the_draft_again(cx: &mut TestAppContex
     desk.offline(cx);
     desk.online(cx);
     welcome(&desk, cx);
-    assert_eq!(saves(&desk).len(), 2, "the first may never be answered");
+    assert_eq!(saves(&desk).len(), 1, "the server is asked what it has");
+    desk.answer(is_ask, servers(None, 0, 0), cx);
+    assert_eq!(saves(&desk).len(), 2, "the first never reached it");
     saved(&desk, 1, cx);
     welcome(&desk, cx);
     assert_eq!(saves(&desk).len(), 2, "the server has it");
-}
-
-/// The server greets the new connection.
-fn welcome(desk: &Desk, cx: &mut VisualTestContext) {
-    use kizuna_client_core::backend::{ServerInfo, SessionStart};
-    let info = ServerInfo {
-        server_version: "1".into(),
-        protocol: 1,
-        min_client_version: String::new(),
-        heartbeat_interval: Duration::from_secs(30),
-        session_id: "1".into(),
-        principal_id: Some(ada()),
-        start: SessionStart::Resync,
-        presence_kept: false,
-    };
-    desk.say(kizuna_session::Event::Welcome(info), cx);
 }

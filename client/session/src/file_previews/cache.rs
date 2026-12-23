@@ -263,7 +263,7 @@ impl Drop for Hold {
 
 /// Removes `path` and everything in it (never through a link), going on past what can't be
 /// removed: why each of those couldn't.
-fn remove_all(path: &Path) -> Vec<io::Error> {
+pub(crate) fn remove_all(path: &Path) -> Vec<io::Error> {
     let is_dir = std::fs::symlink_metadata(path).is_ok_and(|m| m.is_dir());
     if !is_dir {
         return failed(std::fs::remove_file(path)).into_iter().collect();

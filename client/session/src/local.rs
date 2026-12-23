@@ -207,9 +207,10 @@ impl Session {
 
     /// Deletes the store of the person last opened for (their session
     /// ended), whether or not it opened: the engine wiped the one it held;
-    /// and the files kept for their previews.
+    /// the files kept for their previews; and those made for them to send.
     pub(crate) fn wipe_local(&mut self, cx: &mut Context<Self>) {
         self.forget_previews();
+        self.forget_made_files();
         self.set_local_lost(false, cx);
         let Some(person) = self.local_person.take() else {
             return;
@@ -243,6 +244,7 @@ impl Session {
             self.wipe_local(cx);
         } else {
             self.engine.keep_snapshots_now();
+            self.made_files_at_quit();
         }
     }
 

@@ -39,8 +39,10 @@ mod files;
 mod later;
 mod people;
 mod pickers;
+mod preparing;
 mod render;
 mod send;
+mod syncing;
 mod view;
 
 pub use clock::set_calendar;

@@ -114,6 +114,7 @@ pub use local::{LocalStores, OpenError, app_stores};
 pub use pictures::{FileReader, LINK_ASK_AGAIN, LINK_WAIT, ReadFailure};
 pub use render_count::{RenderCounts, rendered};
 pub use screen_state::{ScreenState, screen_state};
+pub use transfers::{MadeFile, MadeFiles, MadeFor, Making};
 pub use watch::{Observed, Watch, observe_topic};
 
 /// What views hear from the session: a topic that changed (once per

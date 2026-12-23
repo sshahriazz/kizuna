@@ -34,7 +34,7 @@ impl Render for Cards {
     }
 }
 
-fn person(name: &str, id: u8) -> StoredSession {
+pub(crate) fn person(name: &str, id: u8) -> StoredSession {
     StoredSession {
         token: format!("t-{name}"),
         session_id: "s".into(),
@@ -49,7 +49,7 @@ fn person(name: &str, id: u8) -> StoredSession {
 }
 
 /// A vault that keeps nothing.
-struct Refusing;
+pub(crate) struct Refusing;
 
 impl Vault for Refusing {
     fn load(&self, _: &str) -> Result<Option<StoredSession>, String> {
@@ -79,7 +79,11 @@ struct World<'a> {
     cx: &'a mut VisualTestContext,
 }
 
-fn live(host: Host, account: Option<StoredSession>, cx: &mut TestAppContext) -> Entity<Session> {
+pub(crate) fn live(
+    host: Host,
+    account: Option<StoredSession>,
+    cx: &mut TestAppContext,
+) -> Entity<Session> {
     cx.update(|cx| {
         let backend = Box::new(MockBackend::connected());
         start(backend, Mode::Live { account }, host, cx)

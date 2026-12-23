@@ -72,6 +72,10 @@ pub enum Effect {
         ticket: kizuna_client_core::backend::media::UploadTicket,
         size_bytes: u64,
     },
+    /// Delete the file at `source`: the host made it for an upload (a
+    /// pasted picture, a preview: `MediaIntent::AttachFile`) that is over
+    /// now, sent or removed.
+    DiscardFile { source: String },
     /// Stop streaming upload `upload` (removed, or signed out): how it
     /// ends is no longer wanted.
     StopUpload {

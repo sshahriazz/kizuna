@@ -41,6 +41,7 @@ use kizuna_client_store::{FileSave, PreviewStep, SaveFailure, SaveState};
 use kizuna_client_view::channel::attachments::words;
 use kizuna_ui_kit::media::{PreviewOpened, PreviewTarget};
 
+pub(crate) use cache::remove_all;
 pub use cache::{Budget, Cache};
 pub(crate) use kept::Kept;
 
@@ -477,4 +478,4 @@ pub(crate) use fetch::tests::serve as fetch_server;
 pub(crate) use kept::tests::coming as kept_coming;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

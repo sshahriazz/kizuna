@@ -2,7 +2,8 @@
 //! pasted. They go in the order given, up to ten, each looked at off the UI thread; a folder,
 //! a file gone and one too many are left out and said; nothing goes where you may not post, or
 //! before the rules are agreed to; a file that vanishes before its bytes go fails in its tile.
-//! A message of files alone sends (G114).
+//! A message of files alone sends (G114). A picture pasted leaves the disk once sent, removed
+//! or signed out; files still being looked at as their thread closes wait in its tray.
 
 #![allow(clippy::unwrap_used)]
 
@@ -11,22 +12,24 @@ mod support;
 mod threads_world;
 
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::Duration;
 
 use composer_world::{Desk, is_begin, open, place};
 use gpui::{
-    ClipboardEntry, ClipboardItem, ExternalPaths, FileDropEvent, Image, ImageFormat,
-    InputEvent as _, Pixels, Point, TestAppContext, VisualTestContext,
+    AppContext as _, ClipboardEntry, ClipboardItem, ExternalPaths, FileDropEvent, Image,
+    ImageFormat, InputEvent as _, Pixels, Point, TestAppContext, VisualTestContext,
 };
 use kizuna_client_core::backend::media::limits::TOO_MANY_ATTACHMENTS;
 use kizuna_client_core::backend::{AccessReply, MediaCommand, RulesScreening};
 use kizuna_client_view::composer::words;
 use kizuna_desktop::shell::names::MAIN;
 use kizuna_feature_composer::names::REPLY_COMPOSER;
-use kizuna_session::{Command, MessagingCommand};
+use kizuna_feature_composer::{ComposerView, WallClock};
+use kizuna_session::{ChannelId, Command, MessagingCommand};
 use kizuna_ui_kit::composer::Dropping;
 use support::world::id;
-use support::{find, snapshot, wait};
+use support::{NOW_MS, find, snapshot, wait};
 
 /// Files of a test's own, gone with it.
 struct Folder(PathBuf);
@@ -82,11 +85,10 @@ fn paste(entry: ClipboardEntry, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-/// The composer's previews and pasted pictures go in `folder`.
+/// Previews and pasted pictures are made in `folder`.
 fn previews(desk: &Desk, folder: &Path, cx: &mut VisualTestContext) {
-    let folder = folder.to_path_buf();
-    desk.composer
-        .update(cx, |c, _| c.set_previews_folder(folder));
+    let files = kizuna_session::MadeFiles::new(folder.to_path_buf());
+    desk.session.update(cx, |s, cx| s.set_made_files(files, cx));
 }
 
 #[gpui::test]
@@ -277,4 +279,127 @@ fn files_dropped_on_the_composer_itself_are_attached(cx: &mut TestAppContext) {
         drop_at(over, vec![folder.file(&format!("{n}.pdf"))], cx);
         assert_eq!(desk.files(cx).len(), n + 1, "on {on}");
     }
+}
+
+/// A picture pasted in the field; its file, the one in `folder` (and its preview's).
+fn paste_a_picture(folder: &Path, cx: &mut VisualTestContext) -> Vec<PathBuf> {
+    let png = include_bytes!("../../../deploy/desktop/icons/dev/linux-128.png");
+    let picture = Image {
+        format: ImageFormat::Png,
+        bytes: png.to_vec(),
+        id: 1,
+    };
+    paste(ClipboardEntry::Image(picture), cx);
+    let made = in_folder(folder);
+    assert_eq!(made.len(), 2, "the picture and its preview: {made:?}");
+    made
+}
+
+fn in_folder(folder: &Path) -> Vec<PathBuf> {
+    let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
+    entries.map(|e| e.path()).collect()
+}
+
+#[gpui::test]
+fn a_pasted_picture_leaves_the_disk_once_sent_or_removed(cx: &mut TestAppContext) {
+    let (desk, cx) = open(cx);
+    let folder = Folder::new("paste-gone");
+    let made = folder.0.join("made");
+    previews(&desk, &made, cx);
+    paste_a_picture(&made, cx);
+    let own = folder.file("mine.png");
+    drop_on_pane(vec![own.clone()], cx);
+    desk.uploaded(cx);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(desk.sends().len(), 1);
+    assert_eq!(in_folder(&made), Vec::<PathBuf>::new());
+    assert!(own.exists(), "a file of the person's own is never touched");
+
+    // Its tile removed.
+    paste_a_picture(&made, cx);
+    let file = desk.session.read_with(cx, |s, _| {
+        let mut files = s.uploads().in_channel(id("general"));
+        files.next().map(|u| u.id).unwrap()
+    });
+    let remove = kizuna_client_engine::MediaIntent::RemoveUpload { upload: file };
+    desk.session.update(cx, |s, cx| {
+        s.handle(kizuna_session::Intent::Media(remove), cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(in_folder(&made), Vec::<PathBuf>::new());
+}
+
+#[gpui::test]
+fn signing_out_empties_the_folder_of_pasted_pictures(cx: &mut TestAppContext) {
+    let (desk, cx) = open(cx);
+    let folder = Folder::new("paste-sign-out");
+    let made = folder.0.join("made");
+    previews(&desk, &made, cx);
+    paste_a_picture(&made, cx);
+    // Left by a run that crashed.
+    std::fs::write(made.join("pasted-1-0.png"), b"old").unwrap();
+    desk.session.update(cx, |s, cx| s.sign_out(cx));
+    assert_eq!(in_folder(&made), Vec::<PathBuf>::new());
+}
+
+#[gpui::test]
+fn a_picture_waiting_in_the_tray_outlives_the_sweep(cx: &mut TestAppContext) {
+    let (desk, cx) = open(cx);
+    let folder = Folder::new("paste-sweep");
+    let made = folder.0.join("made");
+    previews(&desk, &made, cx);
+    let waiting = paste_a_picture(&made, cx);
+    let left = made.join("pasted-1-0.png");
+    std::fs::write(&left, b"old").unwrap();
+    let days_ago = std::time::SystemTime::now() - Duration::from_secs(3 * 24 * 60 * 60);
+    for file in waiting.iter().chain([&left]) {
+        let file = std::fs::File::options().write(true).open(file).unwrap();
+        file.set_modified(days_ago).unwrap();
+    }
+    // The next one made sweeps what no one waits for.
+    let own = folder.file("mine.png");
+    std::fs::copy(&waiting[0], &own).unwrap();
+    let png = include_bytes!("../../../deploy/desktop/icons/dev/linux-128.png");
+    std::fs::write(&own, png).unwrap();
+    drop_on_pane(vec![own], cx);
+    assert!(waiting.iter().all(|w| w.exists()), "still in the tray");
+    assert!(!left.exists());
+}
+
+#[gpui::test]
+fn files_still_being_looked_at_as_a_thread_closes_wait_in_its_tray(cx: &mut TestAppContext) {
+    let (desk, cx) = open(cx);
+    let folder = Folder::new("closed");
+    let made = folder.0.join("made");
+    previews(&desk, &made, cx);
+    let plan: ChannelId = id("plan");
+    let session = desk.session.clone();
+    let reply = cx.update(|_, cx| {
+        cx.new(|cx| {
+            let wall: WallClock = Rc::new(|_| NOW_MS);
+            let mut composer = ComposerView::new(session, cx.focus_handle(), wall, cx);
+            composer.open(Some((Some(id("acme")), plan)), cx);
+            composer
+        })
+    });
+    let paths = ["a.pdf", "b.txt"].map(|name| folder.file(name));
+    let given = [paths.to_vec(), vec![folder.0.clone()]].concat();
+    // The panel closes before any has been looked at: nothing has run since.
+    cx.update(|_, cx| {
+        reply.update(cx, |c, cx| {
+            c.drop_files(given, cx);
+            c.open(None, cx);
+        });
+    });
+    let gone = reply.downgrade();
+    drop(reply);
+    cx.run_until_parked();
+    assert!(gone.upgrade().is_none(), "the composer went with its panel");
+    let waiting = desk.session.read_with(cx, |s, _| {
+        let files = s.uploads().in_channel(plan);
+        files.map(|u| u.filename.clone()).collect::<Vec<_>>()
+    });
+    assert_eq!(waiting, ["a.pdf", "b.txt"]);
+    assert!(desk.reads(words::NO_FOLDERS, cx), "and the rest is said");
 }

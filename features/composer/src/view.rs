@@ -1,7 +1,6 @@
 //! The composer view: its parts, the channel it writes to, and opening another.
 
 use std::cell::{Cell, RefCell};
-use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui::{
@@ -25,7 +24,7 @@ use kizuna_ui_kit::text_editor::{TextEditor, TextEditorEvent};
 use crate::drafts::Book;
 use crate::later::Going;
 use crate::names::COMPOSER;
-use crate::people::{Looking, People};
+use crate::people::{Asking, Looking, People};
 
 /// The Tab stops of the tools the composer draws itself.
 pub(crate) struct Stops {
@@ -90,8 +89,8 @@ pub struct ComposerView {
     pub(crate) pane: Rc<Cell<Pixels>>,
     /// The people the `@` picker offers, and the asking for them.
     pub(crate) looking: Rc<RefCell<Looking>>,
-    /// Where previews are made and pasted pictures kept (the app's own cache folder).
-    pub(crate) previews: Option<PathBuf>,
+    /// When it asks for them.
+    pub(crate) asking: Asking,
     /// Each channel's draft, and syncing it.
     pub(crate) book: Book,
     /// What the engine refused, said over the frame until the next change.
@@ -108,7 +107,7 @@ pub struct ComposerView {
     /// thread's beside it ([`ComposerView::set_landmark`]).
     pub(crate) landmark: (&'static str, &'static str),
     /// Files picked whose previews are being made: their tiles show at once.
-    pub(crate) preparing: crate::files::Preparing,
+    pub(crate) preparing: crate::preparing::Preparing,
     _drafts: Observed,
     _subscriptions: Vec<Subscription>,
 }
@@ -208,7 +207,7 @@ impl ComposerView {
             scheduled: None,
             pane,
             looking,
-            previews: kizuna_session::previews_folder(),
+            asking: Asking::default(),
             height: Rc::new(Cell::new(px(0.))),
             book: Book::default(),
             refused: None,
@@ -217,7 +216,7 @@ impl ComposerView {
             also_to_channel: false,
             new_post: None,
             landmark: (words::COMPOSER, COMPOSER),
-            preparing: crate::files::Preparing::default(),
+            preparing: crate::preparing::Preparing::default(),
             _drafts: drafts,
             _subscriptions: subscriptions,
         }
@@ -381,11 +380,6 @@ impl ComposerView {
     #[must_use]
     pub const fn region_id(&self) -> &'static str {
         self.landmark.1
-    }
-
-    /// Makes previews and keeps pasted pictures in `folder`, not the app's own (tests).
-    pub fn set_previews_folder(&mut self, folder: PathBuf) {
-        self.previews = Some(folder);
     }
 
     /// It writes a reply to `to`, or a new message (the model's mode), rebuilt at once.

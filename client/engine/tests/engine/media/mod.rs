@@ -64,6 +64,7 @@ fn attach(name: &str, preview: Option<MadePreview>) -> Intent {
         filename: format!(" {name}.png "),
         size_bytes: 10,
         preview,
+        made_here: false,
     })
 }
 
@@ -180,6 +181,7 @@ fn attaching_is_refused_where_the_server_would_refuse_it() {
             filename: filename.into(),
             size_bytes,
             preview: None,
+            made_here: false,
         })
     };
     assert_eq!(

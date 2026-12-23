@@ -107,7 +107,7 @@ fn your_own_save_answered_after_a_send_doesnt_come_back(cx: &mut TestAppContext)
     // The save before it is answered: its words don't come back.
     saved(&server, &session, hello, 1, cx);
     assert_eq!(words(&composer, cx), "");
-    saved(&server, &session, clearing, 2, cx);
+    saved(&server, &session, clearing, 1, cx);
     assert_eq!(words(&composer, cx), "");
     assert_eq!(saves(&server, false).len(), 1, "nothing saved again");
 }

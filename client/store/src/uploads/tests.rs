@@ -313,3 +313,42 @@ fn only_the_last_files_sent_are_remembered() {
     u.clear();
     assert!(u.sent_file(id(&format!("f{SENT_KEPT}"))).is_none());
 }
+
+#[test]
+fn what_the_host_made_goes_once_its_file_is_sent_or_removed() {
+    let gone = |path: &str| UploadStep::Discard(path.to_owned());
+    let mut u = Uploads::default();
+    // The person's own file, with a preview made of it.
+    let own = sending(&mut u, "own", 1);
+    u.show_as(own, "/made/preview".into());
+    u.finished(own, Ok(file("own")), at(1));
+    // One pasted: its file is the host's too.
+    let pasted = sending(&mut u, "pasted", 2);
+    u.made_here(pasted);
+    u.show_as(pasted, "/made/other".into());
+    u.finished(pasted, Ok(file("pasted")), at(1));
+    let steps = u.sent(&[id("own"), id("pasted")]);
+    assert_eq!(
+        steps,
+        [
+            gone("/made/preview"),
+            gone("/tmp/pasted"),
+            gone("/made/other")
+        ],
+        "never the person's own"
+    );
+    // A file gone from the disk isn't remembered as one to show.
+    assert!(u.sent_file(id("own")).is_some());
+    assert!(u.sent_file(id("pasted")).is_none());
+
+    let removed = sending(&mut u, "removed", 3);
+    u.made_here(removed);
+    assert_eq!(
+        u.remove(removed),
+        [
+            UploadStep::Stop(removed),
+            UploadStep::Cancel(id("removed")),
+            gone("/tmp/removed")
+        ]
+    );
+}

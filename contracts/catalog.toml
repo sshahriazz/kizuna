@@ -2659,7 +2659,7 @@ purpose = "commands made while offline or unanswered, with their idempotency key
 [[local]]
 name = "KeptDrafts"
 store = "MessageStore"
-purpose = "each conversation's draft (words and the message it replies to) not yet on the server, or too long for it: kept in the encrypted database until messaging.update_draft takes it, compared with the server's by time at the next launch, wiped on sign-out"
+purpose = "each conversation's draft (words and the message it replies to) not yet on the server, or too long for it: kept in the encrypted database until messaging.update_draft takes it, compared with the server's by time each time a connection opens, wiped on sign-out"
 
 [[local]]
 name = "UploadQueue"

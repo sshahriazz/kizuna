@@ -172,6 +172,7 @@ impl Session {
                 size_bytes,
             } => self.start_upload(upload, source, ticket, size_bytes, cx),
             Effect::StopUpload { upload } => self.stop_upload(upload),
+            Effect::DiscardFile { source } => self.discard_file(&source),
             Effect::SaveFile {
                 file,
                 path,

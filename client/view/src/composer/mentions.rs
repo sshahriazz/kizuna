@@ -15,10 +15,10 @@
 
 use std::collections::BTreeMap;
 
-use kizuna_client_core::backend::{ChannelId, PersonId, RoleId, WorkspaceId};
+use kizuna_client_core::backend::{ChannelId, Moment, PersonId, RoleId, WorkspaceId};
 use kizuna_client_engine::Engine;
 
-use super::members::{Known, MemberSearch};
+use super::members::{INSIDE_FROM, Known, MemberSearch, letters};
 use super::words;
 
 /// The most the picker lists.
@@ -81,20 +81,37 @@ pub fn room(engine: &Engine, workspace: Option<WorkspaceId>, channel: ChannelId)
 }
 
 /// How well `query` (lowercase) matches: 0 a name starting with it, 1 a
-/// word of the name or the username starting with it, 2 anywhere in
-/// either; `None` no match.
-fn rank(name: &str, username: &str, query: &str) -> Option<u8> {
-    let name = name.to_lowercase();
+/// word of a name or the username starting with it, 2 anywhere in one of
+/// them, 3 its letters in order in one (from [`INSIDE_FROM`] letters, as
+/// the server finds); `None` no match.
+fn rank(names: [&str; 2], username: &str, query: &str) -> Option<u8> {
+    let names = names.map(str::to_lowercase);
     let username = username.to_lowercase();
-    if name.starts_with(query) {
+    let mut all = names.iter().chain([&username]);
+    if names.iter().any(|n| n.starts_with(query)) {
         Some(0)
-    } else if username.starts_with(query) || name.split_whitespace().any(|w| w.starts_with(query)) {
+    } else if username.starts_with(query)
+        || (names.iter().flat_map(|n| n.split_whitespace())).any(|w| w.starts_with(query))
+    {
         Some(1)
-    } else if name.contains(query) || username.contains(query) {
+    } else if all.clone().any(|n| n.contains(query)) {
         Some(2)
     } else {
-        None
+        (letters(query) >= INSIDE_FROM && all.any(|n| in_order(n, query))).then_some(3)
     }
+}
+
+impl Known {
+    fn rank(&self, query: &str) -> Option<u8> {
+        rank([&self.name, &self.own_name], &self.username, query)
+    }
+}
+
+/// Whether `name` has `query`'s letters in their order.
+fn in_order(name: &str, query: &str) -> bool {
+    let mut name = name.chars();
+    let mut letters = query.chars().filter(|c| !c.is_whitespace());
+    letters.all(|letter| name.any(|c| c == letter))
 }
 
 fn handle(username: &str) -> String {
@@ -114,6 +131,7 @@ fn person(engine: &Engine, id: PersonId) -> Option<Known> {
     engine.people().get(id).map(|p| Known {
         id,
         name: p.name(),
+        own_name: String::new(),
         username: p.username.clone(),
     })
 }
@@ -147,9 +165,7 @@ fn people(
             Some((from, at, _)) if *from > 0 => (*from, *at) = (0, i),
             Some(_) => {}
             None => {
-                let gone = |known: &Known| {
-                    whole && rank(&known.name, &known.username, query).is_some_and(|r| r < 2)
-                };
+                let gone = |known: &Known| whole && known.rank(query).is_some_and(|r| r < 2);
                 if let Some(known) = person(engine, id).filter(|k| !gone(k)) {
                     all.insert(id, (0, i, known));
                 }
@@ -162,6 +178,7 @@ fn people(
                 let known = Known {
                     id: p.id,
                     name: p.name(),
+                    own_name: String::new(),
                     username: p.username.clone(),
                 };
                 (2, i, known)
@@ -201,7 +218,7 @@ pub fn find(
     // (rank, where from, its place there, name, row)
     let mut rows: Vec<(u8, u8, usize, String, Found)> = Vec::new();
     for (id, (from, place, known)) in people(engine, &room, channel, &query, members) {
-        let Some(rank) = rank(&known.name, &known.username, &query) else {
+        let Some(rank) = known.rank(&query) else {
             continue;
         };
         if Some(id) == me {
@@ -241,7 +258,7 @@ pub fn find(
         let roles = engine.access().roles(workspace);
         for role in roles.iter().flat_map(|r| &r.roles) {
             let offered = !role.is_base && (role.mentionable || everyone);
-            if let Some(rank) = rank(&role.name, "", &query).filter(|_| offered) {
+            if let Some(rank) = rank([&role.name, ""], "", &query).filter(|_| offered) {
                 let found = Found {
                     who: Who::Role(role.id),
                     name: role.name.clone(),
@@ -268,21 +285,36 @@ pub fn find(
 }
 
 /// What the picker says when nothing matches `query`: that the server is
-/// still asked, can't be, or didn't answer (`None`: nobody matches).
+/// still asked, can't be, or didn't answer at `now` (`None`: nobody matches).
 #[must_use]
 pub fn nothing(
     engine: &Engine,
     workspace: Option<WorkspaceId>,
     query: &str,
     members: &MemberSearch,
+    now: Moment,
 ) -> Option<&'static str> {
     if workspace.is_none() || members.found(query).1 || members.answered_for(query) {
         None
     } else if !engine.status().is_connected() {
         Some(words::MEMBERS_OFFLINE)
-    } else if members.failed(query) {
+    } else if members.failed(query, now) {
         Some(words::MEMBERS_FAILED)
     } else {
         Some(words::MEMBERS_SEARCHING)
     }
+}
+
+/// Whether Enter waits: the members `query` may name are being searched for
+/// at `now`, so who it would pick isn't known. Never in a DM, offline, or
+/// once the search failed.
+#[must_use]
+pub fn searching(
+    engine: &Engine,
+    workspace: Option<WorkspaceId>,
+    query: &str,
+    members: &MemberSearch,
+    now: Moment,
+) -> bool {
+    workspace.is_some() && engine.status().is_connected() && members.searching(query, now)
 }

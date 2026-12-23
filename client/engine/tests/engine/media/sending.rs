@@ -4,14 +4,16 @@
 //! files and leave the uploads list as it is queued; Retry sends them again
 //! under the same id.
 
-use kizuna_client_core::backend::media::{AttachmentId, MediaFile, limits};
+use kizuna_client_core::backend::media::{AttachmentId, MediaFile, PreviewDraft, limits};
 use kizuna_client_core::backend::messaging::limits::MALFORMED;
 use kizuna_client_core::backend::{
     ApiError, ErrorCode, MessagingCommand, Refusal, SendOptions, messages,
 };
-use kizuna_client_engine::{Intent, MediaIntent, MessagingIntent, Outcome, Topic};
+use kizuna_client_engine::{
+    Effect, Intent, MadePreview, MediaIntent, MessagingIntent, Outcome, Topic,
+};
 
-use super::{file, media, streaming};
+use super::{draft, file, media, streaming};
 use crate::support::*;
 
 /// `name` attached in #general and uploaded: ready to send.
@@ -154,4 +156,52 @@ fn a_failed_send_with_files_is_retried_with_them_under_its_id() {
         Outcome::Done
     );
     assert_eq!(script.take_sent(), first, "the same command, the same id");
+}
+
+#[test]
+fn a_pasted_picture_and_its_preview_leave_the_disk_with_their_message() {
+    let (mut e, script) = signed_in();
+    let made = |source: &str, draft| MadePreview {
+        source: source.into(),
+        draft,
+    };
+    let paste = |preview| {
+        media(MediaIntent::AttachFile {
+            channel: ch("general"),
+            source: "/made/pasted.png".into(),
+            filename: "pasted.png".into(),
+            size_bytes: 10,
+            preview: Some(preview),
+            made_here: true,
+        })
+    };
+    let discarded = |e: &mut Engine| {
+        let effects = e.poll(at(3)).effects.into_iter();
+        let sources = effects.filter_map(|effect| match effect {
+            Effect::DiscardFile { source } => Some(source),
+            _ => None,
+        });
+        sources.collect::<Vec<_>>()
+    };
+    let attached = e.handle(paste(made("/made/preview.jpg", draft())), at(1));
+    let Outcome::Attached(upload) = attached else {
+        panic!("attached: {attached:?}")
+    };
+    assert!(discarded(&mut e).is_empty(), "waiting in the tray");
+    e.handle(media(MediaIntent::RemoveUpload { upload }), at(2));
+    assert_eq!(
+        discarded(&mut e),
+        ["/made/pasted.png", "/made/preview.jpg"],
+        "its tile removed"
+    );
+    script.take_sent();
+
+    // A preview that breaks the contract's rules is left out, and doesn't stay either.
+    let broken = PreviewDraft {
+        size_bytes: 0,
+        ..draft()
+    };
+    assert!(broken.check().is_err());
+    e.handle(paste(made("/made/broken.jpg", broken)), at(2));
+    assert_eq!(discarded(&mut e), ["/made/broken.jpg"]);
 }

@@ -1,12 +1,17 @@
-//! Drafts kept from an earlier run (G97), and what quitting and reconnecting do with those not
-//! synced.
+//! Drafts typed where the server couldn't be told: in an earlier run (G97), or with no
+//! connection. And what quitting and reconnecting do with those not synced.
 //!
-//! A draft the server didn't have as the app quit is on this device ([`super::drafts`]). It
-//! shows as its channel opens, at once and offline too, and the server is asked for its own: the
-//! one changed last wins (`kizuna_client_view::composer::draft::later`), and ours goes to the
-//! server if that is it. The main composer does this for every channel that has one as a
-//! connection opens, one question at a time, so your other devices get them without the channel
-//! being opened here.
+//! **The newest change wins, on every connection.** One waiting on this device
+//! ([`super::syncing`]) shows as its channel opens, at once and offline too; as a connection
+//! opens, the server is asked for its own before anything goes: the one changed last wins
+//! (`kizuna_client_view::composer::draft::later`), and ours goes to the server if that is it. So
+//! does the clearing a send made offline: a draft begun on another device since is never emptied.
+//! A save whose answer was lost with its connection isn't another device's change: what was
+//! typed after it is the newest.
+//!
+//! The main composer does this for every channel that has one, a thread's too, one question at a
+//! time, so your other devices get them without the channel being opened here. One seen to
+//! already is asked about again if it was written since.
 //!
 //! As the app quits, every draft typed since its last save is written to this device, and those
 //! a connection is there for go to the server; the quit waits for their answers (GPUI bounds the
@@ -18,36 +23,48 @@ use gpui::Context;
 use kizuna_client_core::backend::{BackendError, Reply};
 use kizuna_client_engine::{KeptDraft, MessagingIntent};
 use kizuna_client_view::composer::draft::{self, Later};
-use kizuna_session::{ChannelId, CommandId, Intent, Outcome};
+use kizuna_session::{ChannelId, CommandId, Intent, MessagingReply, Outcome};
 
 use crate::drafts::Kept;
 use crate::names::COMPOSER;
 use crate::view::ComposerView;
 
+impl Kept {
+    /// A draft kept on this device by an earlier run, or by another composer of this one; `None`
+    /// if it can't be read (a newer app's).
+    pub(crate) fn on_this_device(kept: &KeptDraft) -> Option<Self> {
+        Some(Self {
+            draft: draft::unpack(&kept.bytes)?,
+            edited: true,
+            unchecked: true,
+            borrowed: true,
+            typed_at_ms: kept.written_at_ms,
+            seen_seq: kept.after_seq,
+            seen_empty: kept.after_clear,
+            ..Self::default()
+        })
+    }
+}
+
 impl ComposerView {
     /// `channel`'s draft as it is known the first time it is written to in this run: kept here
-    /// from an earlier one, else the server's as the engine has it.
-    fn load(&mut self, channel: ChannelId, cx: &gpui::App) {
+    /// from an earlier one, else the server's as the engine has it. Known already, it gives way
+    /// to one written here since.
+    fn load(&mut self, channel: ChannelId, cx: &mut Context<Self>) {
         if self.book.kept.contains_key(&channel) {
+            self.give_way(channel, cx);
             return;
         }
         let kept = (self.session.read(cx).engine())
             .kept_draft(channel)
-            .and_then(|kept| {
-                Some(Kept {
-                    draft: draft::unpack(&kept.bytes)?,
-                    edited: true,
-                    earlier: true,
-                    typed_at_ms: kept.written_at_ms,
-                    seen_seq: kept.after_seq,
-                    ..Kept::default()
-                })
-            });
+            .and_then(Kept::on_this_device);
         let kept = kept.unwrap_or_else(|| {
             let (seq, draft) = self.servers(channel, cx);
+            let updates = self.session.read(cx).drafts().updates(channel);
             Kept {
-                draft,
                 seen_seq: seq,
+                seen_empty: updates.is_empty(),
+                draft,
                 ..Kept::default()
             }
         });
@@ -61,14 +78,18 @@ impl ComposerView {
         let kept = self.book.kept.get(&channel);
         let draft = kept.map(|k| k.draft.clone()).unwrap_or_default();
         self.show_draft(&draft, cx);
+        // One another device changed while this channel wasn't open.
+        self.drafts_changed(cx);
         if kept_unanswered(self.book.kept.get(&channel)) {
             self.ask_draft(channel, cx);
         }
     }
 
-    /// Asks the server for `channel`'s draft, unless that is on its way.
+    /// Asks the server for `channel`'s draft, unless that is on its way or there is no
+    /// connection (it is asked as one opens).
     pub(crate) fn ask_draft(&mut self, channel: ChannelId, cx: &mut Context<Self>) {
-        if (self.book.kept.get(&channel)).is_none_or(|k| k.asked.is_some()) {
+        let asked = (self.book.kept.get(&channel)).is_none_or(|k| k.asked.is_some());
+        if asked || !self.session.read(cx).engine().status().is_connected() {
             return;
         }
         let fetch = Intent::Messaging(MessagingIntent::FetchDraft { channel });
@@ -79,15 +100,19 @@ impl ComposerView {
         }
     }
 
-    /// The server answered command `id`: a question for a draft, or a save it refused.
+    /// The server answered command `id`: a question for a draft, or a save.
     pub(crate) fn draft_answered(
         &mut self,
         id: CommandId,
         result: &Result<Reply, BackendError>,
         cx: &mut Context<Self>,
     ) {
-        if result.is_err() {
-            self.save_failed(id);
+        match result {
+            Ok(Reply::Messaging(MessagingReply::DraftSaved { seq, .. })) => {
+                self.saved(id, *seq, cx);
+            }
+            Ok(_) => {}
+            Err(_) => self.save_failed(id),
         }
         let asked = |(channel, kept): (&ChannelId, &mut Kept)| {
             kept.asked.take_if(|asked| *asked == id).map(|_| *channel)
@@ -104,76 +129,95 @@ impl ComposerView {
         self.catch_up(cx);
     }
 
-    /// The server's draft of `channel` is known now: one from an earlier run gives way to it, or
-    /// goes to the server.
+    /// The server's draft of `channel` is known now: one not compared with it yet gives way to
+    /// it, or goes to the server.
     fn compare(&mut self, channel: ChannelId, cx: &mut Context<Self>) {
+        self.give_way(channel, cx);
+        let here = self.session.read(cx).engine().kept_draft(channel).is_some();
+        let (after_seq, after_clear) = self.written_after(channel, cx);
         let mine = self.written(channel, cx);
         let (seq, theirs) = self.servers(channel, cx);
         let head = self.session.read(cx).drafts().head(channel).copied();
+        let open = self.channel() == Some(channel);
         let Some(kept) = self.book.kept.get_mut(&channel) else {
             return;
         };
         kept.answered = true;
-        if !kept.earlier {
+        if !kept.unchecked {
+            return;
+        }
+        if kept.borrowed && !here && !open {
+            // The composer that wrote it saw to it meanwhile.
+            self.book.kept.remove(&channel);
             return;
         }
         let ours = KeptDraft {
             bytes: Vec::new(),
-            after_seq: kept.seen_seq,
+            after_seq,
+            after_clear,
             written_at_ms: kept.typed_at_ms,
         };
-        if mine.same(&theirs) || draft::later(&ours, head.as_ref()) == Later::Elsewhere {
+        // The save whose answer was lost: what is there is this device's own.
+        let own = kept.lost.take().is_some_and(|lost| lost.same(&theirs));
+        let elsewhere = !own && draft::later(&ours, head.as_ref()) == Later::Elsewhere;
+        if elsewhere || mine.same(&theirs) {
             self.take_in(channel, seq, theirs, cx);
         } else {
-            kept.earlier = false;
+            kept.unchecked = false;
             self.sync(channel, cx);
         }
     }
 
-    /// The main composer: asks for the next channel with a draft from an earlier run, so it is
-    /// synced without being opened. One question at a time.
+    /// The main composer: asks for the next channel with a draft the server may not have, so it
+    /// is synced without being opened. One question at a time.
     fn catch_up(&mut self, cx: &mut Context<Self>) {
         let engine = self.session.read(cx).engine();
         if self.landmark.1 != COMPOSER || !engine.status().is_connected() {
             return;
         }
-        let kept = &self.book.kept;
-        if kept.values().any(|k| k.earlier && k.asked.is_some()) {
+        let book = &self.book;
+        if (book.kept.values()).any(|k| k.unchecked && k.asked.is_some()) {
             return;
         }
-        let next = engine.kept_draft_channels().find(|channel| {
-            !self.book.passed.contains(channel) && kept.get(channel).is_none_or(|k| k.earlier)
-        });
+        let waits = |channel: &ChannelId| {
+            let written = engine.kept_draft(*channel).map_or(0, |k| k.written_at_ms);
+            let mine = book.kept.get(channel);
+            !book.passed.contains(channel)
+                && mine.is_none_or(|k| k.unchecked || k.typed_at_ms < written)
+        };
+        let unkept = book.kept.iter().filter(|(_, k)| k.unchecked);
+        let unkept = unkept.map(|(channel, _)| *channel);
+        let next = engine.kept_draft_channels().chain(unkept).find(waits);
         if let Some(channel) = next {
             self.load(channel, cx);
             self.ask_draft(channel, cx);
         }
     }
 
-    /// Command `id` was answered with an error: if it was a save, it is no longer on its way
-    /// (drafts come in again), and the text stays typed, so it goes again with the next sync.
-    fn save_failed(&mut self, id: CommandId) {
-        let mut kept = self.book.kept.values_mut();
-        if let Some(kept) = kept.find(|kept| kept.saving_id == Some(id)) {
-            kept.saving = None;
-            kept.saving_id = None;
-        }
-    }
-
     /// A connection opened: saves and questions sent before it may never be answered, so none
-    /// is on its way; the drafts typed meanwhile go now.
+    /// is on its way. What was typed meanwhile, or wasn't acknowledged, is compared with the
+    /// server's before it goes, as a draft of an earlier run is.
     pub(crate) fn reconnected(&mut self, cx: &mut Context<Self>) {
         for kept in self.book.kept.values_mut() {
-            kept.saving = None;
+            if let Some(saving) = kept.saving.take() {
+                kept.lost = Some(saving);
+            }
             kept.saving_id = None;
             kept.asked = None;
         }
         self.book.passed.clear();
-        self.flush(cx);
-        if let Some(channel) = self.channel()
-            && kept_unanswered(self.book.kept.get(&channel))
-        {
-            self.ask_draft(channel, cx);
+        if let Some(channel) = self.channel() {
+            // Typed a moment ago: here first, as it was written after what was known then.
+            self.keep_now(channel, cx);
+        }
+        for kept in self.book.kept.values_mut().filter(|k| k.edited) {
+            kept.unchecked = true;
+        }
+        if let Some(channel) = self.channel() {
+            let kept = self.book.kept.get(&channel);
+            if kept_unanswered(kept) || kept.is_some_and(|k| k.unchecked) {
+                self.ask_draft(channel, cx);
+            }
         }
         self.catch_up(cx);
     }
@@ -187,7 +231,11 @@ impl ComposerView {
         let answered = if self.session.read(cx).leaves_nothing_at_quit() {
             None
         } else {
-            self.flush(cx);
+            let edited = (self.book.kept.iter()).filter(|(_, kept)| kept.edited);
+            let channels: Vec<ChannelId> = edited.map(|(channel, _)| *channel).collect();
+            for channel in channels {
+                self.sync(channel, cx);
+            }
             // The session wrote what it keeps before this: these are newer.
             self.session.update(cx, |s, _| s.write_local_now());
             let saves = self.book.kept.values().filter_map(|k| k.saving_id);
@@ -198,15 +246,6 @@ impl ComposerView {
             if let Some(answered) = answered {
                 answered.await;
             }
-        }
-    }
-
-    /// Every channel's draft not yet acknowledged syncs now.
-    fn flush(&mut self, cx: &mut Context<Self>) {
-        let edited = (self.book.kept.iter()).filter(|(_, kept)| kept.edited);
-        let channels: Vec<ChannelId> = edited.map(|(channel, _)| *channel).collect();
-        for channel in channels {
-            self.sync(channel, cx);
         }
     }
 }

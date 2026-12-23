@@ -20,6 +20,15 @@ pub trait MentionSource {
         let _ = (query, cx);
         None
     }
+
+    /// Whether who matches `query` is still being asked for (default: no). While it is and the
+    /// list has no one to pick yet, Enter and Tab wait: a name half found is never sent as
+    /// plain words. Answer no once the asking failed or takes too long, so a key never stays
+    /// dead.
+    fn searching(&self, query: &str, cx: &App) -> bool {
+        let _ = (query, cx);
+        false
+    }
 }
 
 /// One answer: the chip it inserts and the line under the name (a username, a title).

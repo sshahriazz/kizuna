@@ -4,7 +4,9 @@
 //! above), that follow what is typed while focus stays in the editor: ↑ ↓ move the highlight and
 //! wrap, Enter or Tab pick it, Esc closes the list until the caret leaves that trigger, and the
 //! model ends a trigger at a space. With nothing matching, Enter and Tab do what they always do
-//! (the emoji list closes then: `:` is a character people type).
+//! (the emoji list closes then: `:` is a character people type); while the people matching are
+//! still being asked for, with none to pick yet, they do nothing
+//! ([`super::mentions::MentionSource::searching`]).
 //!
 //! While an input method composes a word (Japanese, Chinese) there is no trigger, so the list
 //! closes and every key is the input method's; a list Esc closed stays closed after it.
@@ -271,7 +273,8 @@ impl TextEditor {
     }
 
     /// Picks option `pos` (or the highlighted one): a command runs where its trigger was, a
-    /// person becomes a chip. `false` when no list is open or nothing matches.
+    /// person becomes a chip. `false` when no list is open or nothing matches; while who matches
+    /// is still being asked for the key is taken and nothing happens.
     pub(in crate::text_editor) fn popup_pick(
         &mut self,
         pos: Option<usize>,
@@ -285,7 +288,9 @@ impl TextEditor {
             p.list.select(pos);
         }
         let Some(choice) = p.list.active().cloned() else {
-            return false;
+            let people = p.trigger.kind == TriggerKind::Mention;
+            let source = self.menus.people.as_ref().filter(|_| people);
+            return source.is_some_and(|s| s.searching(&p.trigger.query, cx));
         };
         let trigger = p.trigger.clone();
         let person = p

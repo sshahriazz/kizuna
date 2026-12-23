@@ -18,8 +18,9 @@
 //! declining an invite, and access's grants, revokes, role order and
 //! holders, channel access, unmute, ban and unban, ending a timeout,
 //! automod, screening and agreeing to the rules; an edit (the same words
-//! make no new revision) and clearing a draft. They go again while no
-//! newer command was asked for the same state ([`target`]).
+//! make no new revision) and clearing a draft (on the same connection
+//! only: [`survives_a_drop`]). They go again while no newer command was
+//! asked for the same state ([`target`]).
 //!
 //! **Not retried** stays every other unkeyed mutation: it may have landed
 //! and would do more the second time. Leaving a private channel (the
@@ -60,6 +61,18 @@ pub(crate) enum Latest {
     /// `directory.reorder_workspaces`: goes again only while no newer move
     /// was asked.
     WorkspaceOrder,
+}
+
+/// Whether `command` may go again by itself on a new connection: its kind
+/// allows it, and it isn't a draft's. Emptying a draft goes again on the
+/// connection it was asked on, but another device may have written while
+/// this one was away: the composer asks what is there first (G97).
+pub(crate) fn survives_a_drop(command: &Command) -> bool {
+    let draft = matches!(
+        command,
+        Command::Messaging(MessagingCommand::UpdateDraft(_))
+    );
+    !draft && kind(command) != Kind::NotRetried
 }
 
 /// `command`'s kind.

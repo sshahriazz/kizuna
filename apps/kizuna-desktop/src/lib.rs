@@ -233,6 +233,11 @@ pub fn run() {
             let cache = kizuna_session::Cache::new(folder, kizuna_session::Budget::APP);
             session.update(cx, |s, cx| s.set_preview_cache(cache, cx));
         }
+        // So are the files it makes to send: previews, and pictures pasted.
+        if let Some(folder) = kizuna_session::previews_folder() {
+            let files = kizuna_session::MadeFiles::new(folder);
+            session.update(cx, |s, cx| s.set_made_files(files, cx));
+        }
         // Sleep, wake and a new network reach the connection at once (O2).
         session.update(cx, |s, cx| s.follow_os(cx));
         cx.on_window_closed(|cx, _| {

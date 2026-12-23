@@ -18,6 +18,7 @@ fn draft(bytes: usize) -> KeptDraft {
     KeptDraft {
         bytes: vec![7; bytes],
         after_seq: 3,
+        after_clear: true,
         written_at_ms: -5,
     }
 }
@@ -151,4 +152,25 @@ fn one_typed_before_the_store_opened_wins_over_the_one_in_it() {
         panic!("one row")
     };
     assert!(row.value.ends_with(&[7; 8]), "and is what is kept");
+}
+
+#[test]
+fn an_older_one_never_replaces_a_newer() {
+    let disk = Disk::default();
+    let (mut e, _) = start(Status::Connecting, 1, account(), &disk);
+    let general = ch("general");
+    let at_ms = |bytes: usize, written_at_ms| KeptDraft {
+        written_at_ms,
+        ..draft(bytes)
+    };
+    assert_eq!(keep(&mut e, general, Some(at_ms(5, 200))), Outcome::Done);
+    assert_eq!(
+        keep(&mut e, general, Some(at_ms(6, 100))),
+        Outcome::Unchanged
+    );
+    assert_eq!(e.kept_draft(general), Some(&at_ms(5, 200)));
+    // As old as it, or newer: the one there goes.
+    assert_eq!(keep(&mut e, general, Some(at_ms(7, 200))), Outcome::Done);
+    assert_eq!(keep(&mut e, general, Some(at_ms(8, 300))), Outcome::Done);
+    assert_eq!(disk.drafts().len(), 1);
 }

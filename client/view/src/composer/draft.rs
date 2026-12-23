@@ -16,8 +16,9 @@
 //!   ([`keep`], [`KeptDraft`]), so quitting offline loses none. One over the
 //!   contract's `DRAFT_UPDATE_MAX` stays only there
 //!   ([`TOO_BIG_TO_SYNC`](super::words::TOO_BIG_TO_SYNC), said once).
-//! - Opened again with one the server didn't have, the later change wins
-//!   ([`later`]).
+//! - One the server couldn't be told of (typed offline, or in a run
+//!   before) is compared with the server's as a connection opens: the
+//!   later change wins ([`later`]).
 //! - An empty composer clears the draft everywhere (and so does a send).
 //!
 //! [`Topic::Drafts`]: kizuna_client_engine::Topic::Drafts
@@ -42,6 +43,10 @@ pub enum NotKept {
 
 /// How long after the last change a draft syncs: a pause in typing, not each key.
 pub const SYNC_AFTER: Duration = Duration::from_secs(1);
+
+/// How soon a change is on this device, however long the typing goes on: a crash loses no more
+/// than this.
+pub const KEPT_WITHIN: Duration = Duration::from_secs(1);
 
 /// The message a draft replies to, and who wrote it (its bar names them
 /// before the message is loaded here).
@@ -134,8 +139,8 @@ pub fn change(
     })
 }
 
-/// Which of two drafts of one conversation to go on with, as the app opens
-/// again with one the server didn't have ([`KeptDraft`]).
+/// Which of two drafts of one conversation to go on with, as a connection
+/// opens with one here the server didn't have ([`KeptDraft`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Later {
     /// This device's: it goes to the server.
@@ -145,14 +150,23 @@ pub enum Later {
 }
 
 /// The one changed last: the server's only if it has a change this draft
-/// wasn't written after, made later than this one was typed. `head`: the
-/// server's draft (`None`: never drafted there).
+/// wasn't written after, made later than this one was typed. A change has
+/// a new number, except emptying the draft, which leaves the number it
+/// had. `head`: the server's draft (`None`: never drafted there).
+///
+/// Two clocks are compared: this computer's (when it was typed) and the
+/// server's (when it took the change). The connection doesn't say how far
+/// they are apart, so a computer whose clock is wrong is wrong here too
+/// (docs/04 §9.3 *Drafts*); no clock is asked where the number says that
+/// nothing changed.
 #[must_use]
 pub fn later(kept: &KeptDraft, head: Option<&DraftHead>) -> Later {
+    let changed = |head: &DraftHead| {
+        head.last_seq > kept.after_seq
+            || (head.last_seq == kept.after_seq && head.empty && !kept.after_clear)
+    };
     match head {
-        Some(head) if head.last_seq > kept.after_seq && head.updated_at_ms > kept.written_at_ms => {
-            Later::Elsewhere
-        }
+        Some(head) if changed(head) && head.updated_at_ms > kept.written_at_ms => Later::Elsewhere,
         _ => Later::Here,
     }
 }

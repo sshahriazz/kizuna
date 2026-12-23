@@ -40,8 +40,9 @@ fn cache_folder() -> Option<PathBuf> {
     }
 }
 
-/// Where the previews of pictures being sent are made: `previews` in the app's cache folder.
-/// `None` when no such folder is known.
+/// Where the files the app makes to send go (previews, pictures pasted:
+/// [`MadeFiles`](crate::MadeFiles)): `previews` in the app's cache folder. `None` when no such
+/// folder is known.
 #[must_use]
 pub fn previews_folder() -> Option<PathBuf> {
     Some(cache_folder()?.join("previews"))

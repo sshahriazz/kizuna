@@ -179,10 +179,11 @@ pub enum Shown {
 /// Whether `command`, sent and unanswered when the connection dropped,
 /// may go again on the next one (the live connection's rule,
 /// `Connection::resend_only`): every kind but [`Kind::NotRetried`], which
-/// the server doesn't dedupe and may have run (D11).
+/// the server doesn't dedupe and may have run (D11), and never a draft's
+/// (`kinds::survives_a_drop`).
 #[must_use]
 pub fn sent_again_after_a_drop(command: &kizuna_client_core::backend::Command) -> bool {
-    crate::kinds::kind(command) != Kind::NotRetried
+    crate::kinds::survives_a_drop(command)
 }
 
 /// Whether `command`, sent while there is no connection, may wait for one

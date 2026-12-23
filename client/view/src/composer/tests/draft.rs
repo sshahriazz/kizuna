@@ -116,6 +116,7 @@ fn a_reply_without_words_is_nothing_to_sync() {
 #[test]
 fn the_draft_changed_last_wins() {
     let kept = KeptDraft {
+        after_clear: false,
         bytes: vec![],
         after_seq: 4,
         written_at_ms: 1_000,
@@ -133,6 +134,20 @@ fn the_draft_changed_last_wins() {
     assert_eq!(draft::later(&kept, Some(&head(4, 2_000))), Later::Here);
     assert_eq!(draft::later(&kept, Some(&head(5, 900))), Later::Here);
     assert_eq!(draft::later(&kept, Some(&head(5, 2_000))), Later::Elsewhere);
+    // Emptied there since: the number stays.
+    let emptied = |updated_at_ms| DraftHead {
+        cleared_seq: 4,
+        empty: true,
+        ..head(4, updated_at_ms)
+    };
+    assert_eq!(draft::later(&kept, Some(&emptied(2_000))), Later::Elsewhere);
+    assert_eq!(draft::later(&kept, Some(&emptied(900))), Later::Here);
+    // Written after it was emptied: nothing changed, whatever the clocks say.
+    let after = KeptDraft {
+        after_clear: true,
+        ..kept
+    };
+    assert_eq!(draft::later(&after, Some(&emptied(2_000))), Later::Here);
 }
 
 #[test]

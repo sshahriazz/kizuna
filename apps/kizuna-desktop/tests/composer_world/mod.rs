@@ -3,9 +3,11 @@
 
 #![allow(dead_code)]
 
+pub mod drafts;
+
 use gpui::{Bounds, Entity, Pixels, TestAppContext, VisualTestContext, px, size};
 use kizuna_client_core::backend::media::{FileState, MediaFile, UploadTicket, upload_path};
-use kizuna_client_core::backend::{Body, MediaCommand, MediaReply};
+use kizuna_client_core::backend::{ApiError, Body, ErrorCode, MediaCommand, MediaReply};
 use kizuna_client_engine::MediaIntent;
 use kizuna_client_view::composer::Mode;
 use kizuna_desktop::shell::{Place, Shell};
@@ -214,6 +216,11 @@ impl Desk {
             });
         }
         cx.run_until_parked();
+        // Their previews are refused: each file goes without.
+        for asked in self.server.all_sent(is_preview) {
+            let no = ApiError::new(ErrorCode::Forbidden, "No.");
+            self.say(Event::Reply(asked, Err(no.into())), cx);
+        }
     }
 
     /// The server lets every file asked about begin.
@@ -252,6 +259,10 @@ pub fn is_send(c: &Command) -> bool {
 
 pub fn is_begin(c: &Command) -> bool {
     matches!(c, Command::Media(MediaCommand::BeginUpload { .. }))
+}
+
+pub fn is_preview(c: &Command) -> bool {
+    matches!(c, Command::Media(MediaCommand::BeginPreview(_)))
 }
 
 pub fn is_edit(c: &Command) -> bool {

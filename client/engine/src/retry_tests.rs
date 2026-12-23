@@ -1,6 +1,6 @@
 //! The policy's table, row by row.
 
-use kizuna_client_core::backend::ApiError;
+use kizuna_client_core::backend::{ApiError, Command, MessagingCommand};
 
 use super::*;
 
@@ -239,6 +239,17 @@ fn only_commands_safe_to_repeat_go_again_after_a_drop() {
         String::new(),
     );
     assert!(!sent_again_after_a_drop(&mute));
+    // Emptying a draft would take words written on another device
+    // meanwhile: the composer asks what is there first.
+    let clear = kizuna_client_core::backend::DraftChange {
+        channel: general,
+        update: Vec::new(),
+        replaces_seq: 0,
+        clear: true,
+    };
+    let clear = Command::Messaging(MessagingCommand::UpdateDraft(clear));
+    assert!(!sent_again_after_a_drop(&clear));
+    assert_eq!(crate::kinds::kind(&clear), Kind::SetState);
 }
 
 /// A forum's whole list of tags is made from what they were: it neither

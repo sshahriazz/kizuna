@@ -43,7 +43,7 @@ fn knows(desk: &mut Desk, username: &str, name: &str) {
 /// The server's answer to `query` in the workspace: `people`, of `total`.
 fn answer(members: &mut MemberSearch, query: &str, people: &[(&str, &str)], total: u32) {
     assert!(members.typed(ws(), query, Moment::ZERO).is_some());
-    members.sent(1, query);
+    members.sent(1, query, Moment::ZERO);
     let people = people.iter().map(|(u, n)| member(u, n)).collect();
     assert!(members.answered(1, &Ok(page(people, total)), Moment::ZERO));
 }
@@ -115,7 +115,8 @@ fn until_the_server_answers_the_people_known_here_stand_in_and_never_you() {
     knows(&mut desk, "tomi", "Tom Mime");
     let members = MemberSearch::default();
 
-    assert_eq!(names(&desk, &members, "mei"), ["Mei Chen"]);
+    // From three letters, those with its letters in order too, last: so does the server.
+    assert_eq!(names(&desk, &members, "mei"), ["Mei Chen", "Amelia Mi"]);
     // The username, a word of the name; anywhere in it last.
     assert_eq!(names(&desk, &members, "mi"), ["Amelia Mi", "Tom Mime"]);
     assert_eq!(names(&desk, &members, "am"), ["Amelia Mi", "Sam Okafor"]);
@@ -207,7 +208,7 @@ fn a_dm_offers_the_people_in_it_and_nobody_else() {
     assert!(names(&desk, &members, "sam").is_empty());
     assert!(names(&desk, &members, "here").is_empty());
     assert_eq!(
-        nothing(&desk.engine, None, "sam", &members),
+        nothing(&desk.engine, None, "sam", &members, Moment::ZERO),
         None,
         "nobody is searched for"
     );
@@ -232,15 +233,35 @@ fn it_lists_at_most_a_menu_and_keeps_room_for_here_and_channel() {
     assert_eq!(names(&desk, &members, "person").len(), FOUND_MAX);
 }
 
+/// Whoever the server finds is offered: by their own name under a nickname,
+/// and by its letters in order.
+#[test]
+fn who_the_server_finds_is_offered_whatever_name_matched() {
+    let desk = Desk::new(vec![]);
+    let mut members = MemberSearch::default();
+    let nicknamed = kizuna_client_core::backend::Member {
+        nickname: "Boss".into(),
+        ..member("mei", "Mei Chen")
+    };
+    for (query, id) in [("chen", 1), ("mchn", 2)] {
+        members.typed(ws(), query, Moment::ZERO).expect("asked");
+        members.sent(id, query, Moment::ZERO);
+        let found = Ok(page(vec![nicknamed.clone()], 1));
+        assert!(members.answered(id, &found, Moment::ZERO));
+        assert_eq!(names(&desk, &members, query), ["Boss"], "{query}");
+    }
+    assert_eq!(names(&desk, &members, "bos"), ["Boss"]);
+}
+
 #[test]
 fn nothing_found_says_whether_the_server_was_asked() {
     use kizuna_client_core::backend::{BackendError, Status};
     let mut desk = Desk::new(vec![]);
     let mut members = MemberSearch::default();
     let says =
-        |desk: &Desk, members: &MemberSearch| nothing(&desk.engine, Some(ws()), "zz", members);
+        |desk: &Desk, m: &MemberSearch| nothing(&desk.engine, Some(ws()), "zz", m, Moment::ZERO);
     members.typed(ws(), "zz", Moment::ZERO).expect("asked");
-    members.sent(3, "zz");
+    members.sent(3, "zz", Moment::ZERO);
     assert_eq!(says(&desk, &members), Some(words::MEMBERS_SEARCHING));
     members.answered(3, &Err(BackendError::NotUnderstood), Moment::ZERO);
     assert_eq!(says(&desk, &members), Some(words::MEMBERS_FAILED));

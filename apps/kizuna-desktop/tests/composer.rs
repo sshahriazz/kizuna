@@ -417,6 +417,7 @@ fn a_file_shows_as_a_tile_and_the_tree_matches_its_snapshot(cx: &mut TestAppCont
         filename: "design.fig".into(),
         size_bytes: 4_800_000,
         preview: None,
+        made_here: false,
     };
     session.update(cx, |s, cx| {
         s.handle(Intent::Media(attach), cx);

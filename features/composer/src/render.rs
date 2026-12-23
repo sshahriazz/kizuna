@@ -83,7 +83,7 @@ impl ComposerView {
     }
 
     /// A file picked whose preview is being made: its tile at once, "Preparing…".
-    fn preparing_tile(&self, w: &crate::files::Waiting, cx: &mut Context<Self>) -> UploadTile {
+    fn preparing_tile(&self, w: &crate::preparing::Waiting, cx: &mut Context<Self>) -> UploadTile {
         let n = w.n;
         upload_tile(("composer-preparing", n), w.name.clone(), words::PREPARING)
             .image(w.image)

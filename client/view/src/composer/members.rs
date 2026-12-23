@@ -1,17 +1,23 @@
 //! Finding a workspace's members for the `@` picker, on the server: a
 //! workspace may have 50,000, so the app never holds them all.
 //!
-//! - **One request at a time.** While one is on its way, only the newest
-//!   words typed are asked for next: typing "@meichen" quickly asks for
-//!   everyone, then for whatever is typed when that is answered.
+//! - **One request a pause, one at a time.** The composer asks once the
+//!   typing pauses (the kit's `delay-search`); while a request is on its
+//!   way nothing is asked, and as it is answered only what is typed then.
 //! - **None when the answer is here already.** An answer that held every
-//!   match (`total`) also answers anything typed further: the server finds
-//!   by how words start, so a longer query matches no one new. A workspace
-//!   of up to [`PAGE`] people is asked for once.
+//!   match (`total`) also answers what is typed further, once it is
+//!   [`INSIDE_FROM`] letters long: up to there the server matches how
+//!   words start, and from there anywhere in them too, so "ann" finds
+//!   people "an" didn't. The answer for everyone answers anything: a
+//!   workspace of up to [`PAGE`] people is asked for once.
 //! - **Bounded:** the last [`ANSWERS`] answers, each for [`FRESH`];
 //!   another workspace, or a new connection, forgets what is on its way
 //!   (its answer may never come).
-//! - A search that failed isn't asked again until something else is typed.
+//! - **After a failure** nothing is asked for [`REST`], and the same words
+//!   not again until something else is typed.
+//! - **Enter waits** for the answer to what is typed
+//!   ([`MemberSearch::searching`]), for [`HELD_MOST`] at most once it was
+//!   asked.
 
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -28,11 +34,28 @@ pub const ANSWERS: usize = 8;
 /// How long an answer is good for: someone may join or change their name.
 pub const FRESH: Duration = Duration::from_secs(60);
 
+/// The fewest letters (spaces aside) the server matches anywhere in a name,
+/// and by its letters in order (`modules/identity`'s `find.rs`).
+pub const INSIDE_FROM: usize = 3;
+/// How long after a search failed the next one goes.
+pub const REST: Duration = Duration::from_secs(5);
+/// The longest Enter waits for an answer: a server that is slow never
+/// keeps a message from going.
+pub const HELD_MOST: Duration = Duration::from_secs(5);
+
+/// How many letters `query` has, spaces aside.
+pub(super) fn letters(query: &str) -> usize {
+    query.chars().filter(|c| !c.is_whitespace()).count()
+}
+
 /// A person as the picker shows them.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Known {
     pub id: PersonId,
     pub name: String,
+    /// Their own name where they go by a nickname here (empty: `name` is
+    /// it): it finds them too.
+    pub own_name: String,
     /// Without its "@" (empty: none).
     pub username: String,
 }
@@ -52,10 +75,10 @@ pub struct MemberSearch {
     workspace: Option<WorkspaceId>,
     /// The newest last.
     answers: VecDeque<Answer>,
-    on_its_way: Option<(CommandId, String)>,
-    /// Typed while one was on its way: asked once it is answered.
-    next: Option<String>,
-    failed: Option<String>,
+    /// The search on its way: its command, its words, and when it went.
+    on_its_way: Option<(CommandId, String, Moment)>,
+    /// The words last searched for that failed, and when.
+    failed: Option<(String, Moment)>,
 }
 
 /// As it is compared and asked: trimmed, lower case, no longer than the
@@ -83,16 +106,12 @@ impl MemberSearch {
         self.answers
             .retain(|a| now.saturating_duration_since(a.at) < FRESH);
         let query = asked(query);
-        if self.failed.as_ref() != Some(&query) {
+        let failed = self.failed(&query, now);
+        if !failed {
             self.failed = None;
         }
-        let known = self.found(&query).1 || self.answered_for(&query) || self.failed.is_some();
-        self.next = None;
-        if known {
-            return None;
-        }
-        if let Some((_, going)) = &self.on_its_way {
-            self.next = (*going != query).then_some(query);
+        let known = self.found(&query).1 || self.answered_for(&query) || failed;
+        if known || self.on_its_way.is_some() {
             return None;
         }
         Some(MemberQuery {
@@ -102,38 +121,46 @@ impl MemberSearch {
         })
     }
 
-    /// The search [`Self::typed`] gave for `query` went as command `id`.
-    pub fn sent(&mut self, id: CommandId, query: &str) {
-        self.on_its_way = Some((id, asked(query)));
+    /// The search [`Self::typed`] gave for `query` went as command `id` at
+    /// `now`.
+    pub fn sent(&mut self, id: CommandId, query: &str, now: Moment) {
+        self.on_its_way = Some((id, asked(query), now));
     }
 
     /// The server answered command `id` at `now`; false if it wasn't the
-    /// search on its way. What was typed meanwhile is asked next
-    /// ([`Self::take_next`]).
+    /// search on its way. What was typed meanwhile is asked then
+    /// ([`Self::typed`]).
     pub fn answered(
         &mut self,
         id: CommandId,
         result: &Result<Reply, BackendError>,
         now: Moment,
     ) -> bool {
-        let Some((_, query)) = self.on_its_way.take_if(|(going, _)| *going == id) else {
+        let Some((_, query, _)) = self.on_its_way.take_if(|(going, ..)| *going == id) else {
             return false;
         };
         let Ok(Reply::Directory(DirectoryReply::Members(page))) = result else {
-            self.failed = Some(query);
+            self.failed = Some((query, now));
             return true;
         };
         let members: Vec<Known> = page
             .members
             .iter()
-            .map(|m| Known {
-                id: m.person,
-                name: [&m.nickname, &m.display_name, &m.username]
+            .map(|m| {
+                let mut names = [&m.nickname, &m.display_name, &m.username]
                     .into_iter()
-                    .find(|n| !n.trim().is_empty())
-                    .cloned()
-                    .unwrap_or_default(),
-                username: m.username.clone(),
+                    .filter(|n| !n.trim().is_empty());
+                let nicknamed = !m.nickname.trim().is_empty();
+                Known {
+                    id: m.person,
+                    name: names.next().cloned().unwrap_or_default(),
+                    own_name: if nicknamed {
+                        m.display_name.clone()
+                    } else {
+                        String::new()
+                    },
+                    username: m.username.clone(),
+                }
             })
             .collect();
         self.answers.retain(|a| a.query != query);
@@ -149,15 +176,9 @@ impl MemberSearch {
         true
     }
 
-    /// What was typed while the last search was on its way.
-    pub fn take_next(&mut self) -> Option<String> {
-        self.next.take()
-    }
-
     /// A new connection: what was on its way may never be answered.
     pub fn reconnected(&mut self) {
         self.on_its_way = None;
-        self.next = None;
         self.failed = None;
     }
 
@@ -168,10 +189,23 @@ impl MemberSearch {
         self.answers.iter().any(|a| a.query == query)
     }
 
-    /// Whether searching for `query` failed.
+    /// Whether searching for `query` failed, or can't be asked yet at `now`
+    /// because the last search did ([`REST`]).
     #[must_use]
-    pub fn failed(&self, query: &str) -> bool {
-        self.failed.as_ref() == Some(&asked(query))
+    pub fn failed(&self, query: &str, now: Moment) -> bool {
+        self.failed.as_ref().is_some_and(|(failed, at)| {
+            *failed == asked(query) || now.saturating_duration_since(*at) < REST
+        })
+    }
+
+    /// Whether the answer to `query` is still to come at `now`: it is
+    /// asked, or is as the typing pauses. Not once it has been on its way
+    /// for [`HELD_MOST`].
+    #[must_use]
+    pub fn searching(&self, query: &str, now: Moment) -> bool {
+        let slow = |at: Moment| now.saturating_duration_since(at) >= HELD_MOST;
+        let slow = matches!(self.on_its_way, Some((_, _, at)) if slow(at));
+        !(slow || self.found(query).1 || self.answered_for(query) || self.failed(query, now))
     }
 
     /// The members found that may match `query`, and whether they are all
@@ -179,11 +213,10 @@ impl MemberSearch {
     #[must_use]
     pub fn found(&self, query: &str) -> (Vec<&Known>, bool) {
         let query = asked(query);
-        let whole = self
-            .answers
-            .iter()
-            .rev()
-            .find(|a| a.whole && query.starts_with(&a.query));
+        let whole = self.answers.iter().rev().find(|a| {
+            let further = letters(&a.query) >= INSIDE_FROM || a.query.is_empty();
+            a.whole && (a.query == query || (further && query.starts_with(&a.query)))
+        });
         if let Some(whole) = whole {
             return (whole.members.iter().collect(), true);
         }

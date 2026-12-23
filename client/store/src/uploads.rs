@@ -21,6 +21,9 @@
 //!   remembered for the run ([`Uploads::sent_file`], the last
 //!   [`SENT_KEPT`]): the rows show your own files from this device, never
 //!   downloading what is already here.
+//! - **Files the host made** (a pasted picture: [`Uploads::made_here`];
+//!   each preview) are done with as they leave the list
+//!   ([`UploadStep::Discard`]), so none stays on the device.
 //! - **Pictures** leave the list once uploaded: the profile or the
 //!   workspace takes them ([`UploadStep::Use`]). One the server won't put
 //!   to use is kept with why ([`Uploads::unused`]), to try again.
@@ -112,6 +115,8 @@ pub struct Upload {
     /// The small picture its tile shows: its preview, made on this device
     /// (the original is never read for the tile).
     pub shown: Option<String>,
+    /// The host made the file for this upload alone.
+    pub made_here: bool,
 }
 
 impl Upload {
@@ -119,6 +124,13 @@ impl Upload {
     #[must_use]
     pub fn going(&self) -> bool {
         !matches!(self.state, UploadState::Ready(_) | UploadState::Failed(_))
+    }
+
+    /// The files the host made for it, to delete once it is over: its own
+    /// if so, and its preview's.
+    fn discards(&self) -> impl Iterator<Item = UploadStep> + use<> {
+        let own = self.made_here.then(|| self.source.clone());
+        (own.into_iter().chain(self.shown.clone())).map(UploadStep::Discard)
     }
 }
 
@@ -134,6 +146,9 @@ pub enum UploadStep {
     Stop(UploadId),
     /// Cancel this file at the server: begun, and not wanted now.
     Cancel(AttachmentId),
+    /// The host made the file at this source for an upload that is over:
+    /// it is to be deleted.
+    Discard(String),
     /// This picture is in: put it on the profile or the workspace.
     Use(PictureFor, AttachmentId),
 }
@@ -255,6 +270,7 @@ impl Uploads {
             state: UploadState::Held,
             begins: 0,
             shown: None,
+            made_here: false,
         });
         id
     }
@@ -263,6 +279,14 @@ impl Uploads {
     pub fn show_as(&mut self, id: UploadId, source: String) {
         if let Some(u) = self.get_mut(id) {
             u.shown = Some(source);
+        }
+    }
+
+    /// `id`'s file was made by the host for this upload alone (a pasted
+    /// picture): nothing shows it from here once it went.
+    pub fn made_here(&mut self, id: UploadId) {
+        if let Some(u) = self.get_mut(id) {
+            u.made_here = true;
         }
     }
 
@@ -337,6 +361,7 @@ impl Uploads {
                 continue;
             };
             let u = self.list.remove(at);
+            let discards = u.discards();
             match u.state {
                 UploadState::Beginning(command) => {
                     self.abandoned.insert(command);
@@ -351,6 +376,7 @@ impl Uploads {
                 UploadState::Ready(file) => steps.push(UploadStep::Cancel(file.id)),
                 UploadState::Held | UploadState::Again { .. } | UploadState::Failed(_) => {}
             }
+            steps.extend(discards);
         }
         steps
     }
@@ -366,17 +392,14 @@ impl Uploads {
             .collect();
         let mut steps = Vec::new();
         for id in done {
-            if let Some(Upload {
-                state: UploadState::Ready(file),
-                source,
-                ..
-            }) = self.get(id)
-            {
-                let sent = SentFile {
-                    file: file.clone(),
-                    source: source.clone(),
+            if let Some(u) = self.get(id) {
+                steps.extend(u.discards());
+                let file = match &u.state {
+                    UploadState::Ready(file) if !u.made_here => Some(file.clone()),
+                    _ => None,
                 };
-                self.sent.push(sent);
+                let source = u.source.clone();
+                (self.sent).extend(file.map(|file| SentFile { file, source }));
             }
             for preview in self.previews_of(id).collect::<Vec<_>>() {
                 let stops = self.remove(preview).into_iter();
@@ -390,7 +413,8 @@ impl Uploads {
     }
 
     /// Forgets them (signed out, or someone else signed in): streams still
-    /// going are stopped.
+    /// going are stopped. The files the host made go with everything else
+    /// of the person's.
     pub fn clear(&mut self) -> Vec<UploadStep> {
         let steps = self
             .list
