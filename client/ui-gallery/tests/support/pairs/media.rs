@@ -6,7 +6,7 @@
 
 use super::{PAGE, Pair, decor, text, ui};
 
-/// A grid's pictures, their Download in the corner, the name badge and the line under one.
+/// A grid's pictures, their Preview and Download in the corner, the name badge and the line under one.
 const IMAGE_GRID: &[Pair] = &[
     // The captions, on the page.
     text("text-muted", PAGE),
@@ -25,6 +25,8 @@ const IMAGE_GRID: &[Pair] = &[
     decor("border-edge", "bg-raised"),
     // The name badge (decorative: the picture's label says the name) on its control fill.
     text("text-secondary", "bg-control@bg-app"),
+    // The bar while its file comes (for a preview, or saved): the fill on its track.
+    ui("accent-solid", "bg-control@bg-app"),
     // Under a saved or failed one: where it went or why, its Show in Finder or Try again, the
     // link's ring.
     text("text-muted", PAGE),

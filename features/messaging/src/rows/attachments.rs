@@ -15,6 +15,8 @@
 //!   Finder" shows it in its folder. A kind that could run something (an app, an installer, a
 //!   script, an archive) is shown in its folder instead of opened. Images and cards alike say
 //!   where a file went, or why it failed, with Try again.
+//! - **Preview** (where the system has a previewer: Quick Look on macOS) shows the file
+//!   ([`preview`]); elsewhere nothing is drawn for it.
 //! - **Video and audio** are cards with a disabled Play saying playing here is coming soon
 //!   (owner D4: the server can't stream them yet); their Download works.
 
@@ -25,11 +27,13 @@ use std::sync::atomic::AtomicBool;
 
 use gpui::{AnyElement, App, ElementId, IntoElement as _, SharedString, Window};
 use kizuna_client_view::channel::attachments::words;
-use kizuna_client_view::channel::{AttachmentPicture, AttachmentView, PictureFrom, SaveView};
-use kizuna_session::{FileReader, Intent, MediaIntent};
+use kizuna_client_view::channel::{
+    AttachmentPicture, AttachmentView, PictureFrom, PreviewView, SaveView,
+};
+use kizuna_session::{FileReader, Intent, MediaIntent, PreviewFile};
 use kizuna_ui_kit::media::{
-    Fetched, FileCard, GridImage, MediaSource, OnSave, SaveAct, SaveLook, SaveWords, attachments,
-    blurhash, file_card, read_capped,
+    Fetched, FileCard, FilePreview, GridImage, MediaSource, OnSave, PreviewLook, SaveAct, SaveLook,
+    SaveWords, attachments, blurhash, file_card, read_capped,
 };
 use kizuna_ui_kit::message::OnPress;
 
@@ -67,6 +71,38 @@ pub fn block(id: ElementId, files: &[AttachmentView], cx: &App) -> Option<AnyEle
         .map(|(i, a)| card(i, a, cx))
         .collect();
     Some(attachments(id, images, cards).into_any_element())
+}
+
+/// `a`'s Preview; none without a server to fetch from, or somewhere to keep it (the kit draws
+/// none either where the system has no previewer).
+fn preview(a: &AttachmentView, cx: &App) -> Option<FilePreview> {
+    kizuna_session::session(cx).filter(|s| s.read(cx).can_preview())?;
+    let file = PreviewFile {
+        file: a.file,
+        name: a.name.clone(),
+        filename: a.filename.clone(),
+        size_bytes: a.size_bytes,
+    };
+    Some(FilePreview {
+        look: match a.preview {
+            PreviewView::None => PreviewLook::Idle,
+            PreviewView::Coming { permille } => PreviewLook::Fetching {
+                fraction: f32::from(permille) / 1000.0,
+            },
+            PreviewView::Failed { why, retry } => PreviewLook::Failed {
+                why: SharedString::new_static(why),
+                retry,
+            },
+        },
+        label: words::preview(&a.name).into(),
+        stop: words::stop_preview(&a.name).into(),
+        progress: words::previewing(&a.name).into(),
+        on_preview: Rc::new(move |target, _, cx| {
+            if let Some(session) = kizuna_session::session(cx) {
+                session.update(cx, |s, cx| s.preview(file.clone(), target, cx));
+            }
+        }),
+    })
 }
 
 /// Hands the engine `intent`, if there is a session.
@@ -232,6 +268,7 @@ fn grid_image(a: &AttachmentView, cx: &App) -> Option<GridImage> {
         words: save_words(a),
         on_save: on_save(a),
         on_retry: on_retry(picture),
+        preview: preview(a, cx),
     })
 }
 
@@ -240,6 +277,7 @@ fn card(i: usize, a: &AttachmentView, cx: &App) -> FileCard {
     let id = ElementId::NamedInteger("file".into(), i as u64);
     let mut card = file_card(id, a.name.clone(), a.details.clone())
         .save(look(&a.save), save_words(a), on_save(a))
+        .preview(preview(a, cx))
         .a11y_label(a.a11y_label.clone());
     if let Some(picture) = &a.picture {
         card = card.poster(

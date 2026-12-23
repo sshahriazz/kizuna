@@ -14,6 +14,10 @@
 //!   taken there, and says the path it wrote.
 //! - Signing out or in forgets them (downloads still going are stopped).
 //!
+//! **Previews** ([`PreviewStep`]): a file fetched for the system's previewer (Quick Look), into
+//! the app's cache rather than Downloads: while it comes, and why it didn't. Nothing is kept
+//! for one at rest or shown; asking for its Download forgets a preview's failure.
+//!
 //! No byte passes through the store.
 
 use std::collections::BTreeMap;
@@ -65,10 +69,20 @@ impl FileSave {
     }
 }
 
+/// A file fetched for the system's previewer, while there is something to say of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PreviewStep {
+    /// On its way: `got` bytes so far.
+    Coming { got: u64 },
+    /// Given up on.
+    Failed(SaveFailure),
+}
+
 /// The downloads store.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FileSaves {
     saves: BTreeMap<AttachmentId, FileSave>,
+    previews: BTreeMap<AttachmentId, PreviewStep>,
 }
 
 impl FileSaves {
@@ -78,11 +92,28 @@ impl FileSaves {
         self.saves.get(&file)
     }
 
+    /// How `file`'s preview stands (none: at rest).
+    #[must_use]
+    pub fn preview(&self, file: AttachmentId) -> Option<PreviewStep> {
+        self.previews.get(&file).copied()
+    }
+
+    /// `file`'s preview now stands at `step`: true if that is news.
+    pub fn set_preview(&mut self, file: AttachmentId, step: Option<PreviewStep>) -> bool {
+        match step {
+            Some(step) => self.previews.insert(file, step) != Some(step),
+            None => self.previews.remove(&file).is_some(),
+        }
+    }
+
     /// Download `file` (`filename`, `size_bytes`); false if it is on its
     /// way already. One saved or failed before starts over.
     pub fn add(&mut self, file: AttachmentId, filename: String, size_bytes: u64) -> bool {
         if self.saves.get(&file).is_some_and(FileSave::going) {
             return false;
+        }
+        if matches!(self.preview(file), Some(PreviewStep::Failed(_))) {
+            self.previews.remove(&file);
         }
         self.saves.insert(
             file,
@@ -219,6 +250,22 @@ mod tests {
             })
         );
         assert!(s.add(id("cat"), "cat.png".into(), 10), "again, once saved");
+    }
+
+    #[test]
+    fn a_preview_is_kept_while_there_is_something_to_say() {
+        let mut s = FileSaves::default();
+        let coming = Some(PreviewStep::Coming { got: 3 });
+        let failed = Some(PreviewStep::Failed(SaveFailure::Unreachable));
+        assert!(s.set_preview(id("cat"), coming));
+        assert!(!s.set_preview(id("cat"), coming), "no news");
+        s.add(id("cat"), "cat.png".into(), 10);
+        assert_eq!(s.preview(id("cat")), coming, "still on its way");
+        s.remove(id("cat"));
+        assert!(s.set_preview(id("cat"), failed));
+        s.add(id("cat"), "cat.png".into(), 10);
+        assert_eq!(s.preview(id("cat")), None, "Download starts over");
+        assert!(!s.set_preview(id("cat"), None));
     }
 
     #[test]

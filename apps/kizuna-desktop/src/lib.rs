@@ -227,6 +227,11 @@ pub fn run() {
         let session = init(&startup, cx);
         kizuna_ui_kit::a11y::use_os_settings(cx);
         clipboard::install(cx);
+        // Files previewed by the system (Quick Look) are kept in the app's cache folder.
+        if let Some(folder) = kizuna_session::preview_files_folder() {
+            let cache = kizuna_session::Cache::new(folder, kizuna_session::Budget::APP);
+            session.update(cx, |s, cx| s.set_preview_cache(cache, cx));
+        }
         // Sleep, wake and a new network reach the connection at once (O2).
         session.update(cx, |s, cx| s.follow_os(cx));
         cx.on_window_closed(|cx, _| {

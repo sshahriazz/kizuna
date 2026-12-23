@@ -20,7 +20,7 @@ use std::hash::{Hash, Hasher};
 
 use kizuna_client_core::backend::AttachmentId;
 use kizuna_client_core::backend::media::{MediaFile, limits};
-use kizuna_client_store::{Downloads, FileSaves, SaveFailure, SaveState, Uploads};
+use kizuna_client_store::{Downloads, FileSaves, PreviewStep, SaveFailure, SaveState, Uploads};
 
 /// The most of an original read whole to show it in place (8 MB): past
 /// it, only a preview shows.
@@ -105,6 +105,17 @@ pub enum SaveView {
     Failed { why: String, retry: bool },
 }
 
+/// How a file's preview (the system's previewer) stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PreviewView {
+    /// At rest, or shown.
+    None,
+    /// Its file comes: how far (thousandths).
+    Coming { permille: u16 },
+    /// Given up on: why, and whether Try again may help.
+    Failed { why: &'static str, retry: bool },
+}
+
 /// One file on a message.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AttachmentView {
@@ -121,6 +132,7 @@ pub struct AttachmentView {
     /// poster on its card.
     pub picture: Option<AttachmentPicture>,
     pub save: SaveView,
+    pub preview: PreviewView,
     /// "Download report.pdf".
     pub download_label: String,
     /// "Open report.pdf"; for a kind that could run something, "Show
@@ -168,7 +180,7 @@ pub fn views(files: &[MediaFile], stores: Stores<'_>) -> Vec<AttachmentView> {
 /// What of `files` their row shows, hashed into its signature: each
 /// file (as sent: id, name, kind, size, preview), whether it was sent from
 /// here, whether its picture's link is known, and how its download
-/// stands.
+/// and its preview stand.
 pub fn sign(files: &[MediaFile], stores: Stores<'_>, h: &mut impl Hasher) {
     let Stores {
         uploads,
@@ -184,6 +196,7 @@ pub fn sign(files: &[MediaFile], stores: Stores<'_>, h: &mut impl Hasher) {
             .hash(h);
         uploads.sent_file(f.id).map(|s| &s.source).hash(h);
         saves.get(f.id).map(|s| &s.state).hash(h);
+        saves.preview(f.id).hash(h);
         downloads.known(f.id).hash(h);
         f.preview.as_ref().map(|p| downloads.known(p.id)).hash(h);
     }
@@ -340,6 +353,20 @@ fn save(file: &MediaFile, name: &str, saves: &FileSaves) -> SaveView {
     }
 }
 
+/// How `file`'s preview stands.
+fn previewed(file: &MediaFile, saves: &FileSaves) -> PreviewView {
+    match saves.preview(file.id) {
+        None => PreviewView::None,
+        Some(PreviewStep::Coming { got }) => PreviewView::Coming {
+            permille: permille(got, file.size_bytes),
+        },
+        Some(PreviewStep::Failed(why)) => PreviewView::Failed {
+            why: words::preview_failed(why),
+            retry: why != SaveFailure::Unavailable,
+        },
+    }
+}
+
 /// The name of the folder `path` is in ("Downloads").
 fn folder_of(path: &str) -> &str {
     let parent = path
@@ -423,6 +450,7 @@ fn view(file: &MediaFile, stores: Stores<'_>) -> AttachmentView {
         size_bytes: file.size_bytes,
         details,
         save,
+        preview: previewed(file, stores.saves),
         name,
         a11y_label,
     }

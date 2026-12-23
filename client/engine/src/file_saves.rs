@@ -8,7 +8,7 @@
 //! download there fails at once as the server not reached.
 
 use kizuna_client_core::backend::{AttachmentId, Moment, Refusal};
-use kizuna_client_store::{FileSaves, SaveFailure, SaveFinished};
+use kizuna_client_store::{FileSaves, PreviewStep, SaveFailure, SaveFinished};
 
 use crate::output::LinkPath;
 use crate::{Effect, Engine, Outcome, Topic};
@@ -78,6 +78,16 @@ impl Engine {
             self.effects.push(Effect::StopSave { file });
         }
         self.saves_changed(true)
+    }
+
+    /// [`crate::MediaIntent::PreviewStands`].
+    pub(crate) fn preview_stands(
+        &mut self,
+        file: AttachmentId,
+        step: Option<PreviewStep>,
+    ) -> Outcome {
+        let changed = self.media.saves.set_preview(file, step);
+        self.saves_changed(changed)
     }
 
     /// The downloads waiting for a link: those with one start, those

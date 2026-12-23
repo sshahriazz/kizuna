@@ -20,27 +20,36 @@ pub(crate) fn downloads_folder() -> PathBuf {
     if downloads.is_dir() { downloads } else { home }
 }
 
-/// Where the previews of pictures being sent are made: the app's own
-/// cache folder, the person's alone (never a shared temporary folder):
-/// `~/Library/Caches/<app>/previews` on macOS, `%LOCALAPPDATA%\<app>\previews`
-/// on Windows, `$XDG_CACHE_HOME/<app>/previews` (or `~/.cache`) elsewhere.
-/// `None` when no such folder is known.
-#[must_use]
-pub fn previews_folder() -> Option<PathBuf> {
+/// The app's own cache folder, the person's alone (never a shared temporary folder):
+/// `~/Library/Caches/<app>` on macOS, `%LOCALAPPDATA%\<app>` on Windows,
+/// `$XDG_CACHE_HOME/<app>` (or `~/.cache`) elsewhere. `None` when no such folder is known.
+fn cache_folder() -> Option<PathBuf> {
     let name = kizuna_build_info::app_name();
-    let cache = if cfg!(target_os = "macos") {
-        home()?.join("Library/Caches").join(name)
+    if cfg!(target_os = "macos") {
+        Some(home()?.join("Library/Caches").join(name))
     } else if cfg!(windows) {
         std::env::var_os("LOCALAPPDATA")
             .filter(|d| !d.is_empty())
-            .map(PathBuf::from)?
-            .join(name)
+            .map(|d| PathBuf::from(d).join(name))
     } else {
         std::env::var_os("XDG_CACHE_HOME")
             .filter(|d| !d.is_empty())
             .map(PathBuf::from)
-            .or_else(|| Some(home()?.join(".cache")))?
-            .join(name.to_lowercase().replace(' ', "-"))
-    };
-    Some(cache.join("previews"))
+            .or_else(|| Some(home()?.join(".cache")))
+            .map(|d| d.join(name.to_lowercase().replace(' ', "-")))
+    }
+}
+
+/// Where the previews of pictures being sent are made: `previews` in the app's cache folder.
+/// `None` when no such folder is known.
+#[must_use]
+pub fn previews_folder() -> Option<PathBuf> {
+    Some(cache_folder()?.join("previews"))
+}
+
+/// Where files are kept for the system's preview (Quick Look): `files` in the app's cache
+/// folder, beside `previews`. `None` when no such folder is known.
+#[must_use]
+pub fn preview_files_folder() -> Option<PathBuf> {
+    Some(cache_folder()?.join("files"))
 }

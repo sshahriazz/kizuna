@@ -25,3 +25,14 @@ Group "Image grid"
   Image "Image photo.jpg, 1440 by 960"
   Button "Download photo.jpg" · focusable
   Link "Try again" · focusable
+  Image "Image photo.jpg, 1440 by 960"
+  Button "Preview photo.jpg" · focusable
+  Button "Download photo.jpg" · focusable
+  Image "Image photo.jpg, 1440 by 960"
+  ProgressIndicator "Getting a preview of photo.jpg"
+  Button "Stop getting a preview of photo.jpg" · focusable
+  Button "Download photo.jpg" · focusable
+  Image "Image photo.jpg, 100 by 800"
+  ProgressIndicator "Getting a preview of photo.jpg"
+  Button "Stop getting a preview of photo.jpg" · focusable
+  Button "Download photo.jpg" · focusable

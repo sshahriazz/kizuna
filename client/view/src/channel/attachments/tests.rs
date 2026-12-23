@@ -185,6 +185,35 @@ fn videos_and_audio_are_cards_with_their_length_and_playing_coming_soon() {
 }
 
 #[test]
+fn a_preview_shows_how_it_stands() {
+    let pdf = file(2, "report.pdf", "application/pdf", 4_800_000);
+    let mut saves = FileSaves::default();
+    let mut at = |step| {
+        saves.set_preview(pdf.id, step);
+        one(&pdf, &Uploads::default(), &saves).preview
+    };
+    assert_eq!(at(None), PreviewView::None);
+    assert_eq!(
+        at(Some(PreviewStep::Coming { got: 1_200_000 })),
+        PreviewView::Coming { permille: 250 }
+    );
+    assert_eq!(
+        at(Some(PreviewStep::Failed(SaveFailure::Unreachable))),
+        PreviewView::Failed {
+            why: "Couldn't get a preview.",
+            retry: true
+        }
+    );
+    assert_eq!(
+        at(Some(PreviewStep::Failed(SaveFailure::Unavailable))),
+        PreviewView::Failed {
+            why: words::UNAVAILABLE,
+            retry: false
+        }
+    );
+}
+
+#[test]
 fn a_download_shows_how_it_stands() {
     let pdf = file(2, "report.pdf", "application/pdf", 4_800_000);
     let mut saves = FileSaves::default();
@@ -351,4 +380,28 @@ fn names_that_hide_or_run_something_are_shown_safely() {
         }
     ));
     assert!(v.open_label.starts_with("Show report.pdf in "));
+}
+
+#[test]
+fn a_preview_s_step_moves_the_row_s_signature() {
+    let pdf = [file(3, "report.pdf", "application/pdf", 10)];
+    let sig = |saves: &FileSaves| {
+        let mut h = std::hash::DefaultHasher::new();
+        let stores = Stores {
+            uploads: &Uploads::default(),
+            downloads: &Downloads::default(),
+            saves,
+        };
+        sign(&pdf, stores, &mut h);
+        std::hash::Hasher::finish(&h)
+    };
+    let mut saves = FileSaves::default();
+    let rest = sig(&saves);
+    saves.set_preview(pdf[0].id, Some(PreviewStep::Coming { got: 0 }));
+    let begun = sig(&saves);
+    saves.set_preview(pdf[0].id, Some(PreviewStep::Coming { got: 5 }));
+    let half = sig(&saves);
+    assert!(rest != begun && begun != half);
+    saves.set_preview(pdf[0].id, None);
+    assert_eq!(sig(&saves), rest);
 }

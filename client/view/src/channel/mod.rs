@@ -68,7 +68,7 @@ use kizuna_client_store::{Page, Window as Loaded};
 
 pub use actions::{MessageActions, ThreadOffer, message_actions};
 pub use attachments::{
-    AttachmentKind, AttachmentPicture, AttachmentView, PictureFrom, SaveView, Stores,
+    AttachmentKind, AttachmentPicture, AttachmentView, PictureFrom, PreviewView, SaveView, Stores,
 };
 pub use dates::{Calendar, Date, DateOrder, DateWords, HourCycle, Local, Minute, Zone};
 pub use edits::ListEdit;

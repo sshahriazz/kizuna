@@ -53,7 +53,9 @@ pub use data_requests::{DataRequests, ExportDownload};
 pub use dm_store::Dms;
 pub use downloads::Downloads;
 pub use draft_store::Drafts;
-pub use file_saves::{FileSave, FileSaves, SaveFailure, SaveState, What as SaveFinished};
+pub use file_saves::{
+    FileSave, FileSaves, PreviewStep, SaveFailure, SaveState, What as SaveFinished,
+};
 pub use forum_store::Forums;
 pub use held_store::HeldMessages;
 pub use invitations::Invitations;

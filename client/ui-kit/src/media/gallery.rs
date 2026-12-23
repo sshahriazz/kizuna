@@ -32,6 +32,10 @@ use super::attachment::{
     FileCard, OnSave, SaveLook, SaveWords, detail_line, end_button, part_id, tab_stop,
 };
 use super::picture::picture;
+use super::preview_file::{
+    FilePreview, PREVIEW, PreviewLook, offered, preview_bar, preview_button, previewable,
+    shown_look,
+};
 use super::source::{Fit, MediaSource, fit_within};
 use crate::button::IconButtonSize;
 use crate::status::progress_bar;
@@ -62,6 +66,8 @@ pub struct GridImage {
     pub on_save: OnSave,
     /// Also done when its picture is tried again.
     pub on_retry: Option<crate::message::OnPress>,
+    /// Its Preview (the system's previewer); none where the system has none.
+    pub preview: Option<FilePreview>,
 }
 
 /// A message's images. Build it with [`image_grid`].
@@ -122,6 +128,12 @@ pub fn cell_size(
     } else {
         size(side, side)
     }
+}
+
+/// Whether an image's two buttons (`tool` square, `gap` in from its edges) stand one above the
+/// other: side by side they would stick out of a picture this narrow.
+fn stacked(picture: Size<Pixels>, tool: Pixels, gap: Pixels) -> bool {
+    picture.width < tool * 2. + gap * 2.
 }
 
 /// `el` with `corners`.
@@ -189,8 +201,17 @@ impl RenderOnce for ImageGrid {
                 .stand_in(image.stand_in)
                 .waiting(image.waiting)
                 .when_some(on_retry, |p, f| p.on_retry(move |w, cx| f(w, cx)));
-            let focused = tab_stop(&part_id(&id, "save"), window, cx).is_focused(window);
-            let shown = focused || !matches!(image.look, SaveLook::Idle);
+            let preview = offered(image.preview, window);
+            let focused = [PREVIEW, "save"]
+                .into_iter()
+                .any(|part| tab_stop(&part_id(&id, part), window, cx).is_focused(window));
+            let busy = preview
+                .as_ref()
+                .is_some_and(|p| !matches!(p.look, PreviewLook::Idle));
+            let shown = focused || busy || !matches!(image.look, SaveLook::Idle);
+            let look_button = preview
+                .as_ref()
+                .map(|p| preview_button(&id, p, IconButtonSize::Tool, window, cx));
             let button = end_button(
                 &id,
                 &image.look,
@@ -210,20 +231,24 @@ impl RenderOnce for ImageGrid {
                 // See-through, not hidden, at rest: still a Tab stop, shown as it takes focus.
                 .when(!shown, |d| d.opacity(0.))
                 .group_hover(GROUP, |st| st.opacity(1.))
+                .flex()
+                .when(stacked(box_size, theme.size.tool, s.s1), |d| d.flex_col())
+                .children(look_button)
                 .child(button);
-            let bar =
-                match &image.look {
-                    SaveLook::Saving { fraction, .. } => {
-                        Some(div().absolute().left(s.s2).right(s.s2).bottom(s.s2).child(
-                            progress_bar(
-                                part_id(&id, "bar"),
-                                image.words.progress.clone(),
-                                *fraction,
-                            ),
-                        ))
-                    }
-                    _ => None,
-                };
+            let bar = match (&image.look, preview_bar(&image.look, preview.as_ref())) {
+                (SaveLook::Saving { fraction, .. }, _) => {
+                    Some((image.words.progress.clone(), *fraction))
+                }
+                (_, coming) => coming,
+            }
+            .map(|(name, fraction)| {
+                div()
+                    .absolute()
+                    .left(s.s2)
+                    .right(s.s2)
+                    .bottom(s.s2)
+                    .child(progress_bar(part_id(&id, "bar"), name, fraction))
+            });
             let edge = rounded(
                 // Drawn only under the pointer: over the picture's own hairline, it moves no
                 // layout (it is absolute).
@@ -233,13 +258,21 @@ impl RenderOnce for ImageGrid {
                     .group_hover(GROUP, move |st| st.border(edge_width).border_color(strong)),
                 corners,
             );
-            let caption = matches!(image.look, SaveLook::Saved { .. } | SaveLook::Failed { .. })
-                .then(|| {
+            let (look, on_look) = shown_look(
+                &id,
+                &image.look,
+                Some(&image.on_save),
+                preview.as_ref(),
+                window,
+                cx,
+            );
+            let caption =
+                matches!(look, SaveLook::Saved { .. } | SaveLook::Failed { .. }).then(|| {
                     detail_line(
                         &id,
-                        &image.look,
+                        &look,
                         &SharedString::default(),
-                        (&image.words, Some(&image.on_save)),
+                        (&image.words, on_look.as_ref()),
                         true,
                         window,
                         cx,
@@ -248,9 +281,9 @@ impl RenderOnce for ImageGrid {
             let badge = (!image.name.is_empty() && bar.is_none())
                 .then(|| name_badge(image.name.clone(), &theme));
             let hover_shadow = lifted.clone();
+            let frame = div().id(id.clone());
             let frame = rounded(
-                div()
-                    .id(id)
+                previewable(frame, &id, preview.as_ref(), window, cx)
                     .group(GROUP)
                     .relative()
                     .w_full()
@@ -348,6 +381,20 @@ impl RenderOnce for Attachments {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_narrow_picture_stacks_its_buttons() {
+        let shape = |w, h| cell_size(0, 1, (w, h), px(360.), px(4.));
+        let at = |w, h| stacked(shape(w, h), px(28.), px(4.));
+        assert!(!at(1440, 960));
+        assert!(at(100, 800), "45 wide: 64 is needed side by side");
+        assert!(!at(800, 100), "wide and low: side by side");
+        assert!(!stacked(
+            cell_size(0, 2, (100, 800), px(360.), px(4.)),
+            px(28.),
+            px(4.)
+        ));
+    }
 
     #[test]
     fn only_the_grid_s_outer_corners_are_rounded() {

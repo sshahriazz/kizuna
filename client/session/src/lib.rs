@@ -51,6 +51,7 @@ mod effects;
 mod exports;
 mod faces;
 mod feed;
+mod file_previews;
 mod folders;
 mod live;
 mod local;
@@ -75,7 +76,8 @@ pub use kizuna_client_store::{
 };
 
 pub use feed::{Feed, FeedOf, Retime};
-pub use folders::previews_folder;
+pub use file_previews::{Budget, Cache, PreviewFile};
+pub use folders::{preview_files_folder, previews_folder};
 use gpui::{
     App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Subscription, Task,
 };
@@ -303,8 +305,9 @@ pub struct Session {
     exports: exports::Exports,
     /// The files downloading to this device now (C24).
     saves: saves::Saves,
-    /// The download links, for the readers of files shown
-    /// ([`Session::file_reader`]).
+    /// The files fetched for the system's previewer (Quick Look).
+    previews: file_previews::Previews,
+    /// The download links, for the readers of files shown ([`Session::file_reader`]).
     links: Arc<pictures::LinkBook>,
     /// The avatars' pictures, and what they wait for ([`faces`]).
     faces: Arc<faces::Faces>,
@@ -355,6 +358,7 @@ fn start(backend: Box<dyn Backend>, mode: Mode, host: Host, cx: &mut App) -> Ent
             os: None,
             exports: exports::Exports::default(),
             saves: saves::Saves::default(),
+            previews: file_previews::Previews::default(),
             faces: faces::Faces::new(&links),
             links,
             show_files: 0,

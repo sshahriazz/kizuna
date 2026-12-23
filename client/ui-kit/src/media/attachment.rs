@@ -12,6 +12,8 @@
 //!   an `x` that stops it. Once saved, the details say where with a "Show in Finder" link, and
 //!   the button opens the file (`external-link`). Given up on, the details turn `danger-text`
 //!   after `alert-circle`, with a "Try again" link.
+//! - **Preview** (macOS): an `eye` button before it, and Space on the card, open the system's
+//!   previewer ([`super::preview_file`]).
 //! - **Play:** a video or audio may carry a disabled "Play" button saying why (playing in
 //!   place needs the server's streaming; owner D4).
 //!
@@ -30,6 +32,9 @@ use gpui::{
 };
 
 use super::picture::picture;
+use super::preview_file::{
+    FilePreview, offered, preview_bar, preview_button, previewable, shown_look,
+};
 use super::source::{Fit, MediaSource};
 use crate::button::{ButtonStyle, IconButtonSize, button, icon_button};
 use crate::icon::{Icon, IconColor, IconSize, icon};
@@ -99,6 +104,7 @@ pub struct FileCard {
     words: SaveWords,
     on_save: Option<OnSave>,
     play: Option<(SharedString, SharedString)>,
+    preview: Option<FilePreview>,
     a11y_label: Option<SharedString>,
 }
 
@@ -118,6 +124,7 @@ pub fn file_card(
         words: SaveWords::default(),
         on_save: None,
         play: None,
+        preview: None,
         a11y_label: None,
     }
 }
@@ -153,6 +160,14 @@ impl FileCard {
         reason: impl Into<SharedString>,
     ) -> Self {
         self.play = Some((label.into(), reason.into()));
+        self
+    }
+
+    /// Its Preview (the system's previewer): a button, and Space on the card. None where the
+    /// system has no previewer.
+    #[must_use]
+    pub fn preview(mut self, preview: Option<FilePreview>) -> Self {
+        self.preview = preview;
         self
     }
 
@@ -322,12 +337,20 @@ impl RenderOnce for FileCard {
             .whitespace_nowrap()
             .text_ellipsis_middle()
             .child(self.name);
-        let on_save = self.on_save;
-        let detail = detail_line(
+        let preview = offered(self.preview, window);
+        let (shown, on_shown) = shown_look(
             &id,
             &self.look,
+            self.on_save.as_ref(),
+            preview.as_ref(),
+            window,
+            cx,
+        );
+        let detail = detail_line(
+            &id,
+            &shown,
             &self.details,
-            (&self.words, on_save.as_ref()),
+            (&self.words, on_shown.as_ref()),
             false,
             window,
             cx,
@@ -339,7 +362,10 @@ impl RenderOnce for FileCard {
                 .disabled(true)
                 .reason(reason)
         });
-        let end = on_save.as_ref().map(|on| {
+        let look_button = preview
+            .as_ref()
+            .map(|p| preview_button(&id, p, IconButtonSize::Default, window, cx));
+        let end = self.on_save.as_ref().map(|on| {
             end_button(
                 &id,
                 &self.look,
@@ -350,25 +376,24 @@ impl RenderOnce for FileCard {
                 cx,
             )
         });
-        let bar = match &self.look {
-            SaveLook::Saving { fraction, .. } => Some(
-                div()
-                    .absolute()
-                    .left(s.s3)
-                    .right(s.s2_5)
-                    .bottom(s.s1)
-                    .child(progress_bar(
-                        part_id(&id, "bar"),
-                        self.words.progress.clone(),
-                        *fraction,
-                    )),
-            ),
-            _ => None,
-        };
+        let bar = match (&self.look, preview_bar(&self.look, preview.as_ref())) {
+            (SaveLook::Saving { fraction, .. }, _) => {
+                Some((self.words.progress.clone(), *fraction))
+            }
+            (_, coming) => coming,
+        }
+        .map(|(name, fraction)| {
+            div()
+                .absolute()
+                .left(s.s3)
+                .right(s.s2_5)
+                .bottom(s.s1)
+                .child(progress_bar(part_id(&id, "bar"), name, fraction))
+        });
         let lifted = theme.elevation(Elevation::Lifted).to_vec();
         let strong = c.border_strong;
-        crate::card::raised(div(), Elevation::Sheet, &theme)
-            .id(id)
+        let card = crate::card::raised(div(), Elevation::Sheet, &theme).id(id.clone());
+        previewable(card, &id, preview.as_ref(), window, cx)
             .role(Role::Group)
             .aria_label(label)
             .relative()
@@ -393,6 +418,7 @@ impl RenderOnce for FileCard {
                     .child(detail),
             )
             .children(play)
+            .children(look_button)
             .children(end)
             .children(bar)
     }

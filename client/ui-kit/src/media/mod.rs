@@ -40,6 +40,7 @@ mod gallery;
 mod limits;
 mod picture;
 mod preview;
+mod preview_file;
 mod source;
 mod square;
 mod store;
@@ -56,6 +57,9 @@ pub use gallery::{
 };
 pub use limits::Limits;
 pub use picture::{Picture, picture};
+pub use preview_file::{
+    FILE_CARD, FilePreview, OnPreview, Opened as PreviewOpened, PreviewLook, PreviewTarget,
+};
 pub use source::{Fetch, Fetched, Fit, MediaSource, Readiness, fit_within};
 pub use square::{
     SIDE_MAX as PICTURE_SIDE_MAX, SIDE_MIN as PICTURE_SIDE_MIN, SIZE_MAX as PICTURE_SIZE_MAX,

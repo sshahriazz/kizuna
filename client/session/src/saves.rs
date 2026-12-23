@@ -14,11 +14,14 @@
 //! anything else removes that temporary file (`save_file`). Its name is
 //! the message's, made safe for a file name. A write that fails (the disk
 //! full) is "couldn't save", not "couldn't download".
+//!
+//! A file a preview keeps in the app's cache, or is bringing there now, is
+//! copied from it ([`Kept`]): the server sends each file once.
 
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::{self, BufWriter, Write};
-use std::path::Path;
+use std::io::{self, BufWriter, Read as _, Write};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, TryRecvError};
@@ -30,6 +33,7 @@ use kizuna_client_core::backend::media::MediaErrorCode;
 use kizuna_client_engine::{Intent, LinkPath, MediaIntent};
 use kizuna_client_store::SaveFailure;
 
+use crate::file_previews::Kept;
 use crate::folders::downloads_folder;
 use crate::save_file::{self, safe_name};
 use crate::{Session, log_warn};
@@ -41,6 +45,9 @@ const LOOK_EVERY: Duration = Duration::from_millis(250);
 #[derive(Default)]
 pub(crate) struct Saves {
     running: BTreeMap<AttachmentId, Arc<Shared>>,
+    /// Where a test's downloads go, never the person's own folder.
+    #[cfg(any(test, feature = "test-support"))]
+    folder: Option<PathBuf>,
 }
 
 /// What a download's thread and the session share.
@@ -48,6 +55,8 @@ pub(crate) struct Saves {
 struct Shared {
     stop: AtomicBool,
     got: AtomicU64,
+    /// Where it may be on this device already.
+    kept: Option<Kept>,
 }
 
 type Ended = Result<String, SaveFailure>;
@@ -65,16 +74,19 @@ impl Session {
         cx: &mut Context<Self>,
     ) {
         self.stop_save(file);
-        let shared = Arc::new(Shared::default());
+        let shared = Arc::new(Shared {
+            kept: self.kept_for_save(file, filename, size_bytes),
+            ..Shared::default()
+        });
         self.saves.running.insert(file, Arc::clone(&shared));
         let (end, ended) = mpsc::channel::<Ended>();
         let base = self.host.base_url.clone();
         let theirs = Arc::clone(&shared);
         let name = safe_name(filename);
+        let folder = self.saves.folder();
         let spawned = std::thread::Builder::new()
             .name("kizuna-save".into())
             .spawn(move || {
-                let folder = downloads_folder();
                 save_file::sweep_once(&folder);
                 let result = save(
                     base.as_deref(),
@@ -108,6 +120,7 @@ impl Session {
                     let intent = match result {
                         Some(result) => {
                             s.saves.forget(file, &shared);
+                            s.save_let_go(file);
                             MediaIntent::SaveFinished { file, result }
                         }
                         None if got != told => MediaIntent::SaveProgress { file, got },
@@ -127,15 +140,31 @@ impl Session {
         .detach();
     }
 
+    /// Downloads go to `folder` (a test's own).
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn set_downloads_folder(&mut self, folder: PathBuf) {
+        self.saves.folder = Some(folder);
+    }
+
     /// Stops downloading `file`, if it is: it breaks off, its end unheard.
     pub(crate) fn stop_save(&mut self, file: AttachmentId) {
         if let Some(shared) = self.saves.running.remove(&file) {
             shared.stop.store(true, Ordering::Relaxed);
+            self.save_let_go(file);
         }
     }
 }
 
 impl Saves {
+    /// Where downloads go.
+    fn folder(&self) -> PathBuf {
+        #[cfg(any(test, feature = "test-support"))]
+        if let Some(folder) = &self.folder {
+            return folder.clone();
+        }
+        downloads_folder()
+    }
+
     /// Forgets `file` if it is still the download `shared`.
     fn forget(&mut self, file: AttachmentId, shared: &Arc<Shared>) {
         if self
@@ -173,15 +202,23 @@ fn save(
         shared,
         failed: false,
     };
-    let read = kizuna_client_host_native::media::download(
-        base,
-        path,
-        &mut writer,
-        size_bytes,
-        &shared.stop,
-    );
+    let kept = shared
+        .kept
+        .as_ref()
+        .and_then(|k| k.open(&shared.got, &shared.stop));
+    let read = match kept {
+        Some(copy) => copy_in(copy, &mut writer, &shared.stop).map_err(|_| None),
+        None => kizuna_client_host_native::media::download(
+            base,
+            path,
+            &mut writer,
+            size_bytes,
+            &shared.stop,
+        )
+        .map_err(|f| f.code),
+    };
     let done = read
-        .map_err(|f| failure(f.code, writer.failed))
+        .map_err(|code| failure(code, writer.failed))
         .and_then(|written| {
             if written != size_bytes {
                 return Err(SaveFailure::Unreachable);
@@ -203,6 +240,21 @@ fn save(
         let _ = std::fs::remove_file(&temp.path);
     }
     done
+}
+
+/// `from` copied into `to`, until `stop`: how many bytes.
+fn copy_in(mut from: File, to: &mut impl Write, stop: &AtomicBool) -> io::Result<u64> {
+    let mut chunk = vec![0; 64 * 1024];
+    let mut copied = 0;
+    while !stop.load(Ordering::Relaxed) {
+        let n = from.read(&mut chunk)?;
+        let Some(read) = chunk.get(..n).filter(|read| !read.is_empty()) else {
+            return Ok(copied);
+        };
+        to.write_all(read)?;
+        copied += u64::try_from(n).unwrap_or(u64::MAX);
+    }
+    Err(io::ErrorKind::Interrupted.into())
 }
 
 /// Why a download that broke off failed: its write (the disk full, the

@@ -25,8 +25,8 @@ use kizuna_client_core::backend::{
     WorkspaceChange,
 };
 use kizuna_client_store::{
-    ChannelFiles, Downloads, FileSaves, SaveFailure, UploadFor, UploadId, UploadState, UploadStep,
-    Uploads,
+    ChannelFiles, Downloads, FileSaves, PreviewStep, SaveFailure, UploadFor, UploadId, UploadState,
+    UploadStep, Uploads,
 };
 
 use crate::{Effect, Engine, Outcome, Topic, requests};
@@ -101,9 +101,10 @@ pub enum MediaIntent {
         file: AttachmentId,
         result: Result<String, SaveFailure>,
     },
-    /// Forget `file`'s download (its note dismissed); one still going is
-    /// stopped.
+    /// Forget `file`'s download (its note dismissed), stopping one still going.
     ForgetSave { file: AttachmentId },
+    /// The host's fetch of `file` for the system's previewer stands at `step` (none: at rest).
+    PreviewStands(AttachmentId, Option<PreviewStep>),
     /// `channel`'s files of `kind` (the details panel's Files), newest
     /// first; fetched again on every signed-in connection not resumed.
     FetchChannelFiles { channel: ChannelId, kind: FileKind },
@@ -230,6 +231,7 @@ impl Engine {
             }
             I::SaveFinished { file, result } => self.save_finished(file, result, now),
             I::ForgetSave { file } => self.forget_save(file),
+            I::PreviewStands(file, step) => self.preview_stands(file, step),
             I::FetchChannelFiles { channel, kind } => {
                 let query = ChannelFilesQuery::first(channel, kind);
                 Outcome::Sent(self.fetch_channel_files(&query, now))

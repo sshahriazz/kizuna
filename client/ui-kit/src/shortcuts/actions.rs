@@ -5,6 +5,7 @@ use gpui::actions;
 
 use super::Shortcut;
 use crate::focus::{ANY_ROVING, ROVING, ROVING_ROW};
+use crate::media::FILE_CARD;
 
 actions!(
     ui_kit,
@@ -40,7 +41,10 @@ actions!(
         /// Text size back to the system's.
         TextReset,
         /// Open the context menu of the focused control (Shift-F10, the Menu key).
-        OpenContextMenu
+        OpenContextMenu,
+        /// Preview the focused file in the system's previewer (Space on a file card or a
+        /// message's image; Quick Look on macOS).
+        PreviewFile
     ]
 );
 
@@ -57,13 +61,14 @@ pub fn kit_shortcuts() -> Vec<Shortcut> {
     const MOVING: &str = "Moving around";
     const LISTS: &str = "Lists, menus and options";
     const ACCESS: &str = "Accessibility";
+    const FILES: &str = "Files";
     // macOS keyboards have no Menu key.
     let menu_key = if cfg!(target_os = "macos") {
         ""
     } else {
         "menu"
     };
-    vec![
+    let mut all = vec![
         Shortcut::new::<ShowShortcuts>(
             SHOW_SHORTCUTS,
             "Show keyboard shortcuts",
@@ -155,5 +160,16 @@ pub fn kit_shortcuts() -> Vec<Shortcut> {
             "secondary-0",
             None,
         ),
-    ]
+    ];
+    // Only macOS has a system previewer the app opens (Quick Look): elsewhere no shortcut.
+    if cfg!(target_os = "macos") {
+        all.push(Shortcut::new::<PreviewFile>(
+            "kit.preview",
+            "Preview the file",
+            FILES,
+            "space",
+            Some(FILE_CARD),
+        ));
+    }
+    all
 }

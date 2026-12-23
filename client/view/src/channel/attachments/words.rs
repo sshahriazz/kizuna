@@ -3,6 +3,8 @@
 
 use std::fmt::Write as _;
 
+use kizuna_client_store::SaveFailure;
+
 use crate::composer::words as files;
 
 /// A file whose name can't be opened just now.
@@ -13,6 +15,10 @@ pub const UNAVAILABLE: &str = "This file isn't available.";
 pub const UNREACHABLE: &str = "Couldn't download.";
 /// Failed: it couldn't be written on this device.
 pub const UNWRITABLE: &str = "Couldn't save it to Downloads.";
+/// A preview failed: the server wasn't reached, or the download broke off.
+pub const PREVIEW_UNREACHABLE: &str = "Couldn't get a preview.";
+/// A preview failed: there was no room for it on this device.
+pub const PREVIEW_UNWRITABLE: &str = "No room for a preview on this computer.";
 /// Failed's action.
 pub const TRY_AGAIN: &str = "Try again";
 /// Playing a video in place: the server can't stream one yet (owner D4).
@@ -32,6 +38,48 @@ pub const REVEAL: &str = if cfg!(target_os = "macos") {
 #[must_use]
 pub fn download(name: &str) -> String {
     format!("Download {name}")
+}
+
+/// The preview button's name: "Preview report.pdf".
+#[must_use]
+pub fn preview(name: &str) -> String {
+    format!("Preview {name}")
+}
+
+/// The bar's name while a preview's file comes: "Getting a preview of report.pdf".
+#[must_use]
+pub fn previewing(name: &str) -> String {
+    format!("Getting a preview of {name}")
+}
+
+/// The button that stops a preview's file coming: "Stop getting a preview of report.pdf".
+#[must_use]
+pub fn stop_preview(name: &str) -> String {
+    format!("Stop getting a preview of {name}")
+}
+
+/// What screen readers hear when a preview's file came after the person moved on (it is kept,
+/// and nothing opened): "report.pdf is ready to preview."
+#[must_use]
+pub fn preview_ready(name: &str) -> String {
+    format!("{name} is ready to preview.")
+}
+
+/// Why a preview's file didn't come.
+#[must_use]
+pub const fn preview_failed(why: SaveFailure) -> &'static str {
+    match why {
+        SaveFailure::Unavailable => UNAVAILABLE,
+        SaveFailure::Unreachable => PREVIEW_UNREACHABLE,
+        SaveFailure::Unwritable => PREVIEW_UNWRITABLE,
+    }
+}
+
+/// What screen readers hear when a preview fails: "No preview of report.pdf. Couldn't get a
+/// preview."
+#[must_use]
+pub fn preview_failed_spoken(name: &str, why: &str) -> String {
+    format!("No preview of {name}. {why}")
 }
 
 /// Saved: where it went, by its folder's name: "Saved to Downloads".

@@ -10,6 +10,7 @@ use gpui::{AnyElement, App, IntoElement as _, ParentElement as _, Styled as _, W
 use super::attachment::{FileCard, OnSave, SaveLook, SaveWords, file_card};
 use super::gallery::{Attachments, GridImage, ImageGrid, attachments, image_grid};
 use super::preview::{COAST, DUSK, MEADOW, SNOW, captioned, drawn};
+use super::preview_file::{FilePreview, PreviewLook};
 use crate::ActiveTheme as _;
 use crate::button::preview::row;
 use crate::registry::{Component, Scope, Status};
@@ -29,6 +30,20 @@ fn words(name: &str) -> SaveWords {
         reveal: "Show in Finder".into(),
         try_again: "Try again".into(),
     }
+}
+
+/// The file of the report cards.
+const REPORT: &str = "quarterly-report-final-v2.pdf";
+
+/// The Preview of the file `name` as `look` (macOS's Quick Look).
+fn previewed(name: &str, look: PreviewLook) -> Option<FilePreview> {
+    Some(FilePreview {
+        look,
+        label: format!("Preview {name}").into(),
+        progress: format!("Getting a preview of {name}").into(),
+        stop: format!("Stop getting a preview of {name}").into(),
+        on_preview: Rc::new(|_, _, _| {}),
+    })
 }
 
 /// The report's card as `look`.
@@ -94,6 +109,31 @@ impl Component for FileCard {
                 &theme,
             ))
             .child(row(
+                "Preview (macOS)",
+                [captioned(
+                    column(vec![
+                        report("preview-idle", SaveLook::Idle)
+                            .preview(previewed(REPORT, PreviewLook::Idle))
+                            .into_any_element(),
+                        report("preview-coming", SaveLook::Idle)
+                            .preview(previewed(REPORT, PreviewLook::Fetching { fraction: 0.4 }))
+                            .into_any_element(),
+                        report("preview-failed", SaveLook::Idle)
+                            .preview(previewed(
+                                REPORT,
+                                PreviewLook::Failed {
+                                    why: "Couldn't get a preview.".into(),
+                                    retry: true,
+                                },
+                            ))
+                            .into_any_element(),
+                    ]),
+                    "Preview and Space; its file coming; failed, with Try again",
+                    &theme,
+                )],
+                &theme,
+            ))
+            .child(row(
                 "Video and audio",
                 [captioned(
                     column(vec![video.into_any_element()]),
@@ -111,6 +151,21 @@ fn looked(id: &'static str, look: SaveLook) -> ImageGrid {
     let mut one = images(1);
     if let Some(image) = one.first_mut() {
         image.look = look;
+    }
+    image_grid(id.into(), one)
+}
+
+/// One image with its Preview as `look`, a tall narrow one if `narrow` (its buttons stand one
+/// above the other).
+fn with_preview(id: &'static str, look: PreviewLook, narrow: bool) -> ImageGrid {
+    let mut one = images(1);
+    if let Some(image) = one.first_mut() {
+        image.preview = previewed("photo.jpg", look);
+        if narrow {
+            image.source = drawn("gallery:attach-narrow", 100, 800, &COAST);
+            (image.width, image.height) = (100, 800);
+            image.label = "Image photo.jpg, 100 by 800".into();
+        }
     }
     image_grid(id.into(), one)
 }
@@ -151,6 +206,7 @@ fn images(count: usize) -> Vec<GridImage> {
             words: words("photo.jpg"),
             on_save: inert(),
             on_retry: None,
+            preview: None,
         })
         .collect()
 }
@@ -191,6 +247,27 @@ impl Component for ImageGrid {
                 [
                     captioned(looked("saved", saved()), "Where it went", &theme),
                     captioned(looked("failed", failed()), "Why, and Try again", &theme),
+                ],
+                &theme,
+            ))
+            .child(row(
+                "Preview (macOS)",
+                [
+                    captioned(
+                        with_preview("previewed", PreviewLook::Idle, false),
+                        "Preview before Download, on hover",
+                        &theme,
+                    ),
+                    captioned(
+                        with_preview("coming", PreviewLook::Fetching { fraction: 0.4 }, false),
+                        "Its file coming: x stops it",
+                        &theme,
+                    ),
+                    captioned(
+                        with_preview("narrow", PreviewLook::Fetching { fraction: 0.4 }, true),
+                        "Narrow: one above the other",
+                        &theme,
+                    ),
                 ],
                 &theme,
             ))

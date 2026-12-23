@@ -3,7 +3,7 @@
 //! whose link is asked for as the row is built, never as it is drawn), a PDF as a card with
 //! Download, a video as a card whose Play says it is coming soon; the message's label counts
 //! them. Download asks for the file's link and the card shows it coming down; its `x` stops it
-//! and Download is back.
+//! and Download is back. Nowhere to keep previewed files, so no Preview (`file_previews`).
 
 #![allow(clippy::unwrap_used)]
 
@@ -127,6 +127,10 @@ fn a_message_shows_its_files_and_downloads_one(cx: &mut TestAppContext) {
             .as_deref()
             .is_some_and(|l| l.contains("1 image, 2 files"))),
         "the message's label counts its files:\n{all}"
+    );
+    assert!(
+        find(&tree, "Button", |l| l.starts_with("Preview")).is_none(),
+        "nowhere to keep them: no Preview:\n{all}"
     );
     assert!(tree.problems().is_empty(), "{:?}", tree.problems());
     // Its preview's link is asked for as the row is built, once.

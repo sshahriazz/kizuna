@@ -213,6 +213,7 @@ Voice channels are in §23, Calls.
 | Image previews made on your device (thumbnail, BlurHash) | – (slice 11.2 decision) | Built 11.2 | ❌ | G11, b1 |
 | See attachments in messages: image grid and file cards | ✓ Message list › attachments grid | Built 11.1 | ❌ | G09, b1 (owner report; the client drops them) |
 | Download or open a file | ✓ v1 `features/messaging/src/row.rs` | Built 11.1 | ❌ | G10, b1 |
+| Preview a file in the system's previewer (macOS Quick Look: Space or the eye button) | – (owner 2026-12-21) | Built 11.1 | ✅ (macOS only) | Thumbnails on cards: open (`block2` not approved) |
 | Animated GIF and WebP play | – | n/a | ❌ | G44, b1 |
 | Open an image full size (lightbox) | – (ROADMAP 11.2) | n/a | ❌ | **No plan** |
 | Video and audio: poster frame, length, playback | – | Approved (D4) | 🔜 | G103 |

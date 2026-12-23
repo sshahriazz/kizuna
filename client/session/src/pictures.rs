@@ -33,6 +33,8 @@
 //!   avatar, a workspace icon), so a picture opened offline or on a slow
 //!   reconnect shows once it can, without a restart.
 
+pub(crate) mod stream;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};

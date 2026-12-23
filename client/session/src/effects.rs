@@ -81,7 +81,10 @@ impl Session {
                     self.refresh_links(self.now(cx), cx);
                     SessionEvent::Downloads
                 }
-                Topic::FileSaves => SessionEvent::FileSaves,
+                Topic::FileSaves => {
+                    self.saves_moved(cx);
+                    SessionEvent::FileSaves
+                }
                 Topic::ChannelFiles(channel) => SessionEvent::ChannelFiles { channel },
                 Topic::Access(workspace) => SessionEvent::Access { workspace },
                 Topic::AuditLog => SessionEvent::AuditLog,
@@ -147,7 +150,7 @@ impl Session {
                 }
                 // The pictures they were shown, and the bytes read for them.
                 kizuna_ui_kit::media::clear(cx);
-                // Their database too, if the engine held none (F-O4).
+                // Their database too, if the engine held none (F-O4), and their previews.
                 self.wipe_local(cx);
             }
             Effect::EndSession { account } => {

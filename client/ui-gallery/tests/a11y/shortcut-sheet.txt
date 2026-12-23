@@ -28,6 +28,8 @@ Group "Shortcut sheet"
         ListBoxOption "Bigger text, Command Equals" · focusable
         ListBoxOption "Smaller text, Command Minus" · focusable
         ListBoxOption "Text size as the system's, Command 0" · focusable
+      Group "Files"
+        ListBoxOption "Preview the file, Space" · focusable
       Group "Text editing"
         ListBoxOption "Previous character, Left Arrow" · focusable
         ListBoxOption "Next character, Right Arrow" · focusable
