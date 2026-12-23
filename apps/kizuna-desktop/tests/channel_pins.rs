@@ -105,10 +105,17 @@ fn enter_shows_the_pinned_message_in_its_place(cx: &mut TestAppContext) {
     server.say(Event::Reply(asked, Err(BackendError::Api(gone))));
     poke(&session, cx);
     assert!(!screen.read_with(cx, |s, _| s.is_jumping()));
-    assert_eq!(
-        screen.read_with(cx, |s, _| s.announced()).as_ref(),
-        kizuna_client_view::channel::words::JUMP_FAILED
-    );
+    // In a toast everyone sees, with the server's reason, once.
+    let said = snapshot(cx)
+        .root
+        .walk()
+        .into_iter()
+        .filter_map(|(_, n)| n.label.clone())
+        .filter(|l| l == "Couldn't open that message. That message is gone.")
+        .count();
+    assert_eq!(said, 1, "{}", outline(cx));
+    let place = shell.read_with(cx, |s, cx| s.nav().read(cx).place());
+    assert_eq!(place, Some(Place::Channel(id("general"))));
 }
 
 #[gpui::test]
