@@ -258,12 +258,20 @@ dist:
     @ls -lh target/dist
 
 # Build the desktop app as the release does and pack it for macOS:
-# `just app` (dev channel, talks to kizuna-dev), `just app prod`. Then open
+# `just app` (dev channel, talks to kizuna-dev), `just app prod` (with
+# KIZUNA_DEFAULT_SERVER_URL set). Then open
 # the .dmg in target/app, or run target/release-small/kizuna-desktop.
 app channel="dev":
     #!/usr/bin/env bash
     set -euo pipefail
-    KIZUNA_CHANNEL={{channel}} KIZUNA_GIT_SHA=$(git rev-parse --short=12 HEAD) \
+    # The server the app connects to by default (the release's
+    # KIZUNA_DEV_SERVER_URL / KIZUNA_PROD_SERVER_URL); dev defaults to kizuna-dev.
+    server=${KIZUNA_DEFAULT_SERVER_URL:-}
+    if [ -z "$server" ] && [ "{{channel}}" = dev ]; then server=https://kizuna-dev.bitbound.app; fi
+    if [ -z "$server" ] && [ "{{channel}}" != local ]; then
+      echo "set KIZUNA_DEFAULT_SERVER_URL for a {{channel}} build" >&2; exit 1
+    fi
+    KIZUNA_CHANNEL={{channel}} KIZUNA_DEFAULT_SERVER_URL=$server KIZUNA_GIT_SHA=$(git rev-parse --short=12 HEAD) \
       cargo build --locked --profile release-small -p kizuna-desktop --no-default-features
     CHANNEL={{channel}} deploy/desktop/package-macos.sh target/release-small/kizuna-desktop target/app
     ls -lh target/app
