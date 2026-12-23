@@ -140,6 +140,12 @@ fn a_groups_details_list_everyone_and_change_it(cx: &mut TestAppContext) {
         assert!(has(details, "Details", cx));
         press_in_details(button, cx);
         assert!(has("Dialog", dialog, cx), "{button}:\n{}", outline(cx));
+        assert_eq!(
+            has("Label", "They can read everything already said here.", cx),
+            button == "Add people",
+            "{}",
+            outline(cx)
+        );
         cx.simulate_keystrokes("escape");
         wait(Duration::from_secs(2), cx);
     }
@@ -190,4 +196,13 @@ fn press_in_details(name: &str, cx: &mut VisualTestContext) {
         }
     }
     panic!("{name} never took focus:\n{}", outline(cx));
+}
+
+/// Add people in a 1:1 DM starts a group of its own: nothing said here is shown to anyone.
+#[gpui::test]
+fn adding_to_a_dm_says_nothing_of_its_past(cx: &mut TestAppContext) {
+    let (_view, _server, _session, cx) = open("with-aiko", cx);
+    press_in_details("Add people", cx);
+    assert!(has("Dialog", "New message", cx), "{}", outline(cx));
+    assert!(!outline(cx).contains("They can read"), "{}", outline(cx));
 }

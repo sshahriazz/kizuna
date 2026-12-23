@@ -14,9 +14,8 @@ use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, IntoElement,
     Render, SharedString, Subscription, Window,
 };
-use kizuna_client_core::backend::people::PEOPLE_MAX;
-use kizuna_client_core::backend::{CommandId, IdentityReply, PersonId, Reply};
-use kizuna_client_engine::{IdentityIntent, Intent, Outcome};
+use kizuna_client_core::backend::{CommandId, DirectoryReply, IdentityReply, PersonId, Reply};
+use kizuna_client_engine::Outcome;
 use kizuna_client_view::people::picker::{FIND_PEOPLE, PEOPLE, SEARCHING};
 use kizuna_client_view::people::{Picked, Picker};
 use kizuna_ui_kit::TextEditorEvent;
@@ -161,11 +160,7 @@ impl PeoplePicker {
             self.set_problem(None, cx);
             return;
         };
-        let intent = Intent::Identity(IdentityIntent::SearchPeople {
-            query: query.clone(),
-            workspace: self.picker.workspace(),
-            limit: PEOPLE_MAX,
-        });
+        let intent = self.picker.search(query.clone());
         match self.session.update(cx, |s, cx| s.handle(intent, cx)) {
             Outcome::Sent(id) => {
                 self.asked = Some((id, query));
@@ -253,6 +248,9 @@ impl PeoplePicker {
                     })
                     .collect();
                 self.picker.searched(&query, found)
+            }
+            Ok(Reply::Directory(DirectoryReply::Members(page))) => {
+                self.picker.members_found(&query, &page.members, page.total)
             }
             Ok(_) => false,
             Err(error) => self.picker.search_failed(&query, error.message()),

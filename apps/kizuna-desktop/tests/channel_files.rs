@@ -14,7 +14,7 @@ use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
 use kizuna_client_core::backend::media::{
     ChannelFile, ChannelFilesPage, FileKind, FilePreview, FileState, MediaFile,
 };
-use kizuna_client_core::backend::{MediaCommand, MediaReply, MessageGone};
+use kizuna_client_core::backend::{MediaCommand, MediaReply, MessageGone, SessionStart};
 use kizuna_client_view::channels::words::FILES_FAILED;
 use kizuna_desktop::app_view::AppView;
 use kizuna_desktop::shell::Place;
@@ -23,7 +23,7 @@ use kizuna_feature_channels::names::FILES_VIEW;
 use kizuna_session::{
     ApiError, AttachmentId, BackendError, ChatMessage, Command, CommandId, ErrorCode, Event,
     History, HistoryAnchor, MessageKind, MessagingCommand, MessagingReply, Push, RenderCounts,
-    Reply, Session,
+    Reply, ServerInfo, Session,
 };
 use kizuna_ui_kit::focus;
 use support::admin::press;
@@ -377,6 +377,50 @@ fn it_says_what_failed_and_try_again_asks_again(cx: &mut TestAppContext) {
         assert!(outline(cx).contains("photo-49.jpg"), "{}", outline(cx));
         press("Try again", cx);
     }
+}
+
+#[gpui::test]
+fn links_that_failed_wait_for_a_reconnect(cx: &mut TestAppContext) {
+    let (_view, server, session, cx) = details_open(cx);
+    files_open(&server, cx);
+    answer(&server, &session, asks_page, page(0, 3), cx);
+    let asks = |c: &Command| matches!(c, Command::Media(MediaCommand::AuthorizeDownloads { .. }));
+    assert_eq!(server.all_sent(asks).len(), 1);
+    let refused = || BackendError::Api(ApiError::new(ErrorCode::Forbidden, "Not now."));
+    let failed = |server: &TestServer, cx: &mut VisualTestContext| {
+        server.say(Event::Reply(server.sent(asks).unwrap(), Err(refused())));
+        poke(&session, cx);
+    };
+    failed(&server, cx);
+    // Redrawn with something changed (files posted), and scrolled there and back.
+    for n in 0..5 {
+        let mut posted = message(&format!("new{n}"), 92 + n);
+        posted.attachments = vec![MediaFile {
+            id: id(&format!("z{n}")),
+            preview: None,
+            ..photo(0).file
+        }];
+        server.say(Event::Pushed(Push::MessagePosted(Box::new(posted), None)));
+        poke(&session, cx);
+        wait(Duration::from_secs(1), cx);
+    }
+    assert_eq!(server.all_sent(asks).len(), 1, "drawing asks nothing again");
+    // The next connection may do better: once.
+    server.say(Event::Status(kizuna_session::Status::Offline));
+    poke(&session, cx);
+    server.say(Event::Status(connected(10)));
+    server.say(Event::Welcome(ServerInfo {
+        server_version: "test".into(),
+        protocol: 1,
+        min_client_version: "0.0.0".into(),
+        heartbeat_interval: Duration::from_secs(30),
+        session_id: "test-session".into(),
+        principal_id: Some(me()),
+        start: SessionStart::Resumed,
+        presence_kept: true,
+    }));
+    poke(&session, cx);
+    assert_eq!(server.all_sent(asks).len(), 2);
 }
 
 #[gpui::test]

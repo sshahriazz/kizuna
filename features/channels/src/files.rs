@@ -6,7 +6,8 @@
 //! - **What opening it costs:** one request (a page of files' names), then the download links of
 //!   the previews in view: small pictures the senders' apps made, read through the kit's shared
 //!   picture cache and drawn at the card's tile. No original is read until Download or Preview.
-//!   The next page comes as the end nears, and rows flung past ask for nothing.
+//!   The next page comes as the end nears, and rows flung past ask for nothing. A link is
+//!   asked for once: one that failed waits for Try again or the next connection.
 //! - **Kept in step** by the messages pushed (the store's): a file posted shows, a message
 //!   deleted takes its files away. Left ([`FilesPanel::leave`]), the list is forgotten, so a
 //!   reconnect fetches nothing for it, and a preview on its way stops.
@@ -14,6 +15,7 @@
 //! **Keys.** Tab: Close, the kind, the list (one stop: ↑ ↓, Page Up and Down, Home, End; Enter
 //! shows the file's message in the conversation), then the cards' own controls.
 
+use std::collections::BTreeSet;
 use std::ops::Range;
 
 use gpui::{
@@ -29,7 +31,8 @@ use kizuna_client_view::channels::words::{
 };
 use kizuna_client_view::channels::{FileRow, FilesArgs, FilesModel, FilesState};
 use kizuna_session::{
-    ChannelId, Feed, Intent, MediaIntent, MessageId, Outcome, Session, attachments, rendered,
+    AttachmentId, ChannelId, Feed, Intent, MediaIntent, MessageId, Outcome, Session, SessionEvent,
+    attachments, rendered,
 };
 use kizuna_ui_kit::avatar::{AvatarSize, Person, avatar};
 use kizuna_ui_kit::button::icon_button;
@@ -81,6 +84,10 @@ pub struct FilesPanel {
     drawing: Option<Range<usize>>,
     /// The pause in scrolling before the links of the previews in view are asked for.
     links: Debounce,
+    /// The previews whose link was asked for, however that went: not asked for again until
+    /// Try again, another kind, or the next connection.
+    linked: BTreeSet<AttachmentId>,
+    _welcomed: Subscription,
     /// The model changed ([`FilesPanel::refill`]).
     _changed: Subscription,
 }
@@ -109,6 +116,12 @@ impl FilesPanel {
         // Named for tests ("list:Files"), like the kit's lists.
         let list = cx.focus_handle().tab_stop(true);
         name_with(&list, || format!("list:{FILES}"), cx);
+        let welcomed = cx.subscribe(&session, |panel: &mut Self, _, event, cx| {
+            if matches!(event, SessionEvent::Welcome(_)) {
+                panel.linked.clear();
+                panel.link(cx);
+            }
+        });
         let mut panel = Self {
             feed: Feed::new(&session, args, feed, cx),
             session,
@@ -121,6 +134,8 @@ impl FilesPanel {
             drawn: None,
             drawing: None,
             links: Debounce::default(),
+            linked: BTreeSet::new(),
+            _welcomed: welcomed,
             _changed: cx.observe_self(Self::refill),
         };
         panel.fetch(FileKind::Any, cx);
@@ -164,6 +179,7 @@ impl FilesPanel {
             return;
         }
         self.current = 0;
+        self.linked.clear();
         self.scroll.scroll_to_item(0, ScrollStrategy::Top);
         self.fetch(kind, cx);
     }
@@ -184,6 +200,8 @@ impl FilesPanel {
 
     /// Try again after a failure: the next page, else the first.
     fn again(&mut self, cx: &mut Context<Self>) {
+        self.linked.clear();
+        self.link(cx);
         if self.feed.model().more_failed.is_none() || self.more(cx) == Outcome::Unchanged {
             self.fetch(self.feed.model().kind, cx);
         }
@@ -241,7 +259,8 @@ impl FilesPanel {
         let Some((range, _)) = self.drawn.clone() else {
             return;
         };
-        let files = self.feed.model().to_link(range);
+        let mut files = self.feed.model().to_link(range);
+        files.retain(|file| self.linked.insert(*file));
         if !files.is_empty() {
             self.tell(MediaIntent::ShowFiles { files }, cx);
         }

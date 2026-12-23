@@ -6,6 +6,7 @@
 
 #![allow(clippy::unwrap_used)]
 
+mod people_world;
 mod support;
 
 use std::time::Duration;
@@ -13,16 +14,18 @@ use std::time::Duration;
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use kizuna_client_core::backend::access::AccessLevel;
 use kizuna_client_core::backend::{
-    AccessCommand, AccessReply, ChannelAccessChange, ChannelDetails, PersonFound, Subject,
+    AccessCommand, AccessReply, ChannelAccessChange, ChannelDetails, MemberPage, PersonFound,
+    Subject,
 };
 use kizuna_desktop::app_view::AppView;
 use kizuna_desktop::shell::Place;
 use kizuna_feature_channels::ShowDetails;
 use kizuna_session::{
     ApiError, BackendError, ChannelKind, Command, CommandId, ConversationCommand,
-    ConversationReply, ErrorCode, Event, IdentityCommand, IdentityReply, PersonId, Profile, Reply,
-    Session,
+    ConversationReply, DirectoryCommand, DirectoryReply, ErrorCode, Event, IdentityCommand,
+    IdentityReply, PersonId, Profile, Reply, Session,
 };
+use people_world::member;
 use support::steps::{answer, down_to, me, outline, outline_of, tab_to};
 use support::world::{channel, id, shell, shell_window};
 use support::{TestServer, activate, baseline, find, poke, snapshot, wait};
@@ -33,8 +36,49 @@ fn profile(handle: &str) -> Profile {
     Profile::new(id(handle), handle, name)
 }
 
+/// A search for people: of the workspace's members, or (a wrong one here) of the whole server.
 const fn searches(c: &Command) -> bool {
-    matches!(c, Command::Identity(IdentityCommand::SearchPeople { .. }))
+    matches!(
+        c,
+        Command::Directory(DirectoryCommand::FetchMembers(_))
+            | Command::Identity(IdentityCommand::SearchPeople { .. })
+    )
+}
+
+/// The server answers the last search as it does: the workspace's members' with `members`; the
+/// whole server's with `outsiders` too, first, cut at 20.
+fn found(
+    members: &[&str],
+    outsiders: &[&str],
+    server: &TestServer,
+    session: &Entity<Session>,
+    cx: &mut VisualTestContext,
+) {
+    let asked = server.sent(searches).expect("a search went");
+    let reply = match server.command(asked) {
+        Some(Command::Directory(DirectoryCommand::FetchMembers(q))) => {
+            assert_eq!(q.workspace, id("acme"));
+            Reply::Directory(DirectoryReply::Members(MemberPage {
+                members: members
+                    .iter()
+                    .map(|m| member(m, &profile(m).name()))
+                    .collect(),
+                total: u32::try_from(members.len()).unwrap(),
+                groups: Vec::new(),
+            }))
+        }
+        _ => {
+            let outside = outsiders.iter().map(|p| (p, false));
+            let everyone = outside.chain(members.iter().map(|p| (p, true)));
+            let people = everyone.take(20).map(|(handle, member)| PersonFound {
+                profile: profile(handle),
+                member,
+                invited: false,
+            });
+            Reply::Identity(IdentityReply::People(people.collect()))
+        }
+    };
+    answer(server, session, searches, reply, cx);
 }
 
 const fn adds(c: &Command) -> bool {
@@ -77,16 +121,7 @@ fn choose(
     );
     wait(Duration::from_millis(300), cx);
     assert_eq!(server.all_sent(searches).len(), before + 1, "one search");
-    let found = people
-        .iter()
-        .map(|handle| PersonFound {
-            profile: profile(handle),
-            member: false,
-            invited: false,
-        })
-        .collect();
-    let reply = Reply::Identity(IdentityReply::People(found));
-    answer(server, session, searches, reply, cx);
+    found(people, &[], server, session, cx);
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
 }
@@ -306,6 +341,44 @@ fn closed_while_adding_it_still_says_how_it_ended(cx: &mut TestAppContext) {
     );
 }
 
+#[gpui::test]
+fn opened_again_while_adding_it_still_says_how_the_first_ended(cx: &mut TestAppContext) {
+    let (_view, server, session, cx) = private_details(ChannelKind::Text, cx);
+    for name in ["mei", "mateo"] {
+        tab_to("Button", |l| l == "Add people", cx);
+        activate(cx, "enter");
+        choose(name, &[name], &server, &session, cx);
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("escape");
+        wait(Duration::from_secs(1), cx);
+    }
+    tab_to("Button", |l| l == "Add people", cx);
+    activate(cx, "enter");
+    let (mei, level) = adding(&server, id("mei")).unwrap();
+    let (mateo, _) = adding(&server, id("mateo")).unwrap();
+    server.say(Event::Reply(mei, Ok(added(id("mei"), level))));
+    poke(&session, cx);
+    assert_eq!(said(&session, cx).as_deref(), Some("Added Mei."));
+    let error = ApiError::new(ErrorCode::Forbidden, "You can't add people here.");
+    server.say(Event::Reply(mateo, Err(BackendError::Api(error))));
+    poke(&session, cx);
+    assert_eq!(
+        said(&session, cx).as_deref(),
+        Some("Mateo: You can't add people here.")
+    );
+    // The dialog open now is its own: still there, usable, and it knows Mei is in.
+    cx.simulate_input("m");
+    cx.simulate_input("e");
+    wait(Duration::from_millis(300), cx);
+    found(&["mei", "meiko"], &[], &server, &session, cx);
+    let dialog = outline_of("Dialog", "Add people", cx);
+    assert!(
+        dialog.contains("Meiko") && !dialog.contains("\"Mei\""),
+        "{dialog}"
+    );
+}
+
 /// The Create a channel dialog, with a name typed.
 fn creating(name: &str, cx: &mut VisualTestContext) {
     tab_to("Button", |l| l == "acme: workspace menu", cx);
@@ -367,6 +440,16 @@ fn an_announcement_channel_is_made_and_opens(cx: &mut TestAppContext) {
         "{}",
         outline(cx)
     );
+    // Private, moderators don't post in it either (they may not even see it).
+    tab_to("Switch", |l| l.starts_with("Private"), cx);
+    activate(cx, "space");
+    let all = outline(cx);
+    assert!(
+        all.contains("Only you and admins post") && !all.contains("moderators post"),
+        "{all}"
+    );
+    activate(cx, "space");
+    assert!(outline(cx).contains("Only admins and moderators post"));
     tab_to("Button", |l| l == "Create", cx);
     activate(cx, "enter");
     let made = server
@@ -385,4 +468,32 @@ fn an_announcement_channel_is_made_and_opens(cx: &mut TestAppContext) {
     poke(&session, cx);
     let place = shell(&view, cx).read_with(cx, |s, cx| s.nav().read(cx).place());
     assert_eq!(place, Some(Place::Channel(id("news"))));
+}
+
+/// Someone who isn't in the workspace is never offered, and however many of the server's
+/// people have the name, its own member is found (Add people, and a new channel's first ones).
+#[gpui::test]
+fn only_the_workspace_s_members_are_offered(cx: &mut TestAppContext) {
+    let (_view, server, session, cx) = private_details(ChannelKind::Text, cx);
+    let outsiders: Vec<String> = (0..20).map(|n| format!("meg{n}")).collect();
+    let outsiders: Vec<&str> = outsiders.iter().map(String::as_str).collect();
+    let offers = |server: &TestServer, session: &Entity<Session>, cx: &mut VisualTestContext| {
+        cx.simulate_input("me");
+        wait(Duration::from_millis(300), cx);
+        found(&["mei"], &outsiders, server, session, cx);
+        let all = outline(cx);
+        assert!(!all.contains("Meg0"), "not in the workspace:\n{all}");
+        assert!(all.contains("Mei"), "hidden by those who aren't:\n{all}");
+    };
+    tab_to("Button", |l| l == "Add people", cx);
+    activate(cx, "enter");
+    offers(&server, &session, cx);
+    // Once clears the field, once more closes.
+    cx.simulate_keystrokes("escape escape");
+    wait(Duration::from_secs(1), cx);
+    creating("plans", cx);
+    tab_to("Switch", |l| l.starts_with("Private"), cx);
+    activate(cx, "space");
+    tab_to("TextInput", |l| l.starts_with("People"), cx);
+    offers(&server, &session, cx);
 }

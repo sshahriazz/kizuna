@@ -25,6 +25,10 @@ pub const KIND: &str = "Type";
 pub const TEXT_ABOUT: &str = "Messages, threads and files. The usual kind.";
 pub const FORUM_ABOUT: &str = "One post per topic, shown as cards with tags.";
 pub const ANNOUNCEMENT_ABOUT: &str = "Only admins and moderators post; everyone reads and reacts.";
+/// An announcement channel with Private on: its managers post (whoever makes it, and those who
+/// manage every channel), and nobody else until its access list says so.
+pub const ANNOUNCEMENT_PRIVATE: &str =
+    "Only you and admins post; the people you add read and react.";
 pub const CATEGORY: &str = "Category";
 pub const NO_CATEGORY: &str = "No category";
 pub const PRIVATE: &str = "Private channel";

@@ -12,7 +12,8 @@
 //!   drops) the person there ([`Picker::toggle_current`]); Backspace in the
 //!   empty field drops the last chosen ([`Picker::remove_last`]).
 //! - At most as many as the mode takes ([`Picker::room`]).
-//! - You, and those already in it, are never offered.
+//! - You, and those already in it, are never offered; for a channel, nobody
+//!   but the workspace's members ([`Picker::search`]).
 //! - Adding to a channel goes person by person: those it took are in it
 //!   ([`Picker::added`]), those it refused stay chosen, each with why
 //!   ([`Picker::refused`]).
@@ -20,8 +21,12 @@
 use kizuna_client_core::backend::conversation::limits::{
     BAD_PRIVATE_MEMBERS, GROUP_DM_PEOPLE_MAX, PRIVATE_MEMBERS_MAX, TOO_MANY_PEOPLE,
 };
-use kizuna_client_core::backend::people::people_query;
-use kizuna_client_core::backend::{ChannelId, PersonId, WorkspaceId};
+use kizuna_client_core::backend::directory::limits::MEMBERS_PAGE_MAX;
+use kizuna_client_core::backend::people::{PEOPLE_MAX, people_query};
+use kizuna_client_core::backend::{ChannelId, Member, MemberQuery, PersonId, WorkspaceId};
+use kizuna_client_engine::{DirectoryIntent, IdentityIntent, Intent};
+
+use super::members::member_name;
 
 /// The new message picker's title.
 const NEW_MESSAGE: &str = crate::dms::NEW_MESSAGE;
@@ -43,6 +48,11 @@ pub const PEOPLE: &str = "People";
 pub const SEARCHING: &str = "Searching…";
 /// A search found nobody. Not in docs/04 yet.
 pub const NOBODY_FOUND: &str = "No one found";
+/// Everyone a search answered with is in it already, and more have the name.
+/// Not in docs/04 yet.
+pub const TYPE_MORE: &str = "Type more of the name to find them.";
+/// What being added gives, above the field. Not in docs/04 yet.
+pub const READ_THE_PAST: &str = "They can read everything already said here.";
 /// The most people one "Add people" adds to a channel (they go one at a
 /// time, and the server takes a burst of 20).
 pub const ADD_AT_ONCE_MAX: usize = 20;
@@ -89,6 +99,8 @@ pub struct Picker {
     found: Vec<Picked>,
     /// The keyboard's place in `found`.
     current: Option<usize>,
+    /// More have the name than the latest answer held.
+    more: bool,
     /// The latest query is on its way.
     searching: bool,
     /// What to say under the field (the server's words, or the query's
@@ -109,6 +121,7 @@ impl Picker {
             query: String::new(),
             found: Vec::new(),
             current: None,
+            more: false,
             searching: false,
             problem: None,
             refused: Vec::new(),
@@ -163,16 +176,46 @@ impl Picker {
         }
     }
 
-    /// Whose members are searched; `None`: everyone you share a workspace
-    /// with.
+    /// What those added get, where they join what was said before: a group
+    /// (a private channel's dialog has its own words). A new message
+    /// starts with nothing said.
     #[must_use]
-    pub const fn workspace(&self) -> Option<WorkspaceId> {
+    pub const fn notice(&self) -> Option<&'static str> {
         match self.mode {
-            PickerMode::New | PickerMode::AddTo { .. } => None,
-            PickerMode::ToChannel { workspace, .. } | PickerMode::FirstIn { workspace } => {
-                Some(workspace)
-            }
+            PickerMode::AddTo { .. } => Some(READ_THE_PAST),
+            PickerMode::New | PickerMode::ToChannel { .. } | PickerMode::FirstIn { .. } => None,
         }
+    }
+
+    /// What to ask the server for `query`: for a channel, the members of its
+    /// workspace by name (the member list's own search: nobody else is
+    /// found, and nobody else's name uses up the answer), with room in the
+    /// answer for those in it already; else everyone on the server.
+    #[must_use]
+    pub fn search(&self, query: String) -> Intent {
+        let (workspace, already) = match &self.mode {
+            PickerMode::New | PickerMode::AddTo { .. } => {
+                return Intent::Identity(IdentityIntent::SearchPeople {
+                    query,
+                    workspace: None,
+                    limit: PEOPLE_MAX,
+                });
+            }
+            PickerMode::ToChannel {
+                workspace, already, ..
+            } => (*workspace, already.len()),
+            PickerMode::FirstIn { workspace } => (*workspace, 0),
+        };
+        // You may be among them too. The server takes at most its page.
+        let left_out = u32::try_from(already).unwrap_or(u32::MAX).saturating_add(1);
+        let limit = PEOPLE_MAX.saturating_add(left_out).min(MEMBERS_PAGE_MAX);
+        Intent::Directory(DirectoryIntent::FetchMembers {
+            query: MemberQuery {
+                query,
+                limit,
+                ..MemberQuery::everyone(workspace)
+            },
+        })
     }
 
     /// Those chosen, in the order chosen.
@@ -257,7 +300,8 @@ impl Picker {
             // The people found before stay meanwhile: they say enough.
             return self.found.is_empty().then(|| SEARCHING.to_owned());
         }
-        (!self.query.is_empty() && self.found.is_empty()).then(|| NOBODY_FOUND.to_owned())
+        let nobody = if self.more { TYPE_MORE } else { NOBODY_FOUND };
+        (!self.query.is_empty() && self.found.is_empty()).then(|| nobody.to_owned())
     }
 
     /// The field now says `text`: the query to search for, if it is one
@@ -271,6 +315,7 @@ impl Picker {
         }
         self.query = trimmed.to_owned();
         self.current = None;
+        self.more = false;
         self.searching = false;
         self.problem = None;
         if trimmed.is_empty() {
@@ -300,6 +345,21 @@ impl Picker {
         self.found = people.into_iter().filter(|p| self.offered(p.id)).collect();
         self.current = (!self.found.is_empty()).then_some(0);
         true
+    }
+
+    /// [`Picker::searched`] by [`DirectoryIntent::FetchMembers`]: `members`
+    /// of the `total` who match.
+    pub fn members_found(&mut self, query: &str, members: &[Member], total: u32) -> bool {
+        let found = members.iter().map(|m| Picked {
+            id: m.person,
+            name: member_name(m),
+        });
+        let shown = self.searched(query, found.collect());
+        if shown {
+            self.found.truncate(PEOPLE_MAX as usize);
+            self.more = usize::try_from(total).is_ok_and(|total| total > members.len());
+        }
+        shown
     }
 
     /// The search for `query` failed with `why`; true if shown.

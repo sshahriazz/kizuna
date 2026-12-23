@@ -48,8 +48,9 @@ pub struct ChannelDialogs {
     pub(crate) session: Entity<Session>,
     pub(crate) slot: Slot<Dialog>,
     pub(crate) create: Option<Entity<CreateView>>,
-    /// The people being added to a private channel ([`crate::add_people`]).
-    pub(crate) adding: Option<Adding>,
+    /// The people being added to private channels ([`crate::add_people`]): by the dialog
+    /// opened last, and by those closed whose people aren't all answered yet.
+    pub(crate) adding: Vec<Adding>,
     /// A dialog's fields: Edit channel's name and topic, a section's name.
     pub(crate) fields: Vec<Entity<TextField>>,
     /// An alert's failure, drawn in its body.
@@ -73,7 +74,7 @@ impl ChannelDialogs {
             session,
             slot: Slot::new(fallback),
             create: None,
-            adding: None,
+            adding: Vec::new(),
             fields: Vec::new(),
             problem: Rc::default(),
             asked: None,

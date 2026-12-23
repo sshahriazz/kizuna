@@ -14,7 +14,8 @@ use kizuna_client_core::backend::channels::{
 use kizuna_client_core::backend::{CategoryId, ChannelKind, WorkspaceChannels};
 
 use super::words::{
-    ANNOUNCEMENT_ABOUT, FORUM_ABOUT, RULE_CHARACTERS, RULE_FREE, RULE_LENGTH, TEXT_ABOUT,
+    ANNOUNCEMENT_ABOUT, ANNOUNCEMENT_PRIVATE, FORUM_ABOUT, RULE_CHARACTERS, RULE_FREE, RULE_LENGTH,
+    TEXT_ABOUT,
 };
 
 /// The name typed so far, against the rules.
@@ -103,6 +104,18 @@ pub struct KindChoice {
     pub about: &'static str,
     /// Why it can't be chosen yet; `None`: it can.
     pub soon: Option<&'static str>,
+}
+
+impl KindChoice {
+    /// What it is for, with Private on or off: who posts in an announcement
+    /// channel differs.
+    #[must_use]
+    pub const fn about(&self, private: bool) -> &'static str {
+        match self.kind {
+            ChannelKind::Announcement if private => ANNOUNCEMENT_PRIVATE,
+            _ => self.about,
+        }
+    }
 }
 
 /// The Type choice's kinds, in the sample's order (Text, Forum,

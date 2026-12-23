@@ -1,7 +1,7 @@
 //! Add people to a private channel (G66, owner D8): the shared people picker
 //! ([`PeoplePicker`]) in a dialog, for those who manage the channel.
 //!
-//! - **Who is offered:** the workspace's people, but you and those in the channel as its
+//! - **Who is offered:** the workspace's members, but you and those in the channel as its
 //!   details last said. Whoever was added meanwhile by someone else is unharmed: adding only
 //!   ever adds (`AccessIntent::AddToChannel`), so they keep the access they have, and asking
 //!   twice is asking once.
@@ -10,14 +10,15 @@
 //! - **One at a time:** each person is asked for on their own. Those the server took go from
 //!   the picker; those it refused stay chosen, each with why, and the dialog stays for them.
 //!   All in: it closes, and says who was added.
-//! - Closed while people are on their way, it still says how that ended.
+//! - Closed while people are on their way, it still says how that ended, also with another
+//!   Add people open since: each answer goes to the dialog that asked.
 
 use gpui::{Context, Entity, EntityId, SharedString, Window};
 use kizuna_client_core::backend::PersonId;
 use kizuna_client_core::backend::access::AccessLevel;
 use kizuna_client_engine::AccessIntent;
 use kizuna_client_view::channels::words::{ADD_PEOPLE_READ, CANCEL, added};
-use kizuna_client_view::people::{Picker, PickerMode};
+use kizuna_client_view::people::{Picked, Picker, PickerMode};
 use kizuna_session::{
     BackendError, ChannelId, CommandId, Intent, Outcome as Answer, PeoplePicker, PeoplePickerEvent,
     Reply, WorkspaceId,
@@ -32,13 +33,13 @@ use crate::{ChannelDialogs, ChannelsEvent};
 /// Nobody chosen yet.
 const CHOOSE_SOMEONE: &str = "Choose someone first.";
 
-/// The people being added to a channel.
+/// The people one dialog adds to a channel.
 pub(crate) struct Adding {
     view: Entity<PeoplePicker>,
     channel: ChannelId,
     level: AccessLevel,
     /// Those asked for and not answered yet.
-    asked: Vec<(CommandId, PersonId)>,
+    asked: Vec<(CommandId, Picked)>,
     /// The dialog it is in: another may have opened since.
     dialog: Option<EntityId>,
     /// The names of those in, and why each of the others isn't, this time.
@@ -75,7 +76,9 @@ impl ChannelDialogs {
                 let _ = d.submit_people(cx);
             }
         });
-        self.adding = Some(Adding {
+        // Those still on their way from a dialog closed since are said when they are answered.
+        self.adding.retain(|a| !a.asked.is_empty());
+        self.adding.push(Adding {
             view: view.clone(),
             channel,
             level: if reads {
@@ -123,21 +126,21 @@ impl ChannelDialogs {
             cx,
         );
         self.slot.keep(entered);
-        if let Some(adding) = &mut self.adding {
+        if let Some(adding) = self.adding.last_mut() {
             adding.dialog = self.slot.view().map(Entity::entity_id);
         }
     }
 
-    /// Add: everyone chosen, each asked for on their own.
+    /// Add, in the dialog opened last: everyone chosen, each asked for on their own.
     fn submit_people(&mut self, cx: &mut Context<Self>) -> Outcome {
-        let Some(adding) = &mut self.adding else {
+        let Some(adding) = self.adding.last_mut() else {
             return Outcome::Stay;
         };
         if !adding.asked.is_empty() {
             return Outcome::Busy;
         }
         let view = adding.view.clone();
-        let chosen = view.read(cx).picker().chosen_ids();
+        let chosen = view.read(cx).picker().chosen().to_vec();
         if chosen.is_empty() {
             view.update(cx, |v, cx| v.set_problem(Some(CHOOSE_SOMEONE.into()), cx));
             return Outcome::Stay;
@@ -148,13 +151,13 @@ impl ChannelDialogs {
         for person in chosen {
             let intent = Intent::Access(AccessIntent::AddToChannel {
                 channel: adding.channel,
-                person,
+                person: person.id,
                 level: adding.level,
             });
             match self.session.update(cx, |s, cx| s.handle(intent, cx)) {
                 Answer::Sent(id) => adding.asked.push((id, person)),
                 Answer::Refused(why) => {
-                    view.update(cx, |v, cx| v.refused(person, why.message(), cx));
+                    view.update(cx, |v, cx| v.refused(person.id, why.message(), cx));
                 }
                 _ => {}
             }
@@ -173,43 +176,50 @@ impl ChannelDialogs {
         result: &Result<Reply, BackendError>,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(adding) = &mut self.adding else {
+        let mut all = self.adding.iter().enumerate();
+        let Some((of, at)) = all.find_map(|(of, a)| {
+            let at = a.asked.iter().position(|(asked, _)| *asked == id)?;
+            Some((of, at))
+        }) else {
             return false;
         };
-        let Some(at) = adding.asked.iter().position(|(asked, _)| *asked == id) else {
-            return false;
-        };
-        let (_, person) = adding.asked.swap_remove(at);
-        let name = self.session.read(cx).engine().people().name(person);
+        let (_, person) = self.adding[of].asked.swap_remove(at);
+        let Picked { id: person, name } = person;
         match result {
             Ok(_) => {
-                adding.view.update(cx, |v, cx| v.added(person, cx));
-                adding.took.push(name);
+                // In it now, for every dialog on that channel.
+                let channel = self.adding[of].channel;
+                for a in self.adding.iter().filter(|a| a.channel == channel) {
+                    a.view.update(cx, |v, cx| v.added(person, cx));
+                }
+                self.adding[of].took.push(name);
             }
             Err(error) => {
                 let why = error.message();
+                let adding = &mut self.adding[of];
                 adding.view.update(cx, |v, cx| v.refused(person, why, cx));
                 adding.refused.push(format!("{name}: {why}"));
             }
         }
-        if adding.asked.is_empty() {
-            self.people_done(cx);
+        if self.adding[of].asked.is_empty() {
+            self.people_done(of, cx);
         }
         true
     }
 
-    /// Everyone asked for is answered: the dialog closes if all are in; what it can't show any
-    /// more (closed meanwhile) is said.
-    fn people_done(&mut self, cx: &mut Context<Self>) {
-        let Some(adding) = &mut self.adding else {
-            return;
-        };
+    /// Everyone the dialog `of` asked for is answered: it closes if all are in; what it can't
+    /// show any more (closed meanwhile) is said.
+    fn people_done(&mut self, of: usize, cx: &mut Context<Self>) {
+        let adding = &mut self.adding[of];
         let took = std::mem::take(&mut adding.took);
         let refused = std::mem::take(&mut adding.refused);
         let (channel, dialog) = (adding.channel, adding.dialog);
         adding.view.update(cx, |v, cx| v.set_locked(false, cx));
         let open = self.slot.view().filter(|d| Some(d.entity_id()) == dialog);
         let open = open.cloned();
+        if open.is_none() {
+            self.adding.remove(of);
+        }
         let mut said: Vec<String> = Vec::new();
         if !took.is_empty() {
             said.push(added(&took));

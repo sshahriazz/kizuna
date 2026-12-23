@@ -297,7 +297,7 @@ impl CreateView {
             .child(FormField::text("create-topic", &self.topic).hint(TOPIC_HINT))
             .child({
                 let field = FormField::choice("create-kind-field", kind);
-                field.hint(soon.unwrap_or(kind_choices[self.kind].about))
+                field.hint(soon.unwrap_or(kind_choices[self.kind].about(self.private)))
             })
             .children(category)
             .child(

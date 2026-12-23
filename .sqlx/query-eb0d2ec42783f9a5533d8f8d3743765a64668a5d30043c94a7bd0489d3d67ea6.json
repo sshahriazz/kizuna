@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT subject_kind, subject_id FROM access.workspace_grants\n                 WHERE workspace_id = $1 AND capability = $2 AND subject_id <> $3",
+  "query": "SELECT subject_kind, subject_id,\n                        (extract(epoch FROM until) * 1000)::int8 AS until_ms\n                 FROM access.workspace_grants\n                 WHERE workspace_id = $1 AND capability = $2 AND subject_id <> $3\n                   AND (until IS NULL OR until > now())",
   "describe": {
     "columns": [
       {
@@ -24,6 +24,12 @@
             "name": "subject_id"
           }
         }
+      },
+      {
+        "ordinal": 2,
+        "name": "until_ms",
+        "type_info": "Int8",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -35,8 +41,9 @@
     },
     "nullable": [
       false,
-      false
+      false,
+      null
     ]
   },
-  "hash": "e7ba789df984cd7c06942d09405fbfd37981662725eb4dfbcf29c851d80bf7c5"
+  "hash": "eb0d2ec42783f9a5533d8f8d3743765a64668a5d30043c94a7bd0489d3d67ea6"
 }

@@ -80,7 +80,7 @@ impl Store {
     /// A new announcement channel's access (G152), in the caller's
     /// transaction. Everyone (the base role) sees it; those trusted with
     /// everyone's messages (`manage_messages`: Moderators and Admins, by
-    /// default) post in it; its creator manages it. `people`: a private
+    /// default) post in it, for as long as they are; its creator manages it. `people`: a private
     /// one's, who see it instead of everyone, and only its managers post.
     /// Who posts is the channel's access list, so its managers change it
     /// there like any other's. Returns the relationship changes.
@@ -95,9 +95,9 @@ impl Store {
         creator: Uuid,
         people: Option<&[Uuid]>,
     ) -> Result<Vec<Change>, Error> {
-        let mut entries: Vec<(Who, Level)> = Vec::new();
+        let mut entries: Vec<(Who, Level, Option<i64>)> = Vec::new();
         if let Some(people) = people {
-            entries.extend(people.iter().map(|p| (Who::Person(*p), Level::See)));
+            entries.extend(people.iter().map(|p| (Who::Person(*p), Level::See, None)));
         } else {
             let base = sqlx::query_scalar!(
                 "SELECT id FROM access.roles WHERE workspace_id = $1 AND is_base",
@@ -106,10 +106,13 @@ impl Store {
             .fetch_optional(&mut *conn)
             .await?
             .ok_or(Error::NotFound("base role"))?;
-            entries.push((Who::Role(base), Level::See));
+            entries.push((Who::Role(base), Level::See, None));
             let trusted = sqlx::query!(
-                "SELECT subject_kind, subject_id FROM access.workspace_grants
-                 WHERE workspace_id = $1 AND capability = $2 AND subject_id <> $3",
+                "SELECT subject_kind, subject_id,
+                        (extract(epoch FROM until) * 1000)::int8 AS until_ms
+                 FROM access.workspace_grants
+                 WHERE workspace_id = $1 AND capability = $2 AND subject_id <> $3
+                   AND (until IS NULL OR until > now())",
                 workspace,
                 Capability::ManageMessages.name(),
                 base
@@ -122,15 +125,15 @@ impl Store {
                 } else {
                     Who::Person(t.subject_id)
                 };
-                (who, Level::Post)
+                (who, Level::Post, t.until_ms)
             }));
         }
-        entries.retain(|(who, _)| *who != Who::Person(creator));
-        entries.push((Who::Person(creator), Level::Manage));
+        entries.retain(|(who, ..)| *who != Who::Person(creator));
+        entries.push((Who::Person(creator), Level::Manage, None));
         let mut changes = Vec::new();
-        for (who, level) in entries {
+        for (who, level, until) in entries {
             changes.extend(
-                Self::set_level_for_in(conn, workspace, channel, who, level, None, creator)
+                Self::set_level_for_in(conn, workspace, channel, who, level, until, creator)
                     .await?
                     .0,
             );
@@ -160,6 +163,7 @@ impl Store {
                  UNION
                  SELECT subject_kind, subject_id FROM access.workspace_grants
                  WHERE workspace_id = $1 AND capability = 'manage_channels'
+                   AND (until IS NULL OR until > now())
                )
                SELECT subject_id AS "person!" FROM may
                WHERE subject_kind = 1 AND subject_id = ANY($3)

@@ -893,15 +893,10 @@ async fn create_channel(command: &Command, commands: &Commands) -> reply::Result
             let mut theirs = made.value.clone();
             theirs.joined = made.value.is_private && made.value.joined;
             // In an announcement channel only some of them may post.
-            let posting = commands
+            let (posting, reading) = commands
                 .workspaces
                 .posts_in(caller.principal, &made.value, &made.audience)
                 .await;
-            let (posting, reading): (Vec<_>, Vec<_>) = made
-                .audience
-                .iter()
-                .copied()
-                .partition(|p| posting.contains(p));
             for (people, can_post) in [(posting, true), (reading, false)] {
                 if people.is_empty() {
                     continue;

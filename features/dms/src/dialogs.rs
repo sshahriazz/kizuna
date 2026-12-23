@@ -4,7 +4,8 @@
 //! - **New message** (⌘N, the list's and the sidebar's +): the picker ([`PeoplePicker`]); Go
 //!   opens the DM (or group) with exactly those chosen, at once if the list has it, else once
 //!   the server made it (the dialog busy meanwhile).
-//! - **Add people** (the header's): a group's picker adds the people chosen; a DM's starts a
+//! - **Add people** (the header's): a group's picker adds the people chosen, and says that they
+//!   read what was said before; a DM's starts a
 //!   new message with the person chosen already, so Go makes a group.
 //! - **Rename group**: the name (empty: named after the people), Save.
 //! - **Leave group**: an alert dialog; its danger action leaves, then the DM list shows.
@@ -271,7 +272,7 @@ impl DmDialogs {
     /// Opens `picker` in the dialog.
     fn open_picker(&mut self, picker: Picker, window: &mut Window, cx: &mut Context<Self>) {
         self.asked = None;
-        let (title, submit) = (picker.title(), picker.submit_label());
+        let (title, submit, notice) = (picker.title(), picker.submit_label(), picker.notice());
         let session = self.session.clone();
         let view = cx.new(|cx| PeoplePicker::new(session, picker, window, cx));
         let first = view.read(cx).field_focus(cx);
@@ -296,7 +297,15 @@ impl DmDialogs {
                 let body = view.clone();
                 Dialog::new(title, cx)
                     .size(DialogSize::Large)
-                    .body(move |_, _| body.clone().into_any_element())
+                    .body(move |_, cx| {
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(cx.theme().space.s3)
+                            .children(notice.map(|n| muted(n).readable("dm-picker-notice")))
+                            .child(body.clone())
+                            .into_any_element()
+                    })
                     .actions(
                         [
                             dialog_action("dm-picker-cancel", CANCEL),

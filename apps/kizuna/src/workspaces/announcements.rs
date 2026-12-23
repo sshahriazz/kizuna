@@ -4,6 +4,8 @@
 //! a new channel's first access list, and what the people hearing of a new
 //! one are told.
 
+use std::collections::HashSet;
+
 use kizuna_contract_conversation::{self as conv, ChannelKind};
 use kizuna_module_access::{Change, Store};
 use sqlx::PgConnection;
@@ -29,32 +31,41 @@ pub(super) async fn first_access(
     }
 }
 
+/// `audience` in two: those in `posting`, and the others. One look at each.
+fn split(audience: &[Uuid], posting: &HashSet<Uuid>) -> (Vec<Uuid>, Vec<Uuid>) {
+    audience.iter().partition(|p| posting.contains(p))
+}
+
 impl Workspaces {
-    /// Who of `audience` may post in the channel `by` just made: everyone
-    /// in a text channel or a forum; in an announcement channel its
-    /// managers, its posters and the owner. Unknown (the database failed):
-    /// nobody, until they next fetch their channels.
-    pub async fn posts_in(&self, by: Uuid, made: &conv::Channel, audience: &[Uuid]) -> Vec<Uuid> {
+    /// `audience` in two: those who may post in the channel `by` just made,
+    /// and those who only read it. In a text channel or a forum everyone
+    /// may; in an announcement channel its managers, its posters and the
+    /// owner. Unknown (the database failed): nobody, until they next fetch
+    /// their channels.
+    pub async fn posts_in(
+        &self,
+        by: Uuid,
+        made: &conv::Channel,
+        audience: &[Uuid],
+    ) -> (Vec<Uuid>, Vec<Uuid>) {
         if made.kind() != ChannelKind::Announcement {
-            return audience.to_vec();
+            return (audience.to_vec(), Vec::new());
         }
+        let nobody = || (Vec::new(), audience.to_vec());
         let (Ok(ws), Ok(channel)) = (
             Uuid::from_slice(&made.workspace_id),
             Uuid::from_slice(&made.id),
         ) else {
-            return Vec::new();
+            return nobody();
         };
         let store = self.access.store();
         let posting = store.posting_among(ws, channel, audience).await;
-        let (Ok(w), Ok(posting)) = (self.member(by, ws).await, posting) else {
+        let (Ok(w), Ok(mut posting)) = (self.member(by, ws).await, posting) else {
             tracing::warn!(%channel, "who posts in a new channel wasn't read");
-            return Vec::new();
+            return nobody();
         };
-        audience
-            .iter()
-            .copied()
-            .filter(|p| *p == w.owner_id || posting.contains(p))
-            .collect()
+        posting.insert(w.owner_id);
+        split(audience, &posting)
     }
 }
 
