@@ -6,9 +6,9 @@
 //!
 //! The tags are what they were as the dialog opened, once the server has said what they are
 //! (before that there is no dialog: a list sent then would delete them all). Another manager's
-//! change meanwhile is said under them, and Save keeps it: what goes is this person's changes made
-//! to the list as it is then. Offline, or just back and what the tags are now not known yet,
-//! nothing goes: the form keeps what was typed and says why.
+//! change meanwhile is said over the buttons, and Save keeps it: what goes is this person's
+//! changes made to the list as it is then. Offline, or just back and what the tags are now not
+//! known yet, nothing goes: the form keeps what was typed and says why.
 
 mod row;
 
@@ -51,8 +51,10 @@ pub struct TagsForm {
     rows: Vec<Row>,
     next_key: usize,
     add: FocusHandle,
-    /// The server's refusal, under the list.
+    /// Why Save didn't go: the server's words, or that it can't go yet.
     refused: Option<SharedString>,
+    /// It can't go yet: said until it can.
+    waiting: bool,
     picker: Slot<EmojiPicker>,
     menu: Slot<Menu>,
     /// The row with focus scrolls into the dialog's view.
@@ -73,7 +75,15 @@ impl TagsForm {
         cx: &mut Context<Self>,
     ) -> Self {
         let add = cx.focus_handle().tab_stop(true);
-        let watched = observe_topic(&session, Topic::Forum(forum), cx, |_, _, cx| cx.notify());
+        let watched = observe_topic(
+            &session,
+            Topic::Forum(forum),
+            cx,
+            |form: &mut Self, _, cx| {
+                form.known(cx);
+                cx.notify();
+            },
+        );
         let mut form = Self {
             session,
             forum,
@@ -85,6 +95,7 @@ impl TagsForm {
             menu: Slot::new(&add),
             add,
             refused: None,
+            waiting: false,
             into_view: IntoView::default(),
             seen: None,
             submit,
@@ -173,11 +184,43 @@ impl TagsForm {
         true
     }
 
-    /// The server refused the list: why, under it.
+    /// The list didn't go: why, over the dialog's buttons.
     pub(crate) fn refused(&mut self, why: SharedString, cx: &mut Context<Self>) {
         self.refused = Some(why);
+        self.waiting = false;
         self.saved = false;
         cx.notify();
+    }
+
+    /// The forum changed: if Save only waited for its tags to be known, it can go now.
+    fn known(&mut self, cx: &App) {
+        let engine = self.session.read(cx).engine();
+        if self.waiting && engine.can_set_forum_tags(self.forum).is_ok() {
+            self.waiting = false;
+            self.refused = None;
+        }
+    }
+
+    /// What the dialog says over its buttons, in sight however long the list is: why Save
+    /// didn't go, else that someone else changed the tags.
+    fn notice(&self, cx: &App) -> Option<AnyElement> {
+        if let Some(why) = self.refused.clone() {
+            let alert = div()
+                .id("tags-refused")
+                .debug_selector(|| "tags-refused".into())
+                .role(Role::Alert)
+                .aria_label(why.clone())
+                .child(toned(Tone::Danger, why));
+            return Some(live(alert, Politeness::Assertive).into_any_element());
+        }
+        self.others_changed(cx).then(|| {
+            let changed = div()
+                .id("tags-changed")
+                .role(Role::Status)
+                .aria_label(SharedString::new_static(words::TAGS_CHANGED))
+                .child(toned(Tone::Info, words::TAGS_CHANGED));
+            live(changed, Politeness::Polite).into_any_element()
+        })
     }
 
     /// Someone else changed the forum's tags since the dialog opened.
@@ -310,26 +353,6 @@ impl Render for TagsForm {
             .children(none)
             .child(div().flex().child(add))
             .child(muted(note).readable("tags-note"))
-            .children(self.others_changed(cx).then(|| {
-                live(
-                    div()
-                        .id("tags-changed")
-                        .role(Role::Status)
-                        .aria_label(SharedString::new_static(words::TAGS_CHANGED))
-                        .child(toned(Tone::Info, words::TAGS_CHANGED)),
-                    Politeness::Polite,
-                )
-            }))
-            .children(self.refused.clone().map(|why| {
-                live(
-                    div()
-                        .id("tags-refused")
-                        .role(Role::Alert)
-                        .aria_label(why.clone())
-                        .child(toned(Tone::Danger, why)),
-                    Politeness::Assertive,
-                )
-            }))
             .children(self.picker.render())
             .children(self.menu.render())
     }
@@ -361,10 +384,11 @@ impl ForumDialogs {
             Kind::Dialog,
             |d: &mut Self| &mut d.slot,
             move |_, cx| {
-                let body = form.clone();
+                let (body, notice) = (form.clone(), form.clone());
                 let dialog = Dialog::new(words::MANAGE_TAGS, cx)
                     .size(DialogSize::Medium)
                     .body(move |_, _| body.clone().into_any_element())
+                    .notice(move |_, cx| notice.read(cx).notice(cx))
                     .actions(
                         [
                             dialog_action("tags-cancel", words::CANCEL),
@@ -411,7 +435,10 @@ impl ForumDialogs {
             Ok(None) => Outcome::Close,
             Err(why) => {
                 let ask = tags::to_ask(engine, forum);
-                form.update(cx, |f, cx| f.refused(why.message().to_owned().into(), cx));
+                form.update(cx, |f, cx| {
+                    f.refused(why.message().to_owned().into(), cx);
+                    f.waiting = true;
+                });
                 if let Some(query) = ask {
                     let ask = Intent::Conversation(ConversationIntent::FetchForumPosts { query });
                     self.session.update(cx, |s, cx| {

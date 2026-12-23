@@ -19,6 +19,8 @@ pub(super) struct Parts {
     /// Stays over the body while it scrolls.
     pub pinned: Option<AnyElement>,
     pub body: Option<AnyElement>,
+    /// Stays under the body, over the actions: why the dialog is still open.
+    pub notice: Option<AnyElement>,
     pub buttons: Vec<AnyElement>,
     pub width: Pixels,
     pub max_height: Pixels,
@@ -81,6 +83,15 @@ pub(super) fn panel(p: Parts, theme: &Theme) -> Div {
             .into_any_element(),
         None => content.into_any_element(),
     };
+    let notice = p.notice.map(|notice| {
+        div()
+            .flex_none()
+            .px(s.s6)
+            .pt(s.s4)
+            .type_style(&theme.text.body)
+            .text_color(c.text_secondary)
+            .child(notice)
+    });
     let footer = div()
         .flex_none()
         .flex()
@@ -101,5 +112,6 @@ pub(super) fn panel(p: Parts, theme: &Theme) -> Div {
         .when(p.scrolls, |d| d.child(rule(theme)))
         .child(body)
         .when(p.scrolls, |d| d.child(rule(theme)))
+        .children(notice)
         .child(footer)
 }

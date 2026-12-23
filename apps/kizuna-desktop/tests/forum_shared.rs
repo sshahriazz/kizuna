@@ -233,6 +233,14 @@ fn tags_saved_around_a_drop_wait_in_the_dialog(cx: &mut TestAppContext) {
     poke(&session, cx);
     save(words::TAGS_OFFLINE, cx);
 
+    // In the smallest window the list scrolls: the reason is in sight, not under its end.
+    cx.simulate_resize(size(px(360.0), px(480.0)));
+    cx.run_until_parked();
+    let why = cx.debug_bounds("tags-refused").expect("drawn");
+    assert!(why.bottom() < px(480.0), "{why:?}");
+    cx.simulate_resize(size(px(1600.0), px(1200.0)));
+    cx.run_until_parked();
+
     // Back, in a new session: its page is on its way, and fails.
     server.say(Event::Welcome(ServerInfo {
         server_version: "test".into(),
@@ -258,6 +266,9 @@ fn tags_saved_around_a_drop_wait_in_the_dialog(cx: &mut TestAppContext) {
     let mut fresh = page();
     fresh.tags.push(tag("Extra"));
     answer(&server, &session, fresh, cx);
+    let tree = snapshot(cx);
+    assert!(!labelled(&tree, |l| l == words::TAGS_UNSURE), "known now");
+    assert!(labelled(&tree, |l| l == words::TAGS_CHANGED));
     press("Save", cx);
     let sent = sent_tags(&server).expect("it went");
     let ids: Vec<Option<ForumTagId>> = sent.iter().map(|t| t.id).collect();

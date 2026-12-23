@@ -40,7 +40,10 @@ impl Engine {
             Event::Pushed(push) => self.pushed(push, now),
             Event::Resync => self.resynced(now),
             Event::Heads(heads) => self.heads(&heads, now),
-            Event::Replayed => self.release_held_alerts(),
+            Event::Replayed => {
+                self.release_held_alerts();
+                self.tags_known_again();
+            }
         }
     }
 

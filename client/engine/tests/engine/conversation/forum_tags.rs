@@ -107,7 +107,8 @@ fn resumed_they_wait_for_the_replays_end() {
     e.poll(at(6));
     assert_eq!(save(&mut e, 6), refused(TAGS_UNSURE), "still replaying");
     script.say(Event::Replayed);
-    e.poll(at(7));
+    let topics = e.poll(at(7)).topics;
+    assert_eq!(topics, [Topic::Forum(forum())], "a dialog waiting hears it");
     assert!(!set_tags_sent(&script));
     assert_eq!(e.forums().tags(forum()).len(), 3, "every change is in");
     assert!(goes(&mut e));

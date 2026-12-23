@@ -16,7 +16,7 @@ use kizuna_client_core::backend::conversation::check_tags;
 use kizuna_client_core::backend::conversation::limits::NO_SUCH_FORUM;
 use kizuna_client_core::backend::{ChannelId, Moment, Refusal, TagDraft};
 
-use crate::{Engine, Outcome, requests};
+use crate::{Engine, Outcome, Topic, requests};
 
 /// Not connected: the tags can't be set.
 pub const TAGS_OFFLINE: &str = "You're offline, so the tags aren't saved. Your changes stay here: save again once you're back.";
@@ -53,6 +53,16 @@ impl Engine {
         match checked.and_then(|()| self.can_set_forum_tags(forum)) {
             Err(why) => Outcome::Refused(why),
             Ok(()) => self.ask(requests::set_forum_tags(forum, tags), now),
+        }
+    }
+
+    /// A resumed session's replay is all in: the tags that stood can be set
+    /// again, which a dialog waiting to save them hears.
+    pub(crate) fn tags_known_again(&mut self) {
+        for forum in self.forums.forums() {
+            if self.forums.tags_current(forum) {
+                self.topics.mark(Topic::Forum(forum));
+            }
         }
     }
 

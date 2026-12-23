@@ -10,6 +10,8 @@
 //! - **Body:** `body` in `text-secondary`, sections `space-6` apart. It scrolls between the
 //!   header and the footer, with a `line-divider` rule in `border-subtle` under the header and
 //!   over the footer only while it scrolls.
+//! - **Notice** ([`Dialog::notice`]): why an action didn't go, over the actions. It never
+//!   scrolls, so it is seen however far the body has scrolled; the body gives it the room.
 //! - **Footer:** its actions right-aligned, `space-2` apart, the primary last.
 //!
 //! Focus starts on the first field ([`Dialog::focus_first`]), or on the safe choice
@@ -62,6 +64,7 @@ pub enum Outcome {
 type Run = Rc<dyn Fn(&mut Window, &mut App) -> Outcome>;
 type Blocked = Rc<dyn Fn(&App) -> Option<SharedString>>;
 type Draw = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
+type Notice = Rc<dyn Fn(&mut Window, &mut App) -> Option<AnyElement>>;
 
 /// One of a dialog's buttons. Build it with [`dialog_action`].
 pub struct DialogAction {
@@ -154,6 +157,7 @@ pub struct Dialog {
     alert: bool,
     pinned: Option<Draw>,
     body: Option<Draw>,
+    notice: Option<Notice>,
     actions: Vec<(DialogAction, FocusHandle)>,
     close: FocusHandle,
     first: Option<FocusHandle>,
@@ -209,6 +213,7 @@ impl Dialog {
             alert: false,
             pinned: None,
             body: None,
+            notice: None,
             actions: Vec::new(),
             close,
             first: None,
@@ -246,6 +251,18 @@ impl Dialog {
     #[must_use]
     pub fn pinned(mut self, draw: impl Fn(&mut Window, &mut App) -> AnyElement + 'static) -> Self {
         self.pinned = Some(Rc::new(draw));
+        self
+    }
+
+    /// What stays in sight under its body, over its actions, while `draw` gives something: why
+    /// Save didn't go, or what changed meanwhile (a live region, so it is heard too). Asked
+    /// each time the dialog draws, which it does when its body's view changes.
+    #[must_use]
+    pub fn notice(
+        mut self,
+        draw: impl Fn(&mut Window, &mut App) -> Option<AnyElement> + 'static,
+    ) -> Self {
+        self.notice = Some(Rc::new(draw));
         self
     }
 
@@ -385,6 +402,7 @@ impl Render for Dialog {
         let (buttons, close) = self.buttons(&dismiss, cx);
         let pinned = self.pinned.clone().map(|draw| draw(window, cx));
         let body = self.body.clone().map(|draw| draw(window, cx));
+        let notice = self.notice.clone().and_then(|draw| draw(window, cx));
         let compact = WindowClass::of(window, cx).width == SizeClass::Compact;
         let width = if compact {
             window.viewport_size().width - theme.layout.compact_dialog_margin * 2.
@@ -396,6 +414,7 @@ impl Render for Dialog {
             close,
             pinned,
             body,
+            notice,
             buttons,
             width,
             max_height: max_height(window, &theme),

@@ -94,6 +94,8 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             text("text-secondary", "bg-overlay"),
             text("text-primary", "bg-hover@bg-overlay"),
             decor("border-edge", PAGE),
+            // Its notice: why its Save didn't go.
+            text("danger-text", "bg-overlay"),
             // Its buttons on the panel: secondary, danger and primary, their edges, the ring.
             text("text-on-danger", "danger-solid"),
             text("text-on-accent", "accent-solid"),
@@ -101,6 +103,7 @@ pub const PAIRS: &[(&str, &[Pair])] = &[
             decor("danger-solid", "bg-overlay"),
             decor("danger-solid", "danger-solid"),
             decor("accent-solid", "bg-overlay"),
+            decor("accent-solid", "accent-solid"),
             ui("focus-ring", "bg-overlay"),
             // The rules round a body that scrolls.
             decor("border-subtle", "bg-overlay"),

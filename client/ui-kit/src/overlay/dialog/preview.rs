@@ -1,5 +1,6 @@
 //! The Gallery page of dialogs: an alert dialog asking one question, a dialog whose body
-//! scrolls between its header and footer, and the alert dialog held still.
+//! scrolls between its header and footer, and, held still, the alert dialog and a dialog saying
+//! why its Save didn't go.
 
 use std::sync::Arc;
 
@@ -16,13 +17,17 @@ use crate::button::preview::row;
 use crate::button::{ButtonStyle, button};
 use crate::overlay::surface::max_height;
 use crate::overlay::{Kind, Slot};
+use crate::press::{Politeness, live};
 use crate::registry::{Component, Scope, Status};
+use crate::text::toned;
+use crate::theme::Tone;
 use crate::traits::Clickable as _;
 use crate::{Theme, TypographyExt as _};
 
 const LEAVE_TITLE: &str = "Leave Design Club?";
 const LEAVE_BODY: &str = "You'll lose access to its channels and messages. An admin can \
     invite you back.";
+const NOTICE: &str = "You're offline, so the topic isn't saved. Save again once you're back.";
 const GUIDELINES: [&str; 6] = [
     "Be kind. Disagree with ideas, never with people.",
     "Keep threads on topic: start a new thread for a new question.",
@@ -145,6 +150,7 @@ fn still(max_height: Pixels, theme: &Theme) -> AnyElement {
         close: None,
         pinned: None,
         body: Some(text(LEAVE_BODY)),
+        notice: None,
         buttons,
         width: DialogSize::Small.width(theme),
         max_height,
@@ -159,12 +165,46 @@ fn still(max_height: Pixels, theme: &Theme) -> AnyElement {
         .into_any_element()
 }
 
+/// A dialog whose Save didn't go, held still: it says why over its buttons.
+fn still_notice(max_height: Pixels, theme: &Theme) -> AnyElement {
+    let buttons = vec![
+        button("dialog-notice-cancel", "Cancel").into_any_element(),
+        button("dialog-notice-save", "Save")
+            .variant(ButtonStyle::Primary)
+            .into_any_element(),
+    ];
+    let notice = div()
+        .id("dialog-notice")
+        .role(Role::Alert)
+        .aria_label(NOTICE)
+        .child(toned(Tone::Danger, NOTICE));
+    let parts = Parts {
+        title: "Channel topic".into(),
+        close: None,
+        pinned: None,
+        body: Some(text("Plans, questions and progress on the new site.")),
+        notice: Some(live(notice, Politeness::Assertive).into_any_element()),
+        buttons,
+        width: DialogSize::Small.width(theme),
+        max_height,
+        scroll: None,
+        scrolls: false,
+    };
+    div()
+        .id("dialog-still-notice")
+        .role(Role::Group)
+        .aria_label("A dialog saying why its Save didn't go, held still")
+        .child(panel(parts, theme))
+        .into_any_element()
+}
+
 impl Component for Dialog {
     const NAME: &'static str = "Dialog";
     const SCOPE: Scope = Scope::Overlays;
     const STATUS: Status = Status::Draft;
     const DESCRIPTION: &'static str = "A modal panel over the scrim: a title and ×, a body \
-        that scrolls between rules when it overflows, and its actions right-aligned with the \
+        that scrolls between rules when it overflows, a notice that stays in sight when an \
+        action didn't go, and its actions right-aligned with the \
         primary last. An alert dialog asks one question: no ×, the scrim doesn't close it, and \
         focus starts on the safe choice. A busy action keeps it open until it finishes.";
 
@@ -209,8 +249,11 @@ impl Component for Dialog {
                 &theme,
             ))
             .child(row(
-                "Held still: an alert dialog",
-                [still(max_height(window, &theme), &theme)],
+                "Held still: an alert dialog, and a dialog saying why its Save didn't go",
+                [
+                    still(max_height(window, &theme), &theme),
+                    still_notice(max_height(window, &theme), &theme),
+                ],
                 &theme,
             ))
             .children(overlay)
