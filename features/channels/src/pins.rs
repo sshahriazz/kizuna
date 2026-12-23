@@ -1,6 +1,6 @@
 //! The pins panel (slice 7.5; the sample's `messaging.pins`): in the right panel, headed
 //! "Pinned messages, 4" with its close button, the channel's pinned messages newest pin first,
-//! each with its author, time and words and, for those who may pin, Unpin. Fetched as it
+//! each with its author (their face at `size-avatar-20` and name), time and words and, for those who may pin, Unpin. Fetched as it
 //! opens; a push changes it at once (the store's).
 //!
 //! Pinning a message is its actions' (coming soon, said under an empty list).
@@ -10,6 +10,7 @@ use kizuna_client_engine::MessagingIntent;
 use kizuna_client_view::channels::words::{CLOSE_PINS, PINS, PINS_EMPTY, PINS_HOW_SOON, UNPIN};
 use kizuna_client_view::channels::{PinsArgs, PinsModel};
 use kizuna_session::{ChannelId, Feed, Intent, Session, WorkspaceId, rendered};
+use kizuna_ui_kit::avatar::{AvatarSize, Person, avatar};
 use kizuna_ui_kit::button::icon_button;
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::prelude::*;
@@ -131,6 +132,7 @@ impl Render for PinsPanel {
             (None, None) => {
                 let rows = m.rows.iter().enumerate().map(|(i, row)| {
                     let message = row.message;
+                    let author = Person::new(&row.author_id.to_string(), row.author.clone());
                     let unpin = icon_button(("pin-unpin", i), Icon::Pin, UNPIN)
                         .focusable(&self.unpins[i])
                         .disabled(!m.may_unpin)
@@ -154,6 +156,11 @@ impl Render for PinsPanel {
                                 .flex()
                                 .items_center()
                                 .gap(s.s2)
+                                .child(
+                                    avatar(("pin-face", i), &author)
+                                        .avatar_size(AvatarSize::S20)
+                                        .decorative(),
+                                )
                                 .child(strong(row.author.clone()).truncate())
                                 .child(caption(row.time.clone()))
                                 .child(div().flex_1())

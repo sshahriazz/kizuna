@@ -14,7 +14,8 @@
 use std::sync::Arc;
 
 use kizuna_client_core::backend::{
-    ChannelId, MessageId, SavedEntry, ScheduledId, ScheduledMessage, ScheduledStatus, WorkspaceId,
+    ChannelId, MessageId, PersonId, SavedEntry, ScheduledId, ScheduledMessage, ScheduledStatus,
+    WorkspaceId,
 };
 use kizuna_client_engine::{Engine, Topic};
 
@@ -79,6 +80,8 @@ pub struct SavedRow {
     pub item: Item,
     /// "#design", "Mei Chen".
     pub place: String,
+    /// Who wrote it (`None`: it can't be opened, or it is yours to send).
+    pub author_id: Option<PersonId>,
     pub author: String,
     pub text: String,
     /// "Reminder tomorrow 09:00", "Sends Friday 09:00", "Saved 2 h ago".
@@ -225,6 +228,7 @@ fn saved_row(engine: &Engine, args: &SavedArgs, entry: &SavedEntry) -> SavedRow 
             remind_at_ms: item.remind_at_ms,
         },
         place: at.shown,
+        author_id: entry.message.as_ref().map(|m| m.author_id),
         author,
         text,
         when,
@@ -283,6 +287,7 @@ fn scheduled_row(engine: &Engine, args: &SavedArgs, s: &ScheduledMessage) -> Sav
             channel: s.channel,
         },
         place: at.shown,
+        author_id: None,
         author: String::new(),
         text,
         when,

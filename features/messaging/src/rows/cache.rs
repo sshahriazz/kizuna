@@ -113,7 +113,7 @@ pub type PreparedBody = (Arc<[BodyBlock]>, Arc<[SharedString]>);
 /// A reply's quote.
 pub struct PreparedReply {
     pub to: MessageId,
-    pub author: SharedString,
+    pub author: Option<Person>,
     pub text: SharedString,
     pub gone: bool,
     pub label: SharedString,
@@ -191,7 +191,7 @@ impl PreparedMessage {
                 .map(|e| (shared(&e.label), shared(&e.full))),
             reply: row.reply.as_ref().map(|reply| PreparedReply {
                 to: reply.to,
-                author: reply.author.as_deref().map(shared).unwrap_or_default(),
+                author: reply.author.as_ref().map(person),
                 text: shared(&reply.text),
                 gone: reply.gone || reply.author.is_none(),
                 label: shared(&reply.a11y_label),

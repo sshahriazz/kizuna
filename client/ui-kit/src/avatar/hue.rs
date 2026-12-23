@@ -42,13 +42,18 @@ impl Hue {
     /// run, build and platform (std's hashers are seeded or may change).
     #[must_use]
     pub fn of(id: &str) -> Self {
+        Self::Slot(Self::hashed(id, Self::SLOTS))
+    }
+
+    /// `id`'s slot of the first `slots`.
+    fn hashed(id: &str, slots: u8) -> u8 {
         let mut hash: u32 = 0x811c_9dc5;
         for byte in id.bytes() {
             hash ^= u32::from(byte);
             hash = hash.wrapping_mul(0x0100_0193);
         }
-        // Always in 0..16, so the fallback never happens.
-        Self::Slot(u8::try_from(hash % u32::from(Self::SLOTS)).unwrap_or(0))
+        // Always under `slots`, so the fallback never happens.
+        u8::try_from(hash % u32::from(slots)).unwrap_or(0)
     }
 
     /// The people slots in `theme`'s hue order, going round from the accent: how a colour
@@ -159,6 +164,8 @@ impl Hue {
 
     /// How many icon colours a workspace may have (the contract's `ICON_COLOURS`).
     pub const ICON_COLOURS: u32 = 8;
+    /// Of those, how many are people slots (the first six).
+    const ICON_SLOTS: u8 = 6;
 
     /// A workspace's icon colour `colour` (`0..`[`Self::ICON_COLOURS`], the v1 sample's order:
     /// grey, the accent's hue, then the first six people slots), or `None` past the palette.
@@ -210,12 +217,12 @@ impl Hue {
     }
 
     /// A workspace's hue: its chosen icon colour, or the one its ID picks when none is chosen
-    /// (or one past the palette).
+    /// (or one past the palette), of the six people hues a workspace may choose.
     #[must_use]
     pub fn of_workspace(id: &str, colour: Option<u32>) -> Self {
         colour
             .and_then(Self::icon_colour)
-            .unwrap_or_else(|| Self::of(id))
+            .unwrap_or_else(|| Self::Slot(Self::hashed(id, Self::ICON_SLOTS)))
     }
 }
 

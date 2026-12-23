@@ -15,6 +15,7 @@ use gpui::{
 use kizuna_ui_kit::ActiveTheme as _;
 use kizuna_ui_kit::avatar::{AvatarSize, Person, avatar};
 use kizuna_ui_kit::media::{self, Fetched, Fit, Limits, MediaSource};
+use kizuna_ui_kit::message::reply_quote;
 use media_support::{
     Item, Reads, change, counted, ids, init, items, node, on_atlas, open, png, redraw, sizes,
     snapshot, tree,
@@ -132,14 +133,14 @@ fn one_picture_drawn_twice_at_one_size_is_decoded_once(cx: &mut TestAppContext) 
     let (view, cx) = open(cx, vec![item.clone(), item.clone()], 2);
     assert_eq!(reads.count(), 1);
     assert_eq!(snapshot(cx).ready, 1);
-    // At a second size it is a second picture.
+    // At a second size it is a second picture, decoded from the bytes already read.
     let larger = Item {
         size: size(px(40.), px(40.)),
         ..item
     };
     change(&view, cx, |bench| bench.pictures.push(larger));
     change(&view, cx, |bench| bench.shown = 3);
-    assert_eq!(reads.count(), 2);
+    assert_eq!(reads.count(), 1);
     assert_eq!(sizes(&snapshot(cx)), vec![(40, 40), (80, 80)]);
 }
 
@@ -285,5 +286,38 @@ fn each_avatar_size_decodes_the_picture_at_its_own_side(cx: &mut TestAppContext)
     };
     let (small, large) = (device(AvatarSize::S44, cx), device(AvatarSize::S96, cx));
     assert_eq!(sizes(&snapshot(cx)), vec![small, large]);
-    assert_eq!(reads.count(), 2, "one decode each");
+    assert_eq!(reads.count(), 1, "one read for both");
+}
+
+/// A reply quote over its author, as v1 drew it: their face at `size-avatar-16`; none once the
+/// original is gone.
+struct Quote(Person, bool);
+
+impl Render for Quote {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        reply_quote(
+            "reply",
+            self.0.clone(),
+            "The deploy is green",
+            "Reply to Mei",
+        )
+        .gone(self.1)
+    }
+}
+
+#[gpui::test]
+fn a_reply_quote_draws_its_authors_face(cx: &mut TestAppContext) {
+    let reads = Reads::default();
+    let face = counted("quoted".into(), &png(64, 64), &reads);
+    let person = Person::new("acc-1", "Mei Chen").picture(face);
+    init(cx);
+    let (view, cx) = cx.add_window_view(|_, _| Quote(person, true));
+    cx.run_until_parked();
+    assert_eq!(reads.count(), 0, "gone: nobody's face");
+    view.update(cx, |quote, cx| {
+        quote.1 = false;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert_eq!(sizes(&snapshot(cx)), vec![(32, 32)]);
 }

@@ -154,7 +154,7 @@ fn parts(
     if let Some([author, excerpt, label]) = &p.reply {
         row = row.child(reply_quote(
             "reply",
-            author.clone(),
+            Person::new(author, author.clone()),
             excerpt.clone(),
             label.clone(),
         ));

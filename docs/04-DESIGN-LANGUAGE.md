@@ -2110,7 +2110,7 @@ Elevation: level 2. Density: `size-control-sm` is **D**. Motion: rows 23, 32–3
 
 #### Reply quote
 
-One line above the body: `reply` at `size-icon-sm` in `text-muted`, the original author's name in `small`, `text-secondary`, then the excerpt in `small`, `text-muted`, clamped to one line (§3.5); `space-1-5` between the parts and `space-1` under the line. The whole line is a plain link that jumps to the original (row 22). If the original was deleted: "Original message deleted" in `small`, `text-muted`. Icons: `reply`.
+One line above the body: `reply` at `size-icon-sm` in `text-muted`, the original author's face at `size-avatar-16` (decorative) and name in `small`, `text-secondary`, then the excerpt in `small`, `text-muted`, clamped to one line (§3.5); `space-1-5` between the parts and `space-1` under the line. The whole line is a plain link that jumps to the original (row 22). If the original was deleted: "Original message deleted" in `small`, `text-muted`. Icons: `reply`.
 
 #### Thread summary
 
@@ -2198,12 +2198,13 @@ A line `layout-typing-line` tall (§5) between the list and the composer, in the
 | Part | Tokens |
 |---|---|
 | Shape | `corner-avatar` at every size, `size-avatar-16` to `size-avatar-96`; a `line-avatar` outline in `border-strong`, inside the size, where the identity has one, from `size-avatar-24` up, never in a stack (there `line-stack` is the ring) |
-| Picture | Wherever a person's avatar is drawn (messages, threads and replies, member lists, the profile card and full profile, the account strip and the rail, DM rows and the DM header, the people and mention pickers, search, admin tables, header faces; G39): the kit's avatar asks the app's people book, by account ID as it draws, for the person's picture, colour and whether it is you, so a screen builds a face from an ID and a name alone. Decoded and scaled off the main thread at the avatar's own side in device pixels (K22), one cache entry per picture and size. Its download link is asked for in one batch for all the avatars drawn (`media.authorize_downloads`, up to 100 at a time), never one per row or per frame, and the picture is read only once its link is known: until then, the initials. While it reads: a `bg-control` block in the avatar's shape (`corner-avatar`); if it fails: initials, and it is read again once a new link comes or the connection is back |
+| Picture | Wherever a person's avatar is drawn (messages, threads and replies, member lists, the profile card and full profile, the account strip and the rail, DM rows and the DM header, the people and mention pickers, search, reply quotes, pinned and saved messages, admin tables, header faces; G39): the kit's avatar asks the app's people book, by account ID as it draws, for the person's picture, colour and whether it is you, so a screen builds a face from an ID and a name alone. Decoded and scaled off the main thread at the avatar's own side in device pixels (K22), one cache entry per picture and size. Its download link is asked for in one batch for all the avatars drawn (`media.authorize_downloads`, up to 100 at a time), never one per row or per frame, and the picture is read only once its link is known: until then, the initials. While it reads: the initials still, which the picture then replaces at once (a picture that never had to wait for a link: a `bg-control` block in the avatar's shape, `corner-avatar`). Its bytes are read once, whatever sizes it is drawn at; if it fails: initials, and it is read again once a new link comes or the connection is back |
 | Initials | One initial below 28 px, otherwise the first and last words' initials. the avatar initials of the part's §3 (face, weight and size factor), `text-on-avatar`, on the colour they chose, else `avatar-1` to `avatar-16` by a stable hash of the account ID, or `avatar-self` for you |
 
 | Size | Where |
 |---|---|
-| `size-avatar-20` | Stacks in the channel header and thread summaries, chosen-people chips, the mention picker, search results |
+| `size-avatar-16` | The reply quote |
+| `size-avatar-20` | Stacks in the channel header and thread summaries, chosen-people chips, the mention picker, search results, pinned and saved messages |
 | `size-avatar-row` (**D**) | Sidebar DM rows, line rows, table cells |
 | `size-avatar-32` | The account strip, tall rows |
 | `size-avatar-message` (**D**) | Messages |

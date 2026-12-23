@@ -143,7 +143,7 @@ fn rows() -> Vec<AnyElement> {
             .child(
                 reply_quote(
                     "reply",
-                    "Aiko Tanaka",
+                    Person::new("aiko", "Aiko Tanaka"),
                     "Pushed the new rail spacing to the gallery…",
                     "Reply to Aiko Tanaka",
                 )

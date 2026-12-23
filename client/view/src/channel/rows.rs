@@ -202,8 +202,8 @@ pub struct Edited {
 pub struct ReplyQuote {
     /// The original.
     pub to: MessageId,
-    /// Its author's name (`None`: deleted, or not loaded).
-    pub author: Option<String>,
+    /// Its author (`None`: deleted, or not loaded).
+    pub author: Option<Face>,
     /// Its words on one line, or why there are none ("Original message
     /// deleted").
     pub text: String,

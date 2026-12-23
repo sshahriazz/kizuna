@@ -1,7 +1,8 @@
 //! Avatars whose pictures wait for the host (G39, `MediaSource::once_ready`): a list of 50
 //! rows by 10 people reads nothing and shows initials while the pictures can't be read (each
-//! draw tells the host they are wanted), then reads and decodes each person's picture at most
-//! once per size drawn, however many rows show them and however often they are drawn. The
+//! draw tells the host they are wanted), then reads each person's picture once, whatever sizes
+//! it is drawn at, and decodes it once per size, however many rows show them and however often
+//! they are drawn. The
 //! host's side (one batched ask for the links) is `kizuna-session`'s `tests::faces`.
 
 mod media_support;
@@ -58,9 +59,7 @@ impl Render for Rows {
 }
 
 #[gpui::test]
-fn fifty_rows_by_ten_people_read_each_picture_once_per_size_and_only_once_ready(
-    cx: &mut TestAppContext,
-) {
+fn fifty_rows_by_ten_people_read_each_picture_once_and_only_once_ready(cx: &mut TestAppContext) {
     init(cx);
     let reads = Reads::default();
     let gate = Arc::new(Gate::default());
@@ -105,5 +104,5 @@ fn fifty_rows_by_ten_people_read_each_picture_once_per_size_and_only_once_ready(
     let mut want = vec![(40, 40); 10];
     want.extend(vec![(64, 64); 10]);
     assert_eq!(decoded, want, "one decode per person per size");
-    assert_eq!(reads.count(), 20, "at most one read per person per size");
+    assert_eq!(reads.count(), 10, "one read per person, whatever sizes");
 }

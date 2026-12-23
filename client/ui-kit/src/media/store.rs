@@ -16,6 +16,7 @@ use gpui::{
     App, BorrowAppContext as _, EntityId, Global, Pixels, RenderImage, SharedString, Size, Window,
 };
 
+use super::bytes::ReadBytes;
 use super::cache::{Cache, Counts, Lookup, Outcome};
 use super::decode::{self, Decoded};
 use super::limits::Limits;
@@ -66,6 +67,8 @@ pub(crate) enum Shown {
 #[derive(Default)]
 pub(crate) struct Media {
     cache: Cache<Arc<RenderImage>, Load>,
+    /// The bytes loaders read lately: one read per picture, whatever sizes it is drawn at.
+    read: Arc<ReadBytes>,
     /// Decodes running on the background executor.
     running: usize,
     /// The next load's id.
@@ -256,9 +259,22 @@ impl Media {
             };
             let (id, origin, stop) = (load.id, load.origin.clone(), Arc::clone(&load.stop));
             self.running += 1;
-            let decoding = cx
-                .background_executor()
-                .spawn(async move { decode::run(&origin, want, &stop) });
+            let read = Arc::clone(&self.read);
+            let picture = key.clone();
+            let decoding = cx.background_executor().spawn(async move {
+                let Origin::Fetch(fetch) = &origin else {
+                    return decode::run(&origin, want, &stop);
+                };
+                let (fetch, kept, of) = (Arc::clone(fetch), Arc::clone(&read), picture.clone());
+                let once = Origin::Fetch(Arc::new(move |stop: &AtomicBool| {
+                    kept.read(&of, &*fetch, stop)
+                }));
+                let decoded = decode::run(&once, want, &stop);
+                if decoded.is_err() {
+                    read.forget(&picture);
+                }
+                decoded
+            });
             cx.spawn(async move |cx| {
                 let result = decoding.await;
                 cx.update(|cx| {

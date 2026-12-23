@@ -40,16 +40,12 @@ use std::time::{Duration, Instant};
 
 use gpui::Context;
 use kizuna_client_core::backend::media::MediaErrorCode;
-use kizuna_client_core::backend::{AttachmentId, Notify, PersonId, Status};
+use kizuna_client_core::backend::{AttachmentId, Notify, Status};
 use kizuna_client_core::time::Moment;
-use kizuna_client_engine::{IdentityIntent, Intent, MediaIntent};
+use kizuna_client_engine::{Intent, MediaIntent};
 use kizuna_client_store::Downloads;
 
-use kizuna_ui_kit::media::MediaSource;
-
 use crate::Session;
-use crate::faces::Gate;
-pub use crate::read_failure::ReadFailure;
 
 /// The longest a reader waits for its file's link.
 pub const LINK_WAIT: Duration = Duration::from_secs(5);
@@ -88,13 +84,6 @@ struct Pages {
     failed: BTreeSet<AttachmentId>,
     /// Each file's revival count, while a picture is drawn with it.
     revivals: BTreeMap<AttachmentId, Arc<AtomicU64>>,
-    /// The avatars' pictures (`crate::faces`): each file's one source and its gate, while
-    /// anything draws it.
-    faces: BTreeMap<AttachmentId, (Arc<Gate>, MediaSource)>,
-    /// People an avatar drew whose profile isn't known: to ask for (`crate::faces`), and
-    /// those asked for this connection.
-    people: BTreeSet<PersonId>,
-    people_asked: BTreeSet<PersonId>,
 }
 
 /// The download links, shared with the readers off the UI thread.
@@ -144,11 +133,8 @@ impl LinkBook {
                 links,
                 failed,
                 revivals,
-                faces,
                 ..
             } = &mut *pages;
-            // A source nothing draws any more goes (its gate is held by it and here alone).
-            faces.retain(|_, (gate, _)| Arc::strong_count(gate) > 2);
             // A count no picture holds any more goes, and the failure with it.
             revivals.retain(|_, count| Arc::strong_count(count) > 1);
             failed.retain(|file| revivals.contains_key(file));
@@ -167,12 +153,7 @@ impl LinkBook {
                     count.fetch_add(1, Ordering::Relaxed);
                 }
             }
-            // An avatar whose link came can be read now: drawn again.
-            let mut opened = false;
-            for (file, (gate, _)) in faces.iter() {
-                opened |= matches!(links.get(file), Some(Entry::Link { .. })) && gate.open();
-            }
-            !fresh.is_empty() || opened
+            !fresh.is_empty()
         });
         self.changed.notify_all();
         revived
@@ -183,18 +164,8 @@ impl LinkBook {
     fn revive_all(&self) -> bool {
         self.pages.lock().is_ok_and(|mut pages| {
             let Pages {
-                failed,
-                revivals,
-                faces,
-                people_asked,
-                ..
+                failed, revivals, ..
             } = &mut *pages;
-            // An avatar whose link never came may ask for it again, and so may a person not
-            // known yet.
-            for (gate, _) in faces.values() {
-                gate.ask_again();
-            }
-            people_asked.clear();
             let mut any = false;
             for count in failed.iter().filter_map(|file| revivals.get(file)) {
                 count.fetch_add(1, Ordering::Relaxed);
@@ -213,55 +184,6 @@ impl LinkBook {
         )
     }
 
-    /// `file`'s avatar source, if one is drawn.
-    pub(crate) fn source(&self, file: AttachmentId) -> Option<MediaSource> {
-        let pages = self.pages.lock().ok()?;
-        pages.faces.get(&file).map(|(_, source)| source.clone())
-    }
-
-    /// A gate for `file`'s avatar source, open if its link is known.
-    pub(crate) fn gate(self: &Arc<Self>, file: AttachmentId) -> Arc<Gate> {
-        let open = self
-            .pages
-            .lock()
-            .is_ok_and(|pages| matches!(pages.links.get(&file), Some(Entry::Link { .. })));
-        Arc::new(Gate::new(file, open, Arc::downgrade(self)))
-    }
-
-    /// Keeps `source`, `file`'s avatar source (gated by `gate`), for every avatar of it.
-    pub(crate) fn keep_source(&self, file: AttachmentId, gate: Arc<Gate>, source: &MediaSource) {
-        if let Ok(mut pages) = self.pages.lock() {
-            pages.faces.insert(file, (gate, source.clone()));
-        }
-    }
-
-    /// An avatar of `file` is drawn before its link is known: asked for, with the others
-    /// wanted meanwhile, once the session wakes.
-    pub(crate) fn want(&self, file: AttachmentId) {
-        if let Ok(mut pages) = self.pages.lock() {
-            self.need(&mut pages, file, Need::Link);
-        }
-    }
-
-    /// An avatar of `person` is drawn before their profile is known: asked for, with the
-    /// others drawn meanwhile, once the session wakes (once a connection).
-    pub(crate) fn want_person(&self, person: PersonId) {
-        if let Ok(mut pages) = self.pages.lock()
-            && pages.people_asked.insert(person)
-        {
-            pages.people.insert(person);
-            self.wake.notify_one();
-        }
-    }
-
-    /// The people to ask for, taken.
-    fn take_people(&self) -> Vec<PersonId> {
-        self.pages
-            .lock()
-            .map(|mut p| std::mem::take(&mut p.people).into_iter().collect())
-            .unwrap_or_default()
-    }
-
     /// A read of `file` failed.
     fn failed(&self, file: AttachmentId) {
         if let Ok(mut pages) = self.pages.lock() {
@@ -275,6 +197,19 @@ impl LinkBook {
             .lock()
             .map(|mut p| std::mem::take(&mut p.needs))
             .unwrap_or_default()
+    }
+
+    /// Whether `file`'s link is known (`Some(false)`: the person may not read it; `None`: no
+    /// word yet).
+    pub(crate) fn link_known(&self, file: AttachmentId) -> Option<bool> {
+        let pages = self.pages.lock().ok()?;
+        let entry = pages.links.get(&file)?;
+        Some(matches!(entry, Entry::Link { .. }))
+    }
+
+    /// Wakes the session: something is to be asked for.
+    pub(crate) fn wake(&self) {
+        self.wake.notify_one();
     }
 
     /// Says a reader needs `need` for `file`, and wakes the session.
@@ -328,6 +263,28 @@ impl LinkBook {
                 Err(_) => return Err(ReadFailure::Unreachable),
             };
         }
+    }
+}
+
+/// Why a file's bytes didn't come.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReadFailure {
+    /// The person may not read it now.
+    Refused,
+    /// Its link was turned away (out of date): ask for a new one.
+    TurnedAway,
+    /// No link came in time, the server wasn't reached, or it was bigger
+    /// than asked.
+    Unreachable,
+}
+
+impl std::fmt::Display for ReadFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Refused => "the file isn't the person's to read",
+            Self::TurnedAway => "its download link was turned away",
+            Self::Unreachable => "the file couldn't be read",
+        })
     }
 }
 
@@ -426,7 +383,10 @@ impl Session {
     /// The link book mirrors the download links store at `now`; a failed
     /// read with a new link is revived, and every window draws again.
     pub(crate) fn refresh_links(&self, now: Moment, cx: &mut Context<Self>) {
-        if self.links.refresh(self.engine.downloads(), now) {
+        let revived = self.links.refresh(self.engine.downloads(), now);
+        // The avatars' gates open once the book holds the links.
+        let opened = self.faces.links_came();
+        if revived || opened {
             cx.refresh_windows();
         }
     }
@@ -434,7 +394,14 @@ impl Session {
     /// The connection changed: back, every failed read is revived, and
     /// every window draws again.
     pub(crate) fn revive_reads(&self, cx: &mut Context<Self>) {
-        if matches!(self.engine.status(), Status::Connected { .. }) && self.links.revive_all() {
+        let online = matches!(self.engine.status(), Status::Connected { .. });
+        // Once each time it comes back: the topic moves with every round trip too.
+        if !self.faces.came_online(online) {
+            return;
+        }
+        let revived = self.links.revive_all();
+        let asks = self.faces.ask_again();
+        if revived || asks {
             cx.refresh_windows();
         }
     }
@@ -443,6 +410,9 @@ impl Session {
     /// link turned away is reported (asked for once more), and every link
     /// needed is asked for. Waits without cost while none does.
     pub(crate) fn serve_readers(&mut self, cx: &mut Context<Self>) {
+        // Connected from the start is not coming back.
+        let online = matches!(self.engine.status(), Status::Connected { .. });
+        self.faces.came_online(online);
         let wake = Arc::clone(&self.links.wake);
         self.readers = Some(cx.spawn(async move |this, cx| {
             loop {
@@ -456,16 +426,10 @@ impl Session {
 
     /// Hands the engine what the readers (and the avatars) need now.
     pub(crate) fn ask_for_readers(&mut self, cx: &mut Context<Self>) {
-        let people = self.links.take_people();
-        if !people.is_empty() {
-            let again = false;
-            self.handle(
-                Intent::Identity(IdentityIntent::FetchProfiles { people, again }),
-                cx,
-            );
-        }
+        self.ask_for_people(cx);
         let needs = self.links.take_needs();
-        if needs.is_empty() {
+        let faces = self.take_faces_wanted(cx);
+        if needs.is_empty() && faces.is_empty() {
             return;
         }
         for (file, need) in &needs {
@@ -476,7 +440,9 @@ impl Session {
                 );
             }
         }
-        let files = needs.into_keys().collect();
+        let mut files: BTreeSet<AttachmentId> = needs.into_keys().collect();
+        files.extend(faces);
+        let files = files.into_iter().collect();
         self.handle(Intent::Media(MediaIntent::ShowFiles { files }), cx);
     }
 }

@@ -2,8 +2,8 @@
 //! its place; the send note, link cards, reactions bar and thread summary under it, each
 //! `space-1-5` under what is above it.
 //!
-//! - **Reply quote:** `reply` at `size-icon-sm` in `text-muted`, the original author in
-//!   `small`, `text-secondary`, the excerpt in `small`, `text-muted`, on one line; `space-1-5`
+//! - **Reply quote:** `reply` at `size-icon-sm` in `text-muted`, the original author's face at
+//!   `size-avatar-16` and name in `small`, `text-secondary`, the excerpt in `small`, `text-muted`, on one line; `space-1-5`
 //!   between them and `space-1` under the line; the whole line a plain link to the original.
 //!   Deleted: "Original message deleted" in `small`, `text-muted`.
 //! - **Tombstone:** `trash` at `size-icon-sm` and "Message deleted" in `small`, `text-muted`.
@@ -29,7 +29,7 @@ use gpui::{
 };
 
 use super::{OnPress, keyed_focus};
-use crate::avatar::{Person, avatar_stack};
+use crate::avatar::{AvatarSize, Person, avatar, avatar_stack};
 use crate::card::card;
 use crate::icon::{Icon, IconColor, IconSize, icon};
 use crate::link::link;
@@ -61,18 +61,19 @@ fn parts_line(theme: &Theme) -> gpui::Div {
 #[derive(IntoElement)]
 pub struct ReplyQuote {
     id: ElementId,
-    author: SharedString,
+    author: Option<Person>,
     excerpt: SharedString,
     gone: bool,
     label: SharedString,
     on_press: Option<OnPress>,
 }
 
-/// A quote of `author`'s `excerpt`, heard as `label` ("Reply to Mei: …"), with element `id`.
+/// A quote of `author`'s `excerpt` (`None`: not known), heard as `label` ("Reply to Mei: …"),
+/// with element `id`.
 #[must_use]
 pub fn reply_quote(
     id: impl Into<ElementId>,
-    author: impl Into<SharedString>,
+    author: impl Into<Option<Person>>,
     excerpt: impl Into<SharedString>,
     label: impl Into<SharedString>,
 ) -> ReplyQuote {
@@ -115,8 +116,13 @@ impl RenderOnce for ReplyQuote {
                     .icon_size(IconSize::Sm)
                     .color(IconColor::Muted),
             )
-            .when(!self.gone, |l| {
-                l.child(div().flex_none().child(secondary(self.author)))
+            .when_some(self.author.filter(|_| !self.gone), |l, author| {
+                l.child(
+                    avatar("author", &author)
+                        .avatar_size(AvatarSize::S16)
+                        .decorative(),
+                )
+                .child(div().flex_none().child(secondary(author.name().clone())))
             })
             .child(
                 div()

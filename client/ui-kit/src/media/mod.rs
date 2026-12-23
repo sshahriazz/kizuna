@@ -33,6 +33,7 @@
 mod attachment;
 mod attachment_preview;
 pub mod blurhash;
+mod bytes;
 mod cache;
 mod decode;
 mod gallery;

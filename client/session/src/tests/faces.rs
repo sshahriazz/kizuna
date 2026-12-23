@@ -2,10 +2,14 @@
 //! from ids and names alone, as every screen builds them) shares one picture source per
 //! person, reads nothing and shows initials before the links are known, asks for all ten links
 //! in one `media.authorize_downloads`, never again however often the rows are drawn, and shows
-//! every picture once the links come, without the rows being built again. The kit's side (at
-//! most one read and one decode per person per size) is `client/ui-kit/tests/media_gated.rs`.
+//! every picture once the links come, without the rows being built again. Cached views, holding
+//! no picture between frames, are drawn again by that alone. A server that can't answer is asked
+//! once each [`LINK_ASK_AGAIN`]. The kit's side (one read per person, one decode per size) is
+//! `client/ui-kit/tests/media_gated.rs`.
 
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashSet};
+use std::rc::Rc;
 
 use kizuna_client_core::backend::media::{DownloadLink, DownloadLinks};
 use kizuna_client_core::backend::{
@@ -14,6 +18,9 @@ use kizuna_client_core::backend::{
 use kizuna_ui_kit::avatar::{Hue, Person, dressed};
 use kizuna_ui_kit::media::MediaSource;
 
+use gpui::{AnyView, IntoElement, Render, Window, div};
+
+use super::regions::Root;
 use super::*;
 
 /// The mock, recording each `media.authorize_downloads` it is sent and answering it with a
@@ -24,6 +31,8 @@ struct Asking {
     asks: Shared<(CommandId, Vec<AttachmentId>)>,
     profiles: Shared<Vec<PersonId>>,
     inject: Shared<Event>,
+    /// The server can't answer an ask for links.
+    failing: Rc<Cell<bool>>,
 }
 
 impl Asking {
@@ -33,6 +42,7 @@ impl Asking {
             asks: Shared::default(),
             profiles: Shared::default(),
             inject: Shared::default(),
+            failing: Rc::default(),
         }
     }
 }
@@ -65,6 +75,9 @@ impl Backend for Asking {
         events
             .into_iter()
             .map(|event| match event {
+                Event::Reply(id, _) if self.failing.get() && asks.iter().any(|(a, _)| *a == id) => {
+                    Event::Reply(id, Err(BackendError::NotUnderstood))
+                }
                 Event::Reply(id, _) if asks.iter().any(|(a, _)| *a == id) => {
                     let files = asks.iter().find(|(a, _)| *a == id).map(|(_, f)| f);
                     let links = files
@@ -232,4 +245,142 @@ fn people_not_known_yet_are_asked_for_once_together(cx: &mut TestAppContext) {
     let shown = drawn(&rows, cx);
     assert_eq!(shown[3].hue(), Hue::Slot(12));
     assert!(shown.iter().all(|p| p.picture_source().is_some()));
+}
+
+/// A cached view of ten people's avatars: it keeps nothing of them but who they are, and says
+/// how many could show their pictures at its last draw.
+struct Rows {
+    ready: Rc<RefCell<Vec<usize>>>,
+}
+
+impl Render for Rows {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        rendered("rows", cx);
+        let rows: Vec<Person> = (0..10).map(author).collect();
+        let shown: Vec<Person> = rows.iter().filter_map(|p| dressed(p, cx)).collect();
+        self.ready.borrow_mut().push(drawable(&shown));
+        div()
+    }
+}
+
+/// [`Rows`] cached in a window of `session`'s app: what each draw could show.
+fn rows_window(cx: &mut TestAppContext) -> Rc<RefCell<Vec<usize>>> {
+    let ready: Rc<RefCell<Vec<usize>>> = Rc::default();
+    let rows = cx.new(|_| Rows {
+        ready: Rc::clone(&ready),
+    });
+    let regions: Vec<AnyView> = vec![rows.into()];
+    let _window = cx.add_window(move |_, _| Root { regions });
+    cx.run_until_parked();
+    ready
+}
+
+/// Ten profiles pushed.
+fn ten_profiles() -> impl Iterator<Item = Event> {
+    (0..10).map(|n| Event::Pushed(Push::ProfileUpdated(person(n).1)))
+}
+
+/// The owner's bug: nothing holds an avatar's picture between two frames, yet a cached view
+/// draws again, by itself, once the links come, and shows every picture; the same when someone
+/// drawn changes theirs.
+#[gpui::test]
+fn cached_views_draw_again_once_the_links_come(cx: &mut TestAppContext) {
+    let backend = Asking::new();
+    let (asks, inject) = (backend.asks.clone(), backend.inject.clone());
+    let session = on_server(backend, cx);
+    settle(cx);
+    let counts = cx.update(RenderCounts::install);
+    // Drawn before anyone is known: their profiles coming draws it again, too.
+    let ready = rows_window(cx);
+    assert_eq!(*ready.borrow(), [0], "drawn once, initials");
+    asks.borrow_mut().clear();
+    let before = counts.snapshot();
+    inject.borrow_mut().extend(ten_profiles());
+    poll(&session, cx);
+    settle(cx);
+    assert_eq!(asks.borrow().len(), 1, "one ask");
+    assert_eq!(ready.borrow().last(), Some(&10), "every picture shows");
+    assert!(counts.since(&before).contains_key("rows"), "drawn again");
+    // Quiet from here: no draw asks for another.
+    let before = counts.snapshot();
+    settle(cx);
+    wait(cx, 60_000);
+    assert!(!counts.since(&before).contains_key("rows"), "still");
+    assert_eq!(asks.borrow().len(), 1);
+    // Someone changes their picture: drawn again, its link asked for, and shown.
+    let mut changed = person(4).1;
+    changed.avatar = Some(AttachmentId::from_u128(0x2000));
+    inject
+        .borrow_mut()
+        .push(Event::Pushed(Push::ProfileUpdated(changed)));
+    poll(&session, cx);
+    settle(cx);
+    assert_eq!(asks.borrow().len(), 2, "the new file alone");
+    assert_eq!(asks.borrow()[1].1, [AttachmentId::from_u128(0x2000)]);
+    assert_eq!(ready.borrow().last(), Some(&10));
+}
+
+/// A server that can't answer is asked once each [`LINK_ASK_AGAIN`] however often the avatars
+/// are drawn, again by itself once due, and at once when the connection comes back.
+#[gpui::test]
+fn a_failing_server_is_asked_once_a_window(cx: &mut TestAppContext) {
+    let backend = Asking::new();
+    let (asks, inject) = (backend.asks.clone(), backend.inject.clone());
+    let failing = Rc::clone(&backend.failing);
+    failing.set(true);
+    let session = on_server(backend, cx);
+    settle(cx);
+    inject.borrow_mut().extend(ten_profiles());
+    poll(&session, cx);
+    asks.borrow_mut().clear();
+    let ready = rows_window(cx);
+    for _ in 0..20 {
+        cx.update(App::refresh_windows);
+        cx.run_until_parked();
+        wait(cx, 1_000);
+    }
+    assert!(ready.borrow().len() > 20, "drawn over and over");
+    assert_eq!(asks.borrow().len(), 1, "one ask in the window");
+    // Due: the windows draw again and what still shows them asks again, once.
+    wait(cx, 11_000);
+    assert_eq!(asks.borrow().len(), 2, "asked again once due");
+    // It answers next time, and every picture shows.
+    failing.set(false);
+    wait(cx, 31_000);
+    assert_eq!(asks.borrow().len(), 3);
+    assert_eq!(ready.borrow().last(), Some(&10));
+}
+
+/// A picture is kept while someone known has it: not a moment longer than their profile says,
+/// nor past the sign-out.
+#[gpui::test]
+fn a_picture_goes_with_the_profile_that_has_it(cx: &mut TestAppContext) {
+    let backend = Asking::new();
+    let inject = backend.inject.clone();
+    let session = on_server(backend, cx);
+    settle(cx);
+    inject.borrow_mut().extend(ten_profiles());
+    poll(&session, cx);
+    drawn(&(0..10).map(author).collect::<Vec<_>>(), cx);
+    let kept = |cx: &mut TestAppContext| session.read_with(cx, |s, _| s.faces_kept());
+    assert_eq!(kept(cx), 10, "kept though nothing holds them");
+    let mut without = person(4).1;
+    without.avatar = None;
+    inject
+        .borrow_mut()
+        .push(Event::Pushed(Push::ProfileUpdated(without)));
+    poll(&session, cx);
+    assert_eq!(kept(cx), 9, "removed from the profile: gone");
+    session.update(cx, |s, cx| {
+        for n in 0..400 {
+            assert!(
+                s.avatar_picture(AttachmentId::from_u128(0x9000 + n))
+                    .is_some()
+            );
+        }
+        assert_eq!(s.faces_kept(), 300, "bounded");
+        s.sign_out(cx);
+    });
+    settle(cx);
+    assert_eq!(kept(cx), 0, "signed out: none");
 }

@@ -56,7 +56,6 @@ mod live;
 mod local;
 mod os;
 mod pictures;
-mod read_failure;
 mod reads;
 mod render_count;
 mod save_file;
@@ -307,6 +306,8 @@ pub struct Session {
     /// The download links, for the readers of files shown
     /// ([`Session::file_reader`]).
     links: Arc<pictures::LinkBook>,
+    /// The avatars' pictures, and what they wait for ([`faces`]).
+    faces: Arc<faces::Faces>,
     /// How many times a view said it shows files (`MediaIntent::ShowFiles`): the redraw guard
     /// counts them per frame ([`Session::files_shown_asks`]).
     show_files: u64,
@@ -337,6 +338,7 @@ pub fn init(backend: Box<dyn Backend>, cx: &mut App) -> Entity<Session> {
 /// Starts a session on `backend` in `mode`, with what the host supplies.
 fn start(backend: Box<dyn Backend>, mode: Mode, host: Host, cx: &mut App) -> Entity<Session> {
     let clock = HostClock::starting_at(cx.background_executor().now());
+    let links: Arc<pictures::LinkBook> = Arc::default();
     let session = cx.new(|cx| {
         let mut s = Session {
             engine: Engine::new(backend, mode),
@@ -353,7 +355,8 @@ fn start(backend: Box<dyn Backend>, mode: Mode, host: Host, cx: &mut App) -> Ent
             os: None,
             exports: exports::Exports::default(),
             saves: saves::Saves::default(),
-            links: Arc::default(),
+            faces: faces::Faces::new(&links),
+            links,
             show_files: 0,
             local_person: None,
             unkept: false,

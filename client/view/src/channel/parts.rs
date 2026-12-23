@@ -82,14 +82,12 @@ fn excerpt(m: &ChatMessage, cx: &Context<'_>, max: usize) -> String {
 pub(super) fn reply_quote(to: MessageId, cx: &Context<'_>) -> ReplyQuote {
     let original = cx.original(to);
     let gone = original.is_some_and(|o| matches!(o.kind, MessageKind::Deleted));
-    let author = original
-        .filter(|_| !gone)
-        .map(|o| cx.people.name(o.author_id));
+    let author = original.filter(|_| !gone).map(|o| cx.face(o.author_id));
     let text = match original {
         Some(o) => excerpt(o, cx, words::EXCERPT_MAX),
         None => words::ORIGINAL_MISSING.to_owned(),
     };
-    let a11y_label = words::replying(author.as_deref(), &text);
+    let a11y_label = words::replying(author.as_ref().map(|a| a.name.as_str()), &text);
     ReplyQuote {
         to,
         author,

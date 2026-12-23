@@ -1,4 +1,4 @@
-//! The Saved screen's rows and what they do: a row (where, who, the words, when; a failed
+//! The Saved screen's rows and what they do: a row (where, who with their face, the words, when; a failed
 //! send's why), its actions on hover, the same in its menu, and the intent each sends.
 
 use gpui::{Context, FocusHandle, WeakEntity};
@@ -11,6 +11,7 @@ use kizuna_client_view::channels::words::{
 };
 use kizuna_client_view::channels::{Item, SavedRow, SavedTab};
 use kizuna_client_view::people::times::tomorrow;
+use kizuna_ui_kit::avatar::{AvatarSize, Person, avatar};
 use kizuna_ui_kit::button::icon_button;
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::list_item::{ListItem, RowKind, RowRole, list_item};
@@ -132,6 +133,14 @@ pub(crate) fn row(
         .time(row.when.clone())
         .accessible_name(row.a11y_label.clone())
         .focusable(focus);
+    if let Some(author) = row.author_id {
+        let author = Person::new(&author.to_string(), row.author.clone());
+        line = line.leading(
+            avatar(("saved-face", index), &author)
+                .avatar_size(AvatarSize::S20)
+                .decorative(),
+        );
+    }
     let actions: &[(Do, Icon, &'static str)] = match row.item {
         Item::Saved { done: false, .. } => &[
             (Do::Done(true), Icon::CircleCheck, MARK_DONE),

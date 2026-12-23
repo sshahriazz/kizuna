@@ -59,6 +59,7 @@ pub fn picture(id: impl Into<ElementId>, source: &MediaSource, size: Size<Pixels
         fallback: None,
         on_retry: None,
         held: false,
+        while_loading: None,
         stand_in: None,
         fluid: false,
     }
@@ -66,6 +67,8 @@ pub fn picture(id: impl Into<ElementId>, source: &MediaSource, size: Size<Pixels
 
 /// What a failed picture shows in its box instead of the notice.
 type Fallback = Box<dyn FnOnce(&mut Window, &mut App) -> AnyElement>;
+/// What a loading picture shows in its box instead of the skeleton block.
+type WhileLoading = Box<dyn FnOnce() -> AnyElement>;
 /// What runs after "Try again".
 type OnRetry = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -83,6 +86,7 @@ pub struct Picture {
     fallback: Option<Fallback>,
     on_retry: Option<OnRetry>,
     held: bool,
+    while_loading: Option<WhileLoading>,
     stand_in: Option<MediaSource>,
     fluid: bool,
 }
@@ -166,6 +170,15 @@ impl Picture {
         self
     }
 
+    /// What shows in its box while it loads, in place of the skeleton block: what stood there
+    /// before it could be read (an avatar's initials). The picture then takes its place at once,
+    /// with no fade in: nothing of the box is empty meanwhile.
+    #[must_use]
+    pub fn while_loading(mut self, shows: impl FnOnce() -> AnyElement + 'static) -> Self {
+        self.while_loading = Some(Box::new(shows));
+        self
+    }
+
     /// Not to be read yet (`waiting`): drawn loading (its stand-in, else the skeleton block)
     /// and nothing asked of the cache, as an attachment waits for its download link.
     #[must_use]
@@ -206,7 +219,7 @@ impl RenderOnce for Picture {
         let fade = kept.update(cx, |kept, _| {
             match &shown {
                 Shown::Loading { .. } => {
-                    kept.loading = true;
+                    kept.loading = self.while_loading.is_none();
                     kept.fade = None;
                 }
                 Shown::Ready(_) if kept.loading => {
@@ -250,6 +263,9 @@ impl RenderOnce for Picture {
                     let blur =
                         rounded(img(image).size_full().object_fit(ObjectFit::Cover), corners);
                     return named(frame.child(blur), self.label, Some(LOADING));
+                }
+                if let Some(shows) = self.while_loading {
+                    return named(frame.child(shows()), self.label, Some(LOADING));
                 }
                 let frame = if block || self.at_once {
                     let id = self.child_id("block");

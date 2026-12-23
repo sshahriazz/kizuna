@@ -43,8 +43,14 @@ impl Session {
                     SessionEvent::SlowDown
                 }
                 Topic::Outbox => SessionEvent::Outbox,
-                Topic::Account => SessionEvent::Account,
-                Topic::People => SessionEvent::People,
+                Topic::Account => {
+                    self.people_changed(cx);
+                    SessionEvent::Account
+                }
+                Topic::People => {
+                    self.people_changed(cx);
+                    SessionEvent::People
+                }
                 Topic::Workspaces => SessionEvent::Workspaces,
                 Topic::Channels(workspace) => SessionEvent::Channels { workspace },
                 Topic::Subscriptions => SessionEvent::Subscriptions,

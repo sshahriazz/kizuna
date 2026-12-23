@@ -167,11 +167,17 @@ fn face(
             .when_some(edge, |d, w| d.border(w).border_color(strong))
             .into_any_element();
     };
-    // Decoded at this avatar's side; its block shows at once (§9.7), the initials if it fails.
+    // Decoded at this avatar's side; the initials if it fails. While it loads: its block at once
+    // (§9.7), or the initials still, if they stood there until it could be read.
+    let failed = initials.clone();
     let picture = crate::media::picture("picture", source, gpui::size(side, side))
         .rounded(radius)
-        .block_at_once()
-        .fallback(move |_, _| initials().into_any_element());
+        .fallback(move |_, _| failed().into_any_element());
+    let picture = if source.gated() {
+        picture.while_loading(move || initials().into_any_element())
+    } else {
+        picture.block_at_once()
+    };
     // The outline lies over the picture (or what stands for it), inside its size.
     div()
         .relative()

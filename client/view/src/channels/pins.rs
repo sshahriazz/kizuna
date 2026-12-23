@@ -11,7 +11,9 @@
 
 use std::sync::Arc;
 
-use kizuna_client_core::backend::{ChannelId, ChatMessage, MessageId, MessageKind, WorkspaceId};
+use kizuna_client_core::backend::{
+    ChannelId, ChatMessage, MessageId, MessageKind, PersonId, WorkspaceId,
+};
 use kizuna_client_engine::{Engine, Topic};
 
 use super::words::{PINS_EMPTY, PINS_FAILED, PINS_LOADING, pins_label};
@@ -33,6 +35,7 @@ pub struct PinsArgs {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PinRow {
     pub message: MessageId,
+    pub author_id: PersonId,
     pub author: String,
     /// "Today 09:14".
     pub time: String,
@@ -84,6 +87,7 @@ impl ViewModel for PinsModel {
                 let time = args.calendar.time(pin.message.created_at_ms, today).label;
                 PinRow {
                     message: pin.message.id,
+                    author_id: pin.message.author_id,
                     a11y_label: format!("{author}, {time}: {text}"),
                     author,
                     time,

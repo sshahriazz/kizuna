@@ -39,7 +39,11 @@ fn the_hue_is_stable_and_uses_every_slot() {
     // FNV-1a: pinned, so a person keeps their colour across builds.
     let empty = u8::try_from(0x811c_9dc5_u32 % 16).unwrap_or(u8::MAX);
     assert_eq!(Hue::of(""), Hue::Slot(empty));
-    assert_eq!(Hue::of("acc-42"), Hue::of("acc-42"));
+    // FNV-1a's published 32-bit vectors for "a" and "foobar".
+    assert_eq!(0xe40c_292c_u32 % 16, 12);
+    assert_eq!(Hue::of("a"), Hue::Slot(12));
+    assert_eq!(0xbf9c_f968_u32 % 16, 8);
+    assert_eq!(Hue::of("foobar"), Hue::Slot(8));
     let mut seen = [false; 16];
     for n in 0..400 {
         if let Hue::Slot(s) = Hue::of(&format!("account-{n}")) {
@@ -70,9 +74,14 @@ fn icon_colours_follow_the_samples_order_and_name_their_colour() {
         ]
     );
     assert_eq!(Hue::icon_colour(Hue::ICON_COLOURS), None);
-    // None chosen (or one past the palette): the ID's own hue.
-    assert_eq!(Hue::of_workspace("ws-1", None), Hue::of("ws-1"));
-    assert_eq!(Hue::of_workspace("ws-1", Some(99)), Hue::of("ws-1"));
+    // None chosen (or one past the palette): the ID's own, of the six a workspace may choose.
+    let own = Hue::of_workspace("foobar", None);
+    assert_eq!(own, Hue::Slot(u8::try_from(0xbf9c_f968_u32 % 6).unwrap()));
+    assert_eq!(Hue::of_workspace("foobar", Some(99)), own);
+    let palette: Vec<Hue> = (0..Hue::ICON_COLOURS)
+        .filter_map(Hue::icon_colour)
+        .collect();
+    assert!((0..200).all(|n| palette.contains(&Hue::of_workspace(&format!("ws-{n}"), None))));
     assert_eq!(Hue::of_workspace("ws-1", Some(4)), Hue::Slot(2));
     let acme = Person::workspace("ws-1", "Acme", Some(0));
     assert_eq!(acme.hue(), Hue::Neutral);

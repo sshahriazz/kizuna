@@ -177,6 +177,13 @@ impl MediaSource {
         }
     }
 
+    /// It may have to wait before it can be read ([`MediaSource::once_ready`]): its stand-in was
+    /// likely on screen when it became ready.
+    #[must_use]
+    pub(crate) const fn gated(&self) -> bool {
+        self.gate.is_some()
+    }
+
     /// The same source counted in the emoji's share of the budget (the kit's emoji art).
     #[must_use]
     pub(crate) fn emoji(self) -> Self {
