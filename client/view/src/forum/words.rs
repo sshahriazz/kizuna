@@ -21,6 +21,12 @@
 //!   refused [`POST_FAILED`] "Couldn't post." with Try again and
 //!   [`DISCARD`] "Discard"; held, [`POST_HELD`]; rejected, [`POST_REJECTED`] (after the channel's
 //!   "Sending…", "Will send when you're back online", "Couldn't send.").
+//! - A refused post's [`EDIT_AGAIN`] "Edit" with why it can't
+//!   ([`CANT_EDIT`], [`FORM_IN_USE`]), and [`WAITING`] "Not posted yet"
+//!   over your posts still on their way.
+//! - Changing a post: [`EDIT_POST`], [`PIN`], [`UNPIN`]; the forum's tags:
+//!   [`MANAGE_TAGS`] and its dialog's words; the grid's end past what it
+//!   loads, [`FULL`].
 //! - The new post: [`NEW_POST`] "New post" (its button, its panel's title
 //!   and landmark), [`CLOSE_NEW_POST`] "Close new post", [`TITLE`] "Title",
 //!   [`TAGS`] "Tags" and [`TAGS_HINT`] "Choose up to 5." The sample had no
@@ -61,6 +67,9 @@ pub const NONE_TAGGED: &str = "No posts with these tags";
 pub const NONE_TAGGED_SENTENCE: &str = "Choose other tags, or show every post.";
 /// …and its button, which clears the tags (the sample's).
 pub const SHOW_ALL: &str = "Show every post";
+/// The grid's end when the forum has more posts than it loads.
+pub const FULL: &str =
+    "These are the first 1,000 posts. Choose tags or another sort to find the others.";
 /// A card whose first message is gone (docs/04's reply quote words).
 pub const FIRST_GONE: &str = crate::channel::words::ORIGINAL_DELETED;
 /// A card whose first message's key is gone.
@@ -84,6 +93,91 @@ pub const POST_QUEUED: &str = "Will post when you're back online";
 pub const POST_FAILED: &str = "Couldn't post.";
 /// Drops a refused post (its title and tags stay for another go).
 pub const DISCARD: &str = "Discard";
+/// Takes a refused post back to the form: its title, tags and words.
+pub const EDIT_AGAIN: &str = "Edit";
+/// Why a refused post can't go back to the form.
+pub const CANT_EDIT: &str = "Its files or group mentions would be lost. Discard it to start over.";
+/// Edit pressed while another post is being written.
+pub const FORM_IN_USE: &str = "Send or clear the post you're writing first.";
+/// Your posts still on their way, over the form.
+pub const WAITING: &str = "Not posted yet";
+
+/// A post's menu, named with its title ("Post actions: Dark mode").
+pub const POST_ACTIONS: &str = "Post actions";
+/// Opens a post (its menu).
+pub const OPEN_POST: &str = "Open post";
+/// Changes a post's title and tags (its menu; a dialog follows).
+pub const EDIT_POST_ITEM: &str = "Edit post…";
+/// The dialog's title.
+pub const EDIT_POST: &str = "Edit post";
+/// Pins a post to the top of the forum.
+pub const PIN: &str = "Pin post";
+/// Unpins it.
+pub const UNPIN: &str = "Unpin post";
+/// Heard as a post is pinned.
+pub const POST_PINNED: &str = "Post pinned";
+/// Heard as a post is unpinned.
+pub const POST_UNPINNED: &str = "Post unpinned";
+/// The dialogs' Save and Cancel.
+pub const SAVE: &str = "Save";
+/// See [`SAVE`].
+pub const CANCEL: &str = "Cancel";
+
+/// The bar's button for who manages the forum, and its dialog's title.
+pub const MANAGE_TAGS: &str = "Manage tags";
+/// Under the tags in their dialog.
+pub const TAGS_NOTE: &str = "Removing a tag takes it off its posts.";
+/// Adds a tag to the list.
+pub const ADD_TAG: &str = "Add tag";
+/// No tags in the dialog.
+pub const NO_TAGS: &str = "No tags yet";
+/// Every tag a forum takes is there.
+pub const TAGS_FULL: &str = "A forum has at most 20 tags.";
+/// A tag's menu: up the list…
+pub const MOVE_UP: &str = "Move up";
+/// …down…
+pub const MOVE_DOWN: &str = "Move down";
+/// …without its emoji…
+pub const NO_EMOJI: &str = "Remove emoji";
+/// …and off the list.
+pub const REMOVE_TAG: &str = "Remove tag";
+
+/// A tag's name field, by its place: "Tag 3 name".
+#[must_use]
+pub fn tag_name(place: usize) -> String {
+    format!("Tag {} name", place + 1)
+}
+
+/// A tag's emoji button: "Emoji for Bug: 🐛", "Emoji for tag 3: none".
+#[must_use]
+pub fn tag_emoji(name: &str, place: usize, emoji: &str) -> String {
+    let emoji = if emoji.is_empty() { "none" } else { emoji };
+    format!("Emoji for {}: {emoji}", tag_named(name, place))
+}
+
+/// A tag's menu button: "Actions for Bug".
+#[must_use]
+pub fn tag_actions(name: &str, place: usize) -> String {
+    format!("Actions for {}", tag_named(name, place))
+}
+
+/// Tag `name`, or by its place while it has no name ("tag 3").
+#[must_use]
+pub fn tag_named(name: &str, place: usize) -> String {
+    let name = name.trim();
+    if name.is_empty() {
+        format!("tag {}", place + 1)
+    } else {
+        name.to_owned()
+    }
+}
+
+/// Heard as a tag moves: "Bug, 2 of 6".
+#[must_use]
+pub fn tag_moved(name: &str, place: usize, of: usize) -> String {
+    format!("{}, {} of {of}", tag_named(name, place), place + 1)
+}
+
 /// A new post a moderator didn't approve, before their reason (if any) and
 /// Discard.
 pub const POST_REJECTED: &str = "A moderator didn't approve this post.";

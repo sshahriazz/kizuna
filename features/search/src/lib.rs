@@ -10,30 +10,31 @@
 //!   and closes the switcher at once; a channel not joined is joined first, someone with no DM
 //!   gets one. Its first results come from what is loaded, so its field never sways.
 //! - **The search overlay** (⌘F, the sidebar's field trigger; [`SearchView`] in a large
-//!   dialog): Enter searches the messages (`search_messages` takes one search a second, so
-//!   typing alone asks nothing); waiting longer than `delay-pending`, the field's icon sways and
-//!   "Searching…" is said politely. Filter chips under the field add and take away their words
-//!   (`from:`, `in:#`, `has:file`, `after:`); "Mentions me" and the menu of every filter are
-//!   coming soon, disabled in place. The results are grouped by channel under headings, each a
-//!   tall row: its author's face and name, its time, its excerpt with the matched words marked.
-//!   More results load a page at a time. A rule the words break, or the server's refusal, is
-//!   said under the field.
+//!   dialog): searches the messages as the words are typed, once the typing pauses, and at
+//!   Enter; waiting longer than `delay-pending`, the field's icon sways and "Searching…" is said
+//!   politely. The filter chips under the field show and change its filter words: pickers of
+//!   whom and where, a menu and a calendar of when, toggles for links, files and images, and a
+//!   menu of the rest; "Mentions me" is coming soon, disabled in place (no server filter yet).
+//!   The results are grouped by channel under headings, each a tall row: its author's face and
+//!   name, its time, its excerpt with the matched words marked. More results load a page at a
+//!   time. With nothing typed, the recent searches. A rule the words break, or the server's
+//!   refusal, is said under the field.
 //! - **Opening a result** jumps to the message in context (12.3): the host opens its channel
 //!   (a thread's reply: its thread in the right panel too) and hands the jump to the channel's
 //!   message list ([`SearchEvent::Jump`]), which shows and highlights it.
 //!
 //! [`SearchHost`] keeps both overlays in one place for the host's window and says where to go
 //! with [`SearchEvent`]; the host answers the feature's actions with [`on_actions`].
-//!
-//! Not built here yet (F-S15 in docs/CLIENT-WORK.md): the From, In and Date pickers (their
-//! chips add the words to type after), "Mentions me" and the filter menu (no server filter
-//! yet), recent searches and the switcher's recents kept across runs, and a jump inside a
-//! thread's replies.
 
 mod clock;
+mod ends;
+mod filter_picker;
+mod filters_row;
 mod host;
+mod lead;
 mod result_rows;
 mod search_view;
+mod start;
 mod switcher_rows;
 mod switcher_view;
 
@@ -42,6 +43,7 @@ use kizuna_ui_kit::Shortcut;
 use kizuna_ui_kit::shortcuts::{self, ShortcutRegistry};
 
 pub use clock::{Clock, set_clock};
+pub use filter_picker::{FilterPicker, FilterPickerEvent};
 pub use host::{Here, SearchEvent, SearchHost};
 pub use kizuna_client_view::search::{Destination, Jump};
 pub use search_view::{SearchView, SearchViewEvent};
@@ -63,6 +65,8 @@ pub mod names {
     pub const SWITCHER_VIEW: &str = "switcher";
     /// The search overlay's body: its field, filters and results.
     pub const SEARCH_VIEW: &str = "search";
+    /// The From and In filters' picker.
+    pub const PICKER_VIEW: &str = "search-filter-picker";
     /// ⌘K.
     pub const QUICK_SWITCHER: &str = "search.quick-switcher";
     /// ⌘F.

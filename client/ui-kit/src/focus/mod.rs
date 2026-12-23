@@ -6,7 +6,8 @@
 //!   keys only to the root while nothing has focus).
 //! - [`RovingList`] and [`roving`]: a list, menu, rail, tab strip or radio group is **one** Tab
 //!   stop; arrows, Home and End move inside it, and typing jumps to a matching item
-//!   ([`TypeAhead`], on the executor's clock so tests can move it).
+//!   ([`TypeAhead`], on the executor's clock so tests can move it). Cards in rows are a
+//!   [`grid()`]: ↑ ↓ move a row, ← → a card.
 //! - [`Regions`] and [`region_keys`]: F6 and Shift-F6 cycle the panes of a window and come back
 //!   to where focus was in each. A pane that is collapsed (the sidebar in a compact window) is
 //!   still reachable: F6 lands in it and asks the view to show it (§5.1).
@@ -25,6 +26,8 @@
 //! Focus state is per window (it lives in the window's views); only the shortcut registry and
 //! the theme are app-wide.
 
+mod grid;
+mod keyed;
 mod modal;
 mod names;
 mod open;
@@ -37,12 +40,14 @@ use gpui::{App, InteractiveElement, Styled};
 
 use crate::ActiveTheme as _;
 
+pub use grid::grid;
+pub use keyed::{keyed, keyed_keys};
 pub use modal::{FocusReturn, OnLeave, leave_keys, modal_keys, trap_next, trap_prev};
 pub use names::{focused_name, name, name_unless_named, name_with};
 pub use open::on_open;
 pub use regions::{Landed, OnReveal, Regions, region_keys};
 pub use ring::{KeyboardRing, on_focus_shown, rings_always, rings_shown};
-pub use roving::{Axis, OnMove, Roving, RovingList, Step, keyed, keyed_keys, roving, typed_letter};
+pub use roving::{Axis, OnMove, Roving, RovingList, Step, roving, typed_letter};
 pub use type_ahead::TypeAhead;
 
 use crate::shortcuts::actions::{FocusNext, FocusPrev};
@@ -53,6 +58,8 @@ pub const ROVING: &str = "Roving";
 pub const ROVING_ROW: &str = "RovingRow";
 /// Key context of a list moved by both ↑ ↓ and ← → (radio groups, WAI-ARIA).
 const ROVING_BOTH: &str = "Roving RovingRow";
+/// Key context of cards in rows, beside [`ROVING_ROW`] (← → Home End): ↑ ↓ move a row.
+pub(crate) const ROVING_GRID: &str = "RovingGrid";
 /// The binding predicate matching both directions (Home and End).
 pub(crate) const ANY_ROVING: &str = "Roving || RovingRow";
 

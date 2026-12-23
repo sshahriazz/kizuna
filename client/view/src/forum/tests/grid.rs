@@ -229,10 +229,9 @@ fn the_first_page_asked_again_is_not_loading_more_and_its_failure_is_its_own() {
     assert_eq!(model.cards.total, 3);
 }
 
-#[test]
-fn no_more_is_asked_for_past_two_hundred_cards() {
-    let mut w = World::new();
-    let posts: Vec<ForumPost> = (0..Window::MAX_ROWS)
+/// `count` posts, newest first, with more after them.
+fn long_page(count: usize) -> ForumPage {
+    let posts: Vec<ForumPost> = (0..count)
         .map(|i| {
             post(
                 &format!("p{i}"),
@@ -247,15 +246,36 @@ fn no_more_is_asked_for_past_two_hundred_cards() {
         key: last.last_activity_ms,
         post: last.thread.id,
     });
-    w.load(
-        ForumQuery::first(ideas()),
-        ForumPage {
-            posts,
-            tags: tags(),
-            next,
-        },
+    ForumPage {
+        posts,
+        tags: tags(),
+        next,
+    }
+}
+
+#[test]
+fn pages_go_on_past_two_hundred_cards_built_near_the_screen() {
+    let mut w = World::new();
+    w.load(ForumQuery::first(ideas()), long_page(450));
+    let near_end = ForumArgs {
+        window: Window::around(&(430..438), 450),
+        ..args()
+    };
+    let model = ForumModel::build(&w.engine, &near_end);
+    assert_eq!(model.cards.total, 450);
+    assert!(model.more && !model.full);
+    assert!(model.cards.rows.len() <= 100, "{}", model.cards.rows.len());
+    assert_eq!(
+        model.cards.get(449).map(|c| c.title.as_str()),
+        Some("Post 449")
     );
+    assert!(model.cards.get(100).is_none(), "far off: not built");
+}
+
+#[test]
+fn past_a_thousand_the_grid_says_how_to_find_the_rest() {
+    let mut w = World::new();
+    w.load(ForumQuery::first(ideas()), long_page(POSTS_MAX));
     let model = ForumModel::build(&w.engine, &args());
-    assert_eq!(model.cards.total, Window::MAX_ROWS);
-    assert!(!model.more, "the grid draws no more");
+    assert!(model.full && !model.more);
 }

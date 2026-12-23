@@ -5,8 +5,13 @@
 //!   text. Off: `text-secondary` on `bg-control`, edge `border-edge`. On: `accent-text` on
 //!   `accent-subtle`, edge `accent-border`, and `check` at `size-icon-xs` first, so the state
 //!   is a shape as well as a colour; on a chip with an icon the check takes the icon's place
-//!   (one leading glyph, in the icon's box, so the chip keeps its width). Used by the search overlay's filters, forum tag filters
-//!   (the tag's emoji first in its text), the inbox's filters and the new-DM picker.
+//!   (one leading glyph, in the icon's box, so the chip keeps its width). Used by the search
+//!   overlay's filters, forum tag filters (the tag's emoji first in its text), the inbox's
+//!   filters and the new-DM picker.
+//! - **Picker chip** ([`picker_chip`]): a filter whose value is picked from what it opens (the
+//!   search overlay's From, In and Date): drawn as a filter chip with `chevron` at
+//!   `size-icon-xs` last, on once it has a value, which it says after its label ("From: Mei
+//!   Chen"); heard as a button with a popup, not a toggle.
 //! - **Removable chip** ([`removable_chip`]): a chosen person or role, `text-primary` on
 //!   `bg-control`, their face at `size-avatar-20` first and `x` at `size-icon-xs` last. The
 //!   whole chip is the button that removes it ("Remove Mei Chen"); Backspace in the field
@@ -44,7 +49,7 @@ mod style;
 
 use gpui::{App, Window};
 
-pub use filter::{Chip, filter_chip, removable_chip};
+pub use filter::{Chip, filter_chip, picker_chip, removable_chip};
 pub use reaction::{
     ReactionChip, TipWanted, add_reaction_chip, reaction_chip, reaction_count, spoken_count,
 };

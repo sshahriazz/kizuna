@@ -183,13 +183,20 @@ impl ChannelScreen {
         }
     }
 
-    /// Brings the row known by `key` into view as the keyboard's place, if it is loaded.
-    pub(crate) fn show(&self, key: RowKey, cx: &mut Context<Self>) {
+    /// Brings the row known by `key` into view as the keyboard's place, if it is loaded:
+    /// scrolled no further than it needs, or `centred` in the list with what is around it.
+    pub(crate) fn show(&self, key: RowKey, centred: bool, cx: &mut Context<Self>) {
         let Some(at) = self.view.borrow().model().position(key) else {
             return;
         };
         let position = self.frame.before.get() + at;
-        self.list.update(cx, |list, cx| list.select(position, cx));
+        self.list.update(cx, |list, cx| {
+            if centred {
+                list.show_centred(position, cx);
+            } else {
+                list.select(position, cx);
+            }
+        });
         // The row jumped to shows the jumped-to tint, settling (§7.3 row 22).
         self.views.borrow_mut().jumped(key, cx);
     }

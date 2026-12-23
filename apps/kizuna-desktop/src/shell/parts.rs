@@ -5,7 +5,7 @@
 use gpui::{App, Entity, Window};
 use kizuna_feature_channels::{ChannelDialogs, DetailsPanel};
 use kizuna_feature_composer::ComposerView;
-use kizuna_feature_forum::ForumScreen;
+use kizuna_feature_forum::{ForumDialogs, ForumScreen};
 use kizuna_feature_messaging::ChannelScreen;
 use kizuna_feature_people::{AccountStrip, PeopleHost};
 use kizuna_feature_search::SearchHost;
@@ -66,6 +66,12 @@ impl Shell {
     #[must_use]
     pub const fn channel_dialogs(&self) -> &Entity<ChannelDialogs> {
         &self.channels
+    }
+
+    /// The forum dialogs: a post edited, a forum's tags (tests).
+    #[must_use]
+    pub const fn forum_dialogs(&self) -> &Entity<ForumDialogs> {
+        &self.forums
     }
 
     /// The open channel's details, under the right panel's header (tests).

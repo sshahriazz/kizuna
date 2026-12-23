@@ -50,6 +50,7 @@ pub fn accessible_name(
     marks: Marks,
     end: Option<&str>,
 ) -> SharedString {
+    let detail = detail.filter(|d| !d.is_empty());
     if detail.is_none() && end.is_none() && marks.is_empty() {
         return label.clone();
     }
@@ -148,6 +149,11 @@ mod tests {
         assert_eq!(
             named("Mei Chen", Some("Product design"), Marks::default(), None),
             "Mei Chen, Product design"
+        );
+        assert_eq!(
+            named("Anyone", Some(""), Marks::default(), None),
+            "Anyone",
+            "no words, no comma"
         );
         assert_eq!(
             named("Inbox", None, Marks::default(), Some("3")),

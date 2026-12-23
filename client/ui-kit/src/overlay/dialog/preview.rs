@@ -143,6 +143,7 @@ fn still(max_height: Pixels, theme: &Theme) -> AnyElement {
     let parts = Parts {
         title: LEAVE_TITLE.into(),
         close: None,
+        pinned: None,
         body: Some(text(LEAVE_BODY)),
         buttons,
         width: DialogSize::Small.width(theme),

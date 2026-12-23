@@ -168,23 +168,27 @@ impl VirtualList {
 
     /// After layout, in the same frame: after a width change, rows without a height get the
     /// estimate the rows just drawn give (`hints.rs`; the bar, painted after, counts them), and
-    /// if the reader moved away from (or back to) the newest rows with this frame's scroll,
-    /// draw again.
+    /// if the reader moved away from (or back to) the newest rows with this frame's scroll, or
+    /// the row jumped to isn't in the middle yet (`centre.rs`), draw again.
     fn after_layout(&self, away: bool, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.state.clone();
         let drawn = Rc::clone(&self.drawn);
         let hints = Rc::clone(&self.hints);
         let this = cx.entity().downgrade();
         let after = self.after;
+        let centring = Rc::clone(&self.centring);
+        let active = self.active;
         canvas(
             move |_, _, cx| {
                 hints.apply(&state, &drawn.borrow());
+                let row = active.and_then(|ix| drawn.borrow().get(ix).map(|d| d.bounds));
+                let centred = Self::centre_on(&state, row, &centring);
                 let len = state.item_count();
                 let now_away = after > 0
                     || (len > 0
                         && state.logical_scroll_top().item_ix < len
                         && !drawn.borrow().contains(len - 1));
-                if now_away != away {
+                if centred || now_away != away {
                     cx.defer(move |cx| {
                         this.update(cx, |_, cx| cx.notify()).ok();
                     });
@@ -312,8 +316,10 @@ impl Render for VirtualList {
                     let took_over = Rc::clone(&self.took_over);
                     let scrolled_by_reader = Rc::clone(&self.scrolled_by_reader);
                     let hints = Rc::clone(&self.hints);
+                    let centring = Rc::clone(&self.centring);
                     move || {
                         took_over.set(true);
+                        centring.set(0);
                         scrolled_by_reader.set(true);
                         hints.moved();
                     }

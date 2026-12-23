@@ -28,10 +28,10 @@ fn windows_cover_the_screen_and_a_margin_in_steps() {
     // On screen: rows 300..330 of a section starting at 10 with 1,000 rows.
     let w = window_for(&(310..340), 10, 1_000);
     assert!(
-        w.start() <= 300 - MARGIN && w.end() >= 330 + MARGIN,
+        w.start() <= 300 - RowWindow::MARGIN && w.end() >= 330 + RowWindow::MARGIN,
         "{w:?}"
     );
-    assert_eq!(w.start() % STEP, 0);
+    assert_eq!(w.start() % RowWindow::STEP, 0);
     assert!(w.len() <= RowWindow::MAX_ROWS);
     // Scrolled a few rows: the same window.
     assert_eq!(window_for(&(313..343), 10, 1_000), w);
@@ -40,5 +40,5 @@ fn windows_cover_the_screen_and_a_margin_in_steps() {
     assert_eq!(above.end().min(100), 100);
     let below = window_for(&(0..30), 400, 1_000);
     assert_eq!(below.start(), 0);
-    assert!(below.len() >= MARGIN);
+    assert!(below.len() >= RowWindow::MARGIN);
 }

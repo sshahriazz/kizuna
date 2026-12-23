@@ -83,7 +83,9 @@ impl RowViews {
             && !row
                 .motion()
                 .is_some_and(super::motion::RowMotion::reshaping);
-        let height = (fixed && row.drawn_width == Some(width)).then(|| row.height.get());
+        let height = (fixed && row.drawn_width == Some(width))
+            .then(|| row.height.get())
+            .filter(|height| *height > Pixels::ZERO);
         row.cached_at.set(height);
         match height {
             Some(height) => view

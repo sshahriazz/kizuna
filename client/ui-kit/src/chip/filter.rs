@@ -1,4 +1,4 @@
-//! The filter chip and the removable chip (docs/04 §9.7 "Chips").
+//! The filter chip, the picker chip and the removable chip (docs/04 §9.7 "Chips").
 
 use std::sync::Arc;
 
@@ -15,11 +15,12 @@ use crate::avatar::{AvatarSize, Person, avatar};
 use crate::icon::{Icon, IconSize, glyph};
 use crate::motion::icon::Pose;
 use crate::overlay::{tip, tooltip};
-use crate::press::{Held, Looks, Press, follow, picture};
+use crate::press::{Held, Looks, Popup, Press, follow, picture};
 use crate::traits::{Clickable, Disableable, ToggleState, Toggleable};
 use crate::{ActiveTheme as _, Theme, TypographyExt as _};
 
-/// A filter chip or a removable chip. Build it with [`filter_chip`] or [`removable_chip`].
+/// A filter chip, a picker chip or a removable chip. Build it with [`filter_chip`],
+/// [`picker_chip`] or [`removable_chip`].
 #[derive(IntoElement)]
 pub struct Chip {
     id: ElementId,
@@ -30,6 +31,9 @@ pub struct Chip {
     emoji: Option<SharedString>,
     press: Press,
     on_toggle: Option<OnToggle>,
+    /// What a picker chip is set to, and what it is while it isn't.
+    value: Option<SharedString>,
+    unset: Option<SharedString>,
     /// Why it is disabled (a server part not built yet).
     reason: Option<SharedString>,
     held: Option<Held>,
@@ -45,6 +49,8 @@ fn chip(id: ElementId, label: SharedString, kind: Kind) -> Chip {
         emoji: None,
         press: Press::default(),
         on_toggle: None,
+        value: None,
+        unset: None,
         reason: None,
         held: None,
     }
@@ -57,6 +63,15 @@ fn chip(id: ElementId, label: SharedString, kind: Kind) -> Chip {
 pub fn filter_chip(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Chip {
     // A toggle from the start: heard as not pressed until it's on.
     chip(id.into(), label.into(), Kind::Filter).toggle_state(ToggleState::Off)
+}
+
+/// A filter named `label` ("From") whose value is picked from what it opens ([`Chip::popup`], a
+/// menu, a list or a dialog under it), with element `id`: `chevron` at its end; with a value
+/// ([`Chip::value`]) it is on and says it ("From: Mei Chen"). Pressing it opens
+/// ([`Clickable::on_click`]); it isn't a toggle.
+#[must_use]
+pub fn picker_chip(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Chip {
+    chip(id.into(), label.into(), Kind::Picker)
 }
 
 /// A chosen person or role (`label`) as a chip that removes it when pressed, with element `id`;
@@ -106,6 +121,38 @@ impl Chip {
         self
     }
 
+    /// What a picker chip is set to ("Mei Chen"), if it is: it is on, and says it after its
+    /// label, truncated past `layout-popover-min-width`.
+    #[must_use]
+    pub fn value(mut self, value: Option<impl Into<SharedString>>) -> Self {
+        self.value = value.map(Into::into);
+        self
+    }
+
+    /// What a picker chip is while nothing is picked ("Anyone"): heard after its label, not
+    /// drawn.
+    #[must_use]
+    pub fn unset(mut self, words: impl Into<SharedString>) -> Self {
+        self.unset = Some(words.into());
+        self
+    }
+
+    /// What a picker chip opens, and whether it is open now: heard as such.
+    #[must_use]
+    pub fn popup(mut self, popup: Popup, expanded: bool) -> Self {
+        self.press = self.press.popup(popup).expanded(expanded);
+        self
+    }
+
+    /// Whether it is on: a filter chip pressed, a picker chip set.
+    fn is_on(&self) -> bool {
+        match self.kind {
+            Kind::Filter => self.press.toggled() == ToggleState::On,
+            Kind::Picker => self.value.is_some(),
+            Kind::Removable => false,
+        }
+    }
+
     /// Shows `held` still, as a picture that takes no input (the Gallery's previews).
     #[must_use]
     pub const fn held(mut self, held: Held) -> Self {
@@ -113,11 +160,12 @@ impl Chip {
         self
     }
 
-    /// The words it shows: the emoji, then the label.
+    /// The words it shows: the emoji, then the label; a picker chip's value after it.
     fn text(&self) -> SharedString {
-        match &self.emoji {
-            Some(emoji) => format!("{emoji} {}", self.label).into(),
-            None => self.label.clone(),
+        match (&self.emoji, &self.value) {
+            (Some(emoji), _) => format!("{emoji} {}", self.label).into(),
+            (None, Some(value)) => format!("{}: {value}", self.label).into(),
+            (None, None) => self.label.clone(),
         }
     }
 
@@ -125,6 +173,10 @@ impl Chip {
     fn name(&self) -> SharedString {
         match self.kind {
             Kind::Filter => self.text(),
+            Kind::Picker => match (&self.value, &self.unset) {
+                (None, Some(unset)) => format!("{}: {unset}", self.label).into(),
+                _ => self.text(),
+            },
             Kind::Removable => format!("Remove {}", self.label).into(),
         }
     }
@@ -210,7 +262,7 @@ fn leading(
 impl RenderOnce for Chip {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = Arc::clone(cx.theme());
-        let on = self.kind == Kind::Filter && self.press.toggled() == ToggleState::On;
+        let on = self.is_on();
         let layers = style::chip(self.kind, on, &theme);
         let name = self.name();
         let height = theme.size.chip;
@@ -256,7 +308,17 @@ impl RenderOnce for Chip {
         let el = el
             .children(lead)
             .children(face)
-            .child(self.text())
+            .child(
+                div()
+                    .min_w_0()
+                    .when(self.kind == Kind::Picker, |el| {
+                        el.max_w(theme.layout.popover_min_width).truncate()
+                    })
+                    .child(self.text()),
+            )
+            .when(self.kind == Kind::Picker, |el| {
+                el.child(icon(Icon::Chevron, IconSize::Xs, &looks, inherited, &theme))
+            })
             .when(self.kind == Kind::Removable, |el| {
                 el.child(icon(Icon::X, IconSize::Xs, &looks, inherited, &theme))
             });
@@ -303,6 +365,18 @@ mod tests {
             removable_chip("r", "Mei Chen").face(&mei).name().as_ref(),
             "Remove Mei Chen"
         );
+    }
+
+    #[test]
+    fn a_picker_chip_says_its_value_and_is_heard_with_what_it_is_without_one() {
+        let from = || picker_chip("f", "From").unset("Anyone");
+        assert_eq!(from().text().as_ref(), "From");
+        assert_eq!(from().name().as_ref(), "From: Anyone");
+        assert!(!from().is_on());
+        let set = from().value(Some("Mei Chen"));
+        assert_eq!(set.text().as_ref(), "From: Mei Chen");
+        assert_eq!(set.name().as_ref(), "From: Mei Chen");
+        assert!(set.is_on());
     }
 
     #[test]

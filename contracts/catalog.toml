@@ -2673,13 +2673,18 @@ purpose = "frequently used emoji (up to 16, each with its use count and last use
 
 [[local]]
 name = "SwitcherRecents"
-store = "PrefsStore"
-purpose = "the quick switcher's recent channels, DMs and people (a fixed list in the mock)"
+store = "MessageStore"
+purpose = "the quick switcher's recent channels and DMs: the channels opened, most recent first, kept in LocalCache for the signed-in person (a fixed list in the mock)"
 
 [[local]]
 name = "RecentSearches"
-store = "PrefsStore"
-purpose = "the search overlay's recent searches (a fixed list in the mock)"
+store = "MessageStore"
+purpose = "the search overlay's recent searches (up to 8), kept in LocalCache for the signed-in person and wiped with it (a fixed list in the mock)"
+
+[[local]]
+name = "NewPosts"
+store = "ForumStore"
+purpose = "the title and tags of a forum post being written, kept when its panel closes, for the last 20 forums of this run; forgotten when the post goes and on sign-out (its words are the forum's draft)"
 
 [[local]]
 name = "DeviceNotificationPrefs"

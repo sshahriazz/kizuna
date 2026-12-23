@@ -71,6 +71,7 @@ impl Session {
                 Topic::Saved => SessionEvent::Saved,
                 Topic::Scheduled => SessionEvent::Scheduled,
                 Topic::Drafts => SessionEvent::Drafts,
+                Topic::RecentSearches => SessionEvent::RecentSearches,
                 Topic::Held(workspace) => SessionEvent::Held { workspace },
                 Topic::Typing(channel) => SessionEvent::Typing { channel },
                 Topic::ReadStates => SessionEvent::ReadStates,

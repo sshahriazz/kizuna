@@ -174,3 +174,128 @@ fn a_failed_next_page_is_told_from_a_failed_first_page() {
     f.replied(3, &page(vec![b], None));
     assert!(!f.failed_next(forum()), "answered: no failure");
 }
+
+#[test]
+fn the_first_page_again_keeps_the_pages_that_follow_it() {
+    let mut f = Forums::default();
+    let (a, b, c, d) = (
+        post("a", 40, &[]),
+        post("b", 30, &[]),
+        post("c", 20, &[]),
+        post("d", 10, &[]),
+    );
+    f.asked(1, &ForumQuery::first(forum()));
+    f.replied(1, &page(vec![a.clone(), b.clone()], Some(&b)));
+    let next = f.next_page(forum()).unwrap();
+    f.asked(2, &next);
+    f.replied(2, &page(vec![c.clone(), d.clone()], Some(&d)));
+    assert_eq!(titles(&f), ["a", "b", "c", "d"]);
+    let after_d = f.next_page(forum());
+
+    // Reconnected: "new" was made, "a" is gone, "b" is where it was.
+    f.asked(3, &f.first_page(forum()).unwrap());
+    f.replied(3, &page(vec![post("new", 50, &[]), b.clone()], Some(&b)));
+    assert_eq!(titles(&f), ["new", "b", "c", "d"], "the rest stays");
+    assert_eq!(f.next_page(forum()), after_d, "and pages on from its end");
+
+    // So much was made that the page has nothing known: over again.
+    let (e, g) = (post("e", 70, &[]), post("g", 60, &[]));
+    f.asked(4, &f.first_page(forum()).unwrap());
+    f.replied(4, &page(vec![e, g.clone()], Some(&g)));
+    assert_eq!(titles(&f), ["e", "g"]);
+    assert_eq!(
+        f.next_page(forum()).and_then(|q| q.after).map(|c| c.post),
+        Some(id("g"))
+    );
+    // The whole forum in one page: nothing under it.
+    f.asked(5, &f.first_page(forum()).unwrap());
+    f.replied(5, &page(vec![g], None));
+    assert_eq!(titles(&f), ["g"]);
+    assert_eq!(f.next_page(forum()), None);
+}
+
+#[test]
+fn an_opened_post_is_known_while_its_forum_shows_others() {
+    let mut f = Forums::default();
+    f.asked(1, &ForumQuery::first(forum()));
+    f.replied(1, &page(vec![post("a", 30, &["bug"])], None));
+    f.opened(id("a"));
+    f.opened(id("later"));
+    let ideas = ForumQuery {
+        tags: vec![id("idea")],
+        ..ForumQuery::first(forum())
+    };
+    f.asked(2, &ideas);
+    f.replied(2, &page(Vec::new(), None));
+    assert!(f.posts(forum()).is_empty());
+    assert_eq!(f.post(id("a")).map(|p| p.title.as_str()), Some("a"));
+
+    // A change reaches it, though the grid shows none of it.
+    let now = ForumPostUpdated {
+        forum: forum(),
+        post: id("a"),
+        title: "A!".into(),
+        tags: vec![id("bug")],
+        pinned_at_ms: Some(9),
+    };
+    assert_eq!(
+        f.pushed(&Push::ForumPostUpdated(now.clone())),
+        Some(forum())
+    );
+    assert_eq!(f.pushed(&Push::ForumPostUpdated(now)), None, "the same");
+    let tags = ForumTags {
+        forum: forum(),
+        tags: vec![tag("idea", 0)],
+    };
+    f.pushed(&Push::ForumTagsUpdated(tags));
+    let a = f.post(id("a")).cloned().unwrap();
+    assert_eq!((a.title.as_str(), a.tags.len()), ("A!", 0));
+    // A page with it, fresher.
+    f.asked(3, &ForumQuery::first(forum()));
+    f.replied(3, &page(vec![post("a", 90, &[])], None));
+    f.asked(4, &ideas);
+    assert_eq!(f.post(id("a")).map(|p| p.last_activity_ms), Some(90));
+
+    // Opened before any page had it: known once one does, then kept.
+    assert!(f.post(id("later")).is_none());
+    f.asked(6, &ForumQuery::first(forum()));
+    f.replied(6, &page(vec![post("later", 80, &[])], None));
+    f.asked(4, &ideas);
+    assert!(f.post(id("later")).is_some());
+
+    // Only the last ones are kept; an archived forum's go, and all at sign-out.
+    let many: Vec<ForumPost> = (0..=OPENED_MAX)
+        .map(|n| post(&format!("p{n}"), 1, &["idea"]))
+        .collect();
+    f.replied(4, &page(many, None));
+    for n in 0..=OPENED_MAX {
+        f.opened(id(&format!("p{n}")));
+    }
+    f.asked(5, &ForumQuery::first(forum()));
+    assert!(f.post(id("a")).is_none() && f.post(id("p0")).is_none());
+    assert!(f.post(id("p1")).is_some());
+    assert!(f.forget(forum()));
+    assert!(f.post(id("p1")).is_none());
+}
+
+#[test]
+fn a_new_posts_title_and_tags_are_kept_until_it_goes() {
+    let mut f = Forums::default();
+    let written = |title: &str, tags: &[&str]| NewPost {
+        title: title.into(),
+        tags: tags.iter().map(|t| id(t)).collect(),
+    };
+    f.keep_unsent(forum(), Some(written("Dark mode", &["idea"])));
+    assert_eq!(f.unsent(forum()), Some(&written("Dark mode", &["idea"])));
+    f.keep_unsent(forum(), Some(written("", &[])));
+    assert_eq!(f.unsent(forum()), None, "nothing written");
+    for n in 0..=UNSENT_MAX {
+        f.keep_unsent(id(&format!("f{n}")), Some(written("x", &[])));
+    }
+    assert_eq!(f.unsent(id("f0")), None, "only the last forums'");
+    assert!(f.unsent(id("f1")).is_some());
+    f.forget(id("f1"));
+    assert_eq!(f.unsent(id("f1")), None, "archived");
+    f.clear();
+    assert_eq!(f.unsent(id("f2")), None, "signed out");
+}

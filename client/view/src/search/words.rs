@@ -38,26 +38,63 @@ pub const SEARCH_PLACEHOLDER: &str = "Search messages, from:@someone in:#channel
 pub const RESULTS: &str = "Results";
 /// The field waited on the server longer than `delay-pending` (§9.3).
 pub const SEARCHING: &str = "Searching…";
-/// Shown before a search: what Enter does.
-pub const SEARCH_HINT: &str = "Press Enter to search.";
+/// The searches made lately, offered while the field is empty.
+pub const RECENT_SEARCHES: &str = "Recent searches";
+/// Under them (or alone): how searching works.
+pub const SEARCH_TIP: &str = "Every word must appear. Use the filters to look in one channel, at \
+    one person's messages, or for links, files and images.";
 /// The next page of results.
 pub const MORE_RESULTS: &str = "More results";
-/// The search overlay's filters (§9.9 "Search overlay").
-pub const FROM: &str = "From";
-pub const IN: &str = "In";
-pub const HAS_FILE: &str = "Has a file";
-pub const DATE: &str = "Date";
-pub const MENTIONS_ME: &str = "Mentions me";
-pub const MORE_FILTERS: &str = "More filters";
+/// As many results as are kept show ([`super::RESULTS_MAX`]).
+pub const RESULTS_LIMIT: &str =
+    "These are the best 200 results. Add words or filters to narrow them.";
+/// Filters alone found nothing.
+pub const NONE_MATCH_FILTERS: &str = "No messages match these filters. Try fewer of them.";
+/// Takes every filter out of the field.
+pub const CLEAR_FILTERS: &str = "Clear filters";
 /// The chips' group.
 pub const FILTERS: &str = "Filters";
+/// The search overlay's filters (§9.9 "Search overlay"): the pickers, and
+/// what each says while nothing is picked.
+pub const FROM: &str = "From";
+pub const ANYONE: &str = "Anyone";
+pub const IN: &str = "In";
+pub const ANY_CHANNEL: &str = "Any channel";
+pub const DATE: &str = "Date";
+pub const ANY_TIME: &str = "Any time";
+/// The Date menu.
+pub const TODAY: &str = "Today";
+pub const THIS_WEEK: &str = "This week";
+pub const THIS_MONTH: &str = "This month";
+pub const AFTER: &str = "After";
+pub const BEFORE: &str = "Before";
+pub const AFTER_A_DAY: &str = "After a day\u{2026}";
+pub const BEFORE_A_DAY: &str = "Before a day\u{2026}";
+/// The toggles.
+pub const HAS_LINK: &str = "Has a link";
+pub const HAS_FILE: &str = "Has a file";
+pub const HAS_IMAGE: &str = "Has an image";
+pub const HAS_PIN: &str = "Is pinned";
+pub const MENTIONS_ME: &str = "Mentions me";
 /// "Mentions me" has no server filter yet (`messaging.search_messages`
 /// takes from:, in:, has: and dates): coming soon, never hidden.
 pub const MENTIONS_ME_SOON: &str = "Finding the messages that mention you is coming soon.";
-/// The rest of the filters (has a link, an image or a pin; before a date)
-/// have no menu yet; typing them in the field works.
-pub const MORE_FILTERS_SOON: &str = "A menu of every filter is coming soon. You can type them \
-    now: has:link, has:image, has:pin, before:2026-12-31.";
+/// The menu of the rest.
+pub const MORE_FILTERS: &str = "More filters";
+/// In it, and first in the From picker: your own messages.
+pub const FROM_ME: &str = "From me";
+pub const ME: &str = "Me";
+/// The From picker: its name, its field's, its placeholder and its list's.
+pub const PICK_PERSON: &str = "From whom";
+pub const FIND_PERSON: &str = "Find a person";
+pub const PICK_PEOPLE: &str = "People";
+/// The In picker's.
+pub const PICK_PLACE: &str = "In which channel";
+pub const FIND_PLACE: &str = "Find a channel or a person";
+pub const PICK_PLACES: &str = "Channels and conversations";
+/// The pickers' line while the server looks, and when nothing matches.
+pub const NO_PERSON: &str = "No one found";
+pub const NO_PLACE: &str = "No channel found";
 /// A channel whose name isn't loaded here.
 pub const SOME_CHANNEL: &str = "A channel";
 
@@ -67,14 +104,34 @@ pub fn no_results(query: &str) -> String {
     format!("No results for \u{201c}{query}\u{201d}. Try fewer words.")
 }
 
-/// "20 results", "1 result" (a page's count, said politely as it comes).
+/// "1 result", "20 results".
 #[must_use]
-pub fn results(n: usize, more: bool) -> String {
-    let more = if more { " so far" } else { "" };
+pub fn count(n: usize) -> String {
     if n == 1 {
-        format!("1 result{more}")
+        "1 result".to_owned()
     } else {
-        format!("{n} results{more}")
+        format!("{n} results")
+    }
+}
+
+/// "1 result", "20 results in 3 channels"; `more`: "so far".
+#[must_use]
+pub fn results(n: usize, channels: usize, more: bool) -> String {
+    let more = if more { " so far" } else { "" };
+    match (n, channels) {
+        (1, _) => format!("1 result{more}"),
+        (n, 1) => format!("{n} results in 1 channel{more}"),
+        (n, k) => format!("{n} results in {k} channels{more}"),
+    }
+}
+
+/// "2 people", "3 channels": a picker chip's value when the field names
+/// more than one.
+#[must_use]
+pub fn several(filter: super::Filter, n: usize) -> String {
+    match filter {
+        super::Filter::From => format!("{n} people"),
+        _ => format!("{n} channels"),
     }
 }
 

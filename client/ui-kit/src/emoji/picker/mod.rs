@@ -63,6 +63,8 @@ pub enum Opener {
     Composer,
     /// The custom status editor's emoji button.
     Status,
+    /// A forum tag's emoji button.
+    Tag,
 }
 
 impl Opener {
@@ -73,6 +75,7 @@ impl Opener {
             Self::Reaction => "Add a reaction",
             Self::Composer => "Choose an emoji",
             Self::Status => "Choose a status emoji",
+            Self::Tag => "Choose a tag emoji",
         }
     }
 }
@@ -296,7 +299,7 @@ impl EmojiPicker {
         let used = entry.text.to_string();
         prefs::update(cx, |p| p.used(&used));
         // A status holds one emoji: a pick always closes, Shift+Enter included (§8.8.4).
-        let stay = stay && self.opener != Opener::Status;
+        let stay = stay && !matches!(self.opener, Opener::Status | Opener::Tag);
         cx.emit(PickerEvent::Picked {
             emoji: SharedString::from(emoji.text.to_string()),
             stay,

@@ -6,13 +6,18 @@
 //!   the server ranks), then with what the server found; the recently
 //!   opened with nothing typed. Each row says where it goes
 //!   ([`Destination`]).
-//! - **The search overlay** ([`Search`], ⌘F): the field's words and
-//!   filters, the search on its way (Enter searches), the results so far
-//!   and their pages; [`SearchModel`] draws the results grouped by channel,
+//! - **The search overlay** ([`Search`], ⌘F): the field's words, the
+//!   search on its way (as they are typed, or at Enter), the results so
+//!   far and their pages; the filters among the words ([`filters`],
+//!   [`DateRange`]), what their chips show ([`ChipsModel`]) and what their
+//!   pickers offer ([`PickerModel`]); [`SearchModel`] draws the results grouped by channel,
 //!   the words that matched marked, each saying where opening it jumps
 //!   ([`Jump`], 12.3: the message list loads the page around it).
 //! - **Words**: `words`, one place each.
 
+mod date_filter;
+mod filter_picker;
+pub mod filters;
 mod query;
 mod results;
 mod switcher;
@@ -21,7 +26,12 @@ pub mod words;
 #[cfg(test)]
 mod tests;
 
-pub use query::{Filter, Hit, Search};
+pub use date_filter::DateRange;
+pub use filter_picker::{
+    ChipState, ChipsArgs, ChipsModel, PICK_MAX, PickOption, PickerArgs, PickerModel,
+};
+pub use filters::Filter;
+pub use query::{Hit, RESULTS_MAX, Search};
 pub use results::{
     Jump, Place, ResultHeading, ResultRow, SearchArgs, SearchModel, SearchRow, byte_ranges,
 };

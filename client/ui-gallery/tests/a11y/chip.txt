@@ -12,6 +12,11 @@ Group "Chip"
   Image "Has file, Hover"
   Image "Has file, Pressed"
   Image "Has file, Focus"
+  Button "From: Anyone" · collapsed
+  Button "From: Mei Chen" · collapsed
+  Image "From: Anyone, Hover"
+  Image "From: Anyone, Pressed"
+  Image "From: Anyone, Focus"
   Image "Remove Mei Chen, Hover"
   Image "Remove Mei Chen, Pressed"
   Image "Remove Mei Chen, Focus"

@@ -59,6 +59,8 @@ mod readstate;
 #[cfg(test)]
 mod readstate_threads;
 #[cfg(test)]
+mod recent_searches;
+#[cfg(test)]
 mod retry;
 #[cfg(test)]
 mod retry_kinds;

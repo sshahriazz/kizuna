@@ -21,7 +21,6 @@ use gpui::{
     AnyView, AppContext as _, Context, Entity, FocusHandle, Subscription, WeakFocusHandle, Window,
 };
 use kizuna_client_view::composer::words as composer_words;
-use kizuna_client_view::threads::PostHead;
 use kizuna_feature_composer::names::REPLY_COMPOSER;
 use kizuna_feature_composer::{ComposerView, WallClock};
 use kizuna_feature_inbox::{Alerts, AlertsEvent, Focused};
@@ -231,20 +230,19 @@ impl Shell {
                     }),
                 }
             };
-            // A forum post's title and replies as known now (S16): the header keeps them while
-            // the forums store doesn't show the post.
-            let post = thread
-                .root
-                .is_none()
-                .then(|| session.read(cx).engine().forums().post(thread.thread))
-                .flatten()
-                .map(PostHead::of);
-            let panel = cx.new(|cx| ThreadPanel::new(session, thread, post, close, views, cx));
+            self.learn_post(thread, cx);
+            let panel = cx.new(|cx| ThreadPanel::new(session, thread, close, views, cx));
             let closed = cx.subscribe_in(
                 &panel,
                 window,
-                |shell, _, event: &PanelEvent, window, cx| match event {
+                move |shell, _, event: &PanelEvent, window, cx| match *event {
                     PanelEvent::Close => shell.set_right_open(false, window, cx),
+                    PanelEvent::EditPost => shell.forums.update(cx, |forums, cx| {
+                        forums.edit(thread.channel, thread.thread, window, cx);
+                    }),
+                    PanelEvent::PinPost(pinned) => shell.forums.update(cx, |forums, cx| {
+                        forums.pin(thread.thread, pinned, cx);
+                    }),
                 },
             );
             self.set_right_content(Some((RightContent::Thread(panel), closed)), cx);

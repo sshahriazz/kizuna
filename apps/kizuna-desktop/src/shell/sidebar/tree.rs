@@ -5,7 +5,8 @@
 //! the tree, a polite live status ([`Sidebar::dm_note`]).
 //!
 //! - **Built near the screen.** The channel and DM models carry only the rows around what is
-//!   drawn ([`MARGIN`] either side, moved in [`STEP`]s, never more than `Window::MAX_ROWS`);
+//!   drawn ([`RowWindow::MARGIN`] either side, moved in [`RowWindow::STEP`]s, never more than
+//!   `Window::MAX_ROWS`);
 //!   a row further away is a blank of a row's height until the list nears it. So a workspace
 //!   with thousands of channels or DMs reaches all of them, not only the first 200.
 //! - **One Tab stop, every row.** The roving list has an item for every row, built or not: a
@@ -31,11 +32,6 @@ use kizuna_ui_kit::prelude::*;
 use super::{SHORTCUTS, Sidebar, channels, dms};
 use crate::shell::nav::Place;
 use crate::shell::sidebar_rows::{self as rows, NoteOf};
-
-/// Rows built beyond those on screen, either side.
-pub const MARGIN: usize = 50;
-/// The windows move in steps this long (not with every row scrolled).
-pub const STEP: usize = 25;
 
 /// What the list holds, section by section: its items are made from it alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -124,14 +120,11 @@ impl Shape {
     }
 }
 
-/// The rows of a section `start..start + total` to build while `seen` is drawn: [`MARGIN`]
-/// either side, its ends on [`STEP`]s.
+/// The rows of a section `start..start + total` to build while `seen` is drawn: [`RowWindow::MARGIN`]
+/// either side, its ends on [`RowWindow::STEP`]s.
 pub fn window_for(seen: &Range<usize>, start: usize, total: usize) -> RowWindow {
-    let first = seen.start.saturating_sub(start).min(total);
-    let last = seen.end.saturating_sub(start).min(total);
-    let from = first.saturating_sub(MARGIN) / STEP * STEP;
-    let to = last.saturating_add(MARGIN).div_ceil(STEP) * STEP;
-    RowWindow::new(from, to.saturating_sub(from))
+    let seen = seen.start.saturating_sub(start)..seen.end.saturating_sub(start);
+    RowWindow::around(&seen, total)
 }
 
 impl Sidebar {
@@ -310,7 +303,7 @@ impl Sidebar {
 
     /// Builds the rows around those on screen: the windows follow the scroll. In `render`,
     /// before the list lays out (where it is scrolled to now), and after the layout as a check
-    /// (a model rebuilt redraws the sidebar, only when a window moved: once per [`STEP`]).
+    /// (a model rebuilt redraws the sidebar, only when a window moved: once per [`RowWindow::STEP`]).
     pub(super) fn follow_scroll(&mut self, cx: &mut Context<Self>) {
         let shape = self.shape();
         let seen = self.seen(cx);

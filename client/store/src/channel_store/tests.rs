@@ -180,6 +180,28 @@ fn a_newer_fetch_supersedes_and_what_was_made_meanwhile_is_kept() {
     );
     assert_eq!(names(&s), ["general", "new"]);
 
+    // Listed as a forum after a push called it text, or before one does:
+    // a forum either way (a kind never changes).
+    s.asked(w(), 20);
+    s.pushed(&Push::ChannelCreated(channel("new", None, 5)));
+    let forum = Channel {
+        kind: ChannelKind::Forum,
+        ..channel("new", None, 5)
+    };
+    let fresh = list(Vec::new(), vec![channel("general", None, 0), forum]);
+    s.replied(
+        20,
+        &Ok(Reply::Conversation(ConversationReply::Channels(fresh))),
+    );
+    let kind = |s: &Channels| {
+        s.get(w())
+            .and_then(|l| l.channel_named("new"))
+            .map(|c| c.kind)
+    };
+    assert_eq!(kind(&s), Some(ChannelKind::Forum));
+    s.pushed(&Push::ChannelCreated(channel("new", None, 5)));
+    assert_eq!(kind(&s), Some(ChannelKind::Forum));
+
     // A failure keeps the list and says why.
     s.asked(w(), 3);
     assert_eq!(

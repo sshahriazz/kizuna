@@ -13,26 +13,42 @@
 //!   there, and a filter that hides every post offers Show every post.
 //! - [`NewPostPanel`]: starting a post in the right panel: its title, up to five of the
 //!   forum's tags, and S5's composer on the forum (the host's), which sends the first message
-//!   with them; the post shows in the grid as the server makes it.
-//!
-//! Not built here yet (F-S16 in docs/CLIENT-WORK.md): changing a post's title or tags and
-//! pinning it (`conversation.update_forum_post`), and setting the forum's tags
-//! (`conversation.set_forum_tags`): neither has a control in the sample or docs/04 yet.
+//!   with them; the post shows in the grid as the server makes it. What was written stays when
+//!   the panel closes, and a post still on its way, or refused, shows there again.
+//! - [`ForumDialogs`]: Edit post, pinning, and Manage tags, for who may (a card's menu, the
+//!   grid's bar, a post's thread).
 
+mod bar;
 mod card;
+mod choose;
 mod clock;
+mod dialogs;
+mod edit;
 mod grid;
 mod new_post;
 mod screen;
+mod tags;
+mod waiting;
 
 pub use clock::{Clock, set_clock};
-pub use new_post::{FocusIt, NewPostEvent, NewPostPanel, PostOf, PostViews};
+pub use dialogs::ForumDialogs;
+pub use edit::PostForm;
+pub use new_post::{NewPostEvent, NewPostPanel, PostOf, PostViews};
 pub use screen::{ForumEvent, ForumScreen};
+pub use tags::TagsForm;
 
 /// Each view's name in the render counts (`kizuna_session::rendered`).
 pub mod names {
     /// A forum's grid: its bar and its cards.
     pub const FORUM_VIEW: &str = "forum";
+    /// One card of the grid (drawn near the screen only).
+    pub const CARD_VIEW: &str = "forum-card";
+    /// A card scrolled to before it was built.
+    pub const BLANK_VIEW: &str = "forum-blank";
+    /// Edit post's form.
+    pub const EDIT_POST_VIEW: &str = "forum-edit-post";
+    /// Manage tags' form.
+    pub const TAGS_VIEW: &str = "forum-tags";
     /// A new post in the right panel: its header, title and tags (the composer counts as
     /// itself).
     pub const NEW_POST_VIEW: &str = "new-post";

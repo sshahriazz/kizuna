@@ -96,8 +96,8 @@ impl Engine {
         }
     }
 
-    /// Forgets the pins, saved and scheduled messages, drafts, held
-    /// messages and who is typing (someone else, or nobody, is signed
+    /// Forgets the pins, saved and scheduled messages, drafts, recent
+    /// searches, held messages and who is typing (someone else, or nobody, is signed
     /// in).
     pub(crate) fn forget_messaging(&mut self) {
         for channel in self.pins.clear() {
@@ -114,6 +114,9 @@ impl Engine {
         if *self.drafts() != Default::default() {
             self.drafts.clear();
             self.topics.mark(Topic::Drafts);
+        }
+        if self.recent_searches.clear() {
+            self.topics.mark(Topic::RecentSearches);
         }
         for workspace in self.held_messages.clear() {
             self.topics.mark(Topic::Held(workspace));

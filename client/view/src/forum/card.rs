@@ -9,7 +9,7 @@ use kizuna_client_core::backend::conversation::limits::VOTE_EMOJI;
 use kizuna_client_core::backend::{ForumPost, ForumTag};
 use kizuna_client_engine::Engine;
 
-use super::{ForumArgs, words};
+use super::{ForumArgs, PostRights, words};
 use crate::Window;
 use crate::body::Body;
 use crate::channel::{ChannelArgs, Face, excerpt};
@@ -40,6 +40,8 @@ pub struct PostCard {
     pub author: Option<Face>,
     /// "👍 14 · 12 replies · 3 h ago".
     pub meta: String,
+    /// What you may do with it (its menu).
+    pub rights: PostRights,
     /// What the keyboard keeps its place by: the post's id (two posts may
     /// share a title). Type-ahead matches the title.
     pub key: String,
@@ -47,11 +49,12 @@ pub struct PostCard {
     pub a11y_label: String,
 }
 
-/// `post`'s card in `args`'s forum, whose tags are `tags`.
+/// `post`'s card in `args`'s forum, whose tags are `tags` and which you
+/// manage or not (`manages`).
 pub(super) fn card(
     engine: &Engine,
     args: &ForumArgs,
-    tags: &[ForumTag],
+    (tags, manages): (&[ForumTag], bool),
     post: &ForumPost,
 ) -> PostCard {
     let open = ThreadRef {
@@ -118,6 +121,7 @@ pub(super) fn card(
         pinned,
         author,
         meta: words::meta(VOTE_EMOJI, post.votes, post.reply_count, &ago),
+        rights: PostRights::on(engine, manages, post),
         key: post.thread.id.to_string(),
         a11y_label,
     }

@@ -9,7 +9,7 @@ use gpui::{
 };
 use kizuna_ui_kit::ActiveTheme as _;
 use kizuna_ui_kit::focus;
-use kizuna_ui_kit::scroll::{Track, scrollbar};
+use kizuna_ui_kit::scroll::{IntoView, Track, scrollbar};
 use kizuna_ui_kit::theme::Preferences;
 
 struct Pane {
@@ -134,4 +134,69 @@ fn a_pane_that_fits_shows_no_bar_and_ignores_presses_there(cx: &mut TestAppConte
     cx.run_until_parked();
     assert_eq!(handle.offset().y, px(0.0));
     assert_eq!(focused(cx), "root");
+}
+
+/// Rows under a heading each ten, deep in one scroller, the keyboard's row among them.
+struct Grouped {
+    at: usize,
+    into_view: IntoView,
+}
+
+impl Render for Grouped {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let groups = (0..4).map(|g| {
+            let rows = (0..10).map(|r| {
+                let index = g * 10 + r;
+                let row = div()
+                    .h(px(20.0))
+                    .debug_selector(move || format!("row-{index}"))
+                    .child(SharedString::from(format!("Row {index}")));
+                self.into_view.row(index == self.at, row)
+            });
+            div().child(div().h(px(30.0)).child("Group")).children(rows)
+        });
+        let list = div().children(groups);
+        div()
+            .id("grouped")
+            .w(px(300.0))
+            .h(px(200.0))
+            .overflow_y_scroll()
+            .track_scroll(self.into_view.handle())
+            .child(list)
+    }
+}
+
+#[gpui::test]
+fn the_keyboards_row_deep_in_a_scroller_is_kept_in_sight(cx: &mut TestAppContext) {
+    cx.update(|cx| kizuna_ui_kit::init(Preferences::default(), cx));
+    let (view, cx) = cx.add_window_view(|_, _| Grouped {
+        at: 0,
+        into_view: IntoView::of(&ScrollHandle::new()),
+    });
+    cx.run_until_parked();
+    let go = |to: usize, cx: &mut VisualTestContext| {
+        view.update(cx, |v, cx| {
+            v.at = to;
+            v.into_view.moved_to(to);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let scroll = view.read_with(cx, |v, _| v.into_view.handle().clone());
+        scroll.offset().y
+    };
+    assert_eq!(go(5, cx), px(0.0), "in sight already");
+    // Row 25 ends at 3 headings and 26 rows down: 610; the pane shows 200.
+    assert_eq!(go(25, cx), px(-410.0), "its bottom at the pane's");
+    assert_eq!(go(24, cx), px(-410.0), "in sight: stays");
+    // Row 10 starts at 2 headings and 10 rows down: 260.
+    assert_eq!(go(10, cx), px(-260.0), "its top at the pane's");
+    assert_eq!(go(0, cx), px(0.0), "the first brings its heading too");
+    // Drawn again without a move, the wheel's place is kept.
+    view.update(cx, |v, cx| {
+        v.into_view.handle().set_offset(point(px(0.0), px(-300.0)));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let at = view.read_with(cx, |v, _| v.into_view.handle().offset().y);
+    assert_eq!(at, px(-300.0));
 }

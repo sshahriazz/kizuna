@@ -236,6 +236,15 @@ impl Messages {
         self.threads.get(&root)
     }
 
+    /// The message thread `thread` is under, from the summaries kept.
+    #[must_use]
+    pub fn thread_root(&self, thread: ChannelId) -> Option<MessageId> {
+        self.threads
+            .values()
+            .find(|summary| summary.thread == thread)
+            .map(|summary| summary.root)
+    }
+
     /// The catalog's `channel_pin_count`: the messages pinned in `channel`
     /// (its head's; the header shows it when above 0).
     #[must_use]

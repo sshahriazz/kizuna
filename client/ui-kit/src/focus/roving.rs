@@ -2,12 +2,8 @@
 //! inside it, and typing jumps to a matching item.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
 
-use gpui::{
-    App, Context, ElementId, Entity, FocusHandle, InteractiveElement, KeyDownEvent, SharedString,
-    Window,
-};
+use gpui::{App, Context, FocusHandle, InteractiveElement, KeyDownEvent, SharedString, Window};
 
 use super::{ROVING, ROVING_BOTH, ROVING_ROW, TypeAhead, name_with};
 use crate::ActiveTheme as _;
@@ -65,6 +61,22 @@ impl Roving {
     /// Makes `index` active (clamped to the list).
     pub fn select(&mut self, index: usize) -> usize {
         self.active = index.min(self.len.saturating_sub(1));
+        self.active
+    }
+
+    /// Moves a row down (or up) in a grid of `columns`: the same column of the next row, or
+    /// that row's last item where it is shorter; past the first or the last row it stays.
+    pub fn step_row(&mut self, down: bool, columns: usize) -> usize {
+        let columns = columns.max(1);
+        let last = self.len.saturating_sub(1);
+        let row = self.active / columns;
+        self.active = if down && row < last / columns {
+            (self.active + columns).min(last)
+        } else if !down && row > 0 {
+            self.active - columns
+        } else {
+            self.active
+        };
         self.active
     }
 
@@ -249,6 +261,21 @@ impl RovingList {
         index
     }
 
+    /// Moves a row down (or up) in a grid of `columns` and focuses the item there.
+    pub(super) fn go_row(
+        &mut self,
+        down: bool,
+        columns: usize,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> usize {
+        self.sync(window);
+        self.type_ahead.reset();
+        let index = self.roving.step_row(down, columns);
+        self.focus(index, window, cx);
+        index
+    }
+
     /// Type-ahead: jumps to the next item starting with what was typed.
     pub fn type_ahead(&mut self, typed: &str, window: &mut Window, cx: &mut App) -> Option<usize> {
         self.sync(window);
@@ -304,6 +331,20 @@ where
     E: InteractiveElement,
     V: 'static,
 {
+    keys(element, list, on_move, cx).key_context(axis.key_context())
+}
+
+/// What the keys of a roving list do, in whichever key context they are bound.
+pub(super) fn keys<E, V>(
+    element: E,
+    list: fn(&mut V) -> &mut RovingList,
+    on_move: OnMove<V>,
+    cx: &mut Context<V>,
+) -> E
+where
+    E: InteractiveElement,
+    V: 'static,
+{
     let step = move |step: Step| {
         move |view: &mut V, window: &mut Window, cx: &mut Context<V>| {
             let index = list(view).go(step, window, cx);
@@ -318,7 +359,6 @@ where
         step(Step::Last),
     );
     element
-        .key_context(axis.key_context())
         .on_action(cx.listener(move |v, _: &SelectNext, w, cx| next(v, w, cx)))
         .on_action(cx.listener(move |v, _: &SelectPrev, w, cx| prev(v, w, cx)))
         .on_action(cx.listener(move |v, _: &SelectFirst, w, cx| first(v, w, cx)))
@@ -333,49 +373,6 @@ where
                 cx.notify();
             }
         }))
-}
-
-/// The roving list of a stateless element (a toolbar's tools, a list box drawn by
-/// `RenderOnce`), kept beside it under its element `id` for items named `labels`. When they
-/// change, items whose labels stay keep their handles ([`RovingList::set_labels`]), so focus
-/// on them stays. Follows focus moved by a click. A view that draws many items (the sidebar) keeps its own [`RovingList`] and uses
-/// [`roving`], so nothing is collected each frame.
-pub fn keyed(
-    id: &ElementId,
-    labels: Vec<SharedString>,
-    wrap: bool,
-    window: &mut Window,
-    cx: &mut App,
-) -> Entity<RovingList> {
-    let key = ElementId::NamedChild(Arc::new(id.clone()), SharedString::new_static("roving"));
-    let fresh = labels.clone();
-    let state = window.use_keyed_state(key, cx, move |_, cx| RovingList::new(fresh, wrap, cx));
-    if state.read(cx).labels() != labels.as_slice() {
-        state.update(cx, |list, cx| list.set_labels(labels, cx));
-    }
-    state.update(cx, |list, _| list.sync(window));
-    state
-}
-
-/// Makes `element` the container of a [`keyed`] roving list: the arrows of `axis`, Home and End
-/// move between its items (no type-ahead: a toolbar's letters are its tools' shortcuts).
-pub fn keyed_keys<E: InteractiveElement>(element: E, axis: Axis, list: &Entity<RovingList>) -> E {
-    let step = |step: Step| {
-        let list = list.clone();
-        move |window: &mut Window, cx: &mut App| {
-            list.update(cx, |list, cx| {
-                list.go(step, window, cx);
-            });
-        }
-    };
-    let (next, prev) = (step(Step::Next), step(Step::Prev));
-    let (first, last) = (step(Step::First), step(Step::Last));
-    element
-        .key_context(axis.key_context())
-        .on_action(move |_: &SelectNext, window, cx| next(window, cx))
-        .on_action(move |_: &SelectPrev, window, cx| prev(window, cx))
-        .on_action(move |_: &SelectFirst, window, cx| first(window, cx))
-        .on_action(move |_: &SelectLast, window, cx| last(window, cx))
 }
 
 /// The printable letter or digit of a plain keystroke (no ⌘, Ctrl, ⌥ or fn), for type-ahead.

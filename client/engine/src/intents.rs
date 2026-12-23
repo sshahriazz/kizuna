@@ -14,7 +14,10 @@ impl Engine {
 
     /// [`crate::ConversationIntent::OpenThread`]: the thread's window
     /// beside the open channel, which stays open (9.3).
+    /// A forum post's title and tags are kept while it is one of the last
+    /// opened, whatever its forum shows.
     pub(crate) fn open_thread(&mut self, thread: ChannelId, now: Moment) -> Outcome {
+        self.forums.opened(thread);
         self.open_window(thread, true, now)
     }
 

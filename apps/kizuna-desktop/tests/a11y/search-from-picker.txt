@@ -1,0 +1,7 @@
+Dialog "From whom" · focusable
+  TextInput "Find a person" · focusable
+    TextRun ""
+  ListBox "People"
+    ListBoxOption "Anyone" · selected
+    ListBoxOption "Me, Ada"
+    ListBoxOption "Mateo, @mateo"

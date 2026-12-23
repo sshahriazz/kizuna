@@ -1,41 +1,51 @@
-//! The search overlay's body (docs/04 §9.9 "Search overlay", catalog 12.2): the field, the
-//! filter chips, the results and More results. The state is the view model's [`Search`]; the
-//! rows are [`SearchModel`]'s; this view types, searches and draws.
+//! The search overlay (docs/04 §9.9 "Search overlay", catalog 12.2): the field and the filter
+//! chips ([`SearchView::head`], over the dialog's scrolling body), then the results and More
+//! results, or, with nothing typed, the recent searches. The state is the view model's
+//! [`Search`]; the rows are [`SearchModel`]'s; this view types, searches and draws. The chips
+//! and what they open: `filters_row`.
 //!
-//! **Keys.** Focus starts in the field. Enter searches what it says; once results show for
-//! it, ↑ ↓ move the keyboard's place among them (the list box's current option) and Enter
-//! opens the one there, as a click on any does ([`SearchViewEvent::Open`]). Esc clears the
-//! field, a second Esc closes the overlay. Each chip is a Tab stop.
+//! **Searching.** Once the typing pauses the field's words are searched, if they are a search
+//! (`from:` alone isn't yet: nothing is said until Enter); Enter searches at once. Only the
+//! latest search's answer shows, and what shows stays until it comes.
+//!
+//! **Keys.** Focus starts in the field. Once results show for what it says, ↑ ↓ move the
+//! keyboard's place among them, kept in view, and Enter opens the one there, as a click on any
+//! does ([`SearchViewEvent::Open`]). Esc clears the field, a second Esc closes the overlay.
+//! Each chip is a Tab stop, and so is each recent search.
 //!
 //! **Waiting.** A search on its way longer than `delay-pending` sways the field's icon and
 //! says "Searching…" politely; it stops when the answer comes, which says how many results
 //! came, or that none did.
+//!
+//! **Recent searches** ([`Intent::RememberSearch`]): what was searched with Enter, or led to a
+//! result opened; this device's, the person's own, gone when they sign out.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
     AppContext as _, Context, Entity, EventEmitter, FocusHandle, InteractiveElement as _,
-    IntoElement, ParentElement as _, Render, SharedString, Styled as _, Subscription, Task, Window,
-    div,
+    IntoElement, ParentElement as _, Render, ScrollHandle, SharedString, Styled as _, Subscription,
+    Task, Window, div,
 };
 use kizuna_client_core::backend::SearchQuery;
-use kizuna_client_view::search::{Filter, Search, SearchArgs, SearchModel, words};
+use kizuna_client_view::search::{Search, SearchArgs, SearchModel, words};
 use kizuna_session::{
-    CommandId, Feed, Intent, MessagingIntent, MessagingReply, Outcome, Reply, Session,
-    SessionEvent, rendered,
+    CommandId, Feed, Intent, MessagingIntent, MessagingReply, Observed, Outcome, Reply, Session,
+    SessionEvent, Topic, WorkspaceId, observe_topic, rendered,
 };
 use kizuna_ui_kit::TextEditorEvent;
-use kizuna_ui_kit::button::{ButtonStyle, button, icon_button};
-use kizuna_ui_kit::chip::filter_chip;
-use kizuna_ui_kit::form::{FieldLayout, FormField, TextField};
-use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::form::{Debounce, FieldLayout, FormField, TextField};
 use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::press::{Politeness, live};
+use kizuna_ui_kit::scroll::IntoView;
 use kizuna_ui_kit::status::inline_empty;
+use kizuna_ui_kit::text::muted;
 use kizuna_ui_kit::text_editor::{MoveDown, MoveUp};
 
 use crate::clock::Clock;
+use crate::ends::Ends;
+use crate::filters_row::FiltersRow;
 use crate::names::SEARCH_VIEW;
 use crate::result_rows;
 
@@ -46,41 +56,46 @@ pub enum SearchViewEvent {
     Open(kizuna_client_view::search::Jump),
 }
 
-/// A filter's glyph (§9.9).
-const fn glyph(filter: Filter) -> Icon {
-    match filter {
-        Filter::From => Icon::User,
-        Filter::In => Icon::Hash,
-        Filter::HasFile => Icon::Paperclip,
-        Filter::Date => Icon::Calendar,
-        Filter::MentionsMe => Icon::At,
-    }
-}
-
-/// The search overlay's body. Make it with `cx.new` and [`SearchView::new`].
+/// The search overlay's view: its body, and its head ([`SearchView::head`]). Make it with
+/// `cx.new` and [`SearchView::new`].
 pub struct SearchView {
-    session: Entity<Session>,
+    pub(crate) session: Entity<Session>,
+    /// The open workspace: its channels come first in the In picker.
+    pub(crate) workspace: Option<WorkspaceId>,
     field: Entity<TextField>,
-    search: Search,
+    pub(crate) search: Search,
+    typing: Debounce,
     /// The search (or page) on its way.
     asked: Option<(CommandId, SearchQuery)>,
     feed: Feed<SearchModel>,
     /// The keyboard's place among the results.
     current: usize,
-    /// The chips' Tab stops, and the filter menu's.
-    chips: Vec<FocusHandle>,
-    more: FocusHandle,
+    /// Keeps it in sight in the dialog's body.
+    into_view: IntoView,
+    /// The chips, and what they open.
+    pub(crate) filters: FiltersRow,
+    /// The Tab stops under the results.
+    pub(crate) ends: Ends,
+    /// The recent searches' Tab stops.
+    pub(crate) recent: Vec<FocusHandle>,
     /// Sways the field once the search waited `delay-pending`.
     pending: Option<Task<()>>,
     /// What the live region says now.
     said: SharedString,
+    _recent: Observed,
     _subscriptions: [Subscription; 2],
 }
 
 impl EventEmitter<SearchViewEvent> for SearchView {}
 
 impl SearchView {
-    pub fn new(session: Entity<Session>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    /// The overlay on `session`, `workspace` open.
+    pub fn new(
+        session: Entity<Session>,
+        workspace: Option<WorkspaceId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let field = cx.new(|cx| TextField::filter(words::SEARCH_FIELD, cx));
         let editor = field.read(cx).editor().clone();
         editor.update(cx, |e, cx| e.set_placeholder(words::SEARCH_PLACEHOLDER, cx));
@@ -104,21 +119,32 @@ impl SearchView {
             calendar: Arc::clone(clock.calendar()),
         };
         let feed = Feed::new(&session, args, |v: &mut Self| &mut v.feed, cx);
-        let chips = Filter::ALL
-            .iter()
-            .map(|_| cx.focus_handle().tab_stop(true))
-            .collect();
+        let recent = observe_topic(
+            &session,
+            Topic::RecentSearches,
+            cx,
+            |_: &mut Self, _, cx| {
+                cx.notify();
+            },
+        );
+        let focus = field.read(cx).editor().read(cx).focus_handle().clone();
+        let filters = FiltersRow::new(&session, &clock, &focus, cx);
         Self {
             session,
+            workspace,
             field,
             search: Search::default(),
+            typing: Debounce::default(),
             asked: None,
             feed,
             current: 0,
-            chips,
-            more: cx.focus_handle().tab_stop(true),
+            into_view: IntoView::default(),
+            filters,
+            ends: Ends::new(cx),
+            recent: Vec::new(),
             pending: None,
             said: SharedString::default(),
+            _recent: recent,
             _subscriptions: subscriptions,
         }
     }
@@ -127,6 +153,12 @@ impl SearchView {
     #[must_use]
     pub fn field_focus(&self, cx: &App) -> FocusHandle {
         self.field.read(cx).editor().read(cx).focus_handle().clone()
+    }
+
+    /// The results scroll through `scroll` (the dialog's body): the keyboard's place is kept in
+    /// sight in it.
+    pub fn scrolls_in(&mut self, scroll: &ScrollHandle) {
+        self.into_view = IntoView::of(scroll);
     }
 
     /// The search's state (tests).
@@ -151,28 +183,87 @@ impl SearchView {
         self.field.read(cx).editor().read(cx).editor().plain_text()
     }
 
-    /// The field changed: a rule shown for the old words goes.
+    /// The field changed: a rule shown for the old words goes, and once the typing pauses they
+    /// are searched.
     fn typed(&mut self, cx: &mut Context<Self>) {
         let text = self.text(cx);
-        if self.search.set_text(&text) {
-            self.show_problem(cx);
-            cx.notify();
+        if !self.search.set_text(&text) {
+            return;
         }
+        self.words_changed(cx);
+        self.typing.restart(cx, Self::search_typed);
+    }
+
+    /// The field's words are other than they were: the chips follow them, and an emptied field
+    /// has no results.
+    fn words_changed(&mut self, cx: &mut Context<Self>) {
+        self.show_chips(cx);
+        self.show_problem(cx);
+        if self.search.is_empty() {
+            self.said = SharedString::default();
+            self.answered(cx);
+            self.show_hits(cx);
+            self.current = 0;
+        }
+        cx.notify();
+    }
+
+    /// Searches the field's words, if they are a search not made yet.
+    fn search_typed(&mut self, cx: &mut Context<Self>) {
+        self.typing.cancel();
+        if let Some(query) = self.search.typed() {
+            self.send(query, cx);
+        }
+        cx.notify();
     }
 
     /// Enter: opens the keyboard's result when the results answer the field as it is; else
-    /// searches it.
+    /// searches it now.
     fn entered(&mut self, cx: &mut Context<Self>) {
-        let answers = self.search.searched() == Some(self.search.text().trim());
-        if answers && !self.search.hits().is_empty() && !self.search.waiting() {
+        self.typing.cancel();
+        if self.search.is_answered() && !self.search.hits().is_empty() {
             self.open(self.current, cx);
             return;
         }
+        if self.search.is_asked() {
+            self.remember(cx);
+            return;
+        }
         match self.search.submit() {
-            Ok(query) => self.send(query, cx),
+            Ok(query) => {
+                self.remember(cx);
+                self.send(query, cx);
+            }
             Err(_) => self.show_problem(cx),
         }
         cx.notify();
+    }
+
+    /// The field's words join the recent searches.
+    pub(crate) fn remember(&self, cx: &mut Context<Self>) {
+        let words = self.search.text().to_owned();
+        self.session
+            .update(cx, |s, cx| s.handle(Intent::RememberSearch { words }, cx));
+    }
+
+    /// Writes `text` in the field and searches it at once (a filter picked, a recent search);
+    /// focus stays or goes to the field.
+    pub(crate) fn say_and_search(
+        &mut self,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let editor = self.field.read(cx).editor().clone();
+        editor.update(cx, |e, cx| {
+            e.clear(window, cx);
+            e.type_text(text, window, cx);
+        });
+        window.focus(&self.field_focus(cx), cx);
+        if self.search.set_text(text) {
+            self.words_changed(cx);
+        }
+        self.search_typed(cx);
     }
 
     /// Asks the server for `query` (a search, or its next page).
@@ -240,8 +331,7 @@ impl SearchView {
             Ok(_) => false,
             Err(error) => self.search.failed(&asked, error.message()),
         };
-        self.pending = None;
-        self.field.update(cx, |f, cx| f.set_searching(false, cx));
+        self.answered(cx);
         if !shown {
             return;
         }
@@ -254,10 +344,7 @@ impl SearchView {
                     .map(|r| r.open.message)
             })
             .flatten();
-        let mut args = self.feed.memo().args().clone();
-        args.hits = self.search.hits().to_vec();
-        args.now = Clock::current(cx).minute();
-        self.feed.set_args(args, |v: &mut Self| &mut v.feed, cx);
+        self.show_hits(cx);
         self.current = kept
             .and_then(|m| {
                 self.feed
@@ -266,6 +353,10 @@ impl SearchView {
                     .position(|r| r.open.message == m)
             })
             .unwrap_or(if first { 0 } else { self.current });
+        if first {
+            // New results start at their top.
+            self.into_view.moved_to(0);
+        }
         self.show_problem(cx);
         let said = self
             .search
@@ -275,23 +366,26 @@ impl SearchView {
         self.say(said.into(), cx);
     }
 
+    /// Nothing is on its way any more: the field's icon stops.
+    fn answered(&mut self, cx: &mut Context<Self>) {
+        self.pending = None;
+        self.field.update(cx, |f, cx| f.set_searching(false, cx));
+    }
+
+    /// The rows follow the results.
+    fn show_hits(&mut self, cx: &mut Context<Self>) {
+        let mut args = self.feed.memo().args().clone();
+        args.hits = self.search.hits().to_vec();
+        args.now = Clock::current(cx).minute();
+        self.feed.set_args(args, |v: &mut Self| &mut v.feed, cx);
+    }
+
     /// The next page.
-    fn more_results(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn more_results(&mut self, cx: &mut Context<Self>) {
         if let Some(query) = self.search.more() {
             self.send(query, cx);
             cx.notify();
         }
-    }
-
-    /// A chip pressed: its word added to the field, or taken away.
-    fn toggle(&mut self, filter: Filter, window: &mut Window, cx: &mut Context<Self>) {
-        let text = self.search.toggle(filter);
-        let editor = self.field.read(cx).editor().clone();
-        editor.update(cx, |e, cx| {
-            e.clear(window, cx);
-            e.type_text(&text, window, cx);
-        });
-        window.focus(&self.field_focus(cx), cx);
     }
 
     /// ↑ ↓ in the field.
@@ -303,65 +397,56 @@ impl SearchView {
         let next = self.current.saturating_add_signed(delta).min(len - 1);
         if next != self.current {
             self.current = next;
+            self.into_view.moved_to(next);
             cx.notify();
         }
     }
 
     /// Opens result `index`.
     fn open(&mut self, index: usize, cx: &mut Context<Self>) {
-        if let Some(r) = self.feed.model().result(index) {
-            cx.emit(SearchViewEvent::Open(r.open));
+        if let Some(open) = self.feed.model().result(index).map(|r| r.open) {
+            self.remember(cx);
+            cx.emit(SearchViewEvent::Open(open));
         }
     }
 
-    /// The chips: From, In, Has a file, Date (their words), Mentions me (coming soon), and the
-    /// filter menu (coming soon).
-    fn filters(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let mut chips: Vec<AnyElement> = Filter::ALL
-            .iter()
-            .zip(&self.chips)
-            .enumerate()
-            .map(|(i, (filter, focus))| {
-                let filter = *filter;
-                let soon = filter.coming_soon();
-                let mut chip = filter_chip(("search-filter", i), filter.label())
-                    .icon(glyph(filter))
-                    .toggle_state(self.search.is_on(filter))
-                    .focusable(focus)
-                    .disabled(soon.is_some())
-                    .on_toggle({
-                        let this = cx.weak_entity();
-                        move |_, window, cx| {
-                            let _ = this.update(cx, |v, cx| v.toggle(filter, window, cx));
-                        }
-                    });
-                if let Some(soon) = soon {
-                    chip = chip.reason(soon);
-                }
-                chip.into_any_element()
-            })
-            .collect();
-        chips.push(
-            icon_button("search-more-filters", Icon::Filter, words::MORE_FILTERS)
-                .focusable(&self.more)
-                .disabled(true)
-                .reason(words::MORE_FILTERS_SOON)
-                .into_any_element(),
-        );
-        chips
+    /// The field over its filters: what stays put over the dialog's body. ↑ ↓ in the field move
+    /// the keyboard's place among the results.
+    pub fn head(view: &Entity<Self>, cx: &mut App) -> AnyElement {
+        view.update(cx, |v, cx| {
+            let filters = v.filters(cx);
+            div()
+                .id("search-head")
+                .relative()
+                .flex()
+                .flex_col()
+                .gap(cx.theme().space.s4)
+                .child(
+                    div()
+                        .on_action(
+                            cx.listener(|v: &mut Self, _: &MoveDown, _, cx| v.move_by(1, cx)),
+                        )
+                        .on_action(cx.listener(|v: &mut Self, _: &MoveUp, _, cx| v.move_by(-1, cx)))
+                        .child(
+                            FormField::text("search-field", &v.field).layout(FieldLayout::Hidden),
+                        ),
+                )
+                .child(filters)
+                .into_any_element()
+        })
     }
 }
 
 impl Render for SearchView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         rendered(SEARCH_VIEW, cx);
         let theme = Arc::clone(cx.theme());
-        let s = &theme.space;
-        let chips = self.filters(cx);
+        let start = self.search.is_empty().then(|| self.start(cx));
         let model = self.feed.model().clone();
         let this = cx.weak_entity();
+        let count = self.search.count_line().map(muted);
         let results = (!model.rows.is_empty()).then(|| {
-            result_rows::results(&model, self.current, move |index, cx| {
+            result_rows::results(&model, self.current, &self.into_view, move |index, cx| {
                 let _ = this.update(cx, |v, cx| v.open(index, cx));
             })
         });
@@ -370,12 +455,11 @@ impl Render for SearchView {
             .empty_line()
             .filter(|_| model.rows.is_empty())
             .map(|line| inline_empty("search-empty", line, &theme));
-        let more = (self.search.has_more() && !model.rows.is_empty()).then(|| {
-            button("search-more", words::MORE_RESULTS)
-                .variant(ButtonStyle::Secondary)
-                .loading(self.search.waiting())
-                .on_click(cx.listener(|v: &mut Self, _, _, cx| v.more_results(cx)))
-        });
+        let (clear, more) = self.ends(empty.is_some(), window, cx);
+        let limit = self
+            .search
+            .limit_line()
+            .map(|line| muted(line).readable("search-limit"));
         let said = (!self.said.is_empty()).then(|| {
             live(
                 div()
@@ -392,24 +476,14 @@ impl Render for SearchView {
             .relative()
             .flex()
             .flex_col()
-            .gap(s.s4)
-            .on_action(cx.listener(|v: &mut Self, _: &MoveDown, _, cx| v.move_by(1, cx)))
-            .on_action(cx.listener(|v: &mut Self, _: &MoveUp, _, cx| v.move_by(-1, cx)))
-            .child(FormField::text("search-field", &self.field).layout(FieldLayout::Hidden))
-            .child(
-                div()
-                    .id("search-filters")
-                    .role(Role::Group)
-                    .aria_label(SharedString::new_static(words::FILTERS))
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(s.s2)
-                    .children(chips),
-            )
+            .gap(theme.space.s4)
+            .children(start)
+            .children(count)
             .children(results)
             .children(empty)
+            .children(clear)
             .children(more)
+            .children(limit)
             .children(said)
     }
 }

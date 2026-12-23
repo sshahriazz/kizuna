@@ -3,7 +3,8 @@
 //!
 //! - **Keys:** the signed-in person's id (16 bytes), then what it is: `r`
 //!   the rail, `o` the channels opened (most recent first), `d` the DM
-//!   list (newest activity first), `c` and a
+//!   list (newest activity first), `s` the recent searches (newest first),
+//!   `c` and a
 //!   workspace's id its channels, `w` and a channel's id its window's
 //!   page. A person's sort together; another person's never match.
 //! - **Retired layouts.** A window kept as `m` (before messages kept
@@ -44,6 +45,8 @@ pub(super) enum Part {
     Opened,
     /// The person's DMs and groups, newest activity first.
     Dms,
+    /// What the person searched for lately, newest first.
+    Searches,
     /// A workspace's channels and categories.
     Channels(WorkspaceId),
     /// A channel's window: its newest page.
@@ -58,6 +61,7 @@ pub(super) fn key(owner: &Owner, part: Part) -> Vec<u8> {
         Part::Rail => key.push(b'r'),
         Part::Opened => key.push(b'o'),
         Part::Dms => key.push(b'd'),
+        Part::Searches => key.push(b's'),
         Part::Channels(w) => {
             key.push(b'c');
             key.extend_from_slice(w.as_bytes());
@@ -78,6 +82,7 @@ pub(super) fn part_of(key: &[u8], owner: &Owner) -> Option<Part> {
         b'r' if named.is_empty() => Some(Part::Rail),
         b'o' if named.is_empty() => Some(Part::Opened),
         b'd' if named.is_empty() => Some(Part::Dms),
+        b's' if named.is_empty() => Some(Part::Searches),
         b'c' => Id::from_wire(named).ok().map(Part::Channels),
         b'w' => Id::from_wire(named).ok().map(Part::Window),
         _ => None,
@@ -104,6 +109,7 @@ pub(super) struct Kept {
     pub(super) rail: Option<Vec<Workspace>>,
     pub(super) opened: Vec<ChannelId>,
     pub(super) dms: Option<Vec<Dm>>,
+    pub(super) searches: Vec<String>,
     pub(super) channels: Vec<WorkspaceChannels>,
     pub(super) pages: Vec<(ChannelId, History)>,
     /// The windows kept with their marks (every one known, G37).
@@ -156,6 +162,7 @@ fn take(kept: &mut Kept, part: Part, value: &[u8]) -> Result<(), String> {
             let list: Vec<dms::DmValue> = json(value)?;
             kept.dms = Some(dms::decode(list)?);
         }
+        Part::Searches => kept.searches = json(value)?,
         Part::Channels(w) => kept
             .channels
             .push(directory::decode_channels(w, json(value)?)?),

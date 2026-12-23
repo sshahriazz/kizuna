@@ -51,6 +51,8 @@ pub const ROOT_UNREADABLE: &str = crate::channel::words::UNREADABLE;
 
 /// The panel's title (docs/04 §9.5: a pane's, in `heading`).
 pub const THREAD: &str = "Thread";
+/// A forum post's panel title until its own title is known.
+pub const POST: &str = "Post";
 /// The panel's close button (the sample's).
 pub const CLOSE: &str = "Close thread";
 /// The replies' list (the sample's group).

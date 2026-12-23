@@ -106,6 +106,10 @@ impl Render for RowView {
         let (prepared, acts, motion) = (&self.prepared, &self.acts, self.motion.as_ref());
         let row = while_drawing(self.shown, || draw(prepared, acts, motion, window, cx));
         self.drawn_width = Some(self.width.get());
+        if self.cached_at.get().is_none() {
+            // Not known until it is on screen: the list lays out rows past its edges too.
+            self.height.set(Pixels::ZERO);
+        }
         // Laid out at a height it no longer has: laid out again next frame.
         let measure = a11y::measure_laid_out(&self.height, self.cached_at.get());
         div().relative().w_full().child(row).child(measure)

@@ -43,6 +43,7 @@
 //! the keyboard's place, so parts shown only then are built only then. Message rows should be cached views, so a row's fade re-renders
 //! only the list's frame (§7.3's Row cost).
 
+mod centre;
 mod drawn;
 mod edit;
 mod ends;
@@ -234,6 +235,8 @@ pub struct VirtualList {
     scrolled_by_reader: Rc<Cell<bool>>,
     /// The height estimates for rows not laid out yet.
     hints: Rc<Hints>,
+    /// Frames left to bring the row jumped to (the active one) to the middle (`centre.rs`).
+    centring: Rc<Cell<u8>>,
     /// What [`Self::jump`] was when last announced.
     announced: Option<Jump>,
     render_row: Rc<RenderRow>,
@@ -265,12 +268,15 @@ impl VirtualList {
         let took_over = Rc::new(Cell::new(false));
         let scrolled_by_reader = Rc::new(Cell::new(false));
         let hints = Rc::<Hints>::default();
+        let centring = Rc::<Cell<u8>>::default();
         state.set_scroll_handler({
             let took_over = Rc::clone(&took_over);
             let scrolled_by_reader = Rc::clone(&scrolled_by_reader);
             let hints = Rc::clone(&hints);
+            let centring = Rc::clone(&centring);
             move |_, _, _| {
                 took_over.set(true);
+                centring.set(0);
                 scrolled_by_reader.set(true);
                 hints.moved();
             }
@@ -294,6 +300,7 @@ impl VirtualList {
             took_over,
             scrolled_by_reader,
             hints,
+            centring,
             announced: None,
             render_row: Rc::new(render_row),
         }

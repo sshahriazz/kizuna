@@ -45,7 +45,9 @@ pub struct ResultHeading {
     pub label: String,
     /// The day of its first result ("Today", "Tuesday", "3 December").
     pub date: String,
-    /// "#design, Today".
+    /// How many of its results show.
+    pub count: usize,
+    /// "#design, 3 results, Today".
     pub a11y_label: String,
 }
 
@@ -138,15 +140,18 @@ impl ViewModel for SearchModel {
                 .calendar
                 .words
                 .day_label(args.calendar.day(first), today);
+            let count = hits.len();
+            let results = words::count(count);
             let said = match place {
-                Place::Channel { .. } => format!("#{label}, {date}"),
-                Place::Dm => format!("{label}, {date}"),
+                Place::Channel { .. } => format!("#{label}, {results}, {date}"),
+                Place::Dm => format!("{label}, {results}, {date}"),
             };
             rows.push(SearchRow::Heading(ResultHeading {
                 channel,
                 place,
                 label,
                 date,
+                count,
                 a11y_label: said,
             }));
             for hit in hits {

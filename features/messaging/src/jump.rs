@@ -1,6 +1,6 @@
 //! Jumping to a message (docs/04 §7.3 row 22): a reply's original, a search result (S15).
 //!
-//! - **Loaded:** the list brings its row into view as the keyboard's place (S4's jump).
+//! - **Loaded:** the list shows its row centred, as the keyboard's place (S4's jump; G109).
 //! - **Not loaded:** the page around it loads in place of the window
 //!   (`Intent::JumpToMessage`), and the list goes there once it comes (after the refresh it
 //!   brings). Jumping elsewhere, to the present, the reader moving the list or leaving the
@@ -75,14 +75,13 @@ impl ChannelScreen {
         }
     }
 
-    /// Brings `message`'s row into view with the jumped-to tint, if it is loaded; false if
-    /// not. (Yours keeps the key it was sent with.)
+    /// Shows `message`'s row centred with the jumped-to tint, if it is loaded; false if not. (Yours keeps the key it was sent with.)
     fn land_on(&mut self, message: MessageId, cx: &mut Context<Self>) -> bool {
         let key = self.key_of(message);
         if self.view.borrow().model().position(key).is_none() {
             return false;
         }
-        self.show(key, cx);
+        self.show(key, true, cx);
         self.landed = Some(message);
         true
     }

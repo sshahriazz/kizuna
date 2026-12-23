@@ -23,6 +23,7 @@ enum Source {
     Opened(Vec<ChannelId>),
     /// `None`: nobody's DMs (the record goes).
     Dms(Option<Vec<Dm>>),
+    Searches(Vec<String>),
     Channels(Option<WorkspaceChannels>),
     /// The page, and whether its marks are kept (every one known).
     Window(Option<(History, bool)>),
@@ -44,6 +45,7 @@ impl Engine {
                     let list = self.dms.list();
                     Source::Dms((!list.is_empty()).then(|| list.to_vec()))
                 }
+                Part::Searches => Source::Searches(self.recent_searches.list().to_vec()),
                 Part::Channels(w) => Source::Channels(self.channels.get(w).cloned()),
                 Part::Window(c) => match self.messages.snapshot(c) {
                     Some(mut page) => {
@@ -82,6 +84,7 @@ fn made(owner: &Owner, sources: Vec<(Part, Source)>) -> Made {
                 &opened.iter().map(|c| record::id(*c)).collect::<Vec<_>>(),
             )),
             Source::Dms(list) => list.map(|list| record::bytes(&dms::encode(&list))),
+            Source::Searches(list) => (!list.is_empty()).then(|| record::bytes(&list)),
             Source::Channels(list) => {
                 list.map(|list| record::bytes(&directory::encode_channels(&list)))
             }

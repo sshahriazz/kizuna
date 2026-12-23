@@ -23,12 +23,10 @@
 //! - **Effects run here** (`effects`): what screen readers should hear
 //!   ([`Session::announcement`], drawn by the app as a live region),
 //!   keeping and forgetting the session in the vault (the OS keychain),
-//!   wiping this device's state for the person ([`Prefs::account`]), and
-//!   ending a session at the server off the UI thread, and streaming
-//!   uploads (`transfers`) and data exports (`exports`) on threads of
-//!   their own. The host supplies
-//!   what the engine never holds: the server's address, the vault, the
-//!   state folder and the identity host.
+//!   wiping this device's state for the person ([`Prefs::account`]), and off
+//!   the UI thread ending a session at the server, uploads (`transfers`) and
+//!   data exports (`exports`). The host supplies what the engine never holds:
+//!   the server's address, the vault, the state folder and the identity host.
 //!
 //! The backend is the simulated [`MockBackend`] ([`init_mock`]), or, when a
 //! server is configured, the real connection ([`init_live`], `live`, slice
@@ -200,6 +198,8 @@ pub enum SessionEvent {
     Scheduled,
     /// The person's drafts changed: [`Session::drafts`].
     Drafts,
+    /// The person's recent searches changed (this device's).
+    RecentSearches,
     /// `workspace`'s held messages changed: [`Session::held_messages`].
     Held { workspace: WorkspaceId },
     /// Who is typing in `channel` changed: [`Session::typing_line`].

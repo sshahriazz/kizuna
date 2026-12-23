@@ -4,14 +4,15 @@
 //!
 //! - **A channel** opens in its workspace; **a DM** opens with no workspace's.
 //! - **A search result** opens its channel (or DM) and the message list shows the message in
-//!   context, marked ([`MainPane::jump`](super::main_pane::MainPane::jump)). A thread's reply
-//!   opens its thread in the right panel, and the channel's list shows the thread's root (a
-//!   jump inside the thread's replies is F-S15's).
+//!   context, centred and marked ([`MainPane::jump`](super::main_pane::MainPane::jump)). A
+//!   thread's reply (a forum post's too) opens its thread in the right panel, shown there the
+//!   same way, and the channel's list shows the thread's root (G109).
 
 use std::rc::Rc;
 
 use gpui::{AppContext as _, Context, Entity, FocusHandle, Subscription, Window};
 use kizuna_feature_inbox::Target;
+use kizuna_feature_messaging::ChannelScreen;
 use kizuna_feature_search::{Here, Jump, SearchEvent, SearchHost};
 use kizuna_session::{ChannelId, MessageId, Session};
 
@@ -85,6 +86,21 @@ impl Shell {
         }
         if let Some(thread) = thread {
             self.open_thread(thread, window, cx);
+            self.jump_in_thread(thread.thread, jump.message, cx);
+        }
+    }
+
+    /// Shows reply `message` of `thread` in the right panel, if it shows that thread.
+    fn jump_in_thread(&self, thread: ChannelId, message: MessageId, cx: &mut Context<Self>) {
+        let replies = self
+            .thread_panel()
+            .filter(|panel| panel.read(cx).thread().thread == thread)
+            .and_then(|panel| {
+                let replies = panel.read(cx).replies().clone();
+                replies.downcast::<ChannelScreen>().ok()
+            });
+        if let Some(replies) = replies {
+            replies.update(cx, |screen, cx| screen.jump_to(message, cx));
         }
     }
 }

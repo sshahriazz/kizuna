@@ -2,7 +2,7 @@
 
 use kizuna_client_core::backend::{Moment, SendOptions};
 
-use crate::{Engine, Intent, Outcome, done, requests};
+use crate::{Engine, Intent, Outcome, Topic, done, requests};
 
 impl Engine {
     /// Does what `intent` asks, now; the answer at once. What it changed
@@ -45,6 +45,14 @@ impl Engine {
             ),
             Intent::RetryMessage { local } => self.retry_message(local, now),
             Intent::DiscardMessage { local } => done(self.messages.discard(local)),
+            Intent::RememberSearch { words } => {
+                // Nobody's are never kept: the next person would see them.
+                let changed = self.me_id().is_some() && self.recent_searches.remember(&words);
+                if changed {
+                    self.topics.mark(Topic::RecentSearches);
+                }
+                done(changed)
+            }
             Intent::FetchChannels { workspace } => self.fetch_channels(workspace, now),
             Intent::RefreshWorkspaces => self.refresh_workspaces(now),
             Intent::CreateChannel {

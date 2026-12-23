@@ -199,7 +199,7 @@ impl ChannelScreen {
             };
             (key, label.unwrap_or_default())
         };
-        self.show(key, cx);
+        self.show(key, false, cx);
         if let RowKey::Message(message) = key {
             self.landed = Some(message);
         }

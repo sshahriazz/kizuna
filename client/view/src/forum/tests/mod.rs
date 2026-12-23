@@ -1,9 +1,11 @@
 //! The forum models' tests: plain Rust, no window. An engine signed in as
 //! Ada (you) runs on a scripted backend that records what it sends and says
 //! only what a test queues; the wall clock is fixed ([`NOW_MS`]). `grid`:
-//! the forum's grid; `post`: a new post, and a post opened.
+//! the forum's grid; `post`: a new post, and a post opened; `manage`:
+//! changing a post and the forum's tags.
 
 mod grid;
+mod manage;
 mod post;
 
 use std::cell::RefCell;
@@ -15,9 +17,9 @@ use std::time::Duration;
 use kizuna_client_core::backend::conversation::limits as post_rules;
 use kizuna_client_core::backend::{
     ApiError, Backend, BackendError, Channel, ChannelKind, Command, CommandId, ConversationCommand,
-    ConversationReply, ErrorCode, Event, ForumCursor, ForumPage, ForumPost, ForumTag, LastMessage,
-    MessagingCommand, MessagingReply, Moment, NewPost, PersonId, Profile, Push, Reply, SendOptions,
-    Status, Thread,
+    ConversationReply, ErrorCode, Event, FollowedThread, FollowedThreads, ForumCursor, ForumPage,
+    ForumPost, ForumTag, LastMessage, MessagingCommand, MessagingReply, Moment, NewPost, PersonId,
+    Profile, Push, Reply, SendOptions, Status, Thread,
 };
 use kizuna_client_core::sign_in::Principal;
 use kizuna_client_core::vault::StoredSession;
@@ -28,12 +30,12 @@ use kizuna_client_engine::{
 
 use super::{
     CardTag, ForumArgs, ForumModel, ForumQuery, ForumSort, ForumState, LocalId, NewPostArgs,
-    NewPostModel, POST_TAGS_MAX, PostState, words,
+    NewPostModel, POST_TAGS_MAX, POSTS_MAX, PostRights, PostState, words,
 };
 use crate::channel::{Calendar, Minute};
 use crate::composer::{self, ComposerArgs, ComposerModel};
 use crate::tests::{channel, id, list, ws};
-use crate::threads::{PanelArgs, PanelModel, PostHead};
+use crate::threads::{PanelArgs, PanelModel};
 use crate::{Memo, Refresh, ViewModel, Window};
 
 /// The wall clock: 2026-12-11 15:00 UTC.

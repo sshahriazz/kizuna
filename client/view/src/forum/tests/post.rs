@@ -49,7 +49,6 @@ fn a_post_opens_as_a_thread_titled_by_it_without_also_send() {
     let open = ForumModel::build(&w.engine, &args()).cards.rows[0].open;
     let panel_args = PanelArgs {
         open,
-        post: None,
         now: Minute::of_unix_ms(NOW_MS),
         calendar: Arc::new(Calendar::default()),
     };
@@ -63,56 +62,112 @@ fn a_post_opens_as_a_thread_titled_by_it_without_also_send() {
         "{}",
         panel.place_line
     );
-    assert_eq!(
-        panel.post,
-        Some(PostHead {
-            title: "Search as you type".into(),
-            reply_count: 23
-        }),
-        "what the host keeps"
-    );
+    let post = panel.post.expect("known");
+    assert_eq!(post.title, "Search as you type");
+    assert!(post.pinned);
+    assert_eq!(post.rights, PostRights::default(), "Noah's, in his forum");
+}
+
+fn panel_args(open: crate::threads::ThreadRef) -> PanelArgs {
+    PanelArgs {
+        open,
+        now: Minute::of_unix_ms(NOW_MS),
+        calendar: Arc::new(Calendar::default()),
+    }
 }
 
 #[test]
-fn a_posts_thread_keeps_its_head_when_the_store_drops_the_post() {
+fn a_posts_thread_keeps_its_head_when_its_forum_shows_others() {
     let mut w = World::new();
-    w.load(ForumQuery::first(ideas()), page());
-    let open = ForumModel::build(&w.engine, &args()).cards.rows[0].open;
-    let known = PanelModel::build(
-        &w.engine,
-        &PanelArgs {
-            open,
-            post: None,
-            now: Minute::of_unix_ms(NOW_MS),
-            calendar: Arc::new(Calendar::default()),
-        },
-    )
-    .post;
-
-    // Another filter: the store shows other posts (none yet).
+    let open = {
+        w.load(ForumQuery::first(ideas()), page());
+        ForumModel::build(&w.engine, &args()).cards.rows[0].open
+    };
+    w.handle(Intent::Conversation(ConversationIntent::OpenThread {
+        thread: open.thread,
+    }));
+    // Another filter: the forum shows other posts (none yet).
     let bugs = ForumQuery {
         tags: vec![id("tag-Bug")],
         ..ForumQuery::first(ideas())
     };
     w.ask(bugs);
-    let kept = PanelArgs {
-        open,
-        post: known,
-        now: Minute::of_unix_ms(NOW_MS),
-        calendar: Arc::new(Calendar::default()),
-    };
-    let panel = PanelModel::build(&w.engine, &kept);
-    assert_eq!(panel.post, None, "the store doesn't show it");
-    assert_eq!(panel.title, "Search as you type", "the last known");
+    let panel = PanelModel::build(&w.engine, &panel_args(open));
+    assert_eq!(panel.title, "Search as you type");
     assert!(
         panel.place_line.contains("23 replies"),
         "{}",
         panel.place_line
     );
+}
 
-    // Opened with nothing known (the threads inbox): "Thread".
-    let unknown = PanelArgs { post: None, ..kept };
-    assert_eq!(PanelModel::build(&w.engine, &unknown).title, "Thread");
+#[test]
+fn a_post_not_known_yet_is_headed_post_then_by_its_title() {
+    let mut w = World::new();
+    let open = crate::threads::ThreadRef {
+        thread: id("search"),
+        channel: ideas(),
+        root: None,
+        workspace: Some(ws()),
+    };
+    w.handle(Intent::Conversation(ConversationIntent::OpenThread {
+        thread: open.thread,
+    }));
+    let panel = PanelModel::build(&w.engine, &panel_args(open));
+    assert_eq!((panel.title.as_str(), panel.post), ("Post", None));
+    // A thread whose message isn't known is no post.
+    let thread = crate::threads::ThreadRef {
+        channel: id("general"),
+        ..open
+    };
+    let panel = PanelModel::build(&w.engine, &panel_args(thread));
+    assert_eq!(panel.title, "Thread");
+
+    // Its forum's page comes: its title.
+    w.load(ForumQuery::first(ideas()), page());
+    let panel = PanelModel::build(&w.engine, &panel_args(open));
+    assert_eq!(panel.title, "Search as you type");
+}
+
+#[test]
+fn a_posts_replies_are_the_freshest_known() {
+    let mut w = World::new();
+    w.load(ForumQuery::first(ideas()), page());
+    let known = w.engine.forums().post(id("search")).unwrap().clone();
+    let open = ForumModel::build(&w.engine, &args()).cards.rows[0].open;
+    let row = |seq: u64, reply_count: u32| FollowedThread {
+        thread: known.thread.clone(),
+        reply_count,
+        last_reply_at_ms: NOW_MS,
+        recent_authors: vec![noah()],
+        last_message_seq: seq,
+        last_read_seq: 0,
+        unread: true,
+        activity_ms: NOW_MS,
+        root: None,
+    };
+    let mut inbox = |row: FollowedThread| {
+        w.handle(Intent::Conversation(
+            ConversationIntent::FetchFollowedThreads { workspace: None },
+        ));
+        let asked = w.script.0.borrow().last_id;
+        let page = FollowedThreads {
+            threads: vec![row],
+            more: false,
+            unread_count: 1,
+        };
+        w.reply(
+            asked,
+            Ok(Reply::Conversation(ConversationReply::FollowedThreads(
+                page,
+            ))),
+        );
+        PanelModel::build(&w.engine, &panel_args(open)).place_line
+    };
+    let line = inbox(row(known.last_message_seq + 2, 25));
+    assert!(line.contains("25 replies"), "the inbox saw more: {line}");
+    let line = inbox(row(known.last_message_seq - 1, 21));
+    assert!(line.contains("23 replies"), "the post did: {line}");
 }
 
 #[test]
@@ -253,4 +308,74 @@ fn a_post_a_moderator_rejected_says_why_and_can_only_be_discarded() {
     // Discard is all there is.
     w.handle(Intent::DiscardMessage { local });
     assert!(w.engine.messages().outgoing_message(local).is_none());
+}
+
+#[test]
+fn posts_sent_before_wait_beside_the_form() {
+    let mut w = World::new();
+    w.load(ForumQuery::first(ideas()), page());
+    let args = new_post_args(&["Design"]);
+    let (first, sent) = w.post(args.post(&w.engine, "Offline mode").unwrap());
+    let refused: BackendError = ApiError::new(ErrorCode::Forbidden, "No.").into();
+    w.reply(sent, Err(refused));
+    let (second, _) = w.post(args.post(&w.engine, "Dark mode").unwrap());
+
+    // The form opened again: both are there, and a new one can be written.
+    let model = NewPostModel::build(&w.engine, &args);
+    assert_eq!(model.state, PostState::Writing);
+    let shown: Vec<_> = model
+        .waiting
+        .iter()
+        .map(|p| (p.local, p.title.as_str(), p.state.clone(), p.cant_edit))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            (first, "Offline mode", PostState::Failed("No.".into()), None),
+            (second, "Dark mode", PostState::Sending, None),
+        ]
+    );
+    // The one the form follows isn't listed twice.
+    let following = NewPostArgs {
+        sent: Some(second),
+        ..args.clone()
+    };
+    let model = NewPostModel::build(&w.engine, &following);
+    assert_eq!(model.waiting.len(), 1);
+    assert_eq!(model.state, PostState::Sending);
+    // Another forum's form has none.
+    let elsewhere = NewPostArgs {
+        forum: id("other"),
+        ..args
+    };
+    assert!(
+        NewPostModel::build(&w.engine, &elsewhere)
+            .waiting
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_new_post_closed_unsent_comes_back() {
+    let mut w = World::new();
+    let written = new_post_args(&["Design", "Bug"]);
+    let keep = |w: &mut World, args: &NewPostArgs, title: &str| {
+        let post = args.kept(title);
+        w.handle(Intent::Conversation(ConversationIntent::KeepNewPost {
+            forum: ideas(),
+            post,
+        }));
+    };
+    keep(&mut w, &written, "Dark mo");
+    let (args, title) = NewPostArgs::again(&w.engine, ideas(), Some(ws()));
+    assert_eq!((args, title.as_str()), (written.clone(), "Dark mo"));
+    // Sent: it goes as it was sent, so nothing of it is kept.
+    let (local, _) = w.post(written.post(&w.engine, "Dark mode").unwrap());
+    let sent = NewPostArgs {
+        sent: Some(local),
+        ..written
+    };
+    keep(&mut w, &sent, "Dark mode");
+    let (args, title) = NewPostArgs::again(&w.engine, ideas(), Some(ws()));
+    assert_eq!((args, title.as_str()), (new_post_args(&[]), ""));
 }

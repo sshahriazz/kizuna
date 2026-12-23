@@ -102,7 +102,8 @@ impl Render for RightPanel {
 
 /// The thread `target` is in, if it is in one (an Inbox notification or an OS notification in a
 /// thread), as the right panel opens it; its root is the engine's, if it knows the thread
-/// (opened, listed, or looked up for the notification: `Engine::thread`, G13).
+/// (opened, listed, or looked up for the notification: `Engine::thread`, G13; or its root is
+/// loaded, with its thread line).
 pub(super) fn thread_of(target: Target, session: &Entity<Session>, cx: &App) -> Option<ThreadRef> {
     let Target::Thread {
         workspace,
@@ -112,11 +113,11 @@ pub(super) fn thread_of(target: Target, session: &Entity<Session>, cx: &App) -> 
     else {
         return None;
     };
-    let root = session
-        .read(cx)
-        .engine()
-        .thread(thread)
-        .and_then(|t| t.root);
+    let engine = session.read(cx).engine();
+    let root = match engine.thread(thread) {
+        Some(known) => known.root,
+        None => engine.messages().thread_root(thread),
+    };
     Some(ThreadRef {
         thread,
         channel: parent,

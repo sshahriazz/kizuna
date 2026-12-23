@@ -228,7 +228,7 @@ impl Shell {
 
     /// What the right panel shows stops watching (before another takes its place), and what
     /// it still drew as it closed goes too.
-    fn leave_right(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn leave_right(&mut self, cx: &mut Context<Self>) {
         let shown = self.right_content.take();
         for (left, _) in shown.into_iter().chain(self.right_leaving.take()) {
             left.leave(cx);

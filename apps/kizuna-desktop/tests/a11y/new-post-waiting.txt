@@ -1,0 +1,28 @@
+Complementary "New post" · focusable
+  Heading "New post" · level 2
+  Label "#ideas"
+  Button "Close new post" · keys Meta+. · focusable
+  List "Not posted yet"
+    ListItem "Offline mode" · 1 of 1
+      Alert "Couldn't post. You can't post here."
+      Button "Try again" · focusable
+      Button "Edit" · focusable
+      Button "Discard" · focusable
+  TextInput "Title" · focusable
+    TextRun ""
+  Group "Tags"
+    Button "🎨 Design" · toggled false · focusable
+    Button "Performance" · toggled false · focusable
+    Button "Bug" · toggled false · focusable
+    Button "Docs" · toggled false · focusable
+    Button "Mobile" · toggled false · focusable
+    Button "Web" · toggled false · focusable
+  Label "Choose up to 5."
+  Form "Start a post" · focusable
+    MultilineTextInput "Write your post…" · focusable
+      TextRun ""
+    Button "Add"
+    Button "Mention" · focusable
+    Button "Emoji" · focusable
+    Button "Attach" · focusable
+    Button "Send"

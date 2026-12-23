@@ -12,18 +12,20 @@ use crate::theme::over;
 pub(super) enum Kind {
     /// A filter chip: a toggle button.
     Filter,
+    /// A filter whose value is picked from a menu or a list it opens.
+    Picker,
     /// A chosen person or role: the chip removes it.
     Removable,
 }
 
-/// A filter or removable chip's layers. Off and removable chips take the soft button's rule:
+/// A filter, picker or removable chip's layers. Off and removable chips take the soft button's rule:
 /// `bg-pressed` in place of their `bg-control` under the pointer, `bg-hover` over that pressed.
 /// A chip that is on lays `bg-pressed` over its accent, hovered and pressed alike (a second
 /// layer over `accent-subtle` drops `text-primary` under 7:1 in high-contrast dark).
 pub(super) fn chip(kind: Kind, on: bool, theme: &Theme) -> Layers {
     let c = &theme.colors;
     let rest = match kind {
-        Kind::Filter => c.text_secondary,
+        Kind::Filter | Kind::Picker => c.text_secondary,
         Kind::Removable => c.text_primary,
     };
     let style = Paint::CLEAR
@@ -31,7 +33,7 @@ pub(super) fn chip(kind: Kind, on: bool, theme: &Theme) -> Layers {
         .edge(c.border_edge)
         .content(rest);
     let disabled = Paint::CLEAR.edge(c.border_subtle).content(c.text_disabled);
-    if on && kind == Kind::Filter {
+    if on && kind != Kind::Removable {
         let layer = Paint::CLEAR.fill(c.bg_pressed);
         return Layers {
             style,
@@ -151,6 +153,8 @@ mod tests {
             let pressed = looks.pressed.unwrap_or_default();
             assert_eq!(pressed.fill, Some(over(Some(c.bg_pressed), c.bg_hover)));
             assert_eq!(pressed.content, Some(c.text_primary), "as hover");
+            let picker = chip(Kind::Picker, false, &theme).resolve(Status::Ready, &theme);
+            assert_eq!(picker, looks, "a picker chip looks as a filter chip");
             let removable = chip(Kind::Removable, false, &theme).resolve(Status::Ready, &theme);
             assert_eq!(removable.rest.content, Some(c.text_primary));
         }

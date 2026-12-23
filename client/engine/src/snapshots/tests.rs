@@ -357,6 +357,7 @@ fn keys_are_the_person_s_own() {
         Part::Rail,
         Part::Opened,
         Part::Dms,
+        Part::Searches,
         Part::Channels(id(3)),
         Part::Window(id(4)),
     ] {

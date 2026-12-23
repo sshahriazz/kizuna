@@ -1,0 +1,385 @@
+//! Manage tags (docs/04 §9.10; the server's rules, slice 9.5): a forum's tags in their order,
+//! for who manages the forum. Each row is the tag's emoji (a button opening the picker), its
+//! name, and its menu: Move up, Move down, Remove emoji, Remove tag. Add tag puts a new one at
+//! the end, ready to be named. Save sends the whole list; the first tag that breaks a rule is
+//! marked and focused, and nothing goes.
+//!
+//! The tags are what they were as the dialog opened: another manager's change meanwhile is
+//! replaced by this one, as the server takes the list whole.
+
+mod row;
+
+use std::rc::Rc;
+
+use gpui::{Context, Entity, FocusHandle, Focusable as _};
+use kizuna_client_engine::ConversationIntent;
+use kizuna_client_view::forum::{ChannelId, TagDraft, tags, words};
+use kizuna_session::{Session, rendered};
+use kizuna_ui_kit::TextEditorEvent;
+use kizuna_ui_kit::button::{ButtonStyle, button};
+use kizuna_ui_kit::emoji::EmojiPicker;
+use kizuna_ui_kit::form::TextField;
+use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::menu::Menu;
+use kizuna_ui_kit::overlay::{
+    Dialog, DialogSize, Kind, Outcome, Slot, TriggerBounds, dialog_action,
+};
+use kizuna_ui_kit::prelude::*;
+use kizuna_ui_kit::scroll::IntoView;
+use kizuna_ui_kit::text::{muted, toned};
+
+use self::row::{Act, Row};
+use crate::ForumDialogs;
+use crate::dialogs::Form;
+use crate::names::TAGS_VIEW;
+
+/// Enter in a name does Save.
+type Submit = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// The dialog's form.
+pub struct TagsForm {
+    session: Entity<Session>,
+    rows: Vec<Row>,
+    next_key: usize,
+    add: FocusHandle,
+    /// The server's refusal, under the list.
+    refused: Option<SharedString>,
+    picker: Slot<EmojiPicker>,
+    menu: Slot<Menu>,
+    /// The row with focus scrolls into the dialog's view.
+    into_view: IntoView,
+    seen: Option<usize>,
+    /// Enter in a name: Save.
+    submit: Submit,
+}
+
+impl TagsForm {
+    fn new(
+        session: Entity<Session>,
+        tags: Vec<TagDraft>,
+        submit: Submit,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let add = cx.focus_handle().tab_stop(true);
+        let mut form = Self {
+            session,
+            rows: Vec::new(),
+            next_key: 0,
+            picker: Slot::new(&add),
+            menu: Slot::new(&add),
+            add,
+            refused: None,
+            into_view: IntoView::default(),
+            seen: None,
+            submit,
+        };
+        for tag in tags {
+            form.push(tag, window, cx);
+        }
+        form.relabel(cx);
+        form
+    }
+
+    /// `tag` at the end.
+    fn push(&mut self, tag: TagDraft, window: &mut Window, cx: &mut Context<Self>) {
+        let name = cx.new(|cx| TextField::single_line(words::TAGS, cx));
+        let editor = name.read(cx).editor().clone();
+        editor.update(cx, |e, cx| e.type_text(&tag.name, window, cx));
+        let typed = cx.subscribe_in(
+            &editor,
+            window,
+            |form: &mut Self, editor, event: &TextEditorEvent, window, cx| match event {
+                // Typing fixes the name; the row's buttons are named after it.
+                TextEditorEvent::Changed => {
+                    editor.update(cx, |e, cx| e.set_error(None, cx));
+                    form.refused = None;
+                    cx.notify();
+                }
+                TextEditorEvent::Submit => {
+                    let submit = Rc::clone(&form.submit);
+                    window.defer(cx, move |window, cx| submit(window, cx));
+                }
+            },
+        );
+        let stop = |cx: &mut Context<Self>| cx.focus_handle().tab_stop(true);
+        self.rows.push(Row {
+            key: self.next_key,
+            id: tag.id,
+            emoji: tag.emoji.into(),
+            name,
+            emoji_stop: stop(cx),
+            emoji_at: TriggerBounds::new(),
+            menu_stop: stop(cx),
+            menu_at: TriggerBounds::new(),
+            _typed: typed,
+        });
+        self.next_key += 1;
+    }
+
+    /// Each name field is called by its place, which changes.
+    fn relabel(&self, cx: &mut Context<Self>) {
+        for (place, row) in self.rows.iter().enumerate() {
+            let editor = row.name.read(cx).editor().clone();
+            editor.update(cx, |e, cx| e.set_label(words::tag_name(place), cx));
+        }
+    }
+
+    fn text(row: &Row, cx: &App) -> String {
+        row.name.read(cx).editor().read(cx).editor().plain_text()
+    }
+
+    /// The list as it is now.
+    fn draft(&self, cx: &App) -> Vec<TagDraft> {
+        self.rows
+            .iter()
+            .map(|row| TagDraft {
+                id: row.id,
+                name: Self::text(row, cx),
+                emoji: row.emoji.to_string(),
+            })
+            .collect()
+    }
+
+    /// The first tag that breaks a rule is marked and focused; false: none does.
+    fn mark(&mut self, draft: &[TagDraft], window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some((place, why)) = tags::problem(draft) else {
+            return false;
+        };
+        let Some(row) = self.rows.get(place) else {
+            return false;
+        };
+        let editor = row.name.read(cx).editor().clone();
+        editor.update(cx, |e, cx| e.set_error(Some(why.into()), cx));
+        let focus = row.name.focus_handle(cx);
+        window.focus(&focus, cx);
+        cx.notify();
+        true
+    }
+
+    /// The server refused the list: why, under it.
+    pub(crate) fn refused(&mut self, why: SharedString, cx: &mut Context<Self>) {
+        self.refused = Some(why);
+        cx.notify();
+    }
+
+    /// Add tag: a new one at the end, its name taking focus.
+    pub fn add(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !tags::room(self.rows.len()) {
+            return;
+        }
+        let new = TagDraft {
+            id: None,
+            name: String::new(),
+            emoji: String::new(),
+        };
+        self.push(new, window, cx);
+        self.relabel(cx);
+        self.focus_name(self.rows.len() - 1, window, cx);
+        cx.notify();
+    }
+
+    fn focus_name(&self, place: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(row) = self.rows.get(place) {
+            let focus = row.name.focus_handle(cx);
+            window.focus(&focus, cx);
+        }
+    }
+
+    fn act(&mut self, key: usize, act: Act, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(place) = self.rows.iter().position(|r| r.key == key) else {
+            return;
+        };
+        self.refused = None;
+        let to = match act {
+            Act::Up => place.checked_sub(1),
+            Act::Down => Some(place + 1).filter(|to| *to < self.rows.len()),
+            Act::NoEmoji => {
+                self.rows[place].emoji = SharedString::default();
+                None
+            }
+            Act::Remove => {
+                self.rows.remove(place);
+                // The next tag's menu, else the last one's, else Add tag.
+                let next = place.min(self.rows.len().saturating_sub(1));
+                let stop = self.rows.get(next).map_or(&self.add, |r| &r.menu_stop);
+                window.focus(stop, cx);
+                None
+            }
+        };
+        if let Some(to) = to {
+            self.rows.swap(place, to);
+            let said = words::tag_moved(&Self::text(&self.rows[to], cx), to, self.rows.len());
+            self.session.update(cx, |s, cx| s.announce(said, false, cx));
+            // Its row moved under the dialog's scroll.
+            self.seen = None;
+        }
+        self.relabel(cx);
+        cx.notify();
+    }
+
+    /// The tag with focus, if one has it.
+    fn focused(&self, window: &Window, cx: &App) -> Option<usize> {
+        self.rows.iter().position(|row| {
+            row.emoji_stop.is_focused(window)
+                || row.menu_stop.is_focused(window)
+                || row.name.focus_handle(cx).is_focused(window)
+        })
+    }
+}
+
+impl Render for TagsForm {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        rendered(TAGS_VIEW, cx);
+        let focused = self.focused(window, cx);
+        if focused != self.seen {
+            self.seen = focused;
+            if let Some(place) = focused {
+                self.into_view.moved_to(place);
+            }
+        }
+        let theme = std::sync::Arc::clone(cx.theme());
+        let s = &theme.space;
+        let total = self.rows.len();
+        let rows: Vec<AnyElement> = self
+            .rows
+            .iter()
+            .enumerate()
+            .map(|(place, row)| {
+                let drawn = self.row(place, row, cx);
+                self.into_view
+                    .row(focused == Some(place), drawn)
+                    .id(("tag-row", row.key))
+                    .role(Role::ListItem)
+                    .aria_position_in_set(place + 1)
+                    .aria_size_of_set(total)
+                    .into_any_element()
+            })
+            .collect();
+        let room = tags::room(total);
+        let add = button("tag-add", words::ADD_TAG)
+            .variant(ButtonStyle::Secondary)
+            .icon(Icon::Plus)
+            .disabled(!room)
+            .focusable(&self.add)
+            .on_click(cx.listener(|form, _: &ClickEvent, window, cx| form.add(window, cx)));
+        let list = (total > 0).then(|| {
+            div()
+                .id("tag-list")
+                .role(Role::List)
+                .aria_label(SharedString::new_static(words::TAGS))
+                .flex()
+                .flex_col()
+                .gap(s.s2)
+                .children(rows)
+        });
+        let none = (total == 0).then(|| muted(words::NO_TAGS).readable("tags-none"));
+        let note = if room {
+            words::TAGS_NOTE
+        } else {
+            words::TAGS_FULL
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap(s.s4)
+            .children(list)
+            .children(none)
+            .child(div().flex().child(add))
+            .child(muted(note).readable("tags-note"))
+            .children(self.refused.clone().map(|why| {
+                kizuna_ui_kit::press::live(
+                    div()
+                        .id("tags-refused")
+                        .role(Role::Alert)
+                        .aria_label(why.clone())
+                        .child(toned(Tone::Danger, why)),
+                    kizuna_ui_kit::press::Politeness::Assertive,
+                )
+            }))
+            .children(self.picker.render())
+            .children(self.menu.render())
+    }
+}
+
+impl ForumDialogs {
+    /// "Manage tags": the tags of `forum`, as they are now.
+    pub fn manage_tags(&mut self, forum: ChannelId, window: &mut Window, cx: &mut Context<Self>) {
+        let session = self.session.clone();
+        let draft = tags::draft(session.read(cx).engine(), forum);
+        let me = cx.weak_entity();
+        let submit: Submit = Rc::new(move |window, cx| {
+            let _ = me.update(cx, |d, cx| {
+                let outcome = d.save_tags(forum, window, cx);
+                d.entered(outcome, cx);
+            });
+        });
+        let form = cx.new(|cx| TagsForm::new(session, draft, submit, window, cx));
+        let first = {
+            let f = form.read(cx);
+            let name = f.rows.first().map(|row| row.name.focus_handle(cx));
+            name.unwrap_or_else(|| f.add.clone())
+        };
+        self.opening(Form::Tags(form.clone()));
+        let this = cx.weak_entity();
+        self.slot.open(
+            Kind::Dialog,
+            |d: &mut Self| &mut d.slot,
+            move |_, cx| {
+                let body = form.clone();
+                let dialog = Dialog::new(words::MANAGE_TAGS, cx)
+                    .size(DialogSize::Medium)
+                    .body(move |_, _| body.clone().into_any_element())
+                    .actions(
+                        [
+                            dialog_action("tags-cancel", words::CANCEL),
+                            dialog_action("tags-save", words::SAVE)
+                                .variant(ButtonStyle::Primary)
+                                .on_press(move |window, cx| {
+                                    this.update(cx, |d, cx| d.save_tags(forum, window, cx))
+                                        .unwrap_or(Outcome::Stay)
+                                }),
+                        ],
+                        cx,
+                    )
+                    .focus_first(&first);
+                let into_view = IntoView::of(dialog.scroll_handle());
+                form.update(cx, |f, _| f.into_view = into_view);
+                dialog
+            },
+            window,
+            cx,
+        );
+    }
+
+    /// Manage tags' Save.
+    fn save_tags(
+        &mut self,
+        forum: ChannelId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Outcome {
+        let Some(Form::Tags(form)) = &self.form else {
+            return Outcome::Stay;
+        };
+        let form = form.clone();
+        let draft = form.read(cx).draft(cx);
+        if form.update(cx, |f, cx| f.mark(&draft, window, cx)) {
+            return Outcome::Stay;
+        }
+        let engine = self.session.read(cx).engine();
+        match tags::change(engine, forum, &draft) {
+            Some(tags) => self.send(ConversationIntent::SetForumTags { forum, tags }, cx),
+            None => Outcome::Close,
+        }
+    }
+
+    /// Manage tags' form, while it is open (tests).
+    #[must_use]
+    pub fn tags_form(&self) -> Option<&Entity<TagsForm>> {
+        match &self.form {
+            Some(Form::Tags(form)) if self.slot.is_open() => Some(form),
+            _ => None,
+        }
+    }
+}

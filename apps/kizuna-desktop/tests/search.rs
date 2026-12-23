@@ -1,7 +1,8 @@
 //! Search, live (S15), headless: ⌘K opens the quick switcher, whose first results come from
 //! the channels loaded and whose server results merge in; Enter opens the row there (a channel
 //! not joined is joined first) and the switcher closes, its tree clean and matching its
-//! snapshot. ⌘F opens the search overlay; Enter searches, the field sways and "Searching…" is
+//! snapshot. ⌘F opens the search overlay; it searches as the words are typed, once the typing
+//! pauses (Enter: at once; the rest in `tests/search_filters.rs`), the field sways and "Searching…" is
 //! said while it waits, the results show grouped under their channel with a clean tree
 //! matching its snapshot, and opening one jumps to its message: the page around it loads in
 //! the channel's list and the row is marked. Typing in either redraws only it.
@@ -22,6 +23,7 @@ use kizuna_session::{
     ErrorCode, Event, History, HistoryAnchor, MessageKind, MessagingCommand, MessagingReply,
     Profile, RenderCounts, Reply, Session,
 };
+use support::admin::pause;
 use support::world::{channel, id, shell, shell_window};
 use support::{NOW_MS, TestServer, baseline, find, poke, snapshot};
 
@@ -113,15 +115,23 @@ fn the_switcher_finds_a_loaded_channel_and_enter_opens_it(cx: &mut TestAppContex
         Some("design"),
         "from what is loaded, at once"
     );
-    let asked = server.sent(|c| {
+    let channels = |c: &Command| {
         matches!(
             c,
-            Command::Conversation(ConversationCommand::SearchChannels { query, .. })
-                if query == "d"
+            Command::Conversation(ConversationCommand::SearchChannels { .. })
         )
-    });
-    // One request of each kind at a time: "d" went, "des" waits for its answer.
-    assert!(asked.is_some(), "and the server is asked too");
+    };
+    assert!(server.sent(channels).is_none(), "the typing goes on");
+    pause(cx);
+    let asked = server.all_sent(channels);
+    let [asked] = asked.as_slice() else {
+        panic!("one request for the word, not one a letter: {asked:?}")
+    };
+    assert!(matches!(
+        server.command(*asked),
+        Some(Command::Conversation(ConversationCommand::SearchChannels { query, .. }))
+            if query == "des"
+    ));
 
     let tree = snapshot(cx);
     let outline = tree.root.outline();
@@ -148,7 +158,7 @@ fn a_channel_the_server_found_is_joined_then_opened(cx: &mut TestAppContext) {
     let host = host(&view, cx);
     let switcher = host.read_with(cx, |h, _| h.switcher().cloned()).unwrap();
     cx.simulate_input("web");
-    cx.run_until_parked();
+    pause(cx);
     let asked = server
         .sent(|c| {
             matches!(
@@ -210,7 +220,7 @@ fn a_search_result_opens_its_message_in_context(cx: &mut TestAppContext) {
         server
             .sent(|c| matches!(c, Command::Messaging(MessagingCommand::SearchMessages(_))))
             .is_none(),
-        "typing alone asks nothing"
+        "nothing while the typing goes on"
     );
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
@@ -221,7 +231,7 @@ fn a_search_result_opens_its_message_in_context(cx: &mut TestAppContext) {
                 Command::Messaging(MessagingCommand::SearchMessages(q)) if q.query == "rail"
             )
         })
-        .expect("Enter searches");
+        .expect("Enter searches at once");
     // Motion is zeroed: `delay-pending` is over at once.
     let said = search.read_with(cx, |s, _| s.said().to_string());
     assert_eq!(said, words::SEARCHING);
@@ -242,7 +252,7 @@ fn a_search_result_opens_its_message_in_context(cx: &mut TestAppContext) {
     ));
     poke(&session, cx);
     let said = search.read_with(cx, |s, _| s.said().to_string());
-    assert_eq!(said, words::results(1, false));
+    assert_eq!(said, words::results(1, 1, false));
 
     let tree = snapshot(cx);
     let outline = tree.root.outline();
@@ -326,7 +336,7 @@ fn the_keyboards_place_stays_on_its_row_when_the_server_reranks(cx: &mut TestApp
         .read_with(cx, |h, _| h.switcher().cloned())
         .unwrap();
     cx.simulate_input("des");
-    cx.run_until_parked();
+    pause(cx);
     let label = |s: &kizuna_feature_search::SwitcherView| {
         s.model().row(s.current()).map(|r| r.label.clone())
     };
@@ -369,7 +379,7 @@ fn a_join_refused_after_the_switcher_closed_is_said(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("secondary-k");
     cx.run_until_parked();
     cx.simulate_input("web");
-    cx.run_until_parked();
+    pause(cx);
     let asked = server
         .sent(|c| {
             matches!(

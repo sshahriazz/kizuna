@@ -222,13 +222,23 @@ impl WorkspaceChannels {
     /// Adds `channel`, or updates it if it is here already; keeps the
     /// order. False if nothing changed (or it belongs to another
     /// workspace).
+    ///
+    /// A channel's kind never changes, and Text is also what a copy says
+    /// when it doesn't know better (a push made before the list was read):
+    /// it never undoes a kind the list already gave.
     pub fn add_channel(&mut self, channel: &Channel) -> bool {
         if channel.workspace_id != self.workspace_id {
             return false;
         }
         match self.channels.iter_mut().find(|c| c.id == channel.id) {
             Some(have) if have == channel => return false,
-            Some(have) => have.clone_from(channel),
+            Some(have) => {
+                let known = have.kind;
+                have.clone_from(channel);
+                if channel.kind == ChannelKind::Text {
+                    have.kind = known;
+                }
+            }
             None => self.channels.push(channel.clone()),
         }
         self.sort();

@@ -8,8 +8,8 @@ use kizuna_client_core::backend::conversation::{
 };
 use kizuna_client_core::backend::{
     BackendError, ChannelChange, ChannelId, CommandId, ConversationReply, DmQuery, ForumPostChange,
-    ForumQuery, MessageId, MessagingReply, Moment, PersonId, Push, Refusal, Reply, TagDraft,
-    ThreadFollowing, ThreadsQuery, WorkspaceId,
+    ForumQuery, MessageId, MessagingReply, Moment, NewPost, PersonId, Push, Refusal, Reply,
+    TagDraft, ThreadFollowing, ThreadsQuery, WorkspaceId,
 };
 
 use crate::{Engine, Outcome, Topic, requests};
@@ -99,6 +99,13 @@ pub enum ConversationIntent {
     FetchForumPosts { query: ForumQuery },
     /// `forum`'s next page; unchanged if there is no more.
     FetchMoreForumPosts { forum: ChannelId },
+    /// The new post being written in `forum`: its title and tags as its
+    /// panel closes, kept on this device for when it opens again (its words
+    /// are the forum's draft); `None` once it went. Never sent.
+    KeepNewPost {
+        forum: ChannelId,
+        post: Option<NewPost>,
+    },
     /// Set `forum`'s tags, whole and in order (its managers).
     SetForumTags {
         forum: ChannelId,
@@ -204,6 +211,12 @@ impl Engine {
                 }
                 _ => Outcome::Unchanged,
             },
+            I::KeepNewPost { forum, post } => {
+                // Nobody's are never kept: the next person would see them.
+                self.forums
+                    .keep_unsent(forum, post.filter(|_| self.me_id().is_some()));
+                Outcome::Done
+            }
             I::SetForumTags { forum, tags } => match check_tags(&tags) {
                 Err(why) => refused(why),
                 Ok(()) => self.ask(requests::set_forum_tags(forum, tags), now),

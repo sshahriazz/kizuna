@@ -16,6 +16,8 @@ pub(super) struct Parts {
     pub title: SharedString,
     /// The × (none on alert dialogs).
     pub close: Option<AnyElement>,
+    /// Stays over the body while it scrolls.
+    pub pinned: Option<AnyElement>,
     pub body: Option<AnyElement>,
     pub buttons: Vec<AnyElement>,
     pub width: Pixels,
@@ -47,6 +49,15 @@ pub(super) fn panel(p: Parts, theme: &Theme) -> Div {
                 .child(p.title),
         )
         .children(p.close);
+    let pinned = p.pinned.map(|pinned| {
+        div()
+            .flex_none()
+            .px(s.s6)
+            .pb(s.s4)
+            .type_style(&theme.text.body)
+            .text_color(c.text_secondary)
+            .child(pinned)
+    });
     let content = div()
         .flex()
         .flex_col()
@@ -86,6 +97,7 @@ pub(super) fn panel(p: Parts, theme: &Theme) -> Div {
         .max_h(p.max_height)
         .rounded(theme.radius.xl)
         .child(header)
+        .children(pinned)
         .when(p.scrolls, |d| d.child(rule(theme)))
         .child(body)
         .when(p.scrolls, |d| d.child(rule(theme)))

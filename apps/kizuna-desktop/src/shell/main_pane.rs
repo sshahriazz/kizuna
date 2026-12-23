@@ -26,7 +26,7 @@ use gpui::{
 };
 use kizuna_feature_channels::{BrowseScreen, ChannelDialogs, ChannelsEvent, SavedScreen};
 use kizuna_feature_dms::{DmListScreen, DmsEvent};
-use kizuna_feature_forum::ForumScreen;
+use kizuna_feature_forum::{ForumDialogs, ForumScreen};
 use kizuna_feature_inbox::InboxScreen;
 use kizuna_feature_messaging::{ChannelEvent, ChannelScreen};
 use kizuna_feature_people::PeopleHost;
@@ -95,6 +95,8 @@ pub struct MainPane {
     channel_screen: Option<(Place, Option<WorkspaceId>, AnyView, Subscription)>,
     /// The channel dialogs, the browser's.
     dialogs: Entity<ChannelDialogs>,
+    /// The forum dialogs, the grid's.
+    pub(super) forums: Entity<ForumDialogs>,
     /// A message to show once its channel's screen is up (S15, [`super::search`]).
     pub(super) jump: Option<(ChannelId, MessageId)>,
     /// The open forum's grid (S16), in place of a channel's messages, and where its posts open
@@ -118,7 +120,7 @@ impl MainPane {
         session: Entity<Session>,
         nav: Entity<Nav>,
         people: Entity<PeopleHost>,
-        dialogs: Entity<ChannelDialogs>,
+        (dialogs, forums): (Entity<ChannelDialogs>, Entity<ForumDialogs>),
         note: Option<SharedString>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -163,6 +165,7 @@ impl MainPane {
             threads: None,
             channel_screen: None,
             dialogs,
+            forums,
             jump: None,
             forum: None,
             discover: None,

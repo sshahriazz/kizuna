@@ -5,7 +5,8 @@
 //!
 //! - **What is kept** ([`Table::Snapshots`], `record`): the person's
 //!   workspaces in rail order (the rail), each workspace's channels and
-//!   categories (the sidebar), the channels opened, most recent first,
+//!   categories (the sidebar), what they searched for lately, the
+//!   channels opened, most recent first,
 //!   and each one's newest page with the originals it quotes, the
 //!   threads under it and which of its messages you saved, while every
 //!   one's mark is known (the channel windows; a window whose marks
@@ -112,7 +113,7 @@ impl Engine {
     /// Writes every snapshot now (the app quits; the computer sleeps),
     /// whatever changed.
     pub fn keep_snapshots_now(&mut self) {
-        let mut all: BTreeSet<Part> = [Part::Rail, Part::Opened, Part::Dms].into();
+        let mut all: BTreeSet<Part> = [Part::Rail, Part::Opened, Part::Dms, Part::Searches].into();
         all.extend(self.channels.workspaces().map(Part::Channels));
         all.extend(
             self.messages
@@ -205,6 +206,9 @@ impl Engine {
             self.snapshots.restored = true;
             self.restored(Topic::Workspaces);
         }
+        if self.recent_searches.restore(kept.searches) {
+            self.restored(Topic::RecentSearches);
+        }
         // Only the rail's workspaces, and the channels their lists or the
         // DM list hold: the rest (a workspace left, a channel gone) goes
         // from the store.
@@ -291,6 +295,7 @@ fn part(topic: Topic) -> Option<Part> {
         Topic::Workspaces => Some(Part::Rail),
         Topic::Subscriptions => Some(Part::Opened),
         Topic::Dms => Some(Part::Dms),
+        Topic::RecentSearches => Some(Part::Searches),
         Topic::Channels(w) => Some(Part::Channels(w)),
         Topic::Messages(c) => Some(Part::Window(c)),
         _ => None,

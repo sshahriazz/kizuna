@@ -14,11 +14,13 @@
 //!
 //! [`ScrollArea`] puts the two together: content that scrolls, with its bar, filling its
 //! container or growing up to a height (K11). [`ContainScroll`] keeps the wheel inside a
-//! scroller nested in another one. The thumb's maths ([`Track`]) is plain numbers, tested
+//! scroller nested in another one. [`IntoView`] keeps the row the keyboard moves to in sight,
+//! however deep in the scroller it is. The thumb's maths ([`Track`]) is plain numbers, tested
 //! without a window.
 
 mod area;
 mod bar;
+mod into_view;
 mod preview;
 pub(crate) mod source;
 mod thumb;
@@ -28,6 +30,7 @@ use gpui::{InteractiveElement, ScrollHandle};
 pub use area::{ScrollArea, scroll_area};
 pub(crate) use bar::sideways_bar_for;
 pub use bar::{Scrollbar, list_scrollbar, scrollbar, sideways_scrollbar};
+pub use into_view::IntoView;
 pub(crate) use source::Source;
 pub use thumb::{Thumb, Track};
 

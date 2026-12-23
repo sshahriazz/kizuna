@@ -1,0 +1,37 @@
+Dialog "Manage tags" · focusable
+  Button "Close" · keys Escape · focusable
+  List "Tags"
+    ListItem · 1 of 6
+      Button "Emoji for Design: 🎨" · collapsed · focusable
+      TextInput "Tag 1 name" · focusable
+        TextRun "Design"
+      Button "Actions for Design" · collapsed · focusable
+    ListItem · 2 of 6
+      Button "Emoji for Performance: none" · collapsed · focusable
+      TextInput "Tag 2 name" · focusable
+        TextRun "Performance"
+      Button "Actions for Performance" · collapsed · focusable
+    ListItem · 3 of 6
+      Button "Emoji for Bug: none" · collapsed · focusable
+      TextInput "Tag 3 name" · focusable
+        TextRun "Bug"
+      Button "Actions for Bug" · collapsed · focusable
+    ListItem · 4 of 6
+      Button "Emoji for Docs: none" · collapsed · focusable
+      TextInput "Tag 4 name" · focusable
+        TextRun "Docs"
+      Button "Actions for Docs" · collapsed · focusable
+    ListItem · 5 of 6
+      Button "Emoji for Mobile: none" · collapsed · focusable
+      TextInput "Tag 5 name" · focusable
+        TextRun "Mobile"
+      Button "Actions for Mobile" · collapsed · focusable
+    ListItem · 6 of 6
+      Button "Emoji for Web: none" · collapsed · focusable
+      TextInput "Tag 6 name" · focusable
+        TextRun "Web"
+      Button "Actions for Web" · collapsed · focusable
+  Button "Add tag" · focusable
+  Label "Removing a tag takes it off its posts."
+  Button "Cancel" · focusable
+  Button "Save" · focusable

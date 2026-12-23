@@ -6,8 +6,9 @@
 use kizuna_client_core::backend::conversation::limits::post_title;
 use kizuna_client_core::backend::{ChannelId, ForumTagId, NewPost, WorkspaceId};
 use kizuna_client_engine::{Engine, Topic};
-use kizuna_client_store::{Delivery, LocalId};
+use kizuna_client_store::LocalId;
 
+use super::waiting::{self, WaitingPost};
 use super::{POST_TAGS_MAX, TagChip};
 use crate::ViewModel;
 
@@ -53,18 +54,21 @@ pub struct NewPostModel {
     /// once [`POST_TAGS_MAX`] are.
     pub tags: Vec<TagChip>,
     pub state: PostState,
+    /// Why the post sent can't go back to the form if it is refused (it
+    /// has files, or mentions the editor can't hold).
+    pub cant_edit: Option<&'static str>,
+    /// Your other posts here the server doesn't have yet (sent before, and
+    /// the panel closed since), oldest first.
+    pub waiting: Vec<WaitingPost>,
 }
 
 impl ViewModel for NewPostModel {
     type Args = NewPostArgs;
 
     fn topics(_engine: &Engine, args: &NewPostArgs) -> Vec<Topic> {
-        let mut topics = vec![Topic::Forum(args.forum)];
+        // Messages: the posts on their way (the forum's outgoing ones).
+        let mut topics = vec![Topic::Forum(args.forum), Topic::Messages(args.forum)];
         topics.extend(args.workspace.map(Topic::Channels));
-        // The post on its way: the forum's outgoing messages.
-        if args.sent.is_some() {
-            topics.push(Topic::Messages(args.forum));
-        }
         topics
     }
 
@@ -75,37 +79,56 @@ impl ViewModel for NewPostModel {
             .and_then(|list| list.channel(args.forum))
             .map(|c| format!("#{}", c.name))
             .unwrap_or_default();
-        let full = args.chosen.len() >= POST_TAGS_MAX;
-        let tags = engine
-            .forums()
-            .tags(args.forum)
-            .iter()
-            .map(|t| {
-                let on = args.chosen.contains(&t.id);
-                TagChip {
-                    id: t.id,
-                    emoji: t.emoji.clone(),
-                    name: t.name.clone(),
-                    on,
-                    disabled: full && !on,
-                }
-            })
-            .collect();
-        let state = args.sent.map_or(PostState::Writing, |local| {
+        let sent = args
+            .sent
+            .and_then(|local| engine.messages().outgoing_message(local));
+        let state = match (args.sent, sent) {
+            (None, _) => PostState::Writing,
+            (Some(_), Some(outgoing)) => waiting::state(outgoing),
             // No longer on its way: the server has it.
-            engine
-                .messages()
-                .outgoing_message(local)
-                .map_or(PostState::Posted, |o| match &o.delivery {
-                    Delivery::Sending => PostState::Sending,
-                    Delivery::Queued => PostState::Queued,
-                    Delivery::Held(_) => PostState::Held,
-                    Delivery::Failed(why) => PostState::Failed(why.message().to_owned()),
-                    Delivery::Rejected(why) => PostState::Rejected(why.clone()),
-                })
-        });
-        Self { place, tags, state }
+            (Some(_), None) => PostState::Posted,
+        };
+        Self {
+            place,
+            tags: choices(engine, args.forum, &args.chosen),
+            state,
+            cant_edit: sent.and_then(|o| waiting::cant_edit(engine, args.workspace, o)),
+            waiting: waiting::waiting(engine, args.workspace, args.forum, args.sent),
+        }
     }
+}
+
+/// `forum`'s tags to choose from for a post: `chosen` on; the rest disabled
+/// once a post's [`POST_TAGS_MAX`] are.
+pub(super) fn choices(engine: &Engine, forum: ChannelId, chosen: &[ForumTagId]) -> Vec<TagChip> {
+    let full = chosen.len() >= POST_TAGS_MAX;
+    engine
+        .forums()
+        .tags(forum)
+        .iter()
+        .map(|t| {
+            let on = chosen.contains(&t.id);
+            TagChip {
+                id: t.id,
+                emoji: t.emoji.clone(),
+                name: t.name.clone(),
+                on,
+                disabled: full && !on,
+            }
+        })
+        .collect()
+}
+
+/// `chosen` with `tag` chosen too, or not any more; unchanged if it would be
+/// one past [`POST_TAGS_MAX`].
+pub(super) fn chosen_with(chosen: &[ForumTagId], tag: ForumTagId) -> Vec<ForumTagId> {
+    let mut chosen = chosen.to_vec();
+    if let Some(at) = chosen.iter().position(|t| *t == tag) {
+        chosen.remove(at);
+    } else if chosen.len() < POST_TAGS_MAX {
+        chosen.push(tag);
+    }
+    chosen
 }
 
 impl NewPostArgs {
@@ -124,13 +147,31 @@ impl NewPostArgs {
     /// it would be one past [`POST_TAGS_MAX`].
     #[must_use]
     pub fn toggled(&self, tag: ForumTagId) -> Vec<ForumTagId> {
-        let mut chosen = self.chosen.clone();
-        if let Some(at) = chosen.iter().position(|t| *t == tag) {
-            chosen.remove(at);
-        } else if chosen.len() < POST_TAGS_MAX {
-            chosen.push(tag);
-        }
-        chosen
+        chosen_with(&self.chosen, tag)
+    }
+
+    /// As [`Self::new`], or the post being written there when its panel
+    /// last closed: its tags, and its title (empty: none).
+    #[must_use]
+    pub fn again(
+        engine: &Engine,
+        forum: ChannelId,
+        workspace: Option<WorkspaceId>,
+    ) -> (Self, String) {
+        let kept = engine.forums().unsent(forum);
+        let mut args = Self::new(forum, workspace);
+        args.chosen = kept.map(|p| p.tags.clone()).unwrap_or_default();
+        (args, kept.map(|p| p.title.clone()).unwrap_or_default())
+    }
+
+    /// What to keep of the post being written, titled `title` so far, as
+    /// its panel closes; `None` once it was sent (it goes as it was sent).
+    #[must_use]
+    pub fn kept(&self, title: &str) -> Option<NewPost> {
+        self.sent.is_none().then(|| NewPost {
+            title: title.to_owned(),
+            tags: self.chosen.clone(),
+        })
     }
 
     /// What the composer sends the post's first message with: `title`

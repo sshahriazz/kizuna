@@ -17,6 +17,11 @@ impl Window {
     /// a whole store.
     pub const MAX_ROWS: usize = 200;
 
+    /// Rows built beyond those drawn, either side ([`Window::around`]).
+    pub const MARGIN: usize = 50;
+    /// The ends of [`Window::around`] are multiples of this.
+    pub const STEP: usize = 25;
+
     /// `len` rows from `start` (`len` cut to [`Window::MAX_ROWS`]).
     #[must_use]
     pub fn new(start: usize, len: usize) -> Self {
@@ -37,6 +42,18 @@ impl Window {
     #[must_use]
     pub fn of(range: std::ops::Range<usize>) -> Self {
         Self::new(range.start, range.end.saturating_sub(range.start))
+    }
+
+    /// The rows to build of a list of `total` whose rows `seen` are drawn:
+    /// [`Window::MARGIN`] more either side, the ends on [`Window::STEP`]s,
+    /// so the window moves now and then and not with every row scrolled.
+    #[must_use]
+    pub fn around(seen: &std::ops::Range<usize>, total: usize) -> Self {
+        let first = seen.start.min(total);
+        let last = seen.end.min(total);
+        let from = first.saturating_sub(Self::MARGIN) / Self::STEP * Self::STEP;
+        let to = last.saturating_add(Self::MARGIN).div_ceil(Self::STEP) * Self::STEP;
+        Self::new(from, to.saturating_sub(from))
     }
 
     /// The first row in view.

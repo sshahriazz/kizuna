@@ -18,7 +18,7 @@ use kizuna_client_engine::{Engine, Topic};
 use super::menu::{Choice, Membership, membership};
 use super::words::{
     BROWSE_FAILED, BROWSE_LOADING, BROWSE_NO_MATCH, BROWSE_NONE, HIDE, JOIN, JOINED, LEAVE, SHOW,
-    members,
+    browse_rest, members,
 };
 use crate::channel_list::glyph;
 use crate::{Glyph, Rows, ViewModel, Window};
@@ -99,6 +99,8 @@ pub struct BrowseModel {
     pub rows: Rows<BrowseRow>,
     /// "12 channels".
     pub a11y_summary: String,
+    /// Under the rows when more were found than are built: how to find the rest.
+    pub rest: Option<String>,
 }
 
 impl ViewModel for BrowseModel {
@@ -139,12 +141,15 @@ impl ViewModel for BrowseModel {
             Some(note) => note.to_owned(),
             None => crate::channel_list::count(found.len(), "channel", "channels"),
         };
+        let rest = (state == BrowseState::Ready && rows.rows.len() < found.len())
+            .then(|| browse_rest(rows.rows.len(), found.len()));
         Self {
             workspace: args.workspace,
             state,
             note,
             rows,
             a11y_summary,
+            rest,
         }
     }
 }

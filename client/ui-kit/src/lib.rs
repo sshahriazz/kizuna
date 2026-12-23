@@ -72,9 +72,9 @@ pub mod virtual_list;
 
 pub use shortcuts::Shortcut;
 pub use shortcuts::actions::{
-    Dismiss, FocusNext, FocusPrev, NextRegion, OpenContextMenu, PrevRegion, SelectFirst,
-    SelectLast, SelectNext, SelectPageDown, SelectPageUp, SelectPrev, ShowShortcuts, TextBigger,
-    TextReset, TextSmaller,
+    Dismiss, FocusNext, FocusPrev, NextRegion, OpenContextMenu, PrevRegion, SelectAbove,
+    SelectBelow, SelectFirst, SelectLast, SelectNext, SelectPageDown, SelectPageUp, SelectPrev,
+    ShowShortcuts, TextBigger, TextReset, TextSmaller,
 };
 pub use text_editor::{TextEditor, TextEditorEvent};
 pub use theme::{ActiveTheme, Theme};

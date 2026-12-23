@@ -8,12 +8,14 @@ use gpui::{
     Window, div,
 };
 
-use super::{Chip, ReactionChip, add_reaction_chip, filter_chip, reaction_chip, removable_chip};
+use super::{
+    Chip, ReactionChip, add_reaction_chip, filter_chip, picker_chip, reaction_chip, removable_chip,
+};
 use crate::avatar::preview::people;
 use crate::button::preview::{row, stops};
 use crate::emoji::ReactionMotion;
 use crate::icon::Icon;
-use crate::press::Held;
+use crate::press::{Held, Popup};
 use crate::registry::{Component, Scope, Status};
 use crate::traits::{Clickable as _, Disableable as _, ToggleState, Toggleable as _};
 use crate::{ActiveTheme as _, Theme};
@@ -69,8 +71,8 @@ impl Component for Chip {
     const NAME: &'static str = "Chip";
     const SCOPE: Scope = Scope::People;
     const STATUS: Status = Status::Draft;
-    const DESCRIPTION: &'static str = "A filter you turn on and off, or someone you chose that \
-        a press removes (docs/04 §9.7). On, a filter shows a check as well as its accent; the \
+    const DESCRIPTION: &'static str = "A filter you turn on and off, one whose value you pick \
+        from what it opens, or someone you chose that a press removes (docs/04 §9.7). On, a filter shows a check as well as its accent; the \
         check takes the place of its icon, so the chip keeps its width. Every state, and \
         disabled.";
 
@@ -124,6 +126,19 @@ impl Component for Chip {
             })
         };
         let [mei, ..] = &people;
+        let picker = |id: String, value: Option<SharedString>| {
+            picker_chip(id, "From")
+                .icon(Icon::User)
+                .unset("Anyone")
+                .value(value)
+                .popup(Popup::Dialog, false)
+        };
+        let pickers = [
+            picker("chip-picker-unset".into(), None),
+            picker("chip-picker-set".into(), Some(mei.name().clone())),
+        ];
+        let picker_held =
+            Held::ALL.map(|held| picker(format!("chip-picker-{}", held.name()), None).held(held));
         let removable_held = Held::ALL.map(|held| {
             removable_chip(
                 format!("chip-removable-{}", held.name()),
@@ -153,6 +168,12 @@ impl Component for Chip {
                     t,
                 ),
                 row("On: hover, pressed, focus", held(ToggleState::On, "on"), t),
+                row(
+                    "Picked from what it opens: nothing yet, and set",
+                    pickers,
+                    t,
+                ),
+                row("Picked: hover, pressed, focus", picker_held, t),
                 row("Removable: hover, pressed, focus", removable_held, t),
                 row("Disabled: off, on, removable", disabled, t),
             ],

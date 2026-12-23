@@ -13,6 +13,8 @@ Group "Shortcut sheet"
         ListBoxOption "Previous item, Up Arrow" · focusable
         ListBoxOption "Next option, Right Arrow" · focusable
         ListBoxOption "Previous option, Left Arrow" · focusable
+        ListBoxOption "Item below, Down Arrow" · focusable
+        ListBoxOption "Item above, Up Arrow" · focusable
         ListBoxOption "First item, Home" · focusable
         ListBoxOption "Last item, End" · focusable
         ListBoxOption "A screenful up, Page Up" · focusable

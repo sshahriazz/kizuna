@@ -60,6 +60,7 @@ impl VirtualList {
             return;
         }
         let ix = ix.min(len - 1);
+        self.centring.set(0);
         self.active = Some(ix);
         self.reveal(ix, cx);
         cx.notify();

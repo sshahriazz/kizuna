@@ -9,8 +9,8 @@ use kizuna_client_core::backend::{
 use kizuna_client_core::vault::StoredSession;
 use kizuna_client_store::{
     Channels, DeviceSessions, Dms, Drafts, Forums, HeldMessages, Invitations, Layout, Messages,
-    People, Pins, Presences, Saved, Scheduled, Settings, Threads, TypingLine, TypingNow,
-    Workspaces,
+    People, Pins, Presences, RecentSearches, Saved, Scheduled, Settings, Threads, TypingLine,
+    TypingNow, Workspaces,
 };
 
 use crate::{Engine, UpdateRequired};
@@ -204,6 +204,13 @@ impl Engine {
     #[must_use]
     pub fn drafts(&self) -> &Drafts {
         &self.drafts
+    }
+
+    /// What the person searched for lately, newest first, on this device
+    /// ([`crate::Topic::RecentSearches`]).
+    #[must_use]
+    pub fn recent_searches(&self) -> &RecentSearches {
+        &self.recent_searches
     }
 
     /// Each held queue opened ([`crate::Topic::Held`]).

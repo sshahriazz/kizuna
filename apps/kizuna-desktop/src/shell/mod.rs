@@ -71,6 +71,7 @@ use gpui::{
 use kizuna_feature_channels::{ChannelDialogs, DetailsPanel};
 use kizuna_feature_composer::{ComposerView, WallClock};
 use kizuna_feature_dms::{DmDialogs, DmsEvent};
+use kizuna_feature_forum::ForumDialogs;
 use kizuna_feature_inbox::Alerts;
 use kizuna_feature_messaging::Clock;
 use kizuna_feature_people::{Offers, PeopleHost};
@@ -127,6 +128,10 @@ pub struct Shell {
     /// The channel dialogs, and the open channel's details (S14).
     channels: Entity<ChannelDialogs>,
     channel_details: Entity<DetailsPanel>,
+    /// The forum dialogs: a post edited, a forum's tags.
+    forums: Entity<ForumDialogs>,
+    /// The new posts' composer, once one was started ([`forum`]).
+    post_composer: Option<Entity<ComposerView>>,
     _channels: Vec<Subscription>,
     /// The quick switcher and the search overlay (S15).
     search: Entity<SearchHost>,
@@ -182,6 +187,10 @@ impl Shell {
         });
         let (channels, channel_details, channels_asked) =
             channels::parts(&session, &container(MAIN), window, cx);
+        let forums = {
+            let (session, fallback) = (session.clone(), container(MAIN));
+            cx.new(|cx| ForumDialogs::new(session, &fallback, cx))
+        };
         let rail = {
             let (session, nav, c) = (session.clone(), nav.clone(), container(RAIL));
             let people = people.clone();
@@ -244,7 +253,7 @@ impl Shell {
         };
         let main = {
             let (session, nav, people) = (session.clone(), nav.clone(), people.clone());
-            let dialogs = channels.clone();
+            let dialogs = (channels.clone(), forums.clone());
             cx.new(|cx| main_pane::MainPane::new(session, nav, people, dialogs, note, window, cx))
         };
         let forward = cx.subscribe(&main, |_, _, event: &MainEvent, cx| cx.emit(*event));
@@ -315,6 +324,8 @@ impl Shell {
             dms,
             channels,
             channel_details,
+            forums,
+            post_composer: None,
             _channels: channels_asked,
             search,
             schedule,
@@ -463,6 +474,7 @@ impl Render for Shell {
             ))
             .child(self.dms.clone())
             .child(self.channels.clone())
+            .child(self.forums.clone())
             .child(self.search.clone())
             // The profile popover and the status editor, over everything.
             .child(self.people.clone())

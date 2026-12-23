@@ -1,0 +1,14 @@
+Dialog "Edit post" · focusable
+  Button "Close" · keys Escape · focusable
+  TextInput "Title" · focusable
+    TextRun "Search as you type"
+  Group "Tags"
+    Button "🎨 Design" · toggled true · focusable
+    Button "Performance" · toggled true · focusable
+    Button "Bug" · toggled false · focusable
+    Button "Docs" · toggled false · focusable
+    Button "Mobile" · toggled false · focusable
+    Button "Web" · toggled false · focusable
+  Label "Choose up to 5."
+  Button "Cancel" · focusable
+  Button "Save" · focusable

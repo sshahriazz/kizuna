@@ -82,6 +82,11 @@ pub enum Intent {
     /// Deletes your failed message `local`, never sent.
     DiscardMessage { local: LocalId },
 
+    /// The person searched the messages for `words` (Enter, or a result
+    /// opened): kept on this device among their recent searches
+    /// ([`crate::Engine::recent_searches`]), never sent.
+    RememberSearch { words: String },
+
     // ── Workspaces and channels ─────────────────────────────────────────
     /// Ask the server for `workspace`'s channels and categories (opening
     /// it, or Retry); a fetch still on its way is superseded.

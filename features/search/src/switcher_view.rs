@@ -2,20 +2,20 @@
 //! model is [`SwitcherModel`]; this view types, asks the server, moves the keyboard's place and
 //! draws.
 //!
-//! **What it asks.** Each change of the field asks the server for the channels
-//! (`search_channels`), the DMs and the open workspace's members matching it, one request of
-//! each kind at a time (their rate is five a second): a change while one is on its way waits for
-//! its answer, then asks for the field as it is then. Each answer replaces that kind's last; the
+//! **What it asks.** Once the typing pauses the server is asked for the channels
+//! (`search_channels`), the DMs and the open workspace's members matching the field, one request
+//! of each kind at a time (their rate is five a second): a change while one is on its way waits
+//! for its answer, then asks for the field as it is then. Each answer replaces that kind's last; the
 //! model ranks them against the field as it is now, so a result that still matches stays while
 //! the next is on its way.
 //!
 //! **Keys.** Focus stays in the field. ↑ ↓ move the keyboard's place among the rows (the list
-//! box's current option, which screen readers follow); Enter opens the row there, a click any
+//! box's current option, which screen readers follow), kept in view; Enter opens the row there, a click any
 //! row ([`SwitcherEvent::Chose`]). Esc closes the switcher.
 
 use gpui::{
     AppContext as _, Context, Entity, EventEmitter, FocusHandle, InteractiveElement as _,
-    IntoElement, ParentElement as _, Render, Styled as _, Subscription, Window, div,
+    IntoElement, ParentElement as _, Render, ScrollHandle, Styled as _, Subscription, Window, div,
 };
 use kizuna_client_core::backend::conversation::search_query;
 use kizuna_client_core::backend::{ConversationReply, DirectoryReply, MemberQuery};
@@ -24,8 +24,10 @@ use kizuna_client_view::search::{Destination, Found, SwitcherArgs, SwitcherModel
 use kizuna_session::{
     CommandId, Feed, Intent, Outcome, Reply, Session, SessionEvent, WorkspaceId, rendered,
 };
+use kizuna_ui_kit::form::Debounce;
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::prelude::*;
+use kizuna_ui_kit::scroll::IntoView;
 use kizuna_ui_kit::text_editor::{MoveDown, MoveUp};
 use kizuna_ui_kit::{TextEditor, TextEditorEvent};
 
@@ -66,6 +68,8 @@ pub struct SwitcherView {
     /// The keyboard's place: where its row goes (`None`: the first row), found again in
     /// each rebuild, so a merge that re-ranks the rows keeps it on the same place.
     place: Option<Destination>,
+    into_view: IntoView,
+    typing: Debounce,
     channels: Asking,
     dms: Asking,
     members: Asking,
@@ -115,6 +119,8 @@ impl SwitcherView {
             editor,
             feed,
             place: None,
+            into_view: IntoView::default(),
+            typing: Debounce::default(),
             channels: Asking::default(),
             dms: Asking::default(),
             members: Asking::default(),
@@ -150,6 +156,12 @@ impl SwitcherView {
         self.editor.read(cx).focus_handle().clone()
     }
 
+    /// The rows scroll through `scroll` (the panel's results): the keyboard's place is kept in
+    /// sight in it.
+    pub fn scrolls_in(&mut self, scroll: &ScrollHandle) {
+        self.into_view = IntoView::of(scroll);
+    }
+
     /// The model as last built (tests).
     #[must_use]
     pub fn model(&self) -> &SwitcherModel {
@@ -173,7 +185,7 @@ impl SwitcherView {
         cx.notify();
     }
 
-    /// The field changed: the rows follow it, and the server is asked.
+    /// The field changed: the rows follow it, and once the typing pauses the server is asked.
     fn typed(&mut self, cx: &mut Context<Self>) {
         let mut args = self.args();
         args.query = self.editor.read(cx).editor().plain_text();
@@ -186,11 +198,19 @@ impl SwitcherView {
         // The first row now is the keyboard's place: what the server finds later merges in
         // around it, and doesn't move it.
         self.place = self.feed.model().row(0).map(|r| r.open);
-        if !query.is_empty() {
-            for kind in [Kind::Channels, Kind::Dms, Kind::Members] {
-                self.ask(kind, cx);
-            }
+        self.into_view.moved_to(0);
+        if query.is_empty() {
+            self.typing.cancel();
+            return;
         }
+        // Not empty-handed yet: the server hasn't been asked.
+        self.set_waiting(true, cx);
+        self.typing.restart(cx, |view, cx| {
+            for kind in [Kind::Channels, Kind::Dms, Kind::Members] {
+                view.ask(kind, cx);
+            }
+            view.wait(cx);
+        });
     }
 
     fn asking(&mut self, kind: Kind) -> &mut Asking {
@@ -238,15 +258,19 @@ impl SwitcherView {
             let asking = self.asking(kind);
             asking.on_its_way = Some(id);
             asking.again = false;
-            self.set_waiting(cx);
         }
     }
 
     /// Whether any answer is on its way (the empty line waits for them).
-    fn set_waiting(&mut self, cx: &mut Context<Self>) {
-        let waiting = [&self.channels, &self.dms, &self.members]
-            .iter()
-            .any(|a| a.on_its_way.is_some());
+    fn wait(&mut self, cx: &mut Context<Self>) {
+        let waiting = self.typing.waiting()
+            || [&self.channels, &self.dms, &self.members]
+                .iter()
+                .any(|a| a.on_its_way.is_some());
+        self.set_waiting(waiting, cx);
+    }
+
+    fn set_waiting(&mut self, waiting: bool, cx: &mut Context<Self>) {
         let mut args = self.args();
         if args.waiting != waiting {
             args.waiting = waiting;
@@ -288,7 +312,7 @@ impl SwitcherView {
         if again {
             self.ask(kind, cx);
         }
-        self.set_waiting(cx);
+        self.wait(cx);
     }
 
     /// ↑ ↓ in the field.
@@ -301,6 +325,7 @@ impl SwitcherView {
         let next = current.saturating_add_signed(delta).min(len - 1);
         if next != current || self.place.is_none() {
             self.place = self.feed.model().row(next).map(|r| r.open);
+            self.into_view.moved_to(next);
             cx.notify();
         }
     }
@@ -319,9 +344,10 @@ impl Render for SwitcherView {
         let model = self.feed.model().clone();
         let this = cx.weak_entity();
         let theme = std::sync::Arc::clone(cx.theme());
-        let rows = switcher_rows::rows(&model, self.current(), &theme, move |index, cx| {
+        let choose = move |index, cx: &mut App| {
             let _ = this.update(cx, |view, cx| view.choose(index, cx));
-        });
+        };
+        let rows = switcher_rows::rows(&model, self.current(), &self.into_view, &theme, choose);
         div().id("switcher").flex().flex_col().child(rows)
     }
 }

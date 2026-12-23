@@ -3,87 +3,27 @@
 //! and the results so far. Plain Rust the overlay drives; it sends nothing
 //! itself.
 //!
-//! - **Enter searches** ([`Search::submit`]): `messaging.search_messages`
-//!   takes a search a second (bursts of five), so typing alone asks
-//!   nothing. The words are checked by the contract's syntax first, the
-//!   server's own; a rule broken is said under the field and nothing goes.
+//! - **Searches as you type** ([`Search::typed`], once the typing pauses:
+//!   the host's debounce) and at Enter ([`Search::submit`]). Words that
+//!   aren't a search yet (`from:`, half a date) ask nothing while typing;
+//!   at Enter the contract's rule they break, the server's own, is said
+//!   under the field and nothing goes.
 //! - **Only the latest answer shows:** an answer to an older search (or an
-//!   older page) is dropped.
+//!   older page) is dropped. What shows stays while the next is on its way.
 //! - **Pages:** [`Search::more`] asks for the next page while the server
 //!   has one ([`Search::has_more`]); its results are added after.
-//! - **Filters** are words in the field (`from:`, `in:`, `has:file`,
-//!   `after:`), so a chip and the field never disagree: a chip is on while
-//!   the field has its word, and pressing it adds or takes the word away
-//!   ([`Search::toggle`]). "Mentions me" has no server filter yet.
+//! - **An empty field** shows no results: the recent searches instead.
+//! - **Filters** are words in the field ([`filters`]), so a chip and the
+//!   field never disagree.
 
 use kizuna_client_core::backend::{ChannelId, MessageHit, MessageId, PersonId, SearchQuery};
 
+use super::filters::{self, Filter};
 use super::words;
 
-/// A filter chip (docs/04 §9.9: From, In, Has a file, Date, Mentions me).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Filter {
-    From,
-    In,
-    HasFile,
-    Date,
-    MentionsMe,
-}
-
-impl Filter {
-    pub const ALL: [Self; 5] = [
-        Self::From,
-        Self::In,
-        Self::HasFile,
-        Self::Date,
-        Self::MentionsMe,
-    ];
-
-    /// Its label.
-    #[must_use]
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::From => words::FROM,
-            Self::In => words::IN,
-            Self::HasFile => words::HAS_FILE,
-            Self::Date => words::DATE,
-            Self::MentionsMe => words::MENTIONS_ME,
-        }
-    }
-
-    /// Why it can't be used yet (`None`: it can).
-    #[must_use]
-    pub const fn coming_soon(self) -> Option<&'static str> {
-        match self {
-            Self::MentionsMe => Some(words::MENTIONS_ME_SOON),
-            Self::From | Self::In | Self::HasFile | Self::Date => None,
-        }
-    }
-
-    /// The word it adds to the field (a value follows the colon, but for
-    /// `has:file`).
-    const fn word(self) -> &'static str {
-        match self {
-            Self::From => "from:",
-            Self::In => "in:#",
-            Self::HasFile => "has:file",
-            Self::Date => "after:",
-            Self::MentionsMe => "",
-        }
-    }
-
-    /// Whether `term` (one word of the field) is this filter's.
-    fn holds(self, term: &str) -> bool {
-        let term = term.to_ascii_lowercase();
-        match self {
-            Self::From => term.starts_with("from:"),
-            Self::In => term.starts_with("in:"),
-            Self::HasFile => term == "has:file",
-            Self::Date => term.starts_with("after:") || term.starts_with("before:"),
-            Self::MentionsMe => false,
-        }
-    }
-}
+/// The most results kept: past them, more words find better ones than more
+/// pages do.
+pub const RESULTS_MAX: usize = 200;
 
 /// A result, as the overlay keeps it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -141,17 +81,63 @@ impl Search {
         &self.text
     }
 
-    /// The field now says `text`; true if that changed it. Nothing is
-    /// asked (Enter searches); a rule shown for the old words goes.
+    /// The field now says `text`; true if that changed it. A rule shown for
+    /// the old words goes; an empty field lets go of the results, and of the
+    /// search on its way.
     pub fn set_text(&mut self, text: &str) -> bool {
         if self.text == text {
             return false;
         }
         text.clone_into(&mut self.text);
-        if self.asked.is_none() {
-            self.problem = None;
+        self.problem = None;
+        if self.is_empty() {
+            self.asked = None;
+            self.searched = None;
+            self.hits.clear();
+            self.next = None;
         }
         true
+    }
+
+    /// The field says nothing.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.text.trim().is_empty()
+    }
+
+    /// The typing paused: the search to send, unless the words are asked for
+    /// or answered already, or aren't a search yet (nothing is said: the
+    /// person is still typing; Enter says it).
+    pub fn typed(&mut self) -> Option<SearchQuery> {
+        if self.is_empty() || self.is_asked() || self.is_answered() {
+            return None;
+        }
+        if filters::unfinished(&self.text) || self.query().check().is_err() {
+            return None;
+        }
+        self.submit().ok()
+    }
+
+    /// The search for the field's words, its first page.
+    fn query(&self) -> SearchQuery {
+        SearchQuery {
+            query: self.text.trim().to_owned(),
+            ..SearchQuery::default()
+        }
+    }
+
+    /// The search for the field's words is on its way.
+    #[must_use]
+    pub fn is_asked(&self) -> bool {
+        self.asked
+            .as_ref()
+            .is_some_and(|q| q.query == self.text.trim())
+    }
+
+    /// The results answer the field's words as they are.
+    #[must_use]
+    pub fn is_answered(&self) -> bool {
+        self.asked.is_none() && self.searched() == Some(self.text.trim())
     }
 
     /// Enter: the search to send for the field's words, or the rule they
@@ -160,10 +146,7 @@ impl Search {
     /// # Errors
     /// The contract's words for the rule broken.
     pub fn submit(&mut self) -> Result<SearchQuery, String> {
-        let query = SearchQuery {
-            query: self.text.trim().to_owned(),
-            ..SearchQuery::default()
-        };
+        let query = self.query();
         if let Err(rule) = query.check() {
             self.problem = Some(rule.to_owned());
             self.asked = None;
@@ -174,10 +157,10 @@ impl Search {
         Ok(query)
     }
 
-    /// The next page's search, while the server has one and nothing is on
-    /// its way.
+    /// The next page's search, while there is one ([`Search::has_more`]) and
+    /// nothing is on its way.
     pub fn more(&mut self) -> Option<SearchQuery> {
-        if self.asked.is_some() {
+        if self.asked.is_some() || !self.has_more() {
             return None;
         }
         let cursor = self.next.clone()?;
@@ -205,7 +188,8 @@ impl Search {
         if asked.cursor.is_empty() {
             self.hits.clear();
         }
-        self.hits.extend(hits.iter().map(Hit::of));
+        let room = RESULTS_MAX.saturating_sub(self.hits.len());
+        self.hits.extend(hits.iter().take(room).map(Hit::of));
         self.searched = Some(asked.query.clone());
         self.next = next;
         self.problem = None;
@@ -229,10 +213,17 @@ impl Search {
         self.asked.is_some()
     }
 
-    /// The server has another page of results.
+    /// The server has another page of results, and there is room for it.
     #[must_use]
     pub const fn has_more(&self) -> bool {
-        self.next.is_some()
+        self.next.is_some() && self.hits.len() < RESULTS_MAX
+    }
+
+    /// Under the results once as many as are kept show, and the server has
+    /// more: how to find the rest.
+    #[must_use]
+    pub fn limit_line(&self) -> Option<&'static str> {
+        (self.next.is_some() && !self.has_more()).then_some(words::RESULTS_LIMIT)
     }
 
     /// The results so far, best first.
@@ -253,51 +244,36 @@ impl Search {
         self.problem.as_deref()
     }
 
-    /// The line where the results go when there are none: the hint before
-    /// a search, or nothing found ("No results for …").
+    /// The line where the results go when the search found nothing: "No
+    /// results for …", or, with filters alone, that nothing matches them.
     #[must_use]
     pub fn empty_line(&self) -> Option<String> {
         if !self.hits.is_empty() || self.problem.is_some() || self.asked.is_some() {
             return None;
         }
-        Some(match &self.searched {
-            Some(searched) => words::no_results(searched),
-            None => words::SEARCH_HINT.to_owned(),
+        self.searched.as_ref().map(|searched| {
+            if filters::only_filters(searched) {
+                words::NONE_MATCH_FILTERS.to_owned()
+            } else {
+                words::no_results(searched)
+            }
         })
     }
 
-    /// What a page that came says politely ("20 results so far").
+    /// How many results there are, and in how many channels: over them, and
+    /// said politely as they come ("20 results in 3 channels so far").
     #[must_use]
     pub fn count_line(&self) -> Option<String> {
-        (!self.hits.is_empty()).then(|| words::results(self.hits.len(), self.has_more()))
+        let mut channels: Vec<ChannelId> = self.hits.iter().map(|h| h.channel).collect();
+        channels.sort_unstable();
+        channels.dedup();
+        (!self.hits.is_empty())
+            .then(|| words::results(self.hits.len(), channels.len(), self.next.is_some()))
     }
 
-    /// Whether `filter`'s word is in the field.
+    /// Whether `filter` is on in the field.
     #[must_use]
     pub fn is_on(&self, filter: Filter) -> bool {
-        self.text.split_whitespace().any(|t| filter.holds(t))
-    }
-
-    /// The field's words with `filter`'s word taken away (it was on) or
-    /// added at the end (it was off); the field takes them as typed.
-    #[must_use]
-    pub fn toggle(&self, filter: Filter) -> String {
-        if filter.coming_soon().is_some() {
-            return self.text.clone();
-        }
-        if self.is_on(filter) {
-            let kept: Vec<&str> = self
-                .text
-                .split_whitespace()
-                .filter(|t| !filter.holds(t))
-                .collect();
-            return kept.join(" ");
-        }
-        let text = self.text.trim_end();
-        if text.is_empty() {
-            filter.word().to_owned()
-        } else {
-            format!("{text} {}", filter.word())
-        }
+        filters::is_on(&self.text, filter)
     }
 }

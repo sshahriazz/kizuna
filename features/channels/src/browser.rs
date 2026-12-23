@@ -5,37 +5,45 @@
 //! you aren't in) joins it, shows a hidden one, leaves or hides it, disabled with the reason
 //! where it can't (the default channel). Enter on a channel in your sidebar opens it.
 //!
-//! The search is the server's (`conversation.browse_channels`, reply-only): asked as the field
-//! changes (empty: every channel), its answer kept here.
+//! The search is the server's (`conversation.browse_channels`, reply-only): asked once the
+//! typing pauses (empty: every channel), or at once with Enter or Try again, its answer kept
+//! here. Only the latest search's answer shows; what shows stays while it is on its way. A
+//! query longer than the contract takes isn't sent: the field says so.
 
 use gpui::{
     AppContext as _, ClickEvent, Context, Entity, EventEmitter, FocusHandle, MouseButton,
-    MouseDownEvent, Pixels, Point, Subscription,
+    MouseDownEvent, Subscription,
 };
+use kizuna_client_core::backend::conversation::browse_query;
 use kizuna_client_engine::ConversationIntent;
 use kizuna_client_view::Glyph;
 use kizuna_client_view::Window as RowWindow;
-use kizuna_client_view::channels::words::{BROWSE_LIST, BROWSE_SEARCH, CHANNEL_ACTIONS};
-use kizuna_client_view::channels::{BrowseArgs, BrowseModel, BrowseRow, BrowseState, RowAction};
+use kizuna_client_view::channels::words::{BROWSE_LIST, BROWSE_LOADING, BROWSE_SEARCH};
+use kizuna_client_view::channels::{BrowseArgs, BrowseModel, BrowseState};
 use kizuna_session::{
     ChannelId, CommandId, ConversationReply, Feed, Intent, Outcome, Reply, Session, SessionEvent,
     WorkspaceId, rendered,
 };
 use kizuna_ui_kit::button::icon_button;
 use kizuna_ui_kit::focus::{self, Axis, RovingList};
-use kizuna_ui_kit::form::TextField;
+use kizuna_ui_kit::form::{Debounce, FieldLayout, FormField, TextField};
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::list_item::{ChannelKind, RowKind, RowRole, list_item};
-use kizuna_ui_kit::menu::{self as kit_menu, Menu, item};
-use kizuna_ui_kit::overlay::{Kind, Slot, TriggerBounds};
+use kizuna_ui_kit::menu::Menu;
+use kizuna_ui_kit::overlay::{Slot, TriggerBounds};
 use kizuna_ui_kit::prelude::*;
-use kizuna_ui_kit::scroll::scroll_area;
+use kizuna_ui_kit::scroll::{IntoView, scroll_area};
 use kizuna_ui_kit::status::{SkeletonShape, empty_state, screen_error, skeleton};
+use kizuna_ui_kit::text::muted;
 use kizuna_ui_kit::text_editor::MoveDown;
 use kizuna_ui_kit::{OpenContextMenu, TextEditorEvent};
 
 use crate::names::BROWSE_VIEW;
 use crate::{ChannelDialogs, ChannelsEvent};
+
+mod acts;
+
+use acts::icon_of;
 
 /// The channel browser of one workspace.
 pub struct BrowseScreen {
@@ -46,9 +54,13 @@ pub struct BrowseScreen {
     feed: Feed<BrowseModel>,
     field: Entity<TextField>,
     rows: RovingList,
+    /// Keeps the row the keyboard is on in sight.
+    into_view: IntoView,
     labelled: Option<u64>,
-    /// The search on its way.
-    asked: Option<CommandId>,
+    /// The pause in the typing a search waits for.
+    typing: Debounce,
+    /// The search on its way, and its words.
+    asked: Option<(CommandId, String)>,
     /// Joins, leaves, hides on their way.
     pending: Vec<(CommandId, ChannelId)>,
     /// A row's menu while open, the focused row's bounds (Shift+F10 opens it under the row),
@@ -57,16 +69,6 @@ pub struct BrowseScreen {
     row_bounds: TriggerBounds,
     root: FocusHandle,
     _subscriptions: Vec<Subscription>,
-}
-
-/// The icon of a row's `action`.
-const fn icon_of(action: RowAction) -> Icon {
-    match action {
-        RowAction::Join => Icon::Plus,
-        RowAction::Leave => Icon::Logout,
-        RowAction::Hide => Icon::EyeOff,
-        RowAction::Show => Icon::Eye,
-    }
 }
 
 impl EventEmitter<ChannelsEvent> for BrowseScreen {}
@@ -103,11 +105,13 @@ impl BrowseScreen {
         let field = cx.new(|cx| TextField::filter(BROWSE_SEARCH, cx));
         let editor = field.read(cx).editor().clone();
         let subscriptions = vec![
-            cx.subscribe(&editor, |s: &mut Self, _, event: &TextEditorEvent, cx| {
-                if *event == TextEditorEvent::Changed {
-                    s.search(cx);
-                }
-            }),
+            cx.subscribe(
+                &editor,
+                |s: &mut Self, _, event: &TextEditorEvent, cx| match event {
+                    TextEditorEvent::Changed => s.typed(cx),
+                    TextEditorEvent::Submit => s.search(cx),
+                },
+            ),
             cx.subscribe(&session, |s: &mut Self, _, event: &SessionEvent, cx| {
                 s.replied(event, cx);
             }),
@@ -121,7 +125,9 @@ impl BrowseScreen {
             feed: model,
             field,
             rows: RovingList::new(Vec::new(), false, cx),
+            into_view: IntoView::default(),
             labelled: None,
+            typing: Debounce::default(),
             asked: None,
             pending: Vec::new(),
             menu: Slot::new(&root),
@@ -154,18 +160,60 @@ impl BrowseScreen {
             .update(cx, |s, cx| s.handle(Intent::Conversation(intent), cx))
     }
 
-    /// Asks for the channels matching the field (all, while it is empty).
+    /// The field's words, or why they can't be searched (too long: said under the field).
+    fn query(&self, cx: &mut Context<Self>) -> Option<String> {
+        let editor = self.field.read(cx).editor().clone();
+        let text = editor.read(cx).editor().plain_text();
+        let query = browse_query(&text).map(str::to_owned);
+        let rule = query.as_ref().err().map(|r| SharedString::new_static(r));
+        editor.update(cx, |e, cx| e.set_error(rule, cx));
+        query.ok()
+    }
+
+    /// The field changed: once the typing pauses its words are searched, unless their answer
+    /// shows or is on its way.
+    fn typed(&mut self, cx: &mut Context<Self>) {
+        self.typing.cancel();
+        let Some(query) = self.query(cx) else {
+            return;
+        };
+        let same = match &self.asked {
+            Some((_, asked)) => *asked == query,
+            None => self.args.found.is_some() && self.args.query == query,
+        };
+        if !same {
+            self.typing.restart(cx, Self::search);
+        }
+    }
+
+    /// Asks for the channels matching the field (all, while it is empty) now.
     fn search(&mut self, cx: &mut Context<Self>) {
-        let query = self.field.read(cx).editor().read(cx).editor().plain_text();
-        let query = query.trim().to_owned();
+        self.typing.cancel();
+        let Some(query) = self.query(cx) else {
+            return;
+        };
+        if self
+            .asked
+            .as_ref()
+            .is_some_and(|(_, asked)| *asked == query)
+        {
+            return;
+        }
         let search = ConversationIntent::BrowseChannels {
             workspace: self.workspace,
             query: query.clone(),
         };
-        self.args.query = query;
         self.args.failed = None;
         match self.intent(search, cx) {
-            Outcome::Sent(id) => self.asked = Some(id),
+            Outcome::Sent(id) => {
+                self.asked = Some((id, query));
+                // After delay-pending the field sways and "Loading channels…" is said.
+                let session = self.session.downgrade();
+                let waited = move |cx: &mut App| {
+                    let _ = session.update(cx, |s, cx| s.announce(BROWSE_LOADING, false, cx));
+                };
+                self.field.update(cx, |f, cx| f.search_sent(waited, cx));
+            }
             Outcome::Refused(refusal) => self.args.failed = Some(refusal.message().to_owned()),
             _ => {}
         }
@@ -186,104 +234,27 @@ impl BrowseScreen {
             self.set_args(cx);
             return;
         }
-        if self.asked != Some(*id) {
+        let Some((_, query)) = self.asked.take_if(|(asked, _)| asked == id) else {
             return;
-        }
-        self.asked = None;
+        };
+        self.field.update(cx, |f, cx| f.search_answered(cx));
+        let mut searched = false;
         match result {
             Ok(Reply::Conversation(ConversationReply::Browsed { channels, .. })) => {
                 self.args.found = Some(channels.clone());
+                searched = !query.is_empty() || !self.args.query.is_empty();
+                self.args.query = query;
             }
             Ok(_) => {}
             Err(error) => self.args.failed = Some(error.message().to_owned()),
         }
         self.set_args(cx);
-    }
-
-    /// `row`'s action: join, show, hide or leave (a private one asks first).
-    fn act(&mut self, row: &BrowseRow, window: &mut Window, cx: &mut Context<Self>) {
-        let channel = row.id;
-        let intent = match row.action {
-            Some(RowAction::Join) => ConversationIntent::JoinChannel { channel },
-            Some(RowAction::Show) => ConversationIntent::HideChannel {
-                channel,
-                hidden: false,
-            },
-            Some(RowAction::Hide) => ConversationIntent::HideChannel {
-                channel,
-                hidden: true,
-            },
-            Some(RowAction::Leave) if row.private => {
-                let workspace = self.workspace;
-                self.dialogs
-                    .update(cx, |d, cx| d.leave(workspace, channel, window, cx));
-                return;
-            }
-            Some(RowAction::Leave) => ConversationIntent::LeaveChannel { channel },
-            None => return,
-        };
-        if let Outcome::Sent(id) = self.intent(intent, cx) {
-            self.pending.push((id, channel));
-            self.args.busy.push(channel);
-            self.set_args(cx);
+        // Said once something was typed: the list is new under the person's hands.
+        if searched {
+            let found = self.model().a11y_summary.clone();
+            self.session
+                .update(cx, |s, cx| s.announce(found, false, cx));
         }
-    }
-
-    /// A row pressed (or Enter): open a channel in your sidebar, else its action.
-    fn pressed(&mut self, row: &BrowseRow, window: &mut Window, cx: &mut Context<Self>) {
-        if row.opens {
-            cx.emit(ChannelsEvent::Open {
-                workspace: self.workspace,
-                channel: row.id,
-            });
-        } else if matches!(row.action, Some(RowAction::Join | RowAction::Show)) {
-            self.act(row, window, cx);
-        }
-    }
-
-    /// Row `index`'s menu (its action, disabled with the reason where it can't be done), at
-    /// `at` (the pointer) or under the focused row.
-    fn open_menu(
-        &mut self,
-        index: usize,
-        at: Option<Point<Pixels>>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(row) = self.feed.model().rows.get(index).cloned() else {
-            return;
-        };
-        let Some(action) = row.action else { return };
-        let screen = cx.weak_entity();
-        let name = format!("{CHANNEL_ACTIONS}: #{}", row.name);
-        let choice = row.action_choice;
-        let acting = row.clone();
-        let entry = item("browse-menu-action", action.label())
-            .icon(icon_of(action))
-            .disabled(!choice.enabled || row.busy)
-            .on_choose(move |window, cx| {
-                let (screen, acting) = (screen.clone(), acting.clone());
-                // Once the menu has closed (a private channel's Leave asks first).
-                window.defer(cx, move |window, cx| {
-                    screen.update(cx, |s, cx| s.act(&acting, window, cx)).ok();
-                });
-            });
-        let entry = match choice.reason {
-            Some(why) => entry.reason(why),
-            None => entry,
-        };
-        let entries = vec![entry.entry()];
-        let place = match at {
-            Some(at) => kit_menu::at_pointer(at),
-            None => kit_menu::below(self.row_bounds.get()),
-        };
-        self.menu.open(
-            Kind::Menu,
-            |s: &mut Self| &mut s.menu,
-            move |window, cx| Menu::new(name, entries, place, window, cx).context(),
-            window,
-            cx,
-        );
     }
 
     fn relabel(&mut self, cx: &mut Context<Self>) {
@@ -366,15 +337,24 @@ impl BrowseScreen {
                     .on_action(cx.listener(move |s, _: &OpenContextMenu, window, cx| {
                         s.open_menu(i, None, window, cx);
                     }))
-                    .child(item)
+                    .child(self.into_view.row(focused == Some(i), item))
                     .children((focused == Some(i)).then(|| self.row_bounds.track())),
             );
         }
-        let list = focus::roving(list, Axis::Vertical, rows_of, |_, _, _, _| {}, cx);
-        div()
-            .flex_1()
-            .min_h_0()
-            .child(scroll_area("browse-scroll").child(list))
+        let moved = |s: &mut Self, index: usize, _: &mut Window, _: &mut Context<Self>| {
+            s.into_view.moved_to(index);
+        };
+        let list = focus::roving(list, Axis::Vertical, rows_of, moved, cx);
+        let rest = model.rest.clone().map(|rest| {
+            div()
+                .px(s.s4)
+                .pb(s.s3)
+                .child(muted(rest).readable("browse-rest"))
+        });
+        scroll_area("browse-scroll")
+            .track(self.into_view.handle())
+            .child(list)
+            .children(rest)
             .into_any_element()
     }
 
@@ -423,7 +403,7 @@ impl Render for BrowseScreen {
                         window.focus(first, cx);
                     }
                 })
-                .child(self.field.clone()),
+                .child(FormField::text("browse-field", &self.field).layout(FieldLayout::Hidden)),
         );
         div()
             .id("browse-screen")

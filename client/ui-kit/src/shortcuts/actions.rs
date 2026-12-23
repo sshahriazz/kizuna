@@ -4,7 +4,7 @@
 use gpui::actions;
 
 use super::Shortcut;
-use crate::focus::{ANY_ROVING, ROVING, ROVING_ROW};
+use crate::focus::{ANY_ROVING, ROVING, ROVING_GRID, ROVING_ROW};
 use crate::media::FILE_CARD;
 
 actions!(
@@ -22,6 +22,10 @@ actions!(
         SelectNext,
         /// Previous item in a list, menu or radio group.
         SelectPrev,
+        /// The item under this one, a row down in a grid.
+        SelectBelow,
+        /// The item over this one, a row up in a grid.
+        SelectAbove,
         /// First item in a list.
         SelectFirst,
         /// Last item in a list.
@@ -116,6 +120,20 @@ pub fn kit_shortcuts() -> Vec<Shortcut> {
             LISTS,
             "left",
             Some(ROVING_ROW),
+        ),
+        Shortcut::new::<SelectBelow>(
+            "kit.grid-below",
+            "Item below",
+            LISTS,
+            "down",
+            Some(ROVING_GRID),
+        ),
+        Shortcut::new::<SelectAbove>(
+            "kit.grid-above",
+            "Item above",
+            LISTS,
+            "up",
+            Some(ROVING_GRID),
         ),
         Shortcut::new::<SelectFirst>(
             "kit.list-first",

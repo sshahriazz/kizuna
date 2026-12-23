@@ -130,8 +130,8 @@ use kizuna_client_core::vault::StoredSession;
 use kizuna_client_store::{Access, Notifications, ReadStates};
 use kizuna_client_store::{
     Channels, DeviceSessions, Dms, Drafts, Forums, HeldMessages, Invitations, Layout, Messages,
-    People, Pins, Presences, Saved, Scheduled, Settings, ThreadLookups, Threads, TypingNow,
-    Workspaces,
+    People, Pins, Presences, RecentSearches, Saved, Scheduled, Settings, ThreadLookups, Threads,
+    TypingNow, Workspaces,
 };
 
 pub use access::AccessIntent;
@@ -224,6 +224,7 @@ pub struct Engine {
     saved: Saved,
     scheduled: Scheduled,
     drafts: Drafts,
+    recent_searches: RecentSearches,
     held_messages: HeldMessages,
     typing: TypingNow,
     /// Read state, the inbox and the notification preferences (C23).
@@ -286,6 +287,7 @@ impl Engine {
             saved: Saved::default(),
             scheduled: Scheduled::default(),
             drafts: Drafts::default(),
+            recent_searches: RecentSearches::default(),
             held_messages: HeldMessages::default(),
             typing: TypingNow::default(),
             read_states: ReadStates::default(),

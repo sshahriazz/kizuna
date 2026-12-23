@@ -16,10 +16,18 @@
 //!   most [`POST_TAGS_MAX`]) and where it goes; the post's first message is
 //!   the composer's (S5), sent with its title and tags; then where the post
 //!   is on its way ([`PostState`]: posted, or refused with Try again).
+//!   Your posts still on their way from before ([`WaitingPost`]) show
+//!   there too, so a refused one is never out of reach.
+//! - **Changing a post** ([`EditPostModel`], [`pin`]) and **the forum's
+//!   tags** ([`tags`]), by who may ([`PostRights`], [`manages`]).
 //! - **Words**: `words`, one place each.
 
 mod card;
+mod edit;
 mod new_post;
+mod rights;
+pub mod tags;
+mod waiting;
 pub mod words;
 
 #[cfg(test)]
@@ -29,17 +37,27 @@ use std::sync::Arc;
 
 /// What a new post's first message is sent with (the composer's).
 pub use kizuna_client_core::backend::NewPost;
-pub use kizuna_client_core::backend::conversation::limits::POST_TAGS_MAX;
-pub use kizuna_client_core::backend::{ChannelId, ForumQuery, ForumSort, ForumTagId, WorkspaceId};
+pub use kizuna_client_core::backend::conversation::limits::{FORUM_TAGS_MAX, POST_TAGS_MAX};
+pub use kizuna_client_core::backend::{
+    ChannelId, ForumPostChange, ForumQuery, ForumSort, ForumTagId, TagDraft, WorkspaceId,
+};
 use kizuna_client_engine::{Engine, Topic};
 
 pub use card::{CardTag, PostCard};
+pub use edit::{EditPostArgs, EditPostModel, pin};
 /// A message of yours until the server has it: a new post once sent.
 pub use kizuna_client_store::LocalId;
 pub use new_post::{NewPostArgs, NewPostModel, PostState};
+use new_post::{choices, chosen_with};
+pub use rights::{PostRights, manages};
+pub use waiting::{Known, WAITING_MAX, WaitingPost};
 
 use crate::channel::{Calendar, Minute};
 use crate::{Rows, ViewModel, Window};
+
+/// The most posts the grid loads, page by page: past them it says how to
+/// find the rest ([`words::FULL`]).
+pub const POSTS_MAX: usize = 1000;
 
 /// Which forum, which cards are in view, and the time.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,9 +111,13 @@ pub struct ForumModel {
     pub filtered: bool,
     /// The cards in the window (`total`: every loaded one).
     pub cards: Rows<PostCard>,
+    /// You manage the forum: its tags are yours to set (Manage tags).
+    pub manages: bool,
     /// More past the last loaded one (the view asks as the end nears); none
-    /// once [`Window::MAX_ROWS`] cards are loaded (the grid draws no more).
+    /// once [`POSTS_MAX`] are loaded.
     pub more: bool,
+    /// More than the grid loads: its end says how to find the rest.
+    pub full: bool,
     /// The next page is on its way while cards show ("Loading more
     /// posts…"; not the first page asked again, as after reconnecting).
     pub loading_more: bool,
@@ -146,9 +168,11 @@ impl ViewModel for ForumModel {
         let ready = state == ForumState::Ready;
         let posts = if ready { forums.posts(forum) } else { &[] };
         let all_tags = forums.tags(forum);
+        let manages = manages(engine, args.workspace, forum);
         let cards = Rows::collect(args.window, posts.len(), posts.iter(), |_, post| {
-            card::card(engine, args, all_tags, post)
+            card::card(engine, args, (all_tags, manages), post)
         });
+        let next = ready && forums.next_page(forum).is_some();
         Self {
             state,
             error: error.clone(),
@@ -157,7 +181,9 @@ impl ViewModel for ForumModel {
             query,
             tags,
             cards,
-            more: ready && forums.next_page(forum).is_some() && posts.len() < Window::MAX_ROWS,
+            manages,
+            more: next && posts.len() < POSTS_MAX,
+            full: next && posts.len() >= POSTS_MAX,
             loading_more: ready && forums.fetching_next(forum),
             more_failed: ready && forums.failed_next(forum),
             refresh_failed: ready && error.is_some() && !forums.failed_next(forum),

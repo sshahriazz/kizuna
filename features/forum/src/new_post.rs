@@ -8,40 +8,37 @@
 //!   the composer and hands it to [`NewPostPanel::title_refused`], which marks the Title field
 //!   with it and focuses it; typing clears it.
 //! - Once sent ([`NewPostPanel::sent`]) the composer's place says where the post is: posting,
-//!   waiting for the connection, held for review, refused with Try again and Discard (the
-//!   title and tags stay; Discard drops the refused message and brings the composer back, with
-//!   focus; Try again moves focus to Close new post), or rejected by a moderator (Discard
-//!   only).
+//!   waiting for the connection, held for review, refused with Try again (focus on Close new
+//!   post), Edit (its words back in the composer) and Discard (the title and tags stay, the
+//!   composer is back with focus), or rejected by a moderator (Edit and Discard).
 //!   When the server has it the panel asks to close ([`NewPostEvent::Posted`]).
+//! - Closed before it was sent, the title and tags are kept for the next time (the words are
+//!   the forum's draft); closed while a post is on its way or refused, that post shows over the
+//!   form the next time ([`crate::waiting`]), so it is never out of reach.
 //! - The host gives it the right panel's close-button focus (and names it); as the panel
 //!   opens the host moves focus on to the Title field. Close new post asks the host to close
 //!   the panel ([`NewPostEvent::Close`]), as ⌘. does; as the panel goes
-//!   ([`NewPostPanel::leave`]) the composer's text is kept as the forum's draft.
+//!   ([`NewPostPanel::leave`]) what was written is kept.
 
 use std::rc::Rc;
 
-use gpui::{
-    AnyView, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable as _,
-    Subscription,
-};
+use gpui::{AnyView, Context, Entity, EventEmitter, FocusHandle, Focusable as _, Subscription};
+use kizuna_client_engine::ConversationIntent;
 use kizuna_client_view::forum::{
     ChannelId, ForumTagId, LocalId, NewPost, NewPostArgs, NewPostModel, PostState, WorkspaceId,
     words,
 };
 use kizuna_session::{Feed, Intent, Session, rendered};
-use kizuna_ui_kit::button::{ButtonStyle, button, icon_button};
-use kizuna_ui_kit::chip::filter_chip;
-use kizuna_ui_kit::focus;
-use kizuna_ui_kit::form::{FormField, TextField, form_field};
+use kizuna_ui_kit::button::icon_button;
+use kizuna_ui_kit::form::{FormField, TextField};
 use kizuna_ui_kit::icon::Icon;
 use kizuna_ui_kit::prelude::*;
-use kizuna_ui_kit::press::{Politeness, live};
 use kizuna_ui_kit::shell::{TitleKind, pane_header};
-use kizuna_ui_kit::status::inline_error;
-use kizuna_ui_kit::text::muted;
 use kizuna_ui_kit::text_editor::TextEditorEvent;
 
+use crate::choose::{TagStops, tag_choices};
 use crate::names::NEW_POST_VIEW;
+use crate::waiting::{Stops, Waiting};
 
 /// The right panel's shortcut in the kit's registry (⌘.): Close new post shows its keys.
 const TOGGLE_RIGHT_PANEL: &str = "shell.toggle-right-panel";
@@ -62,6 +59,9 @@ pub enum NewPostEvent {
 /// Focuses a view the host made (the composer's field).
 pub type FocusIt = Rc<dyn Fn(&mut Window, &mut App)>;
 
+/// Puts the words of a post of yours on its way back into the composer.
+pub type Restore = Rc<dyn Fn(LocalId, &mut App)>;
+
 /// What the host makes for a new post (the feature crates never depend on one another).
 pub struct PostViews {
     /// The composer writing to the forum (S5's), sending with what [`PostOf`] reads.
@@ -70,6 +70,10 @@ pub struct PostViews {
     pub leave: Rc<dyn Fn(&mut App)>,
     /// Focuses the composer's field (it comes back after a Discard).
     pub focus: FocusIt,
+    /// Whether the composer has nothing in it.
+    pub empty: Rc<dyn Fn(&App) -> bool>,
+    /// Puts the words of a post of yours on its way into the composer, in place of what it has.
+    pub restore: Restore,
 }
 
 /// A new post in the right panel. Make it with `cx.new` and [`NewPostPanel::new`].
@@ -78,11 +82,12 @@ pub struct NewPostPanel {
     feed: Feed<NewPostModel>,
     title: Entity<TextField>,
     views: PostViews,
-    /// The tag toggles' Tab stops, one per tag shown so far.
-    tag_stops: Vec<FocusHandle>,
+    tag_stops: TagStops,
     close: FocusHandle,
-    retry: FocusHandle,
-    discard: FocusHandle,
+    /// The refused post's Tab stops.
+    stops: Stops,
+    /// The posts sent before, still on their way.
+    pub(crate) waiting: Waiting,
     /// [`NewPostEvent::Posted`] went (once).
     posted: bool,
     _title_typed: Subscription,
@@ -95,7 +100,8 @@ fn feed(panel: &mut NewPostPanel) -> &mut Feed<NewPostModel> {
 }
 
 impl NewPostPanel {
-    /// A new post in `forum` (of `workspace`), with the composer `views` makes from the
+    /// A new post in `forum` (of `workspace`), or the one being written there when the panel
+    /// last closed, with the composer `views` makes from the
     /// [`PostOf`] it is handed (the host's to make); Close new post takes focus through
     /// `close`.
     pub fn new(
@@ -104,12 +110,15 @@ impl NewPostPanel {
         workspace: Option<WorkspaceId>,
         close: FocusHandle,
         views: impl FnOnce(PostOf, &mut Context<Self>) -> PostViews,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let feed = Feed::new(session, NewPostArgs::new(forum, workspace), feed, cx);
+        let (args, written) = NewPostArgs::again(session.read(cx).engine(), forum, workspace);
+        let feed = Feed::new(session, args, feed, cx);
         let title = cx.new(|cx| TextField::single_line(words::TITLE, cx));
         // Typing fixes the title: its error goes.
         let editor = title.read(cx).editor().clone();
+        editor.update(cx, |e, cx| e.type_text(&written, window, cx));
         let title_typed = cx.subscribe(&editor, |_, editor, event: &TextEditorEvent, cx| {
             if *event == TextEditorEvent::Changed {
                 editor.update(cx, |e, cx| e.set_error(None, cx));
@@ -125,19 +134,22 @@ impl NewPostPanel {
             panel.feed.memo().args().post(engine, &panel.title_text(cx))
         });
         let views = views(post_of, cx);
-        let stop = |cx: &mut Context<Self>| cx.focus_handle().tab_stop(true);
-        let (retry, discard) = (stop(cx), stop(cx));
-        focus::name_with(&retry, || "button:Try again".to_owned(), cx);
-        focus::name_with(&discard, || format!("button:{}", words::DISCARD), cx);
+        // The server has the post: said once the change that brought it is done.
+        cx.observe_self(|panel: &mut Self, cx| {
+            if *panel.state() == PostState::Posted {
+                panel.say_posted(cx);
+            }
+        })
+        .detach();
         Self {
             session: session.clone(),
             feed,
             title,
             views,
-            tag_stops: Vec::new(),
+            tag_stops: TagStops::default(),
             close,
-            retry,
-            discard,
+            stops: Stops::new(cx),
+            waiting: Waiting::default(),
             posted: false,
             _title_typed: title_typed,
         }
@@ -147,6 +159,12 @@ impl NewPostPanel {
     #[must_use]
     pub fn forum(&self) -> ChannelId {
         self.feed.memo().args().forum
+    }
+
+    /// Its workspace.
+    #[must_use]
+    pub fn workspace(&self) -> Option<WorkspaceId> {
+        self.feed.memo().args().workspace
     }
 
     /// The tags chosen, in the order chosen (tests).
@@ -159,6 +177,19 @@ impl NewPostPanel {
     #[must_use]
     pub fn state(&self) -> &PostState {
         &self.feed.model().state
+    }
+
+    pub(crate) fn model(&self) -> &NewPostModel {
+        self.feed.model()
+    }
+
+    /// The post the form follows, once sent.
+    pub(crate) fn sent_post(&self) -> Option<LocalId> {
+        self.feed.memo().args().sent
+    }
+
+    pub(crate) const fn stops(&self) -> &Stops {
+        &self.stops
     }
 
     /// The Title field (tests, and focus as the panel opens).
@@ -224,28 +255,87 @@ impl NewPostPanel {
         window.focus(&focus, cx);
     }
 
-    /// Try again: the refused post goes again (under the same key, so never twice); Try again
-    /// gives way to "Posting…", so focus goes to Close new post.
-    fn retry(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(local) = self.feed.memo().args().sent {
-            self.session.update(cx, |s, cx| {
-                s.handle(Intent::RetryMessage { local }, cx);
-            });
-        }
+    /// Try again: refused post `local` goes again (under the same key, so never twice). Try
+    /// again gives way to "Posting…", so focus goes to Close new post.
+    pub(crate) fn retry(&mut self, local: LocalId, window: &mut Window, cx: &mut Context<Self>) {
+        self.session.update(cx, |s, cx| {
+            s.handle(Intent::RetryMessage { local }, cx);
+        });
         window.focus(&self.close, cx);
     }
 
-    /// Discard: the refused (or rejected) message goes; the composer comes back with focus, the
-    /// title and tags stay.
-    fn discard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let args = self.feed.memo().args().clone();
-        if let Some(local) = args.sent {
-            self.session.update(cx, |s, cx| {
-                s.handle(Intent::DiscardMessage { local }, cx);
-            });
+    /// Discard: refused (or rejected) post `local` goes. The one just sent leaves its title and
+    /// tags in the form, its composer back with focus; another's place goes to the Title field.
+    pub(crate) fn discard(&mut self, local: LocalId, window: &mut Window, cx: &mut Context<Self>) {
+        let ours = self.sent_post() == Some(local);
+        self.drop_post(local, cx);
+        if ours {
+            (self.views.focus)(window, cx);
+        } else {
+            let title = self.title.focus_handle(cx);
+            window.focus(&title, cx);
         }
-        self.set_args(NewPostArgs { sent: None, ..args }, cx);
-        (self.views.focus)(window, cx);
+    }
+
+    /// Edit: refused post `local` comes back to the form (its title, tags and words) to be
+    /// changed and sent as a new one. While the form has another post in it, it says so.
+    pub(crate) fn edit_again(
+        &mut self,
+        local: LocalId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.sent_post() != Some(local) && !self.is_empty(cx) {
+            self.waiting.blocked = Some(local);
+            cx.notify();
+            return;
+        }
+        let engine = self.session.read(cx).engine();
+        let Some(post) = engine
+            .messages()
+            .outgoing_message(local)
+            .and_then(|o| o.options.new_post.clone())
+        else {
+            return;
+        };
+        (self.views.restore)(local, cx);
+        self.write_title(&post.title, window, cx);
+        let args = NewPostArgs {
+            chosen: post.tags,
+            ..self.feed.memo().args().clone()
+        };
+        self.set_args(args, cx);
+        self.drop_post(local, cx);
+        let title = self.title.focus_handle(cx);
+        window.focus(&title, cx);
+    }
+
+    /// Post `local` leaves the outbox; the form follows none if it was the one sent.
+    fn drop_post(&mut self, local: LocalId, cx: &mut Context<Self>) {
+        let args = self.feed.memo().args().clone();
+        if args.sent == Some(local) {
+            self.set_args(NewPostArgs { sent: None, ..args }, cx);
+        }
+        self.session.update(cx, |s, cx| {
+            s.handle(Intent::DiscardMessage { local }, cx);
+        });
+    }
+
+    /// Nothing is written in the form.
+    fn is_empty(&self, cx: &App) -> bool {
+        let args = self.feed.memo().args();
+        args.sent.is_none()
+            && args.chosen.is_empty()
+            && self.title_text(cx).trim().is_empty()
+            && (self.views.empty)(cx)
+    }
+
+    fn write_title(&self, title: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let editor = self.title.read(cx).editor().clone();
+        editor.update(cx, |e, cx| {
+            e.clear(window, cx);
+            e.type_text(title, window, cx);
+        });
     }
 
     /// The server has the post: the host closes the panel (once).
@@ -255,128 +345,37 @@ impl NewPostPanel {
         }
     }
 
-    /// The panel closes or another takes its place: the composer's text goes as the forum's
-    /// draft now.
+    /// The panel closes or another takes its place: what is written is kept for the next time,
+    /// the composer's text as the forum's draft, the title and tags on this device.
     pub fn leave(&self, cx: &mut Context<Self>) {
+        let post = self.feed.memo().args().kept(&self.title_text(cx));
+        let forum = self.forum();
+        self.session.update(cx, |s, cx| {
+            let keep = ConversationIntent::KeepNewPost { forum, post };
+            s.handle(Intent::Conversation(keep), cx);
+        });
         (self.views.leave)(cx);
-    }
-
-    /// The tags as toggles, in a group named "Tags", with how many a post takes under them.
-    fn tags(&mut self, cx: &mut Context<Self>) -> Option<FormField> {
-        let model = self.feed.model();
-        if model.tags.is_empty() {
-            return None;
-        }
-        while self.tag_stops.len() < model.tags.len() {
-            let stop = cx.focus_handle().tab_stop(true);
-            self.tag_stops.push(stop);
-        }
-        let theme = cx.theme();
-        let me = cx.weak_entity();
-        let chips: Vec<AnyElement> = model
-            .tags
-            .iter()
-            .zip(&self.tag_stops)
-            .enumerate()
-            .map(|(i, (tag, stop))| {
-                let (id, me) = (tag.id, me.clone());
-                let chip = filter_chip(("new-post-tag", i), tag.name.clone())
-                    .toggle_state(tag.on)
-                    .disabled(tag.disabled)
-                    .focusable(stop)
-                    .on_toggle(move |_, _, cx| {
-                        let _ = me.update(cx, |panel, cx| panel.toggle_tag(id, cx));
-                    });
-                let chip = if tag.emoji.is_empty() {
-                    chip
-                } else {
-                    chip.emoji(tag.emoji.clone())
-                };
-                chip.into_any_element()
-            })
-            .collect();
-        let group = div()
-            .id("new-post-tag-group")
-            .role(Role::Group)
-            .aria_label(SharedString::new_static(words::TAGS))
-            .flex()
-            .flex_wrap()
-            .gap(theme.space.s1_5)
-            .children(chips);
-        Some(
-            form_field("new-post-tags", words::TAGS)
-                .control(group)
-                .hint(words::TAGS_HINT),
-        )
-    }
-
-    /// The composer's place: the composer while writing, else where the post is.
-    fn bottom(&self, cx: &mut Context<Self>) -> AnyElement {
-        let said = |id: &'static str, words: &'static str| {
-            live(
-                div()
-                    .id(id)
-                    .role(Role::Status)
-                    .aria_label(SharedString::new_static(words))
-                    .child(muted(words)),
-                Politeness::Polite,
-            )
-            .into_any_element()
-        };
-        match &self.feed.model().state {
-            PostState::Writing | PostState::Posted => {
-                self.views.composer.clone().into_any_element()
-            }
-            PostState::Sending => said("new-post-posting", words::POSTING),
-            PostState::Queued => said("new-post-queued", words::POST_QUEUED),
-            PostState::Held => said("new-post-held", words::POST_HELD),
-            PostState::Failed(why) => {
-                let again = cx.weak_entity();
-                let error = inline_error("new-post-failed", words::post_failed(why))
-                    .focusable(&self.retry)
-                    .on_retry(move |_, window, cx| {
-                        let _ = again.update(cx, |panel, cx| panel.retry(window, cx));
-                    });
-                self.refused(error, cx)
-            }
-            // A moderator's no: nothing to try again, only Discard.
-            PostState::Rejected(why) => {
-                let error = inline_error("new-post-rejected", words::post_rejected(why));
-                self.refused(error, cx)
-            }
-        }
-    }
-
-    /// A refused post's line (`error`), then Discard.
-    fn refused(&self, error: impl IntoElement, cx: &mut Context<Self>) -> AnyElement {
-        let me = cx.weak_entity();
-        div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(cx.theme().space.s2)
-            .child(error)
-            .child(
-                button("new-post-discard", words::DISCARD)
-                    .variant(ButtonStyle::Soft)
-                    .size(Size::Small)
-                    .focusable(&self.discard)
-                    .on_click(move |_, window, cx| {
-                        let _ = me.update(cx, |panel, cx| panel.discard(window, cx));
-                    }),
-            )
-            .into_any_element()
     }
 }
 
 impl Render for NewPostPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         rendered(NEW_POST_VIEW, cx);
-        if self.feed.model().state == PostState::Posted {
-            self.say_posted(cx);
-        }
-        let tags = self.tags(cx);
-        let bottom = self.bottom(cx);
+        let me = cx.weak_entity();
+        let tags = tag_choices(
+            "new-post",
+            &self.feed.model().tags,
+            &mut self.tag_stops,
+            move |tag, cx| {
+                let _ = me.update(cx, |panel, cx| panel.toggle_tag(tag, cx));
+            },
+            cx,
+        );
+        let waiting = self.waiting_list(cx);
+        // The composer while writing, else where the post is.
+        let line = self.sent_line(cx);
+        let writing = line.is_none();
+        let bottom = line.unwrap_or_else(|| self.views.composer.clone().into_any_element());
         let theme = std::sync::Arc::clone(cx.theme());
         let s = &theme.space;
         let place = self.feed.model().place.clone();
@@ -392,7 +391,6 @@ impl Render for NewPostPanel {
         } else {
             header.subtitle("new-post-place", place)
         };
-        let writing = self.feed.model().state == PostState::Writing;
         div()
             .id("new-post-panel")
             .size_full()
@@ -409,6 +407,7 @@ impl Render for NewPostPanel {
                     .flex_col()
                     .gap(s.s4)
                     .p(s.s4)
+                    .children(waiting)
                     .child(FormField::text("new-post-title-field", &self.title))
                     .children(tags),
             )

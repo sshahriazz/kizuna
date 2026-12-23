@@ -251,7 +251,6 @@ fn open(name: &str) -> ThreadRef {
 fn panel_args(name: &str) -> PanelArgs {
     PanelArgs {
         open: open(name),
-        post: None,
         now: Minute::of_unix_ms(NOW_MS),
         calendar: Arc::new(Calendar::default()),
     }

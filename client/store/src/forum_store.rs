@@ -5,6 +5,9 @@
 //!   another sort or filter starts over, and a fetch still on its way is
 //!   superseded. Every forum asked for is fetched again (its first page) on
 //!   every signed-in connection not resumed.
+//! - The first page asked again (after reconnecting) keeps the pages under
+//!   it when they still follow on from it, so what is on screen stays; else
+//!   it starts over ([`Forum::refreshed`]).
 //! - Tags set (the answer, or `conversation.forum_tags_updated`) replace
 //!   the forum's; a tag gone comes off its posts.
 //! - A post changed (the answer, or `conversation.forum_post_updated`)
@@ -12,14 +15,24 @@
 //!   filter's tags goes.
 //! - A post made (`conversation.thread_created`) shows where the order
 //!   puts it, if that is among the posts loaded.
-//! - Signing out or in forgets them; an archived forum is forgotten.
+//! - The posts opened last ([`OPENED_MAX`]) are kept beside the pages: a
+//!   post open in its thread keeps its title while another filter or sort
+//!   doesn't show it. Pages and changes keep them current.
+//! - A new post's title and tags stay when its panel closes unsent (its
+//!   words are the forum's draft), for the last [`UNSENT_MAX`] forums.
+//! - Signing out or in forgets it all; an archived forum is forgotten.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 use kizuna_client_core::backend::{
-    BackendError, ChannelId, CommandId, ConversationReply, ForumCursor, ForumPost,
-    ForumPostUpdated, ForumQuery, ForumTag, ForumTags, Push, Reply,
+    BackendError, ChannelId, CommandId, ConversationReply, ForumCursor, ForumPage, ForumPost,
+    ForumPostUpdated, ForumQuery, ForumTag, ForumTags, NewPost, Push, Reply,
 };
+
+/// How many opened posts are kept beside the pages.
+pub const OPENED_MAX: usize = 20;
+/// How many forums keep the title and tags of a post not sent.
+pub const UNSENT_MAX: usize = 20;
 
 /// One forum as shown.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,13 +80,40 @@ impl Forum {
         let Some(post) = self.posts.iter_mut().find(|p| p.thread.id == now.post) else {
             return;
         };
-        post.title.clone_from(&now.title);
-        post.tags.clone_from(&now.tags);
-        post.pinned_at_ms = now.pinned_at_ms;
+        apply(post, now);
         let filter = self.query.tags.clone();
         self.posts
             .retain(|p| filter.is_empty() || p.tags.iter().any(|t| filter.contains(t)));
         self.sort();
+    }
+
+    /// The first page came again as `page`: the posts under it stay when
+    /// they still follow on from it, and those it should have had but
+    /// hasn't go. They do when one of the page's posts is where it was: a
+    /// post made or moved since is above it, so on the page. Where the next
+    /// page then starts (as before); `None`: starting over.
+    fn refreshed(&mut self, page: &ForumPage) -> Option<Option<ForumCursor>> {
+        let sort = self.query.sort;
+        let end = page.next.and(page.posts.last()).map(|p| p.cursor(sort));
+        let follows = page.posts.iter().any(|now| {
+            self.posts
+                .iter()
+                .any(|p| p.thread.id == now.thread.id && p.cursor(sort) == now.cursor(sort))
+        });
+        match end {
+            Some(end) if self.loaded && follows => {
+                self.posts.retain(|p| p.cursor(sort).order() < end.order());
+                // Only the first page was in: the next starts after this one.
+                if self.posts.is_empty() {
+                    return None;
+                }
+                Some(self.next)
+            }
+            _ => {
+                self.posts.clear();
+                None
+            }
+        }
     }
 
     /// A post made: shown if the order puts it among those loaded.
@@ -97,10 +137,24 @@ impl Forum {
     }
 }
 
+/// `post` as `now` says it is; true if it changed.
+fn apply(post: &mut ForumPost, now: &ForumPostUpdated) -> bool {
+    let same =
+        post.title == now.title && post.tags == now.tags && post.pinned_at_ms == now.pinned_at_ms;
+    post.title.clone_from(&now.title);
+    post.tags.clone_from(&now.tags);
+    post.pinned_at_ms = now.pinned_at_ms;
+    !same
+}
+
 /// The forums store: by forum channel.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Forums {
     by_forum: BTreeMap<ChannelId, Forum>,
+    /// The posts opened last, newest first (`None`: not in a page yet).
+    opened: VecDeque<(ChannelId, Option<ForumPost>)>,
+    /// New posts' titles and tags as last written, by forum, newest first.
+    unsent: VecDeque<(ChannelId, NewPost)>,
 }
 
 impl Forums {
@@ -110,12 +164,45 @@ impl Forums {
         self.by_forum.get(&forum).map_or(&[], |f| &f.posts)
     }
 
-    /// Post `post` (its thread's channel), in whichever forum shows it.
+    /// Post `post` (its thread's channel): in whichever forum shows it, or
+    /// as it was opened.
     #[must_use]
     pub fn post(&self, post: ChannelId) -> Option<&ForumPost> {
         self.by_forum
             .values()
             .find_map(|f| f.posts.iter().find(|p| p.thread.id == post))
+            .or_else(|| self.opened.iter().find(|(id, _)| *id == post)?.1.as_ref())
+    }
+
+    /// Thread `post` was opened: if it is a post (known now, or once a page
+    /// has it) it is kept while it is among the last [`OPENED_MAX`],
+    /// whatever its forum shows.
+    pub fn opened(&mut self, post: ChannelId) {
+        let known = self.post(post).cloned();
+        self.opened.retain(|(id, _)| *id != post);
+        self.opened.push_front((post, known));
+        self.opened.truncate(OPENED_MAX);
+    }
+
+    /// The title and tags of the post being written in `forum`, kept when
+    /// its panel closed.
+    #[must_use]
+    pub fn unsent(&self, forum: ChannelId) -> Option<&NewPost> {
+        self.unsent
+            .iter()
+            .find(|(f, _)| *f == forum)
+            .map(|(_, p)| p)
+    }
+
+    /// Keeps the title and tags of the post being written in `forum`
+    /// (`None`, or nothing in them: forgets them), for the last
+    /// [`UNSENT_MAX`] forums.
+    pub fn keep_unsent(&mut self, forum: ChannelId, post: Option<NewPost>) {
+        self.unsent.retain(|(f, _)| *f != forum);
+        if let Some(post) = post.filter(|p| !p.title.is_empty() || !p.tags.is_empty()) {
+            self.unsent.push_front((forum, post));
+            self.unsent.truncate(UNSENT_MAX);
+        }
     }
 
     /// `forum`'s tags, in order.
@@ -226,12 +313,17 @@ impl Forums {
 
     /// Forgets `forum` (archived): true if anything was known of it.
     pub fn forget(&mut self, forum: ChannelId) -> bool {
+        let of = |p: &Option<ForumPost>| p.as_ref().is_some_and(|p| p.thread.channel == forum);
+        self.opened.retain(|(_, post)| !of(post));
+        self.unsent.retain(|(f, _)| *f != forum);
         self.by_forum.remove(&forum).is_some()
     }
 
     /// Forgets everything (signed out, or someone else signed in); the
     /// forums that had anything.
     pub fn clear(&mut self) -> Vec<ChannelId> {
+        self.opened.clear();
+        self.unsent.clear();
         std::mem::take(&mut self.by_forum).into_keys().collect()
     }
 
@@ -250,15 +342,19 @@ impl Forums {
             let next = f.fetching.take().is_some_and(|(_, next)| next);
             match result {
                 Ok(Reply::Conversation(ConversationReply::ForumPosts(page))) => {
-                    if !next {
-                        f.posts.clear();
-                    }
+                    let kept_next = if next { None } else { f.refreshed(page) };
                     for post in &page.posts {
                         f.posts.retain(|p| p.thread.id != post.thread.id);
                         f.posts.push(post.clone());
+                        for (id, opened) in &mut self.opened {
+                            if *id == post.thread.id {
+                                *opened = Some(post.clone());
+                            }
+                        }
                     }
+                    f.sort();
                     f.tags.clone_from(&page.tags);
-                    f.next = page.next;
+                    f.next = kept_next.unwrap_or(page.next);
                     f.loaded = true;
                     f.error = None;
                 }
@@ -294,6 +390,12 @@ impl Forums {
     }
 
     fn tags_now(&mut self, now: &ForumTags) -> Option<ChannelId> {
+        let kept: Vec<_> = now.tags.iter().map(|t| t.id).collect();
+        for post in self.opened.iter_mut().filter_map(|(_, p)| p.as_mut()) {
+            if post.thread.channel == now.forum {
+                post.tags.retain(|t| kept.contains(t));
+            }
+        }
         let f = self.by_forum.get_mut(&now.forum)?;
         let before = f.clone();
         f.tags_now(now);
@@ -301,10 +403,18 @@ impl Forums {
     }
 
     fn post_now(&mut self, now: &ForumPostUpdated) -> Option<ChannelId> {
-        let f = self.by_forum.get_mut(&now.forum)?;
-        let before = f.clone();
-        f.post_now(now);
-        (*f != before).then_some(now.forum)
+        let mut changed = false;
+        for (id, post) in &mut self.opened {
+            if let Some(post) = post.as_mut().filter(|_| *id == now.post) {
+                changed |= apply(post, now);
+            }
+        }
+        if let Some(f) = self.by_forum.get_mut(&now.forum) {
+            let before = f.clone();
+            f.post_now(now);
+            changed |= *f != before;
+        }
+        changed.then_some(now.forum)
     }
 }
 

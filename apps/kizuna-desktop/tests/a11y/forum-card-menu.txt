@@ -1,0 +1,4 @@
+Menu "Post actions: Search as you type" · focusable
+  MenuItem "Open post" · focusable
+  MenuItem "Edit post…" · focusable
+  MenuItem "Unpin post" · focusable

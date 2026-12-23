@@ -6,14 +6,15 @@
 
 use std::rc::Rc;
 
-use gpui::{App, InteractiveElement as _, IntoElement, ParentElement as _, Role, Styled as _};
-use kizuna_client_view::search::{Lead, SwitcherModel, SwitcherRow, words};
-use kizuna_ui_kit::avatar::{AvatarSize, Ground, Person, avatar};
+use gpui::{App, InteractiveElement as _, IntoElement as _, ParentElement as _, Role, Styled as _};
+use kizuna_client_view::search::{SwitcherModel, SwitcherRow, words};
 use kizuna_ui_kit::heading::{SectionKind, section};
-use kizuna_ui_kit::icon::Icon;
-use kizuna_ui_kit::list_item::{ChannelKind, ListItem, RowKind, RowRole, list_item};
+use kizuna_ui_kit::list_item::{ListItem, RowKind, RowRole, list_item};
 use kizuna_ui_kit::prelude::*;
+use kizuna_ui_kit::scroll::IntoView;
 use kizuna_ui_kit::status::inline_empty;
+
+use crate::lead;
 
 /// What opening row `index` does.
 pub type OnChoose = Rc<dyn Fn(usize, &mut App)>;
@@ -30,39 +31,15 @@ fn row(r: &SwitcherRow, index: usize, current: bool, choose: &OnChoose) -> ListI
         .current(current)
         .accessible_name(r.a11y_label.clone())
         .on_click(move |_, _, cx| choose(index, cx));
-    match &r.lead {
-        Lead::Channel { forum, private } => {
-            let kind = if *forum {
-                ChannelKind::Forum
-            } else {
-                ChannelKind::Text
-            };
-            item.channel(kind, *private)
-        }
-        Lead::Face { person, name } => item.leading(face(index, &person.to_string(), name)),
-        Lead::Group {
-            person: Some(person),
-            name,
-        } => item.leading(face(index, &person.to_string(), name)),
-        Lead::Group { person: None, .. } => item.icon(Icon::Users),
-    }
-}
-
-/// A row's face at `size-avatar-20`, on the overlay's ground.
-fn face(index: usize, id: &str, name: &str) -> impl IntoElement {
-    let person = Person::new(id, name.to_owned());
-    avatar(("switcher-face", index), &person)
-        .avatar_size(AvatarSize::S20)
-        .on(Ground::Overlay)
-        .in_row()
-        .decorative()
+    lead::on(item, "switcher-face", index, &r.lead)
 }
 
 /// The results: each group under its label, in one list box; or the line saying nothing
-/// matched.
+/// matched. The row at `current` is kept in sight through `into_view`.
 pub fn rows(
     model: &SwitcherModel,
     current: usize,
+    into_view: &IntoView,
     theme: &Theme,
     choose: impl Fn(usize, &mut App) + 'static,
 ) -> AnyElement {
@@ -73,11 +50,12 @@ pub fn rows(
         .iter()
         .enumerate()
         .map(|(g, group)| {
-            let rows: Vec<ListItem> = group
+            let rows: Vec<Div> = group
                 .rows
                 .iter()
                 .map(|r| {
                     let item = row(r, index, index == current, &choose);
+                    let item = into_view.row(index == current, item);
                     index += 1;
                     item
                 })

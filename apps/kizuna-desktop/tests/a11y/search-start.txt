@@ -1,0 +1,16 @@
+Dialog "Search" · focusable
+  Button "Close" · keys Escape · focusable
+  TextInput "Search messages" · focusable
+    TextRun ""
+  Group "Filters"
+    Button "From: Anyone" · collapsed · focusable
+    Button "In: Any channel" · collapsed · focusable
+    Button "Date: Any time" · collapsed · focusable
+    Button "Has a link" · toggled false · focusable
+    Button "Has a file" · toggled false · focusable
+    Button "Has an image" · toggled false · focusable
+    Button "Mentions me" · toggled false
+    Button "More filters" · collapsed · focusable
+  Group "Recent searches"
+    Button "from:@mateo" · focusable
+    Button "rail" · focusable

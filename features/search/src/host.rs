@@ -154,8 +154,8 @@ impl SearchHost {
             },
         );
         self.switcher_view = Some(view.clone());
-        let (field, body) = (view.clone(), view);
-        self.switcher.open(
+        let (field, body) = (view.clone(), view.clone());
+        let panel = self.switcher.open(
             Kind::Dialog,
             |h: &mut Self| &mut h.switcher,
             move |_, cx| {
@@ -167,6 +167,8 @@ impl SearchHost {
             window,
             cx,
         );
+        let scroll = panel.read(cx).scroll_handle().clone();
+        view.update(cx, |v, _| v.scrolls_in(&scroll));
         self.switcher.keep(chose);
     }
 
@@ -174,8 +176,9 @@ impl SearchHost {
     pub fn open_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.switcher.close(window, cx);
         self.want_places(cx);
+        let workspace = (self.here)(cx);
         let session = self.session.clone();
-        let view = cx.new(|cx| SearchView::new(session, window, cx));
+        let view = cx.new(|cx| SearchView::new(session, workspace, window, cx));
         let first = view.read(cx).field_focus(cx);
         let opened = cx.subscribe_in(
             &view,
@@ -187,18 +190,22 @@ impl SearchHost {
             },
         );
         self.search_view = Some(view.clone());
-        self.search.open(
+        let (head, body) = (view.clone(), view.clone());
+        let dialog = self.search.open(
             Kind::Dialog,
             |h: &mut Self| &mut h.search,
             move |_, cx| {
                 Dialog::new(words::SEARCH, cx)
                     .size(DialogSize::Large)
-                    .body(move |_, _| view.clone().into_any_element())
+                    .pinned(move |_, cx| SearchView::head(&head, cx))
+                    .body(move |_, _| body.clone().into_any_element())
                     .focus_first(&first)
             },
             window,
             cx,
         );
+        let scroll = dialog.read(cx).scroll_handle().clone();
+        view.update(cx, |v, _| v.scrolls_in(&scroll));
         self.search.keep(opened);
     }
 

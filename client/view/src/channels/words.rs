@@ -41,6 +41,12 @@ pub const BROWSE_LOADING: &str = "Loading channels…";
 pub const BROWSE_FAILED: &str = "Couldn't load channels";
 pub const BROWSE_NONE: &str = "No channels to show yet.";
 pub const BROWSE_NO_MATCH: &str = "No channels match your search.";
+
+/// Under the browser's rows when it found more channels than it shows.
+#[must_use]
+pub fn browse_rest(shown: usize, found: usize) -> String {
+    format!("The first {shown} of {found} channels. Search to find the others.")
+}
 pub const JOIN: &str = "Join";
 pub const LEAVE: &str = "Leave";
 pub const HIDE: &str = "Hide";

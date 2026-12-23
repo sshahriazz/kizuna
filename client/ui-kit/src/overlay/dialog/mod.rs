@@ -152,6 +152,7 @@ pub struct Dialog {
     title: SharedString,
     size: DialogSize,
     alert: bool,
+    pinned: Option<Draw>,
     body: Option<Draw>,
     actions: Vec<(DialogAction, FocusHandle)>,
     close: FocusHandle,
@@ -206,6 +207,7 @@ impl Dialog {
             title: title.into(),
             size: DialogSize::Medium,
             alert: false,
+            pinned: None,
             body: None,
             actions: Vec::new(),
             close,
@@ -237,6 +239,21 @@ impl Dialog {
     pub fn body(mut self, body: impl Fn(&mut Window, &mut App) -> AnyElement + 'static) -> Self {
         self.body = Some(Rc::new(body));
         self
+    }
+
+    /// What stays over its body while the body scrolls (a search's field and filters), drawn
+    /// each time it renders.
+    #[must_use]
+    pub fn pinned(mut self, draw: impl Fn(&mut Window, &mut App) -> AnyElement + 'static) -> Self {
+        self.pinned = Some(Rc::new(draw));
+        self
+    }
+
+    /// The body's scroll, so the owner can keep the keyboard's row in it in view
+    /// ([`IntoView`](crate::scroll::IntoView)).
+    #[must_use]
+    pub const fn scroll_handle(&self) -> &ScrollHandle {
+        &self.scroll
     }
 
     /// Its actions, in order: the primary last.
@@ -366,6 +383,7 @@ impl Render for Dialog {
         let stage = self.shown.stage(Kind::Dialog, &entrance, window, cx);
         let dismiss = Self::dismisser(cx);
         let (buttons, close) = self.buttons(&dismiss, cx);
+        let pinned = self.pinned.clone().map(|draw| draw(window, cx));
         let body = self.body.clone().map(|draw| draw(window, cx));
         let compact = WindowClass::of(window, cx).width == SizeClass::Compact;
         let width = if compact {
@@ -376,6 +394,7 @@ impl Render for Dialog {
         let parts = Parts {
             title: self.title.clone(),
             close,
+            pinned,
             body,
             buttons,
             width,

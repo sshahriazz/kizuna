@@ -5,8 +5,9 @@
 //! the thread's own channel, which the host makes; drawn thin, its rows the cached parts),
 //! then the composer the host mounts (S5's, on the thread's channel; a cached region of the
 //! height it drew) and "Also send to #design"
-//! ([`crate::slot`]). A forum post (S16) shows the same way, headed by its title, its first
-//! message the first in the list (it has no root over it), with no "Also send to".
+//! ([`crate::slot`]). A forum post (S16) shows the same way, headed by its title ("Post" until
+//! it is known), its first message the first in the list (it has no root over it), with no
+//! "Also send to"; if you may edit or pin it, Post actions beside Follow thread does.
 //!
 //! The host gives it the right panel's close-button focus (and names it), so focus lands on
 //! Close thread as the panel opens (docs/04 §5). Close thread asks the host to close the panel
@@ -18,10 +19,13 @@ use std::rc::Rc;
 
 use gpui::{AnyView, Context, Entity, EventEmitter, FocusHandle};
 use kizuna_client_engine::ConversationIntent;
+use kizuna_client_view::forum::words as forum_words;
 use kizuna_client_view::threads::{PanelArgs, PanelModel, PostHead, ThreadRef, words};
 use kizuna_session::{Feed, Intent, Session, rendered};
-use kizuna_ui_kit::button::icon_button;
+use kizuna_ui_kit::button::{Popup, icon_button};
 use kizuna_ui_kit::icon::Icon;
+use kizuna_ui_kit::menu::{self as kit_menu, Menu, MenuEntry, item};
+use kizuna_ui_kit::overlay::{Kind, Slot, TriggerBounds};
 use kizuna_ui_kit::prelude::*;
 use kizuna_ui_kit::shell::{TitleKind, pane_header};
 
@@ -37,6 +41,10 @@ const TOGGLE_RIGHT_PANEL: &str = "shell.toggle-right-panel";
 pub enum PanelEvent {
     /// Close thread was pressed: close the right panel (the thread goes with it).
     Close,
+    /// Edit post… was chosen: the forum's dialog on this thread's post.
+    EditPost,
+    /// Pin post (or Unpin post) was chosen.
+    PinPost(bool),
 }
 
 /// What the host makes for a thread's panel (the feature crates never depend on one another).
@@ -66,6 +74,10 @@ pub struct ThreadPanel {
     /// Follow thread's Tab stop.
     follow: FocusHandle,
     close: FocusHandle,
+    /// A forum post's actions: the button, where it is, and its menu.
+    actions: FocusHandle,
+    actions_at: TriggerBounds,
+    menu: Slot<Menu>,
 }
 
 impl EventEmitter<PanelEvent> for ThreadPanel {}
@@ -77,12 +89,10 @@ fn feed(panel: &mut ThreadPanel) -> &mut Feed<PanelModel> {
 impl ThreadPanel {
     /// Thread `open`, opened in the engine beside the open channel (its replies load), with
     /// the replies and the composer `views` makes once it is open (the host's to make); Close
-    /// thread takes focus through `close`. A forum post's comes with its title and replies as
-    /// known when it opens (`post`), kept as the store moves them.
+    /// thread takes focus through `close`.
     pub fn new(
         session: Entity<Session>,
         open: ThreadRef,
-        post: Option<PostHead>,
         close: FocusHandle,
         views: impl FnOnce(&mut Context<Self>) -> ThreadViews,
         cx: &mut Context<Self>,
@@ -98,12 +108,12 @@ impl ThreadPanel {
         let clock = Clock::current(cx);
         let args = PanelArgs {
             open,
-            post,
             now: clock.minute(),
             calendar: clock.calendar().clone(),
         };
         let feed = Feed::new(&session, args, feed, cx);
         let views = views(cx);
+        let actions = cx.focus_handle().tab_stop(true);
         Self {
             session,
             feed,
@@ -111,7 +121,10 @@ impl ThreadPanel {
             also: false,
             also_focus: cx.focus_handle().tab_stop(true),
             follow: cx.focus_handle().tab_stop(true),
+            menu: Slot::new(&close),
             close,
+            actions,
+            actions_at: TriggerBounds::new(),
         }
     }
 
@@ -133,17 +146,46 @@ impl ThreadPanel {
         &self.views.composer
     }
 
-    /// A forum post's title and replies as the store has them now, kept as the last known
-    /// (the store drops the post on another filter or sort).
-    fn remember(&mut self, post: PostHead, cx: &mut Context<Self>) {
-        let args = self.feed.memo().args();
-        if args.post.as_ref() != Some(&post) {
-            let args = PanelArgs {
-                post: Some(post),
-                ..args.clone()
+    /// Post actions: Edit post… and Pin post (or Unpin post), those you may.
+    fn open_actions(&mut self, post: &PostHead, window: &mut Window, cx: &mut Context<Self>) {
+        let me = cx.weak_entity();
+        let ask = move |event: PanelEvent| {
+            let me = me.clone();
+            move |window: &mut Window, cx: &mut App| {
+                let me = me.clone();
+                // Once the menu has closed, focus back on its button.
+                window.defer(cx, move |_, cx| {
+                    let _ = me.update(cx, |_, cx| cx.emit(event));
+                });
+            }
+        };
+        let (rights, pinned) = (post.rights, post.pinned);
+        let edit = rights.edit.then(|| {
+            item("thread-post-edit", forum_words::EDIT_POST_ITEM)
+                .icon(Icon::Pencil)
+                .on_choose(ask(PanelEvent::EditPost))
+                .entry()
+        });
+        let pin = rights.pin.then(|| {
+            let label = if pinned {
+                forum_words::UNPIN
+            } else {
+                forum_words::PIN
             };
-            self.feed.set_args(args, feed, cx);
-        }
+            item("thread-post-pin", label)
+                .icon(Icon::Pin)
+                .on_choose(ask(PanelEvent::PinPost(!pinned)))
+                .entry()
+        });
+        let entries: Vec<MenuEntry> = edit.into_iter().chain(pin).collect();
+        let at = kit_menu::below(self.actions_at.get());
+        self.menu.open(
+            Kind::Menu,
+            |panel: &mut Self| &mut panel.menu,
+            move |window, cx| Menu::new(forum_words::POST_ACTIONS, entries, at, window, cx),
+            window,
+            cx,
+        );
     }
 
     /// The panel closes or another thread takes its place: the composer's draft goes now.
@@ -173,12 +215,6 @@ impl ThreadPanel {
 impl Render for ThreadPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         rendered(PANEL_VIEW, cx);
-        // A post's head moved in the store: kept as the last known, after this frame.
-        if let Some(post) = self.feed.model().post.clone()
-            && self.feed.memo().args().post.as_ref() != Some(&post)
-        {
-            cx.defer_in(window, move |panel, _, cx| panel.remember(post, cx));
-        }
         let theme = std::sync::Arc::clone(cx.theme());
         let model = self.feed.model();
         let me = cx.weak_entity();
@@ -191,6 +227,21 @@ impl Render for ThreadPanel {
                 .on_click(cx.listener(move |panel, _: &ClickEvent, _, cx| {
                     panel.set_following(!following, cx);
                 }))
+        });
+        let mine = |p: &&PostHead| p.rights.edit || p.rights.pin;
+        let actions = model.post.as_ref().filter(mine).cloned().map(|post| {
+            let open = cx.listener(move |panel, _: &ClickEvent, window, cx| {
+                panel.open_actions(&post, window, cx);
+            });
+            div()
+                .relative()
+                .child(
+                    icon_button("thread-post-actions", Icon::Dots, forum_words::POST_ACTIONS)
+                        .popup(Popup::Menu)
+                        .focusable(&self.actions)
+                        .on_click(open),
+                )
+                .child(self.actions_at.track())
         });
         let close = icon_button("thread-close", Icon::X, words::CLOSE)
             .shortcut(TOGGLE_RIGHT_PANEL)
@@ -208,6 +259,7 @@ impl Render for ThreadPanel {
                     .kind(TitleKind::Pane)
                     .subtitle("thread-place", model.place_line.clone())
                     .children(follow)
+                    .children(actions)
                     .child(close),
             )
             // Thin, uncached: the replies' rows are the cached parts, so one reply's motion
@@ -237,5 +289,6 @@ impl Render for ThreadPanel {
                         cx,
                     )),
             )
+            .children(self.menu.render())
     }
 }

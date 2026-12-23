@@ -34,7 +34,7 @@ use kizuna_client_engine::Engine;
 
 pub use badge::ThreadsBadgeModel;
 pub use inbox::{InboxArgs, InboxModel, InboxState, ThreadCard};
-pub use panel::{PanelArgs, PanelModel, PostHead, RootModel};
+pub use panel::{PanelArgs, PanelModel, PostHead, RootModel, in_forum};
 
 use crate::body::Body;
 

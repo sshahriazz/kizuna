@@ -6,7 +6,8 @@
 
 use gpui::{Entity, VisualTestContext};
 use kizuna_client_core::backend::{
-    Body, ForumCursor, ForumPage, ForumPost, ForumTag, ForumTagId, LastMessage, Thread,
+    AccessCommand, AccessReply, Body, ChannelPermissions, EffectivePermissions, ForumCursor,
+    ForumPage, ForumPost, ForumTag, ForumTagId, LastMessage, Thread,
 };
 use kizuna_desktop::shell::{Place, Shell};
 use kizuna_session::{
@@ -64,7 +65,7 @@ pub fn tags() -> Vec<ForumTag> {
 }
 
 /// Post `name` titled `title` by Noah, last active `ago_min` minutes ago.
-fn post(name: &str, title: &str, ago_min: i64) -> ForumPost {
+pub fn post(name: &str, title: &str, ago_min: i64) -> ForumPost {
     let at = NOW_MS - ago_min * MINUTE;
     ForumPost {
         thread: Thread {
@@ -110,6 +111,73 @@ pub fn page() -> ForumPage {
         tags: tags(),
         next: None::<ForumCursor>,
     }
+}
+
+/// Post `n` of a long forum, `n` minutes since it was last active.
+pub fn numbered(n: i64) -> ForumPost {
+    post(&format!("post{n}"), &format!("Post number {n}"), n)
+}
+
+/// A long forum's page: posts `from..to`, more after them if `more`.
+pub fn page_of(range: std::ops::Range<i64>, more: bool) -> ForumPage {
+    let posts: Vec<ForumPost> = range.map(numbered).collect();
+    let next = posts.last().filter(|_| more).map(|last| ForumCursor {
+        pinned: false,
+        key: last.last_activity_ms,
+        post: last.thread.id,
+    });
+    ForumPage {
+        posts,
+        tags: tags(),
+        next,
+    }
+}
+
+/// Every forum fetch sent, in order.
+pub fn fetches(server: &TestServer) -> Vec<kizuna_session::CommandId> {
+    server.all_sent(|c| {
+        matches!(
+            c,
+            Command::Conversation(ConversationCommand::FetchForumPosts(_))
+        )
+    })
+}
+
+/// The server says what the person may do in #ideas: view and post, and manage it if
+/// `manage`.
+pub fn permissions(
+    manage: bool,
+    server: &TestServer,
+    session: &Entity<Session>,
+    cx: &mut VisualTestContext,
+) {
+    let asked = server
+        .sent(|c| {
+            matches!(
+                c,
+                Command::Access(AccessCommand::FetchEffectivePermissions { .. })
+            )
+        })
+        .expect("the shell asked what you may do");
+    let mut allowed = vec!["view".to_owned(), "post".to_owned()];
+    if manage {
+        allowed.push("manage".to_owned());
+    }
+    let mine = EffectivePermissions {
+        workspace: id("acme"),
+        owner: false,
+        my_position: 1,
+        capabilities: Vec::new(),
+        denied: Vec::new(),
+        channels: vec![ChannelPermissions {
+            channel: id("ideas"),
+            allowed,
+            denied: Vec::new(),
+        }],
+    };
+    let reply = Reply::Access(AccessReply::Permissions(mine));
+    server.say(Event::Reply(asked, Ok(reply)));
+    poke(session, cx);
 }
 
 /// Who Noah is; #ideas, a forum, made in "acme".
@@ -310,11 +378,24 @@ pub fn ideas_window(
     Entity<Session>,
     &mut VisualTestContext,
 ) {
+    ideas_window_on(page(), cx)
+}
+
+/// A window on #ideas with `first` as its first page.
+pub fn ideas_window_on(
+    first: ForumPage,
+    cx: &mut gpui::TestAppContext,
+) -> (
+    Entity<Shell>,
+    TestServer,
+    Entity<Session>,
+    &mut VisualTestContext,
+) {
     let (view, server, session, cx) = crate::support::world::shell_window(cx);
     cx.simulate_resize(gpui::size(gpui::px(1600.0), gpui::px(1200.0)));
     forum(&server, &session, cx);
     let shell = crate::support::world::shell(&view, cx);
     open_ideas(&shell, cx);
-    answer(&server, &session, page(), cx);
+    answer(&server, &session, first, cx);
     (shell, server, session, cx)
 }

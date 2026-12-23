@@ -7,56 +7,45 @@
 //! **The reply count** comes from the best that is known: the replies
 //! themselves once all of them are loaded (kept live while open) and no
 //! older than the root's thread summary, else that summary (a page of its
-//! channel, a push, or the root fetched on its own), a forum post's head,
-//! the inbox's row. Unknown, the panel says only where the thread is
+//! channel, a push, or the root fetched on its own), else a forum post's or
+//! the inbox's row, whichever has seen more of the thread. Unknown, the panel says only where the thread is
 //! (never a wrong "0 replies").
 
 use std::sync::Arc;
 
-use kizuna_client_core::backend::{ChannelId, ForumPost, MessageId, MessageKind};
+use kizuna_client_core::backend::{ChannelId, ChannelKind, ForumPost, MessageId, MessageKind};
 use kizuna_client_engine::{Engine, Topic};
 use kizuna_client_store::Single;
 
 use super::{ThreadRef, listed, place, root_message, words};
 use crate::channel::{Calendar, ChannelArgs, ChannelRow, Minute, lone_row};
+use crate::forum::{PostRights, manages};
 use crate::{ViewModel, Window};
 
 /// Which thread, and the time.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PanelArgs {
     pub open: ThreadRef,
-    /// A forum post's title and replies as last known (S16): what the
-    /// header says while the forums store doesn't show the post (another
-    /// filter or sort, or opened from the threads inbox).
-    pub post: Option<PostHead>,
     /// The wall clock's minute, the host's: the root's time.
     pub now: Minute,
     pub calendar: Arc<Calendar>,
 }
 
-/// A forum post's title and reply count, as its thread's header says them.
+/// A forum post, as its thread's header menu needs it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PostHead {
     pub title: String,
-    pub reply_count: u32,
-}
-
-impl PostHead {
-    /// `post`'s.
-    #[must_use]
-    pub fn of(post: &ForumPost) -> Self {
-        Self {
-            title: post.title.clone(),
-            reply_count: post.reply_count,
-        }
-    }
+    pub pinned: bool,
+    /// What you may do with it.
+    pub rights: PostRights,
 }
 
 /// A thread's panel header, and the composer's option.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PanelModel {
     pub open: ThreadRef,
-    /// "Thread"; a forum post's title (S16, the sample's post pane).
+    /// "Thread"; a forum post's title (S16, the sample's post pane), or
+    /// "Post" until it is known.
     pub title: String,
     /// "#design · 12 replies".
     pub place_line: String,
@@ -67,9 +56,8 @@ pub struct PanelModel {
     /// You follow the thread (its replies count as unread, it is in your
     /// threads inbox); `None` while not known.
     pub following: Option<bool>,
-    /// A forum post's title and replies as the forums store has them now
-    /// (`None` while it doesn't show the post): the host keeps them as
-    /// [`PanelArgs::post`], the last known.
+    /// The forum post it is, once known (the forums store keeps the posts
+    /// opened last, whatever their forum shows).
     pub post: Option<PostHead>,
 }
 
@@ -89,7 +77,9 @@ impl ViewModel for PanelModel {
         ];
         topics.extend(open.workspace.map(Topic::Channels));
         if open.root.is_none() {
+            // Its title, pin and tags; what you may do with it.
             topics.push(Topic::Forum(open.channel));
+            topics.extend(open.workspace.map(Topic::Access));
         }
         topics
     }
@@ -97,22 +87,24 @@ impl ViewModel for PanelModel {
     fn build(engine: &Engine, args: &PanelArgs) -> Self {
         let open = args.open;
         let place = place(engine, open.workspace, open.channel);
-        // A post's, from whichever forum the store shows it in.
-        let post = open
-            .root
-            .is_none()
-            .then(|| engine.forums().post(open.thread))
-            .flatten()
-            .map(PostHead::of);
-        let head = post.as_ref().or(args.post.as_ref());
-        let count = reply_count(engine, &open, head);
+        let post = post(engine, &open).map(|p| PostHead {
+            title: p.title.clone(),
+            pinned: p.pinned_at_ms.is_some(),
+            rights: PostRights::on(engine, manages(engine, open.workspace, open.channel), p),
+        });
+        let count = reply_count(engine, &open);
+        let title = match &post {
+            Some(post) => post.title.clone(),
+            None if in_forum(engine, &open) => words::POST.to_owned(),
+            None => words::THREAD.to_owned(),
+        };
         let following = engine
             .threads()
             .following(open.thread)
             .or_else(|| engine.thread(open.thread).map(|t| t.following));
         Self {
             open,
-            title: head.map_or_else(|| words::THREAD.to_owned(), |p| p.title.clone()),
+            title,
             place_line: words::place_line(place.as_deref(), count),
             // Only a forum post's thread has no root.
             also_send: open
@@ -125,13 +117,28 @@ impl ViewModel for PanelModel {
     }
 }
 
+/// The forum post `open` is, if it is one the store has.
+fn post<'e>(engine: &'e Engine, open: &ThreadRef) -> Option<&'e ForumPost> {
+    // Only a forum post's thread has no root.
+    let post = open.root.is_none().then_some(open.thread)?;
+    engine.forums().post(post)
+}
+
+/// Whether `open` is in a forum: a post, known or not.
+#[must_use]
+pub fn in_forum(engine: &Engine, open: &ThreadRef) -> bool {
+    open.workspace
+        .and_then(|ws| engine.channels().get(ws)?.channel(open.channel))
+        .is_some_and(|c| c.kind == ChannelKind::Forum)
+}
+
 /// How many replies thread `open` has, from the best that is known (the
-/// module's note); `head`: a forum post's, when it is one.
-fn reply_count(engine: &Engine, open: &ThreadRef, head: Option<&PostHead>) -> Option<u32> {
+/// module's note).
+fn reply_count(engine: &Engine, open: &ThreadRef) -> Option<u32> {
     // A message's thread with every reply loaded (kept live while it is open): they are the
     // count, the deleted ones aside, unless the root's summary is newer than them (a window
-    // restored from before a relaunch, not caught up yet); else what the summary, the post's
-    // head or the inbox's row last said. (A forum post's channel opens with the post itself:
+    // restored from before a relaunch, not caught up yet); else what the summary, the post
+    // or the inbox's row last said. (A forum post's channel opens with the post itself:
     // its head says.)
     let summary = open.root.and_then(|root| engine.messages().thread(root));
     let whole = open
@@ -151,8 +158,12 @@ fn reply_count(engine: &Engine, open: &ThreadRef, head: Option<&PostHead>) -> Op
         });
     whole
         .or_else(|| summary.map(|summary| summary.reply_count))
-        .or_else(|| head.map(|p| p.reply_count))
-        .or_else(|| listed(engine, open.thread).map(|row| row.reply_count))
+        .or_else(|| {
+            // A forum post's, or the inbox's row: whichever has seen more of the thread.
+            let post = post(engine, open).map(|p| (p.last_message_seq, p.reply_count));
+            let row = listed(engine, open.thread).map(|r| (r.last_message_seq, r.reply_count));
+            post.max(row).map(|(_, count)| count)
+        })
 }
 
 /// A thread's root over its replies, as its channel's list draws it (the
@@ -215,8 +226,7 @@ impl ViewModel for RootModel {
         let failed = missing.filter(|_| single == Some(Single::Failed));
         Self {
             root: root.map(|m| lone_row(engine, &read_in, &m)),
-            replies: reply_count(engine, &open, args.post.as_ref())
-                .map(crate::channel::words::replies),
+            replies: reply_count(engine, &open).map(crate::channel::words::replies),
             fetch,
             failed,
         }

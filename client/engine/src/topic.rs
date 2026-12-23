@@ -93,6 +93,9 @@ pub enum Topic {
     /// The person's drafts: where each is, and each one's updates
     /// ([`crate::Engine::drafts`]).
     Drafts,
+    /// What the person searched for lately, on this device
+    /// ([`crate::Engine::recent_searches`]).
+    RecentSearches,
     /// One workspace's held messages, with loading and failure
     /// (`engine.held_messages().get(workspace)`).
     Held(WorkspaceId),

@@ -4,13 +4,15 @@ Dialog "Search" · focusable
     TextRun "rail"
   Button "Clear search messages"
   Group "Filters"
-    Button "From" · toggled false · focusable
-    Button "In" · toggled false · focusable
+    Button "From: Anyone" · collapsed · focusable
+    Button "In: Any channel" · collapsed · focusable
+    Button "Date: Any time" · collapsed · focusable
+    Button "Has a link" · toggled false · focusable
     Button "Has a file" · toggled false · focusable
-    Button "Date" · toggled false · focusable
+    Button "Has an image" · toggled false · focusable
     Button "Mentions me" · toggled false
-    Button "More filters"
+    Button "More filters" · collapsed · focusable
   ListBox "Results"
-    Group "#general, Today"
+    Group "#general, 1 result, Today"
       ListBoxOption "Mateo, 11:05: Fixed the rail spacing today"
   Status "1 result"
